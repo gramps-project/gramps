@@ -26,6 +26,13 @@ from gramps.test.test_util import Gramps
 from gramps.gen.user import User
 from gramps.gen.const import TEST_DIR
 
+# Set GRAMPS_RESOURCES for path expansion during media file processing
+if "GRAMPS_RESOURCES" not in os.environ:
+    gramps_root = os.path.dirname(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    )
+    os.environ["GRAMPS_RESOURCES"] = gramps_root
+
 # ddir = os.path.dirname(__file__)
 # example = os.path.join(ddir, "..", "..", "..",
 #                        "example", "gramps", "data.gramps")
@@ -187,6 +194,27 @@ class TestDynamic(unittest.TestCase):
             "missing from descendant graph — traverse_down did not "
             "add the other parent of the family.",
         )
+
+    def test_navwebpage_with_explore(self):
+        target = "/tmp/NAVWEB_EXPLORE"
+        out, err = self.call(
+            "--force",
+            "-O",
+            TREE_NAME,
+            "--action",
+            "report",
+            "--options",
+            "name=navwebpage,off=html,target=%s,inc_explore=True" % target,
+        )
+        try:
+            self.assertNotIn("Failed to write report.", err)
+            self.assertTrue(
+                os.path.exists(os.path.join(target, "explore.html")),
+                "explore.html not found in report output",
+            )
+        finally:
+            if os.path.isdir(target):
+                shutil.rmtree(target)
 
 
 reports = ReportControl()

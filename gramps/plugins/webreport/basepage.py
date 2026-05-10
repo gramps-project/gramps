@@ -17,6 +17,7 @@
 # Copyright (C) 2013       Benny Malengier
 # Copyright (C) 2016       Allen Crider
 # Copyright (C) 2018       Theo van Rijn
+# Copyright (C) 2026       Bob Hutzel
 #
 # This program is free software; you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -2061,6 +2062,7 @@ class BasePage:
             (self.report.surname_fname, self._("Surnames"), True),
             ("families", self._("Families"), self.report.inc_families),
             ("events", self._("Events"), self.report.inc_events),
+            ("explore", self._("Explore"), self.report.inc_explore),
             ("places", self._("Places"), self.report.inc_places),
             ("heatmaps", self._("Heatmaps"), self.report.inc_heatmaps),
             ("sources", self._("Sources"), self.report.inc_sources),
@@ -2123,6 +2125,9 @@ class BasePage:
                             check_cs = True
                     elif nav_text == self._("Individuals"):
                         if "ppl" in self.report.cur_fname:
+                            check_cs = True
+                    elif nav_text == self._("Explore"):
+                        if "explore" in self.report.cur_fname:
                             check_cs = True
                     elif nav_text == self._("Families"):
                         if "fam" in self.report.cur_fname:
