@@ -875,3 +875,5 @@ data/org.gramps_project.Gramps.metainfo.xml.in
 data/org.gramps_project.Gramps.desktop.in
 data/holidays.xml
 data/tips.xml
+
+gramps/gen/fs/tree.py
