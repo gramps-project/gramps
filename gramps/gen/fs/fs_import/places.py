@@ -36,6 +36,13 @@ from gramps.gen.fs import utils as fs_utilities
 from gramps.gen.fs import tree
 from gramps.gen.fs.constants import GEDCOMX_TO_GRAMPS_PLACES
 from gramps.gen.fs.fs_import import deserializer as deserialize
+from gramps.gen.errors import HandleError
+from gramps.gen.types import PlaceHandle
+
+# ------------------------
+# Gramps specific
+# ------------------------
+from . import _
 
 # ------------------------
 # Gramps specific
@@ -168,24 +175,27 @@ def get_place_by_id(db: DbWriteBase, fs_place: Any) -> Place | None:
         )
         if handle:
             try:
-                return db.get_place_from_handle(handle)
-            except Exception:
-                pass
+                place = db.get_place_from_handle(PlaceHandle(handle))
+            except HandleError:
+                place = None
+            if place is not None:
+                return place
+            fs_utilities.FS_INDEX_PLACES.clear()
         else:
             return None
 
-    # build FSID map on first use
-    if not fs_utilities.FS_INDEX_PLACES:
-        logger.debug("%s", _("Building FSID list for places"))
-        fs_utilities.FS_INDEX_PLACES = {}
-        for handle in db.get_place_handles():
-            place = db.get_place_from_handle(handle)
-            for url in place.urls:
-                if str(url.type) == "FamilySearch":
-                    fs_utilities.FS_INDEX_PLACES[url.path] = handle
+    # Build the index on first use or after a cached handle becomes invalid.
+    logger.debug("%s", _("Building FSID list for places"))
+    for handle in db.get_place_handles():
+        place = db.get_place_from_handle(handle)
+        for url in place.urls:
+            if str(url.type) == "FamilySearch":
+                fs_utilities.FS_INDEX_PLACES[url.path] = handle
 
-    handle = fs_utilities.FS_INDEX_PLACES.get(api_url)
-    return db.get_place_from_handle(handle) if handle else None
+    handle = fs_utilities.FS_INDEX_PLACES.get(api_url) or (
+        human_url and fs_utilities.FS_INDEX_PLACES.get(human_url)
+    )
+    return db.get_place_from_handle(PlaceHandle(handle)) if handle else None
 
 
 def add_place(
