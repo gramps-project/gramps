@@ -109,7 +109,7 @@ class Optimizer:
         are exactly the objects it matches.
         """
         # Has to be of the appropriate type
-        if hasattr(rule, "selected_handles"):
+        if getattr(rule, "selected_handles", None) is not None:
             return (rule.selected_handles, None, True)
         if hasattr(rule, "find_filter"):
             filter = rule.find_filter()

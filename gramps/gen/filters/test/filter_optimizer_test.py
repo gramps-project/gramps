@@ -27,6 +27,7 @@ from ...db.utils import import_as_dict
 from ...user import User
 from ...filters import reload_custom_filters, FilterList, set_custom_filters
 from ....gen import filters
+from ...filters.rules.person import HasIdOf, IsMale
 
 custom_filters_xml = """<?xml version="1.0" encoding="utf-8"?>
 <filters>
@@ -396,6 +397,21 @@ class OptimizerTest(unittest.TestCase):
 
     def test_inverted_and_with_or_subfilter(self):
         self.assert_same_as_testing_each("not ((I0001 or I0002) and male)")
+
+    def test_inverted_and_with_rule_without_handles(self):
+        # a rule can set selected_handles to None when it has no handles
+        # to offer, and is then tested object by object
+        class IsMaleWithoutHandles(IsMale):
+            def prepare(self, db, user):
+                self.selected_handles = None
+
+        filter = filters.GenericFilterFactory("Person")()
+        filter.set_logical_op("and")
+        filter.set_invert(True)
+        filter.add_rule(HasIdOf(["I0001"]))
+        filter.add_rule(IsMaleWithoutHandles([]))
+        # I0001 is female, so nobody matches "I0001 and male"
+        self.assertEqual(len(filter.apply(self.db)), 2128)
 
     def test_I0001andI0002(self):
         filter = self.filters["I0001 and I0002"]
