@@ -361,15 +361,15 @@ class OptimizerTest(unittest.TestCase):
         results = filter.apply(self.db)
         self.assertEqual(len(results), 2)
 
-    def test_I0001orI0002_only_reads_matches(self):
-        # every rule of the "or" is optimized, so only the union is read
+    def test_I0001orI0002_reads_no_objects(self):
+        # every rule of the "or" is optimized and exact, so no object is read
         filter = self.filters["I0001 or I0002"]
         with mock.patch.object(
             filter, "get_object", wraps=filter.get_object
         ) as get_object:
             results = filter.apply(self.db)
         self.assertEqual(len(results), 2)
-        self.assertEqual(get_object.call_count, 2)
+        self.assertEqual(get_object.call_count, 0)
 
     def assert_same_as_testing_each(self, name):
         filter = self.filters[name]
