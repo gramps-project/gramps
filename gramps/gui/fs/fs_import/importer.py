@@ -206,10 +206,6 @@ class FSToGrampsImporter(CoreFSToGrampsImporter):
             self.fs_TreeImp.add_spouses(set(todo), progress_callback=progress.step)
 
         if self.include_notes or self.include_sources:
-            progress.set_pass(
-                _("Downloading notes… (7/11)"),
-                len(self.fs_TreeImp.persons) + len(self.fs_TreeImp.relationships),
-            )
             print(_("Downloading notes and sources…"))
 
             def _fetch_raw(url_path: str) -> Any:
@@ -226,8 +222,22 @@ class FSToGrampsImporter(CoreFSToGrampsImporter):
                 return fn(url_path)
 
             fs_persons = list(self.fs_TreeImp.persons or [])
-            fs_families = list(self.fs_TreeImp.relationships or [])
+            fs_families = [
+                relationship
+                for relationship in self.fs_TreeImp.relationships or []
+                if relationship.type == "http://gedcomx.org/Couple"
+            ]
             total = len(fs_persons) + len(fs_families)
+            progress.set_pass(_("Downloading notes… (7/11)"), total)
+
+            person_resources: list[str] = []
+            family_resources: list[str] = []
+            if self.include_notes:
+                person_resources.append("notes")
+                family_resources.append("notes")
+            if self.include_sources:
+                person_resources.extend(("sources", "memories"))
+                family_resources.append("sources")
 
             # Group the URLs to fetch per person/family (for progress
             # reporting), but fetch all of them concurrently -- matching
@@ -238,15 +248,14 @@ class FSToGrampsImporter(CoreFSToGrampsImporter):
             # import.
             work_items: list[list[str]] = [
                 [
-                    f"/platform/tree/persons/{fs_person.id}/notes",
-                    f"/platform/tree/persons/{fs_person.id}/sources",
-                    f"/platform/tree/persons/{fs_person.id}/memories",
+                    f"/platform/tree/persons/{fs_person.id}/{resource}"
+                    for resource in person_resources
                 ]
                 for fs_person in fs_persons
             ] + [
                 [
-                    f"/platform/tree/couple-relationships/{fs_family.id}/notes",
-                    f"/platform/tree/couple-relationships/{fs_family.id}/sources",
+                    f"/platform/tree/couple-relationships/{fs_family.id}/{resource}"
+                    for resource in family_resources
                 ]
                 for fs_family in fs_families
             ]
@@ -286,7 +295,8 @@ class FSToGrampsImporter(CoreFSToGrampsImporter):
                         % {"done": done, "total": total}
                     )
 
-            fetch_source_dates(self.fs_TreeImp)
+            if self.include_sources:
+                fetch_source_dates(self.fs_TreeImp)
 
         if self.verbosity >= 3:
             res = deserialize.to_string(self.fs_TreeImp)
