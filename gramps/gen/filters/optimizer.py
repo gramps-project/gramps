@@ -82,8 +82,9 @@ class Optimizer:
             limits = [
                 self.compute_potential_handles_for_rule(rule) for rule in filter.flist
             ]
-            if all(rule_in is not None for rule_in, _, _ in limits):
-                handles_in = set().union(*(rule_in for rule_in, _, _ in limits))
+            rule_ins = [rule_in for rule_in, _, _ in limits if rule_in is not None]
+            if len(rule_ins) == len(limits):
+                handles_in = set().union(*rule_ins)
                 exact = all(
                     rule_out is None and rule_exact
                     for _, rule_out, rule_exact in limits
@@ -109,8 +110,9 @@ class Optimizer:
         are exactly the objects it matches.
         """
         # Has to be of the appropriate type
-        if getattr(rule, "selected_handles", None) is not None:
-            return (rule.selected_handles, None, True)
+        selected_handles = getattr(rule, "selected_handles", None)
+        if selected_handles is not None:
+            return (selected_handles, None, True)
         if hasattr(rule, "find_filter"):
             filter = rule.find_filter()
             if filter and self.is_same_namespace(filter):
