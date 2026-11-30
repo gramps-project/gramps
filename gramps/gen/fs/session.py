@@ -36,9 +36,13 @@ useful env vars:
 
 from __future__ import annotations
 
+# ------------------------
+# Python modules
+# ------------------------
 import base64
 import hashlib
 import logging
+import math
 import os
 import re
 import secrets
@@ -48,14 +52,22 @@ import threading
 import time
 import webbrowser
 from dataclasses import dataclass
+from datetime import timezone
+from email.utils import parsedate_to_datetime
 from functools import wraps
 from io import BytesIO
 from typing import Any, Callable, ClassVar, Concatenate, ParamSpec, TypeVar
 from urllib.parse import parse_qs, urlencode, urljoin, urlparse, urlunparse
 
+# ------------------------
+# Third-party modules
+# ------------------------
 import certifi
 import requests
 
+# ------------------------
+# Gramps modules
+# ------------------------
 from gramps.gen.config import config
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.constfunc import win
@@ -68,6 +80,8 @@ GLOBAL_SESSION: "Session | None" = None
 SESSION: "Session | None" = None
 
 DEFAULT_LOOPBACK_REDIRECT = "http://127.0.0.1:57938/familysearch-auth"
+_API_READ_RETRIES = 2
+_API_RETRY_WAIT_S = 30.0
 
 
 def _debug_enabled() -> bool:
@@ -500,6 +514,8 @@ class Session(requests.Session):
 
         self.auth_generation = 0
         self._auth_state_lock = threading.RLock()
+        self._api_retry_context: _AuthContext | None = None
+        self._api_retry_until = 0.0
         self.access_token: str | None = None
         self.refresh_token: str | None = None
         self.id_token: str | None = None
@@ -1097,6 +1113,14 @@ class Session(requests.Session):
                 self._mark_auth_required(status)
                 return True
         if status in (429, 502, 503, 504):
+            context = self._auth_context()
+            if self._api_retry_context != context:
+                self._api_retry_context = context
+                self._api_retry_until = 0.0
+            self._api_retry_until = max(
+                self._api_retry_until,
+                time.monotonic() + self._api_retry_delay(response, 1.0),
+            )
             self.last_recovery_kind = "temporary_failure"
             self._set_status(
                 "API_FAIL",
@@ -1108,7 +1132,7 @@ class Session(requests.Session):
             self._set_status(
                 "API_FAIL", _("FamilySearch access was not permitted."), status
             )
-        elif 200 <= status < 300:
+        elif 200 <= status < 300 and time.monotonic() >= self._api_retry_until:
             recovering = self.last_recovery_kind != "none"
             self.last_recovery_kind = "none"
             if recovering and self.access_token:
@@ -1297,9 +1321,8 @@ class Session(requests.Session):
                 if authorization.startswith("Bearer ")
                 else self.access_token
             )
-        method = getattr(super(), method_name)
         _dbg(f"{method_name.upper()} {_safe_url_for_log(url)}")
-        response = method(url, **kwargs)
+        response = self._request_with_cooldown(method_name, url, context, **kwargs)
         with self._auth_state_lock:
             if context != self._auth_context():
                 raise FSException(_("The FamilySearch session changed. Try again."))
@@ -1333,12 +1356,131 @@ class Session(requests.Session):
         _dbg(
             f"{method_name.upper()} {_safe_url_for_log(url)} retry after token refresh"
         )
-        response = method(url, **retry_kwargs)
+        response = self._request_with_cooldown(
+            method_name, url, context, **retry_kwargs
+        )
         with self._auth_state_lock:
             if context != self._auth_context():
                 raise FSException(_("The FamilySearch session changed. Try again."))
             if not self._observe_api_response(response) and response.status_code == 401:
                 self._mark_auth_required(401)
+        return response
+
+    @staticmethod
+    def _api_retry_delay(response: requests.Response, fallback: float) -> float:
+        """Read the server's delay without shortening a valid Retry-After.
+
+        :param response: The temporary failure response.
+        :param fallback: The delay for absent or malformed server guidance.
+        :returns: A finite, nonnegative delay in seconds.
+        """
+        value = response.headers.get("Retry-After")
+        if value is not None:
+            try:
+                delay = float(value)
+            except (ValueError, TypeError):
+                try:
+                    date = parsedate_to_datetime(value)
+                    if date.tzinfo is None:
+                        date = date.replace(tzinfo=timezone.utc)
+                    delay = max(0.0, date.timestamp() - time.time())
+                except (ValueError, TypeError, OverflowError):
+                    delay = -1.0
+            if math.isfinite(delay) and delay >= 0:
+                return delay
+        try:
+            payload = response.json()
+            value = payload.get("retry_after") if isinstance(payload, dict) else None
+            if not isinstance(value, bool) and isinstance(value, (int, float, str)):
+                delay = float(value)
+                if math.isfinite(delay) and delay >= 0:
+                    return delay
+        except (ValueError, TypeError, OverflowError):
+            pass
+        return fallback
+
+    def _request_with_cooldown(
+        self, method_name: str, url: str, context: _AuthContext, **kwargs: Any
+    ) -> requests.Response:
+        """Share server cooldowns and bound retries to safe GET and HEAD reads.
+
+        :param method_name: The transport method; writes are never replayed.
+        :param url: The routed API endpoint.
+        :param context: The sign-in identity belonging to this request.
+        :param kwargs: Options forwarded unchanged to requests.
+        :returns: The final response, or a local 429 while a long cooldown lasts.
+        :raises FSException: If the sign-in changes while waiting or sending.
+        :raises requests.RequestException: If a transport failure persists.
+        """
+        method = getattr(super(), method_name)
+        safe_read = method_name.lower() in {"get", "head"}
+        deadline = time.monotonic() + _API_RETRY_WAIT_S
+        response: requests.Response | None = None
+        for attempt in range(_API_READ_RETRIES + 1):
+            while True:
+                with self._auth_state_lock:
+                    if context != self._auth_context():
+                        raise FSException(
+                            _("The FamilySearch session changed. Try again.")
+                        )
+                    if self._api_retry_context != context:
+                        self._api_retry_context = context
+                        self._api_retry_until = 0.0
+                    now = time.monotonic()
+                    remaining = self._api_retry_until - now
+                    if remaining <= 0:
+                        break
+                    if now >= deadline:
+                        if response is not None:
+                            return response
+                        blocked = self._unavailable_response(429)
+                        blocked.headers["Retry-After"] = str(math.ceil(remaining))
+                        blocked.headers["Content-Type"] = "application/json"
+                        blocked.raw = BytesIO(b'{"error":"rate_limited"}')
+                        return blocked
+                if threading.current_thread() is threading.main_thread():
+                    self._iterate_ui_events()
+                time.sleep(min(remaining, deadline - now, 0.1))
+            if response is not None:
+                response.close()
+            try:
+                response = method(url, **kwargs)
+            except (requests.ConnectionError, requests.Timeout) as error:
+                with self._auth_state_lock:
+                    if context != self._auth_context():
+                        raise FSException(
+                            _("The FamilySearch session changed. Try again.")
+                        ) from error
+                    if (
+                        not safe_read
+                        or isinstance(error, requests.exceptions.SSLError)
+                        or attempt == _API_READ_RETRIES
+                        or time.monotonic() >= deadline
+                    ):
+                        raise
+                    response = self._unavailable_response()
+            with self._auth_state_lock:
+                if context != self._auth_context():
+                    raise FSException(_("The FamilySearch session changed. Try again."))
+                if response.status_code not in {429, 502, 503, 504}:
+                    return response
+                delay = self._api_retry_delay(response, float(2**attempt))
+                self._api_retry_until = max(
+                    self._api_retry_until, time.monotonic() + delay
+                )
+                self.last_recovery_kind = "temporary_failure"
+                self._set_status(
+                    "API_FAIL",
+                    _("FamilySearch is temporarily unavailable. Try again later."),
+                    response.status_code,
+                )
+                if (
+                    not safe_read
+                    or attempt == _API_READ_RETRIES
+                    or self._api_retry_until > deadline
+                ):
+                    return response
+        assert response is not None
         return response
 
     def _route_api_request(
@@ -1366,6 +1508,10 @@ class Session(requests.Session):
                 if self._is_proxyable_foundation_url(text_url):
                     url = self._foundation_proxy_absolute_url(text_url)
                     routed = True
+            elif text_url.startswith(("http://", "https://")):
+                target = urlparse(text_url)
+                api = urlparse(self.api_url)
+                routed = (target.scheme, target.netloc) == (api.scheme, api.netloc)
             elif not text_url.startswith("http"):
                 url = (
                     self._foundation_proxy_url(text_url)
