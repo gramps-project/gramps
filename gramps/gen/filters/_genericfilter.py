@@ -180,8 +180,8 @@ class GenericFilter:
 
         # use the Optimizer to refine the set of possible_handles
         optimizer = Optimizer(self)
-        handles_in, handles_out, exact = (
-            optimizer.compute_potential_handles_for_filter(self)
+        handles_in, handles_out, exact = optimizer.compute_potential_handles_for_filter(
+            self
         )
 
         # Intersect optimizer results with possible_handles to ensure we only
