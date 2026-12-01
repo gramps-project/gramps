@@ -560,11 +560,19 @@ class IntermediateSource:
     collection: str | None = None
     collection_url: str | None = None
 
-    def from_fs(self, fs_sd, fs_sr):
-        """Fill this object from an FS source description."""
+    def from_fs(
+        self,
+        fs_sd: deserialize.SourceDescription,
+        fs_sr: deserialize.SourceReference | None,
+    ) -> None:
+        """Fill this object from a FamilySearch source description.
+
+        :param fs_sd: The source description to import.
+        :param fs_sr: The associated source reference, if available.
+        """
         self.id = fs_sd.id
         self.repository_name = "FamilySearch"
-        self.source_title = "FamilySearch"
+        self.source_title = None
         self.citation_title = None
         self.page_or_position = None
         self.confidence_label = None
@@ -654,8 +662,12 @@ class IntermediateSource:
                             if line.startswith(prefix)
                             else line.strip()
                         )
-            if not self.source_title and len(lines) >= 1:
-                self.source_title = lines[0]
+
+        self.source_title = (
+            (self.source_title or "").strip()
+            or (self.citation_title or "").strip()
+            or "FamilySearch"
+        )
 
         if hasattr(fs_sd, "_date") and fs_sd._date:
             self.date = fs_sd._date
