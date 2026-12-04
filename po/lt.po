@@ -7,13 +7,17 @@
 # Vykintas Vyšniauskas <vykintasv@gmail.com>, 2025.
 # Tadas Masiulionis <tadzikaz@gmail.com>, 2025.
 # openSUSE Lietuviškai <opensuse.lietuviu.kalba@gmail.com>, 2026.
+# Rokas <370rokas@users.noreply.hosted.weblate.org>, 2026.
+# Tadas Masiulionis <tadasmasiulionis@users.noreply.hosted.weblate.org>, 2026.
+# openSUSE Lietuviškai <opensuse.lietuviu.kalba@users.noreply.hosted.weblate.org>, 2026.
 msgid ""
 msgstr ""
 "Project-Id-Version: lt\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-09-13 00:06+0100\n"
-"PO-Revision-Date: 2026-01-11 10:01+0000\n"
-"Last-Translator: openSUSE Lietuviškai <opensuse.lietuviu.kalba@gmail.com>\n"
+"PO-Revision-Date: 2026-12-04 23:12+0000\n"
+"Last-Translator: openSUSE Lietuviškai "
+"<opensuse.lietuviu.kalba@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Lithuanian <https://hosted.weblate.org/projects/gramps-"
 "project/gramps/lt/>\n"
 "Language: lt\n"
@@ -22,7 +26,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
 "(n%100<10 || n%100>=20) ? 1 : 2);\n"
-"X-Generator: Weblate 5.15.1\n"
+"X-Generator: Weblate 2026.12.2.dev0\n"
 "Generated-By: pygettext.py 1.4\n"
 
 #: ../data/holidays.xml:3
@@ -279,9 +283,8 @@ msgstr ""
 "Visi jūsų tyrimai yra organizuoti, randami bei tiek tikslūs, kiek reikalinga."
 
 #: ../data/org.gramps_project.Gramps.metainfo.xml.in:13
-#, fuzzy
 msgid "Gramps Development Team"
-msgstr "Gramps genealogijos sistema"
+msgstr "Gramps kūrimo komanda"
 
 #: ../data/org.gramps_project.Gramps.metainfo.xml.in:30
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:286
@@ -500,7 +503,7 @@ msgid ""
 "family unit as two parents and their children."
 msgstr ""
 "<b>Šeimos vaizdas</b><br/>Šeimos Vaizdas naudojamas atvaizduoti įprastą "
-"šeimos sudėtį, kaip du tėvai ir jų vaikai"
+"šeimos sudėtį, kaip du tėvai ir jų vaikai."
 
 #: ../data/tips.xml:27
 #, fuzzy
@@ -3330,7 +3333,7 @@ msgstr ""
 "Nepavyko prisijungti prie duombazės.\n"
 "\n"
 "%(message)s\n"
-"Patikrinkite savo prisijungimo nustatymų failą:\n"
+"Patikrinkite savo prisijungimo nustatymų rinkmeną:\n"
 "%(settings_file)s"
 
 #: ../gramps/gen/db/exceptions.py:212
@@ -6702,7 +6705,7 @@ msgstr "Tai saugyklos su atitinkamu nuorodų skaičiumi"
 #: ../gramps/gui/merge/mergerepository.py:46
 msgctxt "repo"
 msgid "Name:"
-msgstr "Vardas:"
+msgstr "Pavadinimas:"
 
 #: ../gramps/gen/filters/rules/repository/_hasrepo.py:57
 msgid "Address:"
@@ -6979,7 +6982,7 @@ msgstr "Šeima"
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2084
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2288
 msgid "Not connected to FamilySearch"
-msgstr ""
+msgstr "Neprijungta prie FamilySearch"
 
 #: ../gramps/gen/fs/compare/aggregate.py:326
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:623
@@ -7036,7 +7039,7 @@ msgstr "Šeimos"
 #: ../gramps/gen/fs/compare/aggregate.py:352
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:640
 msgid "Facts"
-msgstr ""
+msgstr "Faktai"
 
 #: ../gramps/gen/fs/compare/comparators.py:334
 #: ../gramps/gen/fs/compare/comparators.py:341 ../gramps/gen/utils/string.py:49
@@ -7253,7 +7256,7 @@ msgstr "Atnaujinamas vaizdas"
 #: ../gramps/gen/fs/fs_import/sources.py:406
 #, python-format
 msgid "Loading FamilySearch source %(current)d/%(total)d"
-msgstr ""
+msgstr "Įkeliamas FamilySearch šaltinis %(current)d/%(total)d"
 
 #: ../gramps/gen/fs/fs_import/sources.py:611
 #: ../gramps/gen/fs/fs_import/sources.py:614
@@ -7344,18 +7347,15 @@ msgid "Loading FamilySearch relationship sources"
 msgstr "Šeimos ryšiai"
 
 #: ../gramps/gen/fs/sync_directions.py:493
-#, fuzzy, python-brace-format
-#| msgid "In-Memory"
+#, python-brace-format
 msgid "Memory: {t}"
-msgstr "Atmintyje"
+msgstr "Atmintis: {t}"
 
 #: ../gramps/gen/fs/sync_directions.py:494
 #: ../gramps/gui/fs/sync_directions.py:600
 #: ../gramps/gui/fs/sync_directions.py:778
-#, fuzzy
-#| msgid "Date(s) missing"
 msgid "(missing)"
-msgstr "Trūksta datos(ų)"
+msgstr "(trūksta)"
 
 #: ../gramps/gen/fs/sync_directions.py:832 ../gramps/gen/lib/note.py:105
 #: ../gramps/gen/plug/docgen/graphdoc.py:321
@@ -7402,7 +7402,7 @@ msgstr "Pastaba"
 #: ../gramps/gen/fs/sync_directions.py:1095
 #: ../gramps/gui/fs/sync_directions.py:871
 msgid "Updated from Gramps"
-msgstr ""
+msgstr "Atnaujinta iš Gramps"
 
 #: ../gramps/gen/fs/sync_directions.py:1259
 #: ../gramps/gui/fs/sync_directions.py:1680
@@ -7414,7 +7414,7 @@ msgstr "Sukūrė %(author)s"
 #: ../gramps/gen/fs/tags.py:322
 #, python-format
 msgid "Group %(num)d"
-msgstr ""
+msgstr "Grupė %(num)d"
 
 #: ../gramps/gen/fs/tags.py:333
 #, python-format
@@ -7513,7 +7513,7 @@ msgstr "Adresas"
 #: ../gramps/plugins/view/noteview.py:85 ../gramps/plugins/view/repoview.py:97
 #: ../gramps/plugins/view/sourceview.py:88
 msgid "Private"
-msgstr "Asmeniškas"
+msgstr "Asmeninis"
 
 #: ../gramps/gen/lib/address.py:111 ../gramps/gen/lib/attribute.py:248
 #: ../gramps/gen/lib/childref.py:112 ../gramps/gen/lib/event.py:195
@@ -8426,7 +8426,7 @@ msgstr "Apylinkė"
 
 #: ../gramps/gen/lib/eventroletype.py:89
 msgid "Officiator"
-msgstr ""
+msgstr "Ceremonijos vedėjas"
 
 #: ../gramps/gen/lib/eventtype.py:151
 msgid "Life Events"
@@ -9010,7 +9010,7 @@ msgstr "Civilinis surašymas"
 
 #: ../gramps/gen/lib/fs/familysearchsync.py:73
 msgid "FamilySearch sync"
-msgstr ""
+msgstr "FamilySearch sinchronizacija"
 
 #: ../gramps/gen/lib/fs/familysearchsync.py:76 ../gramps/gui/fs/actions.py:845
 #: ../gramps/gui/fs/fs_import/options.py:38
@@ -9031,19 +9031,19 @@ msgstr "Statistikos diagramos grampletas"
 
 #: ../gramps/gen/lib/fs/familysearchsync.py:84
 msgid "Confirmed timestamp"
-msgstr ""
+msgstr "Patvirtinta laiko žyma"
 
 #: ../gramps/gen/lib/fs/familysearchsync.py:88
 msgid "Gramps modified timestamp"
-msgstr ""
+msgstr "Gramps modifikuota laiko žyma"
 
 #: ../gramps/gen/lib/fs/familysearchsync.py:92
 msgid "FamilySearch modified timestamp"
-msgstr ""
+msgstr "FamilySearch modifikuota laiko žyma"
 
 #: ../gramps/gen/lib/fs/familysearchsync.py:96
 msgid "Essential conflict"
-msgstr ""
+msgstr "Esminis konfliktas"
 
 #: ../gramps/gen/lib/fs/familysearchsync.py:98
 #, fuzzy
@@ -9978,7 +9978,7 @@ msgstr "Tinkalapis"
 #: ../gramps/gen/lib/styledtexttagtype.py:74
 #: ../gramps/gui/widgets/styledtexteditor.py:83
 msgid "Strikethrough"
-msgstr ""
+msgstr "Perbraukimas"
 
 #: ../gramps/gen/lib/styledtexttagtype.py:75
 #: ../gramps/gui/widgets/styledtexteditor.py:83
@@ -10931,7 +10931,7 @@ msgstr "Laikas"
 
 #: ../gramps/gen/plug/docgen/treedoc.py:266
 msgid "Direction that the graph will grow over time."
-msgstr ""
+msgstr "Kryptis, kuria diagrama laikui bėgant plėsis."
 
 #: ../gramps/gen/plug/docgen/treedoc.py:270
 #, fuzzy
@@ -10978,7 +10978,7 @@ msgstr "Tuščia ataskaita"
 
 #: ../gramps/gen/plug/docgen/treedoc.py:848
 msgid "PDF"
-msgstr ""
+msgstr "PDF"
 
 #: ../gramps/gen/plug/docgen/treedoc.py:858
 #, fuzzy
@@ -12896,13 +12896,12 @@ msgid "Email"
 msgstr "El. paštas"
 
 #: ../gramps/gui/configure.py:786
-#, fuzzy
 msgid ""
 "Enter information about yourself so people can contact you when you "
 "distribute your Family Tree."
 msgstr ""
-"Įveskite informaciją apie save, kad kiti žmonės galėtų su jumis susisiekti "
-"dėl platinamo giminės medžio"
+"Įveskite informaciją apie save, kad žmonės galėtų su jumis susisiekti, kai "
+"platinsite savo šeimos medį."
 
 #: ../gramps/gui/configure.py:808 ../gramps/gui/configure.py:909
 msgid "ID Formats"
@@ -12919,6 +12918,10 @@ msgid ""
 "string. \"I%05d\" creates IDs from I00000 to I99999. Large databases may "
 "need larger IDs. \"I%06d\" creates IDs from I000000 to I999999.\n"
 msgstr ""
+"Numatytuosius Gramps identifikatorių formatus sudaro raidinis priešdėlis ir "
+"toliau eina skaitmenų seka. „I%05d“ sukuria identifikatorius nuo I00000 iki "
+"I99999. Didelėms duomenų bazėms gali prireikti ilgesnių identifikatorių. „"
+"I%06d“ sukuria identifikatorius nuo I000000 iki I999999.\n"
 
 #: ../gramps/gui/configure.py:919
 #, fuzzy
@@ -12926,14 +12929,12 @@ msgid "Colors used for boxes in the graphical views"
 msgstr "Nustatykite dėžučių spalvas grafinėje peržiūroje"
 
 #: ../gramps/gui/configure.py:930
-#, fuzzy
 msgid "Dark colors"
-msgstr "Šeimos spalvos"
+msgstr "Tamsios spalvos"
 
 #: ../gramps/gui/configure.py:930
-#, fuzzy
 msgid "Light colors"
-msgstr "Šeimos spalvos"
+msgstr "Šviesios spalvos"
 
 #: ../gramps/gui/configure.py:935
 #, fuzzy
@@ -12941,41 +12942,36 @@ msgid "Color scheme"
 msgstr "Spalvos"
 
 #: ../gramps/gui/configure.py:939 ../gramps/gui/configure.py:3009
-#, fuzzy
 msgid "Restore to defaults"
-msgstr "Atstatyti numatytuosius grampletus?"
+msgstr "Atstatyti į numatytuosius nustatymus"
 
 #: ../gramps/gui/configure.py:940
 msgid "Restore colors for current theme to default."
-msgstr ""
+msgstr "Atkurti numatytąsias esamas temos spalvas."
 
 #: ../gramps/gui/configure.py:947
-#, fuzzy
 msgid "Colors for Male persons"
-msgstr "Dublikatų spalva"
+msgstr "Spalvos vyrams"
 
 #: ../gramps/gui/configure.py:948
 msgid "Colors for Female persons"
-msgstr ""
+msgstr "Spalvos moterims"
 
 #: ../gramps/gui/configure.py:949
 msgid "Colors for people who are neither male nor female"
-msgstr ""
+msgstr "Spalvos žmonėms, kurie nėra nei vyrai, nei moterys"
 
 #: ../gramps/gui/configure.py:950
-#, fuzzy
 msgid "Colors for Unknown persons"
-msgstr "(nežinomas asmuo)"
+msgstr "Spalvos nežinomiems asmenims"
 
 #: ../gramps/gui/configure.py:951
-#, fuzzy
 msgid "Colors for Family nodes"
-msgstr "Parodyti pastabas apie šeimą"
+msgstr "Spalvos šeimos mazgams"
 
 #: ../gramps/gui/configure.py:952
-#, fuzzy
 msgid "Other colors"
-msgstr "Lyčių spalvos"
+msgstr "Kitos spalvos"
 
 #: ../gramps/gui/configure.py:955
 msgid "Background for Alive"
@@ -13043,28 +13039,26 @@ msgid "Warnings and Error dialogs"
 msgstr "Įspėjimų ir klaidų langai"
 
 #: ../gramps/gui/configure.py:1057
-#, fuzzy
 msgid "Suppress warning when adding parents to a child"
-msgstr "Nerodyti perspėjimo, kai vaikui pridedami tėvai."
+msgstr "Nerodyti perspėjimo, kai vaikui pridedami tėvai"
 
 #: ../gramps/gui/configure.py:1065
-#, fuzzy
 msgid "Suppress warning when canceling with changed data"
 msgstr ""
-"Nerodyti įspėjimo, kai atšaukiamas pataisymas su pasikeitusiais duomenimis."
+"Nerodyti įspėjimo, kai atšaukiamas pataisymas su pasikeitusiais duomenimis"
 
 #: ../gramps/gui/configure.py:1073
 msgid "Suppress warning about missing researcher when exporting to GEDCOM"
-msgstr "Iškeliant į GEDCOM, nerodyti įspėjimo apie nesamą tyrėją."
+msgstr "Nerodyti įspėjimo apie nesamą tyrėją, kai iškeliama į GEDCOM"
 
 #: ../gramps/gui/configure.py:1081
 msgid "Suppress tooltip warnings about data being saved immediately"
-msgstr "Nerodyti įspėjamųjų tekstų apie nedelsiant išsaugomus duomenis"
+msgstr ""
+"Nerodyti patariamųjų pranešimų apie tai, kad duomenys išsaugomi nedelsiant"
 
 #: ../gramps/gui/configure.py:1089
-#, fuzzy
 msgid "Show plugin status dialog on plugin load error"
-msgstr "Kai įskiepis įkeliamas su klaida, rodyti įskiepio būsenos dialogą."
+msgstr "Rodyti įskiepio būsenos langą, jei įkeliant įskiepį įvyko klaida"
 
 #: ../gramps/gui/configure.py:1095
 msgid "Warnings"
@@ -13370,7 +13364,7 @@ msgstr "Pakeistos datos formatas įsigalios tik iš naujo paleidus Gramps."
 
 #: ../gramps/gui/configure.py:2056
 msgid "Calculation limits"
-msgstr "Skaičiavimo ribos"
+msgstr "Skaičiavimo apribojimai"
 
 #: ../gramps/gui/configure.py:2063
 #, fuzzy
@@ -13424,7 +13418,7 @@ msgstr "Kartų skaičius ryšiams nustatyti"
 
 #: ../gramps/gui/configure.py:2138
 msgid "Limits"
-msgstr ""
+msgstr "Apribojimai"
 
 #: ../gramps/gui/configure.py:2151
 msgid "Environment Settings"
@@ -13847,16 +13841,15 @@ msgstr ""
 
 #: ../gramps/gui/configure.py:2856
 msgid "Use symbols"
-msgstr "Naudokite simbolius"
+msgstr "Naudoti ženklus"
 
 #: ../gramps/gui/configure.py:2870
 msgid "Select default death symbol"
 msgstr "Pasirinkite numatytąjį mirties simbolį"
 
 #: ../gramps/gui/configure.py:2880
-#, fuzzy
 msgid "Genealogical Symbols"
-msgstr "Genealogijos sistema"
+msgstr "Genealoginiai ženklai"
 
 #: ../gramps/gui/configure.py:2911 ../gramps/gui/glade/editfamily.glade:142
 #: ../gramps/gui/glade/editfamily.glade:405
@@ -13879,7 +13872,7 @@ msgstr "Nužudytas"
 
 #: ../gramps/gui/configure.py:3002
 msgid "Default genealogy symbols replacement"
-msgstr "Numatytasis genealogijos simbolių pakeitimas"
+msgstr "Numatytųjų genealogijos ženklų keitimas"
 
 #: ../gramps/gui/configure.py:3015
 msgid ""
@@ -15994,7 +15987,7 @@ msgstr "Kreipinys privalo būti duotame varde, kuris dažniausiai naudojamas."
 
 #: ../gramps/gui/editors/editname.py:342
 msgid "New Name"
-msgstr "Naujos vardas"
+msgstr "Naujas vardas"
 
 #: ../gramps/gui/editors/editname.py:411
 msgid "Break global name grouping?"
@@ -16930,7 +16923,7 @@ msgstr "Ryšiai"
 
 #: ../gramps/gui/filters/sidebar/_personsidebarfilter.py:110
 msgid "any"
-msgstr "bet kurį"
+msgstr "bet kokia"
 
 #: ../gramps/gui/filters/sidebar/_personsidebarfilter.py:163
 #: ../gramps/plugins/export/exportcsv.py:427
@@ -17258,7 +17251,7 @@ msgstr "Ieškomi šeimos vardai"
 #: ../gramps/gui/fs/actions.py:934
 #, python-format
 msgid "Search results: %(count)d"
-msgstr ""
+msgstr "Paieškos rezultatai: %(count)d"
 
 #: ../gramps/gui/fs/actions.py:937
 #, fuzzy
@@ -17278,10 +17271,13 @@ msgid ""
 "No FamilySearch person was imported. Check the selected person ID and try "
 "again."
 msgstr ""
+"Nė vienas asmuo iš FamilySearch nebuvo įkeltas. Patikrinkite pasirinkto "
+"asmens ID ir bandykite dar kartą."
 
 #: ../gramps/gui/fs/actions.py:1037
 msgid "Your tree is empty! Would you like to bulk import from FamilySearch?"
 msgstr ""
+"Jūsų medis tuščias! Ar norėtumėte atlikti masinį įkėlimą iš FamilySearch?"
 
 #: ../gramps/gui/fs/actions.py:1038
 #, fuzzy
@@ -17305,6 +17301,8 @@ msgstr "šeimos informacija nepilna"
 #: ../gramps/gui/fs/actions.py:1742 ../gramps/gui/fs/actions.py:1943
 msgid "No FamilySearch ID linked. Click 'Link FamilySearch ID' first."
 msgstr ""
+"Nesusietas FamilySearch ID. Pirmiausia spustelėkite „Susieti FamilySearch ID"
+"“."
 
 #: ../gramps/gui/fs/actions.py:1148
 #, fuzzy, python-brace-format
@@ -17314,12 +17312,12 @@ msgstr "Patvirtinti tėvai"
 
 #: ../gramps/gui/fs/actions.py:1170
 msgid "No parents found on FamilySearch for this person."
-msgstr ""
+msgstr "FamilySearch sistemoje šiam asmeniui tėvų nerasta."
 
 #: ../gramps/gui/fs/actions.py:1179 ../gramps/gui/fs/actions.py:1315
 #: ../gramps/gui/fs/actions.py:1483
 msgid "  - already in tree"
-msgstr ""
+msgstr "  - jau yra medyje"
 
 #: ../gramps/gui/fs/actions.py:1182
 #, fuzzy
@@ -17328,7 +17326,7 @@ msgstr "Importuotojas"
 
 #: ../gramps/gui/fs/actions.py:1197
 msgid "Parents imported but could not be located in the local database."
-msgstr ""
+msgstr "Tėvai buvo įkelti, tačiau vietinėje duombazėje jų rasti nepavyko."
 
 #: ../gramps/gui/fs/actions.py:1201
 #, fuzzy
@@ -17347,12 +17345,12 @@ msgstr ""
 
 #: ../gramps/gui/fs/actions.py:1300
 msgid "No children found on FamilySearch for this person."
-msgstr ""
+msgstr "Šiam asmeniui vaikų nerasta FamilySearch sistemoje."
 
 #: ../gramps/gui/fs/actions.py:1312
 #, python-brace-format
 msgid " (other parent: {name})"
-msgstr ""
+msgstr " (kiti tėvai: {name})"
 
 #: ../gramps/gui/fs/actions.py:1319
 #, fuzzy
@@ -17362,7 +17360,7 @@ msgstr "Išvardinti vaikus"
 
 #: ../gramps/gui/fs/actions.py:1339
 msgid "Children imported but could not be located in the local database."
-msgstr ""
+msgstr "Vaikai buvo įkelti, tačiau vietinėje duombazėje jų rasti nepavyko."
 
 #: ../gramps/gui/fs/actions.py:1343
 #, fuzzy
@@ -17372,16 +17370,16 @@ msgstr "Šeimos vaikai"
 
 #: ../gramps/gui/fs/actions.py:1411
 msgid "Child(ren) imported and linked."
-msgstr ""
+msgstr "Vaikas (-ai) įkeltas (-i) ir susietas (-i)."
 
 #: ../gramps/gui/fs/actions.py:1443
 #, python-brace-format
 msgid "Failed to fetch spouses: {e}"
-msgstr ""
+msgstr "Nepavyko gauti sutuoktinių: {e}"
 
 #: ../gramps/gui/fs/actions.py:1474
 msgid "No spouses found on FamilySearch for this person."
-msgstr ""
+msgstr "Šiam asmeniui sutuoktinių nerasta FamilySearch sistemoje."
 
 #: ../gramps/gui/fs/actions.py:1486
 #, fuzzy
@@ -17391,6 +17389,7 @@ msgstr "_Pašalinti objektą"
 #: ../gramps/gui/fs/actions.py:1501
 msgid "Spouses imported but could not be located in the local database."
 msgstr ""
+"Sutuoktiniai buvo įkelti, tačiau vietinėje duombazėje jų rasti nepavyko."
 
 #: ../gramps/gui/fs/actions.py:1505
 #, fuzzy
@@ -17400,7 +17399,7 @@ msgstr "Šeimos nuorodos"
 
 #: ../gramps/gui/fs/actions.py:1555
 msgid "Spouse(s) imported and linked."
-msgstr ""
+msgstr "Sutuoktinis (-iai) įkeltas (-i) ir susietas (-i)."
 
 #: ../gramps/gui/fs/actions.py:1645
 #, python-brace-format
@@ -17421,10 +17420,8 @@ msgid "Cleared on-disk cache: (not available / not supported by cache helper)"
 msgstr ""
 
 #: ../gramps/gui/fs/actions.py:1660 ../gramps/gui/fs/actions.py:1661
-#, fuzzy
-#| msgid "Family has changed"
 msgid "FamilySearch Tags"
-msgstr "Šeima pasikeitė"
+msgstr "FamilySearch gairės"
 
 #: ../gramps/gui/fs/actions.py:1662
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1768
@@ -17457,10 +17454,9 @@ msgid ""
 msgstr ""
 
 #: ../gramps/gui/fs/actions.py:1705
-#, fuzzy, python-brace-format
-#| msgid "Rename failed"
+#, python-brace-format
 msgid "Retag failed: {e}"
-msgstr "Pervadinimas nepavyko"
+msgstr "Pakartotinis žymėjimas nepavyko: {e}"
 
 #: ../gramps/gui/fs/actions.py:1756
 msgid "FamilySearch: Update FSID after redirect"
@@ -17474,7 +17470,7 @@ msgstr ""
 #: ../gramps/gui/fs/actions.py:1809
 #, python-brace-format
 msgid "Failed to download from FamilySearch: {e}"
-msgstr ""
+msgstr "Nepavyko atsisiųsti iš FamilySearch: {e}"
 
 #: ../gramps/gui/fs/actions.py:1814
 #, fuzzy
@@ -17483,10 +17479,9 @@ msgid "FamilySearch: Sync this person"
 msgstr "Pasižymėti šį asmenį"
 
 #: ../gramps/gui/fs/actions.py:1874
-#, fuzzy, python-brace-format
-#| msgid "Saving failed"
+#, python-brace-format
 msgid "Sync failed: {e}"
-msgstr "Išsaugoti nepavyko"
+msgstr "Nepavyko sinchronizacija: {e}"
 
 #: ../gramps/gui/fs/actions.py:1882
 msgid ""
@@ -17496,26 +17491,24 @@ msgstr ""
 #: ../gramps/gui/fs/actions.py:1927
 #, python-brace-format
 msgid "Export to FamilySearch failed: {e}"
-msgstr ""
+msgstr "Nepavyko įkelti į FamilySearch: {e}"
 
 #: ../gramps/gui/fs/actions.py:1959
 #, python-brace-format
 msgid "Sync to FamilySearch failed: {e}"
-msgstr ""
+msgstr "Nepavyko sinchronizuoti su FamilySearch: {e}"
 
 #: ../gramps/gui/fs/compare/options.py:46
-#, fuzzy
-#| msgid "Family Citations"
 msgid "FamilySearch Compare Options"
-msgstr "Šeimos citatos"
+msgstr "FamilySearch palyginimo parinktys"
 
 #: ../gramps/gui/fs/compare/options.py:49
 msgid "Days between comparisons"
-msgstr ""
+msgstr "Dienos tarp palyginimų"
 
 #: ../gramps/gui/fs/compare/options.py:50
 msgid "Number of days between two comparisons."
-msgstr ""
+msgstr "Dienų skaičius tarp dviejų palyginimų."
 
 #: ../gramps/gui/fs/compare/options.py:54
 #, fuzzy
@@ -17525,7 +17518,7 @@ msgstr "Dalijama informacija"
 
 #: ../gramps/gui/fs/compare/options.py:56
 msgid "Compare regardless of the number of days since the last run."
-msgstr ""
+msgstr "Palyginkite, nepaisant to, kiek dienų praėjo nuo paskutinio paleidimo."
 
 #: ../gramps/gui/fs/compare/options.py:62
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:1221
@@ -17534,7 +17527,7 @@ msgstr "Asmenų filtras"
 
 #: ../gramps/gui/fs/compare/window.py:91 ../gramps/gui/viewmanager.py:626
 msgid "FamilySearch is not configured (no session)."
-msgstr ""
+msgstr "FamilySearch nesukonfigūruota (nėra sesijos)."
 
 #: ../gramps/gui/fs/compare/window.py:212
 #, python-brace-format
@@ -17542,13 +17535,13 @@ msgid ""
 "Could not open compare window:\n"
 "{e}"
 msgstr ""
+"Nepavyko atverti palyginimo lango:\n"
+"{e}"
 
 #: ../gramps/gui/fs/compare/window.py:222
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1967
-#, fuzzy
-#| msgid "Family Colors"
 msgid "FamilySearch Compare"
-msgstr "Šeimos spalvos"
+msgstr "FamilySearch palyginimas"
 
 #: ../gramps/gui/fs/compare/window.py:225 ../gramps/gui/glade/rule.glade:509
 #: ../gramps/gui/glade/styleeditor.glade:416
@@ -17560,7 +17553,7 @@ msgstr "Parinktys"
 
 #: ../gramps/gui/fs/compare/window.py:236
 msgid "FamilySearch: Compare"
-msgstr ""
+msgstr "FamilySearch: Palyginti"
 
 #: ../gramps/gui/fs/compare/window.py:237
 #: ../gramps/gui/fs/fs_import/importer.py:87
@@ -17573,7 +17566,7 @@ msgstr "Pradžia"
 
 #: ../gramps/gui/fs/compare/window.py:261
 msgid "Building ordered list (1/2)"
-msgstr ""
+msgstr "Formuojamas sunumeruotas sąrašas (1/2)"
 
 #: ../gramps/gui/fs/compare/window.py:291
 #, fuzzy
@@ -17582,30 +17575,25 @@ msgid "Processing list (2/2)"
 msgstr "Apdorojama rinkmena"
 
 #: ../gramps/gui/fs/compare/window.py:328
-#, fuzzy, python-format
-#| msgid "Not found"
+#, python-format
 msgid "FS ID %s not found"
-msgstr "Nerasta"
+msgstr "FS ID %s nerastas"
 
 #: ../gramps/gui/fs/fs_import/importer.py:87
-#, fuzzy
-#| msgid "Family Group Report"
 msgid "FamilySearch Import"
-msgstr "Šeimos grupės ataskaita"
+msgstr "FamilySearch įkėlimas"
 
 #: ../gramps/gui/fs/fs_import/importer.py:118
 msgid "Downloading persons… (3/11)"
-msgstr ""
+msgstr "Atsiunčiami asmenys… (3/11)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:120
-#, fuzzy
-#| msgid "Youngest living person"
 msgid "Downloading person…"
-msgstr "Jauniausias gyvenantis asmuo"
+msgstr "Atsiunčiamas asmuo…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:142
 msgid "Downloading ancestors… (4/11)"
-msgstr ""
+msgstr "Atsiunčiami protėviai… (4/11)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:152
 #, fuzzy, python-format
@@ -17628,11 +17616,11 @@ msgstr[2] ""
 #: ../gramps/gui/fs/fs_import/importer.py:159
 #, python-format
 msgid "Downloading ancestors… (4/11) — generation %(gen)d/%(total)d"
-msgstr ""
+msgstr "Atsisiunčiami protėviai… (4/11) — karta %(gen)d/%(total)d"
 
 #: ../gramps/gui/fs/fs_import/importer.py:168
 msgid "Downloading descendants… (5/11)"
-msgstr ""
+msgstr "Atsiunčiami palikuonys… (5/11)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:178
 #, python-format
@@ -17650,7 +17638,7 @@ msgstr ""
 
 #: ../gramps/gui/fs/fs_import/importer.py:195
 msgid "Downloading spouses… (6/11)"
-msgstr ""
+msgstr "Atsisiunčiami sutuoktiniai… (6/11)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:200
 #, fuzzy, python-format
@@ -17663,11 +17651,11 @@ msgstr[2] "Jauniausias gyvenantis asmuo"
 
 #: ../gramps/gui/fs/fs_import/importer.py:210
 msgid "Downloading notes… (7/11)"
-msgstr ""
+msgstr "Atsiunčiamos pastabos… (7/11)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:213
 msgid "Downloading notes and sources…"
-msgstr ""
+msgstr "Atsiunčiamos pastabos ir šaltiniai…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:285
 #, python-format
@@ -17675,56 +17663,45 @@ msgid "  …notes/sources: %(done)d/%(total)d"
 msgstr ""
 
 #: ../gramps/gui/fs/fs_import/importer.py:296
-#, fuzzy
-#| msgid "Import"
 msgid "Importing…"
-msgstr "Įkelti"
+msgstr "Įkeliama…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:308
 msgid "Importing places… (8/11)"
-msgstr ""
+msgstr "Įkeliamos vietos… (8/11)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:309
-#, fuzzy
 msgid "Importing places…"
-msgstr "Rūšiuojami asmeniniai įvykiai..."
+msgstr "Įkeliamos vietos…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:314
-#, fuzzy
 msgid "Importing persons… (9/11)"
-msgstr "Rūšiuojami asmeniniai įvykiai..."
+msgstr "Įkeliami asmenys… (9/11)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:315
-#, fuzzy
 msgid "Importing persons…"
-msgstr "Rūšiuojami asmeniniai įvykiai..."
+msgstr "Įkeliami asmenys…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:321
-#, fuzzy
 msgid "Importing families… (10/11)"
-msgstr "Įkeliamos šeimos"
+msgstr "Įkeliamos šeimos… (10/11)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:323
-#, fuzzy
 msgid "Importing families…"
-msgstr "Įkeliamos šeimos"
+msgstr "Įkeliamos šeimos…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:331
 #: ../gramps/gui/fs/fs_import/importer.py:343
 msgid "Importing children… (11/11)"
-msgstr ""
+msgstr "Įkeliami vaikai… (11/11)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:334
-#, fuzzy
-#| msgid "Importing archive..."
 msgid "Importing children…"
-msgstr "Įkeliamas archyvas..."
+msgstr "Įkeliami vaikai…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:381
-#, fuzzy
-#| msgid "Import Family Tree"
 msgid "Resolving FamilySearch timestamps…"
-msgstr "Įkelti giminės medį"
+msgstr "Sprendžiamos FamilySearch laiko žymos…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:385
 #, python-format
@@ -17743,10 +17720,8 @@ msgstr[1] ""
 msgstr[2] ""
 
 #: ../gramps/gui/fs/fs_import/importer.py:405
-#, fuzzy
-#| msgid "Refreshing Addon List"
 msgid "Refreshing comparison status…"
-msgstr "Atnaujinamas priedų sąrašas"
+msgstr "Atnaujinama palyginimo būsena…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:410
 #, python-format
@@ -17807,22 +17782,16 @@ msgid "Only import persons not already present"
 msgstr ""
 
 #: ../gramps/gui/fs/fs_import/options.py:57
-#, fuzzy
-#| msgid "Include Source Information"
 msgid "Include spouse information"
-msgstr "Įtraukti šaltinio informaciją"
+msgstr "Įtraukti informaciją apie sutuoktinį"
 
 #: ../gramps/gui/fs/fs_import/options.py:61
-#, fuzzy
-#| msgid "Birth source"
 msgid "Import sources"
-msgstr "Gimimo šaltinis"
+msgstr "Įkelti šaltinius"
 
 #: ../gramps/gui/fs/fs_import/options.py:65
-#, fuzzy
-#| msgid "Importer"
 msgid "Import notes"
-msgstr "Importuotojas"
+msgstr "Įkelti pastabas"
 
 #: ../gramps/gui/fs/fs_import/options.py:68
 #, fuzzy
@@ -17836,7 +17805,7 @@ msgstr ""
 
 #: ../gramps/gui/fs/fs_import/tool.py:39
 msgid "FamilySearch Import Tool"
-msgstr ""
+msgstr "FamilySearch įkėlimo įrankis"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:517
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:860
@@ -17856,22 +17825,18 @@ msgstr "Kita duombazė"
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:519
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:866
 #: ../gramps/gui/fs/sync_directions.py:889
-#, fuzzy
-#| msgid "Only on leap years"
 msgid "Only in Gramps"
-msgstr "Tik keliamaisiais metais"
+msgstr "Tik Gramps programoje"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:520
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:868
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:649
-#, fuzzy
-#| msgid "Only on leap years"
 msgid "Only in FamilySearch"
-msgstr "Tik keliamaisiais metais"
+msgstr "Tik FamilySearch tinklalapyje"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:521
 msgid "Critical mismatch"
-msgstr ""
+msgstr "Kritinis neatitikimas"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:525
 msgid ""
@@ -17881,25 +17846,23 @@ msgstr ""
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:678
 msgid "Use FS"
-msgstr ""
+msgstr "Naudoti FS"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:685
 #: ../gramps/gui/fs/sync_directions.py:954
 msgid "Field"
-msgstr ""
+msgstr "Laukas"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:686
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:831
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1205
-#, fuzzy
-#| msgid "Current Name"
 msgid "Current Gramps"
-msgstr "Dabartinis vardas"
+msgstr "Dabartinis Gramps"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:688
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:833
 msgid "Final Gramps result"
-msgstr ""
+msgstr "Galutinis Gramps rezultatas"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:712
 #, fuzzy
@@ -17926,63 +17889,51 @@ msgstr ""
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:862
 msgid "Critical"
-msgstr ""
+msgstr "Kritinis"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:869
-#, fuzzy
-#| msgid "_Select All"
 msgid "Selectable"
-msgstr "Pasirinkti _viską"
+msgstr "Pasirenkamas"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:930
-#, fuzzy
-#| msgid "Family Sources Gramplet"
 msgid "Copy this FamilySearch value into Gramps"
-msgstr "Šeimos šaltinių grampletas"
+msgstr "Kopijuoti šią FamilySearch reikšmę į Gramps"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:932
 msgid "This row cannot be merged directly"
-msgstr ""
+msgstr "Šios eilutės negalima tiesiogiai sujungti"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:976
 msgid "Inconsistencies"
-msgstr ""
+msgstr "Neatitikimai"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:980
 msgid "The dates are different."
-msgstr ""
+msgstr "Datos yra skirtingos."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:982
-#, fuzzy
-#| msgid "Select a different person"
 msgid "The values are different."
-msgstr "Pasirinkite kitą asmenį"
+msgstr "Reikšmės yra skirtingos."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:984
 msgid "Review this difference before merging."
-msgstr ""
+msgstr "Prieš sujungdami, peržiūrėkite šį skirtumą."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1120
-#, fuzzy
-#| msgid "Gramps package"
 msgid "Gramps person"
-msgstr "Gramps paketas"
+msgstr "Gramps asmuo"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1237
-#, fuzzy
-#| msgid "Only on leap years"
 msgid "Result in Gramps"
-msgstr "Tik keliamaisiais metais"
+msgstr "Gramps rezultatai"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1603
-#, fuzzy
-#| msgid "Deleting the person will remove the person from the database."
 msgid "Could not resolve the selected person."
-msgstr "Asmens ištrynimas išmes jį iš duombazės."
+msgstr "Nepavyko nustatyti pasirinkto asmens."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1612
 msgid "Select at least one FamilySearch row to merge."
-msgstr ""
+msgstr "Pasirinkite bent vieną FamilySearch eilutę, kurią norite sujungti."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1617
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1673
@@ -17990,10 +17941,8 @@ msgstr ""
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1687
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1733
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1741
-#, fuzzy
-#| msgid "Family Colors"
 msgid "FamilySearch Compare/Merge"
-msgstr "Šeimos spalvos"
+msgstr "FamilySearch: palyginimas / sujungimas"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1620
 #, python-brace-format
@@ -18001,21 +17950,17 @@ msgid "Copy {count} selected FamilySearch item(s) into the Gramps person?"
 msgstr ""
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1623
-#, fuzzy
-#| msgid "Merge"
 msgid "_Merge"
-msgstr "Apjungti"
+msgstr "Ap_jungti"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1634
-#, fuzzy
-#| msgid "Tag selected rows"
 msgid "FamilySearch: Merge selected rows"
-msgstr "Pasirinktoms eilutėms priskirti gairę"
+msgstr "FamilySearch: Sujungti pasirinktas eilutes"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1674
 #, python-brace-format
 msgid "{count} item(s) copied into Gramps."
-msgstr ""
+msgstr "{count} elementų nukopijuota į Gramps."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1681
 #, python-brace-format
@@ -18028,20 +17973,16 @@ msgid "No selected rows could be copied into Gramps."
 msgstr ""
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1696
-#, fuzzy
-#| msgid "Select a person for the report"
 msgid "Select a person first."
-msgstr "Pasirinkite asmenį ataskaitai"
+msgstr "Pirmiausia pasirinkite asmenį."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1700
 msgid "You must login first."
-msgstr ""
+msgstr "Pirmiausia turite prisijungti."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1716
-#, fuzzy
-#| msgid "Deleting the person will remove the person from the database."
 msgid "Could not resolve the selected person in the database."
-msgstr "Asmens ištrynimas išmes jį iš duombazės."
+msgstr "Duombazėje nepavyko nustatyti pasirinkto asmens."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1723
 msgid ""
@@ -18056,16 +17997,17 @@ msgstr "Pašalinti vaiką iš šeimos"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1759
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1840
-#, fuzzy
-#| msgid "Importing archive..."
 msgid "Import sources..."
-msgstr "Įkeliamas archyvas..."
+msgstr "Įkelti šaltinius..."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1781
 msgid ""
 "Review FamilySearch differences, choose the rows to copy, then merge them "
 "into Gramps. The direction is FamilySearch to Gramps only."
 msgstr ""
+"Peržiūrėkite FamilySearch skirtumus, pasirinkite eilutes, kurias norite "
+"nukopijuoti, ir sujunkite jas su Gramps. Duomenys gali būti perkeliami tik "
+"viena kryptimi – iš FamilySearch į Gramps."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1800
 msgid "Merge"
@@ -18111,50 +18053,38 @@ msgid "Refresh"
 msgstr "Atšviežinti"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1968
-#, fuzzy
-#| msgid "Import Family Tree"
 msgid "Preparing FamilySearch sources"
-msgstr "Įkelti giminės medį"
+msgstr "Paruošiami FamilySearch šaltiniai"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1974
 msgid "Loading source links (1/2)"
-msgstr ""
+msgstr "Įkeliamos šaltinių nuorodos (1/2)"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1996
-#, fuzzy
-#| msgid "Processing File"
 msgid "Parsing source details (2/2)"
-msgstr "Apdorojama rinkmena"
+msgstr "Analizuojami šaltinio duomenys (2/2)"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2017
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2051
 #: ../gramps/gui/fs/sync_directions.py:454
-#, fuzzy
-#| msgid "Gramps database"
 msgid "Gramps date"
-msgstr "Gramps duombazė"
+msgstr "Gramps data"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2018
 #: ../gramps/gui/fs/sync_directions.py:455
-#, fuzzy
-#| msgid "Gramplet"
 msgid "Gramps value"
-msgstr "Grampletas"
+msgstr "Gramps reikšmė"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2019
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2054
 #: ../gramps/gui/fs/sync_directions.py:456
-#, fuzzy
-#| msgid "date"
 msgid "FS date"
-msgstr "data"
+msgstr "FS data"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2020
 #: ../gramps/gui/fs/sync_directions.py:457
-#, fuzzy
-#| msgid "Family Sources Gramplet"
 msgid "FamilySearch value"
-msgstr "Šeimos šaltinių grampletas"
+msgstr "FamilySearch reikšmė"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2023
 #: ../gramps/gui/fs/sync_directions.py:460
@@ -18198,83 +18128,64 @@ msgid "Kind"
 msgstr ""
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2052
-#, fuzzy
-#| msgid "Gramps item:"
 msgid "Gramps title"
-msgstr "Gramps elementas:"
+msgstr "Gramps pavadinimas"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2053
-#, fuzzy
-#| msgid "Gramps"
 msgid "Gramps URL"
-msgstr "Gramps"
+msgstr "Gramps URL"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2055
-#, fuzzy
-#| msgid "title"
 msgid "FS title"
-msgstr "Antraštė"
+msgstr "FS pavadinimas"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2056
-#, fuzzy
-#| msgid "Search URL"
 msgid "FS URL"
-msgstr "Ieškoti URL"
+msgstr "FS URL"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2058
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:313
-#, fuzzy
-#| msgid "Contributions by"
 msgid "Contributor"
-msgstr "Bendradarbiavimas"
+msgstr "Talkininkas"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2059
-#, fuzzy
-#| msgid "Modified: "
 msgid "Modified"
-msgstr "Paskutinis taisymas: "
+msgstr "Pakeista"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2060
 msgid "FS ID"
-msgstr ""
+msgstr "FS ID"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2074
-#, fuzzy, python-brace-format
-#| msgid "Import failed"
+#, python-brace-format
 msgid "Compare failed: {e}"
-msgstr "Įkeltis nepavyko"
+msgstr "Nepavyko palyginti: {e}"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2166
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2257
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2272
-#, fuzzy
-#| msgid "Missing Given Name"
 msgid "(missing in Gramps)"
-msgstr "Trūksta vardo"
+msgstr "(trūksta Gramps programoje)"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2436
-#, fuzzy
-#| msgid "No mention"
 msgid "Mention"
-msgstr "Neminima"
+msgstr "Paminėjimas"
 
 #: ../gramps/gui/fs/person/mixins/helpers.py:69
 msgid "FamilySearch is not configured (missing app key / redirect)."
-msgstr ""
+msgstr "FamilySearch nesukonfigūruota (trūksta programos rakto / nukreipimo)."
 
 #: ../gramps/gui/fs/person/mixins/helpers.py:82
 msgid "Already logged in to FamilySearch."
-msgstr ""
+msgstr "Jau prisijungta prie FamilySearch."
 
 #: ../gramps/gui/fs/person/mixins/helpers.py:86
 msgid "Logged in to FamilySearch."
-msgstr ""
+msgstr "Prisijungta prie FamilySearch."
 
 #: ../gramps/gui/fs/person/mixins/helpers.py:90
-#, fuzzy
-#| msgid "Saving failed"
 msgid "Login failed."
-msgstr "Išsaugoti nepavyko"
+msgstr "Prisijungti nepavyko."
 
 #: ../gramps/gui/fs/person/mixins/helpers.py:93
 #, python-brace-format
@@ -18282,44 +18193,39 @@ msgid ""
 "Login failed:\n"
 "{err}"
 msgstr ""
+"Prisijungti nepavyko:\n"
+"{err}"
 
 #: ../gramps/gui/fs/person/mixins/source_import.py:338
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:186
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:191
-#, fuzzy
-#| msgid "Import Family Tree"
 msgid "Import FamilySearch sources"
-msgstr "Įkelti giminės medį"
+msgstr "Įkelti FamilySearch šaltinius"
 
 #: ../gramps/gui/fs/person/mixins/source_import.py:468
-#, fuzzy, python-brace-format
-#| msgid "%s could not be imported"
+#, python-brace-format
 msgid ""
 "Some sources could not be imported:\n"
 "{errs}"
-msgstr "%s negali būti įkeltas"
+msgstr ""
+"Kai kurių šaltinių įkelti nepavyko:\n"
+"{errs}"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:119
 msgid "No FamilySearch sources found to import."
-msgstr ""
+msgstr "Nerasta FamilySearch šaltinių, kuriuos būtų galima įkelti."
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:266
-#, fuzzy
-#| msgid "Selected"
 msgid "Detected"
-msgstr "Pasirinktas"
+msgstr "Aptiktas"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:284
-#, fuzzy
-#| msgid "Import"
 msgid "Import as"
-msgstr "Įkelti"
+msgstr "Įkelti kaip"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:295
-#, fuzzy
-#| msgid "Date"
 msgid "FS Date"
-msgstr "Data"
+msgstr "FS Data"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:314
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:520
@@ -18340,61 +18246,45 @@ msgid "Actions"
 msgstr "Veiksmas"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:342
-#, fuzzy
-#| msgid "Manage databases"
 msgid "Manage Images…"
-msgstr "Tvarkyti duombazes"
+msgstr "Tvarkyti nuotraukas…"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:382
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:384
-#, fuzzy
-#| msgid "Manage databases"
 msgid "Manage images"
-msgstr "Tvarkyti duombazes"
+msgstr "Tvarkyti nuotraukas"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:390
-#, fuzzy
-#| msgid "Add a new source"
 msgid "Add from source…"
-msgstr "Pridėti naują šaltinį"
+msgstr "Pridėti prie šaltinio…"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:391
 msgid "Open the source page and download images"
-msgstr ""
+msgstr "Atverti šaltinio puslapį ir atsisiųsti vaizdus"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:393
-#, fuzzy
-#| msgid "Choose your dialect"
 msgid "Choose file…"
-msgstr "Pasirinkite savo tarmę"
+msgstr "Pasirinkti rinkmeną…"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:394
 msgid "Pick existing files from disk"
-msgstr ""
+msgstr "Pasirinkti esamas rinkmenas iš disko"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:396
-#, fuzzy
-#| msgid "Rename failed"
 msgid "Rename files"
-msgstr "Pervadinimas nepavyko"
+msgstr "Rinkmenų pervadinimas"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:397
-#, fuzzy
-#| msgid "Remove selected items?"
 msgid "Rename selected files on disk"
-msgstr "Ištrinti pasirinktus įrašus?"
+msgstr "Pervadinti pasirinktas rinkmenas diske"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:436
-#, fuzzy
-#| msgid "File extension"
 msgid "Filename (without extension)"
-msgstr "Rinkmenosos plėtinys"
+msgstr "Rinkmenos pavadinimas (be plėtinio)"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:440
-#, fuzzy
-#| msgid "Expression:"
 msgid "Extension"
-msgstr "Reiškinys:"
+msgstr "Plėtinys"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:453
 msgid ""
@@ -18403,18 +18293,19 @@ msgid ""
 "• Extensions are preserved.\n"
 "• If a file with the new name exists, a numeric suffix will be added."
 msgstr ""
+"Patarimai:\n"
+"• norėdami redaguoti, dukart spustelėkite pavadinimą;\n"
+"• išsaugomi rinkmenų plėtiniai;\n"
+"• jei rinkmena naujuoju pavadinimu jau egzistuoja, bus pridėta skaitinė "
+"priesaga."
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:474
-#, fuzzy
-#| msgid "No map service is available."
 msgid "Image picker module is not available."
-msgstr "Žemėlapių paslauga neprieinama."
+msgstr "Vaizdų pasirinkimo modulis nepasiekiamas."
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:481
-#, fuzzy
-#| msgid "Add Source (%s)"
 msgid "Add Source Image"
-msgstr "Pridėti šaltinį (%s)"
+msgstr "Pridėti šaltinio vaizdą"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:485
 #, fuzzy, python-brace-format
@@ -18450,10 +18341,8 @@ msgstr "Pervadinimas nepavyko"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:631
 #: ../gramps/gui/fs/sync_directions.py:874
-#, fuzzy
-#| msgid "_Select All"
 msgid "Select all"
-msgstr "Pasirinkti _viską"
+msgstr "Pasirinkti viską"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:652
 msgid ""
@@ -18545,28 +18434,25 @@ msgid "Sync to FamilySearch"
 msgstr "Pasirinkite šeimą"
 
 #: ../gramps/gui/fs/sync_directions.py:815
-#, fuzzy
-#| msgid "Select Family"
 msgid "Gramps to FamilySearch"
-msgstr "Pasirinkite šeimą"
+msgstr "Gramps į FamilySearch"
 
 #: ../gramps/gui/fs/sync_directions.py:821
-#, fuzzy
-#| msgid "Selected"
 msgid "Apply Selected"
-msgstr "Pasirinktas"
+msgstr "Pritaikyti pasirinktus"
 
 #: ../gramps/gui/fs/sync_directions.py:839
-#, fuzzy
-#| msgid "Family has changed"
 msgid "Choose FamilySearch updates"
-msgstr "Šeima pasikeitė"
+msgstr "Pasirinkti FamilySearch naujinius"
 
 #: ../gramps/gui/fs/sync_directions.py:846
 msgid ""
 "Review each Gramps value before pushing it to FamilySearch. The default "
 "action keeps FamilySearch unchanged and no deletions are performed."
 msgstr ""
+"Prieš perkeldami kiekvieną Gramps reikšmę į FamilySearch, ją peržiūrėkite. "
+"Pagal numatytuosius nustatymus FamilySearch duomenys lieka nepakeisti – "
+"jokie duomenys nėra šalinami."
 
 #: ../gramps/gui/fs/sync_directions.py:865
 #, fuzzy
@@ -19001,7 +18887,7 @@ msgstr "Rodyti visus"
 #: ../gramps/gui/views/treemodels/treebasemodel.py:561
 #: ../gramps/gui/views/treemodels/treebasemodel.py:610
 msgid "Loading items..."
-msgstr "Elementų įkėlimas..."
+msgstr "Įkeliami elementai..."
 
 #: ../gramps/gui/glade/book.glade:22 ../gramps/gui/glade/dbman.glade:269
 #: ../gramps/gui/views/listview.py:612
@@ -22141,9 +22027,8 @@ msgid "All statuses"
 msgstr "Visos būsenos"
 
 #: ../gramps/gui/plug/_windows.py:510
-#, fuzzy
 msgid "Reset addon filters to defaults"
-msgstr "Atstatyti numatytuosius grampletus?"
+msgstr "Atstatyti papildinių filtrą į numatytuosius nustatymus"
 
 #: ../gramps/gui/plug/_windows.py:524
 #, fuzzy
@@ -22152,16 +22037,12 @@ msgid "Settings"
 msgstr "Nustatymai"
 
 #: ../gramps/gui/plug/_windows.py:527
-#, fuzzy
-#| msgid "Every object"
 msgid "Projects"
-msgstr "Visi objektai"
+msgstr "Projektai"
 
 #: ../gramps/gui/plug/_windows.py:573 ../gramps/gui/plug/_windows.py:717
-#, fuzzy
-#| msgid "Every object"
 msgid "All projects"
-msgstr "Visi objektai"
+msgstr "Visi projektai"
 
 #: ../gramps/gui/plug/_windows.py:585
 msgid "Loading..."
@@ -22248,7 +22129,7 @@ msgstr "Visada"
 
 #: ../gramps/gui/plug/_windows.py:857
 msgid "Check for addon updates"
-msgstr "Ieškoti priedų atnaujinimų"
+msgstr "Ieškoti papildinių atnaujinimų"
 
 #: ../gramps/gui/plug/_windows.py:864
 msgid "Updated addons only"
@@ -22256,7 +22137,7 @@ msgstr "Tik atnaujinti papildiniai"
 
 #: ../gramps/gui/plug/_windows.py:865
 msgid "New addons only"
-msgstr "TIk nauji papildiniai"
+msgstr "Tik nauji papildiniai"
 
 #: ../gramps/gui/plug/_windows.py:866
 msgid "New and updated addons"
@@ -27093,7 +26974,7 @@ msgstr "Grampletas rodo garso/vaizdo objektų peržiūrą"
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:538
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:546
 msgid "Image Metadata"
-msgstr "Paveikslo meta duomenys"
+msgstr "Nuotraukos meta duomenys"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:539
 msgid "Gramplet showing metadata for a media object"
@@ -28141,14 +28022,6 @@ msgid "Getting Started"
 msgstr "Darbo pradžia"
 
 #: ../gramps/plugins/gramplet/welcomegramplet.py:158
-#, fuzzy
-#| msgid ""
-#| "The first thing you must do is to create a new Family Tree. To create a "
-#| "new Family Tree (sometimes called 'database') select \"Family Trees\" "
-#| "from the menu, pick \"Manage Family Trees\", press \"New\" and name your "
-#| "Family Tree. For more details, please read the information at the links "
-#| "above\n"
-#| "\n"
 msgid ""
 "The first time Gramps is started all of the Views are blank. There are very "
 "few menu options. A Family Tree is needed for any activity to happen.\n"
@@ -28160,10 +28033,16 @@ msgid ""
 "more details, please read the information at the links below.\n"
 "\n"
 msgstr ""
-"Pirmiausia turėtumėte susikurti naują giminės medį. Tai padarysite per meniu "
-"„Giminės medžiai“ pasirinkdami „Tvarkyti giminės medžius“, spausdami mygtuką "
-"„Naujas“ ir suteikdami pavadinimą naujam giminės medžiui (naujai duombazei). "
-"Daugiau informacijos rasite internete.\n"
+"Pirmą kartą paleidus Gramps, visi rodiniai yra tušti. Meniu parinkčių – "
+"labai nedaug. Kad būtų galima ką nors nuveikti, reikia sukurti giminės "
+"medį.\n"
+"\n"
+"Norėdami sukurti naują šeimos medį (kartais vadinamą „duombaze“), meniu "
+"pasirinkite „Giminės medžiai“, tada – „Tvarkyti giminės medžius“, "
+"spustelėkite „Naujas“ ir suteikite savo giminės medžiui pavadinimą. "
+"Pasirinkite „Įkelti giminės medį“, kad medis taptų aktyvus ir paruoštas "
+"duomenims – galėsite įvesti pirmąją šeimą arba įkelti jau esamą giminės "
+"medį. Daugiau informacijos rasite žemiau pateiktose nuorodose.\n"
 "\n"
 
 #: ../gramps/plugins/gramplet/welcomegramplet.py:170
@@ -28200,6 +28079,31 @@ msgid ""
 "in Gramps. The flexibility allows you to choose which fits your work style.\n"
 "\n"
 msgstr ""
+"Dabar metas pradėti kurti savo pirmąją šeimą – o tai prasideda nuo pirmojo "
+"asmens.\n"
+"\n"
+"Pereikite į rodinį „Asmenys“. Meniu pasirinkę „Pridėti“, o tada – „Asmuo“ "
+"(arba paspaudę [+] piktogramą), atversite langą, kuriame galėsite įvesti "
+"duomenis apie asmenį. Įvedę pagrindinę informaciją ir išsaugoję įrašą, "
+"turėsite atspirties tašką. Pasirinkite šio asmens įrašą ir pereikite į "
+"rodinį „Ryšiai“.\n"
+"\n"
+"Pridėjus pirmąjį asmenį, taps prieinamos visos meniu parinktys ir piktogramų "
+"funkcijos. Skirkite šiek tiek laiko ir palaikykite pelės žymeklį virš "
+"įvairių piktogramų – pasirodys pranešimas, nurodantis, kokią funkciją "
+"atlieka konkreti piktograma. Tas pats galioja ir redagavimo languose: "
+"užvedus pelės žymeklį ant tam tikro elemento, pamatysite paaiškinimą, ką jis "
+"atlieka.\n"
+"\n"
+"Dabar galite kurti šeimas, pridėdami tėvus, sutuoktinį ir vaikus. Taip pat "
+"galėsite susieti įvykius su konkrečiais asmenimis ar šeimomis. Be to, "
+"įrašams pagrįsti galite nurodyti šaltinius ir citatas.\n"
+"\n"
+"Pradėję naudotis Gramps, pamatysite, kad informaciją galima įvesti iš "
+"įvairių rodinių. Daugumą veiksmų Gramps programoje galima atlikti keliais "
+"būdais. Šis lankstumas leidžia pasirinkti tą metodą, kuris geriausiai "
+"atitinka jūsų darbo stilių.\n"
+"\n"
 
 #: ../gramps/plugins/gramplet/welcomegramplet.py:202
 msgid "Entering and editing data (brief)"
@@ -28218,6 +28122,12 @@ msgid ""
 "under the \"Family Trees\" menu to import the GEDCOM data.\n"
 "\n"
 msgstr ""
+"Norėdami įkelti giminės medį iš kitos programos, pirmiausia ankstesnėje "
+"programoje sukurkite GEDCOM (arba kito formato duomenų) rinkmeną.\n"
+"\n"
+"Sukūrę naują Gramps duombazės rinkmeną, meniu „Giminės medžiai“ pasirinkite "
+"parinktį „Įkelti“, kad įkeltumėte GEDCOM duomenis.\n"
+"\n"
 
 #: ../gramps/plugins/gramplet/welcomegramplet.py:219
 msgid "Import from another genealogy program"
@@ -28256,10 +28166,8 @@ msgstr "Gramps vaizdas"
 
 #: ../gramps/plugins/gramplet/welcomegramplet.py:245
 #: ../gramps/plugins/gramplet/welcomegramplet.py:254
-#, fuzzy
-#| msgid "Add a gramplet"
 msgid "Addons and \"Gramplets\""
-msgstr "Pridėti grampletą"
+msgstr "Papildiniai ir grampletai"
 
 #: ../gramps/plugins/gramplet/welcomegramplet.py:248
 msgid ""
@@ -28268,12 +28176,14 @@ msgid ""
 "available to you. Many more are available to download and install.\n"
 "\n"
 msgstr ""
+"Yra daug papildinių arba grampletų, kurie padės įvesti duomenis ir "
+"vizualizuoti savo giminės medį. Daugelis šių įrankių jau yra jums prieinami. "
+"Daugelį jų galima atsisiųsti ir įdiegti.\n"
+"\n"
 
 #: ../gramps/plugins/gramplet/welcomegramplet.py:256
-#, fuzzy
-#| msgid "Entire Database"
 msgid "Example Database"
-msgstr "Visa duombazė"
+msgstr "Pavyzdinė duombazė"
 
 #: ../gramps/plugins/gramplet/welcomegramplet.py:259
 msgid ""
@@ -28288,6 +28198,16 @@ msgid ""
 "program.\n"
 "\n"
 msgstr ""
+"Norite pamatyti, kaip veikia Gramps? Sukurkite ir įkelkite pavyzdinę "
+"duombazę.\n"
+"\n"
+"Sukurkite naują giminės medį, kaip aprašyta aukščiau. Rekomenduojame jam "
+"suteikti pavadinimą „PAVYZDYS“.\n"
+"\n"
+"Įkelkite Gramps rinkmeną „pavyzdys.gramps“.\n"
+"\n"
+"Rinkmenos vieta nurodyta Gramps programoje.\n"
+"\n"
 
 #: ../gramps/plugins/gramplet/whatsnext.py:56
 msgid "Minimum number of items to display"
@@ -28859,6 +28779,7 @@ msgstr "Rodyti visus įvykius"
 #: ../gramps/plugins/graph/gvhourglass.py:566
 msgid "Show genealogical symbols for birth, marriage and death events."
 msgstr ""
+"Rodo genealoginius ženklus, skirtus gimimo, santuokos ir mirties įvykiams."
 
 #: ../gramps/plugins/graph/gvrelgraph.py:250
 #: ../gramps/plugins/textreport/indivcomplete.py:862
@@ -30897,16 +30818,12 @@ msgid "Keyword Tags"
 msgstr "Reikšminiai žodžiai"
 
 #: ../gramps/plugins/lib/libmetadata.py:230
-#, fuzzy
-#| msgid "Namesake"
 msgid "Namespace"
-msgstr "Bendravardis"
+msgstr "Žymų grupė"
 
 #: ../gramps/plugins/lib/libmetadata.py:231
-#, fuzzy
-#| msgid "label"
 msgid "Label"
-msgstr "etiketė"
+msgstr "Žyma"
 
 #: ../gramps/plugins/lib/libnarrate.py:110
 #, python-format
@@ -34690,14 +34607,12 @@ msgstr "Nerasta DEF rinkmena: %(dname)s"
 
 #: ../gramps/plugins/lib/libprogen.py:572
 #: ../gramps/plugins/lib/libprogen.py:795
-#, fuzzy
 msgid "Import from Pro-Gen"
-msgstr "Įkelti iš Pro-Gen (%s)"
+msgstr "Įkelti iš Pro-Gen"
 
 #: ../gramps/plugins/lib/libprogen.py:572
-#, fuzzy
 msgid "Initializing."
-msgstr "Diegiama..."
+msgstr "Paleidžiama."
 
 #: ../gramps/plugins/lib/libprogen.py:589
 msgid "Not a supported Pro-Gen import file language"
@@ -34723,14 +34638,13 @@ msgid "Date did not match: '%(text)s' (%(msg)s)"
 msgstr "Datos nesutampa: '%(text)s' (%(msg)s)"
 
 #: ../gramps/plugins/lib/libprogen.py:1254
-#, fuzzy, python-format
+#, python-format
 msgid "Time: %s"
-msgstr "Gyvas: %s"
+msgstr "Laikas: %s"
 
 #: ../gramps/plugins/lib/libprogen.py:1312
-#, fuzzy
 msgid "Importing persons."
-msgstr "Rūšiuojami asmeniniai įvykiai..."
+msgstr "Įkeliami asmenys."
 
 #: ../gramps/plugins/lib/libprogen.py:1530
 #, fuzzy
@@ -34747,9 +34661,8 @@ msgid "Death cause"
 msgstr "Mirties priežastis"
 
 #: ../gramps/plugins/lib/libprogen.py:1733
-#, fuzzy
 msgid "Importing families."
-msgstr "Įkeliamos šeimos"
+msgstr "Įkeliamos šeimos."
 
 #: ../gramps/plugins/lib/libprogen.py:1855
 #, fuzzy
@@ -34757,18 +34670,16 @@ msgid "Civil union"
 msgstr "Civilinis surašymas"
 
 #: ../gramps/plugins/lib/libprogen.py:1976
-#, fuzzy
 msgid "Wedding"
-msgstr "Apvalkalas:"
+msgstr "Vestuvės"
 
 #: ../gramps/plugins/lib/libprogen.py:2018
 msgid "future"
-msgstr ""
+msgstr "ateitis"
 
 #: ../gramps/plugins/lib/libprogen.py:2093
-#, fuzzy
 msgid "Adding children."
-msgstr "Pridedami vaikai"
+msgstr "Pridedami vaikai."
 
 #: ../gramps/plugins/lib/libprogen.py:2117
 #, fuzzy
@@ -34896,7 +34807,7 @@ msgstr "Apačioje dešinėje"
 
 #: ../gramps/plugins/lib/maps/geography.py:164
 msgid "Tile path"
-msgstr ""
+msgstr "Plytelės kelias"
 
 #: ../gramps/plugins/lib/maps/geography.py:166
 #, python-format
@@ -35068,9 +34979,8 @@ msgid ""
 msgstr ""
 
 #: ../gramps/plugins/lib/maps/geography.py:1485
-#, fuzzy
 msgid "Personal map: "
-msgstr "Asmeninis"
+msgstr "Asmeninis žemėlapis: "
 
 #: ../gramps/plugins/lib/maps/geography.py:1494
 msgid "The map"
@@ -35164,7 +35074,7 @@ msgstr "Danija"
 
 #: ../gramps/plugins/mapservices/eniroswedenmap.py:86
 msgid " parish"
-msgstr "parapija"
+msgstr " parapija"
 
 #: ../gramps/plugins/mapservices/eniroswedenmap.py:92
 msgid " state"
@@ -35214,6 +35124,7 @@ msgstr "Atverti maps.google.com"
 
 #: ../gramps/plugins/mapservices/mapservice.gpr.py:74
 #: ../gramps/plugins/webreport/narrativeweb.py:2660
+#, fuzzy
 msgid "OpenStreetMap"
 msgstr "OpenStreetMap"
 
@@ -35274,7 +35185,7 @@ msgstr "Įvykio vietovė"
 #: ../gramps/plugins/quickview/all_events.py:130
 #: ../gramps/plugins/webreport/person.py:1117
 msgid "Event Type"
-msgstr "Įvykio tipas"
+msgstr "Įvykio Rūšis"
 
 #: ../gramps/plugins/quickview/all_events.py:69
 #: ../gramps/plugins/quickview/all_events.py:126
@@ -35353,7 +35264,7 @@ msgstr "Pastabos su sutuoktinio šeima"
 
 #: ../gramps/plugins/quickview/all_relations.py:410
 msgid "Remarks"
-msgstr "Pastabos"
+msgstr "Komentarai"
 
 #: ../gramps/plugins/quickview/all_relations.py:412
 msgid "The following problems were encountered:"
@@ -35465,12 +35376,9 @@ msgid "females"
 msgstr "moterys"
 
 #: ../gramps/plugins/quickview/filterbyname.py:61
-#, fuzzy
-#| msgctxt "Filtering_on"
-#| msgid "people with unknown gender"
 msgctxt "Filtering_on"
 msgid "people with other gender"
-msgstr "asmenys su nežinoma lytimi"
+msgstr "asmenys su kita lytimi"
 
 #: ../gramps/plugins/quickview/filterbyname.py:62
 msgctxt "Filtering_on"
@@ -35674,7 +35582,7 @@ msgstr "KLAIDA: medyje per daug lygių (galbūt ciklas?)."
 
 #: ../gramps/plugins/quickview/lineage.py:164
 msgid "No birth relation with child"
-msgstr "Nerasta gimimo ryšio  su vaiku"
+msgstr "Nėra biologinio giminystės ryšio su vaiku"
 
 #: ../gramps/plugins/quickview/lineage.py:168
 #: ../gramps/plugins/quickview/lineage.py:190
@@ -35870,11 +35778,11 @@ msgstr "%s: nuorodų nėra"
 #: ../gramps/plugins/quickview/reporef.py:63
 #: ../gramps/plugins/webreport/basepage.py:3641
 msgid "Call number"
-msgstr "Įrašo numeris"
+msgstr "Šifras"
 
 #: ../gramps/plugins/quickview/reporef.py:63
 msgid "Type of media"
-msgstr "Garso/vaizdo rinkmenos tipas"
+msgstr "Garso/vaizdo rinkmenos rūšis"
 
 #: ../gramps/plugins/quickview/samesurnames.py:41
 msgid "People with incomplete surnames"
@@ -35934,7 +35842,7 @@ msgstr "Asmenys su vardu '%s'"
 #: ../gramps/plugins/quickview/siblings.py:47
 #, python-format
 msgid "Siblings of %s"
-msgstr " %s broliai ir seserys"
+msgstr "%s broliai ir seserys"
 
 #: ../gramps/plugins/quickview/siblings.py:49
 msgid "Sibling"
@@ -35986,82 +35894,76 @@ msgid "German Relationship Calculator"
 msgstr "Vokiškas ryšių skaičiuotuvas"
 
 #: ../gramps/plugins/rel/relplugins.gpr.py:132
-#, fuzzy
-#| msgid "Russian Relationship Calculator"
 msgid "Austrian Relationship Calculator"
-msgstr "Rusiškas ryšių skaičiuotuvas"
+msgstr "Austrų ryšių skaičiuotuvas"
 
 #: ../gramps/plugins/rel/relplugins.gpr.py:156
 msgid "Spanish Relationship Calculator"
-msgstr "Ispaniškas ryšių skaičiuotuvas"
+msgstr "Ispanų ryšių skaičiuotuvas"
 
 #: ../gramps/plugins/rel/relplugins.gpr.py:183
 msgid "Finnish Relationship Calculator"
-msgstr "Suomiškas ryšių skaičiuotuvas"
+msgstr "Suomių ryšių skaičiuotuvas"
 
 #: ../gramps/plugins/rel/relplugins.gpr.py:210
 msgid "French Relationship Calculator"
-msgstr "Prancūziškas ryšių skaičiuotuvas"
+msgstr "Prancūzų ryšių skaičiuotuvas"
 
 #: ../gramps/plugins/rel/relplugins.gpr.py:240
-#, fuzzy
-#| msgid "Relationship Calculator"
 msgid "Hebrew Relationship Calculator"
-msgstr "Ryšių skaičiuotuvas"
+msgstr "Hebrajų ryšių skaičiuotuvas"
 
 #: ../gramps/plugins/rel/relplugins.gpr.py:264
 msgid "Croatian Relationship Calculator"
-msgstr "Kroatiškas ryšių skaičiuotuvas"
+msgstr "Kroatų ryšių skaičiuotuvas"
 
 #: ../gramps/plugins/rel/relplugins.gpr.py:288
 msgid "Hungarian Relationship Calculator"
-msgstr "Vengriškas ryšių skaičiuotuvas"
+msgstr "Vengrų ryšių skaičiuotuvas"
 
 #: ../gramps/plugins/rel/relplugins.gpr.py:301
 msgid "Icelandic Relationship Calculator"
-msgstr "Islandiškas ryšių skaičiuotuvas"
+msgstr "Islandų ryšių skaičiuotuvas"
 
 #: ../gramps/plugins/rel/relplugins.gpr.py:314
 msgid "Italian Relationship Calculator"
-msgstr "Itališkas ryšių skaičiuotuvas"
+msgstr "Italų ryšių skaičiuotuvas"
 
 #: ../gramps/plugins/rel/relplugins.gpr.py:327
 msgid "Dutch Relationship Calculator"
-msgstr "Olandiškas ryšių skaičiuotuvas"
+msgstr "Olandų ryšių skaičiuotuvas"
 
 #: ../gramps/plugins/rel/relplugins.gpr.py:361
 msgid "Norwegian Relationship Calculator"
-msgstr "Norvegiškas ryšių skaičiuotuvas"
+msgstr "Norvegų ryšių skaičiuotuvas"
 
 #: ../gramps/plugins/rel/relplugins.gpr.py:395
 msgid "Polish Relationship Calculator"
-msgstr "Lenkiškas ryšių skaičiuotuvas"
+msgstr "Lenkų ryšių skaičiuotuvas"
 
 #: ../gramps/plugins/rel/relplugins.gpr.py:422
 msgid "Portuguese Relationship Calculator"
-msgstr "Portugališkas ryšių skaičiuotuvas"
+msgstr "Portugalų ryšių skaičiuotuvas"
 
 #: ../gramps/plugins/rel/relplugins.gpr.py:452
 msgid "Russian Relationship Calculator"
-msgstr "Rusiškas ryšių skaičiuotuvas"
+msgstr "Rusų ryšių skaičiuotuvas"
 
 #: ../gramps/plugins/rel/relplugins.gpr.py:482
 msgid "Slovak Relationship Calculator"
-msgstr "Slovakiškas ryšių skaičiuotuvas"
+msgstr "Slovakų ryšių skaičiuotuvas"
 
 #: ../gramps/plugins/rel/relplugins.gpr.py:506
 msgid "Slovenian Relationship Calculator"
-msgstr "Slovėniškas ryšių skaičiuotuvas"
+msgstr "Slovėnų ryšių skaičiuotuvas"
 
 #: ../gramps/plugins/rel/relplugins.gpr.py:529
 msgid "Swedish Relationship Calculator"
-msgstr "Švediškas ryšių skaičiuotuvas"
+msgstr "Švedų ryšių skaičiuotuvas"
 
 #: ../gramps/plugins/rel/relplugins.gpr.py:557
-#, fuzzy
-#| msgid "Danish Relationship Calculator"
 msgid "Turkish Relationship Calculator"
-msgstr "Daniškas ryšių skaičiuotuvas"
+msgstr "Turkų ryšių skaičiuotuvas"
 
 #: ../gramps/plugins/rel/relplugins.gpr.py:558
 #, fuzzy
@@ -36080,29 +35982,22 @@ msgstr "Spauskite norėdami pasirinkti vaizdą"
 #: ../gramps/plugins/sidebar/favoritessidebar.py:79
 #: ../gramps/plugins/sidebar/favoritessidebar.py:81
 #: ../gramps/plugins/sidebar/favoritessidebar.py:219
-#, fuzzy
-#| msgid "Choose your dialect"
 msgid "Choose your favorite views"
-msgstr "Pasirinkite savo tarmę"
+msgstr "Pasirinkti mėgstamus vaizdus"
 
 #: ../gramps/plugins/sidebar/favoritessidebar.py:85
 #: ../gramps/plugins/tool/mediamanager.py:94
 #: ../gramps/plugins/tool/verify.glade:110
-#, fuzzy
 msgid "Help"
-msgstr "_Pagalba"
+msgstr "Pagalba"
 
 #: ../gramps/plugins/sidebar/favoritessidebar.py:86
-#, fuzzy
-#| msgid "_Select All"
 msgid "Select All"
-msgstr "Pasirinkti _viską"
+msgstr "Pasirinkti Viską"
 
 #: ../gramps/plugins/sidebar/favoritessidebar.py:87
-#, fuzzy
-#| msgid "Clear _All"
 msgid "Clear All"
-msgstr "Išvalyti _visus"
+msgstr "Išvalyti visus"
 
 #: ../gramps/plugins/sidebar/favoritessidebar.py:136
 msgid "Switching_Navigator_modes"
@@ -36453,41 +36348,35 @@ msgstr "Naudojama numeravimo sistema"
 #: ../gramps/plugins/textreport/detancestralreport.py:929
 #: ../gramps/plugins/textreport/detdescendantreport.py:1137
 msgid "Show gender symbol in front of name"
-msgstr ""
+msgstr "Rodyti lyties ženklą prieš vardą"
 
 #: ../gramps/plugins/textreport/descendreport.py:600
-#, fuzzy
-#| msgid "Whether to show divorce information in the report."
 msgid "Whether to show gender symbol in front of name in the report."
-msgstr "Ar į ataskaitą įtraukti skyrybų informaciją."
+msgstr "Ar prieš vardą rodyti lyties ženklą ataskaitoje."
 
 #: ../gramps/plugins/textreport/descendreport.py:604
 msgid "Show marriage info"
-msgstr "Rodyti santuokos informaciją"
+msgstr "Rodyti santuokos duomenis"
 
 #: ../gramps/plugins/textreport/descendreport.py:605
 msgid "Whether to show marriage information in the report."
-msgstr "Ar į ataskaitą įtraukti santuokos informaciją."
+msgstr "Ar rodyti santuokos duomenis ataskaitoje."
 
 #: ../gramps/plugins/textreport/descendreport.py:608
 msgid "Show divorce info"
-msgstr "Rodyti skyrybų informaciją"
+msgstr "Rodyti skyrybų duomenis"
 
 #: ../gramps/plugins/textreport/descendreport.py:609
 msgid "Whether to show divorce information in the report."
-msgstr "Ar į ataskaitą įtraukti skyrybų informaciją."
+msgstr "Ar rodyti skyrybų duomenis ataskaitoje."
 
 #: ../gramps/plugins/textreport/descendreport.py:612
-#, fuzzy
-#| msgid "Show divorce info"
 msgid "Show birth and death info"
-msgstr "Rodyti skyrybų informaciją"
+msgstr "Rodyti gimimo ir mirties duomenis"
 
 #: ../gramps/plugins/textreport/descendreport.py:614
-#, fuzzy
-#| msgid "Whether to show divorce information in the report."
 msgid "Whether to show birth and death information in the report."
-msgstr "Ar į ataskaitą įtraukti skyrybų informaciją."
+msgstr "Ar rodyti gimimo ir mirties duomenis ataskaitoje."
 
 #: ../gramps/plugins/textreport/descendreport.py:618
 msgid "Show duplicate trees"
@@ -36495,7 +36384,7 @@ msgstr "Rodyti besidubliuojančius medžius"
 
 #: ../gramps/plugins/textreport/descendreport.py:619
 msgid "Whether to show duplicate Family Trees in the report."
-msgstr "Ar ataskaitoje rodyti besidubliuojančius giminės medžius."
+msgstr "Ar rodyti besidubliuojančius giminės medžius ataskaitoje."
 
 #: ../gramps/plugins/textreport/descendreport.py:661
 #, python-format
@@ -36505,7 +36394,7 @@ msgstr "Šis stilius yra naudojamas atvaizduoti %d lygį."
 #: ../gramps/plugins/textreport/descendreport.py:670
 #, python-format
 msgid "The style used for the spouse level %d display."
-msgstr "Šis stilius yra naudojamas atvaizduoti  sutuoktinio %d lygį."
+msgstr "Šis stilius yra naudojamas atvaizduoti sutuoktinio %d lygį."
 
 #: ../gramps/plugins/textreport/detancestralreport.py:231
 #, python-format
@@ -36664,10 +36553,8 @@ msgstr "Ar naudoti vardą, kuriuo vadinamas, kaip pirmą vardą."
 
 #: ../gramps/plugins/textreport/detancestralreport.py:930
 #: ../gramps/plugins/textreport/detdescendantreport.py:1138
-#, fuzzy
-#| msgid "Whether to include Gramps ID next to names."
 msgid "Whether to show gender symbol in front of name."
-msgstr "Ar šalia vardų įtraukti Gramps ID"
+msgstr "Ar rodyti lyties ženklą prieš vardą."
 
 #: ../gramps/plugins/textreport/detancestralreport.py:934
 #: ../gramps/plugins/textreport/detdescendantreport.py:1142
@@ -36830,7 +36717,7 @@ msgstr "Stilius naudojamas pastabos antraštėje."
 #: ../gramps/plugins/textreport/detdescendantreport.py:1296
 #: ../gramps/plugins/textreport/tableofcontents.py:125
 msgid "The style used for first level headings."
-msgstr "Pirmo lygio antraščių stilius"
+msgstr "Pirmo lygio antraščių stilius."
 
 #: ../gramps/plugins/textreport/detancestralreport.py:1075
 #: ../gramps/plugins/textreport/detdescendantreport.py:1306
@@ -36838,14 +36725,14 @@ msgstr "Pirmo lygio antraščių stilius"
 #: ../gramps/plugins/textreport/summary.py:426
 #: ../gramps/plugins/textreport/tableofcontents.py:131
 msgid "The style used for second level headings."
-msgstr "Antro lygio antraščių stilius"
+msgstr "Antro lygio antraščių stilius."
 
 #: ../gramps/plugins/textreport/detancestralreport.py:1085
 #: ../gramps/plugins/textreport/detdescendantreport.py:1316
 #: ../gramps/plugins/textreport/endoflinereport.py:343
 #: ../gramps/plugins/textreport/placereport.py:577
 msgid "The style used for details."
-msgstr "Stilius naudojamas detalėse"
+msgstr "Stilius naudojamas detalėse."
 
 #: ../gramps/plugins/textreport/detdescendantreport.py:365
 #, python-format
@@ -36936,10 +36823,9 @@ msgid "The style used for the subtitle."
 msgstr "Šis stilius yra naudojamas paantraštėms."
 
 #: ../gramps/plugins/textreport/familygroup.py:414
-#, fuzzy, python-format
-#| msgid "Relationship:"
+#, python-format
 msgid "Relationship: %s"
-msgstr "Ryšiai:"
+msgstr "Ryšys: %s"
 
 #: ../gramps/plugins/textreport/familygroup.py:515
 msgctxt "acronym for male"
@@ -37112,9 +36998,8 @@ msgid "Whether to sort events into chronological order."
 msgstr "Ar įvykius surikiuoti pagal datą (chronologine tvarka)."
 
 #: ../gramps/plugins/textreport/indivcomplete.py:1120
-#, fuzzy
 msgid "Use name of person as title"
-msgstr "Spragtelėkite ant vardo ir aktyvuokite asmenį\n"
+msgstr "Naudoti asmens vardą kaip pavadinimą"
 
 #: ../gramps/plugins/textreport/indivcomplete.py:1123
 msgid ""
@@ -37151,10 +37036,8 @@ msgid "Include Attributes"
 msgstr "Įtraukti požymius"
 
 #: ../gramps/plugins/textreport/indivcomplete.py:1190
-#, fuzzy
-#| msgid "Include addresses"
 msgid "Include Addresses"
-msgstr "Įtraukti adresus"
+msgstr "Įtraukti Adresus"
 
 #: ../gramps/plugins/textreport/indivcomplete.py:1194
 msgid "Include Census Events"
@@ -37198,7 +37081,7 @@ msgstr "Stilius naudojamas vaizdo aprašymuose."
 #: ../gramps/plugins/textreport/kinshipreport.py:134
 #, python-format
 msgid "Kinship Report for %s"
-msgstr " %s giminaičių ataskaita"
+msgstr "%s giminaičių ataskaita"
 
 #: ../gramps/plugins/textreport/kinshipreport.py:377
 msgid "The maximum number of descendant generations"
@@ -37209,9 +37092,8 @@ msgid "The maximum number of ancestor generations"
 msgstr "Didžiausias protėvių kartų skaičius"
 
 #: ../gramps/plugins/textreport/kinshipreport.py:384
-#, fuzzy
 msgid "Show Gramps ID"
-msgstr "Gramps id"
+msgstr "Rodyti Gramps ID"
 
 #: ../gramps/plugins/textreport/kinshipreport.py:385
 #, fuzzy
@@ -37311,7 +37193,7 @@ msgstr "Įvykiai kurie įvyko šioje vietoje"
 #: ../gramps/plugins/textreport/placereport.py:241
 #: ../gramps/plugins/textreport/placereport.py:327
 msgid "Type of Event"
-msgstr "Įvykio rūšis"
+msgstr "Įvykio Rūšis"
 
 #: ../gramps/plugins/textreport/placereport.py:289
 #, python-format
@@ -37439,7 +37321,7 @@ msgstr ""
 #: ../gramps/plugins/textreport/summary.py:97
 #: ../gramps/plugins/textreport/textplugins.gpr.py:365
 msgid "Database Summary Report"
-msgstr "DB apžvalgos ataskaita"
+msgstr "Duombazės apžvalgos ataskaita"
 
 #: ../gramps/plugins/textreport/summary.py:186
 #, python-format
@@ -37498,62 +37380,49 @@ msgid "Number of families: %d"
 msgstr "Šeimų skaičius: %d"
 
 #: ../gramps/plugins/textreport/summary.py:246
-#, fuzzy
-#| msgid "Context Information"
 msgid "Event Information"
-msgstr "Kontekstinė informacija"
+msgstr "Įvykio informacija"
 
 #: ../gramps/plugins/textreport/summary.py:251
-#, fuzzy, python-format
-#| msgid "Number of events"
+#, python-format
 msgid "Number of events: %d"
-msgstr "Įvykių skaičius"
+msgstr "Įvykių skaičius: %d"
 
 #: ../gramps/plugins/textreport/summary.py:260
 msgid "Place Information"
 msgstr "Informacija apie vietovę"
 
 #: ../gramps/plugins/textreport/summary.py:265
-#, fuzzy, python-format
-#| msgid "Number of places"
+#, python-format
 msgid "Number of places: %d"
-msgstr "Vietovių skaičius"
+msgstr "Vietovių skaičius: %d"
 
 #: ../gramps/plugins/textreport/summary.py:274
-#, fuzzy
-#| msgid "Shared Information"
 msgid "Source Information"
-msgstr "Dalijama informacija"
+msgstr "Šaltinio informacija"
 
 #: ../gramps/plugins/textreport/summary.py:279
-#, fuzzy, python-format
-#| msgid "Number of sources"
+#, python-format
 msgid "Number of sources: %d"
-msgstr "Šaltinių skaičius"
+msgstr "Šaltinių skaičius: %d"
 
 #: ../gramps/plugins/textreport/summary.py:288
-#, fuzzy
-#| msgid "Publication Information"
 msgid "Citation Information"
-msgstr "Leidinio informacija"
+msgstr "Citatos informacija"
 
 #: ../gramps/plugins/textreport/summary.py:293
-#, fuzzy, python-format
-#| msgid "Number of citations"
+#, python-format
 msgid "Number of citations: %d"
-msgstr "Citavimo skaičius"
+msgstr "Citatų skaičius: %d"
 
 #: ../gramps/plugins/textreport/summary.py:302
-#, fuzzy
-#| msgid "Relationship Information"
 msgid "Repository Information"
-msgstr "Ryšio informacija"
+msgstr "Saugyklos informacija"
 
 #: ../gramps/plugins/textreport/summary.py:307
-#, fuzzy, python-format
-#| msgid "Number of repositories"
+#, python-format
 msgid "Number of repositories: %d"
-msgstr "Talpyklų skaičius"
+msgstr "Saugyklų skaičius: %d"
 
 #: ../gramps/plugins/textreport/summary.py:341
 #, python-format
@@ -37566,16 +37435,13 @@ msgid "Total size of media objects: %s MB"
 msgstr "Visų įvairialypės terpės kūrinių užimamas dydis: %s MB"
 
 #: ../gramps/plugins/textreport/summary.py:363
-#, fuzzy
-#| msgid "No Date Information"
 msgid "Note Information"
-msgstr "Nėra informacijos apie datą"
+msgstr "Pastabos informacija"
 
 #: ../gramps/plugins/textreport/summary.py:368
-#, fuzzy, python-format
-#| msgid "Number of notes"
+#, python-format
 msgid "Number of notes: %d"
-msgstr "Pastabų skaičius"
+msgstr "Pastabų skaičius: %d"
 
 #: ../gramps/plugins/textreport/summary.py:398
 msgid "Whether to count private data"
@@ -37592,7 +37458,7 @@ msgstr "Turinys"
 
 #: ../gramps/plugins/textreport/tableofcontents.py:137
 msgid "The style used for third level headings."
-msgstr "Trečio lygio antraščių stilius"
+msgstr "Trečio lygio antraščių stilius."
 
 #: ../gramps/plugins/textreport/tagreport.py:113
 #: ../gramps/plugins/textreport/textplugins.gpr.py:271
@@ -37601,7 +37467,7 @@ msgstr "Gairių ataskaita"
 
 #: ../gramps/plugins/textreport/tagreport.py:114
 msgid "You must first create a tag before running this report."
-msgstr "Prieš kurdami atskaitą, turite sukurti gairę"
+msgstr "Prieš kurdami atskaitą, turite sukurti gairę."
 
 #: ../gramps/plugins/textreport/tagreport.py:124
 #, python-format
@@ -37615,7 +37481,7 @@ msgstr "El. pašto adresas"
 #: ../gramps/plugins/textreport/tagreport.py:765
 #: ../gramps/plugins/view/sourceview.py:87
 msgid "Publication Information"
-msgstr "Leidinio informacija"
+msgstr "Leidinio Informacija"
 
 #: ../gramps/plugins/textreport/tagreport.py:926
 msgid "The tag to use for the report"
@@ -37739,17 +37605,13 @@ msgstr "Rodo nuorodų būseną pastabose"
 
 #: ../gramps/plugins/thumbnailer/thumb.gpr.py:34
 #: ../gramps/plugins/thumbnailer/thumb.gpr.py:35
-#, fuzzy
-#| msgid "Thumbnail"
 msgid "Gnome Thumbnailer"
-msgstr "Miniatiūra"
+msgstr "Gnome miniatiūrų kūrimo įrankis"
 
 #: ../gramps/plugins/thumbnailer/thumb.gpr.py:48
 #: ../gramps/plugins/thumbnailer/thumb.gpr.py:49
-#, fuzzy
-#| msgid "Thumbnail"
 msgid "Image Thumbnailer"
-msgstr "Miniatiūra"
+msgstr "Vaizdų miniatiūrų kūrimo įrankis"
 
 #: ../gramps/plugins/tool/changenames.glade:33
 msgid ""
@@ -37757,13 +37619,13 @@ msgid ""
 "Gramps can convert to correct capitalization. \n"
 "Select the names you wish Gramps to convert. "
 msgstr ""
-"Žemiau yra šeimos pavardžių sąrašas, kurį\n"
-"Gramps gali keisti didžiosiomis raidėmis.\n"
-"Pasirinkite pavardes, kurias norite, kad Gramps pakeistų."
+"Žemiau yra šeimos pavardžių sąrašas, kurį \n"
+"Gramps gali keisti didžiosiomis raidėmis. \n"
+"Pasirinkite pavardes, kurias norite, kad Gramps pakeistų. "
 
 #: ../gramps/plugins/tool/changenames.glade:104
 msgid "_Accept changes and close"
-msgstr "_Išsaugoti pakeitimus ir uždaryti"
+msgstr "_Išsaugoti pakeitimus ir užverti"
 
 #: ../gramps/plugins/tool/changenames.py:87
 msgctxt "manual"
@@ -37919,7 +37781,7 @@ msgstr "Ieškoma nenaudojamų objektų"
 
 #: ../gramps/plugins/tool/check.py:832
 msgid "Select file"
-msgstr "Pasirinkite rinkmeną"
+msgstr "Pasirinkti rinkmeną"
 
 #: ../gramps/plugins/tool/check.py:871
 msgid "Media object could not be found"
@@ -37972,7 +37834,7 @@ msgstr "Ieškoma tuščių garso/vaizdo įrašų"
 
 #: ../gramps/plugins/tool/check.py:1016
 msgid "Looking for empty repository records"
-msgstr "Ieškoma tuščių saugyklų  įrašų"
+msgstr "Ieškoma tuščių saugyklų įrašų"
 
 #: ../gramps/plugins/tool/check.py:1025
 msgid "Looking for empty note records"
@@ -38045,9 +37907,8 @@ msgid "Looking for Duplicated Gramps ID problems"
 msgstr "Ieškoma besidubliuojančių Gramps ID problemų"
 
 #: ../gramps/plugins/tool/check.py:2529
-#, fuzzy
 msgid "Checking for bad links in Notes"
-msgstr "Ieškoti priedų atnaujinimų"
+msgstr "Neveikiančių nuorodų tikrinimas skiltyje Pastabos"
 
 #: ../gramps/plugins/tool/check.py:2593
 msgid "Coalescing duplicate roles in events referenced by people"
