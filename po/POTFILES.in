@@ -944,6 +944,7 @@ gramps/plugins/webreport/calendar.py
 gramps/plugins/webreport/contact.py
 gramps/plugins/webreport/download.py
 gramps/plugins/webreport/event.py
+gramps/plugins/webreport/explore.py
 gramps/plugins/webreport/family.py
 gramps/plugins/webreport/heatmap.py
 gramps/plugins/webreport/home.py

@@ -5,6 +5,7 @@
 # Copyright (C) 2001-2006  Donald N. Allingham
 # Copyright (C) 2007       Brian G. Matherly
 # Copyright (C) 2010       Jakim Friant
+# Copyright (C) 2026       Bob Hutzel
 #
 # This program is free software; you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -74,6 +75,13 @@ class Report:
             locale = glocale
         elif language in LANG_TO_DISPLAY:  # a displayer exists
             locale = LANG_TO_DISPLAY[main_locale[language]]._locale
+            if language not in locale.language:
+                # The date displayer may be shared with another locale (e.g.
+                # pt_BR shares its date handler with pt_PT), in which case the
+                # cached locale translates from the wrong catalog. Build a
+                # locale for the requested language instead; its date_displayer
+                # property still resolves to the same registered displayer.
+                locale = GrampsLocale(lang=language)
         else:  # no displayer
             locale = GrampsLocale(lang=language)
         self._ = locale.translation.sgettext

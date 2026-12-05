@@ -53,6 +53,8 @@ def load_on_reg(dbstate, uistate, plugin):
     path_css = partial(os.path.join, DATA_DIR, "css")
     path_img = partial(os.path.join, IMAGE_DIR, "webstuff")
     path_img_48x48 = partial(os.path.join, IMAGE_DIR, "hicolor/48x48/actions")
+    path_script = partial(os.path.join, DATA_DIR, "scripts")
+
     CSS_FILES = [
         # id, user selectable?, translated_name, option name, fullpath,
         # navigation target name, images, javascript
@@ -255,6 +257,16 @@ def load_on_reg(dbstate, uistate, plugin):
         ["Copyright", 0, "Copyright", path_img("somerights20.gif"), None, [], []],
         # marker icon for openstreetmap
         ["marker", 0, "marker", path_img_48x48("gramps-geo-mainmap.png"), None, [], []],
+        # Report Narrative Web Page Explore script
+        [
+            "report-navwebpage-explore-js",
+            0,
+            "Report NavWebPage Explore",
+            path_script("report-navwebpage-explore.js"),
+            None,
+            [],
+            [],
+        ],
     ]
     # If we add css user files, we must restart gramps to use them.
     if os.path.exists(USER_CSS):

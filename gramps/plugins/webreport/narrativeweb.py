@@ -17,6 +17,7 @@
 # Copyright (C) 2013       Benny Malengier
 # Copyright (C) 2016       Allen Crider
 # Copyright (C) 2018       Theo van Rijn
+# Copyright (C) 2026       Bob Hutzel
 #
 # This program is free software; you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -110,6 +111,7 @@ from gramps.plugins.webreport.basepage import BasePage
 from gramps.plugins.webreport.person import PersonPages
 from gramps.plugins.webreport.family import FamilyPages
 from gramps.plugins.webreport.event import EventPages
+from gramps.plugins.webreport.explore import ExplorePage
 from gramps.plugins.webreport.media import MediaPages
 from gramps.plugins.webreport.place import PlacePages
 from gramps.plugins.webreport.source import SourcePages
@@ -227,6 +229,9 @@ class NavWebReport(Report):
 
         # Include other roles to an event?
         self.inc_other_roles = self.options["inc_other_roles"]
+
+        # create explore page or not?
+        self.inc_explore = self.options["inc_explore"]
 
         # create places pages or not?
         self.inc_places = self.options["inc_places"]
@@ -452,6 +457,7 @@ class NavWebReport(Report):
             "Citation",
             "Place",
             "Event",
+            "Explore",
             "Media",
             "Repository",
         ):
@@ -468,6 +474,8 @@ class NavWebReport(Report):
             self.tab["Family"] = FamilyPages(self, None, None)
         if self.inc_events:
             self.tab["Event"] = EventPages(self, None, None)
+        if self.inc_explore:
+            self.tab["Explore"] = ExplorePage(self, None, None)
         if self.inc_gallery:
             self.tab["Media"] = MediaPages(self, None, None)
         self.tab["Place"] = PlacePages(self, None, None)
@@ -563,6 +571,10 @@ class NavWebReport(Report):
             # build classes EventListPage and EventPage
             if self.inc_events:
                 self.tab["Event"].display_pages(the_lang, the_title)
+
+            # build classes PlaceListPage and PlacePage
+            if self.inc_explore:
+                self.tab["Explore"].display_pages(the_lang, the_title)
 
             # build classes PlaceListPage and PlacePage
             if self.inc_places:
@@ -1337,6 +1349,11 @@ class NavWebReport(Report):
         # copy Gramps marker icon for openstreetmap
         fname = CSS["marker"]["filename"]
         self.copy_file(fname, "marker.png", "images")
+
+        # copy Report NavWebPage Explore script if available
+        if "report-navwebpage-explore-js" in CSS:
+            fname = CSS["report-navwebpage-explore-js"]["filename"]
+            self.copy_file(fname, "report-navwebpage-explore.js", "scripts", True)
 
     def build_gendex(self, ind_list, the_lang):
         """
@@ -2607,6 +2624,10 @@ class NavWebOptions(MenuReportOptions):
         inc_events = BooleanOption(_("Include event pages"), False)
         inc_events.set_help(_("Add a complete events list and relevant pages or not"))
         addopt("inc_events", inc_events)
+
+        inc_explore = BooleanOption(_("Include explore page with dynamic tree"), False)
+        inc_explore.set_help(_("Add a page with a dynamic and searchable tree or not"))
+        addopt("inc_explore", inc_explore)
 
         inc_other_roles = BooleanOption(_("Include other roles"), False)
         inc_other_roles.set_help(_("Include persons with other roles to an event"))

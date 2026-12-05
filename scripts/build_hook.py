@@ -4,6 +4,7 @@
 # Copyright (C) 2012,2020,2025  Nick Hall
 # Copyright (C) 2012            Rob G. Healey
 # Copyright (C) 2012            Benny Malengier
+# Copyright (C) 2026            Bob Hutzel
 #
 # This program is free software; you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -202,6 +203,11 @@ class GrampsBuildHook(BuildHookInterface):
         source = os.path.join(self.root, "data", "css")
         destination = os.path.join(build_dir, "share", "gramps", "css")
         copytree(source, destination)
+
+        source = os.path.join(self.root, "data", "scripts")
+        destination = os.path.join(build_dir, "share", "gramps", "scripts")
+        if os.path.isdir(source):
+            copytree(source, destination)
 
         doc_files = [
             "AUTHORS",
