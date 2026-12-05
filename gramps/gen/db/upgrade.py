@@ -240,6 +240,41 @@ def gramps_upgrade_21(self):
     # Bump up database version. Separate transaction to save metadata.
 
 
+def gramps_upgrade_24(self):
+    """
+    Upgrade to database version 24.
+
+    Add numeric latitude and longitude columns to the place table, with
+    an index on (latitude, longitude), and fill them from the place text
+    values, using Gramps' own conv_lat_lon so every format works,
+    including DMS and local direction letters. NULL when blank or
+    unreadable, never 0, so that 0°, 0° stays a valid location.
+    """
+    if not self.dbapi.column_exists("place", "latitude"):
+        self.dbapi.execute("ALTER TABLE place ADD COLUMN latitude DOUBLE PRECISION")
+    if not self.dbapi.column_exists("place", "longitude"):
+        self.dbapi.execute("ALTER TABLE place ADD COLUMN longitude DOUBLE PRECISION")
+    self.dbapi.execute(
+        "CREATE INDEX IF NOT EXISTS place_latlon ON place(latitude, longitude)"
+    )
+
+    get_handles = self._get_table_func("Place", "handles_func")
+    get_object_from_handle = self._get_table_func("Place", "handle_func")
+
+    handles = get_handles()
+    self.set_total(len(handles))
+    self._txn_begin()
+    for handle in handles:
+        place = get_object_from_handle(handle)
+        latitude, longitude = self._get_place_latlon(place)
+        self.dbapi.execute(
+            "UPDATE place SET latitude = ?, longitude = ? WHERE handle = ?",
+            [latitude, longitude, handle],
+        )
+        self.update()
+    self._txn_commit()
+
+
 def gramps_upgrade_20(self):
     """
     Upgrade to database version 20
