@@ -36,6 +36,7 @@ from gramps.gui.dialog import WarningDialog
 import gramps.gen.fs.fs_import as fs_import
 from gramps.gen.fs import utils as fs_utilities
 from gramps.gen.fs.fs_import import deserializer as deserialize
+from gramps.gen.fs.fs_import.sources import attach_citation_to_events
 
 _ = glocale.translation.gettext
 
@@ -416,6 +417,11 @@ class SourceImportMixin:
 
                     all_created_media: List[str] = []
                     for cit2 in target_citations:
+                        attach_citation_to_events(db, txn, person, sdid, cit2)
+                        for family_handle in person.get_family_handle_list():
+                            family = db.get_family_from_handle(family_handle)
+                            if family is not None:
+                                attach_citation_to_events(db, txn, family, sdid, cit2)
                         self._set_attr_on_citation(
                             cit2, "FS Modified", (fs_modified or "")
                         )
