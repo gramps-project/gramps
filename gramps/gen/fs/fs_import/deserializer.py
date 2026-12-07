@@ -952,22 +952,72 @@ class NameForm(ExtensibleData):
 class Name(Conclusion):
     preferred: bool
     date: Date
-    nameForms: set[NameForm]
+    nameForms: list[NameForm]
     type: str
 
+    def deserialize_json(self, data: dict[str, Any]) -> None:
+        """Read a name while preserving its forms in API preference order.
+
+        :param data: The downloaded GEDCOM X name.
+        """
+        fields = {key: value for key, value in data.items() if key != "nameForms"}
+        deserialize_json(self, fields, required=True)
+        if "nameForms" in data:
+            self.nameForms = []
+            for value in data["nameForms"] or []:
+                form = NameForm()
+                deserialize_json(form, value)
+                self.nameForms.append(form)
+
+    def name_parts(
+        self, given: str | None = None, surname: str | None = None
+    ) -> tuple[str, str]:
+        """Return a matching name form, falling back to the preferred form.
+
+        :param given: The local given name to compare, if available.
+        :param surname: The local surname to compare, if available.
+        :returns: Given name and surname from the same name form.
+        """
+        preferred = None
+        for form in self.nameForms or []:
+            parts = (
+                next(
+                    (
+                        p.value or ""
+                        for p in form.parts
+                        if p.type == "http://gedcomx.org/Given"
+                    ),
+                    "",
+                ),
+                next(
+                    (
+                        p.value or ""
+                        for p in form.parts
+                        if p.type == "http://gedcomx.org/Surname"
+                    ),
+                    "",
+                ),
+            )
+            if not any(parts):
+                continue
+            if preferred is None:
+                preferred = parts
+            if (
+                given is not None
+                and surname is not None
+                and (parts[0].strip(), parts[1].strip())
+                == (given.strip(), surname.strip())
+            ):
+                return parts
+        return preferred or ("", "")
+
     def akSurname(self) -> str:
-        for nf in self.nameForms or []:
-            for p in nf.parts or []:
-                if p.type == "http://gedcomx.org/Surname":
-                    return p.value or ""
-        return ""
+        """Return the surname from the preferred name form."""
+        return self.name_parts()[1]
 
     def akGiven(self) -> str:
-        for nf in self.nameForms or []:
-            for p in nf.parts or []:
-                if p.type == "http://gedcomx.org/Given":
-                    return p.value or ""
-        return ""
+        """Return the given name from the preferred name form."""
+        return self.name_parts()[0]
 
 
 class EvidenceReference(HypermediaEnabledData):

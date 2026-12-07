@@ -1336,17 +1336,28 @@ class CompareGtkMixin:
             return fs_person.preferred_name()
         return None
 
-    def _name_parts_equal(self, left: Name, right: Any) -> bool:
+    def _name_parts_equal(
+        self, left: Name, right: Any, preferred_only: bool = False
+    ) -> bool:
         """
-        Compare a Gramps name to a FamilySearch name by given and surname.
+        Compare a Gramps name to the forms of a FamilySearch name.
+
+        :param left: The local name.
+        :param right: The FamilySearch name to compare.
+        :param preferred_only: Compare only the form that would be imported.
+        :returns: Whether a supplied form has the same given name and surname.
         """
         try:
             left_surname = left.get_surname()
         except Exception:
             left_surname = ""
-        return (left_surname or "").strip() == (right.akSurname() or "").strip() and (
+        if preferred_only:
+            given, surname = right.name_parts()
+        else:
+            given, surname = right.name_parts(left.first_name or "", left_surname or "")
+        return (left_surname or "").strip() == surname.strip() and (
             left.first_name or ""
-        ).strip() == (right.akGiven() or "").strip()
+        ).strip() == given.strip()
 
     def _person_has_fs_name(self, gr: Person, fs_name: Any) -> bool:
         """
@@ -1363,7 +1374,7 @@ class CompareGtkMixin:
         if (
             primary is None
             or primary.is_empty()
-            or self._name_parts_equal(primary, fs_name)
+            or self._name_parts_equal(primary, fs_name, preferred_only=True)
         ):
             return
         gr.add_alternate_name(Name(source=primary))
