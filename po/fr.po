@@ -21081,7 +21081,7 @@ msgid "Levels:"
 msgstr "Niveaux :"
 #: ../gramps/gui/glade/editplaceformat.glade:225
 msgid "Comma-separated list of levels to display. Each level is an integer (0 is the top of the place hierarchy) or 'p' for the populated place, with an optional offset (e.g. p-1, p+1). A range is defined with ':', e.g. 0:-1 (from the top of the hierarchy to the last level), p,p+1 (the populated place and the level below) or 0:p (from the top of the hierarchy to the populated place)."
-msgstr "Liste des niveaux à afficher, séparés par des virgules. Chaque niveau est un entier (0 est le sommet de la hiérarchie) ou « p » pour le lieu peuplé, avec un décalage optionnel (p.ex. p-1, p+1). Un intervalle se définit avec « : », p.ex. 0:-1 (du sommet de la hiérarchie au dernier niveau), p,p+1 (le lieu peuplé et le niveau en dessous) ou 0:p (du sommet de la hiérarchie au lieu peuplé)."
+msgstr "Liste des niveaux à afficher, séparés par des virgules. Chaque niveau est un entier (0 est le sommet de la hiérarchie) ou « p » pour le lieu peuplé, avec un décalage optionnel (p.ex. p-1, p+1). Un intervalle se définit avec « : », p.ex. 0:-1 (du sommet de la hiérarchie au dernier niveau), p,p+1 (le lieu peuplé et le niveau supérieur) ou 0:p (du sommet de la hiérarchie au lieu peuplé)."
 
 # L'espace finale est pour précéder le « : » codé en dur.
 #: ../gramps/gui/glade/editplaceformat.glade:137
