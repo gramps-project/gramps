@@ -20519,6 +20519,10 @@ msgstr "Извикване редактора на дати"
 #, fuzzy
 msgid "Levels:"
 msgstr "_Ляво"
+#: ../gramps/gui/glade/editplaceformat.glade:225
+#, fuzzy
+msgid "Comma-separated list of levels to display. Each level is an integer (0 is the top of the place hierarchy) or 'p' for the populated place, with an optional offset (e.g. p-1, p+1). A range is defined with ':', e.g. 0:-1 (from the top of the hierarchy to the last level), p,p+1 (the populated place and the level below) or 0:p (from the top of the hierarchy to the populated place)."
+msgstr "Списък на показваните нива, разделени със запетаи. Всяко ниво е цяло число (0 е върхът на йерархията на места) или 'p' за населеното място, с незадължително отместване (напр. p-1, p+1). Диапазон се дефинира с ':', напр. 0:-1 (от върха на йерархията до последното ниво), p,p+1 (населеното място и нивото под него) или 0:p (от върха на йерархията до населеното място)."
 
 #: ../gramps/gui/glade/editplaceformat.glade:137
 #, fuzzy

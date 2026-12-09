@@ -20071,6 +20071,10 @@ msgstr "Урын исеме мөхәррирен асыу."
 #: ../gramps/gui/glade/editplaceformat.glade:125
 msgid "Levels:"
 msgstr "Дәрәжәләр:"
+#: ../gramps/gui/glade/editplaceformat.glade:225
+#, fuzzy
+msgid "Comma-separated list of levels to display. Each level is an integer (0 is the top of the place hierarchy) or 'p' for the populated place, with an optional offset (e.g. p-1, p+1). A range is defined with ':', e.g. 0:-1 (from the top of the hierarchy to the last level), p,p+1 (the populated place and the level below) or 0:p (from the top of the hierarchy to the populated place)."
+msgstr "Күрһәтелеүсе кимәлдәрҙең өтөл менән айырылған исемлеге. Һәр кимәл — бөтөн һан (0 — урындар иерархияһының түбәһе) йәки тораҡ урын өсөн 'p', ихтыярлы күсереү менән (мәҫ. p-1, p+1). Диапазон ':' ярҙамында билдәләнә, мәҫ. 0:-1 (иерархия түбәһенән һуңғы кимәлгә тиклем), p,p+1 (тораҡ урын һәм аҫтындағы кимәл) йәки 0:p (иерархия түбәһенән тораҡ урынға тиклем)."
 
 #: ../gramps/gui/glade/editplaceformat.glade:137
 msgid "Street format:"

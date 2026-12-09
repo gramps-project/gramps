@@ -20292,6 +20292,10 @@ msgstr "Cridar l'editor de noms de llocs."
 #: ../gramps/gui/glade/editplaceformat.glade:125
 msgid "Levels:"
 msgstr "Nivells:"
+#: ../gramps/gui/glade/editplaceformat.glade:225
+#, fuzzy
+msgid "Comma-separated list of levels to display. Each level is an integer (0 is the top of the place hierarchy) or 'p' for the populated place, with an optional offset (e.g. p-1, p+1). A range is defined with ':', e.g. 0:-1 (from the top of the hierarchy to the last level), p,p+1 (the populated place and the level below) or 0:p (from the top of the hierarchy to the populated place)."
+msgstr "Llista de nivells a mostrar, separats per comes. Cada nivell és un enter (0 és el cim de la jerarquia de llocs) o « p » per al lloc poblat, amb un desplaçament opcional (p. ex. p-1, p+1). Un interval es defineix amb « : », p. ex. 0:-1 (des del cim de la jerarquia fins a l'últim nivell), p,p+1 (el lloc poblat i el nivell inferior) o 0:p (des del cim de la jerarquia fins al lloc poblat)."
 
 #: ../gramps/gui/glade/editplaceformat.glade:137
 msgid "Street format:"

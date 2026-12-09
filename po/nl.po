@@ -19984,6 +19984,10 @@ msgstr "Start de plaatsnaam-editor."
 #: ../gramps/gui/glade/editplaceformat.glade:125
 msgid "Levels:"
 msgstr "Niveaus:"
+#: ../gramps/gui/glade/editplaceformat.glade:225
+#, fuzzy
+msgid "Comma-separated list of levels to display. Each level is an integer (0 is the top of the place hierarchy) or 'p' for the populated place, with an optional offset (e.g. p-1, p+1). A range is defined with ':', e.g. 0:-1 (from the top of the hierarchy to the last level), p,p+1 (the populated place and the level below) or 0:p (from the top of the hierarchy to the populated place)."
+msgstr "Door komma's gescheiden lijst met weer te geven niveaus. Elk niveau is een geheel getal (0 is de top van de plaatsenhiërarchie) of 'p' voor de bewoonde plaats, met een optionele verschuiving (bijv. p-1, p+1). Een bereik wordt gedefinieerd met ':', bijv. 0:-1 (van de top van de hiërarchie tot het laatste niveau), p,p+1 (de bewoonde plaats en het niveau eronder) of 0:p (van de top van de hiërarchie tot de bewoonde plaats)."
 
 #: ../gramps/gui/glade/editplaceformat.glade:137
 msgid "Street format:"

@@ -20520,6 +20520,10 @@ msgstr "Odpri urejevalnik krajevnih imen."
 #: ../gramps/gui/glade/editplaceformat.glade:125
 msgid "Levels:"
 msgstr "Ravni:"
+#: ../gramps/gui/glade/editplaceformat.glade:225
+#, fuzzy
+msgid "Comma-separated list of levels to display. Each level is an integer (0 is the top of the place hierarchy) or 'p' for the populated place, with an optional offset (e.g. p-1, p+1). A range is defined with ':', e.g. 0:-1 (from the top of the hierarchy to the last level), p,p+1 (the populated place and the level below) or 0:p (from the top of the hierarchy to the populated place)."
+msgstr "Z vejicami ločen seznam ravni za prikaz. Vsaka raven je celo število (0 je vrh hierarhije krajev) ali 'p' za naseljen kraj, z neobveznim zamikom (npr. p-1, p+1). Obseg se določi z ':', npr. 0:-1 (od vrha hierarhije do zadnje ravni), p,p+1 (naseljen kraj in raven pod njim) ali 0:p (od vrha hierarhije do naseljenega kraja)."
 
 #: ../gramps/gui/glade/editplaceformat.glade:137
 msgid "Street format:"

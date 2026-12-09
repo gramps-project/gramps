@@ -19883,6 +19883,10 @@ msgstr "Iarr eagarthóir ainm áite."
 #: ../gramps/gui/glade/editplaceformat.glade:125
 msgid "Levels:"
 msgstr "Leibhéil:"
+#: ../gramps/gui/glade/editplaceformat.glade:225
+#, fuzzy
+msgid "Comma-separated list of levels to display. Each level is an integer (0 is the top of the place hierarchy) or 'p' for the populated place, with an optional offset (e.g. p-1, p+1). A range is defined with ':', e.g. 0:-1 (from the top of the hierarchy to the last level), p,p+1 (the populated place and the level below) or 0:p (from the top of the hierarchy to the populated place)."
+msgstr "Liosta leibhéal le taispeáint, scartha le camóga. Is slánuimhir gach leibhéal (0 is barr na hierarcachta áiteanna) nó 'p' don áit lánáitrithe, le fritháireamh roghnach (m.sh. p-1, p+1). Sainmhínitear raon le ':', m.sh. 0:-1 (ó bharr na hierarcachta go dtí an leibhéal deiridh), p,p+1 (an áit lánáitrithe agus an leibhéal faoi) nó 0:p (ó bharr na hierarcachta go dtí an áit lánáitrithe)."
 
 #: ../gramps/gui/glade/editplaceformat.glade:137
 msgid "Street format:"

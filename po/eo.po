@@ -20159,6 +20159,10 @@ msgstr "Envoku loknoman redaktilon."
 #: ../gramps/gui/glade/editplaceformat.glade:125
 msgid "Levels:"
 msgstr "Niveloj:"
+#: ../gramps/gui/glade/editplaceformat.glade:225
+#, fuzzy
+msgid "Comma-separated list of levels to display. Each level is an integer (0 is the top of the place hierarchy) or 'p' for the populated place, with an optional offset (e.g. p-1, p+1). A range is defined with ':', e.g. 0:-1 (from the top of the hierarchy to the last level), p,p+1 (the populated place and the level below) or 0:p (from the top of the hierarchy to the populated place)."
+msgstr "Kome apartigita listo de montrotaj niveloj. Ĉiu nivelo estas entjero (0 estas la supro de la lok-hierarkio) aŭ 'p' por la loĝata loko, kun laŭvola deŝovo (ekz. p-1, p+1). Intervalo difiniĝas per ':', ekz. 0:-1 (de la supro de la hierarkio ĝis la lasta nivelo), p,p+1 (la loĝata loko kaj la suba nivelo) aŭ 0:p (de la supro de la hierarkio ĝis la loĝata loko)."
 
 #: ../gramps/gui/glade/editplaceformat.glade:137
 msgid "Street format:"

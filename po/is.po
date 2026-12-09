@@ -19753,6 +19753,10 @@ msgstr "Ræsa staðarheitaritil."
 #: ../gramps/gui/glade/editplaceformat.glade:125
 msgid "Levels:"
 msgstr "Stig:"
+#: ../gramps/gui/glade/editplaceformat.glade:225
+#, fuzzy
+msgid "Comma-separated list of levels to display. Each level is an integer (0 is the top of the place hierarchy) or 'p' for the populated place, with an optional offset (e.g. p-1, p+1). A range is defined with ':', e.g. 0:-1 (from the top of the hierarchy to the last level), p,p+1 (the populated place and the level below) or 0:p (from the top of the hierarchy to the populated place)."
+msgstr "Kommu-aðskilinn listi yfir stig til birtingar. Hvert stig er heiltala (0 er toppur staðastigveldisins) eða 'p' fyrir byggða staðinn, með valkvæðri hliðrun (t.d. p-1, p+1). Bil er skilgreint með ':', t.d. 0:-1 (frá toppi stigveldisins til síðasta stigs), p,p+1 (byggði staðurinn og stigið fyrir neðan) eða 0:p (frá toppi stigveldisins til byggða staðarins)."
 
 #: ../gramps/gui/glade/editplaceformat.glade:137
 msgid "Street format:"

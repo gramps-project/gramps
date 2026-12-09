@@ -19707,6 +19707,10 @@ msgstr "Åpne stedsnavnsbehandler."
 #: ../gramps/gui/glade/editplaceformat.glade:125
 msgid "Levels:"
 msgstr "Nivåer:"
+#: ../gramps/gui/glade/editplaceformat.glade:225
+#, fuzzy
+msgid "Comma-separated list of levels to display. Each level is an integer (0 is the top of the place hierarchy) or 'p' for the populated place, with an optional offset (e.g. p-1, p+1). A range is defined with ':', e.g. 0:-1 (from the top of the hierarchy to the last level), p,p+1 (the populated place and the level below) or 0:p (from the top of the hierarchy to the populated place)."
+msgstr "Kommaseparert liste over nivåer som skal vises. Hvert nivå er et heltall (0 er toppen av stedhierarkiet) eller 'p' for det befolkede stedet, med valgfri forskyvning (f.eks. p-1, p+1). Et område defineres med ':', f.eks. 0:-1 (fra toppen av hierarkiet til siste nivå), p,p+1 (det befolkede stedet og nivået under) eller 0:p (fra toppen av hierarkiet til det befolkede stedet)."
 
 #: ../gramps/gui/glade/editplaceformat.glade:137
 msgid "Street format:"

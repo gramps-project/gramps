@@ -20417,6 +20417,10 @@ msgstr "Gọi trình chỉnh sửa địa điểm"
 #, fuzzy
 msgid "Levels:"
 msgstr "Cấp cao nhất"
+#: ../gramps/gui/glade/editplaceformat.glade:225
+#, fuzzy
+msgid "Comma-separated list of levels to display. Each level is an integer (0 is the top of the place hierarchy) or 'p' for the populated place, with an optional offset (e.g. p-1, p+1). A range is defined with ':', e.g. 0:-1 (from the top of the hierarchy to the last level), p,p+1 (the populated place and the level below) or 0:p (from the top of the hierarchy to the populated place)."
+msgstr "Danh sách các mức cần hiển thị, phân tách bằng dấu phẩy. Mỗi mức là một số nguyên (0 là đỉnh của hệ thống phân cấp địa điểm) hoặc 'p' cho địa điểm có người ở, với độ dịch tuỳ chọn (vd. p-1, p+1). Một khoảng được xác định bằng ':', vd. 0:-1 (từ đỉnh hệ thống phân cấp đến mức cuối cùng), p,p+1 (địa điểm có người ở và mức bên dưới) hoặc 0:p (từ đỉnh hệ thống phân cấp đến địa điểm có người ở)."
 
 #: ../gramps/gui/glade/editplaceformat.glade:137
 #, fuzzy

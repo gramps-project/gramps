@@ -19805,6 +19805,10 @@ msgstr "Abrir o editor de nomes de local."
 #: ../gramps/gui/glade/editplaceformat.glade:125
 msgid "Levels:"
 msgstr "Níveis:"
+#: ../gramps/gui/glade/editplaceformat.glade:225
+#, fuzzy
+msgid "Comma-separated list of levels to display. Each level is an integer (0 is the top of the place hierarchy) or 'p' for the populated place, with an optional offset (e.g. p-1, p+1). A range is defined with ':', e.g. 0:-1 (from the top of the hierarchy to the last level), p,p+1 (the populated place and the level below) or 0:p (from the top of the hierarchy to the populated place)."
+msgstr "Lista de níveis a apresentar, separados por vírgulas. Cada nível é um número inteiro (0 é o topo da hierarquia de locais) ou 'p' para o local habitado, com um desvio opcional (p. ex., p-1, p+1). Um intervalo define-se com ':', p. ex., 0:-1 (do topo da hierarquia até ao último nível), p,p+1 (o local habitado e o nível abaixo) ou 0:p (do topo da hierarquia até ao local habitado)."
 
 #: ../gramps/gui/glade/editplaceformat.glade:137
 msgid "Street format:"

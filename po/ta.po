@@ -19692,6 +19692,10 @@ msgstr "இடத்தின் பெயர் எடிட்டரை அழ
 #: ../gramps/gui/glade/editplaceformat.glade:125
 msgid "Levels:"
 msgstr "நிலைகள்:"
+#: ../gramps/gui/glade/editplaceformat.glade:225
+#, fuzzy
+msgid "Comma-separated list of levels to display. Each level is an integer (0 is the top of the place hierarchy) or 'p' for the populated place, with an optional offset (e.g. p-1, p+1). A range is defined with ':', e.g. 0:-1 (from the top of the hierarchy to the last level), p,p+1 (the populated place and the level below) or 0:p (from the top of the hierarchy to the populated place)."
+msgstr "காட்டப்பட வேண்டிய நிலைகளின் காற்புள்ளியால் பிரிக்கப்பட்ட பட்டியல். ஒவ்வொரு நிலையும் ஒரு முழு எண் (0 என்பது இடப்படிமுறையின் உச்சி) அல்லது மக்கள் வாழும் இடத்திற்கு 'p', விருப்ப இடப்பெயர்வுடன் (எ.கா. p-1, p+1). ஒரு வரம்பு ':' மூலம் வரையறுக்கப்படுகிறது, எ.கா. 0:-1 (இடப்படிமுறையின் உச்சியிலிருந்து கடைசி நிலை வரை), p,p+1 (மக்கள் வாழும் இடம் மற்றும் அதற்கு கீழுள்ள நிலை) அல்லது 0:p (இடப்படிமுறையின் உச்சியிலிருந்து மக்கள் வாழும் இடம் வரை)."
 
 #: ../gramps/gui/glade/editplaceformat.glade:137
 msgid "Street format:"
