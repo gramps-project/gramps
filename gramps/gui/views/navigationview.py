@@ -30,6 +30,7 @@ Provide the base classes for GRAMPS' DataView classes
 from abc import abstractmethod
 import html
 import logging
+from typing import Any
 
 _LOG = logging.getLogger(".navigationview")
 
@@ -53,6 +54,9 @@ from .pageview import PageView
 from ..uimanager import ActionGroup
 from gramps.gen.utils.db import navigation_label
 from gramps.gen.constfunc import mod_key
+from gramps.gen.config import config
+from gramps.gen.errors import HandleError
+from gramps.gen.types import PrimaryObjectHandle
 from ..utils import match_primary_mask
 
 DISABLED = -1
@@ -75,6 +79,10 @@ class NavigationView(PageView):
     """
 
     def __init__(self, title, pdata, state, uistate, bm_type, nav_group):
+        self._mru_generation = 0
+        self._mru_connections = []
+        self._mru_config_signals = []
+        self._mru_db = None
         PageView.__init__(self, title, pdata, state, uistate)
         self.bookmarks = bm_type(self.dbstate, self.uistate, self.change_active)
 
@@ -112,6 +120,8 @@ class NavigationView(PageView):
         in this case, we have additional action groups that need to be
         handled correctly.
         """
+        self.disconnect_mru_records()
+        self.mru_disable()
         PageView.disable_action_group(self)
 
         self.uimanager.set_actions_visible(self.fwd_action, False)
@@ -130,6 +140,9 @@ class NavigationView(PageView):
         hobj = self.get_history()
         self.uimanager.set_actions_sensitive(self.fwd_action, not hobj.at_end())
         self.uimanager.set_actions_sensitive(self.back_action, not hobj.at_front())
+        if self.active:
+            self.connect_mru_records()
+            self.update_mru_menu(hobj.mru)
 
     def change_page(self):
         """
@@ -153,6 +166,7 @@ class NavigationView(PageView):
         hobj = self.get_history()
         self.active_signal = hobj.connect("active-changed", self.goto_active)
         self.mru_signal = hobj.connect("mru-changed", self.update_mru_menu)
+        self.connect_mru_records()
         self.update_mru_menu(hobj.mru, update_menu=False)
 
         self.goto_active(None)
@@ -167,6 +181,7 @@ class NavigationView(PageView):
             hobj = self.get_history()
             hobj.disconnect(self.active_signal)
             hobj.disconnect(self.mru_signal)
+            self.disconnect_mru_records()
             self.mru_disable()
 
     def navigation_group(self):
@@ -189,8 +204,9 @@ class NavigationView(PageView):
         active_handle = self.uistate.get_active(
             self.navigation_type(), self.navigation_group()
         )
-        if active_handle:
-            self.goto_handle(active_handle)
+        if not active_handle and self.selection is not None:
+            self.selection.unselect_all()
+        self.goto_handle(active_handle or None)
 
         hobj = self.get_history()
         self.uimanager.set_actions_sensitive(self.fwd_action, not hobj.at_end())
@@ -203,13 +219,37 @@ class NavigationView(PageView):
         hobj = self.uistate.get_history(self.navigation_type(), self.navigation_group())
         return hobj.present()
 
-    def change_active(self, handle):
-        """
-        Changes the active object.
-        """
+    def change_active(self, handle: PrimaryObjectHandle | None) -> None:
+        """Navigate only to a freshly available record of this view's native type."""
         hobj = self.get_history()
-        if handle and not hobj.lock and not (handle == hobj.present()):
-            hobj.push(handle)
+        if (
+            not handle
+            or hobj.lock
+            or handle == hobj.present()
+            or not self.dbstate.is_open()
+        ):
+            return
+        try:
+            record = getattr(
+                self.dbstate.db, "get_%s_from_handle" % self.navigation_type().lower()
+            )(handle)
+        except HandleError:
+            record = None
+        except Exception:
+            _LOG.warning("Could not resolve native navigation target")
+            self.uistate.push_message(
+                self.dbstate,
+                _(
+                    "The navigation target could not be read. Refresh before trying again."
+                ),
+            )
+            return
+        if record is None:
+            self.uistate.push_message(
+                self.dbstate, _("The selected record is unavailable.")
+            )
+            return
+        hobj.push(handle)
 
     @abstractmethod
     def goto_handle(self, handle):
@@ -236,20 +276,26 @@ class NavigationView(PageView):
         """
         Add a bookmark to the list.
         """
-        from gramps.gen.display.name import displayer as name_displayer
-
-        active_handle = self.uistate.get_active("Person")
-        active_person = self.dbstate.db.get_person_from_handle(active_handle)
-        if active_person:
-            self.bookmarks.add(active_handle)
-            name = name_displayer.display(active_person)
-            self.uistate.push_message(self.dbstate, _("%s has been bookmarked") % name)
+        active_handle = self.uistate.get_active(
+            self.navigation_type(), self.navigation_group()
+        )
+        if active_handle and self.dbstate.is_open():
+            if self.bookmarks.add(active_handle) is False:
+                return
+            try:
+                name, _record = self.bookmarks.make_label(active_handle)
+            except Exception:
+                name = _("The selected record")
+            self.uistate.push_message(
+                self.dbstate,
+                _("%s has been bookmarked") % (name or _("The selected record")),
+            )
         else:
             from ..dialog import WarningDialog
 
             WarningDialog(
                 _("Could Not Set a Bookmark"),
-                _("A bookmark could not be set because " "no one was selected."),
+                _("A bookmark could not be set because no record was selected."),
                 parent=self.uistate.window,
             )
 
@@ -335,12 +381,12 @@ class NavigationView(PageView):
         A dialog to move to a Gramps ID entered by the user.
         """
         dialog = Gtk.Dialog(
-            title=_("Jump to by Gramps ID"), transient_for=self.uistate.window
+            title=_("Jump to by Record ID"), transient_for=self.uistate.window
         )
         dialog.set_border_width(12)
         label = Gtk.Label(
             label='<span weight="bold" size="larger">%s</span>'
-            % _("Jump to by Gramps ID")
+            % _("Jump to by Record ID")
         )
         label.set_use_markup(True)
         dialog.vbox.add(label)
@@ -365,7 +411,7 @@ class NavigationView(PageView):
                 self.change_active(handle)
             else:
                 self.uistate.push_message(
-                    self.dbstate, _("Error: %s is not a valid Gramps ID") % gid
+                    self.dbstate, _("Error: %s is not a valid Record ID") % gid
                 )
         dialog.destroy()
 
@@ -376,35 +422,35 @@ class NavigationView(PageView):
         """
         pass
 
-    def fwd_clicked(self, *obj):
-        """
-        Move forward one object in the history.
-        """
+    def fwd_clicked(self, *obj: Any) -> None:
+        """Move forward and release the navigation lock even if a view fails."""
         hobj = self.get_history()
         if hobj.lock:
             return
         hobj.lock = True
-        if not hobj.at_end():
-            hobj.forward()
-            self.uistate.modify_statusbar(self.dbstate)
-        self.uimanager.set_actions_sensitive(self.fwd_action, not hobj.at_end())
-        self.uimanager.set_actions_sensitive(self.back_action, True)
-        hobj.lock = False
+        try:
+            if not hobj.at_end():
+                hobj.forward()
+                self.uistate.modify_statusbar(self.dbstate)
+        finally:
+            hobj.lock = False
+            self.uimanager.set_actions_sensitive(self.fwd_action, not hobj.at_end())
+            self.uimanager.set_actions_sensitive(self.back_action, not hobj.at_front())
 
-    def back_clicked(self, *obj):
-        """
-        Move backward one object in the history.
-        """
+    def back_clicked(self, *obj: Any) -> None:
+        """Move backward without leaving navigation locked after an exception."""
         hobj = self.get_history()
         if hobj.lock:
             return
         hobj.lock = True
-        if not hobj.at_front():
-            hobj.back()
-            self.uistate.modify_statusbar(self.dbstate)
-        self.uimanager.set_actions_sensitive(self.back_action, not hobj.at_front())
-        self.uimanager.set_actions_sensitive(self.fwd_action, True)
-        hobj.lock = False
+        try:
+            if not hobj.at_front():
+                hobj.back()
+                self.uistate.modify_statusbar(self.dbstate)
+        finally:
+            hobj.lock = False
+            self.uimanager.set_actions_sensitive(self.back_action, not hobj.at_front())
+            self.uimanager.set_actions_sensitive(self.fwd_action, not hobj.at_end())
 
     ####################################################################
     # MRU functions
@@ -414,6 +460,7 @@ class NavigationView(PageView):
         """
         Remove the UI and action groups for the MRU list.
         """
+        self._mru_generation += 1
         if self.mru_active != DISABLED:
             self.uimanager.remove_ui(self.mru_active)
             self.uimanager.remove_action_group(self.mru_action)
@@ -429,37 +476,178 @@ class NavigationView(PageView):
             if update_menu:
                 self.uimanager.update_menu()
 
-    def update_mru_menu(self, items, update_menu=True):
-        """
-        Builds the UI and action group for the MRU list.
-        """
-        menuitem = """        <item>
-              <attribute name="action">win.%s%02d</attribute>
-              <attribute name="label">%s</attribute>
-            </item>
-            """
-        menus = ""
-        self.mru_disable()
-        nav_type = self.navigation_type()
-        hobj = self.get_history()
-        menu_len = min(len(items) - 1, MRU_SIZE)
+    def disconnect_mru_records(self) -> None:
+        """Retire label observers belonging to a previous active view or tree."""
+        for owner, connection in self._mru_connections:
+            owner.disconnect(connection)
+        self._mru_connections = []
+        for connection in self._mru_config_signals:
+            config.disconnect(connection)
+        self._mru_config_signals = []
+        self._mru_db = None
 
-        data = []
-        for index in range(menu_len - 1, -1, -1):
-            name, _obj = navigation_label(self.dbstate.db, nav_type, items[index])
-            menus += menuitem % (nav_type, index, html.escape(name))
-            data.append(
-                (
-                    "%s%02d" % (nav_type, index),
-                    make_callback(hobj.push, items[index]),
-                    "%s%d" % (mod_key(), menu_len - 1 - index),
+    def connect_mru_records(self) -> None:
+        """Refresh current typed labels without letting hidden views publish menus."""
+        self.disconnect_mru_records()
+        if not self.active or not self.dbstate.is_open():
+            return
+        database = self.dbstate.db
+        self._mru_db = database
+        kind = self.navigation_type().lower()
+        dependencies = {
+            "family": ("person",),
+            "event": ("place",),
+            "citation": ("source",),
+            "dnatest": ("person",),
+            "dnamatch": ("person", "dnatest"),
+        }
+        for namespace in (kind, *dependencies.get(kind, ())):
+            for event in ("add", "update", "delete", "rebuild"):
+
+                def cb_saved(*args: Any) -> None:
+                    """Ignore callbacks retired by view or database replacement."""
+                    if (
+                        self.active
+                        and self._mru_db is database
+                        and self.dbstate.db is database
+                    ):
+                        self.cb_recent_labels()
+
+                self._mru_connections.append(
+                    (database, database.connect("%s-%s" % (namespace, event), cb_saved))
                 )
+        self._mru_connections.append(
+            (
+                self.uistate,
+                self.uistate.connect("nameformat-changed", self.cb_recent_labels),
             )
-        self.mru_ui = [MRU_TOP + menus + MRU_BTM]
+        )
+        self._mru_config_signals = [
+            config.connect(key, self.cb_recent_labels)
+            for key in (
+                "preferences.date-format",
+                "preferences.invalid-date-format",
+                "preferences.place-format",
+            )
+        ]
 
+    def cb_recent_labels(self, *args: Any) -> None:
+        """Rebuild only the active view's current typed recent-record menu."""
+        if self.active and self.dbstate.is_open() and self._mru_db is self.dbstate.db:
+            self.update_mru_menu(self.get_history().mru)
+
+    def recent_label(
+        self,
+        database: Any,
+        kind: str,
+        handle: PrimaryObjectHandle,
+    ) -> tuple[str, bool]:
+        """Keep missing targets and dependent labels distinct without altering history."""
+        try:
+            record = getattr(database, "get_%s_from_handle" % kind.lower())(handle)
+        except HandleError:
+            record = None
+        except Exception:
+            _LOG.warning("Could not read a native recent-record label")
+            return (
+                _("Unreadable %(type)s (%(handle)s)")
+                % {"type": _(kind), "handle": handle},
+                False,
+            )
+        if record is None:
+            return (
+                _("Unavailable %(type)s (%(handle)s)")
+                % {"type": _(kind), "handle": handle},
+                False,
+            )
+        try:
+            label, _record = navigation_label(database, kind, record)
+        except Exception:
+            label = _("Label unavailable for %(type)s [%(id)s]") % {
+                "type": _(kind),
+                "id": record.get_gramps_id(),
+            }
+        return label or _("Unnamed %s") % _(kind), True
+
+    def update_mru_menu(
+        self, items: list[PrimaryObjectHandle], update_menu: bool = True
+    ) -> None:
+        """Publish the newest ten prior records with captured tree/type/group callbacks."""
+        if not self.active or not self.dbstate.is_open():
+            return
+        database = self.dbstate.db
+        kind, group = self.navigation_type(), self.navigation_group()
+        history = self.get_history()
+        prior = [
+            handle for handle in reversed(tuple(items)) if handle != history.present()
+        ][:MRU_SIZE]
+        generation = self._mru_generation + 1
+        menus, actions, availability = [], [], []
+        for index, handle in enumerate(prior):
+            label, available = self.recent_label(database, kind, handle)
+            action_id = "%s%02d" % (kind, index)
+
+            def cb_activate(
+                action: Any,
+                parameter: Any,
+                handle: PrimaryObjectHandle = handle,
+                available: bool = available,
+            ) -> None:
+                """Resolve the exact captured recent target again before navigation."""
+                if (
+                    not self.active
+                    or generation != self._mru_generation
+                    or self.dbstate.db is not database
+                    or not self.dbstate.is_open()
+                    or (self.navigation_type(), self.navigation_group())
+                    != (kind, group)
+                    or self.get_history() is not history
+                ):
+                    return
+                manager = self.uistate.viewmanager
+                if manager is None or not manager.hpane.get_sensitive() or history.lock:
+                    return
+                _label, present = self.recent_label(database, kind, handle)
+                if not present:
+                    self.uistate.push_message(
+                        self.dbstate,
+                        _(
+                            "The recent record is unavailable. Refresh the recent-record menu."
+                        ),
+                    )
+                    return
+                self.change_active(handle)
+
+            menus.append(
+                '<item><attribute name="action">win.%s</attribute>'
+                '<attribute name="label">%s</attribute></item>'
+                % (action_id, html.escape(label))
+            )
+            actions.append((action_id, cb_activate, "%s%d" % (mod_key(), index)))
+            availability.append((action_id, available))
+        if (
+            not self.active
+            or self.dbstate.db is not database
+            or self.get_history() is not history
+        ):
+            return
+        self.mru_disable()
+        self.mru_ui = [MRU_TOP + "".join(menus) + MRU_BTM]
         self.mru_action = ActionGroup(name=self.title + "/MRU")
-        self.mru_action.add_actions(data)
+        self.mru_action.add_actions(actions)
         self.mru_enable(update_menu)
+        for action_id, available in availability:
+            action = self.uimanager.get_action(self.mru_action, action_id)
+            if action is not None:
+                action.set_enabled(available)
+
+    def on_delete(self) -> None:
+        """Release recent-menu ownership before the native view shuts down."""
+        self.disconnect_mru_records()
+        self.mru_disable()
+        if hasattr(self.bookmarks, "dispose"):
+            self.bookmarks.dispose()
+        super().on_delete()
 
     ####################################################################
     # Template functions

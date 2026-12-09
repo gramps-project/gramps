@@ -99,7 +99,7 @@ class Repository(NoteBase, AddressBase, UrlBase, IndirectCitationBase, PrimaryOb
                     "maxLength": 50,
                     "title": _("Handle"),
                 },
-                "gramps_id": {"type": "string", "title": _("Gramps ID")},
+                "gramps_id": {"type": "string", "title": _("Record ID")},
                 "type": RepositoryType.get_schema(),
                 "name": {"type": "string", "title": _("Name")},
                 "note_list": {

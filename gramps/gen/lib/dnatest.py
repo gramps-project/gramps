@@ -186,7 +186,7 @@ class DNATest(
                     "maxLength": 50,
                     "title": _("Handle"),
                 },
-                "gramps_id": {"type": "string", "title": _("Gramps ID")},
+                "gramps_id": {"type": "string", "title": _("Record ID")},
                 "person_handle": {
                     "type": ["string", "null"],
                     "maxLength": 50,

@@ -28,12 +28,12 @@ from .importer import FSToGrampsImporter
 import gramps.gui.fs.person.fsg_sync as FSG_Sync
 
 
-class FSImportTool(PluginWindows.ToolManagedWindowBatch):
+class FSImportTool(PluginWindows.ToolManagedWindow):
     # tool window wrapper that wires options -> importer and runs the import.
 
     def __init__(self, dbstate, user, options_class, name, callback):
         self.uistate = user.uistate
-        super().__init__(dbstate, user, options_class, name, callback)
+        super().__init__(dbstate, user.uistate, options_class, name, callback)
 
     def get_title(self):
         return _("FamilySearch Import Tool")
@@ -50,11 +50,8 @@ class FSImportTool(PluginWindows.ToolManagedWindowBatch):
         importer = FSToGrampsImporter()
         self._apply_menu_options(importer)
 
-        active_handle = self.uistate.get_active("Person")
         importer.import_tree(self, self.FS_ID)
         self.window.hide()
-        if active_handle:
-            self.uistate.set_active(active_handle, "Person")
 
     # map UI options to importer instance
     def _apply_menu_options(self, importer: FSToGrampsImporter):

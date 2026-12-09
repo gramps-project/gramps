@@ -31,7 +31,12 @@
 #
 # -------------------------------------------------------------------------
 import copy
+import hashlib
+import locale
 import os
+import tempfile
+from io import StringIO
+from typing import Any
 
 # ------------------------------------------------------------------------
 #
@@ -47,8 +52,9 @@ LOG = logging.getLogger(".Book")
 # SAX interface
 #
 # -------------------------------------------------------------------------
-from xml.sax import make_parser, handler, SAXParseException
-from xml.sax.saxutils import escape
+from xml.sax import make_parser, handler
+from xml.sax.saxutils import quoteattr
+from xml.sax.xmlreader import AttributesImpl
 
 # -------------------------------------------------------------------------
 #
@@ -59,6 +65,7 @@ from ...const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
 from ...const import USER_DATA
+from ...utils.configmanager import preserve_config_permissions, replace_config_file
 from ...utils.cast import get_type_converter_by_name, type_name
 from ..docgen import StyleSheet, StyleSheetList
 from .. import BasePluginManager
@@ -70,6 +77,49 @@ from . import book_categories
 #
 # ------------------------------------------------------------------------
 _UNSUPPORTED = _("Unsupported")
+
+
+def copy_book_value(
+    value: Any,
+    option_name: str,
+    copies: dict[int, Any] | None = None,
+    active: set[int] | None = None,
+) -> Any:
+    """Detach plain option values without copying a plugin, database or service."""
+    if type(value) in (str, int, float, bool, bytes, type(None)):
+        return value
+    if type(value) not in (list, tuple, dict, set, frozenset):
+        raise ValueError(
+            _("Book option '%(option)s' has an unsupported value type: %(type)s")
+            % {"option": option_name, "type": type(value).__name__}
+        )
+    if copies is None:
+        copies = {}
+    if active is None:
+        active = set()
+    identity = id(value)
+    if identity in active:
+        raise ValueError(_("Book option '%s' contains a cyclic value.") % option_name)
+    if identity in copies:
+        return copies[identity]
+    active.add(identity)
+    try:
+        if type(value) is dict:
+            result = {
+                copy_book_value(key, option_name, copies, active): copy_book_value(
+                    item, option_name, copies, active
+                )
+                for key, item in value.items()
+            }
+        else:
+            entries = [
+                copy_book_value(item, option_name, copies, active) for item in value
+            ]
+            result = type(value)(entries)
+        copies[identity] = result
+        return result
+    finally:
+        active.remove(identity)
 
 
 # ------------------------------------------------------------------------
@@ -146,6 +196,17 @@ class BookItem:
         """
         return self.style_name
 
+    def set_option_values(self, values: dict[str, Any]) -> None:
+        """Apply detached values through the native handler and menu setters."""
+        copied = {name: copy_book_value(value, name) for name, value in values.items()}
+        options = self.option_class.handler.options_dict
+        menu = self.option_class.menu
+        for name, value in copied.items():
+            options[name] = value
+            menu_option = menu.get_option_by_name(name)
+            if menu_option is not None:
+                menu_option.set_value(value)
+
 
 # ------------------------------------------------------------------------
 #
@@ -157,7 +218,7 @@ class Book:
     Interface into the user-defined Book -- a collection of book items.
     """
 
-    def __init__(self, obj=None, exact_copy=True):
+    def __init__(self, obj: "Book | None" = None, exact_copy: bool = True) -> None:
         """
         Create a new empty Book.
 
@@ -185,17 +246,39 @@ class Book:
             if exact_copy:
                 self.item_list = obj.item_list
             else:
-                for item in obj.get_item_list():
-                    new_item = BookItem(item.dbase, item.get_name())
-                    orig_opt_dict = item.option_class.handler.options_dict
-                    new_opt_dict = new_item.option_class.handler.options_dict
-                    menu = new_item.option_class.menu
-                    for optname in orig_opt_dict:
-                        new_opt_dict[optname] = orig_opt_dict[optname]
-                        menu_option = menu.get_option_by_name(optname)
-                        if menu_option:
-                            menu_option.set_value(new_opt_dict[optname])
-                    new_item.set_style_name(item.get_style_name())
+                # Capture all values before invoking any report/add-on constructor.
+                settings = {
+                    key: copy_book_value(getattr(obj, key), key)
+                    for key in (
+                        "name",
+                        "dbname",
+                        "paper_name",
+                        "paper_orientation",
+                        "paper_metric",
+                        "paper_custom_size",
+                        "paper_margins",
+                        "paper_format",
+                        "paper_output",
+                    )
+                }
+                sections = [
+                    (
+                        item.dbase,
+                        item.get_name(),
+                        {
+                            name: copy_book_value(value, name)
+                            for name, value in item.option_class.handler.options_dict.items()
+                        },
+                        item.get_style_name(),
+                    )
+                    for item in list(obj.get_item_list())
+                ]
+                for key, value in settings.items():
+                    setattr(self, key, value)
+                for dbase, name, options, style_name in sections:
+                    new_item = BookItem(dbase, name)
+                    new_item.set_option_values(options)
+                    new_item.set_style_name(style_name)
                     self.item_list.append(new_item)
 
     def set_name(self, name):
@@ -336,7 +419,7 @@ class Book:
         @param paper_size: paper size to set in cm.
         @type paper_size: [float, float]
         """
-        self.paper_custom_size = paper_size
+        self.paper_custom_size = copy.copy(paper_size)
 
     def get_custom_paper_size(self):
         """
@@ -438,7 +521,34 @@ class BookList:
         self.bookmap = {}
         self._needs_saving = None
         self.file = os.path.join(USER_DATA, filename)
+        self._load_error = None
+        self._file_signature = None
         self.parse()
+
+    def get_load_error(self) -> str | None:
+        """Return why the complete saved-book catalogue is unavailable."""
+        return self._load_error
+
+    def _read_file_signature(self) -> tuple[str, bytes | None]:
+        """Capture the resolved catalogue and exact file contents or absence."""
+        target = os.path.realpath(os.path.abspath(self.file))
+        try:
+            with open(target, "rb") as source:
+                return target, hashlib.sha256(source.read()).digest()
+        except FileNotFoundError:
+            return target, None
+
+    def _check_target_permissions(self, target: str) -> None:
+        """Retain direct-write permission and hard-link behaviour before replacement."""
+        metadata = os.stat(target)
+        if not os.access(target, os.W_OK) or not metadata.st_mode & 0o222:
+            raise PermissionError(_("The saved-book file is read-only."))
+        if metadata.st_nlink > 1:
+            raise OSError(
+                _(
+                    "The saved-book file has hard links. Use a separate copy before editing it."
+                )
+            )
 
     def delete_book(self, name):
         """
@@ -495,111 +605,220 @@ class BookList:
         """
         return self._needs_saving
 
-    def save(self):
+    def save(self) -> None:
         """
         Saves the current BookList to the associated file.
         """
-        with open(self.file, "w", encoding="utf-8") as b_f:
-            b_f.write('<?xml version="1.0" encoding="utf-8"?>\n')
-            b_f.write("<booklist>\n")
-            for name in sorted(self.bookmap):  # enable a diff of archived copies
-                book = self.get_book(name)
-                dbname = escape(book.get_dbname())
-                b_f.write(
-                    '  <book name="%s" database="%s">' "\n" % (escape(name), dbname)
+        if self._load_error is not None:
+            raise OSError(
+                _(
+                    "Saved books have not been read completely. Repair the file or restore the required report add-on, then retry reading before saving."
                 )
-                for item in book.get_item_list():
-                    b_f.write(
-                        '    <item name="%s" '
-                        'trans_name="%s">\n'
-                        % (item.get_name(), item.get_translated_name())
-                    )
-                    options = item.option_class.handler.options_dict
-                    for option_name in sorted(options.keys()):  # enable a diff
-                        option_value = options[option_name]
-                        if isinstance(option_value, (list, tuple)):
-                            b_f.write(
-                                '      <option name="%s" value="" '
-                                'length="%d">\n'
-                                % (escape(option_name), len(options[option_name]))
-                            )
-                            for list_index, v in enumerate(option_value):
-                                option_type = type_name(v)
-                                value = escape(str(v))
-                                value = value.replace('"', "&quot;")
-                                b_f.write(
-                                    '        <listitem number="%d" '
-                                    'type="%s" value="%s"/>\n'
-                                    % (list_index, option_type, value)
-                                )
-                            b_f.write("      </option>\n")
-                        else:
-                            option_type = type_name(option_value)
-                            value = escape(str(option_value))
-                            value = value.replace('"', "&quot;")
-                            b_f.write(
-                                '      <option name="%s" type="%s" '
-                                'value="%s"/>\n'
-                                % (escape(option_name), option_type, value)
-                            )
+            )
+        target, signature = self._read_file_signature()
+        if (target, signature) != self._file_signature:
+            raise OSError(
+                _(
+                    "The saved-book file changed outside this window. Restore the original file or reopen Manage Books to read the current saved books before saving."
+                )
+            )
+        if signature is not None:
+            self._check_target_permissions(target)
 
-                    b_f.write('      <style name="%s"/>' "\n" % item.get_style_name())
-                    b_f.write("    </item>\n")
-                if book.get_paper_name():
-                    b_f.write('    <paper name="%s"/>' "\n" % book.get_paper_name())
-                if book.get_orientation() is not None:  # 0 is legal
-                    b_f.write(
-                        '    <orientation value="%s"/>' "\n" % book.get_orientation()
-                    )
-                if book.get_paper_metric() is not None:  # 0 is legal
-                    b_p_metric = book.get_paper_metric()
-                    if isinstance(b_p_metric, bool):
-                        b_p_metric = int(b_p_metric)
-                    b_f.write('    <metric value="%s"/>' "\n" % b_p_metric)
-                if book.get_custom_paper_size():
-                    size = book.get_custom_paper_size()
-                    b_f.write('    <size value="%f %f"/>' "\n" % (size[0], size[1]))
-                if book.get_margins():
-                    for pos, margin in enumerate(book.get_margins()):
-                        b_f.write(
-                            '    <margin number="%s" '
-                            'value="%f"/>\n' % (pos, book.get_margin(pos))
-                        )
-                if book.get_format_name():
-                    b_f.write('    <format name="%s"/>' "\n" % book.get_format_name())
-                if book.get_output():
-                    b_f.write(
-                        '    <output name="%s"/>' "\n" % escape(book.get_output())
-                    )
-                b_f.write("  </book>\n")
+        def quote_attribute(value: Any) -> str:
+            """Return an XML attribute value that preserves its text exactly."""
+            text = str(value)
+            if any(
+                char not in "\t\n\r"
+                and not (
+                    0x20 <= ord(char) <= 0xD7FF
+                    or 0xE000 <= ord(char) <= 0xFFFD
+                    or 0x10000 <= ord(char) <= 0x10FFFF
+                )
+                for char in text
+            ):
+                raise ValueError(
+                    _("A book name or option contains a character XML cannot store.")
+                )
+            return quoteattr(
+                text,
+                entities={"\t": "&#9;", "\n": "&#10;", "\r": "&#13;"},
+            )
 
-            b_f.write("</booklist>\n")
-
-    def parse(self):
-        """
-        Loads the BookList from the associated file, if it exists.
-        """
+        directory = os.path.dirname(target)
+        file_descriptor, temporary_path = tempfile.mkstemp(
+            prefix=".gramps-booklist-", suffix=".tmp", dir=directory
+        )
         try:
-            parser = make_parser()
-            parser.setContentHandler(BookParser(self, self.dbase))
-            # bug 10387; XML should be utf8, but was not previously saved
-            # that way.  So try to read utf8, if fails, try with system
-            # encoding.  Only an issue on non-utf8 systems.
+            with os.fdopen(file_descriptor, "w", encoding="utf-8") as b_f:
+                preserve_config_permissions(temporary_path, target)
+                b_f.write('<?xml version="1.0" encoding="utf-8"?>\n')
+                b_f.write("<booklist>\n")
+                for name in sorted(self.bookmap):  # enable a diff of archived copies
+                    book = self.get_book(name)
+                    b_f.write(
+                        "  <book name=%s database=%s>\n"
+                        % (quote_attribute(name), quote_attribute(book.get_dbname()))
+                    )
+                    for item in book.get_item_list():
+                        b_f.write(
+                            "    <item name=%s trans_name=%s>\n"
+                            % (
+                                quote_attribute(item.get_name()),
+                                quote_attribute(item.get_translated_name()),
+                            )
+                        )
+                        options = item.option_class.handler.options_dict
+                        for option_name in sorted(options.keys()):  # enable a diff
+                            option_value = options[option_name]
+                            if isinstance(option_value, (list, tuple)):
+                                b_f.write(
+                                    "      <option name=%s value=%s length=%s>\n"
+                                    % (
+                                        quote_attribute(option_name),
+                                        quote_attribute(""),
+                                        quote_attribute(len(options[option_name])),
+                                    )
+                                )
+                                for list_index, v in enumerate(option_value):
+                                    option_type = type_name(v)
+                                    b_f.write(
+                                        "        <listitem number=%s type=%s value=%s/>\n"
+                                        % (
+                                            quote_attribute(list_index),
+                                            quote_attribute(option_type),
+                                            quote_attribute(v),
+                                        )
+                                    )
+                                b_f.write("      </option>\n")
+                            else:
+                                option_type = type_name(option_value)
+                                b_f.write(
+                                    "      <option name=%s type=%s value=%s/>\n"
+                                    % (
+                                        quote_attribute(option_name),
+                                        quote_attribute(option_type),
+                                        quote_attribute(option_value),
+                                    )
+                                )
+
+                        b_f.write(
+                            "      <style name=%s/>\n"
+                            % quote_attribute(item.get_style_name())
+                        )
+                        b_f.write("    </item>\n")
+                    if book.get_paper_name():
+                        b_f.write(
+                            "    <paper name=%s/>\n"
+                            % quote_attribute(book.get_paper_name())
+                        )
+                    if book.get_orientation() is not None:  # 0 is legal
+                        b_f.write(
+                            "    <orientation value=%s/>\n"
+                            % quote_attribute(book.get_orientation())
+                        )
+                    if book.get_paper_metric() is not None:  # 0 is legal
+                        b_p_metric = book.get_paper_metric()
+                        if isinstance(b_p_metric, bool):
+                            b_p_metric = int(b_p_metric)
+                        b_f.write(
+                            "    <metric value=%s/>\n" % quote_attribute(b_p_metric)
+                        )
+                    if book.get_custom_paper_size():
+                        size = book.get_custom_paper_size()
+                        b_f.write(
+                            "    <size value=%s/>\n"
+                            % quote_attribute("%f %f" % (size[0], size[1]))
+                        )
+                    if book.get_margins():
+                        for pos, margin in enumerate(book.get_margins()):
+                            b_f.write(
+                                "    <margin number=%s value=%s/>\n"
+                                % (
+                                    quote_attribute(pos),
+                                    quote_attribute("%f" % book.get_margin(pos)),
+                                )
+                            )
+                    if book.get_format_name():
+                        b_f.write(
+                            "    <format name=%s/>\n"
+                            % quote_attribute(book.get_format_name())
+                        )
+                    if book.get_output():
+                        b_f.write(
+                            "    <output name=%s/>\n"
+                            % quote_attribute(book.get_output())
+                        )
+                    b_f.write("  </book>\n")
+
+                b_f.write("</booklist>\n")
+                b_f.flush()
+                os.fsync(b_f.fileno())
+            with open(temporary_path, "rb") as staged_file:
+                written_signature = hashlib.sha256(staged_file.read()).digest()
+            if self._read_file_signature() != self._file_signature:
+                raise OSError(
+                    _(
+                        "The saved-book file changed while saving. Pending book changes remain available."
+                    )
+                )
+            if signature is not None:
+                self._check_target_permissions(target)
+            replace_config_file(temporary_path, target)
+            self._file_signature = (target, written_signature)
+        finally:
             try:
-                with open(self.file, encoding="utf-8") as the_file:
-                    parser.parse(the_file)
+                os.unlink(temporary_path)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                LOG.warning("Unable to remove temporary book list file", exc_info=True)
+
+    def parse(self) -> None:
+        """Publish a complete saved catalogue, retaining the previous reading on failure."""
+        reader = None
+        try:
+            target = os.path.realpath(os.path.abspath(self.file))
+            try:
+                with open(target, "rb") as source:
+                    content = source.read()
+            except FileNotFoundError:
+                self.bookmap.clear()
+                self._file_signature = (target, None)
+                self._load_error = None
+                return
+            # Retain bug 10387's legacy system-encoding fallback, before parsing.
+            try:
+                text = content.decode("utf-8")
             except UnicodeDecodeError:
-                with open(self.file) as the_file:
-                    parser.parse(the_file)
-        except (
-            IOError,
-            OSError,
-            ValueError,
-            SAXParseException,
-            KeyError,
-            AttributeError,
-        ):
-            LOG.debug("Failed to parse book list", exc_info=True)
+                text = content.decode(locale.getpreferredencoding(False))
+            staged = copy.copy(self)
+            staged.bookmap = {}
+            parser = make_parser()
+            parser.setFeature(handler.feature_external_ges, False)
+            reader = BookParser(staged, self.dbase)
+            parser.setContentHandler(reader)
+            parser.parse(StringIO(text))
+            if not reader.complete:
+                raise ValueError(
+                    _("The file does not contain a complete saved-book list.")
+                )
+            self.bookmap.clear()
+            self.bookmap.update(staged.bookmap)
+            self._file_signature = (target, hashlib.sha256(content).digest())
+            self._load_error = None
+        except Exception as error:
+            details = [self.file]
+            if reader is not None:
+                if reader.bname is not None:
+                    details.append(_("Book: %s") % reader.bname)
+                if reader.iname is not None:
+                    details.append(_("Report: %s") % reader.iname)
+            details.append(str(error))
+            self._load_error = "\n".join(details)
+            LOG.warning(
+                "Could not read complete saved-book list (%s)", type(error).__name__
+            )
 
 
 # -------------------------------------------------------------------------
@@ -637,14 +856,46 @@ class BookParser(handler.ContentHandler):
         self.b_p_margins = None
         self.b_p_format = None
         self.b_p_output = None
+        self.stack = []
+        self.complete = False
+        self.seen_books = set()
+        self.option_length = None
 
-    def startElement(self, tag, attrs):
+    def startElement(self, tag: str, attrs: AttributesImpl) -> None:
         """
         Overridden class that handles the start of a XML element
         """
+        parent = self.stack[-1] if self.stack else None
+        allowed = {
+            None: ("booklist",),
+            "booklist": ("book",),
+            "book": (
+                "item",
+                "paper",
+                "orientation",
+                "metric",
+                "size",
+                "margin",
+                "format",
+                "output",
+            ),
+            "item": ("option", "style"),
+            "option": ("listitem",),
+        }
+        if self.complete or tag not in allowed.get(parent, ()):
+            raise ValueError(
+                _("The saved-book file contains an unexpected element: %s") % tag
+            )
+        self.stack.append(tag)
         if tag == "book":
             self.book = Book()
             self.bname = attrs["name"]
+            self.iname = None
+            if self.bname in self.seen_books:
+                raise ValueError(
+                    _("The saved-book file repeats a book name: %s") % self.bname
+                )
+            self.seen_books.add(self.bname)
             self.book.set_name(self.bname)
             self.dbname = attrs["database"]
             self.book.set_dbname(self.dbname)
@@ -656,16 +907,36 @@ class BookParser(handler.ContentHandler):
             self.b_p_format = None
             self.b_p_output = None
         elif tag == "item":
-            self.item = BookItem(self.dbase, attrs["name"])
+            self.iname = attrs["name"]
+            self.item = BookItem(self.dbase, self.iname)
+            if not hasattr(self.item, "option_class"):
+                raise ValueError(
+                    _("The saved book requires an unavailable report: %s") % self.iname
+                )
             self.option = {}
+            self.style = "default"
         elif tag == "option":
             self.an_opt_name = attrs["name"]
+            if self.an_opt_name in self.option:
+                raise ValueError(
+                    _("The saved book repeats an option: %s") % self.an_opt_name
+                )
+            self.option_length = None
             if "length" in attrs:
+                self.option_length = int(attrs["length"])
+                if self.option_length < 0:
+                    raise ValueError(
+                        _("A saved-book option has an invalid list length.")
+                    )
                 self.an_opt_value = []
             else:
                 converter = get_type_converter_by_name(attrs["type"])
                 self.an_opt_value = converter(attrs["value"])
         elif tag == "listitem":
+            if self.option_length is None:
+                raise ValueError(
+                    _("A saved-book list item has no declared list option.")
+                )
             converter = get_type_converter_by_name(attrs["type"])
             self.an_opt_value.append(converter(attrs["value"]))
         elif tag == "style":
@@ -682,7 +953,10 @@ class BookParser(handler.ContentHandler):
         elif tag == "margin":
             if self.b_p_margins is None:
                 self.b_p_margins = [0.0, 0.0, 0.0, 0.0]
-            self.b_p_margins[int(attrs["number"])] = float(attrs["value"])
+            number = int(attrs["number"])
+            if not 0 <= number < len(self.b_p_margins):
+                raise ValueError(_("The saved book has an invalid margin position."))
+            self.b_p_margins[number] = float(attrs["value"])
         elif tag == "format":
             self.b_p_format = attrs["name"]
         elif tag == "output":
@@ -690,11 +964,19 @@ class BookParser(handler.ContentHandler):
         else:
             pass
 
-    def endElement(self, tag):
+    def endElement(self, tag: str) -> None:
         """
         Overridden class that handles the end of a XML element
         """
-        if tag == "option":
+        self.stack.pop()
+        if tag == "booklist":
+            self.complete = True
+        elif tag == "option":
+            if (
+                self.option_length is not None
+                and len(self.an_opt_value) != self.option_length
+            ):
+                raise ValueError(_("A saved-book option has an incomplete list."))
             self.option[self.an_opt_name] = self.an_opt_value
         elif tag == "item":
             self.item.option_class.handler.options_dict.update(self.option)
@@ -741,6 +1023,8 @@ def append_styles(selected_style, item):
 
     # Get the selected stylesheet
     style_name = ihandler.get_default_stylesheet_name()
+    if style_name not in style_list.get_style_names():
+        style_name = "default"
     style_sheet = style_list.get_style_sheet(style_name)
 
     for this_style_name in style_sheet.get_paragraph_style_names():

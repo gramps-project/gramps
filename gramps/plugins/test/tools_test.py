@@ -158,7 +158,7 @@ class ToolControl(unittest.TestCase):
             "2 places were referenced, but not found",
             "7 citations were referenced, but not found",
             "10 sources were referenced, but not found",
-            "9 Duplicated Gramps IDs fixed",
+            "9 Duplicated Record IDs fixed",
             "9 empty objects removed:",
             "1 person objects",
             "1 family objects",

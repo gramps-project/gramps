@@ -38,8 +38,29 @@ import types
 import traceback
 import inspect
 import copy
+from contextlib import contextmanager
+from contextvars import ContextVar
+from collections.abc import Iterator
 
 log = sys.stderr.write
+_captured_errors: ContextVar[list[bool] | None] = ContextVar(
+    "gramps_callback_errors", default=None
+)
+
+
+@contextmanager
+def capture_callback_errors() -> Iterator[list[bool]]:
+    """Observe callback failures without changing normal dispatch or diagnostics."""
+    errors: list[bool] = []
+    previous = _captured_errors.get()
+    token = _captured_errors.set(errors)
+    try:
+        yield errors
+    finally:
+        _captured_errors.reset(token)
+        if previous is not None:
+            previous.extend(errors)
+
 
 # -------------------------------------------------------------------------
 #
@@ -425,6 +446,9 @@ class Callback:
                         else:
                             self._warn("Badly formed entry in callback map.\n")
                     except:
+                        captured = _captured_errors.get()
+                        if captured is not None:
+                            captured.append(True)
                         self._warn(
                             "Exception occurred in callback function.\n"
                             "%s"
@@ -443,6 +467,10 @@ class Callback:
 
     def enable_signals(self):
         self.__block_instance_signals = False
+
+    def signals_enabled(self) -> bool:
+        """Return the instance signal state without changing global suppression."""
+        return not self.__block_instance_signals
 
     # logging methods
 

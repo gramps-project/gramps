@@ -38,6 +38,7 @@ from urllib.parse import urlparse
 from urllib.request import urlopen, url2pathname
 import tempfile
 import logging
+import stat
 
 # -------------------------------------------------------------------------
 #
@@ -477,17 +478,45 @@ class CLIDbManager:
                 except (IOError, OSError) as msg:
                     CLIDbManager.ERROR(_("Could not delete Family Tree"), str(msg))
 
-    def rename_database(self, filepath, new_text):
+    def rename_database(
+        self, filepath: str, new_text: str
+    ) -> tuple[str | None, str | None]:
         """
-        Renames the database by writing the new value to the name.txt file
+        Atomically replace the tree name without truncating the current file.
+
         Returns old_name, new_name if success, None, None if no success
         """
+        temporary_path = None
+        temporary_fd = None
         try:
             with open(filepath, "r", encoding="utf8") as name_file:
-                old_text = name_file.read()
-            with open(filepath, "w", encoding="utf8") as name_file:
+                old_text = name_file.readline().strip()
+            original_mode = stat.S_IMODE(os.stat(filepath).st_mode)
+            temporary_fd, temporary_path = tempfile.mkstemp(
+                prefix=f".{os.path.basename(filepath)}.",
+                suffix=".tmp",
+                dir=os.path.dirname(os.path.abspath(filepath)),
+            )
+            with os.fdopen(temporary_fd, "w", encoding="utf8") as name_file:
+                temporary_fd = None
                 name_file.write(new_text)
+                name_file.flush()
+                os.fsync(name_file.fileno())
+            os.chmod(temporary_path, original_mode)
+            os.replace(temporary_path, filepath)
+            temporary_path = None
         except (OSError, IOError) as msg:
+            if temporary_fd is not None:
+                os.close(temporary_fd)
+            if temporary_path is not None:
+                try:
+                    os.unlink(temporary_path)
+                except OSError:
+                    LOG.warning(
+                        "Could not remove incomplete Family Tree rename file %s",
+                        temporary_path,
+                        exc_info=True,
+                    )
             CLIDbManager.ERROR(_("Could not rename Family Tree"), str(msg))
             return None, None
         return old_text, new_text

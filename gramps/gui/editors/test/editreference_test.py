@@ -31,6 +31,7 @@ from gramps.gen.lib import (
     Event,
     Source,
     Place,
+    PlaceRef,
     Citation,
     Repository,
     Media,
@@ -85,7 +86,7 @@ class TestEditReference(unittest.TestCase):
                 uistate=None,
                 track=[],
                 source=source,
-                source_ref=None,
+                source_ref=PlaceRef(),
                 update=None,
             )
             with patch("gramps.gui.editors.editreference.ErrorDialog") as MockED:

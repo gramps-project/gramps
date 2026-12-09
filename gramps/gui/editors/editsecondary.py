@@ -21,21 +21,108 @@
 
 # -------------------------------------------------------------------------
 #
+# Standard Python modules
+#
+# -------------------------------------------------------------------------
+from copy import deepcopy
+from typing import Any, Callable
+
+# -------------------------------------------------------------------------
+#
 # Gramps modules
 #
 # -------------------------------------------------------------------------
 from ..managedwindow import ManagedWindow
+from ..workspace import SectionNotebook
 from ..display import display_help
+from ..fieldhelp import set_native_help_button
 from gramps.gen.config import config
 from ..dbguielement import DbGUIElement
 
 
+# -------------------------------------------------------------------------
+#
+# OwnerDetailAcceptance
+#
+# -------------------------------------------------------------------------
+class OwnerDetailAcceptance:
+    """Bind a detached secondary draft to an exact ordered native owner list."""
+
+    accepts_detached = True
+
+    def __init__(
+        self, owner: Any, original: Any, adding: bool, alive: Callable[[], bool]
+    ) -> None:
+        """Capture original tree, list identities and complete persisted fields."""
+        self.owner = owner
+        self.original = original
+        self.adding = adding
+        self.alive = alive
+        self.data = owner.get_data()
+        self.members = tuple(self.data)
+        self.before = deepcopy(original.serialize())
+        self.database = owner.dbstate.db
+        self.db_path = self.database.get_dbname()
+        self.attempted = False
+        self.retired = False
+
+    def is_current(self) -> bool:
+        """Reject a closed owner, changed tree/list or superseded exact object."""
+        if self.retired or self.attempted or not self.alive():
+            return False
+        data = self.owner.get_data()
+        if (
+            self.owner.dbstate.db is not self.database
+            or not self.database.is_open()
+            or self.database.readonly
+            or self.database.get_dbname() != self.db_path
+            or data is not self.data
+            or len(data) != len(self.members)
+            or any(
+                current is not original for current, original in zip(data, self.members)
+            )
+            or self.original.serialize() != self.before
+        ):
+            return False
+        present = any(item is self.original for item in data)
+        return not present if self.adding else present
+
+    def __call__(self, candidate: Any) -> bool:
+        """Stage accepted fields in the same original identity exactly once."""
+        if not self.is_current():
+            return False
+        self.attempted = True
+        self.original.unserialize(deepcopy(candidate.serialize()))
+        if self.adding:
+            self.owner.add_callback(self.original)
+        else:
+            self.owner.edit_callback(self.original)
+        return True
+
+    def retire(self) -> None:
+        """Release captured private fields, ordered contents and owner closures."""
+        self.retired = True
+        self.owner = None
+        self.original = None
+        self.alive = lambda: False
+        self.data = None
+        self.members = ()
+        self.before = None
+        self.database = None
+        self.db_path = None
+
+
+# -------------------------------------------------------------------------
+#
+# EditSecondary
+#
+# -------------------------------------------------------------------------
 class EditSecondary(ManagedWindow, DbGUIElement):
     def __init__(self, state, uistate, track, obj, callback=None):
         """Create an edit window.  Associates a person with the window."""
 
         self.obj = obj
-        self.old_obj = state.db.serializer.object_to_data(obj)
+        self.old_obj = deepcopy(state.db.serializer.object_to_data(obj))
         self.dbstate = state
         self.uistate = uistate
         self.db = state.db
@@ -79,6 +166,7 @@ class EditSecondary(ManagedWindow, DbGUIElement):
         return id(obj)
 
     def _setup_notebook_tabs(self, notebook):
+        SectionNotebook(notebook)
         for child in notebook.get_children():
             label = notebook.get_tab_label(child)
             page_no = notebook.page_num(child)
@@ -131,15 +219,21 @@ class EditSecondary(ManagedWindow, DbGUIElement):
 
     def define_help_button(self, button, webpage="", section=""):
         button.connect("clicked", lambda x: display_help(webpage, section))
+        set_native_help_button(self.window, button)
 
-    def canceledits(self, *obj):
-        """
-        Undo the edits that happened on this secondary object
-        """
-        self.obj = self.db.serializer.data_to_object(self.old_obj)
-        self.close(obj)
+    def canceledits(self, *obj: Any) -> None:
+        """Restore the same object retained by the owner's list before closing."""
+        self.restore_original()
+        self.close(*obj)
+
+    def restore_original(self) -> None:
+        """Discard staged detail edits while preserving the owner's object identity."""
+        original = self.db.serializer.data_to_object(self.old_obj)
+        self.obj.unserialize(original.serialize())
 
     def close(self, *obj):
+        if obj and obj[0] is self.window:
+            self.restore_original()
         self._cleanup_db_connects()
         self._cleanup_connects()
         ManagedWindow.close(self)

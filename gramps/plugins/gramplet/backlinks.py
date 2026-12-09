@@ -18,43 +18,60 @@
 # with this program; if not, see <https://www.gnu.org/licenses/>.
 #
 
-# -------------------------------------------------------------------------
-#
-# python
-#
-# -------------------------------------------------------------------------
-import pickle
+"""Retain complete native backlink-owner readings and exact typed actions."""
 
 # -------------------------------------------------------------------------
-#
-# Gtk modules
-#
+# Standard Python modules
+# -------------------------------------------------------------------------
+from collections.abc import Iterator
+from copy import deepcopy
+import logging
+import pickle
+from typing import Any
+
+# -------------------------------------------------------------------------
+# GTK/Gnome modules
 # -------------------------------------------------------------------------
 from gi.repository import Gdk, Gtk
 
 # -------------------------------------------------------------------------
-#
 # Gramps modules
-#
 # -------------------------------------------------------------------------
+from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.lib.datebase import DateBase
+from gramps.gen.datehandler import displayer
+from gramps.gen.utils.db import navigation_label
 from gramps.gui.clipboard import obj2icon, obj2target
 from gramps.gui.ddtargets import DdTargets
-from gramps.gen.lib.datebase import DateBase
 from gramps.gui.listmodel import ListModel
-from gramps.gen.utils.db import navigation_label
-from gramps.gen.plug import Gramplet
 from gramps.gui.utils import edit_object
-from gramps.gen.const import GRAMPS_LOCALE as glocale
-from gramps.gen.datehandler import displayer
+from gramps.gui.widgets.persistenttreeview import PersistentTreeView
+from gramps.plugins.gramplet.referencegramplet import ReferenceGramplet
 
 _ = glocale.translation.gettext
+LOG = logging.getLogger(__name__)
 
 
-class Backlinks(Gramplet):
-    """
-    Displays the back references for an object.
-    """
+# -------------------------------------------------------------------------
+# Backlinks
+# -------------------------------------------------------------------------
+class Backlinks(ReferenceGramplet):
+    """Show exactly the owners returned by the native backlink index."""
 
+    edit_label = _("Edit referencing record")
+    observed_kinds = (
+        "person",
+        "family",
+        "source",
+        "citation",
+        "event",
+        "media",
+        "place",
+        "repository",
+        "note",
+        "dnatest",
+        "dnamatch",
+    )
     __obj2target = {
         "Person": DdTargets.PERSON_LINK,
         "Family": DdTargets.FAMILY_LINK,
@@ -65,295 +82,400 @@ class Backlinks(Gramplet):
         "Repository": DdTargets.REPO_LINK,
         "Media": DdTargets.MEDIAOBJ,
         "Note": DdTargets.NOTE_LINK,
+        "DNATest": DdTargets.DNATEST_LINK,
     }
 
-    def __init__(self, classname, gui, nav_group=0):
-        self.__classname = classname  # must be set before calling super().__init__
+    def __init__(self, classname: str, gui: Any, nav_group: int = 0) -> None:
+        """Keep the existing root-type constructor and nine native registrations."""
+        self.__classname = classname
+        self.root_kind = classname
+        self.date_column = None
+        self._drag_entry = None
         super().__init__(gui, nav_group)
 
-    def init(self):
-        self.date_column = None
-        self.gui.WIDGET = self.build_gui()
-        self.gui.get_container_widget().remove(self.gui.textview)
-        self.gui.get_container_widget().add(self.gui.WIDGET)
-        self.gui.WIDGET.show()
-
-    def build_gui(self):
-        """
-        Build the GUI interface.
-        """
-        self.top = Gtk.TreeView()
-        self.top.get_selection().connect("changed", self.selection_changed)
+    def build_gui(self) -> PersistentTreeView:
+        """Keep original Type/Name/Date columns and native typed drag sources."""
+        self.top = PersistentTreeView(self.uistate, __name__)
         self.top.connect_after("drag-begin", self.drag_begin)
-        self.top.connect("drag_data_get", self.drag_data_get)
-
+        self.top.connect("drag-data-get", self.drag_data_get)
+        self.top.connect("drag-end", self.cb_drag_end)
         titles = [
             (_("Type"), 1, 100),
             (_("Name"), 2, 100),
             (_("Date"), 4, 200),
-            ("date_sort_value", 4, 1),  # hidden column
-            ("", 5, 1),  # hidden column for the handle
-            ("", 6, 1),  # hidden column for non-localized object type
+            ("date_sort_value", 4, 1),
+            ("", 5, 1),
+            ("", 6, 1),
         ]
         self.model = ListModel(
             self.top,
             titles,
-            event_func=self.cb_double_click,
             middle_click=self.cb_middle_click,
             right_click=self.cb_right_click,
         )
-
         self.date_column = self.top.get_column(2)
         self.date_column.set_visible(False)
         self.date_column.set_sort_column_id(3)
-        self.top.get_column(1).set_expand(
-            True
-        )  # Expand the Name column as far as possible
-        self.top.get_column(3).set_visible(
-            False
-        )  # always hide the date_sort_value column
-        # possible size
+        self.top.get_column(1).set_expand(True)
+        self.top.get_column(3).set_visible(False)
         return self.top
 
-    def selection_changed(self, selection):
-        """
-        Called when the selection is changed in the TreeView.
-        """
-        target = None
-        model, iter_ = selection.get_selected()
-        if iter_:
-            objclass = model.get_value(iter_, 5)
-            target = self.__obj2target.get(objclass)
+    def read_rows(self, run: dict[str, Any], root: Any) -> Iterator[None]:
+        """Stage complete native owner discovery in backend order without deduplication."""
+        run["have_dates"] = False
+        if root is None:
+            return
+        occurrences = {}
+        reader = iter(run["db"].find_backlink_handles(run["root"]))
+        try:
+            for kind, handle in reader:
+                pair = kind, handle
+                occurrence = occurrences.get(pair, 0)
+                occurrences[pair] = occurrence + 1
+                record = self.record(self.db, kind, handle)
+                signature = deepcopy(record.serialize()) if record is not None else None
+                if record is None:
+                    name = _("Unavailable %(type)s (%(handle)s)") % {
+                        "type": _(kind),
+                        "handle": handle,
+                    }
+                    owner_identity = name
+                else:
+                    name = navigation_label(self.db, kind, record)[0] or ""
+                    owner_identity = self.identity(self.db, kind, record)
+                if isinstance(record, DateBase):
+                    date_object = record.get_date_object()
+                    date = displayer.display(date_object)
+                    date_sort = "%09d" % date_object.get_sort_value()
+                    run["have_dates"] = True
+                else:
+                    date = date_sort = ""
+                owner = {
+                    "kind": kind,
+                    "handle": handle,
+                    "occurrence": occurrence,
+                    "signature": signature,
+                    "label": owner_identity,
+                }
+                entry = {
+                    "kind": kind,
+                    "handle": handle,
+                    "owner": owner,
+                    "record_signature": signature,
+                    "target": signature,
+                    "key": (kind, handle, occurrence),
+                }
+                entry["detail"] = _(
+                    "Root: %(root)s\nRoot type: %(root_type)s\nRoot handle: %(root_handle)s\n"
+                    "Referencing owner: %(owner)s\nOwner type: %(type)s\nOwner handle: %(handle)s\n"
+                    "Backend occurrence for this owner: %(occurrence)d\n"
+                    "The native backlink index identifies referencing owners. It does not enumerate "
+                    "individual fields or repeated secondary references within that owner. "
+                    "Open the native owner editor to inspect its actual recorded links."
+                ) % {
+                    "root": run["root_label"],
+                    "root_type": _(self.root_kind),
+                    "root_handle": run["root"],
+                    "owner": owner_identity,
+                    "type": _(kind),
+                    "handle": handle,
+                    "occurrence": occurrence + 1,
+                }
+                self.append_row(
+                    run, [_(kind), name, date, date_sort, handle, kind], entry
+                )
+                yield None
+        finally:
+            close = getattr(reader, "close", None)
+            if close is not None:
+                close()
 
-        if target:
-            self.top.drag_source_set(
+    def selection_signature(self, entry: dict[str, Any]) -> Any:
+        """Restore only an unchanged exact native backlink-owner occurrence."""
+        return entry["record_signature"]
+
+    def publish_content(self, run: dict[str, Any]) -> None:
+        """Show the original Date column only after complete dated-owner discovery."""
+        self.date_column.set_visible(run["have_dates"])
+
+    def get_has_data(self, active: Any) -> bool:
+        """Retain native inactive-instance visibility without collecting all owners."""
+        if active is None:
+            return False
+        reader = iter(self.dbstate.db.find_backlink_handles(active.handle))
+        try:
+            return next(reader, None) is not None
+        finally:
+            close = getattr(reader, "close", None)
+            if close is not None:
+                close()
+
+    def cb_selection(self, *args: Any) -> None:
+        """Offer native drag types only for an exact live captured owner."""
+        super().cb_selection(*args)
+        if self._publishing:
+            return
+        entry = self.selected()
+        target = (
+            self.__obj2target.get(entry["kind"])
+            if entry is not None
+            and self.current(entry["snapshot"])
+            and entry["record_signature"] is not None
+            else None
+        )
+        if target is not None:
+            self.tree.drag_source_set(
                 Gdk.ModifierType.BUTTON1_MASK, [target.target()], Gdk.DragAction.COPY
             )
         else:
-            self.top.drag_source_unset()
+            self.tree.drag_source_unset()
 
-    def drag_begin(self, widget, drag_context):
-        """
-        We want to show the icon during drag instead of the long row entry
-        """
-        model, iter_ = self.top.get_selection().get_selected()
-        if not iter_:
+    def selection_changed(self, selection: Gtk.TreeSelection) -> None:
+        """Keep the original native selection callback entry point."""
+        self.cb_selection(selection)
+
+    def drag_begin(self, widget: Gtk.Widget, drag_context: Gdk.DragContext) -> None:
+        """Capture the starting owner before any later selection or saved change."""
+        self._drag_entry = None
+        entry = self.selected()
+        if entry is None or self.__obj2target.get(entry["kind"]) is None:
             return
-
-        objclass = model.get_value(iter_, 5)
-        Gtk.drag_set_icon_name(drag_context, obj2icon(objclass.lower()), 0, 0)
-
-    def drag_data_get(self, widget, context, sel_data, info, time):
-        # get the selected object, returning if nothing is selected
-        model, iter_ = self.top.get_selection().get_selected()
-        if not iter_:
+        try:
+            if self.fresh_owner(entry["snapshot"], entry["owner"]) is None:
+                return
+        except Exception:
+            LOG.warning("Could not resolve native backlink drag owner")
+            self.status.set_text(
+                _(
+                    "The referencing record could not be resolved. Refresh before dragging."
+                )
+            )
             return
+        self._drag_entry = entry
+        icon = obj2icon(entry["kind"].lower())
+        if icon is not None:
+            Gtk.drag_set_icon_name(drag_context, icon, 0, 0)
 
-        objclass, handle = (model.get_value(iter_, 5), model.get_value(iter_, 4))
-
-        target = obj2target(objclass)
-        data = (target.name(), id(self), handle, 0)
-
-        sel_data.set(target, 8, pickle.dumps(data))
-
-    def display_backlinks(self, active_handle):
-        """
-        Display the back references for an object.
-        """
-        have_dates = False  # True if any of the objects we are displaying are instances of DateBase
-        for classname, handle in self.dbstate.db.find_backlink_handles(active_handle):
-            name = navigation_label(self.dbstate.db, classname, handle)[0]
-            obj = self.dbstate.db.method("get_%s_from_handle", classname)(handle)
-            if isinstance(obj, DateBase):
-                o_date = obj.get_date_object()
-                date = displayer.display(o_date)
-                date_sort_value = "%09d" % o_date.get_sort_value()
-                have_dates = True
-            else:
-                date = date_sort_value = ""
-            self.model.add(
-                (_(classname), name, date, date_sort_value, handle, classname)
+    def drag_data_get(
+        self,
+        widget: Gtk.Widget,
+        context: Gdk.DragContext,
+        sel_data: Gtk.SelectionData,
+        info: int,
+        time: int,
+    ) -> None:
+        """Emit only the original drag-start owner's native payload and atom."""
+        entry = self._drag_entry
+        if entry is None:
+            return
+        try:
+            if self.fresh_owner(entry["snapshot"], entry["owner"]) is None:
+                return
+            target = obj2target(entry["kind"])
+            expected = self.__obj2target.get(entry["kind"])
+            if target is None or expected is None or sel_data.get_target() != target:
+                return
+            data = (target.name(), id(self), entry["handle"], 0)
+            sel_data.set(target, 8, pickle.dumps(data))
+        except Exception:
+            LOG.warning("Could not prepare captured native backlink drag data")
+            self.status.set_text(
+                _(
+                    "The native drag could not finish. No replacement record was supplied."
+                )
             )
 
-        self.date_column.set_visible(
-            have_dates
-        )  # only show the Date column if there are some values
-        self.set_has_data(self.model.count > 0)
+    def cb_drag_end(self, widget: Gtk.Widget, context: Gdk.DragContext) -> None:
+        """Retire the drag-start payload when its original native gesture ends."""
+        self._drag_entry = None
 
-    def get_has_data(self, active_handle):
-        """
-        Return True if the gramplet has data, else return False.
-        """
-        if not active_handle:
-            return False
-        for handle in self.dbstate.db.find_backlink_handles(active_handle):
-            return True
-        return False
+    def retire_content(self) -> None:
+        """Clear typed drag ownership and conditional date visibility on tree retirement."""
+        self._drag_entry = None
+        if hasattr(self, "tree"):
+            self.tree.drag_source_unset()
+        if self.date_column is not None:
+            self.date_column.set_visible(False)
 
-    def cb_double_click(self, treeview):
-        """
-        Handle double click on treeview.
-        """
-        model, iter_ = treeview.get_selection().get_selected()
-        if not iter_:
+    def run_action(
+        self,
+        snapshot: dict[str, Any],
+        entry: dict[str, Any] | None,
+        operation: str,
+        owner_target: dict[str, Any] | None = None,
+    ) -> None:
+        """Keep navigation available for read-only trees with fresh exact ownership."""
+        if operation != "active":
+            super().run_action(snapshot, entry, operation, owner_target)
             return
-
-        objclass, handle = (model.get_value(iter_, 5), model.get_value(iter_, 4))
-
-        edit_object(self.dbstate, self.uistate, objclass, handle)
-
-    def cb_middle_click(self, treeview, event):
-        """
-        Handle middle click on view.
-        """
-        model, iter_ = treeview.get_selection().get_selected()
-        if not iter_:
+        if entry is None:
             return
+        try:
+            if self.fresh_owner(snapshot, entry["owner"]) is not None:
+                self.uistate.set_active(entry["handle"], entry["kind"])
+        except Exception:
+            LOG.warning("Could not navigate to captured native backlink owner")
+            self.status.set_text(
+                _(
+                    "The referencing record could not be opened. Refresh the complete reading."
+                )
+            )
 
-        objclass, handle = (model.get_value(iter_, 5), model.get_value(iter_, 4))
-        self.uistate.set_active(handle, objclass)
+    def dispatch(
+        self,
+        manager: Any,
+        snapshot: dict[str, Any],
+        entry: dict[str, Any] | None,
+        operation: str,
+        target: dict[str, Any],
+    ) -> str:
+        """Open the native editor for the actual owner type, including DNA owners."""
+        if operation in ("record", "owner") and entry is not None:
+            edit_object(self.dbstate, self.uistate, entry["kind"], entry["handle"])
+            return ""
+        return super().dispatch(manager, snapshot, entry, operation, target)
 
-    def cb_right_click(self, treeview, event):
-        """
-        Handle right click on view.
-        """
-        model, iter_ = self.top.get_selection().get_selected()
-        if not iter_:
-            return  # nothing selected, so do not display the context menu
+    def build_menu(self) -> Gtk.Menu:
+        """Preserve exact Edit/Make Active without presenting a nested-reference inventory."""
+        if self._menu is not None:
+            self._menu.destroy()
+        menu = Gtk.Menu()
+        self._menu = menu
+        entry = self.selected()
+        if entry is not None:
+            snapshot = entry["snapshot"]
+            manager = self.uistate.viewmanager
+            readable = bool(
+                self.current(snapshot) and entry["record_signature"] is not None
+            )
+            self.menu_item(
+                menu,
+                _("Edit referencing record"),
+                snapshot,
+                entry,
+                "record",
+                readable and manager is not None and manager.hpane.get_sensitive(),
+            )
+            self.menu_item(
+                menu,
+                _("Make Active %s") % _(entry["kind"]),
+                snapshot,
+                entry,
+                "active",
+                readable,
+            )
+        menu.show_all()
+        return menu
 
-        objclass, handle = (model.get_value(iter_, 5), model.get_value(iter_, 4))
+    def cb_double_click(self, treeview: Gtk.TreeView) -> None:
+        """Retain the original exact native owner editing gesture."""
+        self.cb_edit()
 
-        self.__store_menu = Gtk.Menu()  # need to keep reference or menu disappears
-        menu = self.__store_menu
-
-        item = Gtk.MenuItem.new_with_mnemonic(_("_Edit"))
-        item.connect(
-            "activate",
-            lambda obj: edit_object(self.dbstate, self.uistate, objclass, handle),
-        )
-        item.show()
-        menu.append(item)
-
-        item = Gtk.MenuItem.new_with_mnemonic(_("_Make Active %s") % objclass)
-        item.connect("activate", lambda obj: self.uistate.set_active(handle, objclass))
-        item.show()
-        menu.append(item)
-
-        menu.popup_at_pointer(event)
-        return True
-
-    def db_changed(self):
-        for item in [
-            "person",
-            "family",
-            "source",
-            "citation",
-            "event",
-            "media",
-            "place",
-            "repository",
-            "note",
-        ]:
-            self.connect(self.dbstate.db, "%s-delete" % item, self.update)
-            self.connect(self.dbstate.db, "%s-add" % item, self.update)
-            self.connect(self.dbstate.db, "%s-update" % item, self.update)
-        if self.__classname != "Person":
-            # the Gramplet super class already connects to changes in
-            # active person and calls active_changed
-            self.connect_signal(self.__classname, self.update)
-
-    def active_changed(self, handle):
-        self.update()
-
-    def update_has_data(self):
-        active_handle = self.get_active(self.__classname)
-        self.set_has_data(self.get_has_data(active_handle))
-
-    def main(self):
-        active_handle = self.get_active(self.__classname)
-        self.model.clear()
-        if active_handle:
-            self.display_backlinks(active_handle)
-        else:
-            self.set_has_data(False)
+    def cb_middle_click(self, treeview: Gtk.TreeView, event: Any) -> None:
+        """Select the pointed owner and retain original Make Active navigation."""
+        hit = treeview.get_path_at_pos(int(event.x), int(event.y))
+        if hit is None:
+            return
+        treeview.get_selection().select_path(hit[0])
+        entry = self.selected()
+        if entry is not None:
+            self.run_action(entry["snapshot"], entry, "active")
 
 
+# -------------------------------------------------------------------------
+# PersonBacklinks
+# -------------------------------------------------------------------------
 class PersonBacklinks(Backlinks):
-    """
-    Displays the back references for a person.
-    """
+    """Retain the original Person References registration."""
 
-    def __init__(self, gui, nav_group=0):
+    def __init__(self, gui: Any, nav_group: int = 0) -> None:
+        """Bind the native root type before Gramplet initialisation."""
         super().__init__("Person", gui, nav_group)
 
 
+# -------------------------------------------------------------------------
+# EventBacklinks
+# -------------------------------------------------------------------------
 class EventBacklinks(Backlinks):
-    """
-    Displays the back references for an event.
-    """
+    """Retain the original Event References registration."""
 
-    def __init__(self, gui, nav_group=0):
+    def __init__(self, gui: Any, nav_group: int = 0) -> None:
+        """Bind the native root type before Gramplet initialisation."""
         super().__init__("Event", gui, nav_group)
 
 
+# -------------------------------------------------------------------------
+# FamilyBacklinks
+# -------------------------------------------------------------------------
 class FamilyBacklinks(Backlinks):
-    """
-    Displays the back references for a family.
-    """
+    """Retain the original Family References registration."""
 
-    def __init__(self, gui, nav_group=0):
+    def __init__(self, gui: Any, nav_group: int = 0) -> None:
+        """Bind the native root type before Gramplet initialisation."""
         super().__init__("Family", gui, nav_group)
 
 
+# -------------------------------------------------------------------------
+# PlaceBacklinks
+# -------------------------------------------------------------------------
 class PlaceBacklinks(Backlinks):
-    """
-    Displays the back references for a place.
-    """
+    """Retain the original Place References registration."""
 
-    def __init__(self, gui, nav_group=0):
+    def __init__(self, gui: Any, nav_group: int = 0) -> None:
+        """Bind the native root type before Gramplet initialisation."""
         super().__init__("Place", gui, nav_group)
 
 
+# -------------------------------------------------------------------------
+# SourceBacklinks
+# -------------------------------------------------------------------------
 class SourceBacklinks(Backlinks):
-    """
-    Displays the back references for a source.
-    """
+    """Retain the original Source References registration."""
 
-    def __init__(self, gui, nav_group=0):
+    def __init__(self, gui: Any, nav_group: int = 0) -> None:
+        """Bind the native root type before Gramplet initialisation."""
         super().__init__("Source", gui, nav_group)
 
 
+# -------------------------------------------------------------------------
+# CitationBacklinks
+# -------------------------------------------------------------------------
 class CitationBacklinks(Backlinks):
-    """
-    Displays the back references for a Citation.
-    """
+    """Retain the original Citation References registration."""
 
-    def __init__(self, gui, nav_group=0):
+    def __init__(self, gui: Any, nav_group: int = 0) -> None:
+        """Bind the native root type before Gramplet initialisation."""
         super().__init__("Citation", gui, nav_group)
 
 
+# -------------------------------------------------------------------------
+# RepositoryBacklinks
+# -------------------------------------------------------------------------
 class RepositoryBacklinks(Backlinks):
-    """
-    Displays the back references for a repository.
-    """
+    """Retain the original Repository References registration."""
 
-    def __init__(self, gui, nav_group=0):
+    def __init__(self, gui: Any, nav_group: int = 0) -> None:
+        """Bind the native root type before Gramplet initialisation."""
         super().__init__("Repository", gui, nav_group)
 
 
+# -------------------------------------------------------------------------
+# MediaBacklinks
+# -------------------------------------------------------------------------
 class MediaBacklinks(Backlinks):
-    """
-    Displays the back references for a media object.
-    """
+    """Retain the original Media References registration."""
 
-    def __init__(self, gui, nav_group=0):
+    def __init__(self, gui: Any, nav_group: int = 0) -> None:
+        """Bind the native root type before Gramplet initialisation."""
         super().__init__("Media", gui, nav_group)
 
 
+# -------------------------------------------------------------------------
+# NoteBacklinks
+# -------------------------------------------------------------------------
 class NoteBacklinks(Backlinks):
-    """
-    Displays the back references for a note.
-    """
+    """Retain the original Note References registration."""
 
-    def __init__(self, gui, nav_group=0):
+    def __init__(self, gui: Any, nav_group: int = 0) -> None:
+        """Bind the native root type before Gramplet initialisation."""
         super().__init__("Note", gui, nav_group)

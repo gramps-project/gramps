@@ -97,6 +97,10 @@ UIDEFAULT = (
           <attribute name="action">win.Backup</attribute>
           <attribute name="label" translatable="yes">Make Backup...</attribute>
         </item>
+        <item>
+          <attribute name="action">win.SavedCopies</attribute>
+          <attribute name="label" translatable="yes">Saved copies and recovery</attribute>
+        </item>
       </section>
       <section>
         <item groups='RO'>
@@ -284,6 +288,18 @@ UIDEFAULT = (
           <attribute name="label" translatable="yes">_Key Bindings</attribute>
         </item>
         <item>
+          <attribute name="action">win.ExplainControl</attribute>
+          <attribute name="label" translatable="yes">Explain focused control</attribute>
+        </item>
+        <item>
+          <attribute name="action">win.LocalActivity</attribute>
+          <attribute name="label" translatable="yes">Local activity</attribute>
+        </item>
+        <item>
+          <attribute name="action">win.ImportResults</attribute>
+          <attribute name="label" translatable="yes">Import results</attribute>
+        </item>
+        <item>
           <attribute name="action">win.TipOfDay</attribute>
           <attribute name="label" translatable="yes">Tip of the Day</attribute>
         </item>
@@ -302,16 +318,16 @@ UIDEFAULT = (
         <item>
           <attribute name="action">win.MailingLists</attribute>
           <attribute name="label" translatable="yes">"""
-    """Gramps _Mailing Lists</attribute>
+    """Gramps upstream _Mailing Lists</attribute>
         </item>
         <item>
           <attribute name="action">win.ReportBug</attribute>
-          <attribute name="label" translatable="yes">_Report a Bug</attribute>
+          <attribute name="label" translatable="yes">Gramps upstream _Bug Tracker</attribute>
         </item>
         <item>
           <attribute name="action">win.ExtraPlugins</attribute>
           <attribute name="label" translatable="yes">"""
-    """_Extra Reports/Tools</attribute>
+    """Gramps upstream _Add-ons</attribute>
         </item>
       </section>
       <section groups='OSX'>
@@ -333,6 +349,7 @@ UIDEFAULT = (
     <property name="toolbar-style">GTK_TOOLBAR_ICONS</property>
     <style>
       <class name="primary-toolbar"/>
+      <class name="gramps-workspace-toolbar"/>
     </style>
     <child>
       <object class="GtkToolButton">
@@ -551,14 +568,14 @@ def _display_translator_message(parent=None):
 
             # we are looking for a translator so leave this in English
             WarningDialog(
-                "This Gramps has an incomplete translation",
+                "Gramps has an incomplete translation",
                 "The translation for the "
                 "current language (%(language)s) is incomplete.\n\n"
                 "%(bold_start)sGramps%(bold_end)s "
                 "will start anyway, but if you would like "
-                "to improve\nGramps by doing some translating, "
-                "please contact us!\n\n"
-                "Subscribe to gramps-devel at\n%(mailing_list_url)s"
+                "to improve the upstream translations, "
+                "contact the Gramps translation community.\n\n"
+                "Subscribe to the upstream gramps-devel list at\n%(mailing_list_url)s"
                 "\n"
                 % {
                     "language": language,
@@ -796,5 +813,5 @@ class GrampsApplication(Gtk.Application):
             # when the last one is closed the application shuts down
             Gramps(self.argparser, self)
         else:
-            print("Gramps is already running.")
+            LOG.info("Gramps is already running.")
         self.window.present()

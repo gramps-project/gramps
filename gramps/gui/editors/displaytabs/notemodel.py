@@ -24,6 +24,14 @@
 # -------------------------------------------------------------------------
 from gi.repository import Gtk
 
+# -------------------------------------------------------------------------
+# Gramps modules
+# -------------------------------------------------------------------------
+from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.errors import HandleError
+
+_ = glocale.translation.gettext
+
 
 # -------------------------------------------------------------------------
 #
@@ -32,10 +40,16 @@ from gi.repository import Gtk
 # -------------------------------------------------------------------------
 class NoteModel(Gtk.ListStore):
     def __init__(self, note_list, db):
-        Gtk.ListStore.__init__(self, str, str, bool, str)
+        Gtk.ListStore.__init__(self, str, str, bool, str, int)
         self.db = db
-        for handle in note_list:
-            note = self.db.get_note_from_handle(handle)
+        for index, handle in enumerate(note_list):
+            try:
+                note = self.db.get_note_from_handle(handle)
+            except HandleError:
+                note = None
+            if note is None:
+                self.append(row=[_("Unavailable note"), handle, False, handle, index])
+                continue
             text = note.get_preview()
             self.append(
                 row=[
@@ -43,5 +57,6 @@ class NoteModel(Gtk.ListStore):
                     text,
                     note.get_privacy(),
                     handle,
+                    index,
                 ]
             )

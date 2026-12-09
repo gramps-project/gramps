@@ -44,7 +44,7 @@ class HasIdOf(HasGrampsId):
     """Rule that checks for a family with a specific Gramps ID"""
 
     name = _("Event with <Id>")
-    description = _("Matches an event with a specified Gramps ID")
+    description = _("Matches an event with a specified Record ID")
 
     def prepare(self, db: Database, user):
         data = db._get_raw_event_from_id_data(self.list[0])

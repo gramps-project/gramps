@@ -27,6 +27,14 @@ from gi.repository import GObject
 from gi.repository import Gdk
 from gi.repository import Gtk
 
+# -------------------------------------------------------------------------
+# Gramps modules
+# -------------------------------------------------------------------------
+from gramps.gen.const import GRAMPS_LOCALE as glocale
+from ...fieldhelp import ControlShortcut, set_control_shortcuts
+
+_ = glocale.translation.gettext
+
 _LEFT = Gdk.keyval_from_name("Left")
 _RIGHT = Gdk.keyval_from_name("Right")
 
@@ -85,6 +93,15 @@ class GrampsTab(Gtk.Box):
         self.share_btn = None
         self.build_interface()
         self.parent_notebook = None
+        set_control_shortcuts(self, self.get_control_shortcuts)
+        self.track_ref_for_deletion("_gramps_control_shortcuts")
+
+    def get_control_shortcuts(self) -> tuple[ControlShortcut, ...]:
+        """Describe this tab's existing navigation without changing its handler."""
+        return (
+            ControlShortcut("<Alt>Left", _("Go to the previous editor section")),
+            ControlShortcut("<Alt>Right", _("Go to the next editor section")),
+        )
 
     def get_selected(self):
         return None

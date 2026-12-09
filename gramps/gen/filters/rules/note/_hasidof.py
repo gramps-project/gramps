@@ -44,7 +44,7 @@ class HasIdOf(HasGrampsId):
     """Rule that checks for a note with a specific Gramps ID"""
 
     name = _("Note with <Id>")
-    description = _("Matches a note with a specified Gramps ID")
+    description = _("Matches a note with a specified Record ID")
 
     def prepare(self, db: Database, user):
         data = db._get_raw_note_from_id_data(self.list[0])

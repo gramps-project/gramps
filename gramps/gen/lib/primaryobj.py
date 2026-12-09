@@ -73,7 +73,7 @@ class BasicPrimaryObject(TableObject, PrivacyBase, TagBase):
         """
         TableObject.__init__(self, source)
         PrivacyBase.__init__(self, source)
-        TagBase.__init__(self)
+        TagBase.__init__(self, source)
         if source:
             self.gramps_id = source.gramps_id
         else:

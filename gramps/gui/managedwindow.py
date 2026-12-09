@@ -59,6 +59,8 @@ from gramps.gen.constfunc import is_quartz
 from .uimanager import ActionGroup, valid_action_name
 from .utils import get_display_size
 from .glade import Glade
+from .mergeworkspace import present_merge
+from .fieldhelp import install_window_help
 
 # -------------------------------------------------------------------------
 #
@@ -176,6 +178,21 @@ class GrampsWindowManager:
             if item.window != window and item.window.get_modal():
                 return item.window
         return None
+
+    def contextual_help_window(self, main_window: Gtk.Window) -> Gtk.Window:
+        """Choose only a visible owned active or modal window for contextual Help."""
+        windows = [
+            item.window
+            for item in self.id2item.values()
+            if isinstance(item.window, Gtk.Window) and item.window.get_visible()
+        ]
+        for window in windows:
+            if window.is_active():
+                return window
+        for window in reversed(windows):
+            if window.get_modal():
+                return window
+        return main_window
 
     def close_track(self, track):
         # This is called when item needs to be closed
@@ -511,6 +528,11 @@ class ManagedWindow:
             # closing the Gtk.Window must also close ManagedWindow
             self.window = window
             self.window.connect("delete-event", self.close)
+        self.window.get_style_context().add_class("gramps-managed-window")
+        install_window_help(self.window)
+        if isinstance(title, Gtk.Label):
+            title.get_style_context().add_class("gramps-editor-title")
+            title.set_selectable(True)
         # Set the mnemonic modifier on Macs to alt-ctrl so that it
         # doesn't interfere with the extended keyboard, see
         # https://gramps-project.org/bugs/view.php?id=6943
@@ -586,6 +608,7 @@ class ManagedWindow:
         else:
             self.window.set_transient_for(self.parent_window)
         self.opened = True
+        present_merge(self)
         self.window.show_all()
 
     def close(self, *obj):

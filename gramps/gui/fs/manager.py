@@ -24,6 +24,8 @@ import logging
 from types import ModuleType
 
 from gramps.gen.config import config as _config
+from gramps.gen.fs.credentials import configuration_identity, resolve_access_code
+from gramps.gen.fs.session import release_session
 
 grampsgui: ModuleType | None
 try:
@@ -108,12 +110,7 @@ def needs_access_code() -> bool:
     if auth_provider != "foundation":
         return False
 
-    if os.environ.get("GRAMPS_FS_FOUNDATION_ACCESS_CODE", "").strip():
-        return False
-
-    return not str(
-        _cfg_get(_config, "familysearch.middleware.access-code", "") or ""
-    ).strip()
+    return not bool(resolve_access_code(_config).value)
 
 
 def get_session(dbstate=None, uistate=None):
@@ -124,6 +121,16 @@ def get_session(dbstate=None, uistate=None):
         return None
 
     sess = _SESSION or get_active_session()
+    identity = configuration_identity(_config)
+    if sess is not None:
+        previous = getattr(sess, "configuration_identity", None)
+        if getattr(sess, "_credentials_invalidated", False) is True or (
+            isinstance(previous, tuple) and previous != identity
+        ):
+            sess.begin_logout()
+            release_session(sess)
+            _SESSION = None
+            sess = None
     if sess is not None:
         _SESSION = sess
         _bind_session_context(sess, dbstate=dbstate, uistate=uistate)
@@ -141,9 +148,7 @@ def get_session(dbstate=None, uistate=None):
     foundation_base_url = (
         _cfg_get(config, "familysearch.middleware.base-url", "") or ""
     ).strip()
-    foundation_access_code = (
-        _cfg_get(config, "familysearch.middleware.access-code", "") or ""
-    ).strip()
+    foundation_access_code = resolve_access_code(config).value
     server_raw = _cfg_get(config, "familysearch.server", 0)
 
     try:
@@ -159,9 +164,6 @@ def get_session(dbstate=None, uistate=None):
     env_foundation_base_url = os.environ.get(
         "GRAMPS_FS_FOUNDATION_BASE_URL", ""
     ).strip()
-    env_foundation_access_code = os.environ.get(
-        "GRAMPS_FS_FOUNDATION_ACCESS_CODE", ""
-    ).strip()
 
     if env_app_key:
         app_key = env_app_key
@@ -171,8 +173,6 @@ def get_session(dbstate=None, uistate=None):
         auth_provider = env_auth_provider
     if env_foundation_base_url:
         foundation_base_url = env_foundation_base_url
-    if env_foundation_access_code:
-        foundation_access_code = env_foundation_access_code
     if env_server:
         try:
             server = int(env_server)

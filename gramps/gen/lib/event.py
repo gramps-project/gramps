@@ -180,7 +180,7 @@ class Event(
                     "maxLength": 50,
                     "title": _("Handle"),
                 },
-                "gramps_id": {"type": "string", "title": _("Gramps ID")},
+                "gramps_id": {"type": "string", "title": _("Record ID")},
                 "type": EventType.get_schema(),
                 "date": Date.get_schema(),
                 "description": {"type": "string", "title": _("Description")},

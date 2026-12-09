@@ -139,6 +139,7 @@ class EditDNAMatch(EditPrimary):
             self.obj.get_subject_test_handle,
             self.subject_add_del_btn,
             self.subject_share_btn,
+            retain_missing=True,
         )
 
         self.match_test_field = DNATestEntry(
@@ -151,6 +152,7 @@ class EditDNAMatch(EditPrimary):
             self.obj.get_match_test_handle,
             self.match_add_del_btn,
             self.match_share_btn,
+            retain_missing=True,
         )
 
         self.provider_field = MonitoredDataType(
@@ -330,7 +332,7 @@ class EditDNAMatch(EditPrimary):
             name = prim_object.gramps_id
             msg1 = _("Cannot save DNA match. ID already exists.")
             msg2 = _(
-                "You have attempted to use the existing Gramps ID with "
+                "You have attempted to use the existing Record ID with "
                 "value %(id)s. This value is already used by "
                 "'%(prim_object)s'. Please enter a different ID or leave "
                 "blank to get the next available ID value."

@@ -52,6 +52,8 @@ class IsSpouseOfFilterMatch(Rule):
     """Rule that checks for a person married to someone matching
     a filter"""
 
+    filter_reference_slots = (("Person", 0),)
+
     labels = [_("Filter name:")]
     name = _("Spouses of <filter> match")
     description = _("Matches people married to anybody matching a filter")

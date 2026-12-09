@@ -26,15 +26,16 @@ import os
 import tempfile
 import unittest
 import warnings
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 # ------------------------
 # Gramps modules
 # ------------------------
-from gi.repository import GObject
+from gi.repository import GObject, Gtk
 
 from gramps.gen.db.utils import make_database
 from gramps.gen.dbstate import DbState
+from gramps.gen.lib import Media, MediaRef
 from gramps.gui.editors.displaytabs import GalleryTab
 
 
@@ -195,6 +196,66 @@ class TestGalleryTabCleanup(unittest.TestCase):
             )
         finally:
             db.close()
+
+
+# ------------------------------------------------------------
+# TestGalleryReferenceOrder
+# ------------------------------------------------------------
+@unittest.skipUnless(Gtk.init_check([])[0], "A GTK display is required")
+class TestGalleryReferenceOrder(unittest.TestCase):
+    """Protect reference identity and ordering while GTK changes the Gallery model."""
+
+    def test_reorder_retains_missing_and_duplicate_reference_payloads(self) -> None:
+        """Keep the exact owner list through model reorder without duplication or loss."""
+        gallery = GalleryTab.__new__(GalleryTab)
+        Gtk.Box.__init__(gallery)
+        gallery.iconlist = Gtk.IconView()
+        gallery.dbstate = Mock()
+        gallery.uistate = Mock()
+        gallery.update = None
+        gallery.changed = False
+        gallery.track_ref_for_deletion = Mock()
+        gallery._set_label = Mock()
+        gallery._selection_changed = Mock()
+        media = Media()
+        media.handle = "fictional-media"
+        missing = MediaRef()
+        missing.ref = "missing-fictional-media"
+        first = MediaRef()
+        first.ref = media.handle
+        second = MediaRef(first)
+        original = [missing, first, second]
+        gallery.media_list = list(original)
+        owner_list = gallery.media_list
+        gallery.dbstate.db.get_media_from_handle.side_effect = lambda handle: (
+            media if handle == media.handle else None
+        )
+        gallery.dbstate.db.get_mediapath.return_value = os.path.abspath(os.curdir)
+        try:
+            with (
+                patch("gramps.gui.dialog.RunDatabaseRepair"),
+                patch(
+                    "gramps.gui.editors.displaytabs.gallerytab.get_thumbnail_image",
+                    return_value=None,
+                ),
+            ):
+                gallery.rebuild()
+                self.assertEqual(len(gallery.iconmodel), 3)
+                gallery.iconlist.select_path(Gtk.TreePath.new_from_indices([2]))
+                self.assertIs(gallery.get_selected(), second)
+                gallery.iconmodel.reorder([2, 0, 1])
+                self.assertIs(gallery.media_list, owner_list)
+                self.assertEqual(gallery.media_list, [second, missing, first])
+                gallery.iconlist.unselect_all()
+                gallery.iconlist.select_path(Gtk.TreePath.new_from_indices([0]))
+                self.assertIs(gallery.get_selected(), second)
+                gallery.del_button_clicked(None)
+                self.assertEqual(gallery.media_list, [missing, first])
+                gallery.iconlist.select_path(Gtk.TreePath.new_from_indices([0]))
+                self.assertIs(gallery.get_selected(), missing)
+        finally:
+            gallery.iconlist.destroy()
+            gallery.destroy()
 
 
 if __name__ == "__main__":

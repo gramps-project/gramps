@@ -1537,7 +1537,7 @@ Skipped subordinate line                                            Line    28: 
       </style>
     </note>
     <note handle="_0000001100000011" change="1" id="N0003" type="GEDCOM import">
-      <text>Records not imported into FAM (family) Gramps ID F0003:
+      <text>Records not imported into FAM (family) Record ID F0003:
 
 Line ignored as not understood                                      Line    46: 2 SOUR Not really allowed here
 Filename omitted                                                    Line    48: 1 OBJE 
@@ -1577,7 +1577,7 @@ Filename omitted                                                    Line    48: 
       <text>Evelyn Michaels N0007</text>
     </note>
     <note handle="_0000003e0000003e" change="1" id="N0013" type="GEDCOM import">
-      <text>Records not imported into INDI (individual) Gramps ID I0016:
+      <text>Records not imported into INDI (individual) Record ID I0016:
 
 Warn: ADDR overwritten                                              Line   206: 3 ADR1 456 Main St again
 ADDR element ignored '459 Main St.'                                 Line   204: 2 ADDR 459 Main St., The Village, San Francisco, CA, USA
@@ -1590,7 +1590,7 @@ ADDR element ignored '459 Main St.'                                 Line   204: 
       <text>Person Attribute Note on SSN</text>
     </note>
     <note handle="_0000004800000048" change="1" id="N0015" type="GEDCOM import">
-      <text>Records not imported into INDI (individual) Gramps ID I0018:
+      <text>Records not imported into INDI (individual) Record ID I0018:
 
 Tag recognized but not supported                                    Line   247: 2 TYPE first generaton
 </text>
@@ -1622,7 +1622,7 @@ Hjalmar sailed from Copenhagen, Denmark on the OSCAR II, 14 November 1912 arrivi
 Company. He enlisted in the army at Sparks 7 December 1917 and served as a Corporal in the Medical Corp until his discharge 12 August 1919 at the Presidio in San Francisco, California. Both he and Marjorie are buried in the Masonic Memorial Gardens Mausoleum in Reno, he the 30th June 1975, and she the 25th of June 1980.</text>
     </note>
     <note handle="_000000d0000000d0" change="1" id="N0022" type="GEDCOM import">
-      <text>Records not imported into FAM (family) Gramps ID F0010:
+      <text>Records not imported into FAM (family) Record ID F0010:
 
 Tag recognized but not supported                                    Line   865: 2 _STAT 
 </text>
@@ -1631,7 +1631,7 @@ Tag recognized but not supported                                    Line   865: 
       </style>
     </note>
     <note handle="_000000d5000000d5" change="1" id="N0023" type="GEDCOM import">
-      <text>Records not imported into FAM (family) Gramps ID F0011:
+      <text>Records not imported into FAM (family) Record ID F0011:
 
 Could not import Magnes&amp;Anna_smiths_marr_cert.jpg                   Line   880: 3 OBJE 
 Could not import Magnes&amp;Anna_smiths_marr_cert.jpg                   Line   883: 2 OBJE 
@@ -1641,7 +1641,7 @@ Could not import Magnes&amp;Anna_smiths_marr_cert.jpg                   Line   8
       </style>
     </note>
     <note handle="_000000da000000da" change="1" id="N0024" type="GEDCOM import">
-      <text>Records not imported into FAM (family) Gramps ID F0012:
+      <text>Records not imported into FAM (family) Record ID F0012:
 
 Could not import John&amp;Alice_smiths_marr_cert.jpg                    Line   907: 1 OBJE 
 </text>
@@ -1650,7 +1650,7 @@ Could not import John&amp;Alice_smiths_marr_cert.jpg                    Line   9
       </style>
     </note>
     <note handle="_000000e5000000e5" change="1" id="N0025" type="GEDCOM import">
-      <text>Records not imported into FAM (family) Gramps ID F0008:
+      <text>Records not imported into FAM (family) Record ID F0008:
 
 Tag recognized but not supported                                    Line  1007: 1 ADDR 123 Main st, Grantville, Virginia, USA
 </text>
@@ -1674,7 +1674,7 @@ Tag recognized but not supported                                    Line  1007: 
       <text>The repository reference from the source is important</text>
     </note>
     <note handle="_000000ef000000ef" change="1" id="N0031" type="GEDCOM import">
-      <text>Records not imported into SOUR (source) Gramps ID S0003:
+      <text>Records not imported into SOUR (source) Record ID S0003:
 
 Tag recognized but not supported                                    Line  1047: 1 DATA 
 Skipped subordinate line                                            Line  1048: 2 AGNC NYC Public Library
@@ -1690,7 +1690,7 @@ Skipped subordinate line                                            Line  1048: 
       <text>Some note on the repo</text>
     </note>
     <note handle="_000000f6000000f6" change="1" id="N0034" type="GEDCOM import">
-      <text>Records not imported into REPO (repository) Gramps ID R0003:
+      <text>Records not imported into REPO (repository) Record ID R0003:
 
 REFN ignored                                                        Line  1077: 3 REFN blah blah
 Skipped subordinate line                                            Line  1078: 4 TYPE who knows

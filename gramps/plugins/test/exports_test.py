@@ -105,6 +105,19 @@ def gedfilt(line):
     version, file date/time and filename.
     """
 
+    # Portable exports add a generated companion location in the header and
+    # media paths. Round-trip/content checks live in exportgedcom_test; this
+    # historical snapshot compares the genealogy records, not random paths.
+    if line.startswith("+1 NOTE Keep the companion folder gramps-gedcom-"):
+        gedfilt.companion_note = True
+        return False
+    if getattr(gedfilt, "companion_note", False):
+        if line.startswith("+2 CONC "):
+            return False
+        gedfilt.companion_note = False
+    if line.startswith("+1 FILE gramps-gedcom-") and "/media/" in line:
+        return False
+
     def get_prev_token(back):
         if back > gedfilt.indx:
             return None
@@ -211,6 +224,13 @@ class ExportControl(unittest.TestCase):
     """
 
     def setUp(self):
+        # These historical snapshots use four-digit identifiers, independently
+        # of the application's current defaults or the developer's profile.
+        for prefix in "iofscpern":
+            key = "preferences.%sprefix" % prefix
+            previous = config.get(key)
+            self.addCleanup(config.set, key, previous)
+            config.set(key, prefix.upper() + "%04d")
         config.set("behavior.date-before-range", 50)
         config.set("behavior.date-after-range", 50)
         config.set("behavior.date-about-range", 10)

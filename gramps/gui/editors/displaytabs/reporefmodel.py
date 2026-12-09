@@ -29,6 +29,10 @@ from gi.repository import Gtk
 # Gramps classes
 #
 # -------------------------------------------------------------------------
+from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.errors import HandleError
+
+_ = glocale.translation.gettext
 
 
 # -------------------------------------------------------------------------
@@ -41,13 +45,16 @@ class RepoRefModel(Gtk.ListStore):
         Gtk.ListStore.__init__(self, str, str, str, str, bool, object)
         self.db = db
         for ref in ref_list:
-            repo = self.db.get_repository_from_handle(ref.ref)
+            try:
+                repo = self.db.get_repository_from_handle(ref.ref)
+            except HandleError:
+                repo = None
             self.append(
                 row=[
-                    repo.gramps_id,
-                    repo.name,
+                    repo.gramps_id if repo else ref.ref,
+                    repo.name if repo else _("Unavailable repository"),
                     ref.call_number,
-                    str(repo.get_type()),
+                    str(repo.get_type()) if repo else "",
                     ref.get_privacy(),
                     ref,
                 ]

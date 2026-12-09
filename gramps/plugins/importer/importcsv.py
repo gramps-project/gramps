@@ -26,6 +26,7 @@
 
 import codecs
 import csv
+import math
 
 # ------------------------------------------------------------------------
 #
@@ -40,7 +41,9 @@ import logging
 #
 # -------------------------------------------------------------------------
 import time
+from collections.abc import Callable
 from io import TextIOWrapper
+from typing import BinaryIO
 
 from gramps.gen.config import config
 
@@ -78,9 +81,16 @@ from gramps.gen.lib import (
 )
 from gramps.gen.lib.eventroletype import EventRoleType
 from gramps.gen.utils.id import create_id
+from gramps.gen.utils.csvdialect import csv_dialect_label, resolve_csv_dialect
 from gramps.gen.utils.libformatting import ImportInfo
 from gramps.gen.utils.string import gender as gender_map
 from gramps.gen.utils.unknown import create_explanation_note
+from gramps.gen.plug._importanalysis import (
+    ImportAnalysis,
+    ImportAnalysisCategory,
+    ImportAnalysisLimits,
+    ImportAnalysisStatus,
+)
 
 LOG = logging.getLogger(".ImportCSV")
 
@@ -92,6 +102,430 @@ ngettext = glocale.translation.ngettext  # else "nearby" comments are ignored
 # Support Functions
 #
 # -------------------------------------------------------------------------
+
+
+def get_csv_label2column() -> dict[str, str]:
+    """Return the exact translated header aliases used by the CSV importer."""
+    column2label = {
+        "surname": ("lastname", "last_name", "surname", _("surname"), _("Surname")),
+        "firstname": (
+            "firstname",
+            "first_name",
+            "given_name",
+            "given",
+            "given name",
+            _("given name"),
+            _("given"),
+            _("Given"),
+            _("Given name"),
+        ),
+        "callname": (
+            "call name",
+            _("Call name"),
+            "callname",
+            "call_name",
+            "call",
+            _("Call"),
+            _("call"),
+        ),
+        "nickname": (
+            "nickname",
+            _("nickname"),
+            "Nickname",
+            _("Nickname"),
+            "nick",
+            _("nick"),
+            "Nick",
+            _("Nick"),
+            "nick_name",
+            _("nick_name"),
+        ),
+        "tag": ("tag", _("tag"), _("Tag")),
+        "title": ("title", _("title"), _("title", "Person or Place")),
+        "prefix": ("prefix", _("prefix"), _("Prefix")),
+        "suffix": ("suffix", _("suffix"), _("Suffix")),
+        "gender": ("gender", _("gender"), _("Gender")),
+        "source": ("source", _("source"), _("Source")),
+        "note": ("note", _("note"), _("Note")),
+        "birthplace": (
+            "birthplace",
+            "birth_place",
+            "birth place",
+            _("birth place"),
+            _("Birth place"),
+        ),
+        "birthplace_id": (
+            "birthplaceid",
+            "birth_place_id",
+            "birth place id",
+            _("birth place id"),
+            "birthplace_id",
+        ),
+        "birthdate": ("birthdate", "birth_date", "birth date", _("birth date")),
+        "birthsource": (
+            "birthsource",
+            "birth_source",
+            "birth source",
+            _("birth source"),
+        ),
+        "baptismplace": ("baptismplace", "baptism place", _("baptism place")),
+        "baptismplace_id": (
+            "baptismplaceid",
+            "baptism place id",
+            _("baptism place id"),
+            "baptism_place_id",
+            "baptismplace_id",
+        ),
+        "baptismdate": ("baptismdate", "baptism date", _("baptism date")),
+        "baptismsource": ("baptismsource", "baptism source", _("baptism source")),
+        "burialplace": ("burialplace", "burial place", _("burial place")),
+        "burialplace_id": (
+            "burialplaceid",
+            "burial place id",
+            _("burial place id"),
+            "burial_place_id",
+            "burialplace_id",
+        ),
+        "burialdate": ("burialdate", "burial date", _("burial date")),
+        "burialsource": ("burialsource", "burial source", _("burial source")),
+        "deathplace": (
+            "deathplace",
+            "death_place",
+            "death place",
+            _("death place"),
+        ),
+        "deathplace_id": (
+            "deathplaceid",
+            "death place id",
+            _("death place id"),
+            "death_place_id",
+            "deathplace_id",
+        ),
+        "deathdate": ("deathdate", "death_date", "death date", _("death date")),
+        "deathsource": (
+            "deathsource",
+            "death_source",
+            "death source",
+            _("death source"),
+        ),
+        "deathcause": (
+            "deathcause",
+            "death_cause",
+            "death cause",
+            _("death cause"),
+        ),
+        "grampsid": (_("Record ID"), "grampsid", "id", "gramps_id", "gramps id"),
+        "person": ("person", _("person"), _("Person")),
+        "occupationdescr": (
+            "occupationdescr",
+            _("occupationdescr"),
+            _("Occupation description"),
+        ),
+        "occupationdate": (
+            "occupationdate",
+            _("occupationdate"),
+            _("Occupation date"),
+        ),
+        "occupationplace": (
+            "occupationplace",
+            _("occupationplace"),
+            _("Occupation place"),
+        ),
+        "occupationplace_id": (
+            "occupationplace_id",
+            _("occupationplace_id"),
+            _("Occupation place id"),
+        ),
+        "occupationsource": (
+            "occupationsource",
+            _("occupationsource"),
+            _("Occupation source"),
+        ),
+        "residencedate": ("residencedate", _("residencedate"), _("residence date")),
+        "residenceplace": (
+            "residenceplace",
+            _("residenceplace"),
+            _("residence place"),
+        ),
+        "residenceplace_id": (
+            "residenceplace_id",
+            _("residenceplace_id"),
+            _("residence place id"),
+        ),
+        "residencesource": (
+            "residencesource",
+            _("residencesource"),
+            _("residence source"),
+        ),
+        "attributetype": ("attributetype", _("attributetype"), _("attribute type")),
+        "attributevalue": (
+            "attributevalue",
+            _("attributevalue"),
+            _("attribute value"),
+        ),
+        "attributesource": (
+            "attributesource",
+            _("attributesource"),
+            _("attribute source"),
+        ),
+        # ----------------------------------
+        "child": ("child", _("child"), _("Child")),
+        "family": ("family", _("family"), _("Family")),
+        # ----------------------------------
+        "wife": (
+            "mother",
+            _("mother"),
+            _("Mother"),
+            "wife",
+            _("wife"),
+            _("Wife"),
+            "parent2",
+            _("parent2"),
+        ),
+        "husband": (
+            "father",
+            _("father"),
+            _("Father"),
+            "husband",
+            _("husband"),
+            _("Husband"),
+            "parent1",
+            _("parent1"),
+        ),
+        "marriage": ("marriage", _("marriage"), _("Marriage")),
+        "date": ("date", _("date"), _("Date")),
+        "place": ("place", _("place"), _("Place")),
+        "place_id": ("place id", "place_id", "placeid", _("place id")),
+        "name": ("name", _("name"), _("Name")),
+        "type": ("type", _("type"), _("Type")),
+        "latitude": ("latitude", _("latitude")),
+        "longitude": ("longitude", _("longitude")),
+        "code": ("code", _("code"), _("Code")),
+        "enclosed_by": (
+            "enclosed by",
+            _("enclosed by"),
+            "enclosed_by",
+            _("enclosed_by"),
+            "enclosedby",
+        ),
+    }
+    lab2col_dict = []
+    for key in list(column2label.keys()):
+        for val in column2label[key]:
+            lab2col_dict.append((val.lower(), key))
+    return dict(lab2col_dict)
+
+
+def analyse_import(
+    source: BinaryIO,
+    *,
+    limits: ImportAnalysisLimits,
+    cancelled: Callable[[], bool],
+) -> ImportAnalysis:
+    """Count bounded CSV rows and assess headers with importer aliases."""
+    dialect = config.get("csv.dialect")
+    delimiter = config.get("csv.delimiter")
+    scope = _(
+        "Headers use CSV settings at review time "
+        "(dialect %(dialect)s, delimiter %(delimiter)s); "
+        "values and saved records are not assessed."
+    ) % {"dialect": str(dialect), "delimiter": str(delimiter)}
+    categories = {
+        "records": ImportAnalysisCategory(
+            ImportAnalysisStatus.INCOMPLETE,
+            _("CSV structure was not completely assessed."),
+            _("Logical non-empty rows after each section header."),
+        ),
+        "column_mappings": ImportAnalysisCategory(
+            ImportAnalysisStatus.INCOMPLETE,
+            _("CSV column assessment is incomplete."),
+            scope,
+        ),
+        "unsupported_content": ImportAnalysisCategory(
+            ImportAnalysisStatus.NOT_ASSESSED,
+            _("Unsupported values and content were not assessed."),
+        ),
+        "duplicate_candidates": ImportAnalysisCategory(
+            ImportAnalysisStatus.NOT_ASSESSED,
+            _("Possible duplicate records were not assessed."),
+        ),
+        "media_availability": ImportAnalysisCategory(
+            ImportAnalysisStatus.NOT_ASSESSED,
+            _("Referenced media availability was not assessed."),
+        ),
+        "privacy": ImportAnalysisCategory(
+            ImportAnalysisStatus.NOT_ASSESSED,
+            _("Privacy and living-person implications were not assessed."),
+        ),
+    }
+    if (
+        min(
+            limits.source_bytes,
+            limits.decompressed_bytes,
+            limits.chunk_bytes,
+            limits.max_records,
+            limits.max_elements,
+            limits.max_findings,
+            limits.max_finding_length,
+        )
+        <= 0
+        or not math.isfinite(limits.deadline_seconds)
+        or limits.deadline_seconds <= 0
+    ):
+        categories["records"] = ImportAnalysisCategory(
+            ImportAnalysisStatus.INCOMPLETE,
+            _("CSV structure is incomplete."),
+            reason=_("The analyzer received invalid work limits."),
+        )
+        categories["column_mappings"] = ImportAnalysisCategory(
+            ImportAnalysisStatus.INCOMPLETE,
+            _("CSV column assessment is incomplete."),
+            scope,
+            _("The analyzer received invalid work limits."),
+        )
+        return ImportAnalysis(None, categories)
+
+    aliases = get_csv_label2column()
+    text_stream = None
+    version = None
+    sections = 0
+    rows = 0
+    headings = 0
+    findings: list[str] = []
+    finding_sections: list[int] = []
+    findings_total = 0
+
+    def mapping_category(status: ImportAnalysisStatus, reason: str = ""):
+        """Build a bounded heading report without predicting imported values."""
+        if findings_total > len(findings):
+            summary = _("%s column headings assessed; first %s findings shown.") % (
+                headings,
+                len(findings),
+            )
+        else:
+            summary = _("%s column headings assessed.") % headings
+        return ImportAnalysisCategory(
+            status,
+            summary,
+            scope,
+            reason,
+            tuple(findings),
+            tuple(finding_sections),
+        )
+
+    def incomplete(reason: str) -> ImportAnalysis:
+        """Return partial findings explicitly labelled incomplete."""
+        categories["records"] = ImportAnalysisCategory(
+            ImportAnalysisStatus.INCOMPLETE,
+            _("CSV structure is incomplete."),
+            _("Counts include only rows read before analysis stopped."),
+            reason[: limits.max_finding_length],
+        )
+        categories["column_mappings"] = mapping_category(
+            ImportAnalysisStatus.INCOMPLETE,
+            reason[: limits.max_finding_length],
+        )
+        return ImportAnalysis(version, dict(categories))
+
+    try:
+        initial = source.tell()
+        source.seek(0, 2)
+        source_size = source.tell() - initial
+        source.seek(initial)
+        if initial != 0:
+            return incomplete(_("Analysis requires a stream positioned at its start."))
+        if source_size > min(limits.source_bytes, limits.decompressed_bytes):
+            return incomplete(_("The CSV source exceeds the analysis limit."))
+        signature = source.read(3)
+        source.seek(0)
+        text_stream = TextIOWrapper(
+            source,
+            encoding="utf_8_sig" if signature == codecs.BOM_UTF8 else None,
+            errors="replace",
+            newline="",
+        )
+        resolved_dialect = resolve_csv_dialect(dialect, delimiter)
+        scope = _(
+            "Headers use CSV settings at review time "
+            "(dialect %(dialect)s, delimiter %(delimiter)s); "
+            "values and saved records are not assessed."
+        ) % {
+            "dialect": csv_dialect_label(dialect),
+            "delimiter": repr(resolved_dialect.delimiter),
+        }
+        reader = csv.reader(text_stream, dialect=resolved_dialect)
+        started = time.monotonic()
+        has_header = False
+        element_count = 0
+        for row in reader:
+            if cancelled():
+                return incomplete(_("Analysis was cancelled."))
+            if time.monotonic() - started > limits.deadline_seconds:
+                return incomplete(_("The analysis time limit was reached."))
+            element_count += 1
+            if element_count > limits.max_elements:
+                return incomplete(_("The CSV row limit was reached."))
+            if "".join(cell.strip() for cell in row) == "":
+                has_header = False
+                continue
+            if not has_header:
+                sections += 1
+                has_header = True
+                seen_columns: dict[str, int] = {}
+                for position, raw_heading in enumerate(row, start=1):
+                    headings += 1
+                    heading = raw_heading.strip().lower()
+                    target = aliases.get(heading)
+                    normalised = target if target is not None else heading
+                    if target is None:
+                        detail = _(
+                            "Section %(section)s, column %(position)s "
+                            '"%(heading)s": import use not assessed.'
+                        ) % {
+                            "section": sections,
+                            "position": position,
+                            "heading": raw_heading.strip()[: limits.max_finding_length],
+                        }
+                    else:
+                        detail = _(
+                            "Section %(section)s, column %(position)s "
+                            '"%(heading)s": recognised as %(target)s.'
+                        ) % {
+                            "section": sections,
+                            "position": position,
+                            "heading": raw_heading.strip()[: limits.max_finding_length],
+                            "target": target,
+                        }
+                    if target is not None and normalised in seen_columns:
+                        detail += " " + _(
+                            "Duplicate mapping; the later column takes precedence "
+                            "during import."
+                        )
+                    if target is not None:
+                        seen_columns[normalised] = position
+                    findings_total += 1
+                    if len(findings) < limits.max_findings:
+                        findings.append(detail[: limits.max_finding_length])
+                        finding_sections.append(sections)
+                continue
+            rows += 1
+            if rows > limits.max_records:
+                return incomplete(_("The CSV data-row limit was reached."))
+        categories["records"] = ImportAnalysisCategory(
+            ImportAnalysisStatus.COMPLETE,
+            _("%s table sections; %s data rows.") % (sections, rows),
+            _("Logical non-empty rows after each section header."),
+        )
+        categories["column_mappings"] = mapping_category(ImportAnalysisStatus.COMPLETE)
+        return ImportAnalysis(version, dict(categories))
+    except (csv.Error, OSError, TypeError, ValueError) as error:
+        return incomplete(str(error))
+    finally:
+        if text_stream is not None:
+            try:
+                text_stream.detach()
+            except (OSError, ValueError):
+                pass
 
 
 def get_primary_event_ref_from_type(dbase, person, event_name):
@@ -111,11 +545,19 @@ def get_primary_event_ref_from_type(dbase, person, event_name):
 # Support and main functions
 #
 # -------------------------------------------------------------------------
-def rd(line_number, row, col, key, default=None):
+def rd(line_number, row, col, key, default=None, notice=None):
     """Return Row data by column name"""
     if key in col:
         if col[key] >= len(row):
             LOG.warning("missing '%s, on line %d" % (key, line_number))
+            if notice is not None:
+                notice(
+                    line_number,
+                    _(
+                        "Column '%s' is missing from this row; the native default is used."
+                    )
+                    % key,
+                )
             return default
         retval = row[col[key]].strip()
         if retval == "":
@@ -156,8 +598,21 @@ def importData(dbase, filename, user):
                 user.notify_error(_("Bad references"), msg)
     except EnvironmentError as err:
         user.notify_error(_("%s could not be opened\n") % filename, str(err))
-        return
-    return ImportInfo({_("Results"): _("done")})
+        return False
+    return ImportInfo(
+        {
+            _("CSV sections read"): parser.section_count,
+            _("CSV data rows read"): parser.row_count,
+            _("CSV rows ignored"): parser.ignored_rows,
+            _("New people created by the CSV parser"): parser.indi_count,
+            _("New families created by the CSV parser"): parser.fam_count,
+            _("New places created by the CSV parser"): parser.place_count,
+            _("Report scope"): _(
+                "Parser-declared totals only. Rows can update existing records or create "
+                "several linked records; these are not a complete imported-record inventory."
+            ),
+        }
+    )
 
 
 # -------------------------------------------------------------------------
@@ -177,6 +632,10 @@ class CSVParser:
         self.fam_count = 0
         self.indi_count = 0
         self.place_count = 0
+        self.section_count = 0
+        self.row_count = 0
+        self.ignored_rows = 0
+        self.source_lines: list[tuple[int, int]] = []
         self.pref = {}  # person ref, internal to this sheet
         self.fref = {}  # family ref, internal to this sheet
         self.placeref = {}
@@ -192,214 +651,7 @@ class CSVParser:
         for custom_type in self.db.get_place_types():
             self.place_types[custom_type] = 0
             self.place_types[custom_type.lower()] = 0
-        column2label = {
-            "surname": ("lastname", "last_name", "surname", _("surname"), _("Surname")),
-            "firstname": (
-                "firstname",
-                "first_name",
-                "given_name",
-                "given",
-                "given name",
-                _("given name"),
-                _("given"),
-                _("Given"),
-                _("Given name"),
-            ),
-            "callname": (
-                "call name",
-                _("Call name"),
-                "callname",
-                "call_name",
-                "call",
-                _("Call"),
-                _("call"),
-            ),
-            "nickname": (
-                "nickname",
-                _("nickname"),
-                "Nickname",
-                _("Nickname"),
-                "nick",
-                _("nick"),
-                "Nick",
-                _("Nick"),
-                "nick_name",
-                _("nick_name"),
-            ),
-            "tag": ("tag", _("tag"), _("Tag")),
-            "title": ("title", _("title"), _("title", "Person or Place")),
-            "prefix": ("prefix", _("prefix"), _("Prefix")),
-            "suffix": ("suffix", _("suffix"), _("Suffix")),
-            "gender": ("gender", _("gender"), _("Gender")),
-            "source": ("source", _("source"), _("Source")),
-            "note": ("note", _("note"), _("Note")),
-            "birthplace": (
-                "birthplace",
-                "birth_place",
-                "birth place",
-                _("birth place"),
-                _("Birth place"),
-            ),
-            "birthplace_id": (
-                "birthplaceid",
-                "birth_place_id",
-                "birth place id",
-                _("birth place id"),
-                "birthplace_id",
-            ),
-            "birthdate": ("birthdate", "birth_date", "birth date", _("birth date")),
-            "birthsource": (
-                "birthsource",
-                "birth_source",
-                "birth source",
-                _("birth source"),
-            ),
-            "baptismplace": ("baptismplace", "baptism place", _("baptism place")),
-            "baptismplace_id": (
-                "baptismplaceid",
-                "baptism place id",
-                _("baptism place id"),
-                "baptism_place_id",
-                "baptismplace_id",
-            ),
-            "baptismdate": ("baptismdate", "baptism date", _("baptism date")),
-            "baptismsource": ("baptismsource", "baptism source", _("baptism source")),
-            "burialplace": ("burialplace", "burial place", _("burial place")),
-            "burialplace_id": (
-                "burialplaceid",
-                "burial place id",
-                _("burial place id"),
-                "burial_place_id",
-                "burialplace_id",
-            ),
-            "burialdate": ("burialdate", "burial date", _("burial date")),
-            "burialsource": ("burialsource", "burial source", _("burial source")),
-            "deathplace": (
-                "deathplace",
-                "death_place",
-                "death place",
-                _("death place"),
-            ),
-            "deathplace_id": (
-                "deathplaceid",
-                "death place id",
-                _("death place id"),
-                "death_place_id",
-                "deathplace_id",
-            ),
-            "deathdate": ("deathdate", "death_date", "death date", _("death date")),
-            "deathsource": (
-                "deathsource",
-                "death_source",
-                "death source",
-                _("death source"),
-            ),
-            "deathcause": (
-                "deathcause",
-                "death_cause",
-                "death cause",
-                _("death cause"),
-            ),
-            "grampsid": (_("Gramps ID"), "grampsid", "id", "gramps_id", "gramps id"),
-            "person": ("person", _("person"), _("Person")),
-            "occupationdescr": (
-                "occupationdescr",
-                _("occupationdescr"),
-                _("Occupation description"),
-            ),
-            "occupationdate": (
-                "occupationdate",
-                _("occupationdate"),
-                _("Occupation date"),
-            ),
-            "occupationplace": (
-                "occupationplace",
-                _("occupationplace"),
-                _("Occupation place"),
-            ),
-            "occupationplace_id": (
-                "occupationplace_id",
-                _("occupationplace_id"),
-                _("Occupation place id"),
-            ),
-            "occupationsource": (
-                "occupationsource",
-                _("occupationsource"),
-                _("Occupation source"),
-            ),
-            "residencedate": ("residencedate", _("residencedate"), _("residence date")),
-            "residenceplace": (
-                "residenceplace",
-                _("residenceplace"),
-                _("residence place"),
-            ),
-            "residenceplace_id": (
-                "residenceplace_id",
-                _("residenceplace_id"),
-                _("residence place id"),
-            ),
-            "residencesource": (
-                "residencesource",
-                _("residencesource"),
-                _("residence source"),
-            ),
-            "attributetype": ("attributetype", _("attributetype"), _("attribute type")),
-            "attributevalue": (
-                "attributevalue",
-                _("attributevalue"),
-                _("attribute value"),
-            ),
-            "attributesource": (
-                "attributesource",
-                _("attributesource"),
-                _("attribute source"),
-            ),
-            # ----------------------------------
-            "child": ("child", _("child"), _("Child")),
-            "family": ("family", _("family"), _("Family")),
-            # ----------------------------------
-            "wife": (
-                "mother",
-                _("mother"),
-                _("Mother"),
-                "wife",
-                _("wife"),
-                _("Wife"),
-                "parent2",
-                _("parent2"),
-            ),
-            "husband": (
-                "father",
-                _("father"),
-                _("Father"),
-                "husband",
-                _("husband"),
-                _("Husband"),
-                "parent1",
-                _("parent1"),
-            ),
-            "marriage": ("marriage", _("marriage"), _("Marriage")),
-            "date": ("date", _("date"), _("Date")),
-            "place": ("place", _("place"), _("Place")),
-            "place_id": ("place id", "place_id", "placeid", _("place id")),
-            "name": ("name", _("name"), _("Name")),
-            "type": ("type", _("type"), _("Type")),
-            "latitude": ("latitude", _("latitude")),
-            "longitude": ("longitude", _("longitude")),
-            "code": ("code", _("code"), _("Code")),
-            "enclosed_by": (
-                "enclosed by",
-                _("enclosed by"),
-                "enclosed_by",
-                _("enclosed_by"),
-                "enclosedby",
-            ),
-        }
-        lab2col_dict = []
-        for key in list(column2label.keys()):
-            for val in column2label[key]:
-                lab2col_dict.append((val.lower(), key))
-        self.label2column = dict(lab2col_dict)
+        self.label2column = get_csv_label2column()
         if default_tag_format:
             name = time.strftime(default_tag_format)
             tag = self.db.get_tag_from_name(name)
@@ -415,28 +667,47 @@ class CSVParser:
         """Handle column aliases for CSV spreadsheet import and SQL."""
         return self.label2column.get(column, column)
 
-    def read_csv(self, filehandle):
-        "Read the data from the file and return it as a list."
-        my_dialect = config.get("csv.dialect")
-        my_delimiter = config.get("csv.delimiter")
+    def read_csv(self, filehandle: TextIOWrapper) -> list[list[str]] | None:
+        """Read complete rows using the same resolved format as import review."""
         try:
-            if my_dialect == _("Custom"):
-                data = [
-                    [r.strip() for r in row]
-                    for row in csv.reader(filehandle, delimiter=my_delimiter)
-                ]
-            else:
-                data = [
-                    [r.strip() for r in row]
-                    for row in csv.reader(filehandle, dialect=my_dialect)
-                ]
+            dialect = resolve_csv_dialect(
+                config.get("csv.dialect"), config.get("csv.delimiter")
+            )
+            reader = csv.reader(filehandle, dialect=dialect)
+        except (ValueError, csv.Error, TypeError) as error:
+            raise Error(str(error)) from error
+        data = []
+        self.source_lines = []
+        last_line = 0
+        try:
+            for row in reader:
+                data.append([r.strip() for r in row])
+                self.source_lines.append((last_line + 1, reader.line_num))
+                last_line = reader.line_num
         except csv.Error as err:
             self.user.notify_error(
                 _("format error: line %(line)d: %(zero)s")
-                % {"line": csv.reader.line_num, "zero": err}
+                % {"line": reader.line_num, "zero": err}
             )
             return None
         return data
+
+    def notice(self, line_number: int, detail: str) -> None:
+        """Report a native parsing decision at its exact physical source line."""
+        callback = getattr(self.user, "import_notice", None)
+        if callable(callback):
+            callback(_("CSV source line %d") % line_number, detail)
+
+    def read_field(
+        self,
+        line_number: int,
+        row: list[str],
+        col: dict[str, int],
+        key: str,
+        default: str | None = None,
+    ) -> str | None:
+        """Retain the native field fallback and expose missing cells in results."""
+        return rd(line_number, row, col, key, default, notice=self.notice)
 
     def lookup(self, type_, id_):
         """
@@ -532,18 +803,23 @@ class CSVParser:
         with self.user.progress(progress_title, _("Reading data..."), 1) as step:
             data = self.read_csv(filehandle)
 
+        if data is None:
+            raise Error(_("CSV parsing stopped before any rows were imported."))
+
         with self.user.progress(
             progress_title, _("Importing data..."), len(data)
         ) as step:
             tym = time.time()
             self.db.disable_signals()
-            with DbTxn(_("CSV import"), self.db, batch=True) as self.trans:
-                if self.default_tag and self.default_tag.handle is None:
-                    self.db.add_tag(self.default_tag, self.trans)
-                self._parse_csv_data(data, step)
-                err_msg = self._check_refs()
-            self.db.enable_signals()
-            self.db.request_rebuild()
+            try:
+                with DbTxn(_("CSV import"), self.db, batch=True) as self.trans:
+                    if self.default_tag and self.default_tag.handle is None:
+                        self.db.add_tag(self.default_tag, self.trans)
+                    self._parse_csv_data(data, step)
+                    err_msg = self._check_refs()
+            finally:
+                self.db.enable_signals()
+                self.db.request_rebuild()
             tym = time.time() - tym
             # Translators: leave all/any {...} untranslated
             msg = ngettext(
@@ -580,28 +856,45 @@ class CSVParser:
         self.fam_count = 0
         self.indi_count = 0
         self.place_count = 0
+        self.section_count = 0
+        self.row_count = 0
+        self.ignored_rows = 0
         self.pref = {}  # person ref, internal to this sheet
         self.fref = {}  # family ref, internal to this sheet
         self.placeref = {}
         self.eventref = {}
         header = None
         line_number = 0
-        for row in data:
+        for index, row in enumerate(data):
             step()
-            line_number += 1
+            line_number = (
+                self.source_lines[index][0]
+                if index < len(self.source_lines)
+                else index + 1
+            )
             if "".join(row) == "":  # no blanks are allowed inside a table
                 header = None  # clear headers, ready for next "table"
                 continue
             ######################################
             if header is None:
+                self.section_count += 1
                 header = [self.cleanup_column_name(r.lower()) for r in row]
                 col = {}
                 count = 0
                 for key in header:
+                    if key in col:
+                        self.notice(
+                            line_number,
+                            _(
+                                "Column '%s' is mapped more than once; the later column takes precedence."
+                            )
+                            % key,
+                        )
                     col[key] = count
                     count += 1
                 continue
-            # four different kinds of data: person, family, and marriage
+            self.row_count += 1
+            # four different kinds of data: person, family, marriage and place
             if ("marriage" in header) or ("husband" in header) or ("wife" in header):
                 self._parse_marriage(line_number, row, col)
             elif "family" in header:
@@ -612,19 +905,26 @@ class CSVParser:
                 self._parse_place(line_number, row, col)
             else:
                 LOG.warning("ignoring line %d" % line_number)
+                self.ignored_rows += 1
+                self.notice(
+                    line_number,
+                    _(
+                        "This row was ignored because the section has no recognised record header."
+                    ),
+                )
         return None
 
     def _parse_marriage(self, line_number, row, col):
         "Parse the content of a Marriage,Husband,Wife line."
-        marriage_ref = rd(line_number, row, col, "marriage")
-        husband = rd(line_number, row, col, "husband")
-        wife = rd(line_number, row, col, "wife")
-        marriagedate = rd(line_number, row, col, "date")
-        marriageplace = rd(line_number, row, col, "place")
-        marriageplace_id = rd(line_number, row, col, "place_id")
-        marriagesource = rd(line_number, row, col, "source")
-        note = rd(line_number, row, col, "note")
-        tag = rd(line_number, row, col, "tag")
+        marriage_ref = self.read_field(line_number, row, col, "marriage")
+        husband = self.read_field(line_number, row, col, "husband")
+        wife = self.read_field(line_number, row, col, "wife")
+        marriagedate = self.read_field(line_number, row, col, "date")
+        marriageplace = self.read_field(line_number, row, col, "place")
+        marriageplace_id = self.read_field(line_number, row, col, "place_id")
+        marriagesource = self.read_field(line_number, row, col, "source")
+        note = self.read_field(line_number, row, col, "note")
+        tag = self.read_field(line_number, row, col, "tag")
         wife = self.lookup("person", wife)
         husband = self.lookup("person", husband)
 
@@ -638,6 +938,14 @@ class CSVParser:
             marriage = self.lookup("event", marriage_ref)
             if marriage is None:
                 LOG.warning("no marriage found for ref %s" % marriage_ref)
+                self.ignored_rows += 1
+                self.notice(
+                    line_number,
+                    _(
+                        "This row was ignored because the referenced marriage was not found: %s"
+                    )
+                    % marriage_ref,
+                )
                 return
             if tag:
                 self.add_tag(marriage, tag)
@@ -651,6 +959,12 @@ class CSVParser:
         if husband is None and wife is None and marriage_ref is None:
             # might have children, so go ahead and add
             LOG.warning("no parents on line %d; adding family anyway" % line_number)
+            self.notice(
+                line_number,
+                _(
+                    "No parents were resolved; a family is still created using the native CSV rules."
+                ),
+            )
 
         family = self.get_or_create_family(marriage_ref, husband, wife)
         # adjust gender, if not already provided
@@ -699,21 +1013,32 @@ class CSVParser:
 
     def _parse_family(self, line_number, row, col):
         "Parse the content of a family line"
-        family_ref = rd(line_number, row, col, "family")
+        family_ref = self.read_field(line_number, row, col, "family")
         if family_ref is None:
             LOG.warning("no family reference found for family on line %d" % line_number)
+            self.ignored_rows += 1
+            self.notice(
+                line_number,
+                _("This row was ignored because its family reference is missing."),
+            )
             return  # required
-        source = rd(line_number, row, col, "source")
-        note = rd(line_number, row, col, "note")
-        gender = rd(line_number, row, col, "gender")
-        tag = rd(line_number, row, col, "tag")
-        child_ref = rd(line_number, row, col, "child")
+        source = self.read_field(line_number, row, col, "source")
+        note = self.read_field(line_number, row, col, "note")
+        gender = self.read_field(line_number, row, col, "gender")
+        tag = self.read_field(line_number, row, col, "tag")
+        child_ref = self.read_field(line_number, row, col, "child")
         child = self.lookup("person", child_ref)
         family = self.lookup("family", family_ref)
         if family is None:
             LOG.warning(
                 "no matching family reference found for family "
                 "on line %d" % line_number
+            )
+            self.ignored_rows += 1
+            self.notice(
+                line_number,
+                _("This row was ignored because its family reference was not found: %s")
+                % family_ref,
             )
             return
         if child:
@@ -766,48 +1091,50 @@ class CSVParser:
 
     def _parse_person(self, line_number, row, col):
         "Parse the content of a Person line."
-        surname = rd(line_number, row, col, "surname")
-        firstname = rd(line_number, row, col, "firstname")
-        callname = rd(line_number, row, col, "callname")
-        nickname = rd(line_number, row, col, "nickname")
-        tag = rd(line_number, row, col, "tag")
-        title = rd(line_number, row, col, "title")
-        prefix = rd(line_number, row, col, "prefix")
-        suffix = rd(line_number, row, col, "suffix")
-        gender = rd(line_number, row, col, "gender")
-        source = rd(line_number, row, col, "source")
-        note = rd(line_number, row, col, "note")
-        birthplace = rd(line_number, row, col, "birthplace")
-        birthplace_id = rd(line_number, row, col, "birthplace_id")
-        birthdate = rd(line_number, row, col, "birthdate")
-        birthsource = rd(line_number, row, col, "birthsource")
-        baptismplace = rd(line_number, row, col, "baptismplace")
-        baptismplace_id = rd(line_number, row, col, "baptismplace_id")
-        baptismdate = rd(line_number, row, col, "baptismdate")
-        baptismsource = rd(line_number, row, col, "baptismsource")
-        burialplace = rd(line_number, row, col, "burialplace")
-        burialplace_id = rd(line_number, row, col, "burialplace_id")
-        burialdate = rd(line_number, row, col, "burialdate")
-        burialsource = rd(line_number, row, col, "burialsource")
-        deathplace = rd(line_number, row, col, "deathplace")
-        deathplace_id = rd(line_number, row, col, "deathplace_id")
-        deathdate = rd(line_number, row, col, "deathdate")
-        deathsource = rd(line_number, row, col, "deathsource")
-        deathcause = rd(line_number, row, col, "deathcause")
-        grampsid = rd(line_number, row, col, "grampsid")
-        person_ref = rd(line_number, row, col, "person")
-        occupationdescr = rd(line_number, row, col, "occupationdescr")
-        occupationplace = rd(line_number, row, col, "occupationplace")
-        occupationplace_id = rd(line_number, row, col, "occupationplace_id")
-        occupationsource = rd(line_number, row, col, "occupationsource")
-        occupationdate = rd(line_number, row, col, "occupationdate")
-        residencedate = rd(line_number, row, col, "residencedate")
-        residenceplace = rd(line_number, row, col, "residenceplace")
-        residenceplace_id = rd(line_number, row, col, "residenceplace_id")
-        residencesource = rd(line_number, row, col, "residencesource")
-        attributetype = rd(line_number, row, col, "attributetype")
-        attributevalue = rd(line_number, row, col, "attributevalue")
-        attributesource = rd(line_number, row, col, "attributesource")
+        surname = self.read_field(line_number, row, col, "surname")
+        firstname = self.read_field(line_number, row, col, "firstname")
+        callname = self.read_field(line_number, row, col, "callname")
+        nickname = self.read_field(line_number, row, col, "nickname")
+        tag = self.read_field(line_number, row, col, "tag")
+        title = self.read_field(line_number, row, col, "title")
+        prefix = self.read_field(line_number, row, col, "prefix")
+        suffix = self.read_field(line_number, row, col, "suffix")
+        gender = self.read_field(line_number, row, col, "gender")
+        source = self.read_field(line_number, row, col, "source")
+        note = self.read_field(line_number, row, col, "note")
+        birthplace = self.read_field(line_number, row, col, "birthplace")
+        birthplace_id = self.read_field(line_number, row, col, "birthplace_id")
+        birthdate = self.read_field(line_number, row, col, "birthdate")
+        birthsource = self.read_field(line_number, row, col, "birthsource")
+        baptismplace = self.read_field(line_number, row, col, "baptismplace")
+        baptismplace_id = self.read_field(line_number, row, col, "baptismplace_id")
+        baptismdate = self.read_field(line_number, row, col, "baptismdate")
+        baptismsource = self.read_field(line_number, row, col, "baptismsource")
+        burialplace = self.read_field(line_number, row, col, "burialplace")
+        burialplace_id = self.read_field(line_number, row, col, "burialplace_id")
+        burialdate = self.read_field(line_number, row, col, "burialdate")
+        burialsource = self.read_field(line_number, row, col, "burialsource")
+        deathplace = self.read_field(line_number, row, col, "deathplace")
+        deathplace_id = self.read_field(line_number, row, col, "deathplace_id")
+        deathdate = self.read_field(line_number, row, col, "deathdate")
+        deathsource = self.read_field(line_number, row, col, "deathsource")
+        deathcause = self.read_field(line_number, row, col, "deathcause")
+        grampsid = self.read_field(line_number, row, col, "grampsid")
+        person_ref = self.read_field(line_number, row, col, "person")
+        occupationdescr = self.read_field(line_number, row, col, "occupationdescr")
+        occupationplace = self.read_field(line_number, row, col, "occupationplace")
+        occupationplace_id = self.read_field(
+            line_number, row, col, "occupationplace_id"
+        )
+        occupationsource = self.read_field(line_number, row, col, "occupationsource")
+        occupationdate = self.read_field(line_number, row, col, "occupationdate")
+        residencedate = self.read_field(line_number, row, col, "residencedate")
+        residenceplace = self.read_field(line_number, row, col, "residenceplace")
+        residenceplace_id = self.read_field(line_number, row, col, "residenceplace_id")
+        residencesource = self.read_field(line_number, row, col, "residencesource")
+        attributetype = self.read_field(line_number, row, col, "attributetype")
+        attributevalue = self.read_field(line_number, row, col, "attributevalue")
+        attributesource = self.read_field(line_number, row, col, "attributesource")
 
         #########################################################
         # if this person already exists, don't create them
@@ -815,6 +1142,12 @@ class CSVParser:
         if person is None:
             if surname is None:
                 LOG.warning("empty surname for new person on line %d" % line_number)
+                self.notice(
+                    line_number,
+                    _(
+                        "A new person was created with an empty surname using the native CSV rules."
+                    ),
+                )
                 surname = ""
             # new person
             person = self.create_person()
@@ -1053,16 +1386,16 @@ class CSVParser:
 
     def _parse_place(self, line_number, row, col):
         "Parse the content of a Place line."
-        place_id = rd(line_number, row, col, "place")
-        place_title = rd(line_number, row, col, "title")
-        place_name = rd(line_number, row, col, "name")
-        place_type_str = rd(line_number, row, col, "type")
-        place_latitude = rd(line_number, row, col, "latitude")
-        place_longitude = rd(line_number, row, col, "longitude")
-        place_code = rd(line_number, row, col, "code")
-        place_enclosed_by_id = rd(line_number, row, col, "enclosed_by")
-        place_date = rd(line_number, row, col, "date")
-        tag = rd(line_number, row, col, "tag")
+        place_id = self.read_field(line_number, row, col, "place")
+        place_title = self.read_field(line_number, row, col, "title")
+        place_name = self.read_field(line_number, row, col, "name")
+        place_type_str = self.read_field(line_number, row, col, "type")
+        place_latitude = self.read_field(line_number, row, col, "latitude")
+        place_longitude = self.read_field(line_number, row, col, "longitude")
+        place_code = self.read_field(line_number, row, col, "code")
+        place_enclosed_by_id = self.read_field(line_number, row, col, "enclosed_by")
+        place_date = self.read_field(line_number, row, col, "date")
+        tag = self.read_field(line_number, row, col, "tag")
         #########################################################
         # if this place already exists, don't create it
         place = self.lookup("place", place_id)

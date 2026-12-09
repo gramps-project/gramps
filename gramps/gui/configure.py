@@ -31,7 +31,9 @@
 import random
 import os
 import re
-from xml.sax.saxutils import escape
+import logging
+from copy import copy, deepcopy
+from typing import Any
 from collections import abc
 
 # -------------------------------------------------------------------------
@@ -41,6 +43,7 @@ from collections import abc
 # -------------------------------------------------------------------------
 from gi.repository import GObject
 from gi.repository import Gdk
+from gi.repository import GdkPixbuf
 from gi.repository import Gtk
 from gi.repository import Pango
 
@@ -50,6 +53,8 @@ from gi.repository import Pango
 #
 # -------------------------------------------------------------------------
 from gramps.gen.config import config
+from gramps.gen.errors import UnavailableError, ValidationError
+from gramps.gen.fs.credentials import LEGACY_KEY, STORE_KEY, store_access_code
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.const import USER_DATA, URL_WIKISTRING, URL_MANUAL_PAGE
 from gramps.gen.datehandler import get_date_formats
@@ -68,6 +73,10 @@ from gramps.gen.utils.keyword import (
 from gramps.gen.lib import Date, FamilyRelType
 from gramps.gen.lib import Name, Surname, NameOriginType
 from .managedwindow import ManagedWindow
+from .workspace import SectionNotebook, SectionSearch
+from .fieldhelp import set_control_help
+from .preferencesreset import PreferenceResetDesk
+from .hintscreening import screening_settings
 from .widgets import MarkupLabel, BasicLabel
 from .dialog import ErrorDialog, OkDialog
 from .editors.editplaceformat import EditPlaceFormat
@@ -80,6 +89,8 @@ from .spell import HAVE_GSPELL
 from gramps.gen.constfunc import win
 
 _ = glocale.translation.gettext
+
+LOG = logging.getLogger(__name__)
 from gramps.gen.utils.symbols import Symbols
 from gramps.gen.constfunc import get_env_var
 
@@ -105,6 +116,19 @@ COL_EXPL = 3
 WIKI_HELP_PAGE = URL_MANUAL_PAGE + "_-_Settings"
 WIKI_HELP_SEC = _("Preferences")
 
+SYMBOL_RESET_VALUES = {
+    "utf8.birth-symbol": "*",
+    "utf8.baptism-symbol": "~",
+    "utf8.marriage-symbol": "oo",
+    "utf8.engaged-symbol": "o",
+    "utf8.divorce-symbol": "o|o",
+    "utf8.partner-symbol": "o-o",
+    "utf8.dead-symbol": "+",
+    "utf8.buried-symbol": "[]",
+    "utf8.cremated-symbol": "⚱",
+    "utf8.killed-symbol": "x",
+}
+
 
 # -------------------------------------------------------------------------
 #
@@ -126,6 +150,7 @@ class DisplayNameEditor(ManagedWindow):
         )
         self.window.add_button(_("_Close"), Gtk.ResponseType.CLOSE)
         self.setup_configs("interface.displaynameeditor", 820, 550)
+        self.dialog._format_window = self.window
         grid = self.dialog._build_custom_name_ui()
         label = Gtk.Label(
             label=_(
@@ -153,14 +178,25 @@ UPPERCASE keyword forces uppercase. Extra parentheses, commas are removed. Other
         self.window.vbox.pack_start(label, False, True, 0)
         self.window.vbox.pack_start(grid, True, True, 0)
         self.window.connect("response", self.close)
+        self.window.connect("destroy", self.cb_retire)
         self.show()
 
-    def close(self, *obj):
-        self.dialog.name_changed_check()
+    def close(self, *obj: Any) -> None:
+        """Discard unfinished inline drafts before notifying accepted changes."""
+        if hasattr(self, "opened") and not self.opened:
+            return
+        current = self.dialog._name_format_owner_current()
+        self.dialog._retire_name_format_editor()
+        if current:
+            self.dialog.name_changed_check()
         ManagedWindow.close(self, *obj)
 
     def build_menu_names(self, obj):
         return (_(" Name Editor"), None)
+
+    def cb_retire(self, widget: Gtk.Widget) -> None:
+        """Release the inline draft if the window is destroyed by its owner."""
+        self.dialog._retire_name_format_editor()
 
 
 # -------------------------------------------------------------------------
@@ -187,6 +223,9 @@ class ConfigureDialog(ManagedWindow):
         configmanager,
         dialogtitle=_("Preferences"),
         on_close=None,
+        reset_preview: bool = False,
+        persist_on_close: bool = False,
+        persistence_owner: object | None = None,
     ):
         """
         Set up a configuration dialog
@@ -208,18 +247,49 @@ class ConfigureDialog(ManagedWindow):
         """
         self.dbstate = dbstate
         self.__config = configmanager
+        self.__persist_on_close = persist_on_close
+        self.__persistence_owner = persistence_owner
+        self.__closing = False
+        self.__close_notified = False
+        self.__saved_snapshots: dict[int, object] = {}
         ManagedWindow.__init__(self, uistate, [], configobj)
         self.set_window(Gtk.Dialog(title=dialogtitle), None, dialogtitle, None)
         self.window.add_button(_("_Close"), Gtk.ResponseType.CLOSE)
         self.panel = Gtk.Notebook()
         self.panel.set_scrollable(True)
+        SectionNotebook(self.panel)
+        self.window.vbox.pack_start(SectionSearch(self.panel), False, False, 0)
         self.window.vbox.pack_start(self.panel, True, True, 0)
+        self.__save_notice = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.__save_notice.set_border_width(8)
+        self.__save_message = Gtk.Label(xalign=0)
+        self.__save_message.set_line_wrap(True)
+        self.__save_notice.pack_start(self.__save_message, False, False, 0)
+        save_actions = Gtk.Box(spacing=8)
+        retry = Gtk.Button(label=_("Retry saving settings"))
+        retry.connect("clicked", self.cb_retry_configuration_save)
+        save_actions.pack_start(retry, False, False, 0)
+        keep_session = Gtk.Button(label=_("Close with session settings"))
+        keep_session.connect("clicked", self.cb_close_session_settings)
+        save_actions.pack_start(keep_session, False, False, 0)
+        self.__save_notice.pack_start(save_actions, False, False, 0)
+        self.__save_notice.set_no_show_all(True)
+        self.window.vbox.pack_start(self.__save_notice, False, False, 0)
         self.__on_close = on_close
         self.window.connect("response", self.done)
         if not config.get("behavior.immediate-warn"):
             self.window.set_tooltip_text(_("Any changes are saved immediately"))
 
+        self._preference_reset = (
+            PreferenceResetDesk(self, configmanager) if reset_preview else None
+        )
+        if self._preference_reset is not None:
+            self.window.vbox.pack_start(self._preference_reset.button, False, False, 8)
         self.__setup_pages(configure_page_funcs)
+        if self._preference_reset is not None:
+            self._preference_reset.cb_switch_page(
+                self.panel, self.panel.get_nth_page(0), 0
+            )
 
         self.show()
 
@@ -232,15 +302,231 @@ class ConfigureDialog(ManagedWindow):
         else:
             pages = configure_page_funcs
         for func in pages:
+            if self._preference_reset is not None:
+                self._preference_reset.begin_page()
             labeltitle, widget = func(self)
             self.panel.append_page(widget, MarkupLabel(labeltitle))
+            if self._preference_reset is not None:
+                self._preference_reset.finish_page(widget)
+
+    def register_reset_choice(
+        self,
+        widget: Gtk.ComboBox,
+        label: str,
+        key: str,
+        values: tuple[object, ...],
+        text_column: int = 0,
+    ) -> None:
+        """Register the exact stored meanings of a supported native combo."""
+        if self._preference_reset is not None:
+            self._preference_reset.register_choice(
+                widget, key, label, values, text_column
+            )
+
+    def register_reset_entry(
+        self,
+        widget: Gtk.Entry,
+        label: str,
+        key: str,
+        manager: object,
+    ) -> None:
+        """Register safe text/integer entries without discarding unfinished input."""
+        desk = self._preference_reset
+        if desk is None or manager is not self.__config or not manager.has_default(key):
+            return
+        default = manager.get_default(key)
+
+        def read() -> object:
+            """Read the original entry's typed value; retain invalid drafts."""
+            if type(default) is int:
+                try:
+                    return int(widget.get_text())
+                except ValueError:
+                    return None
+            return widget.get_text()
+
+        desk.register(
+            widget,
+            key,
+            label,
+            read,
+            lambda value: widget.set_text(str(value)),
+            lambda value: type(value) is type(default),
+            token=widget.get_text,
+        )
+
+    def add_setting_help(
+        self,
+        widget: Gtk.Widget,
+        label: str,
+        setting: str,
+        manager: object,
+    ) -> None:
+        """Expose setting scope and existing tooltip without inspecting its value."""
+        scope = (
+            _("Application preferences")
+            if manager is config
+            else _("View or add-on configuration")
+        )
+        description = widget.get_tooltip_text() or _(
+            "This control changes its existing configuration setting through the "
+            "native dialog. The dialog's current saving rules and callbacks apply. "
+            "Opening this explanation does not change or reset the setting."
+        )
+        set_control_help(
+            widget, label or _("Configuration field"), description, scope, setting
+        )
 
     def done(self, obj, value):
         if value == Gtk.ResponseType.HELP:
             return
-        if self.__on_close:
-            self.__on_close()
         self.close()
+
+    def _save_size(self) -> None:
+        """Retain geometry without a second unreported save after confirmed persistence."""
+        if not self.__persist_on_close:
+            ManagedWindow._save_size(self)
+        elif self.width_key is not None:
+            width, height = self.window.get_size()
+            config.set(self.width_key, width)
+            config.set(self.height_key, height)
+
+    def _finish_configuration_close(self, save_callback_changes: bool = True) -> None:
+        """Notify the native owner once, then close through ManagedWindow."""
+        if not self.__close_notified and self.__on_close is not None:
+            self.__on_close()
+            self.__close_notified = True
+        if self.__persist_on_close and save_callback_changes:
+            # Third-party native close hooks may change settings. Save those
+            # changes before closing, without replaying the hook on retry.
+            managers = [self.__config]
+            if self.__config is not config:
+                managers.append(config)
+            for manager in managers:
+                actual_manager = getattr(manager, "CONFIGMAN", manager)
+                snapshot = deepcopy(actual_manager.data)
+                if self.__saved_snapshots.get(id(manager)) != snapshot:
+                    if not manager.save_with_result():
+                        self._show_save_failure(
+                            _(
+                                "The native close callback finished, but its settings "
+                                "could not be saved. Current controls remain open. "
+                                "Retry saving without repeating that callback, or "
+                                "close with session settings."
+                            )
+                        )
+                        return
+                    self.__saved_snapshots[id(manager)] = snapshot
+        ManagedWindow.close(self)
+
+    def close(self, *args: object) -> bool:
+        """Save the exact manager or retain its live controls for deliberate retry."""
+        if self.__closing or not getattr(self, "opened", False):
+            return True
+        self.__closing = True
+        try:
+            if not self.__persist_on_close:
+                self._finish_configuration_close()
+                return True
+            owner = self.__persistence_owner
+            if (
+                owner is not None
+                and getattr(owner, "_config", None) is not self.__config
+            ):
+                self._show_save_failure(
+                    _(
+                        "The configuration owner changed. These session settings were "
+                        "not saved to a different owner. Close this window and reopen "
+                        "the current owner's configuration."
+                    )
+                )
+                return True
+            self._save_position(save_config=False)
+            self._save_size()
+            managers = [
+                (
+                    self.__config,
+                    (
+                        _("Application preferences")
+                        if self.__config is config
+                        else _("View configuration")
+                    ),
+                )
+            ]
+            if self.__config is not config:
+                managers.append(
+                    (config, _("Application preferences and window placement"))
+                )
+            failed = []
+            for manager, label in managers:
+                actual_manager = getattr(manager, "CONFIGMAN", manager)
+                try:
+                    snapshot = deepcopy(actual_manager.data)
+                    if self.__saved_snapshots.get(id(manager)) == snapshot:
+                        continue
+                    if manager.save_with_result():
+                        self.__saved_snapshots[id(manager)] = snapshot
+                    else:
+                        failed.append(label)
+                except Exception:
+                    LOG.warning("Could not save native configuration (%s)", label)
+                    failed.append(label)
+            if failed:
+                self._show_save_failure(
+                    _(
+                        "Could not confirm a saved file for: %(scope)s. "
+                        "Current controls and session settings are retained. "
+                        "Retry saving without replaying setting changes, or close "
+                        "with session settings. Previously confirmed saves remain saved."
+                    )
+                    % {"scope": ", ".join(failed)}
+                )
+                return True
+            self._finish_configuration_close()
+        except Exception:
+            LOG.exception("Could not finish the native configuration close workflow")
+            self._show_save_failure(
+                _(
+                    "The native close workflow could not finish. Current controls "
+                    "remain open. Retry saving, or close with session settings."
+                )
+            )
+        finally:
+            self.__closing = False
+        return True
+
+    def _show_save_failure(self, message: str) -> None:
+        """Keep persistence failure visible in the existing native owner window."""
+        self.__save_message.set_text(message)
+        self.__save_notice.set_no_show_all(False)
+        self.__save_notice.show_all()
+
+    def cb_retry_configuration_save(self, button: Gtk.Button) -> None:
+        """Retry persistence alone, retaining controls and native setting callbacks."""
+        self.close()
+
+    def cb_close_session_settings(self, button: Gtk.Button) -> None:
+        """Deliberately close after failure without pretending session values were saved."""
+        if self.__closing or not getattr(self, "opened", False):
+            return
+        self.__closing = True
+        try:
+            self._finish_configuration_close(save_callback_changes=False)
+        except Exception:
+            LOG.exception("Could not close native configuration with session settings")
+            self._show_save_failure(_("The native close workflow could not finish."))
+        finally:
+            self.__closing = False
+
+    def select_gramplet(self, gramplet: object) -> bool:
+        """Focus an exact existing options page without replacing its controls."""
+        for index in range(self.panel.get_n_pages()):
+            page = self.panel.get_nth_page(index)
+            if getattr(page, "_gramps_config_gramplet", None) is gramplet:
+                self.panel.set_current_page(index)
+                page.child_focus(Gtk.DirectionType.TAB_FORWARD)
+                return True
+        return False
 
     def update_int_entry(self, obj, constant):
         """
@@ -303,6 +589,7 @@ class ConfigureDialog(ManagedWindow):
         color_hex_label.set_text(hexval)
         colors = self.__config.get(constant)
         if isinstance(colors, list):
+            colors = list(colors)
             scheme = self.__config.get("colors.scheme")
             colors[scheme] = hexval
             self.__config.set(constant, colors)
@@ -370,7 +657,18 @@ class ConfigureDialog(ManagedWindow):
             checkbox.connect("toggled", extra_callback)
         if tooltip:
             checkbox.set_tooltip_text(tooltip)
+        self.add_setting_help(checkbox, label, constant, config)
         grid.attach(checkbox, start, index, stop - start, 1)
+        if self._preference_reset is not None and config is self.__config:
+            self._preference_reset.register(
+                checkbox,
+                constant,
+                label,
+                checkbox.get_active,
+                checkbox.set_active,
+                lambda value: type(value) is bool,
+                lambda value: _("On") if value else _("Off"),
+            )
         return checkbox
 
     def add_radiobox(self, grid, label, index, constant, group, column, config=None):
@@ -383,6 +681,7 @@ class ConfigureDialog(ManagedWindow):
         if config.get(constant):
             radiobox.set_active(True)
         radiobox.connect("toggled", self.update_radiobox, constant)
+        self.add_setting_help(radiobox, label, constant, config)
         grid.attach(radiobox, column, index, 1, 1)
         return radiobox
 
@@ -480,11 +779,13 @@ class ConfigureDialog(ManagedWindow):
             entry.set_text(_(config.get(constant)))
         entry.connect("changed", callback, constant)
         entry.set_hexpand(True)
+        self.add_setting_help(entry, label, constant, config)
         if label:
             grid.attach(lwidget, col_attach, index, 1, 1)
             grid.attach(entry, col_attach + 1, index, 1, 1)
         else:
             grid.attach(entry, col_attach, index, 1, 1)
+        self.register_reset_entry(entry, label, constant, config)
         return entry
 
     def add_pos_int_entry(
@@ -510,8 +811,10 @@ class ConfigureDialog(ManagedWindow):
         entry.set_hexpand(True)
         if callback:
             entry.connect("changed", callback, constant)
+        self.add_setting_help(entry, label, constant, config)
         grid.attach(lwidget, col_attach, index, 1, 1)
         grid.attach(entry, col_attach + 1, index, 1, 1)
+        self.register_reset_entry(entry, label, constant, config)
 
     def add_color(self, grid, label, index, constant, config=None, col=0):
         """
@@ -532,6 +835,7 @@ class ConfigureDialog(ManagedWindow):
         color_hex_label = BasicLabel(hexval)
         color_hex_label.set_hexpand(True)
         entry.connect("notify::color", self.update_color, constant, color_hex_label)
+        self.add_setting_help(entry, label, constant, config)
         grid.attach(lwidget, col, index, 1, 1)
         grid.attach(entry, col + 1, index, 1, 1)
         grid.attach(color_hex_label, col + 2, index, 1, 1)
@@ -548,6 +852,7 @@ class ConfigureDialog(ManagedWindow):
         config=None,
         valueactive=False,
         setactive=None,
+        reset_values: tuple[object, ...] | None = None,
     ):
         """
         A drop-down list allowing selection from a number of fixed options.
@@ -583,8 +888,22 @@ class ConfigureDialog(ManagedWindow):
                 combo.set_active(setactive)
         combo.connect("changed", callback, constant)
         combo.set_hexpand(True)
+        self.add_setting_help(combo, label, constant, config)
         grid.attach(lwidget, 1, index, 1, 1)
         grid.attach(combo, 2, index, 1, 1)
+        if config is self.__config:
+            if reset_values is not None:
+                self.register_reset_choice(combo, label, constant, reset_values, 1)
+            elif (
+                not valueactive and setactive is None and callback == self.update_combo
+            ):
+                self.register_reset_choice(
+                    combo,
+                    label,
+                    constant,
+                    tuple(range(len(opts))),
+                    1,
+                )
         return combo
 
     def add_slider(
@@ -611,8 +930,18 @@ class ConfigureDialog(ManagedWindow):
         slider.set_digits(0)
         slider.set_value_pos(Gtk.PositionType.BOTTOM)
         slider.connect("value-changed", callback, constant)
+        self.add_setting_help(slider, label, constant, config)
         grid.attach(lwidget, 1, index, 1, 1)
         grid.attach(slider, 2, index, width, 1)
+        if self._preference_reset is not None and config is self.__config:
+            self._preference_reset.register(
+                slider,
+                constant,
+                label,
+                lambda: int(slider.get_value()),
+                slider.set_value,
+                lambda value: type(value) is int and range[0] <= value <= range[1],
+            )
         return slider
 
     def add_spinner(
@@ -649,8 +978,18 @@ class ConfigureDialog(ManagedWindow):
             lwidget.set_tooltip_text(tooltip)
             spinner.set_tooltip_text(tooltip)
         spinner.set_hexpand(True)
+        self.add_setting_help(spinner, label, constant, config)
         grid.attach(lwidget, 1, index, 1, 1)
         grid.attach(spinner, 2, index, 1, 1)
+        if self._preference_reset is not None and config is self.__config:
+            self._preference_reset.register(
+                spinner,
+                constant,
+                label,
+                spinner.get_value_as_int,
+                spinner.set_value,
+                lambda value: type(value) is int and range[0] <= value <= range[1],
+            )
         return spinner
 
 
@@ -674,6 +1013,8 @@ class GrampsPreferences(ConfigureDialog):
         "warnings",
         "researcher",
         PANEL_INTEGRATIONS,
+        "appearance",
+        "research_assistance",
     )
 
     def __init__(self, uistate, dbstate, initial_panel: str | None = None) -> None:
@@ -690,6 +1031,8 @@ class GrampsPreferences(ConfigureDialog):
             self.add_warnings_panel,
             self.add_researcher_panel,
             self.add_integrations_panel,
+            self.add_appearance_panel,
+            self.add_research_assistance_panel,
         )
         ConfigureDialog.__init__(
             self,
@@ -699,6 +1042,8 @@ class GrampsPreferences(ConfigureDialog):
             GrampsPreferences,
             config,
             on_close=update_constants,
+            reset_preview=True,
+            persist_on_close=True,
         )
         help_btn = self.window.add_button(_("_Help"), Gtk.ResponseType.HELP)
         help_btn.connect(
@@ -718,6 +1063,102 @@ class GrampsPreferences(ConfigureDialog):
             return
         self.panel.set_current_page(page_num)
 
+    def add_appearance_panel(
+        self, configdialog: ConfigureDialog
+    ) -> tuple[str, Gtk.Grid]:
+        """Offer live native workspace presentation without removing legacy views."""
+        grid = self.create_grid()
+        self.add_text(grid, _("Desktop appearance"), 0, bold=True, start=0, stop=3)
+        self.add_checkbox(
+            grid,
+            _("Use the modern workspace"),
+            1,
+            "interface.modern-workspace",
+            start=0,
+            stop=3,
+            tooltip=_("Show view headings, command search and modern native styling."),
+        )
+        self.add_checkbox(
+            grid,
+            _("Use compact spacing"),
+            2,
+            "interface.compact-workspace",
+            start=0,
+            stop=3,
+            tooltip=_("Fit more rows and navigation buttons in the modern workspace."),
+        )
+        self.add_combo(
+            grid,
+            _("Colour palette"),
+            3,
+            "interface.workspace-palette",
+            [
+                (0, _("Follow desktop theme")),
+                (1, _("Heritage light")),
+                (2, _("Heritage dark")),
+            ],
+        )
+        self.add_text(
+            grid,
+            _(
+                "Fonts and high-contrast colours follow your desktop theme. Text scaling "
+                "applies to native controls; charts keep their own font options. Existing views, "
+                "editor fields, filters, reports and add-ons remain available."
+            ),
+            5,
+            line_wrap=True,
+            start=0,
+            stop=3,
+        )
+        text_sizes = [
+            (100, _("Desktop default")),
+            (125, "125%"),
+            (150, "150%"),
+            (175, "175%"),
+            (200, "200%"),
+        ]
+        current_scale = config.get("interface.workspace-text-scale")
+        if 100 <= current_scale <= 200 and current_scale not in {
+            value for value, _title in text_sizes
+        }:
+            text_sizes.append((current_scale, _("%d%%") % current_scale))
+            text_sizes.sort()
+        self.add_combo(
+            grid,
+            _("Text size"),
+            4,
+            "interface.workspace-text-scale",
+            text_sizes,
+            callback=self.cb_text_scale,
+            setactive=next(
+                (
+                    index
+                    for index, (value, _title) in enumerate(text_sizes)
+                    if value == current_scale
+                ),
+                0,
+            ),
+            reset_values=tuple(value for value, _title in text_sizes),
+        )
+        self.add_checkbox(
+            grid,
+            _("Show the record inspector"),
+            6,
+            "interface.workspace-inspector",
+            start=0,
+            stop=3,
+            tooltip=_(
+                "Follow or pin record details beside native views and Research Widgets."
+            ),
+        )
+        return _("Appearance"), grid
+
+    def cb_text_scale(self, control: Gtk.ComboBox, setting: str) -> None:
+        """Save the selected percentage rather than the drop-down row number."""
+        selected = control.get_active_iter()
+        if selected is not None:
+            config.set(setting, int(control.get_model()[selected][0]))
+
     def create_grid(self):
         """
         Gtk.Grid for config panels (tabs).
@@ -727,6 +1168,83 @@ class GrampsPreferences(ConfigureDialog):
         grid.set_column_spacing(6)
         grid.set_row_spacing(6)
         return grid
+
+    def add_research_assistance_panel(
+        self, configdialog: ConfigureDialog
+    ) -> tuple[str, Gtk.Grid]:
+        """Control local research suggestions without enabling any service."""
+        grid = self.create_grid()
+        self.add_text(grid, _("Research assistance"), 0, bold=True, start=0, stop=3)
+        self.add_text(
+            grid,
+            _(
+                "The Research desk can build a local research plan from what "
+                "is recorded in the open tree: missing or uncited births, "
+                "deaths and relationships, conflicts and possible duplicates. "
+                "Suggestions are leads to investigate in original records. "
+                "Nothing is sent to an AI service or any other provider; a "
+                "research brief only leaves the program if you copy it yourself."
+            ),
+            1,
+            line_wrap=True,
+            start=0,
+            stop=3,
+        )
+        self.add_checkbox(
+            grid,
+            _("Show the research assistant on the Research desk"),
+            2,
+            "research-assistant.enabled",
+            start=0,
+            stop=3,
+            tooltip=_(
+                "Hide the panel without removing research questions, saved searches or hints."
+            ),
+        )
+        self.add_combo(
+            grid,
+            _("Suggestions per plan"),
+            3,
+            "research-assistant.max-tasks",
+            [(5, "5"), (8, "8"), (12, "12")],
+        )
+        self.add_checkbox(
+            grid,
+            _("Offer a shareable / AI-ready brief"),
+            4,
+            "research-assistant.shareable-briefs",
+            start=0,
+            stop=3,
+            tooltip=_(
+                "Adds a privacy-checked brief you can copy into a catalogue, "
+                "message or AI tool of your choice. The program never sends it."
+            ),
+        )
+        self.add_checkbox(
+            grid,
+            _("Include living or private details in shareable briefs"),
+            5,
+            "research-assistant.include-living",
+            start=0,
+            stop=3,
+            tooltip=_(
+                "Off by default. Only enable this for people whose recorded "
+                "details you have permission to share."
+            ),
+        )
+        self.add_text(
+            grid,
+            _(
+                "Treat indexes, hints, other people's trees and AI answers as "
+                "leads. Inspect original records, keep exact citations and "
+                "record searches that found nothing before changing the tree."
+            ),
+            6,
+            line_wrap=True,
+            start=0,
+            stop=3,
+        )
+        return _("Research assistance"), grid
 
     def add_researcher_panel(self, configdialog):
         """
@@ -912,7 +1430,7 @@ class GrampsPreferences(ConfigureDialog):
         label = self.add_text(
             grid,
             _(  # xgettext: no-python-format
-                "Default Gramps ID formats containing a letter prefix"
+                "Default Record ID formats containing a letter prefix"
                 ' followed by a numerical string. "I%05d" creates IDs'
                 " from I00000 to I99999. Large databases may need larger"
                 ' IDs. "I%06d" creates IDs from I000000 to I999999.\n'
@@ -951,12 +1469,13 @@ class GrampsPreferences(ConfigureDialog):
         self.color_scheme_box.set_active(scheme)
         self.color_scheme_box.connect("changed", self.color_scheme_changed)
         lwidget = BasicLabel(_("%s: ") % _("Color scheme"))
+        lwidget.set_mnemonic_widget(self.color_scheme_box)
         hbox.pack_start(lwidget, False, False, 0)
         hbox.pack_start(self.color_scheme_box, False, False, 0)
 
         restore_btn = Gtk.Button(label=_("Restore to defaults"))
         restore_btn.set_tooltip_text(_("Restore colors for current theme to default."))
-        restore_btn.connect("clicked", self.restore_colors)
+        restore_btn.connect("clicked", self.cb_preview_color_reset)
         hbox.pack_start(restore_btn, False, False, 0)
         hbox.set_margin_start(6)
         grid.attach(hbox, 0, 1, 7, 1)
@@ -1022,6 +1541,7 @@ class GrampsPreferences(ConfigureDialog):
         # add color settings to scrolled window by groups
         row = 0
         self.colors = {}
+        self.color_labels: dict[str, str] = {}
         for key, frame_lbl in color_type.items():
             group_label = Gtk.Label()
             group_label.set_halign(Gtk.Align.START)
@@ -1033,6 +1553,7 @@ class GrampsPreferences(ConfigureDialog):
             for color in color_list:
                 if color[4] == key:
                     pref_name = "colors." + color[1]
+                    self.color_labels[pref_name] = frame_lbl + " · " + color[0]
                     self.colors[pref_name] = self.add_color(
                         colors_grid, color[0], row + color[2], pref_name, col=color[3]
                     )
@@ -1040,6 +1561,102 @@ class GrampsPreferences(ConfigureDialog):
             row += row_added + 1
 
         return _("Colors"), grid
+
+    def cb_preview_color_reset(self, widget: Gtk.Button) -> None:
+        """Preview this scheme's displayed colour changes before native reset."""
+        scheme = config.get("colors.scheme")
+        before = {key: config.get(key)[scheme] for key in self.colors}
+        defaults = {key: config.get_default(key)[scheme] for key in self.colors}
+        controls = dict(self.colors)
+        changes = []
+        for key, previous in before.items():
+            current = Gdk.RGBA()
+            default = Gdk.RGBA()
+            current.parse(previous)
+            default.parse(defaults[key])
+            if not current.equal(default):
+                changes.append(key)
+        if not changes:
+            OkDialog(
+                _("Colours already use their defaults"),
+                _("The displayed colours in this scheme are unchanged."),
+                parent=self.window,
+            )
+            return
+        dialog = Gtk.Dialog(
+            title=_("Review colour reset"),
+            transient_for=self.window,
+            destroy_with_parent=True,
+        )
+        dialog.set_modal(True)
+        dialog.set_default_size(700, 500)
+        dialog.get_style_context().add_class("gramps-managed-window")
+        dialog.add_button(_("Cancel"), Gtk.ResponseType.CANCEL)
+        dialog.add_button(_("Restore these colours"), Gtk.ResponseType.ACCEPT)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        content = dialog.get_content_area()
+        content.set_border_width(16)
+        content.set_spacing(12)
+        scope = Gtk.Label(
+            label=_("Restore the displayed graph colours for %(scheme)s.")
+            % {"scheme": _("Light colors") if scheme == 0 else _("Dark colors")},
+            xalign=0,
+        )
+        scope.set_line_wrap(True)
+        content.pack_start(scope, False, False, 0)
+        grid = Gtk.Grid(column_spacing=18, row_spacing=8)
+        for column, title in enumerate((_("Setting"), _("Current"), _("Default"))):
+            heading = Gtk.Label(label=title, xalign=0)
+            heading.get_style_context().add_class("gramps-person-section")
+            grid.attach(heading, column, 0, 1, 1)
+        for row, key in enumerate(changes, 1):
+            caption = Gtk.Label(label=self.color_labels.get(key, key), xalign=0)
+            caption.set_line_wrap(True)
+            caption.set_max_width_chars(36)
+            caption.set_hexpand(True)
+            grid.attach(caption, 0, row, 1, 1)
+            for column, value in ((1, before[key]), (2, defaults[key])):
+                colour = Gdk.RGBA()
+                colour.parse(value)
+                pixels = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, True, 8, 32, 24)
+                channels = (colour.red, colour.green, colour.blue, colour.alpha)
+                packed = 0
+                for channel in channels:
+                    packed = (packed << 8) | round(channel * 255)
+                pixels.fill(packed)
+                sample = Gtk.Image.new_from_pixbuf(pixels)
+                sample.set_valign(Gtk.Align.CENTER)
+                box = Gtk.Box(spacing=6)
+                box.pack_start(sample, False, False, 0)
+                box.pack_start(Gtk.Label(label=value, xalign=0), False, False, 0)
+                grid.attach(box, column, row, 1, 1)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.add(grid)
+        content.pack_start(scroll, True, True, 0)
+        dialog.show_all()
+        try:
+            response = dialog.run()
+        finally:
+            dialog.destroy()
+        if response != Gtk.ResponseType.ACCEPT or not self.window.get_visible():
+            return
+        if (
+            config.get("colors.scheme") != scheme
+            or self.colors != controls
+            or any(
+                config.get(key)[scheme] != before[key]
+                or config.get_default(key)[scheme] != defaults[key]
+                for key in before
+            )
+        ):
+            ErrorDialog(
+                _("Colour settings changed"),
+                _("Review the reset again before restoring these colours."),
+                parent=self.window,
+            )
+            return
+        self.restore_colors()
 
     def restore_colors(self, widget=None):
         """
@@ -1121,12 +1738,13 @@ class GrampsPreferences(ConfigureDialog):
         grid = self.create_grid()
         scroll_window.add(grid)
 
+        grid.attach(screening_settings(), 0, 0, 4, 1)
         label = self.add_text(
-            grid, _("FamilySearch"), 0, line_wrap=True, bold=True, start=0, stop=3
+            grid, _("FamilySearch"), 1, line_wrap=True, bold=True, start=0, stop=3
         )
         label.set_margin_top(10)
 
-        row = 1
+        row = 2
         obox = Gtk.ComboBoxText()
         options = [_("Beta"), _("Live")]
         for option in options:
@@ -1208,13 +1826,7 @@ class GrampsPreferences(ConfigureDialog):
         )
         row += 1
 
-        self.add_entry(
-            grid,
-            _("Middleware access code (issued secret)"),
-            row,
-            "familysearch.middleware.access-code",
-            col_attach=1,
-        )
+        self.add_credential_control(grid, row)
         row += 1
 
         self.add_checkbox(
@@ -1227,7 +1839,89 @@ class GrampsPreferences(ConfigureDialog):
         )
         row += 1
 
-        return _("Integrations"), grid
+        self.add_checkbox(
+            grid,
+            _("Allow FamilySearch website writes from native push/export tools"),
+            row,
+            "familysearch.website-writes",
+            start=1,
+            stop=4,
+        )
+
+        return _("Integrations"), scroll_window
+
+    def add_credential_control(self, grid: Gtk.Grid, row: int) -> None:
+        """Enter a replacement secret without exposing or binding the saved value."""
+        grid.attach(BasicLabel(_("Middleware access code")), 1, row, 1, 1)
+        controls = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        entry = Gtk.Entry()
+        entry.set_visibility(False)
+        entry.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+        entry.set_placeholder_text(_("Enter a new access code"))
+        entry.set_hexpand(True)
+        entry.set_tooltip_text(
+            _(
+                "Saved codes are never displayed here. Your operating system stores new codes securely."
+            )
+        )
+        status = Gtk.Label(xalign=0)
+        status.set_line_wrap(True)
+        status.set_max_width_chars(55)
+        buttons = Gtk.Box(spacing=8)
+        save = Gtk.Button(label=_("Save securely"))
+        save.set_sensitive(False)
+        entry.connect("changed", self.cb_credential_changed, save)
+        save.connect("clicked", self.cb_save_credential, entry, status, False)
+        migrate = Gtk.Button(label=_("Move existing code to secure storage"))
+        migrate.set_sensitive(bool(config.get(LEGACY_KEY)))
+        migrate.connect("clicked", self.cb_save_credential, entry, status, True)
+        self._credential_migrate_button = migrate
+        buttons.pack_start(save, False, False, 0)
+        buttons.pack_start(migrate, False, False, 0)
+        controls.pack_start(entry, False, False, 0)
+        controls.pack_start(buttons, False, False, 0)
+        controls.pack_start(status, False, False, 0)
+        grid.attach(controls, 2, row, 2, 1)
+        if os.environ.get("GRAMPS_FS_FOUNDATION_ACCESS_CODE", "").strip():
+            message = _(
+                "An environment access code is active and overrides saved codes."
+            )
+        elif config.get(STORE_KEY):
+            message = _(
+                "A code is saved in this computer's credential store. Enter a new code only to replace it."
+            )
+        elif config.get(LEGACY_KEY):
+            message = _(
+                "An older code remains in the settings file until secure migration succeeds."
+            )
+        else:
+            message = _("No access code saved.")
+        status.set_text(message)
+
+    def cb_credential_changed(self, entry: Gtk.Entry, button: Gtk.Button) -> None:
+        """Keep a blank replacement entry from clearing existing credentials."""
+        button.set_sensitive(bool(entry.get_text().strip()))
+
+    def cb_save_credential(
+        self, button: Gtk.Button, entry: Gtk.Entry, status: Gtk.Label, migrate: bool
+    ) -> None:
+        """Save explicitly and retain both entry and old settings if verification fails."""
+        value = str(config.get(LEGACY_KEY) or "") if migrate else entry.get_text()
+        try:
+            if migrate:
+                store_access_code(value, migrate=True)
+            else:
+                store_access_code(value)
+        except (UnavailableError, ValidationError) as error:
+            status.set_text(str(error))
+            return
+        entry.set_text("")
+        self._credential_migrate_button.set_sensitive(False)
+        status.set_text(
+            _(
+                "Saved securely. The access code has been removed from the settings file."
+            )
+        )
 
     def _server_changed(self, obj):
         config.set("familysearch.server", obj.get_active())
@@ -1240,7 +1934,9 @@ class GrampsPreferences(ConfigureDialog):
         if 0 <= active < len(options):
             config.set("familysearch.auth-provider", options[active])
 
-    def _build_name_format_model(self, active):
+    def _build_name_format_model(
+        self, active: int, displayer: Any = _nd
+    ) -> tuple[Gtk.ListStore, int]:
         """
         Create a common model for ComboBox and TreeView
         """
@@ -1252,7 +1948,8 @@ class GrampsPreferences(ConfigureDialog):
         )
         index = 0
         the_index = 0
-        for num, name, fmt_str, act in _nd.get_name_format():
+        found = False
+        for num, name, fmt_str, act in displayer.get_name_format():
             translation = re.sub(
                 "|".join(re.escape(k) for k in get_keywords()),
                 lambda m: get_translation_from_keyword(m.group()),
@@ -1260,14 +1957,43 @@ class GrampsPreferences(ConfigureDialog):
             )
             self.examplename.set_display_as(num)
             name_format_model.append(
-                row=[num, translation, fmt_str, _nd.display_name(self.examplename)]
+                row=[
+                    num,
+                    translation,
+                    fmt_str,
+                    displayer.display_name(self.examplename),
+                ]
             )
             if num == active:
                 the_index = index
+                found = True
             index += 1
+        if not found:
+            saved = next(
+                (
+                    item
+                    for item in displayer.get_name_format(only_active=False)
+                    if item[0] == active
+                ),
+                None,
+            )
+            label = (
+                _("Inactive name format %(id)s: %(name)s")
+                % {"id": active, "name": saved[1]}
+                if saved is not None
+                else _("Unavailable name format %(id)s") % {"id": active}
+            )
+            name_format_model.append(
+                [active, label, saved[2] if saved is not None else "", ""]
+            )
+            the_index = index
         return name_format_model, the_index
 
-    def __new_name(self, obj):
+    def cb_new_name_format(self, obj: Gtk.Button) -> None:
+        """Seed a provisional format row outside the live registry and choices."""
+        if not self._name_format_owner_current() or self._format_draft is not None:
+            self._refresh_name_format_controls()
+            return
 
         def formats(translate: bool = True) -> list[str]:
             """
@@ -1316,119 +2042,360 @@ class GrampsPreferences(ConfigureDialog):
         rand = int(random.random() * len(lyst))
         f = lyst[rand]
         fmt = fmtlyst[rand]
-        i = _nd.add_name_format(f, fmt)
-        fmt_str = _nd.format_str(self.examplename, fmt)
-        node = self.fmt_model.append(row=[i, f, fmt, fmt_str])
-        path = self.fmt_model.get_path(node)
+        fmt_str = _nd.validate_format(self.examplename, fmt)
+        node = self._format_model.append(row=[0, f, fmt, fmt_str])
+        path = self._format_model.get_path(node)
+        self._format_draft = {
+            "new": True,
+            "row": Gtk.TreeRowReference.new(self._format_model, path),
+            "original": (0, f, fmt, fmt_str),
+            "text": f,
+        }
         self.format_list.set_cursor(path, self.name_column, True)
-        self.edit_button.set_sensitive(False)
-        self.remove_button.set_sensitive(False)
-        self.insert_button.set_sensitive(False)
+        self._refresh_name_format_controls()
 
-    def __edit_name(self, obj):
-        store, node = self.format_list.get_selection().get_selected()
-        path = self.fmt_model.get_path(node)
-        self.edit_button.set_sensitive(False)
-        self.remove_button.set_sensitive(False)
-        self.insert_button.set_sensitive(False)
-        self.format_list.set_cursor(path, self.name_column, True)
-
-    def __check_for_name(self, name, oldnode):
-        """
-        Check to see if there is another name the same as name
-        in the format list. Don't compare with self (oldnode).
-        """
-        model = self.fmt_obox.get_model()
-        iter = model.get_iter_first()
-        while iter is not None:
-            othernum = model.get_value(iter, COL_NUM)
-            oldnum = model.get_value(oldnode, COL_NUM)
-            if othernum == oldnum:
-                pass  # skip comparison with self
-            else:
-                othername = model.get_value(iter, COL_NAME)
-                if othername == name:
-                    return True
-            iter = model.iter_next(iter)
-        return False
-
-    def __start_name_editing(self, dummy_renderer, dummy_editable, dummy_path):
-        """
-        Method called at the start of editing a name format.
-        """
-        self.format_list.set_tooltip_text(_("Enter to save, Esc to cancel " "editing"))
-
-    def __cancel_change(self, dummy_renderer):
-        """
-        Break off the editing of a name format.
-        """
-        self.format_list.set_tooltip_text("")
-        num = self.selected_fmt[COL_NUM]
-        if any(fmt[COL_NUM] == num for fmt in self.dbstate.db.name_formats):
+    def cb_edit_name_format(self, obj: Gtk.Button) -> None:
+        """Start a detached inline edit of the selected custom identity."""
+        if not self._name_format_owner_current() or self._format_draft is not None:
+            self._refresh_name_format_controls()
             return
-        else:  # editing a new format not yet in db, cleanup is needed
-            self.fmt_model.remove(self.iter)
-            _nd.del_name_format(num)
-            self.insert_button.set_sensitive(True)
+        store, node = self.format_list.get_selection().get_selected()
+        if node is None or store.get_value(node, COL_NUM) >= 0:
+            return
+        path = store.get_path(node)
+        self.format_list.set_cursor(path, self.name_column, True)
 
-    def __change_name(self, text, path, new_text):
-        """
-        Called when a name format changed and needs to be stored in the db.
-        """
-        self.format_list.set_tooltip_text("")
-        if len(new_text) > 0 and text != new_text:
+    @staticmethod
+    def _name_format_pattern(text: str) -> tuple[str, str]:
+        """Retain quoted templates and the native translated keyword conversion."""
+        if len(text) > 2 and text[0] == text[-1] == '"':
+            return text, text
+        pattern = re.sub(
+            "|".join(re.escape(key) for key in get_translations()),
+            lambda match: get_keyword_from_translation(match.group()),
+            text,
+        )
+        translation = re.sub(
+            "|".join(re.escape(key) for key in get_keywords()),
+            lambda match: get_translation_from_keyword(match.group()),
+            pattern,
+        )
+        return pattern, translation
 
-            if len(new_text) > 2 and new_text[0] == '"' and new_text[-1] == '"':
-                pattern = new_text
-                translation = new_text
-            else:
-                # build a pattern from translated pattern:
-                pattern = re.sub(
-                    "|".join(re.escape(k) for k in get_translations()),
-                    lambda m: get_keyword_from_translation(m.group()),
-                    new_text,
-                )
-
-                # now build up a proper translation:
-                translation = re.sub(
-                    "|".join(re.escape(k) for k in get_keywords()),
-                    lambda m: get_translation_from_keyword(m.group()),
-                    pattern,
-                )
-
-            num, name, fmt = self.selected_fmt[COL_NUM:COL_EXPL]
-            node = self.fmt_model.get_iter(path)
-            oldname = self.fmt_model.get_value(node, COL_NAME)
-            # check to see if this pattern already exists
-            if self.__check_for_name(translation, node):
-                ErrorDialog(
-                    _("This format exists already."), translation, parent=self.window
-                )
-                self.edit_button.emit("clicked")
+    def cb_start_name_format(
+        self, renderer: Gtk.CellRendererText, editable: Gtk.Entry, path: str
+    ) -> None:
+        """Capture inline identity and wire a private canonical-template preview."""
+        if not self._name_format_owner_current():
+            renderer.stop_editing(True)
+            self._refresh_name_format_controls()
+            return
+        if self._format_draft is None:
+            node = self._format_model.get_iter(path)
+            original = self._format_model.get(node, 0, 1, 2, 3)
+            if original[0] >= 0:
+                renderer.stop_editing(True)
                 return
-            # else, change the name
-            self.edit_button.set_sensitive(True)
-            self.remove_button.set_sensitive(True)
-            self.insert_button.set_sensitive(True)
-            exmpl = _nd.format_str(self.examplename, pattern)
-            self.fmt_model.set(
-                self.iter, COL_NAME, translation, COL_FMT, pattern, COL_EXPL, exmpl
-            )
-            self.selected_fmt = (num, translation, pattern, exmpl)
-            _nd.edit_name_format(num, translation, pattern)
-            name_format = _nd.get_name_format(only_custom=True, only_active=False)
-            self.dbstate.db.name_formats = name_format
+            self._format_draft = {
+                "new": False,
+                "row": Gtk.TreeRowReference.new(
+                    self._format_model, Gtk.TreePath.new_from_string(path)
+                ),
+                "original": original,
+                "text": original[1],
+            }
+        elif str(self._format_draft["row"].get_path()) != path:
+            renderer.stop_editing(True)
+            return
+        self._release_name_format_entry()
+        self._format_entry = editable
+        editable.set_text(self._format_draft["text"])
+        self._format_preview_handler = editable.connect(
+            "changed", self.cb_name_format_preview
+        )
+        self.format_list.set_tooltip_text(_("Enter to save, Esc to cancel editing"))
+        self.cb_name_format_preview(editable)
+        self._refresh_name_format_controls()
 
-    def __format_change(self, obj):
+    def _release_name_format_entry(self) -> None:
+        """Disconnect the retired inline preview before releasing its entry."""
+        entry = getattr(self, "_format_entry", None)
+        handler = getattr(self, "_format_preview_handler", None)
+        if entry is not None and handler is not None:
+            entry.disconnect(handler)
+        self._format_entry = None
+        self._format_preview_handler = None
+
+    def cb_name_format_preview(self, entry: Gtk.Entry) -> None:
+        """Preview the literal canonical draft without touching live definitions."""
+        if not self._format_editor_open or self._format_draft is None:
+            return
+        self._format_draft["text"] = entry.get_text()
+        path = self._format_draft["row"].get_path()
+        if path is None:
+            return
         try:
-            t = _nd.format_str(self.name, escape(obj.get_text()))
-            self.valid = True
-        except NameDisplayError:
-            t = _("Invalid or incomplete format definition.")
-            self.valid = False
-        self.fmt_model.set(self.iter, COL_EXPL, t)
+            pattern, translation = self._name_format_pattern(entry.get_text())
+            preview = _nd.validate_format(self.examplename, pattern)
+            self._format_status.set_text(
+                _("Enter saves this format; Escape discards this draft.")
+            )
+        except NameDisplayError as error:
+            preview = _("Invalid or incomplete format definition.")
+            self._format_status.set_text(str(error))
+        self._format_model.set(self._format_model.get_iter(path), COL_EXPL, preview)
 
-    def _build_custom_name_ui(self):
+    def cb_cancel_name_format(self, renderer: Gtk.CellRendererText) -> None:
+        """Discard only this inline draft and restore all accepted controls."""
+        if not self._format_editor_open:
+            return
+        self._release_name_format_entry()
+        draft = self._format_draft
+        self._format_draft = None
+        if draft is not None:
+            path = draft["row"].get_path()
+            if path is not None:
+                node = self._format_model.get_iter(path)
+                if draft["new"]:
+                    self._format_model.remove(node)
+                else:
+                    for column, value in enumerate(draft["original"]):
+                        self._format_model.set_value(node, column, value)
+        self.format_list.set_tooltip_text("")
+        self._format_status.set_text(_("Unpublished format draft discarded."))
+        self._refresh_name_format_controls()
+
+    def cb_accept_name_format(
+        self, renderer: Gtk.CellRendererText, path: str, text: str
+    ) -> None:
+        """Prepare and publish a complete accepted format without provisional IDs."""
+        if not self._format_editor_open:
+            return
+        self._release_name_format_entry()
+        draft = self._format_draft
+        if draft is None or str(draft["row"].get_path()) != path:
+            return
+        draft["text"] = text
+        if not self._name_format_owner_current():
+            self._refresh_name_format_controls()
+            return
+        try:
+            pattern, translation = self._name_format_pattern(text)
+            _nd.validate_format(self.examplename, pattern)
+            candidate = copy(_nd)
+            candidate.name_formats = _nd.name_formats.copy()
+            if draft["new"]:
+                number = candidate.add_name_format(translation, pattern)
+                definition = candidate.name_formats[number]
+                if number < 0 and not definition[2]:
+                    candidate.edit_name_format(number, translation, pattern)
+            else:
+                number = draft["original"][0]
+                if any(
+                    item[0] != number and (item[1] == translation or item[2] == pattern)
+                    for item in self._format_catalogue
+                ):
+                    raise NameDisplayError(
+                        _(
+                            "This format exists already. Choose its existing "
+                            "entry or enter a different format."
+                        )
+                    )
+                candidate.edit_name_format(number, translation, pattern)
+        except NameDisplayError as error:
+            node = self._format_model.get_iter(draft["row"].get_path())
+            self._format_model.set_value(node, COL_NAME, text)
+            self.format_list.set_cursor(draft["row"].get_path(), self.name_column, True)
+            self._format_status.set_text(str(error))
+            return
+        self._publish_name_formats(candidate, number)
+
+    def _name_format_owner_current(self) -> bool:
+        """Require the original writable tree and exact accepted catalogue."""
+        if not getattr(self, "_format_editor_open", False) or self._format_uncertain:
+            return False
+        current = (
+            self.dbstate.db is self._format_db
+            and self._format_db.is_open()
+            and not self._format_db.readonly
+            and self._format_db.get_dbname() == self._format_db_path
+            and self._format_db.name_formats == self._format_metadata
+            and _nd.get_name_format(also_default=True, only_active=False)
+            == self._format_catalogue
+            and _nd.get_default_format() == self._format_default
+            and config.get("preferences.name-format") == self._format_preference
+        )
+        if not current:
+            self._format_status.set_text(
+                _(
+                    "The original writable tree or name formats changed. The draft "
+                    "is retained; close and reopen the editor to review current formats."
+                )
+            )
+        return current
+
+    @staticmethod
+    def _copy_name_format_model(model: Gtk.ListStore) -> Gtk.ListStore:
+        """Copy accepted rows into a model used only by the inline editor."""
+        detached = Gtk.ListStore(int, str, str, str)
+        for row in model:
+            detached.append(list(row))
+        return detached
+
+    def _refresh_name_format_controls(self) -> None:
+        """Restore selection and action sensitivity without changing saved values."""
+        if not getattr(self, "_format_editor_open", False):
+            return
+        store, node = self.format_list.get_selection().get_selected()
+        self.iter = node
+        self.selected_fmt = store.get(node, 0, 1, 2, 3) if node is not None else ()
+        current = self._name_format_owner_current() and not self._updating_formats
+        editing = self._format_draft is not None
+        custom = bool(
+            self.selected_fmt
+            and self.selected_fmt[0] < 0
+            and any(item[0] == self.selected_fmt[0] for item in self._format_catalogue)
+        )
+        self.insert_button.set_sensitive(current and not editing)
+        self.edit_button.set_sensitive(current and not editing and custom)
+        self.remove_button.set_sensitive(current and not editing and custom)
+        self.name_renderer.set_property("editable", current and (custom or editing))
+
+    def _publish_name_formats(
+        self, candidate: Any, selected_id: int, new_default: int | None = None
+    ) -> None:
+        """Publish accepted definitions, then rebuild complete choices by identity."""
+        if not self._name_format_owner_current():
+            self._refresh_name_format_controls()
+            return
+        active_iter = self.fmt_obox.get_active_iter()
+        default_id = (
+            self.fmt_model.get_value(active_iter, COL_NUM)
+            if active_iter is not None
+            else self._format_preference
+        )
+        if new_default is not None:
+            default_id = new_default
+        definitions = candidate.get_name_format(also_default=True, only_active=False)
+        metadata = candidate.get_name_format(only_custom=True, only_active=False)
+        try:
+            prepared_model, active = self._build_name_format_model(
+                default_id, candidate
+            )
+            prepared_editor = self._copy_name_format_model(prepared_model)
+        except Exception:
+            LOG.exception("Unable to prepare accepted name format choices")
+            self._format_status.set_text(
+                _(
+                    "The format choices could not be prepared. Accepted formats and the draft remain unchanged."
+                )
+            )
+            return
+        if not self._name_format_owner_current():
+            self._refresh_name_format_controls()
+            return
+        original_registry = _nd.name_formats.copy()
+        original_default = _nd.get_default_format()
+        original_metadata = deepcopy(self._format_db.name_formats)
+        failed_text = (
+            self._format_draft["text"] if self._format_draft is not None else ""
+        )
+        published = False
+        self._updating_formats = True
+        try:
+            _nd.set_name_format(definitions)
+            _nd.set_default_format(candidate.get_default_format())
+            self._format_db.name_formats = metadata
+            published = True
+            self._format_draft = None
+            self.fmt_model = prepared_model
+            self.fmt_obox.set_model(prepared_model)
+            self.fmt_obox.set_active(active)
+            self._format_model = prepared_editor
+            self.format_list.set_model(prepared_editor)
+            for row in prepared_editor:
+                if row[COL_NUM] == selected_id:
+                    self.format_list.get_selection().select_iter(row.iter)
+                    break
+            if new_default is not None:
+                config.set("preferences.name-format", new_default)
+            self._format_catalogue = _nd.get_name_format(
+                also_default=True, only_active=False
+            )
+            self._format_metadata = deepcopy(metadata)
+            self._format_default = _nd.get_default_format()
+            self._format_preference = config.get("preferences.name-format")
+            self.format_list.set_tooltip_text("")
+            self._format_status.set_text(
+                _("Accepted name formats updated for this tree.")
+            )
+            if new_default is not None:
+                self.uistate.emit("nameformat-changed")
+        except Exception:
+            LOG.exception("Name format publication did not complete")
+            if not published:
+                try:
+                    _nd.name_formats.clear()
+                    _nd.name_formats.update(original_registry)
+                    _nd.default_format = original_default
+                    self._format_db.name_formats = original_metadata
+                except Exception:
+                    LOG.exception("Name format snapshot restoration is unconfirmed")
+                    self._format_uncertain = True
+            else:
+                self._format_uncertain = True
+            message = (
+                _(
+                    "Name format completion is unconfirmed. Close and inspect "
+                    "current formats before another change; this acceptance "
+                    "will not be repeated."
+                )
+                if self._format_uncertain
+                else _(
+                    "The accepted formats were restored. The draft is retained; "
+                    "close to discard it or edit it again."
+                )
+            )
+            if failed_text:
+                message += "\n" + _("Retained draft: %s") % failed_text
+            self.fmt_obox.set_sensitive(not self._format_uncertain)
+            if self._format_editor_open:
+                self._format_status.set_text(message)
+            else:
+                ErrorDialog(
+                    _("Name format completion is unconfirmed"),
+                    message,
+                    parent=self.window,
+                )
+        finally:
+            self._updating_formats = False
+            self._refresh_name_format_controls()
+
+    def _retire_name_format_editor(self) -> None:
+        """Discard unfinished inline state and release its private model."""
+        if not getattr(self, "_format_editor_open", False):
+            return
+        self.name_renderer.stop_editing(True)
+        if self._format_draft is not None:
+            self.cb_cancel_name_format(self.name_renderer)
+        self._release_name_format_entry()
+        self._format_editor_open = False
+        self._format_model = None
+        self._format_draft = None
+        self._format_db = None
+        self._format_catalogue = []
+        self._format_metadata = []
+        self._format_window = None
+        self.format_list = None
+        self.name_renderer = None
+        self._format_status = None
+        self.iter = None
+        self.selected_fmt = ()
+        self.insert_button = None
+        self.edit_button = None
+        self.remove_button = None
+
+    def _build_custom_name_ui(self) -> Gtk.Grid:
         """
         UI to manage the custom name formats
         """
@@ -1436,15 +2403,41 @@ class GrampsPreferences(ConfigureDialog):
         grid.set_border_width(6)
         grid.set_column_spacing(6)
         grid.set_row_spacing(6)
+        self._format_editor_open = True
+        self._format_uncertain = False
+        self.fmt_obox.set_sensitive(True)
+        self._updating_formats = False
+        self._format_draft = None
+        self._format_entry = None
+        self._format_preview_handler = None
+        self._format_db = self.dbstate.db
+        self._format_db_path = self._format_db.get_dbname()
+        self._format_catalogue = _nd.get_name_format(
+            also_default=True, only_active=False
+        )
+        self._format_metadata = deepcopy(self._format_db.name_formats)
+        self._format_default = _nd.get_default_format()
+        self._format_preference = config.get("preferences.name-format")
+        self._format_model = self._copy_name_format_model(self.fmt_model)
+        self._format_status = Gtk.Label()
+        self._format_status.set_xalign(0)
+        self._format_status.set_line_wrap(True)
+        self._format_status.set_selectable(True)
+        self._format_status.set_text(
+            _(
+                "Add or edit a custom format. Enter accepts the complete draft; "
+                "Escape discards it."
+            )
+        )
 
         # make a treeview for listing all the name formats
-        format_tree = Gtk.TreeView(model=self.fmt_model)
+        format_tree = Gtk.TreeView(model=self._format_model)
         name_renderer = Gtk.CellRendererText()
         name_column = Gtk.TreeViewColumn(_("Format"), name_renderer, text=COL_NAME)
         name_renderer.set_property("editable", False)
-        name_renderer.connect("editing-started", self.__start_name_editing)
-        name_renderer.connect("edited", self.__change_name)
-        name_renderer.connect("editing-canceled", self.__cancel_change)
+        name_renderer.connect("editing-started", self.cb_start_name_format)
+        name_renderer.connect("edited", self.cb_accept_name_format)
+        name_renderer.connect("editing-canceled", self.cb_cancel_name_format)
         self.name_renderer = name_renderer
         format_tree.append_column(name_column)
         example_renderer = Gtk.CellRendererText()
@@ -1468,10 +2461,10 @@ class GrampsPreferences(ConfigureDialog):
         self.iter = None
 
         self.insert_button = Gtk.Button.new_with_mnemonic(_("_Add"))
-        self.insert_button.connect("clicked", self.__new_name)
+        self.insert_button.connect("clicked", self.cb_new_name_format)
 
         self.edit_button = Gtk.Button.new_with_mnemonic(_("_Edit"))
-        self.edit_button.connect("clicked", self.__edit_name)
+        self.edit_button.connect("clicked", self.cb_edit_name_format)
         self.edit_button.set_sensitive(False)
 
         self.remove_button = Gtk.Button.new_with_mnemonic(_("_Remove"))
@@ -1481,38 +2474,58 @@ class GrampsPreferences(ConfigureDialog):
         grid.attach(self.insert_button, 0, 1, 1, 1)
         grid.attach(self.remove_button, 1, 1, 1, 1)
         grid.attach(self.edit_button, 2, 1, 1, 1)
+        grid.attach(self._format_status, 0, 2, 3, 1)
         self.format_list = format_tree
         self.name_column = name_column
+        self._refresh_name_format_controls()
         return grid
 
-    def name_changed_check(self):
+    def name_changed_check(self) -> None:
         """
         Method to check for a name change. Called by Name Edit Dialog.
         """
         obj = self.fmt_obox
         the_list = obj.get_model()
         the_iter = obj.get_active_iter()
+        if the_iter is None:
+            return
         format = the_list.get_value(the_iter, COL_FMT)
         if format != self.old_format:
             # Yes a change; call the callback
             self.cb_name_changed(obj)
 
-    def cb_name_changed(self, obj):
+    def cb_name_changed(self, obj: Gtk.ComboBox) -> None:
         """
         Preset name format ComboBox callback
         """
+        if getattr(self, "_updating_formats", False) or getattr(
+            self, "_format_uncertain", False
+        ):
+            return
         the_list = obj.get_model()
         the_iter = obj.get_active_iter()
+        if the_iter is None:
+            return
         new_idx = the_list.get_value(the_iter, COL_NUM)
+        if not any(item[0] == new_idx for item in _nd.get_name_format()):
+            return
         config.set("preferences.name-format", new_idx)
         _nd.set_default_format(new_idx)
         self.uistate.emit("nameformat-changed")
 
-    def cb_place_fmt_changed(self, obj):
+    def cb_place_fmt_changed(self, obj: Gtk.ComboBox) -> None:
         """
         Called when the place format is changed.
         """
-        config.set("preferences.place-format", obj.get_active())
+        if getattr(self, "_updating_place_formats", False):
+            return
+        node = obj.get_active_iter()
+        if node is None:
+            return
+        selected = obj.get_model().get_value(node, 1)
+        if not 0 <= selected < len(_pd.get_formats()):
+            return
+        config.set("preferences.place-format", selected)
         self.uistate.emit("placeformat-changed")
 
     def cb_coord_fmt_changed(self, obj):
@@ -1539,36 +2552,34 @@ class GrampsPreferences(ConfigureDialog):
         _nd.change_pa_sur()
         self.uistate.emit("nameformat-changed")
 
-    def cb_format_tree_select(self, tree_selection):
+    def cb_format_tree_select(self, tree_selection: Gtk.TreeSelection) -> None:
         """
         Name format editor TreeView callback
 
         Remember the values of the selected row (self.selected_fmt, self.iter)
         and set the Remove and Edit button sensitivity
         """
-        model, self.iter = tree_selection.get_selected()
-        if self.iter is None:
-            tree_selection.select_path(0)
-            model, self.iter = tree_selection.get_selected()
-        self.selected_fmt = model.get(self.iter, 0, 1, 2)
-        idx = self.selected_fmt[COL_NUM] < 0
-        self.remove_button.set_sensitive(idx)
-        self.edit_button.set_sensitive(idx)
-        self.name_renderer.set_property("editable", idx)
+        self._refresh_name_format_controls()
 
-    def cb_del_fmt_str(self, obj):
+    def cb_del_fmt_str(self, obj: Gtk.Button) -> None:
         """
         Name format editor Remove button callback
         """
-        num = self.selected_fmt[COL_NUM]
-
-        if _nd.get_default_format() == num:
-            self.fmt_obox.set_active(0)
-
-        self.fmt_model.remove(self.iter)
-        _nd.set_format_inactive(num)
-        self.dbstate.db.name_formats = _nd.get_name_format(
-            only_custom=True, only_active=False
+        if not self._name_format_owner_current() or self._format_draft is not None:
+            self._refresh_name_format_controls()
+            return
+        if not self.selected_fmt or self.selected_fmt[COL_NUM] >= 0:
+            return
+        number = self.selected_fmt[COL_NUM]
+        candidate = copy(_nd)
+        candidate.name_formats = _nd.name_formats.copy()
+        candidate.set_format_inactive(number)
+        new_default = None
+        if candidate.get_default_format() == number:
+            candidate.set_default_format(Name.LNFN)
+            new_default = Name.LNFN
+        self._publish_name_formats(
+            candidate, candidate.get_default_format(), new_default
         )
 
     def cb_grampletbar_close(self, obj):
@@ -1612,8 +2623,6 @@ class GrampsPreferences(ConfigureDialog):
         self.pformat.pack_start(renderer, True)
         self.pformat.add_attribute(renderer, "text", 0)
         self.cb_place_fmt_rebuild()
-        active = config.get("preferences.place-format")
-        self.pformat.set_active(active)
         self.pformat.connect("changed", self.cb_place_fmt_changed)
         hbox = Gtk.Box()
         self.fmt_btn = Gtk.Button(label=("%s..." % _("Edit")))
@@ -1646,6 +2655,12 @@ class GrampsPreferences(ConfigureDialog):
         active = config.get("preferences.coord-format")
         self.cformat.set_active(active)
         self.cformat.connect("changed", self.cb_coord_fmt_changed)
+        self.register_reset_choice(
+            self.cformat,
+            _("Coordinates format"),
+            "preferences.coord-format",
+            tuple(range(len(coord_formats))),
+        )
         hbox = Gtk.Box()
         lwidget = BasicLabel(_("%s: ") % _("Coordinates format"))
         lwidget.set_use_underline(True)
@@ -1677,7 +2692,7 @@ class GrampsPreferences(ConfigureDialog):
         self.examplename.set_nick_name("Ed")
         self.examplename.set_family_nick_name("Underhills")
         # get the model for the combo and the treeview
-        active = _nd.get_default_format()
+        active = config.get("preferences.name-format")
         self.fmt_model, active = self._build_name_format_model(active)
         # set up the combo to choose the preset format
         self.fmt_obox = Gtk.ComboBox()
@@ -1734,6 +2749,12 @@ class GrampsPreferences(ConfigureDialog):
             active = 0
         obox.set_active(active)
         obox.connect("changed", self.date_format_changed)
+        self.register_reset_choice(
+            obox,
+            _("Date format *"),
+            "preferences.date-format",
+            tuple(range(len(formats))),
+        )
         lwidget = BasicLabel(_("%s: ") % _("Date format *"))
         grid.attach(lwidget, 1, row, 1, 1)
         grid.attach(obox, 2, row, 2, 1)
@@ -1755,6 +2776,12 @@ class GrampsPreferences(ConfigureDialog):
             lambda obj: config.set(
                 "preferences.age-display-precision", obj.get_active() + 1
             ),
+        )
+        self.register_reset_choice(
+            obox,
+            _("Age display precision *"),
+            "preferences.age-display-precision",
+            (1, 2, 3),
         )
         lwidget = BasicLabel(_("%s: ") % _("Age display precision *"))
         grid.attach(lwidget, 1, row, 1, 1)
@@ -1791,6 +2818,12 @@ class GrampsPreferences(ConfigureDialog):
             active = 0
         obox.set_active(active)
         obox.connect("changed", self.date_calendar_changed)
+        self.register_reset_choice(
+            obox,
+            _("Calendar on reports"),
+            "preferences.calendar-format-report",
+            tuple(range(len(Date.ui_calendar_names))),
+        )
         lwidget = BasicLabel(_("%s: ") % _("Calendar on reports"))
         grid.attach(lwidget, 1, row, 1, 1)
         grid.attach(obox, 2, row, 2, 1)
@@ -1804,6 +2837,12 @@ class GrampsPreferences(ConfigureDialog):
             active = 0
         obox.set_active(active)
         obox.connect("changed", self.date_calendar_for_input_changed)
+        self.register_reset_choice(
+            obox,
+            _("Calendar on input"),
+            "preferences.calendar-format-input",
+            tuple(range(len(Date.ui_calendar_names))),
+        )
         lwidget = BasicLabel(_("%s: ") % _("Calendar on input"))
         grid.attach(lwidget, 1, row, 1, 1)
         grid.attach(obox, 2, row, 2, 1)
@@ -1820,6 +2859,12 @@ class GrampsPreferences(ConfigureDialog):
         active = config.get("preferences.february-29")
         feb29.set_active(active)
         feb29.connect("changed", self.date_february_29_display_on)
+        self.register_reset_choice(
+            feb29,
+            _("Show leap day anniversaries"),
+            "preferences.february-29",
+            (0, 1, 2),
+        )
         ttip = _(
             "For non leap years, anniversaries are displayed on either "
             "February 28, March 1 or not at all in Gregorian calendars"
@@ -1843,6 +2888,7 @@ class GrampsPreferences(ConfigureDialog):
             "changed",
             lambda obj: config.set("interface.statusbar", 2 * obj.get_active()),
         )
+        self.register_reset_choice(obox, _("Status bar"), "interface.statusbar", (0, 2))
         lwidget = BasicLabel(_("%s: ") % _("Status bar"))
         grid.attach(lwidget, 1, row, 1, 1)
         grid.attach(obox, 2, row, 2, 1)
@@ -1869,6 +2915,12 @@ class GrampsPreferences(ConfigureDialog):
             "changed",
             lambda obj: config.set("behavior.surname-guessing", obj.get_active()),
         )
+        self.register_reset_choice(
+            obox,
+            _("Surname guessing"),
+            "behavior.surname-guessing",
+            tuple(range(len(formats))),
+        )
         lwidget = BasicLabel(_("%s: ") % _("Surname guessing"))
         grid.attach(lwidget, 1, row, 1, 1)
         grid.attach(obox, 2, row, 2, 1)
@@ -1884,6 +2936,12 @@ class GrampsPreferences(ConfigureDialog):
             lambda obj: config.set(
                 "preferences.family-relation-type", obj.get_active()
             ),
+        )
+        self.register_reset_choice(
+            obox,
+            _("Default family relationship"),
+            "preferences.family-relation-type",
+            tuple(range(len(formats))),
         )
         lwidget = BasicLabel(_("%s: ") % _("Default family relationship"))
         grid.attach(lwidget, 1, row, 1, 1)
@@ -1981,10 +3039,21 @@ class GrampsPreferences(ConfigureDialog):
         row += 1
         return _("Text"), grid
 
-    def cb_name_dialog(self, obj):
-        the_list = self.fmt_obox.get_model()
+    def cb_name_dialog(self, obj: Gtk.Button) -> None:
+        """Open a fresh format catalogue without publishing a selection change."""
+        self._updating_formats = True
+        try:
+            self.fmt_model, active = self._build_name_format_model(
+                config.get("preferences.name-format")
+            )
+            self.fmt_obox.set_model(self.fmt_model)
+            self.fmt_obox.set_active(active)
+        finally:
+            self._updating_formats = False
         the_iter = self.fmt_obox.get_active_iter()
-        self.old_format = the_list.get_value(the_iter, COL_FMT)
+        self.old_format = (
+            self.fmt_model.get_value(the_iter, COL_FMT) if the_iter is not None else ""
+        )
         win = DisplayNameEditor(self.uistate, self.dbstate, self.track, self)
 
     def color_scheme_changed(self, obj):
@@ -1999,7 +3068,7 @@ class GrampsPreferences(ConfigureDialog):
             Gdk.RGBA.parse(color, hexval)
             widget.set_rgba(color)
 
-    def cb_place_fmt_dialog(self, button):
+    def cb_place_fmt_dialog(self, button: Gtk.Button) -> None:
         """
         Called to invoke the place format editor.
         """
@@ -2007,15 +3076,28 @@ class GrampsPreferences(ConfigureDialog):
             self.uistate, self.dbstate, self.track, self.cb_place_fmt_rebuild
         )
 
-    def cb_place_fmt_rebuild(self):
+    def cb_place_fmt_rebuild(self) -> None:
         """
         Called to rebuild the place format list.
         """
-        model = Gtk.ListStore(str)
-        for fmt in _pd.get_formats():
-            model.append([fmt.name])
-        self.pformat.set_model(model)
-        self.pformat.set_active(0)
+        selected = config.get("preferences.place-format")
+        model = Gtk.ListStore(str, int)
+        for index, fmt in enumerate(_pd.get_formats()):
+            model.append([fmt.name, index])
+        active = selected
+        if not 0 <= selected < len(_pd.get_formats()):
+            model.append(
+                [_("Unavailable Place format %s (uses Full)") % selected, selected]
+            )
+            active = len(_pd.get_formats())
+        self._updating_place_formats = True
+        try:
+            self.pformat.set_model(model)
+            self.pformat.set_active(active)
+        finally:
+            self._updating_place_formats = False
+        if self.pformat.get_visible():
+            self.uistate.emit("placeformat-changed")
 
     def toggle_tag_on_import(self, obj):
         """
@@ -2330,6 +3412,12 @@ class GrampsPreferences(ConfigureDialog):
         obox.set_active(active)
         obox.set_tooltip_text(_("Display text, icons or both on the toolbar buttons."))
         obox.connect("changed", self.cb_toolbar_style_changed)
+        self.register_reset_choice(
+            obox,
+            _("Toolbar Style"),
+            "interface.toolbar-style",
+            (0, 1, 2),
+        )
         lwidget = BasicLabel(_("%s: ") % _("Toolbar Style"))
         grid.attach(lwidget, 1, row, 1, 1)
         grid.attach(obox, 2, row, 1, 1)
@@ -2338,13 +3426,15 @@ class GrampsPreferences(ConfigureDialog):
         # Gramplet bar close buttons:
         self.add_checkbox(
             grid,
-            _("Show close button in gramplet bar tabs"),
+            _("Show close button in research widget bar tabs"),
             row,
             "interface.grampletbar-close",
             start=1,
             stop=3,
             extra_callback=self.cb_grampletbar_close,
-            tooltip=_("Show close button to simplify removing gramplets " "from bars."),
+            tooltip=_(
+                "Show close button to simplify removing research widgets " "from bars."
+            ),
         )
 
         row += 1
@@ -2619,6 +3709,9 @@ class GrampsPreferences(ConfigureDialog):
         self.tag_format_entry.connect("changed", self.update_entry, tag_const)
         self.tag_format_entry.set_hexpand(True)
         self.tag_format_entry.set_sensitive(config.get(cb_const))
+        self.register_reset_entry(
+            self.tag_format_entry, _("Import tag format"), tag_const, config
+        )
 
         self.add_checkbox(
             grid,
@@ -2972,17 +4065,86 @@ class GrampsPreferences(ConfigureDialog):
             idx += 1
 
     def reset_substitution_symbol(self, *args):
-        """reset the substitution symbol to the default"""
-        self.set_substitution_symbol("utf8.birth-symbol", "*")
-        self.set_substitution_symbol("utf8.baptism-symbol", "~")
-        self.set_substitution_symbol("utf8.marriage-symbol", "oo")
-        self.set_substitution_symbol("utf8.engaged-symbol", "o")
-        self.set_substitution_symbol("utf8.divorce-symbol", "o|o")
-        self.set_substitution_symbol("utf8.partner-symbol", "o-o")
-        self.set_substitution_symbol("utf8.dead-symbol", "+")
-        self.set_substitution_symbol("utf8.buried-symbol", "[]")
-        self.set_substitution_symbol("utf8.cremated-symbol", "⚱")
-        self.set_substitution_symbol("utf8.killed-symbol", "x")
+        """Preview symbol substitutions before restoring their reset values."""
+        before = {key: config.get(key) for key in SYMBOL_RESET_VALUES}
+        labels = {key: label for label, key, _, _ in self.symbol_list}
+        changes = [
+            (labels[key], key, before[key], value)
+            for key, value in SYMBOL_RESET_VALUES.items()
+            if before[key] != value
+        ]
+        if not changes:
+            OkDialog(
+                _("Genealogical symbols already use their reset values"),
+                _("The displayed symbol substitutions are unchanged."),
+                parent=self.window,
+            )
+            return
+
+        dialog = Gtk.Dialog(
+            title=_("Review genealogical symbol reset"),
+            transient_for=self.window,
+            destroy_with_parent=True,
+        )
+        dialog.set_modal(True)
+        dialog.set_default_size(620, 460)
+        dialog.get_style_context().add_class("gramps-managed-window")
+        dialog.add_button(_("Cancel"), Gtk.ResponseType.CANCEL)
+        dialog.add_button(_("Restore these symbols"), Gtk.ResponseType.ACCEPT)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        content = dialog.get_content_area()
+        content.set_border_width(16)
+        content.set_spacing(12)
+        content.pack_start(
+            Gtk.Label(
+                label=_("Review the current and proposed text for each substitution."),
+                xalign=0,
+            ),
+            False,
+            False,
+            0,
+        )
+        grid = Gtk.Grid(column_spacing=18, row_spacing=8)
+        for column, title in enumerate(
+            (_("Event"), _("Current text"), _("Proposed text"))
+        ):
+            heading = Gtk.Label(label=title, xalign=0)
+            heading.get_style_context().add_class("gramps-person-section")
+            grid.attach(heading, column, 0, 1, 1)
+        for row, (label, _key, current, proposed) in enumerate(changes, 1):
+            for column, text in enumerate(
+                (
+                    label,
+                    current if current else _("(empty string)"),
+                    proposed if proposed else _("(empty string)"),
+                )
+            ):
+                value = Gtk.Label(label=text, xalign=0)
+                value.set_selectable(True)
+                value.set_line_wrap(True)
+                value.set_max_width_chars(32)
+                value.set_hexpand(True)
+                grid.attach(value, column, row, 1, 1)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.add(grid)
+        content.pack_start(scroll, True, True, 0)
+        dialog.show_all()
+        try:
+            response = dialog.run()
+        finally:
+            dialog.destroy()
+        if response != Gtk.ResponseType.ACCEPT or not self.window.get_visible():
+            return
+        if any(config.get(key) != value for key, value in before.items()):
+            ErrorDialog(
+                _("Genealogical symbol settings changed"),
+                _("Review the reset again before restoring these symbols."),
+                parent=self.window,
+            )
+            return
+        for _label, key, _current, proposed in changes:
+            self.set_substitution_symbol(key, proposed)
         self.show_default_symbols()
 
     def show_default_symbols(self):

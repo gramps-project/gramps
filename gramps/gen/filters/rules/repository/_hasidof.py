@@ -44,7 +44,7 @@ class HasIdOf(HasGrampsId):
     """Rule that checks for a repo with a specific Gramps ID"""
 
     name = _("Repository with <Id>")
-    description = _("Matches a repository with a specified Gramps ID")
+    description = _("Matches a repository with a specified Record ID")
 
     def prepare(self, db: Database, user):
         data = db._get_raw_repository_from_id_data(self.list[0])

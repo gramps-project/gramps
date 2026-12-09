@@ -24,6 +24,7 @@
 #
 # -------------------------------------------------------------------------
 import logging
+from typing import Any
 
 _LOG = logging.getLogger(".widgets.statusbar")
 
@@ -32,7 +33,7 @@ _LOG = logging.getLogger(".widgets.statusbar")
 # GTK/Gnome modules
 #
 # -------------------------------------------------------------------------
-from gi.repository import Gtk
+from gi.repository import GLib, Gtk, Pango
 
 # -------------------------------------------------------------------------
 #
@@ -40,6 +41,12 @@ from gi.repository import Gtk
 #
 # -------------------------------------------------------------------------
 from . import WarnButton
+from gramps.gen.config import config
+from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.utils.callman import CallbackManager
+
+_ = glocale.translation.gettext
+ngettext = glocale.translation.ngettext
 
 
 # -------------------------------------------------------------------------
@@ -52,10 +59,31 @@ class Statusbar(Gtk.Box):
     A status bar
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
+        """Build native status controls with optional modern tree context."""
         Gtk.Box.__init__(self)
         self.set_spacing(4)
         self.set_border_width(2)
+        self.get_style_context().add_class("gramps-workspace-status")
+        self.workspace_manager: Any = None
+        self.workspace_calls: CallbackManager | None = None
+        self.workspace_signals: list[Any] = []
+        self.workspace_idle = 0
+        self.workspace_config: Any = None
+        self.workspace_width = 0
+
+        self.tree_context = Gtk.Label(xalign=0)
+        self.tree_context.set_ellipsize(Pango.EllipsizeMode.END)
+        self.tree_context.set_max_width_chars(28)
+        self.tree_context.set_no_show_all(True)
+        self.tree_counts = Gtk.Label(xalign=0)
+        self.tree_counts.set_no_show_all(True)
+        self.tree_context.get_style_context().add_class("gramps-tree-context")
+        self.undo_button = Gtk.Button(label=_("Undo"))
+        self.undo_button.set_action_name("win.Undo")
+        self.undo_button.set_tooltip_text(_("Undo the last saved change"))
+        self.undo_button.set_no_show_all(True)
+        self.undo_button.get_style_context().add_class("flat")
 
         self.__progress = Gtk.ProgressBar()
         self.__progress.set_valign(Gtk.Align.CENTER)
@@ -78,6 +106,10 @@ class Statusbar(Gtk.Box):
         self.__version.get_style_context().add_class("destructive-action")
 
         self.__status = Gtk.Statusbar()
+        for child in self.__status.get_message_area().get_children():
+            if isinstance(child, Gtk.Label):
+                child.set_ellipsize(Pango.EllipsizeMode.END)
+                child.set_max_width_chars(40)
         self.__status.show()
 
         self.__filter = Gtk.Label()
@@ -87,9 +119,103 @@ class Statusbar(Gtk.Box):
         self.pack_start(self.__warnbtn, False, True, 4)
         self.pack_start(self.__fs_status, False, True, 4)
         self.pack_start(self.__progress, False, True, 4)
+        self.pack_start(self.tree_context, False, False, 4)
+        self.pack_start(self.tree_counts, False, False, 4)
         self.pack_start(self.__status, True, True, 4)
         self.pack_end(self.__filter, False, True, 4)
         self.pack_end(self.__version, False, True, 4)
+        self.pack_end(self.undo_button, False, False, 4)
+        self.connect("destroy", self.cb_workspace_destroy)
+        self.connect("size-allocate", self.cb_workspace_size)
+
+    def bind_workspace(self, manager: Any) -> None:
+        """Add live tree context while preserving every native status control."""
+        self.workspace_manager = manager
+        self.workspace_signals = [
+            manager.dbstate.connect("database-changed", self.cb_workspace_database),
+            manager.dbstate.connect("no-database", self.cb_workspace_closed),
+        ]
+        self.workspace_config = config.connect(
+            "interface.modern-workspace", self.cb_workspace_refresh
+        )
+        self.cb_workspace_database()
+
+    def cb_workspace_database(self, *args: Any) -> None:
+        """Follow only the current database and coalesce record count changes."""
+        self.cb_workspace_closed()
+        database = self.workspace_manager.dbstate.db
+        self.workspace_calls = CallbackManager(database)
+        if database.is_open():
+            for kind in ("person", "family"):
+                for change in ("add", "delete", "rebuild"):
+                    self.workspace_calls.add_db_signal(
+                        kind + "-" + change, self.cb_workspace_refresh
+                    )
+        self.cb_workspace_refresh()
+
+    def cb_workspace_closed(self, *args: Any) -> None:
+        """Release old-tree listeners before closure and remove stale context."""
+        if self.workspace_calls is not None:
+            if self.workspace_calls.database.is_open():
+                self.workspace_calls.disconnect_all()
+            self.workspace_calls = None
+        if self.workspace_idle:
+            GLib.source_remove(self.workspace_idle)
+            self.workspace_idle = 0
+        for widget in (self.tree_context, self.tree_counts, self.undo_button):
+            widget.hide()
+
+    def cb_workspace_refresh(self, *args: Any) -> None:
+        """Schedule one footer refresh for a batch of native record signals."""
+        if not self.workspace_idle:
+            self.workspace_idle = GLib.idle_add(self.cb_workspace_update)
+
+    def cb_workspace_update(self) -> bool:
+        """Read counts through the active backend without enumerating records."""
+        self.workspace_idle = 0
+        modern = config.get("interface.modern-workspace")
+        database = self.workspace_manager.dbstate.db
+        opened = database.is_open() and self.workspace_calls is not None
+        self.tree_context.set_visible(modern and opened)
+        self.tree_counts.set_visible(modern and opened and self.workspace_width >= 1200)
+        self.undo_button.set_visible(modern and opened and not database.readonly)
+        if modern and opened:
+            name = database.get_dbname()
+            state = (
+                _("Read-only")
+                if database.readonly
+                else (
+                    _("Local tree")
+                    if database.get_feature("storage-kind") == "file"
+                    else _("Tree open")
+                )
+            )
+            self.tree_context.set_text(name + " / " + state)
+            self.tree_context.set_tooltip_text(name + " / " + state)
+            people = database.get_number_of_people()
+            families = database.get_number_of_families()
+            self.tree_counts.set_text(
+                (ngettext("%d person", "%d people", people) % people)
+                + " · "
+                + (ngettext("%d family", "%d families", families) % families)
+            )
+        return False
+
+    def cb_workspace_size(self, widget: Gtk.Widget, allocation: Any) -> None:
+        """Keep record status readable when the desktop window is narrow."""
+        before = self.workspace_width >= 1200
+        self.workspace_width = allocation.width
+        if self.workspace_manager is not None and before != (allocation.width >= 1200):
+            self.cb_workspace_refresh()
+
+    def cb_workspace_destroy(self, widget: Gtk.Widget) -> None:
+        """Disconnect configuration and tree observers when the window closes."""
+        self.cb_workspace_closed()
+        if self.workspace_manager is not None:
+            for signal in self.workspace_signals:
+                self.workspace_manager.dbstate.disconnect(signal)
+        if self.workspace_config is not None:
+            config.disconnect(self.workspace_config)
 
     def get_warning_button(self):
         """Return the warning button widget."""

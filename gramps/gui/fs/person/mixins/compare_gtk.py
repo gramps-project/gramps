@@ -20,23 +20,65 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from copy import deepcopy
 import logging
 import os
 import re
-from typing import Any, ClassVar, Optional, TYPE_CHECKING
+from typing import Any, Callable, ClassVar, Optional, TYPE_CHECKING, cast
 
 LOG = logging.getLogger(__name__)
 
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib
 
 from gramps.gen.const import DATA_DIR, GRAMPS_LOCALE as glocale
+from gramps.gen.config import config
+from gramps.gen.fs import lifecycle
+from gramps.gen.fs.policy import mark_transaction_origin
 from gramps.gen.db import DbTxn
+from gramps.gen.errors import HandleError, ValidationError
+from gramps.gen.datehandler import displayer as date_displayer
+from gramps.gen.display.place import displayer as place_displayer
+from gramps.gen.display.name import displayer as name_displayer
 from gramps.gen.utils.file import media_path_full
+from gramps.gen.utils.research import CitationTarget
+from gramps.gen.types import AnyHandle, EventHandle
 from gramps.gui.dialog import OkDialog, QuestionDialog2, WarningDialog
 from gramps.gui.listmodel import ListModel, NOSORT, COLOR, TOGGLE
 from gramps.gui.utils import ProgressMeter
-from gramps.gen.lib import EventRef, EventRoleType, EventType, Name, Person
+from gramps.gui.recordworkspace import person_avatar, person_lifespan
+from gramps.gui.integrationstatus import provider_icon
+from gramps.gui.hintscreening import HintReview
+from gramps.gen.fs.hints import (
+    incoming_record,
+    local_record,
+    review_history,
+    save_local_receipt,
+    transaction_receipt,
+    require_review_open,
+)
+from gramps.gui.fs.sourceinspector import (
+    SourceInspector,
+    media_attachments,
+    media_reference_card,
+    source_text,
+    source_url,
+    value_label,
+)
+from gramps.gui.fs.sourceselection import IncomingEventTarget, SourceSelection
+from gramps.gen.lib import (
+    Event,
+    EventRef,
+    EventRoleType,
+    EventType,
+    Name,
+    Note,
+    NoteType,
+    Person,
+    StyledText,
+    StyledTextTag,
+    StyledTextTagType,
+)
 
 from gramps.gen.fs import tree
 from gramps.gen.fs import utils as fs_utilities
@@ -51,10 +93,20 @@ from gramps.gen.fs.compare.comparators import (
 )
 from gramps.gen.fs.compare.formatters import person_dates_str
 import gramps.gen.fs.fs_import as fs_import
-from gramps.gui.fs import tags as fs_tags
 from gramps.gen.fs.fs_import import deserializer as deserialize
+from gramps.gen.fs.fs_import.media import MediaBatch
+from gramps.gen.fs.fs_import.review import (
+    ImportCacheSnapshot,
+    ReviewedRelationshipImporter,
+    apply_event_fields,
+    fact_type,
+    provider_review_state,
+    relationship_identity,
+    review_value,
+)
 
 _ = glocale.translation.gettext
+ngettext = glocale.translation.ngettext
 
 
 @dataclass
@@ -75,6 +127,8 @@ class _FSMergeRow:
     fs_id: str
     gr_extra: str
     fs_extra: str
+    field_key: str = ""
+    relative_state: Any = None
 
 
 class CompareGtkMixin:
@@ -88,7 +142,9 @@ class CompareGtkMixin:
     if TYPE_CHECKING:
         from gramps.gen.lib import Person as _GrPerson
 
-        def get_active(self, category: str) -> Any: ...
+        def get_active(self, category: str) -> Any:
+            """Describe the owning controller's active-record callback."""
+            raise NotImplementedError
 
         def _toggle_noop(self, *args: Any, **kwargs: Any) -> None: ...
 
@@ -106,11 +162,21 @@ class CompareGtkMixin:
 
         def _gather_sr_meta(self, fsid: str) -> dict[str, Any]: ...
 
-        def _pretty_tags(self, tags: Any) -> str: ...
+        def _pretty_tags(self, tags: Any) -> str:
+            """Describe the owning helper's translated tag labels."""
+            raise NotImplementedError
 
-        def _import_sources_dialog(
-            self, gr: Optional[_GrPerson], fsid: str
-        ) -> None: ...
+        def _import_sources_dialog(self, gr: Optional[_GrPerson], fsid: str) -> int: ...
+
+        def _import_fs_sources(
+            self,
+            gr: Any,
+            items: list[tuple[Any, ...]],
+            attachments: dict[str, list[CitationTarget]] | None = None,
+            expected_records: dict[tuple[str, AnyHandle], Any] | None = None,
+            transaction: DbTxn | None = None,
+            prepared_media: MediaBatch | None = None,
+        ) -> int: ...
 
         def _build_compare_json(self, gr: _GrPerson, fsid: str) -> dict[str, Any]: ...
 
@@ -139,6 +205,7 @@ class CompareGtkMixin:
     _CSS_INSTALLED = False
     _CSS_DEFINE_CACHE: ClassVar[Optional[dict[str, str]]] = None
     _FS_PHOTO_CACHE: ClassVar[dict[str, Any]] = {}
+    lifecycle.register_mapping(_FS_PHOTO_CACHE)
 
     def _ui_color(self, semantic: str) -> str:
         return self._UI.get((semantic or "").strip(), semantic or "")
@@ -573,7 +640,25 @@ class CompareGtkMixin:
         gramps_text = self._merge_value_text(row.gr_date, row.gr_value)
         fs_text = self._merge_value_text(row.fs_date, row.fs_value)
         selectable = self._merge_row_selectable(status, kind, fs_text)
-        selected = selectable and status == "yellow3"
+        selected = False
+        identity = None
+        if kind in {"father", "mother", "spouse", "child"}:
+            identity = relationship_identity(deserialize.Person.index.get(row.fs_id))
+            if config.get("interface.modern-workspace"):
+                selectable = selectable and identity is not None
+                if identity is not None:
+                    gender = {
+                        "http://gedcomx.org/Male": _("Male"),
+                        "http://gedcomx.org/Female": _("Female"),
+                    }.get(getattr(identity.gender, "type", ""), _("Unknown"))
+                    fs_text = (
+                        str(row.fs_value or "")
+                        + "\n"
+                        + _(
+                            "Link only. A missing person receives this name and gender: %s."
+                        )
+                        % gender
+                    )
         return _FSMergeRow(
             status=status,
             section=section,
@@ -581,7 +666,11 @@ class CompareGtkMixin:
             gramps_date=str(row.gr_date or ""),
             gramps_value=str(row.gr_value or ""),
             fs_date=str(row.fs_date or ""),
-            fs_value=str(row.fs_value or ""),
+            fs_value=(
+                fs_text
+                if identity is not None and config.get("interface.modern-workspace")
+                else str(row.fs_value or "")
+            ),
             selected=selected,
             selectable=selectable,
             kind=kind,
@@ -589,6 +678,7 @@ class CompareGtkMixin:
             fs_id=str(row.fs_id or ""),
             gr_extra=str(row.gr_extra or ""),
             fs_extra=str(row.fs_extra or ""),
+            relative_state=(review_value(identity) if identity is not None else None),
         )
 
     def _collect_merge_rows(self, gr: Person, fsid: str) -> list[_FSMergeRow]:
@@ -634,13 +724,223 @@ class CompareGtkMixin:
         )
         rows.extend(
             self._merge_row_from_compare(_("Families"), line)
-            for line in compare_spouses(self.dbstate.db, gr, fs_person)
+            for line in compare_spouses(self.dbstate.db, gr, fs_person, persist=False)
         )
         rows.extend(
             self._merge_row_from_compare(_("Facts"), line)
-            for line in compare_other_facts(self.dbstate.db, gr, fs_person)
+            for line in compare_other_facts(
+                self.dbstate.db, gr, fs_person, persist=False
+            )
         )
-        return rows
+        result = []
+        for row in rows:
+            result.extend(self._event_field_rows(fs_person, row))
+        if config.get("interface.modern-workspace"):
+            local_notes = [
+                self.dbstate.db.get_note_from_handle(handle)
+                for handle in gr.get_note_list()
+            ]
+            for index, note in enumerate(self._incoming_notes(fs_person)):
+                matching = next(
+                    (
+                        local
+                        for local in local_notes
+                        if local is not None
+                        and local.get().lstrip("\ufeff") == (note.text or "")
+                        and str(local.get_type()) == (note.subject or "")
+                    ),
+                    None,
+                )
+                result.append(
+                    _FSMergeRow(
+                        "green" if matching else "yellow3",
+                        _("Notes"),
+                        note.subject or _("Note"),
+                        "",
+                        matching.get().lstrip("\ufeff") if matching else "",
+                        "",
+                        note.text or "",
+                        False,
+                        matching is None,
+                        "note",
+                        matching.handle if matching else "",
+                        note.id or "",
+                        "",
+                        str(index),
+                    )
+                )
+        return result
+
+    @staticmethod
+    def _incoming_notes(fs_person: Any) -> list[Any]:
+        """Order cached person notes consistently, including notes without IDs."""
+        return sorted(
+            fs_person.notes or [],
+            key=lambda note: (note.id or "", note.subject or "", note.text or ""),
+        )
+
+    def _merge_note_row(
+        self,
+        database: Any,
+        transaction: Any,
+        person: Person,
+        incoming: Any,
+        row: _FSMergeRow,
+    ) -> bool:
+        """Add the checked note independently, preserving existing shared notes."""
+        notes = self._incoming_notes(incoming)
+        index = int(row.fs_extra)
+        if not 0 <= index < len(notes):
+            raise ValidationError(_("The selected note is no longer available."))
+        recorded = notes[index]
+        if (
+            (recorded.id or "") != row.fs_id
+            or (recorded.text or "") != row.fs_value
+            or (recorded.subject or _("Note")) != row.field
+        ):
+            raise ValidationError(
+                _("The selected note changed. Refresh the comparison.")
+            )
+        note = Note()
+        note.set_type(NoteType(recorded.subject or _("Note")))
+        text = recorded.text or ""
+        if recorded.id:
+            note.set_styledtext(
+                StyledText(
+                    "\ufeff" + text,
+                    [
+                        StyledTextTag(
+                            StyledTextTagType.LINK, "_fsftid=" + recorded.id, [(0, 1)]
+                        )
+                    ],
+                )
+            )
+        else:
+            note.set(text)
+        database.add_note(note, transaction)
+        person.add_note(note.handle)
+        return True
+
+    def _event_field_rows(self, fs_person: Any, row: _FSMergeRow) -> list[_FSMergeRow]:
+        """Separate event date, place, description and type into explicit decisions."""
+        if row.kind not in ("fact", "spouse_fact"):
+            return [row]
+        fact = (
+            self._fs_fact_for_row(fs_person, row)
+            if row.kind == "fact"
+            else self._fs_couple_fact_for_row(fs_person, row)[1]
+        )
+        if fact is None:
+            return [replace(row, selectable=False, selected=False)]
+        event = (
+            self.dbstate.db.get_event_from_handle(row.gr_handle)
+            if row.gr_handle
+            else None
+        )
+        incoming_date = fs_utilities.fs_date_to_gramps_date(fact.date)
+        fields = (
+            (
+                "date",
+                _("Date"),
+                date_displayer.display(event.get_date_object()) if event else "",
+                date_displayer.display(incoming_date) if incoming_date else "",
+            ),
+            (
+                "place",
+                _("Place"),
+                place_displayer.display_event(self.dbstate.db, event) if event else "",
+                getattr(fact.place, "original", "") if fact.place else "",
+            ),
+            (
+                "description",
+                _("Description"),
+                event.get_description() if event else "",
+                fact.value or "",
+            ),
+            (
+                "type",
+                _("Type"),
+                str(event.get_type()) if event else "",
+                str(EventType(fact_type(fact))),
+            ),
+        )
+        return [
+            replace(
+                row,
+                field="%s · %s" % (row.field, label),
+                field_key=key,
+                gramps_date="",
+                fs_date="",
+                gramps_value=local,
+                fs_value=incoming,
+                status=(
+                    "green" if local == incoming else ("orange" if local else "yellow3")
+                ),
+                selected=False,
+                selectable=bool(incoming and incoming != local),
+            )
+            for key, label, local, incoming in fields
+        ]
+
+    @staticmethod
+    def _incoming_event_target(person: Person, row: _FSMergeRow) -> IncomingEventTarget:
+        """Identify a reviewed event independently of its selected field rows."""
+        return IncomingEventTarget(
+            "Family" if row.kind == "spouse_fact" else "Person",
+            (
+                cast(AnyHandle, row.gr_extra)
+                if row.kind == "spouse_fact"
+                else person.handle
+            ),
+            row.fs_id,
+            row.fs_extra if row.kind == "spouse_fact" else "",
+        )
+
+    def _incoming_source_events(
+        self, person: Person, rows: list[_FSMergeRow]
+    ) -> list[tuple[IncomingEventTarget, str]]:
+        """Offer each new incoming event and participation as separate destinations."""
+        result = []
+        seen = set()
+        for row in rows:
+            if (
+                row.kind not in ("fact", "spouse_fact")
+                or row.gr_handle
+                or not row.fs_id
+            ):
+                continue
+            target = self._incoming_event_target(person, row)
+            if target in seen or not target.handle:
+                continue
+            seen.add(target)
+            title = row.field.split(" · ", 1)[0]
+            owner = self.dbstate.db.method("get_%s_from_handle", target.kind)(
+                target.handle
+            )
+            if owner is None:
+                continue
+            context = (
+                _("This person")
+                if target.kind == "Person"
+                else _("Family %s") % owner.gramps_id
+            )
+            result.extend(
+                [
+                    (
+                        target,
+                        _("Incoming event: %(event)s · %(owner)s · %(id)s")
+                        % {"event": title, "owner": context, "id": row.fs_id},
+                    ),
+                    (
+                        replace(target, participation=True),
+                        _(
+                            "Participation in incoming event: %(event)s · %(owner)s · %(id)s"
+                        )
+                        % {"event": title, "owner": context, "id": row.fs_id},
+                    ),
+                ]
+            )
+        return result
 
     def _make_merge_tree(self) -> tuple[Gtk.TreeView, Gtk.TreeStore]:
         """
@@ -663,6 +963,7 @@ class CompareGtkMixin:
             str,  # 13 Gramps date
             str,  # 14 FamilySearch date
             str,  # 15 detail/status text
+            str,  # 16 selected event field
         )
         treeview = Gtk.TreeView(model=store)
         treeview.get_style_context().add_class("fs-merge-treeview")
@@ -795,6 +1096,7 @@ class CompareGtkMixin:
                 row.gramps_date,
                 row.fs_date,
                 detail,
+                row.field_key,
             ],
         )
 
@@ -832,6 +1134,7 @@ class CompareGtkMixin:
                         _("FamilySearch"),
                         _("Final Gramps result"),
                         "section",
+                        "",
                         "",
                         "",
                         "",
@@ -1055,10 +1358,18 @@ class CompareGtkMixin:
                     continue
 
         session = getattr(tree, "_fs_session", None)
+        generation = lifecycle.generation
         get_url = getattr(session, "get_url", None)
         if fsid and callable(get_url):
             try:
-                response = get_url("/platform/tree/persons/%s/portrait" % fsid)
+                response = cast(Callable[..., Any], get_url)(
+                    "/platform/tree/persons/%s/portrait" % fsid
+                )
+                if (
+                    session is not tree._fs_session
+                    or generation != lifecycle.generation
+                ):
+                    return None
                 content = getattr(response, "content", b"") if response else b""
                 if content:
                     loader = GdkPixbuf.PixbufLoader()
@@ -1071,6 +1382,8 @@ class CompareGtkMixin:
                             size,
                             GdkPixbuf.InterpType.BILINEAR,
                         )
+                        if generation != lifecycle.generation:
+                            return None
                         self.__class__._FS_PHOTO_CACHE[cache_key] = scaled
                         return scaled
             except Exception:
@@ -1112,7 +1425,7 @@ class CompareGtkMixin:
         """
         name = ""
         try:
-            name = gr.get_primary_name().get_name()
+            name = name_displayer.display(gr)
         except Exception:
             try:
                 name = str(gr.get_primary_name())
@@ -1185,6 +1498,8 @@ class CompareGtkMixin:
         """
         fs_person = deserialize.Person.index.get(fsid) or deserialize.Person()
         rows = self._collect_merge_rows(gr, fsid)
+        if config.get("interface.modern-workspace"):
+            return self._build_review_board(rows), rows
         grid = Gtk.Grid()
         grid.get_style_context().add_class("fs-merge-board")
         grid.set_row_spacing(0)
@@ -1196,9 +1511,9 @@ class CompareGtkMixin:
 
         gr_name, gr_life, gr_id = self._gr_header_text(gr)
         fs_name, fs_life, fs_id = self._fs_header_text(fs_person, fsid)
-        result_name = fs_name or gr_name
-        result_life = fs_life or gr_life
-        result_id = fs_id or gr_id
+        result_name = gr_name
+        result_life = _("Selected field changes are previewed below")
+        result_id = gr_id
 
         grid.attach(
             self._merge_person_header(
@@ -1239,8 +1554,8 @@ class CompareGtkMixin:
                 result_life,
                 result_id,
                 self._photo_widget(
-                    self._fs_photo_pixbuf(fs_person) or self._person_photo_pixbuf(gr),
-                    self._fs_gender_value(fs_person),
+                    self._person_photo_pixbuf(gr),
+                    gr.get_gender(),
                 ),
                 result=True,
             ),
@@ -1283,6 +1598,360 @@ class CompareGtkMixin:
 
         return grid, rows
 
+    def _build_review_sources(self, fsid: str) -> SourceInspector:
+        """Show cached source details and their explicit attachment owners."""
+        return SourceInspector(deserialize.Person.index.get(fsid))
+
+    def _review_tab(self, title: str, count: int, description: str) -> Gtk.Widget:
+        """Label a review tab with an explained count, separate from decisions."""
+        tab = Gtk.Box(spacing=8)
+        tab.pack_start(Gtk.Label(label=title), False, False, 0)
+        badge = Gtk.Label(label=str(count))
+        badge.get_style_context().add_class("gramps-review-count")
+        tab.pack_start(badge, False, False, 0)
+        tab.set_tooltip_text(description)
+        tab.get_accessible().set_name("%s (%d)" % (title, count))
+        tab.show_all()
+        return tab
+
+    def _build_review_media(
+        self, fsid: str, sources: SourceSelection | None = None
+    ) -> Gtk.Widget:
+        """Present explicitly cached media references without automatic downloads."""
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        panel.get_style_context().add_class("gramps-review-board")
+        if sources is not None and sources.selected_files():
+            panel.pack_start(
+                value_label(_("Selected local attachments"), "gramps-person-section"),
+                False,
+                False,
+                0,
+            )
+            for choice in sources.selected():
+                for item in choice.files:
+                    panel.pack_start(
+                        value_label(
+                            _("%(file)s · Source: %(source)s")
+                            % {
+                                "file": item.path.name,
+                                "source": choice.title,
+                            }
+                        ),
+                        False,
+                        False,
+                        0,
+                    )
+            panel.pack_start(
+                value_label(
+                    _(
+                        "Apply saves verified copies with these citations. Manage the selected files in Sources."
+                    )
+                ),
+                False,
+                False,
+                0,
+            )
+        references = media_attachments(deserialize.Person.index.get(fsid))
+        panel.pack_start(
+            value_label(_("Incoming media references"), "gramps-person-section"),
+            False,
+            False,
+            0,
+        )
+        panel.pack_start(
+            value_label(
+                _(
+                    "Open originals to inspect images and access conditions. "
+                    "Choose any downloaded local files in Sources to include them in this Apply."
+                )
+            ),
+            False,
+            False,
+            0,
+        )
+        for reference in references:
+            panel.pack_start(media_reference_card(reference), False, False, 0)
+        if not references:
+            panel.pack_start(
+                value_label(
+                    _("No media references are available in the retrieved profile.")
+                ),
+                False,
+                False,
+                0,
+            )
+        return self._wrap_scroller(panel, min_h=180)
+
+    def _build_review_board(
+        self, rows: list[_FSMergeRow], on_change: Callable[[], None] | None = None
+    ) -> Gtk.Widget:
+        """Align each field, both values and its explicit decision in a native grid."""
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        body.get_style_context().add_class("gramps-review-board")
+        grid = Gtk.Grid()
+        grid.set_column_spacing(0)
+        grid.set_row_spacing(0)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroll.add(grid)
+        body.pack_start(scroll, True, True, 0)
+        unchanged = Gtk.CheckButton(label=_("Show matching fields"))
+        matching_cells: list[Gtk.Widget] = []
+        field_choices: list[tuple[_FSMergeRow, Gtk.CheckButton]] = []
+        for column, title in enumerate(
+            (
+                _("Field"),
+                _("My Gramps record"),
+                _("Incoming FamilySearch record"),
+                _("Status"),
+                _("Decision"),
+            )
+        ):
+            heading = self._make_value_label(title, bold=True)
+            heading.set_selectable(False)
+            heading.get_style_context().add_class("gramps-review-heading")
+            grid.attach(heading, column, 0, 1, 1)
+        for index, row in enumerate(rows, 1):
+            field = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+            field.pack_start(
+                self._make_value_label(row.field or row.section, bold=True),
+                False,
+                False,
+                0,
+            )
+            field.pack_start(self._make_value_label(row.section), False, False, 0)
+            status = self._status_badge(row.status, row.selectable)
+            status.set_halign(Gtk.Align.START)
+            status.set_valign(Gtk.Align.CENTER)
+            local = self._make_value_label(
+                self._merge_value_text(row.gramps_date, row.gramps_value) or "—"
+            )
+            incoming = self._make_value_label(
+                self._merge_value_text(row.fs_date, row.fs_value) or "—"
+            )
+            decision = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            incoming_label = (
+                _("Add alternate name")
+                if row.kind == "name"
+                else (
+                    _("Use as preferred name")
+                    if row.kind == "primary_name"
+                    else (
+                        _("Add incoming note")
+                        if row.kind == "note"
+                        else _("Use incoming value")
+                    )
+                )
+            )
+            incoming_choice = Gtk.CheckButton(label=incoming_label)
+            incoming_choice.set_name("incoming-field-choice")
+            incoming_choice.set_sensitive(row.selectable)
+            incoming_choice.set_active(row.selected and row.selectable)
+            incoming_choice.connect("toggled", self.cb_review_choice, row, on_change)
+            field_choices.append((row, incoming_choice))
+            decision.pack_start(incoming_choice, False, False, 0)
+            decision.set_tooltip_text(
+                _("Tick to copy %s. Leave blank to retain the local value.") % row.field
+            )
+            decision.set_valign(Gtk.Align.CENTER)
+            for column, widget in enumerate((field, local, incoming, status, decision)):
+                cell = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+                cell.get_style_context().add_class("gramps-review-cell")
+                cell.set_hexpand(column in (1, 2))
+                cell.pack_start(widget, True, True, 0)
+                if isinstance(widget, Gtk.Label):
+                    widget.set_max_width_chars(36)
+                grid.attach(cell, column, index, 1, 1)
+                if row.status == "green":
+                    cell.set_no_show_all(True)
+                    for child in cell.get_children():
+                        child.show_all()
+                    matching_cells.append(cell)
+
+        def cb_show_matching(button: Gtk.CheckButton) -> None:
+            """Reveal unchanged fields without losing any individual decision."""
+            for cell in matching_cells:
+                cell.set_visible(button.get_active())
+
+        unchanged.connect("toggled", cb_show_matching)
+        sections = Gtk.FlowBox()
+        sections.set_selection_mode(Gtk.SelectionMode.NONE)
+        sections.set_max_children_per_line(4)
+        section_choices: dict[str, Gtk.CheckButton] = {}
+        syncing = False
+
+        def cb_sync_sections(button: Gtk.CheckButton) -> None:
+            """Represent partial selection without silently choosing other fields."""
+            nonlocal syncing
+            if syncing:
+                return
+            syncing = True
+            try:
+                for name, control in section_choices.items():
+                    selected = [
+                        row.selected
+                        for row, _choice in field_choices
+                        if row.section == name and row.selectable
+                    ]
+                    control.set_active(bool(selected) and all(selected))
+                    control.set_inconsistent(any(selected) and not all(selected))
+            finally:
+                syncing = False
+
+        def cb_select_section(button: Gtk.CheckButton, section: str) -> None:
+            """Expand a section checkbox into its individual incoming choices."""
+            if syncing:
+                return
+            selected = button.get_active()
+            for row, control in field_choices:
+                if row.section == section and row.selectable:
+                    control.set_active(selected)
+            cb_sync_sections(button)
+
+        for section in dict.fromkeys(row.section for row in rows if row.selectable):
+            control = Gtk.CheckButton(label=_("All %(section)s") % {"section": section})
+            section_choices[section] = control
+            control.connect("toggled", cb_select_section, section)
+            sections.add(control)
+        for _row, control in field_choices:
+            control.connect("toggled", cb_sync_sections)
+        controls = Gtk.Box(spacing=12)
+        controls.pack_start(sections, True, True, 0)
+        controls.pack_end(unchanged, False, False, 0)
+        body.pack_start(controls, False, False, 0)
+        body.reorder_child(controls, 0)
+        return body
+
+    def _build_review_preview(
+        self,
+        person: Person,
+        rows: list[_FSMergeRow],
+        selected_sources: Callable[[], list[Any]] | None = None,
+    ) -> tuple[Gtk.Widget, Callable[[], None]]:
+        """Keep one proposed result visible across fact and relationship decisions."""
+        preview = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        preview.get_style_context().add_class("gramps-person-card")
+        preview.pack_start(
+            self._make_value_label(_("Proposed result · local tree only"), bold=True),
+            False,
+            False,
+            0,
+        )
+        content = Gtk.Box(spacing=24)
+        identity = Gtk.Box(spacing=12)
+        identity.set_valign(Gtk.Align.START)
+        identity.pack_start(person_avatar(person, 60, self.dbstate.db), False, False, 0)
+        details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        name = self._make_value_label(name_displayer.display(person), bold=True)
+        name.set_max_width_chars(26)
+        details.pack_start(name, False, False, 0)
+        details.pack_start(
+            self._make_value_label(
+                person_lifespan(self.dbstate.db, person, compact=True)
+            ),
+            False,
+            False,
+            0,
+        )
+        name_status = self._make_value_label(_("Preferred name unchanged"))
+        name_status.set_max_width_chars(26)
+        name_status.get_style_context().add_class("gramps-caption")
+        details.pack_start(name_status, False, False, 0)
+        identity.pack_start(details, True, True, 0)
+        content.pack_start(identity, False, False, 0)
+        content.pack_start(
+            Gtk.Separator(orientation=Gtk.Orientation.VERTICAL), False, False, 0
+        )
+        changes = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        changes.set_hexpand(True)
+        selected_count = self._make_value_label("", bold=True)
+        changes.pack_start(selected_count, False, False, 0)
+        proposed = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+        changes.pack_start(proposed, False, False, 0)
+        content.pack_start(changes, True, True, 0)
+        preview.pack_start(content, True, True, 0)
+
+        def cb_refresh_preview() -> None:
+            """Rebuild only proposed labels, without changing either record."""
+            selected = [row for row in rows if row.selected and row.selectable]
+            sources = selected_sources() if selected_sources else []
+            selected_count.set_text(
+                _("Selected changes: %d") % (len(selected) + len(sources))
+            )
+            primary = next(
+                (row for row in selected if row.kind == "primary_name"), None
+            )
+            name.set_text(
+                primary.fs_value if primary else name_displayer.display(person)
+            )
+            name_status.set_text(
+                _("New preferred name") if primary else _("Preferred name unchanged")
+            )
+            for child in proposed.get_children():
+                child.destroy()
+            for row in selected:
+                value = self._make_value_label(
+                    "• %s: %s" % (row.field, self._result_text_for_row(row) or "—")
+                )
+                value.set_max_width_chars(58)
+                proposed.pack_start(value, False, False, 0)
+            for source in sources:
+                value = self._make_value_label(
+                    _("Source: %(title)s · %(count)d attachment(s)")
+                    % {"title": source.title, "count": len(source.targets)}
+                )
+                value.set_max_width_chars(58)
+                proposed.pack_start(value, False, False, 0)
+                for item in source.files:
+                    proposed.pack_start(
+                        self._make_value_label(
+                            _("Save attachment copy: %s") % item.path.name
+                        ),
+                        False,
+                        False,
+                        0,
+                    )
+            if any(
+                row.kind in {"father", "mother", "spouse", "child"} for row in selected
+            ):
+                scope = self._make_value_label(
+                    _(
+                        "Only ticked relationships are linked. Missing relatives receive the displayed name and gender. Dates, other facts, notes, sources and unticked relatives stay unchanged."
+                    )
+                )
+                scope.set_max_width_chars(58)
+                proposed.pack_start(scope, False, False, 0)
+            if not selected and not sources:
+                proposed.pack_start(
+                    self._make_value_label(
+                        _("Choose individual changes above to preview the result.")
+                    ),
+                    False,
+                    False,
+                    0,
+                )
+            proposed.show_all()
+
+        cb_refresh_preview()
+        preview_scroll = Gtk.ScrolledWindow()
+        preview_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        preview_scroll.set_propagate_natural_height(True)
+        preview_scroll.set_min_content_height(145)
+        preview_scroll.set_max_content_height(190)
+        preview_scroll.add(preview)
+        return preview_scroll, cb_refresh_preview
+
+    def cb_review_choice(
+        self,
+        choice: Gtk.CheckButton,
+        row: _FSMergeRow,
+        on_change: Callable[[], None] | None,
+    ) -> None:
+        """Stage one checkbox without changing local or provider records."""
+        row.selected = row.selectable and choice.get_active()
+        if on_change:
+            on_change()
+
     def _selected_merge_rows(self, store: Gtk.TreeStore) -> list[_FSMergeRow]:
         """
         Return the currently checked merge rows from a merge tree store.
@@ -1315,6 +1984,7 @@ class CompareGtkMixin:
                             fs_id=str(store.get_value(tree_iter, 10) or ""),
                             gr_extra=str(store.get_value(tree_iter, 11) or ""),
                             fs_extra=str(store.get_value(tree_iter, 12) or ""),
+                            field_key=str(store.get_value(tree_iter, 16) or ""),
                         )
                     )
                 if store.iter_has_child(tree_iter):
@@ -1369,7 +2039,12 @@ class CompareGtkMixin:
         gr.add_alternate_name(Name(source=primary))
 
     def _merge_name_row(
-        self, db: Any, txn: Any, gr: Person, fs_person: Any, row: _FSMergeRow
+        self,
+        db: Any,
+        txn: Any,
+        gr: Person,
+        fs_person: Any,
+        row: _FSMergeRow,
     ) -> bool:
         """
         Copy one selected FamilySearch name into the Gramps person.
@@ -1419,8 +2094,10 @@ class CompareGtkMixin:
         Find the FamilySearch couple relationship represented by a merge row.
         """
         for couple in list(getattr(fs_person, "_spouses", []) or []):
-            if row.fs_extra and getattr(couple, "id", "") == row.fs_extra:
-                return couple
+            if row.fs_extra:
+                if getattr(couple, "id", "") == row.fs_extra:
+                    return couple
+                continue
             p1 = getattr(getattr(couple, "person1", None), "resourceId", "")
             p2 = getattr(getattr(couple, "person2", None), "resourceId", "")
             if row.fs_id and row.fs_id in (p1, p2):
@@ -1442,7 +2119,7 @@ class CompareGtkMixin:
         return couple, None
 
     def _ensure_event_ref(
-        self, db: Any, txn: Any, gr: Person, event: Any, *, role: int
+        self, db: Any, txn: Any, gr: Any, event: Any, *, role: int
     ) -> EventRef:
         """
         Ensure the Gramps person has a reference to an event.
@@ -1459,23 +2136,45 @@ class CompareGtkMixin:
 
     def _merge_person_fact_row(
         self, db: Any, txn: Any, gr: Person, fs_person: Any, row: _FSMergeRow
-    ) -> bool:
+    ) -> Event | bool:
         """
         Copy one selected FamilySearch fact into the Gramps person.
         """
         fs_fact = self._fs_fact_for_row(fs_person, row)
         if fs_fact is None:
-            return False
+            raise ValidationError(_("The incoming fact is no longer available."))
+
+        if row.field_key:
+            event = db.get_event_from_handle(row.gr_handle) if row.gr_handle else None
+            if event is None:
+                event = next(
+                    (
+                        candidate
+                        for ref in gr.get_event_ref_list()
+                        if (candidate := db.get_event_from_handle(ref.ref))
+                        and fs_utilities.get_fsftid(candidate) == fs_fact.id
+                    ),
+                    None,
+                )
+            event = apply_event_fields(db, txn, fs_fact, event, {row.field_key})
+            event_ref = self._ensure_event_ref(
+                db, txn, gr, event, role=EventRoleType.PRIMARY
+            )
+            if event.get_type() == EventType.BIRTH:
+                gr.set_birth_ref(event_ref)
+            elif event.get_type() == EventType.DEATH:
+                gr.set_death_ref(event_ref)
+            return event
 
         if row.gr_handle:
             event = db.get_event_from_handle(row.gr_handle)
             if event:
                 fs_import.update_event(db, txn, fs_fact, event)
-                return True
+                return event
 
         event = fs_import.add_event(db, txn, fs_fact, gr)
         if event is None:
-            return False
+            raise ValidationError(_("The selected event could not be imported."))
 
         event_ref = self._ensure_event_ref(
             db, txn, gr, event, role=EventRoleType.PRIMARY
@@ -1490,30 +2189,47 @@ class CompareGtkMixin:
                 gr.set_death_ref(event_ref)
         except Exception:
             pass
-        return True
+        return event
 
     def _merge_family_fact_row(
         self, db: Any, txn: Any, fs_person: Any, row: _FSMergeRow
-    ) -> bool:
+    ) -> Event | bool:
         """
         Copy one selected FamilySearch couple fact into a Gramps family.
         """
         _couple, fs_fact = self._fs_couple_fact_for_row(fs_person, row)
         if fs_fact is None or not row.gr_extra:
-            return False
+            raise ValidationError(_("The selected family fact is unavailable."))
         family = db.get_family_from_handle(row.gr_extra)
         if family is None:
-            return False
+            raise ValidationError(_("The selected family is unavailable."))
+
+        if row.field_key:
+            event = db.get_event_from_handle(row.gr_handle) if row.gr_handle else None
+            if event is None:
+                event = next(
+                    (
+                        candidate
+                        for ref in family.get_event_ref_list()
+                        if (candidate := db.get_event_from_handle(ref.ref))
+                        and fs_utilities.get_fsftid(candidate) == fs_fact.id
+                    ),
+                    None,
+                )
+            event = apply_event_fields(db, txn, fs_fact, event, {row.field_key})
+            self._ensure_event_ref(db, txn, family, event, role=EventRoleType.FAMILY)
+            db.commit_family(family, txn)
+            return event
 
         if row.gr_handle:
             event = db.get_event_from_handle(row.gr_handle)
             if event:
                 fs_import.update_event(db, txn, fs_fact, event)
-                return True
+                return event
 
         event = fs_import.add_event(db, txn, fs_fact, family)
         if event is None:
-            return False
+            raise ValidationError(_("The selected family event could not be imported."))
         if not any(
             event_ref.ref == event.handle
             for event_ref in list(family.get_event_ref_list() or [])
@@ -1524,9 +2240,11 @@ class CompareGtkMixin:
             db.commit_event(event, txn)
             family.add_event_ref(event_ref)
         db.commit_family(family, txn)
-        return True
+        return event
 
-    def _fs_child_parent_for_row(self, fs_person: Any, row: _FSMergeRow) -> Any:
+    def _fs_child_parent_for_row(
+        self, fs_person: Any, row: _FSMergeRow, *, reviewed: bool = False
+    ) -> Any:
         """
         Find the FamilySearch child-and-parents relationship for a merge row.
         """
@@ -1534,16 +2252,36 @@ class CompareGtkMixin:
         relationships = list(getattr(fs_person, "_parentsCP", []) or []) + list(
             getattr(fs_person, "_childrenCP", []) or []
         )
+        expected_parents = None
+        if reviewed and row.kind == "child" and row.fs_extra:
+            couple = self._fs_couple_for_row(fs_person, row)
+            if couple is None:
+                return None
+            expected_parents = {
+                getattr(getattr(couple, key, None), "resourceId", "")
+                for key in ("person1", "person2")
+            } - {""}
+        matches = []
         for rel in relationships:
             child_id = getattr(getattr(rel, "child", None), "resourceId", "")
             parent1 = getattr(getattr(rel, "parent1", None), "resourceId", "")
             parent2 = getattr(getattr(rel, "parent2", None), "resourceId", "")
             if row.kind in ("father", "mother"):
                 if child_id == fsid and row.fs_id in (parent1, parent2):
-                    return rel
+                    matches.append(rel)
             elif row.kind == "child":
                 if row.fs_id == child_id and fsid in (parent1, parent2):
-                    return rel
+                    if (
+                        expected_parents is None
+                        or {parent1, parent2} - {""} == expected_parents
+                    ):
+                        matches.append(rel)
+        if reviewed and len(matches) > 1:
+            raise ValidationError(
+                _("More than one parent relationship matches. Refresh the comparison.")
+            )
+        if matches:
+            return matches[0]
         return None
 
     def _import_related_person(self, importer: Any, fsid: str) -> bool:
@@ -1567,6 +2305,22 @@ class CompareGtkMixin:
         Import and link a selected FamilySearch relative row.
         """
         fs_utilities.FS_INDEX_PEOPLE[getattr(fs_person, "id", "")] = gr.handle
+        if isinstance(importer, ReviewedRelationshipImporter):
+            if row.kind in ("father", "mother", "child"):
+                relationship = self._fs_child_parent_for_row(
+                    fs_person, row, reviewed=True
+                )
+                if relationship is None:
+                    return False
+                importer.add_child(relationship)
+            elif row.kind == "spouse":
+                relationship = self._fs_couple_for_row(fs_person, row)
+                if relationship is None:
+                    return False
+                importer.add_family(relationship)
+            else:
+                return False
+            return True
         if not self._import_related_person(importer, row.fs_id):
             return False
 
@@ -1594,7 +2348,17 @@ class CompareGtkMixin:
         return False
 
     def _apply_selected_merge_rows(
-        self, row_source: Any, gr: Optional[Person], fsid: str, parent: Gtk.Window
+        self,
+        row_source: Any,
+        gr: Optional[Person],
+        fsid: str,
+        parent: Gtk.Window,
+        expected_revision: int | None = None,
+        expected_provider: Any = None,
+        expected_session: Any = None,
+        expected_epoch: int | None = None,
+        confirm: bool = True,
+        sources: SourceSelection | None = None,
     ) -> int:
         """
         Apply selected FamilySearch rows into Gramps and return the change count.
@@ -1607,88 +2371,306 @@ class CompareGtkMixin:
             rows = self._selected_merge_rows_from_list(row_source)
         else:
             rows = self._selected_merge_rows(row_source)
-        if not rows:
+        selected_sources = sources.selected() if sources is not None else []
+        if not rows and not selected_sources:
             WarningDialog(
                 _("Select at least one FamilySearch row to merge."), parent=parent
             )
             return 0
 
-        question = QuestionDialog2(
-            _("FamilySearch Compare/Merge"),
-            GLib.markup_escape_text(
+        db = self.dbstate.db
+        generation = lifecycle.generation
+        session = expected_session or tree._fs_session
+        if session is None:
+            WarningDialog(
                 _(
-                    "Copy {count} selected FamilySearch item(s) into the Gramps person?"
-                ).format(count=len(rows))
-            ),
-            _("_Merge"),
-            _("_Cancel"),
-            parent=parent,
-        )
-        if not question.run():
+                    "The FamilySearch session is no longer available. Reopen the comparison before merging."
+                ),
+                parent=parent,
+            )
+            return 0
+        receipt_history = review_history(db, session)
+        revision = db.has_changed if expected_revision is None else expected_revision
+        original = deepcopy(gr.serialize())
+        if not db.is_open() or db.readonly or db.has_changed != revision:
+            WarningDialog(
+                _(
+                    "This comparison is stale or the tree is not writable. Refresh and review the changes again."
+                ),
+                parent=parent,
+            )
             return 0
 
-        fs_person = deserialize.Person.index.get(fsid) or deserialize.Person()
-        db = self.dbstate.db
+        confirmation = _(
+            "Copy {count} selected FamilySearch item(s) into the Gramps person?"
+        ).format(count=len(rows))
+        if any(row.kind in {"father", "mother", "spouse", "child"} for row in rows):
+            confirmation += "\n\n" + _(
+                "Relationship import can create a family and import its other participants, including their facts, notes and sources. Existing local records are retained."
+            )
+        if confirm:
+            question = QuestionDialog2(
+                _("FamilySearch Compare/Merge"),
+                GLib.markup_escape_text(confirmation),
+                _("_Merge"),
+                _("_Cancel"),
+                parent=parent,
+            )
+            if not question.run():
+                return 0
+
+        if expected_session is not None and (
+            tree._fs_session is not expected_session
+            or not expected_session.logged
+            or expected_session.authorization_epoch != expected_epoch
+        ):
+            WarningDialog(
+                _("The connected account changed. Refresh the comparison."),
+                parent=parent,
+            )
+            return 0
+
+        if (
+            expected_provider is not None
+            and provider_review_state(deserialize.Person.index.get(fsid))
+            != expected_provider
+        ):
+            WarningDialog(
+                _(
+                    "The incoming profile changed. Refresh and review the affected fields."
+                ),
+                parent=parent,
+            )
+            return 0
+
+        if (
+            self.dbstate.db is not db
+            or not db.is_open()
+            or db.readonly
+            or db.has_changed != revision
+            or lifecycle.generation != generation
+        ):
+            WarningDialog(
+                _("The tree changed. Refresh the comparison before applying."),
+                parent=parent,
+            )
+            return 0
+        try:
+            fresh = db.get_person_from_handle(gr.handle)
+        except HandleError:
+            fresh = None
+        if fresh is None or fresh.serialize() != original:
+            WarningDialog(
+                _(
+                    "The person changed. Refresh the comparison before applying changes."
+                ),
+                parent=parent,
+            )
+            return 0
+        fs_person = deepcopy(deserialize.Person.index.get(fsid))
+        if fs_person is None:
+            WarningDialog(
+                _(
+                    "The incoming profile is no longer available. Refresh the comparison."
+                ),
+                parent=parent,
+            )
+            return 0
+        gr = deepcopy(fresh)
         changed = 0
+        receipt_items: list[dict[str, str]] = []
+        caches = ImportCacheSnapshot(db)
+        try:
+            require_review_open(
+                db, expected_session or tree._fs_session, fsid, gr.handle
+            )
+            participants = {} if confirm else {fsid: relationship_identity(fs_person)}
+            if not confirm:
+                for row in rows:
+                    if row.kind not in {"father", "mother", "spouse", "child"}:
+                        continue
+                    identity = relationship_identity(
+                        deserialize.Person.index.get(row.fs_id)
+                    )
+                    if identity is None or review_value(identity) != row.relative_state:
+                        raise ValidationError(
+                            _("A relative changed. Refresh the comparison.")
+                        )
+                    participants[row.fs_id] = identity
+            if sources is not None:
+                if sources.database is not db:
+                    raise ValidationError(
+                        _("The source review belongs to another tree.")
+                    )
+                sources.validate()
+            with (
+                MediaBatch(
+                    db, sources.selected_files() if sources is not None else []
+                ) as media,
+                DbTxn(_("FamilySearch: Merge selected rows"), db) as txn,
+            ):
+                applied_events: dict[tuple[str, AnyHandle, str, str], EventHandle] = {}
+                attachment_records = (
+                    deepcopy(sources.records) if sources is not None else {}
+                )
+                importer = (
+                    fs_import.FSToGrampsImporter()
+                    if confirm
+                    else ReviewedRelationshipImporter(self.dbstate, txn, participants)
+                )
+                importer.dbstate = self.dbstate
+                importer.txn = txn
+                importer.noreimport = True
+                importer.fs_TreeImp = self.__class__.fs_Tree
 
-        with DbTxn(_("FamilySearch: Merge selected rows"), db) as txn:
-            importer = fs_import.FSToGrampsImporter()
-            importer.dbstate = self.dbstate
-            importer.txn = txn
-            importer.noreimport = True
-            importer.fs_TreeImp = self.__class__.fs_Tree
-
-            failed = 0
-            for row in rows:
-                try:
+                # Flush direct changes before relationship importers reload this person.
+                # Never overwrite their family links with the earlier detached object.
+                for row in rows:
                     if row.kind == "gender":
                         changed += int(self._merge_gender_row(gr, fs_person))
                     elif row.kind in ("primary_name", "name"):
+                        name_profile = fs_person
+                        if not confirm:
+                            name_profile = deepcopy(fs_person)
+                            for incoming_name in name_profile.names:
+                                incoming_name.notes = set()
                         changed += int(
-                            self._merge_name_row(db, txn, gr, fs_person, row)
+                            self._merge_name_row(db, txn, gr, name_profile, row)
                         )
                     elif row.kind == "fact":
-                        changed += int(
-                            self._merge_person_fact_row(db, txn, gr, fs_person, row)
-                        )
+                        event = self._merge_person_fact_row(db, txn, gr, fs_person, row)
+                        if isinstance(event, Event):
+                            applied_events[self._incoming_event_target(gr, row).key] = (
+                                event.handle
+                            )
+                            attachment_records["Event", event.handle] = deepcopy(
+                                event.serialize()
+                            )
+                        changed += int(bool(event))
                     elif row.kind == "spouse_fact":
+                        event = self._merge_family_fact_row(db, txn, fs_person, row)
+                        if isinstance(event, Event):
+                            applied_events[self._incoming_event_target(gr, row).key] = (
+                                event.handle
+                            )
+                            attachment_records["Event", event.handle] = deepcopy(
+                                event.serialize()
+                            )
+                            family = db.get_family_from_handle(row.gr_extra)
+                            attachment_records["Family", family.handle] = deepcopy(
+                                family.serialize()
+                            )
+                        changed += int(bool(event))
+                    elif row.kind == "note":
                         changed += int(
-                            self._merge_family_fact_row(db, txn, fs_person, row)
+                            self._merge_note_row(db, txn, gr, fs_person, row)
                         )
-                    elif row.kind in ("father", "mother", "spouse", "child"):
-                        changed += int(
-                            self._merge_relative_row(importer, gr, fs_person, row)
-                        )
-                except Exception:
-                    LOG.warning(
-                        "Failed to apply merge row kind=%r", row.kind, exc_info=True
+                if changed:
+                    db.commit_person(gr, txn)
+                    attachment_records["Person", gr.handle] = deepcopy(gr.serialize())
+                if selected_sources:
+                    assert sources is not None
+                    attachments = sources.attachments(applied_events)
+                    changed += self._import_fs_sources(
+                        gr,
+                        sources.items(),
+                        attachments=attachments,
+                        expected_records=attachment_records,
+                        transaction=txn,
+                        prepared_media=media,
                     )
-                    failed += 1
+                    gr = db.get_person_from_handle(gr.handle)
+                for row in rows:
+                    if row.kind in ("father", "mother", "spouse", "child"):
+                        if not self._merge_relative_row(importer, gr, fs_person, row):
+                            raise ValidationError(
+                                _("A selected relationship could not be imported.")
+                            )
+                        changed += 1
+                if (
+                    self.dbstate.db is not db
+                    or not db.is_open()
+                    or db.readonly
+                    or lifecycle.generation != generation
+                    or (
+                        expected_session is not None
+                        and (
+                            tree._fs_session is not expected_session
+                            or not expected_session.logged
+                            or expected_session.authorization_epoch != expected_epoch
+                        )
+                    )
+                ):
+                    raise ValidationError(
+                        _("The tree or connected account changed during the import.")
+                    )
+                mark_transaction_origin(db, txn)
+                receipt_items = transaction_receipt(txn)
+        except Exception:
+            caches.restore()
+            save_local_receipt(
+                db,
+                expected_session or tree._fs_session,
+                fsid,
+                gr.handle,
+                "failed",
+                [],
+                history=receipt_history,
+            )
+            LOG.warning("Selected FamilySearch import rolled back", exc_info=True)
+            WarningDialog(
+                _(
+                    "No selected changes were saved. The import failed and was rolled back."
+                ),
+                parent=parent,
+            )
+            return 0
 
-            if changed:
-                db.commit_person(gr, txn)
-
-        if changed and not failed:
+        if changed:
+            receipt_error = save_local_receipt(
+                db,
+                expected_session or tree._fs_session,
+                fsid,
+                gr.handle,
+                "applied",
+                receipt_items,
+                history=receipt_history,
+            )
+            for source in selected_sources:
+                source_error = save_local_receipt(
+                    db,
+                    expected_session or tree._fs_session,
+                    "source:" + source.identifier,
+                    gr.handle,
+                    "applied",
+                    receipt_items,
+                    history=receipt_history,
+                )
+                receipt_error = receipt_error or source_error
+            if receipt_error:
+                WarningDialog(receipt_error, parent=parent)
+        if changed and confirm:
             OkDialog(
                 _("FamilySearch Compare/Merge"),
                 _("{count} item(s) copied into Gramps.").format(count=changed),
                 parent=parent,
             )
-        elif changed and failed:
-            OkDialog(
-                _("FamilySearch Compare/Merge"),
-                _(
-                    "{count} item(s) copied into Gramps; {failed} row(s) could not be applied."
-                ).format(count=changed, failed=failed),
-                parent=parent,
-            )
-        else:
+        elif not changed:
             WarningDialog(
                 _("FamilySearch Compare/Merge"),
                 _("No selected rows could be copied into Gramps."),
                 parent=parent,
             )
         return changed
+
+    @staticmethod
+    def _has_staged_review_choices(
+        rows: list[_FSMergeRow], sources: SourceSelection | None
+    ) -> bool:
+        """Detect incoming selections before a comparison rebuild discards them."""
+        return any(row.selected and row.selectable for row in rows) or bool(
+            sources and sources.has_staged_choices()
+        )
 
     def _on_compare(self, _btn: Any) -> None:
         active = self.get_active("Person")
@@ -1702,13 +2684,23 @@ class CompareGtkMixin:
 
         # active may be a handle or a Person instance depending on caller
         gr_handle = getattr(active, "handle", None) or active
+        comparison_db = self.dbstate.db
+        comparison_session = tree._fs_session
+        comparison_epoch = getattr(comparison_session, "authorization_epoch", 0)
 
         def _get_gr() -> Optional[Person]:
+            if (
+                self.dbstate.db is not comparison_db
+                or not comparison_db.is_open()
+                or tree._fs_session is not comparison_session
+                or not comparison_session.logged
+                or getattr(comparison_session, "authorization_epoch", 0)
+                != comparison_epoch
+            ):
+                return None
             try:
-                return self.dbstate.db.get_person_from_handle(gr_handle)
-            except Exception:
-                if isinstance(active, Person):
-                    return active
+                return comparison_db.get_person_from_handle(gr_handle)
+            except HandleError:
                 return None
 
         gr = _get_gr()
@@ -1729,11 +2721,19 @@ class CompareGtkMixin:
         self._install_compare_css()
 
         # ---- Window ----
-        win = Gtk.Window()
-        win.set_title(_("FamilySearch Compare/Merge"))
-        win.set_transient_for(self.uistate.window)
-        win.set_default_size(1420, 820)
-        win.get_style_context().add_class("fs-compare-window")
+        modern = bool(config.get("interface.modern-workspace"))
+        manager = getattr(self.uistate, "viewmanager", None)
+        embedded = (
+            modern and manager is not None and hasattr(manager, "workspace_tasks")
+        )
+        win = self.uistate.window if embedded else Gtk.Window()
+        if not embedded:
+            win.set_title(_("FamilySearch Compare/Merge"))
+            win.set_transient_for(self.uistate.window)
+            win.set_default_size(1420, 820)
+            win.get_style_context().add_class("fs-compare-window")
+            if modern:
+                win.get_style_context().add_class("gramps-workspace")
 
         # headerbar
         hb = Gtk.HeaderBar()
@@ -1745,7 +2745,8 @@ class CompareGtkMixin:
             gid = ""
         subtitle = ("%s  <->  %s" % (gid, fsid)) if gid else fsid
         hb.props.subtitle = subtitle
-        win.set_titlebar(hb)
+        if not embedded:
+            win.set_titlebar(hb)
 
         # Action buttons
         btn_refresh = Gtk.Button()
@@ -1774,7 +2775,17 @@ class CompareGtkMixin:
         # ---- Main layout ---
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         outer.get_style_context().add_class("fs-compare-wrap")
-        win.add(outer)
+        if embedded:
+            outer.get_style_context().add_class("gramps-review-workspace")
+        else:
+            win.add(outer)
+
+        def cb_close_review(*args: Any) -> None:
+            """Close only this review, retaining the main application and its tree."""
+            if embedded:
+                outer.destroy()
+            else:
+                win.destroy()
 
         instruction = Gtk.Label(
             label=_(
@@ -1786,19 +2797,151 @@ class CompareGtkMixin:
         instruction.set_xalign(0.0)
         instruction.set_line_wrap(True)
         instruction.get_style_context().add_class("fs-merge-instruction")
-        outer.pack_start(instruction, False, False, 0)
+        if not modern:
+            outer.pack_start(instruction, False, False, 0)
+        refresh_widgets: dict[str, Any] = {}
+        if modern:
+            heading = self._make_value_label(_("Review incoming changes"), bold=True)
+            heading.set_selectable(False)
+            heading.set_can_focus(True)
+            heading.get_style_context().add_class("gramps-person-name")
+            heading.set_max_width_chars(34)
+            review_header = Gtk.Box(spacing=18)
+            review_header.set_name("comparison-header")
+            review_header.pack_start(heading, True, True, 0)
+            branding = Gtk.Box(spacing=5)
+            branding.set_valign(Gtk.Align.CENTER)
+            branding.pack_start(provider_icon("FamilySearch", 38), False, False, 0)
+            brand = Gtk.Label(label="FamilySearch")
+            brand.get_style_context().add_class("gramps-comparison-provider")
+            branding.pack_start(brand, False, False, 0)
+            review_header.pack_end(branding, False, False, 0)
+            outer.pack_start(review_header, False, False, 0)
+            refresh_notice = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            refresh_notice.set_name("comparison-refresh-confirmation")
+            refresh_notice.get_style_context().add_class("gramps-person-card")
+            refresh_notice.set_no_show_all(True)
+            refresh_message = self._make_value_label(
+                _(
+                    "Refreshing retrieves the FamilySearch comparison again and clears your current review choices, including staged file attachments. Nothing is applied to your tree."
+                )
+            )
+            refresh_message.set_line_wrap(True)
+            refresh_message.set_xalign(0)
+            refresh_notice.pack_start(refresh_message, False, True, 0)
+            refresh_actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            keep_reviewing = Gtk.Button(label=_("Keep reviewing"))
+            refresh_clear = Gtk.Button(label=_("Refresh and clear choices"))
+            refresh_actions.pack_end(refresh_clear, False, False, 0)
+            refresh_actions.pack_end(keep_reviewing, False, False, 0)
+            refresh_notice.pack_start(refresh_actions, False, True, 0)
+            outer.pack_start(refresh_notice, False, True, 0)
+            refresh_status = Gtk.Label()
+            refresh_status.set_xalign(0)
+            refresh_status.set_line_wrap(True)
+            refresh_status.set_no_show_all(True)
+            refresh_status.set_name("comparison-refresh-status")
+            outer.pack_start(refresh_status, False, True, 0)
+            refresh_widgets = {
+                "heading": heading,
+                "notice": refresh_notice,
+                "status": refresh_status,
+                "keep": keep_reviewing,
+                "confirm": refresh_clear,
+                "refresh": btn_refresh,
+            }
+            name, _life, _identifier = self._gr_header_text(gr)
+            context = self._make_value_label(
+                _("%(person)s · FamilySearch tree profile · %(identifier)s")
+                % {"person": name, "identifier": fsid}
+            )
+            context.set_selectable(False)
+            context_row = Gtk.Box(spacing=12)
+            context_row.pack_start(context, True, True, 0)
+            source_button = Gtk.MenuButton(label=_("Source details"))
+            source_button.set_name("comparison-source-toggle")
+            source_button.set_no_show_all(True)
+            context_row.pack_end(source_button, False, False, 0)
+            outer.pack_start(context_row, False, False, 0)
 
+        screening_host = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        outer.pack_start(screening_host, False, False, 0)
+        screening_history = review_history(comparison_db, comparison_session)
         notebook = Gtk.Notebook()
+        notebook.set_scrollable(True)
         notebook.get_style_context().add_class("fs-compare-notebook")
-        outer.pack_start(notebook, True, True, 0)
+        source_host = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        preview_host = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        if modern:
+            review_content = Gtk.Paned()
+            review_left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+            review_left.pack_start(notebook, True, True, 0)
+            review_left.pack_start(preview_host, False, False, 0)
+            review_content.pack1(review_left, True, False)
+            source_host.set_size_request(300, -1)
+            review_content.pack2(source_host, False, False)
+            outer.pack_start(review_content, True, True, 0)
+            source_popover = Gtk.Popover.new(source_button)
+            source_popover.get_style_context().add_class("gramps-workspace")
+            source_button.set_popover(source_popover)
+            source_layout: dict[str, Any] = {"compact": False, "idle": 0}
+
+            def cb_resize_sources() -> bool:
+                """Move the same inspector out of the main pane on small windows."""
+                source_layout["idle"] = 0
+                compact = source_layout["compact"]
+                parent = source_host.get_parent()
+                destination = source_popover if compact else review_content
+                if parent is not destination:
+                    source_popover.popdown()
+                    if parent is not None:
+                        parent.remove(source_host)
+                    if compact:
+                        source_host.set_size_request(
+                            340, min(600, max(260, win.get_allocated_height() - 260))
+                        )
+                        source_popover.add(source_host)
+                    else:
+                        source_host.set_size_request(300, -1)
+                        review_content.pack2(source_host, False, False)
+                    source_host.show_all()
+                source_button.set_visible(compact)
+                for child in preview_host.get_children():
+                    if isinstance(child, Gtk.Expander):
+                        child.set_expanded(not compact)
+                return False
+
+            def cb_allocate_sources(widget: Gtk.Widget, allocation: Any) -> None:
+                """Schedule reparenting outside the native size allocation callback."""
+                compact = (
+                    allocation.width
+                    < 1100 * config.get("interface.workspace-text-scale") / 125
+                )
+                if compact != source_layout["compact"]:
+                    source_layout["compact"] = compact
+                    if not source_layout["idle"]:
+                        source_layout["idle"] = GLib.idle_add(cb_resize_sources)
+
+            review_content.connect("size-allocate", cb_allocate_sources)
+        else:
+            outer.pack_start(notebook, True, True, 0)
 
         # merge tab
         merge_host = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         merge_state: dict[str, Any] = {"rows": []}
         notebook.append_page(
-            self._wrap_scroller(merge_host, min_h=560),
-            Gtk.Label(label=_("Merge")),
+            merge_host if modern else self._wrap_scroller(merge_host, min_h=560),
+            Gtk.Label(
+                label=(
+                    _("Facts")
+                    if config.get("interface.modern-workspace")
+                    else _("Merge")
+                )
+            ),
         )
+        relationship_host = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        if modern:
+            notebook.append_page(relationship_host, Gtk.Label(label=_("Relationships")))
 
         # audit/details tab: preserves the original overview table.
         tv_overview, model_overview = self._make_overview_tree_model()
@@ -1806,7 +2949,8 @@ class CompareGtkMixin:
         self._tune_treeview(tv_overview, "overview")
         self._install_treeview_row_tints(tv_overview)
         notebook.append_page(
-            self._wrap_scroller(tv_overview), Gtk.Label(label=_("Audit Details"))
+            self._wrap_scroller(tv_overview, min_h=180 if modern else 420),
+            Gtk.Label(label=_("Audit Details")),
         )
 
         # notes tab
@@ -1814,7 +2958,18 @@ class CompareGtkMixin:
         tv_notes.get_style_context().add_class("fs-compare-treeview")
         self._tune_treeview(tv_notes, "notes")
         self._install_treeview_row_tints(tv_notes)
-        notebook.append_page(self._wrap_scroller(tv_notes), Gtk.Label(label=_("Notes")))
+        note_choices_host = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        notes_page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        if modern:
+            notes_page.pack_start(note_choices_host, True, True, 0)
+            note_audit = Gtk.Expander(label=_("All person and relationship notes"))
+            note_audit.add(self._wrap_scroller(tv_notes, min_h=140))
+            notes_page.pack_start(note_audit, False, False, 0)
+        else:
+            notes_page.pack_start(
+                self._wrap_scroller(tv_notes, min_h=420), True, True, 0
+            )
+        notebook.append_page(notes_page, Gtk.Label(label=_("Notes")))
 
         # sources tab
         tv_sources, model_sources = self._make_sources_tree()
@@ -1825,43 +2980,136 @@ class CompareGtkMixin:
             pass
         self._tune_treeview(tv_sources, "sources")
         self._install_treeview_row_tints(tv_sources)
-        notebook.append_page(
-            self._wrap_scroller(tv_sources), Gtk.Label(label=_("Sources"))
-        )
+        source_choices_host = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        source_page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        if modern:
+            source_page.pack_start(
+                self._wrap_scroller(source_choices_host, min_h=180), True, True, 0
+            )
+            source_audit = Gtk.Expander(
+                label=_("Existing citations and source comparison details")
+            )
+            source_audit.add(self._wrap_scroller(tv_sources, min_h=140))
+            source_page.pack_start(source_audit, False, False, 0)
+        else:
+            source_page.pack_start(
+                self._wrap_scroller(tv_sources, min_h=420), True, True, 0
+            )
+        notebook.append_page(source_page, Gtk.Label(label=_("Sources")))
+        if modern:
+            notebook.reorder_child(notebook.get_nth_page(notebook.get_n_pages() - 1), 2)
+
+        media_host = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        if modern:
+            notebook.append_page(media_host, Gtk.Label(label=_("Media")))
+            notebook.reorder_child(media_host, 3)
 
         # key/legend row
-        outer.pack_end(self._build_legend(), False, False, 0)
+        if not modern:
+            outer.pack_end(self._build_legend(), False, False, 0)
 
         action_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        action_box.set_halign(Gtk.Align.END)
+        action_box.get_style_context().add_class("gramps-review-actions")
+        if modern:
+            scope = self._make_value_label(
+                _("Tick what to copy. Blank keeps your data. One Apply, one Undo.")
+            )
+            scope.set_selectable(False)
+            action_box.pack_start(scope, True, True, 0)
+        else:
+            action_box.set_halign(Gtk.Align.END)
 
-        btn_merge_text = Gtk.Button(label=_("Merge selected"))
+        btn_merge_text = Gtk.Button(
+            label=(
+                _("Apply selected")
+                if config.get("interface.modern-workspace")
+                else _("Merge selected")
+            )
+        )
         btn_refresh_text = Gtk.Button(label=_("Refresh"))
         btn_import_sources_text = Gtk.Button(label=_("Import sources..."))
-        btn_close_text = Gtk.Button(label=_("Close"))
+        btn_close_text = Gtk.Button(label=_("Cancel") if modern else _("Close"))
 
         btn_merge_text.get_style_context().add_class("suggested-action")
-        action_box.pack_end(btn_close_text, False, False, 0)
-        action_box.pack_end(btn_merge_text, False, False, 0)
-        action_box.pack_end(btn_import_sources_text, False, False, 0)
-        action_box.pack_end(btn_refresh_text, False, False, 0)
+        if modern:
+            action_box.pack_end(btn_merge_text, False, False, 0)
+            action_box.pack_end(btn_close_text, False, False, 0)
+            select_all = Gtk.Button(label=_("Select all available"))
+            clear_all = Gtk.Button(label=_("Clear selection"))
+            context_row.pack_end(clear_all, False, False, 0)
+            context_row.pack_end(select_all, False, False, 0)
+            btn_refresh_text.set_valign(Gtk.Align.CENTER)
+            review_header.pack_end(btn_refresh_text, False, False, 0)
+        else:
+            action_box.pack_end(btn_close_text, False, False, 0)
+            action_box.pack_end(btn_merge_text, False, False, 0)
+            action_box.pack_end(btn_import_sources_text, False, False, 0)
+            action_box.pack_end(btn_refresh_text, False, False, 0)
+        selected_summary = Gtk.Label()
+        selected_summary.set_line_wrap(True)
+        selected_summary.set_max_width_chars(30)
+        selected_summary.get_style_context().add_class("gramps-person-section")
+        if modern:
+            action_box.pack_end(selected_summary, False, False, 12)
+        inspector_state: dict[str, SourceInspector] = {}
+        source_selection: dict[str, SourceSelection] = {}
+
+        def cb_bulk_choices(button: Gtk.Button, selected: bool) -> None:
+            """Select only the explicit supported operations shown in this review."""
+
+            def choose(widget: Gtk.Widget) -> None:
+                """Traverse visible field controls without touching audit toggles."""
+                if (
+                    isinstance(widget, Gtk.CheckButton)
+                    and widget.get_name() == "incoming-field-choice"
+                ):
+                    if widget.get_sensitive():
+                        widget.set_active(selected)
+                elif isinstance(widget, Gtk.Container):
+                    for child in widget.get_children():
+                        choose(child)
+
+            choose(merge_host)
+            choose(relationship_host)
+            choose(note_choices_host)
+            sources = source_selection.get("widget")
+            if sources is not None:
+                sources.select_all(selected)
+
+        if modern:
+            select_all.connect("clicked", cb_bulk_choices, True)
+            clear_all.connect("clicked", cb_bulk_choices, False)
+
+        def cb_selected_source(selection: Gtk.TreeSelection) -> None:
+            """Follow the last selected incoming source while preserving all choices."""
+            model, paths = selection.get_selected_rows()
+            inspector = inspector_state.get("widget")
+            if inspector is not None and model is not None:
+                for path in reversed(paths):
+                    identifier = model[path][11]
+                    if identifier in inspector.source_ids:
+                        inspector.select_source(identifier)
+                        break
+
+        tv_sources.get_selection().connect("changed", cb_selected_source)
 
         outer.pack_end(action_box, False, False, 0)
 
-        def do_fill_all(force: bool = False) -> None:
+        def do_fill_all(force: bool = False) -> bool:
+            """Refresh a pure preview within the captured tree/account context."""
+            if not _get_gr():
+                cb_close_review()
+                return False
             if force:
                 self._ensure_person_cached(fsid, with_relatives=True, force=True)
 
             gr_local = _get_gr()
             if not gr_local:
-                return
-
-            for child in list(merge_host.get_children() or []):
-                merge_host.remove(child)
-            merge_board, merge_rows = self._build_merge_board(gr_local, fsid)
-            merge_state["rows"] = merge_rows
-            merge_host.pack_start(merge_board, True, True, 0)
-            merge_host.show_all()
+                return False
+            if fs_utilities.get_fsftid(gr_local) != fsid:
+                cb_close_review()
+                return False
+            merge_state["revision"] = comparison_db.has_changed
 
             model_overview.clear()
             self._fill_overview(model_overview, gr_local, fsid)
@@ -1871,54 +3119,325 @@ class CompareGtkMixin:
 
             model_sources.clear()
             self._fill_sources(model_sources, gr_local, fsid, parent=win)
-
-            # auto-tag after each refresh/fill
+            for child in screening_host.get_children():
+                child.destroy()
             try:
-                payload = self._build_compare_json(gr_local, fsid)
-                is_synced = fs_tags.compute_sync_from_payload(payload)
-                fs_tags.set_sync_status_for_person(
-                    self.dbstate.db, gr_local, is_synced=is_synced
+                screening_host.pack_start(
+                    HintReview(
+                        local_record(comparison_db, gr_local),
+                        incoming_record(deserialize.Person.index.get(fsid)),
+                        screening_history,
+                    ),
+                    False,
+                    False,
+                    0,
                 )
-            except Exception:
-                pass
+            except (ValueError, TypeError, AttributeError, HandleError):
+                LOG.warning("Incoming hint could not be assessed", exc_info=True)
+                screening_host.pack_start(
+                    Gtk.Label(
+                        label=_(
+                            "Cannot assess yet — screening data is unavailable. Review the original record."
+                        )
+                    ),
+                    False,
+                    False,
+                    0,
+                )
+            screening_host.show_all()
+            for child in list(merge_host.get_children() or []):
+                child.destroy()
+            if modern:
+                merge_rows = self._collect_merge_rows(gr_local, fsid)
+                for child in preview_host.get_children():
+                    child.destroy()
+                preview, refresh_result = self._build_review_preview(
+                    gr_local,
+                    merge_rows,
+                    lambda: (
+                        source_selection["widget"].selected()
+                        if "widget" in source_selection
+                        else []
+                    ),
+                )
+                media_state: dict[str, Any] = {"files": None}
+
+                def cb_refresh_preview() -> None:
+                    """Keep the result and action summary on the same set of decisions."""
+                    if refresh_widgets:
+                        refresh_widgets["status"].hide()
+                    refresh_result()
+                    count = sum(row.selected and row.selectable for row in merge_rows)
+                    sources = source_selection.get("widget")
+                    if sources is not None:
+                        sources.sync_events(
+                            {
+                                self._incoming_event_target(gr_local, row).key
+                                for row in merge_rows
+                                if row.kind in ("fact", "spouse_fact")
+                                and row.selected
+                                and row.selectable
+                            }
+                        )
+                    selected_sources = sources.selected() if sources is not None else []
+                    count += len(selected_sources)
+                    selected_files = (
+                        sources.selected_files() if sources is not None else []
+                    )
+                    file_state = tuple(
+                        (choice.identifier, tuple(item.digest for item in choice.files))
+                        for choice in selected_sources
+                        if choice.files
+                    )
+                    if file_state != media_state["files"]:
+                        media_state["files"] = file_state
+                        for child in media_host.get_children():
+                            child.destroy()
+                        media_host.pack_start(
+                            self._build_review_media(fsid, sources), True, True, 0
+                        )
+                        media_host.show_all()
+                        notebook.set_tab_label(
+                            media_host,
+                            self._review_tab(
+                                _("Media"),
+                                len(
+                                    media_attachments(
+                                        deserialize.Person.index.get(fsid)
+                                    )
+                                )
+                                + len({item.digest for item in selected_files}),
+                                _(
+                                    "Retrieved media references and selected local attachment files."
+                                ),
+                            ),
+                        )
+                    changes_text = (
+                        ngettext("%d selected change", "%d selected changes", count)
+                        % count
+                    )
+                    file_count = len({item.digest for item in selected_files})
+                    files_text = (
+                        ngettext("%d file", "%d files", file_count) % file_count
+                        if file_count
+                        else _("Local tree only")
+                    )
+                    selected_summary.set_text(
+                        _("%(changes)s · %(files)s")
+                        % {"changes": changes_text, "files": files_text}
+                    )
+                    btn_merge_text.set_sensitive(
+                        bool(count)
+                        and not comparison_db.readonly
+                        and all(choice.targets for choice in selected_sources)
+                    )
+
+                cb_refresh_preview()
+                preview_expander = Gtk.Expander(label=_("Selected changes"))
+                preview_expander.set_expanded(not source_layout["compact"])
+                preview_expander.add(preview)
+                preview_host.pack_start(preview_expander, False, False, 0)
+                preview_host.show_all()
+                relationship_kinds = {"father", "mother", "spouse", "child"}
+                nonfact_kinds = relationship_kinds | {"note"}
+                merge_board = self._build_review_board(
+                    [row for row in merge_rows if row.kind not in nonfact_kinds],
+                    cb_refresh_preview,
+                )
+                for child in note_choices_host.get_children():
+                    child.destroy()
+                note_choices_host.pack_start(
+                    self._build_review_board(
+                        [row for row in merge_rows if row.kind == "note"],
+                        cb_refresh_preview,
+                    ),
+                    True,
+                    True,
+                    0,
+                )
+                note_choices_host.show_all()
+                for child in relationship_host.get_children():
+                    child.destroy()
+                relationship_host.pack_start(
+                    self._build_review_board(
+                        [row for row in merge_rows if row.kind in relationship_kinds],
+                        cb_refresh_preview,
+                    ),
+                    True,
+                    True,
+                    0,
+                )
+                relationship_host.show_all()
+                for child in source_host.get_children():
+                    child.destroy()
+                inspector = self._build_review_sources(fsid)
+                inspector_state["widget"] = inspector
+                source_host.pack_start(inspector, True, True, 0)
+                source_host.show_all()
+                for child in source_choices_host.get_children():
+                    child.destroy()
+                sources = SourceSelection(
+                    comparison_db,
+                    gr_local,
+                    deserialize.Person.index.get(fsid),
+                    cb_refresh_preview,
+                    inspector.select_source,
+                    incoming_events=self._incoming_source_events(gr_local, merge_rows),
+                )
+                source_selection["widget"] = sources
+                source_choices_host.pack_start(sources, True, True, 0)
+                source_choices_host.show_all()
+                cb_refresh_preview()
+                for page, title, count, description in (
+                    (
+                        merge_host,
+                        _("Facts"),
+                        sum(row.kind not in nonfact_kinds for row in merge_rows),
+                        _(
+                            "Comparison fields, including matching fields. These are not selected changes."
+                        ),
+                    ),
+                    (
+                        relationship_host,
+                        _("Relationships"),
+                        sum(row.kind in relationship_kinds for row in merge_rows),
+                        _("Relationship comparison rows, including matches."),
+                    ),
+                    (
+                        notebook.get_nth_page(2),
+                        _("Sources"),
+                        len(sources.choices),
+                        _(
+                            "Incoming sources available for selection. Existing citations remain in the expandable audit details."
+                        ),
+                    ),
+                ):
+                    notebook.set_tab_label(
+                        page, self._review_tab(title, count, description)
+                    )
+            else:
+                merge_board, merge_rows = self._build_merge_board(gr_local, fsid)
+            merge_state["rows"] = merge_rows
+            merge_host.pack_start(merge_board, True, True, 0)
+            merge_host.show_all()
+
+            merge_state["provider"] = provider_review_state(
+                deserialize.Person.index.get(fsid)
+            )
+            return True
 
         def do_import_sources(_btn: Any) -> None:
-            self._import_sources_dialog(_get_gr(), fsid)
-            model_sources.clear()
-            self._fill_sources(model_sources, _get_gr(), fsid, parent=win)
+            """Recheck the tree before opening the native source import workflow."""
+            person = _get_gr()
+            if not person or comparison_db.readonly:
+                return
+            if fs_utilities.get_fsftid(person) != fsid:
+                cb_close_review()
+                return
+            if self._import_sources_dialog(person, fsid):
+                do_fill_all()
 
         def do_merge_selected(_btn: Any) -> None:
+            """Apply only against the database revision used to draw this preview."""
             changed = self._apply_selected_merge_rows(
-                merge_state.get("rows", []), _get_gr(), fsid, win
+                merge_state.get("rows", []),
+                _get_gr(),
+                fsid,
+                win,
+                expected_revision=merge_state.get("revision"),
+                expected_provider=merge_state.get("provider"),
+                expected_session=comparison_session,
+                expected_epoch=comparison_epoch,
+                confirm=not modern,
+                sources=source_selection.get("widget") if modern else None,
             )
             if changed:
                 do_fill_all(False)
+                if modern:
+                    selected_summary.set_text(
+                        _("%d items saved · Undo is available") % changed
+                    )
 
-        btn_refresh.connect("clicked", lambda *_: do_fill_all(True))
-        btn_refresh_text.connect("clicked", lambda *_: do_fill_all(True))
+        def perform_refresh() -> None:
+            """Refresh from FamilySearch only after explicit review-choice consent."""
+            refreshed = do_fill_all(True)
+            if modern and refreshed and _get_gr():
+                refresh_widgets["status"].set_text(
+                    _("Comparison refreshed. Review choices cleared.")
+                )
+                refresh_widgets["status"].show()
+                refresh_widgets["heading"].grab_focus()
+
+        def cb_request_refresh(_button: Any) -> None:
+            """Keep staged review choices until the user confirms discarding them."""
+            if modern and self._has_staged_review_choices(
+                merge_state.get("rows", []), source_selection.get("widget")
+            ):
+                refresh_widgets["status"].hide()
+                refresh_widgets["notice"].set_visible(True)
+                for child in refresh_widgets["notice"].get_children():
+                    child.show_all()
+                refresh_widgets["keep"].grab_focus()
+                return
+            perform_refresh()
+
+        def cb_keep_reviewing(_button: Any) -> None:
+            """Dismiss the notice without rebuilding or clearing staged choices."""
+            refresh_widgets["notice"].hide()
+            refresh_widgets["refresh"].grab_focus()
+
+        def cb_confirm_refresh(_button: Any) -> None:
+            """Discard only staged in-memory review choices after explicit consent."""
+            refresh_widgets["notice"].hide()
+            perform_refresh()
+
+        btn_refresh.connect("clicked", cb_request_refresh)
+        btn_refresh_text.connect("clicked", cb_request_refresh)
+        if modern:
+            refresh_widgets["keep"].connect("clicked", cb_keep_reviewing)
+            refresh_widgets["confirm"].connect("clicked", cb_confirm_refresh)
 
         btn_import_sources.connect("clicked", do_import_sources)
         btn_import_sources_text.connect("clicked", do_import_sources)
         btn_merge_text.connect("clicked", do_merge_selected)
 
-        btn_close.connect("clicked", lambda *_: win.destroy())
-        btn_close_text.connect("clicked", lambda *_: win.destroy())
+        btn_close.connect("clicked", cb_close_review)
+        btn_close_text.connect("clicked", cb_close_review)
 
+        if not embedded:
+            win.set_destroy_with_parent(True)
+
+        def cb_tree_changed(*args: Any) -> None:
+            """Invalidate comparisons immediately when their tree lifetime ends."""
+            cb_close_review()
+
+        connections = [
+            self.dbstate.connect(signal, cb_tree_changed)
+            for signal in ("database-changed", "no-database")
+        ]
+
+        def cb_destroy(*args: Any) -> None:
+            """Release tree observers when the comparison closes."""
+            for ident in connections:
+                self.dbstate.disconnect(ident)
+            connections.clear()
+            if modern:
+                if source_layout["idle"]:
+                    GLib.source_remove(source_layout["idle"])
+                    source_layout["idle"] = 0
+                source_popover.destroy()
+
+        outer.connect("destroy", cb_destroy)
         do_fill_all(False)
-
-        # auto-tag on initial open
-        try:
-            gr_local = _get_gr()
-            if gr_local:
-                payload = self._build_compare_json(gr_local, fsid)
-                is_synced = fs_tags.compute_sync_from_payload(payload)
-                fs_tags.set_sync_status_for_person(
-                    self.dbstate.db, gr_local, is_synced=is_synced
-                )
-        except Exception:
-            pass
-
-        win.show_all()
+        if not _get_gr():
+            cb_close_review()
+            return
+        if embedded:
+            assert manager is not None
+            manager.workspace_tasks.open_panel(_("Review incoming changes"), outer)
+        else:
+            win.show_all()
+        notebook.set_current_page(0)
 
     def _canon_fs_web(self, url: Optional[str]) -> str:
         return fs_import.normalize_source_url(url)
@@ -1934,20 +3453,12 @@ class CompareGtkMixin:
         """
         Return ordered FamilySearch source description IDs for a compare person.
         """
-        source_ids: list[str] = []
-        seen: set[str] = set()
-
-        def add_source_refs(source_refs: Any) -> None:
-            for source_ref in source_refs or []:
-                sdid = getattr(source_ref, "descriptionId", "") or ""
-                if sdid and sdid not in seen:
-                    seen.add(sdid)
-                    source_ids.append(sdid)
-
-        add_source_refs(getattr(fs_person, "sources", []) or [])
-        for rel in getattr(fs_person, "_spouses", []) or []:
-            add_source_refs(getattr(rel, "sources", []) or [])
-        return source_ids
+        return list(
+            dict.fromkeys(
+                attachment.reference.descriptionId
+                for attachment in fs_utilities.source_attachments(fs_person)
+            )
+        )
 
     def _prepare_compare_sources(
         self, fsid: str, parent: Any | None = None
@@ -2068,7 +3579,7 @@ class CompareGtkMixin:
         fs_person = deserialize.Person.index.get(fsid) or deserialize.Person()
         try:
             compare_fs_to_gramps(
-                fs_person, gr, self.dbstate.db, model=model, dupdoc=True
+                fs_person, gr, self.dbstate.db, model=model, dupdoc=True, persist=False
             )
         except Exception as e:
             WarningDialog(_("Compare failed: {e}").format(e=str(e)))

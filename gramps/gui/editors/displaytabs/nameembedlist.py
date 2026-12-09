@@ -142,14 +142,22 @@ class NameEmbedList(GroupEmbeddedList):
         if name and name[1]:
             self.set_default_name(name[1])
 
-    def set_default_name(self, name):
+    def set_default_name(self, name: Name) -> None:
+        """Promote the exact name, retaining other occurrences and the old preferred name."""
         pname = self.person.get_primary_name()
+        if name is pname:
+            return
+        index = next(
+            (index for index, alternate in enumerate(self.data) if alternate is name),
+            None,
+        )
+        if index is not None:
+            self.data.pop(index)
         self.person.set_primary_name(name)
-        remove = [altname for altname in self.data if altname.is_equal(name)]
-        list(map(self.data.remove, remove))
         # only non empty name should move to alternative names
-        if not name.is_equal(Name()):
+        if not pname.is_equal(Name()):
             self.data.append(pname)
+        self.changed = True
         self.rebuild()
         self.callback()
 

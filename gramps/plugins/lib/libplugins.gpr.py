@@ -88,7 +88,9 @@ register(
     GENERAL,
     id="libgrampsxml",
     name="Grampsxml lib",
-    description=_("Provides common functionality for Gramps XML " "import/export."),
+    description=_(
+        "Provides common functionality for native XML (.gramps) " "import/export."
+    ),
     version="1.0",
     gramps_target_version=MODULE_VERSION,
     status=STABLE,

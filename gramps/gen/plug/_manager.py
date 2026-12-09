@@ -38,6 +38,7 @@ import importlib
 import logging
 import os
 import sys
+from typing import Any
 
 # -------------------------------------------------------------------------
 #
@@ -100,29 +101,46 @@ class BasePluginManager:
 
         self.__mod2text = {}
         self.__modules = {}
+        self.__restart_required: set[str] = set()
 
         self.__pgr = PluginRegister.get_instance()
         self.__loaded_plugins = {}
         self.__scanned_dirs = []
 
     def reg_plugin_dir(
-        self, direct, dbstate=None, uistate=None, load_on_reg=False, rescan=False
-    ):
+        self,
+        direct: str,
+        dbstate: Any = None,
+        uistate: Any = None,
+        load_on_reg: bool = False,
+        rescan: bool = False,
+        load_ids: set[str] | None = None,
+    ) -> None:
         """
         Register plugins in a given directory.
         """
-        self.__scanned_dirs.remove(direct)
-        self.reg_plugins(direct, dbstate, uistate, load_on_reg, rescan)
+        if direct in self.__scanned_dirs:
+            self.__scanned_dirs.remove(direct)
+        self.reg_plugins(direct, dbstate, uistate, load_on_reg, rescan, load_ids)
 
     def reg_plugins(
-        self, direct, dbstate=None, uistate=None, load_on_reg=False, rescan=False
-    ):
+        self,
+        direct: str,
+        dbstate: Any = None,
+        uistate: Any = None,
+        load_on_reg: bool = False,
+        rescan: bool = False,
+        load_ids: set[str] | None = None,
+    ) -> None:
         """
         Searches the specified directory, and registers python plugin that
         are being defined in gpr.py files.
 
         If a relationship calculator for env var LANG is present, it is
         immediately loaded so it is available for all.
+
+        An explicit load_ids limits startup hooks and rule integration to those
+        IDs; failures in that scoped activation propagate to its caller.
         """
         if rescan:
             self.__import_plugins = []
@@ -132,6 +150,7 @@ class BasePluginManager:
             self.__scanned_dirs = []
             self.__pgr._PluginRegister__plugindata = []
             self.__pgr._PluginRegister__id_to_pdata = {}
+            self.__pgr.clear_registration_issues()
         # if we've already scanned this directory or if the directory does not
         # exist, we are done.  Should only happen in tests.
 
@@ -171,6 +190,8 @@ class BasePluginManager:
             # first, remove hidden
             plugins_to_load = []
             for plugin in self.__pgr.filter_load_on_reg():
+                if load_ids is not None and plugin.id not in load_ids:
+                    continue
                 # LOG.warning("\nFound %s at registration", plugin.id)
                 if plugin.id in config.get("plugin.hiddenplugins"):
                     continue
@@ -186,6 +207,12 @@ class BasePluginManager:
                     #             plugin.id)
                     delay = False
                     for depend in plugin.depends_on:
+                        if (
+                            load_ids is not None
+                            and depend not in load_ids
+                            and self.is_loaded(depend)
+                        ):
+                            continue
                         if depend not in [p.id for p in plugins_sorted]:
                             delay = True
                             break
@@ -198,6 +225,11 @@ class BasePluginManager:
                             plugins_to_load.remove(plugin)
                 count += 1
                 if count > max_count:
+                    if load_ids is not None:
+                        raise ImportError(
+                            _("Cannot activate unresolved add-on dependencies: ")
+                            + ", ".join(plugin.id for plugin in plugins_to_load)
+                        )
                     print("Cannot resolve the following plugin dependencies:")
                     for plugin in plugins_to_load:
                         print(f"   Plugin '{plugin.id}' requires: {plugin.depends_on}")
@@ -208,11 +240,15 @@ class BasePluginManager:
                 # of times during Travis test; so avoid multiple copies
                 plugin.data = []
                 mod = self.load_plugin(plugin)
+                if mod is None and load_ids is not None:
+                    raise ImportError(_("Could not load add-on: %s") % plugin.id)
                 if hasattr(mod, "load_on_reg"):
                     # LOG.warning("\nRun %s at registration", plugin.id)
                     try:
                         results = mod.load_on_reg(dbstate, uistate, plugin)
                     except:
+                        if load_ids is not None:
+                            raise
                         import traceback
 
                         traceback.print_exc()
@@ -225,8 +261,12 @@ class BasePluginManager:
                         plugin.data = results
         # Get the addon rules and import them and make them findable
         for plugin in self.__pgr.rule_plugins():
+            if load_ids is not None and plugin.id not in load_ids:
+                continue
             mod = self.load_plugin(plugin)  # load the addon rule
             if mod is None:
+                if load_ids is not None:
+                    raise ImportError(_("Could not load add-on rule: %s") % plugin.id)
                 continue
             # get place in rule heirarchy to put the new rule
             obj_rules = importlib.import_module(
@@ -247,6 +287,14 @@ class BasePluginManager:
         if pdata_id in self.__loaded_plugins:
             return True
         return False
+
+    def mark_restart_required(self, plugin_id: str) -> None:
+        """Retain update or native-view restart requirements for this process."""
+        self.__restart_required.add(plugin_id)
+
+    def get_restart_required_ids(self) -> frozenset[str]:
+        """Return detached pending restart identities without changing loaded code."""
+        return frozenset(self.__restart_required)
 
     def load_plugin(self, pdata):
         """
@@ -573,6 +621,14 @@ class BasePluginManager:
                         description=pdata.description,
                         import_function=getattr(mod, pdata.import_function),
                         extension=pdata.extension,
+                        import_analyser=(
+                            getattr(mod, pdata.import_analyser, None)
+                            if pdata.import_analyser
+                            else None
+                        ),
+                        analysis_unavailable_reason=(
+                            pdata.import_analysis_unavailable_reason
+                        ),
                     )
                     self.__import_plugins.append(imp)
 

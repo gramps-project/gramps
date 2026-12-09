@@ -26,6 +26,8 @@
 #
 # -------------------------------------------------------------------------
 import pickle
+from copy import deepcopy
+from typing import Any
 
 # -------------------------------------------------------------------------
 #
@@ -60,7 +62,7 @@ from gramps.gen.config import config
 from gramps.gen.display.name import displayer as name_displayer
 from gramps.gen.lib import ChildRef, Family, Name, NoteType, Person, Surname
 from gramps.gen.db import DbTxn
-from gramps.gen.errors import WindowActiveError
+from gramps.gen.errors import HandleError, WindowActiveError
 from gramps.gen.datehandler import displayer
 from ..glade import Glade
 
@@ -259,6 +261,29 @@ class ChildEmbedList(DbGUIElement, EmbeddedList):
         ]
 
     def add_button_clicked(self, obj=None):
+        database = self.dbstate.db
+        family = self.family
+        snapshot = deepcopy(family.serialize())
+
+        def cb_child(person: Person) -> None:
+            """Attach the saved child only to its unchanged original family context."""
+            if (
+                self.dbstate.db is not database
+                or not database.is_open()
+                or database.readonly
+                or self.family is not family
+                or family.serialize() != snapshot
+            ):
+                WarningDialog(
+                    _("Child relationship changed"),
+                    _(
+                        "The original family changed or is no longer editable. The separately saved Person remains available; select it again in the Family editor."
+                    ),
+                    parent=self.uistate.window,
+                )
+                return
+            self.new_child_added(person)
+
         person = Person()
         autoname = config.get("behavior.surname-guessing")
         # _("Father's surname"),
@@ -273,7 +298,7 @@ class ChildEmbedList(DbGUIElement, EmbeddedList):
             name = self.no_name()
         person.set_primary_name(name)
 
-        EditPerson(self.dbstate, self.uistate, self.track, person, self.new_child_added)
+        EditPerson(self.dbstate, self.uistate, self.track, person, cb_child)
 
     def handle_extra_type(self, objtype, obj):
         """
@@ -298,6 +323,9 @@ class ChildEmbedList(DbGUIElement, EmbeddedList):
 
     def share_button_clicked(self, obj=None):
         # it only makes sense to skip those who are already in the family
+        database = self.dbstate.db
+        family = self.family
+        snapshot = deepcopy(family.serialize())
         skip_list = [self.family.get_father_handle(), self.family.get_mother_handle()]
         skip_list.extend(x.ref for x in self.family.get_child_ref_list())
 
@@ -307,6 +335,31 @@ class ChildEmbedList(DbGUIElement, EmbeddedList):
         person = sel.run()
 
         if person:
+            if (
+                self.dbstate.db is not database
+                or not database.is_open()
+                or database.readonly
+                or self.family is not family
+                or family.serialize() != snapshot
+            ):
+                WarningDialog(
+                    _("Child relationship changed"),
+                    _(
+                        "The original family changed or is no longer editable. Select the child again in its Family editor."
+                    ),
+                    parent=self.uistate.window,
+                )
+                return
+            try:
+                person = database.get_person_from_handle(person.handle)
+            except HandleError:
+                person = None
+            if person is None or person.handle in (
+                family.get_father_handle(),
+                family.get_mother_handle(),
+                *(reference.ref for reference in family.get_child_ref_list()),
+            ):
+                return
             ref = ChildRef()
             ref.ref = person.get_handle()
             self.family.add_child_ref(ref)
@@ -323,10 +376,16 @@ class ChildEmbedList(DbGUIElement, EmbeddedList):
         )
 
     def del_button_clicked(self, obj=None):
+        """Remove only the selected reference, preserving other links to the same child."""
         ref = self.get_selected()
         if ref:
-            self.family.remove_child_ref(ref)
-            self.rebuild()
+            references = self.family.get_child_ref_list()
+            for index, reference in enumerate(references):
+                if reference is ref:
+                    references.pop(index)
+                    self.changed = True
+                    self.rebuild()
+                    break
 
     def edit_button_clicked(self, obj=None):
         ref = self.get_selected()
@@ -334,8 +393,12 @@ class ChildEmbedList(DbGUIElement, EmbeddedList):
             self.call_edit_childref(ref)
 
     def call_edit_childref(self, ref):
-        p = self.dbstate.db.get_person_from_handle(ref.ref)
-        n = name_displayer.display(p)
+        """Edit reference-owned evidence even when the recorded child is unavailable."""
+        try:
+            p = self.dbstate.db.get_person_from_handle(ref.ref)
+        except HandleError:
+            p = None
+        n = name_displayer.display(p) if p else _("Unavailable child (%s)") % ref.ref
         try:
             EditChildRef(
                 n, self.dbstate, self.uistate, self.track, ref, self.child_ref_edited
@@ -344,9 +407,22 @@ class ChildEmbedList(DbGUIElement, EmbeddedList):
             pass
 
     def edit_child_button_clicked(self, obj=None):
+        """Open only an available shared Person, retaining missing reference details."""
         ref = self.get_selected()
         if ref:
-            p = self.dbstate.db.get_person_from_handle(ref.ref)
+            try:
+                p = self.dbstate.db.get_person_from_handle(ref.ref)
+            except HandleError:
+                p = None
+            if p is None:
+                WarningDialog(
+                    _("Unavailable child"),
+                    _(
+                        "The shared Person is unavailable. Its child relationship can still be edited separately."
+                    ),
+                    parent=self.uistate.window,
+                )
+                return
             try:
                 EditPerson(
                     self.dbstate, self.uistate, self.track, p, self.child_ref_edited
@@ -935,6 +1011,15 @@ class EditFamily(EditPrimary):
         )
 
     def add_mother_clicked(self, obj):
+        database = self.dbstate.db
+        family = self.obj
+        snapshot = deepcopy(family.serialize())
+
+        def cb_mother(person: Person) -> None:
+            """Keep a separately saved Person from replacing a changed family slot."""
+            if self.parent_selection_current(database, family, snapshot):
+                self.new_mother_added(person)
+
         person = Person()
         person.set_gender(Person.FEMALE)
         autoname = config.get("behavior.surname-guessing")
@@ -947,11 +1032,18 @@ class EditFamily(EditPrimary):
         else:
             name = self.no_name()
         person.set_primary_name(name)
-        EditPerson(
-            self.dbstate, self.uistate, self.track, person, self.new_mother_added
-        )
+        EditPerson(self.dbstate, self.uistate, self.track, person, cb_mother)
 
     def add_father_clicked(self, obj):
+        database = self.dbstate.db
+        family = self.obj
+        snapshot = deepcopy(family.serialize())
+
+        def cb_father(person: Person) -> None:
+            """Attach a new Person only to the family context reviewed before creation."""
+            if self.parent_selection_current(database, family, snapshot):
+                self.new_father_added(person)
+
         person = Person()
         person.set_gender(Person.MALE)
         autoname = config.get("behavior.surname-guessing")
@@ -966,9 +1058,28 @@ class EditFamily(EditPrimary):
         else:
             name = self.no_name()
         person.set_primary_name(name)
-        EditPerson(
-            self.dbstate, self.uistate, self.track, person, self.new_father_added
+        EditPerson(self.dbstate, self.uistate, self.track, person, cb_father)
+
+    def parent_selection_current(
+        self, database: Any, family: Family, snapshot: Any
+    ) -> bool:
+        """Reject delayed selections after tree changes or changes to the staged family."""
+        if (
+            self.dbstate.db is database
+            and database.is_open()
+            and not database.readonly
+            and self.obj is family
+            and family.serialize() == snapshot
+        ):
+            return True
+        WarningDialog(
+            _("Parent relationship changed"),
+            _(
+                "The original family changed or is no longer editable. Select the person again in its Family editor. A Person already saved remains available separately."
+            ),
+            parent=self.uistate.window,
         )
+        return False
 
     def new_mother_added(self, person):
         for i in self.hidden:
@@ -990,6 +1101,9 @@ class EditFamily(EditPrimary):
         self.update_mother(None)
 
     def sel_mother_clicked(self, obj):
+        database = self.dbstate.db
+        family = self.obj
+        snapshot = deepcopy(family.serialize())
         for i in self.hidden:
             i.set_sensitive(True)
 
@@ -1004,6 +1118,16 @@ class EditFamily(EditPrimary):
         person = sel.run()
 
         if person:
+            if not self.parent_selection_current(database, family, snapshot):
+                return
+            try:
+                person = database.get_person_from_handle(person.handle)
+            except HandleError:
+                person = None
+            if person is None or any(
+                ref.ref == person.handle for ref in family.get_child_ref_list()
+            ):
+                return
             self.check_for_existing_family(
                 self.obj.get_father_handle(), person.handle, self.obj.handle
             )
@@ -1039,6 +1163,9 @@ class EditFamily(EditPrimary):
         self.update_father(None)
 
     def sel_father_clicked(self, obj):
+        database = self.dbstate.db
+        family = self.obj
+        snapshot = deepcopy(family.serialize())
         for i in self.hidden:
             i.set_sensitive(True)
 
@@ -1052,6 +1179,16 @@ class EditFamily(EditPrimary):
         )
         person = sel.run()
         if person:
+            if not self.parent_selection_current(database, family, snapshot):
+                return
+            try:
+                person = database.get_person_from_handle(person.handle)
+            except HandleError:
+                person = None
+            if person is None or any(
+                ref.ref == person.handle for ref in family.get_child_ref_list()
+            ):
+                return
             self.check_for_existing_family(
                 person.handle, self.obj.get_mother_handle(), self.obj.handle
             )
@@ -1272,7 +1409,7 @@ class EditFamily(EditPrimary):
         if uses_dupe_id:
             msg1 = _("Cannot save family. ID already exists.")
             msg2 = _(
-                "You have attempted to use the existing Gramps ID with "
+                "You have attempted to use the existing Record ID with "
                 "value %(id)s. This value is already used. Please "
                 "enter a different ID or leave "
                 "blank to get the next available ID value."

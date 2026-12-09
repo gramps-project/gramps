@@ -39,6 +39,7 @@ __all__ = [
 #
 # -------------------------------------------------------------------------
 import logging
+from collections.abc import Iterable
 
 _LOG = logging.getLogger(".widgets.monitoredwidgets")
 
@@ -61,9 +62,11 @@ from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
 from ..autocomp import StandardCustomSelector, fill_entry
+from ..fieldhelp import set_date_control_help
 from gramps.gen.datehandler import displayer, parser
 from gramps.gen.lib.date import Date, NextYear
-from gramps.gen.errors import ValidationError
+from gramps.gen.errors import HandleError, ValidationError
+from gramps.gen.types import TagHandle
 
 # -------------------------------------------------------------------------
 #
@@ -643,6 +646,8 @@ class MonitoredDate:
 
         self.text_obj.set_editable(not readonly)
         self.button_obj.set_sensitive(not readonly)
+        set_date_control_help(self.text_obj)
+        set_date_control_help(self.button_obj)
 
     def set_date(self, widget):
         """
@@ -842,19 +847,14 @@ class MonitoredTagList:
         self.track = track
         self.db = db
         self.set_list = set_list
-
-        self.tag_list = []
-        for handle in get_list():
-            tag = self.db.get_tag_from_handle(handle)
-            if tag:
-                self.tag_list.append((handle, tag.get_name()))
-
-        self.all_tags = []
-        for handle in self.db.get_tag_handles(sort_handles=True):
-            tag = self.db.get_tag_from_handle(handle)
-            self.all_tags.append((tag.get_handle(), tag.get_name()))
+        self.get_list = get_list
+        self.readonly = readonly
+        self.live = True
+        self.tag_list = self.recorded_tags(get_list())
+        self.all_tags = self.recorded_tags(self.db.get_tag_handles(sort_handles=True))
 
         self.label = label
+        self.label.connect("destroy", self.cb_tag_owner_destroy)
         self.label.set_halign(Gtk.Align.START)
         self.label.set_ellipsize(Pango.EllipsizeMode.END)
         image = Gtk.Image()
@@ -892,12 +892,73 @@ class MonitoredTagList:
             event.type == Gdk.EventType.KEY_PRESS
             and event.keyval in (_RETURN, _KP_ENTER)
         ):
-            from ..editors import EditTagList
+            message = self.edit_tags()
+            if message and self.live:
+                from ..dialog import WarningDialog
 
-            editor = EditTagList(self.tag_list, self.all_tags, self.uistate, self.track)
-            if editor.return_list is not None:
-                self.tag_list = editor.return_list
-                self._display()
-                self.set_list([item[0] for item in self.tag_list])
+                WarningDialog(_("Tag selection"), message, parent=self.uistate.window)
             return True
         return False
+
+    def cb_tag_owner_destroy(self, widget: Gtk.Widget) -> None:
+        """Reject delayed tag selection after the owning editor closes."""
+        self.live = False
+
+    def recorded_tags(
+        self, handles: Iterable[TagHandle]
+    ) -> list[tuple[TagHandle, str]]:
+        """Retain exact handles, order and unavailable assigned tags for selection."""
+        values = []
+        for handle in handles:
+            try:
+                tag = self.db.get_tag_from_handle(handle)
+            except HandleError:
+                tag = None
+            values.append(
+                (handle, tag.get_name() if tag else _("Unavailable tag: %s") % handle)
+            )
+        return values
+
+    def tag_context_error(self) -> str:
+        """Keep membership selection within its original writable native owner."""
+        manager = getattr(self.uistate, "viewmanager", None)
+        if (
+            not self.live
+            or not self.db.is_open()
+            or (manager is not None and manager.dbstate.db is not self.db)
+        ):
+            return _("The original tag owner or family tree is no longer open.")
+        if self.readonly or self.db.readonly:
+            return _("This record is read-only.")
+        return ""
+
+    def edit_tags(self) -> str:
+        """Stage native tag membership while preserving retained assignment order."""
+        from ..editors import EditTagList
+
+        error = self.tag_context_error()
+        if error:
+            return error
+        original = tuple(self.get_list())
+        self.tag_list = self.recorded_tags(list(original))
+        self.all_tags = self.recorded_tags(self.db.get_tag_handles(sort_handles=True))
+        editor = EditTagList(self.tag_list, self.all_tags, self.uistate, self.track)
+        if editor.return_list is None:
+            return ""
+        error = self.tag_context_error()
+        if error:
+            return error
+        if tuple(self.get_list()) != original:
+            return _("The owner's tag list changed. Select the tags again.")
+        selected = [handle for handle, name in editor.return_list]
+        for handle in set(selected).difference(original):
+            try:
+                tag = self.db.get_tag_from_handle(handle)
+            except HandleError:
+                tag = None
+            if tag is None:
+                return _("A selected tag is unavailable. Select the tags again.")
+        self.tag_list = self.recorded_tags(selected)
+        self.set_list(selected)
+        self._display()
+        return ""

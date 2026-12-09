@@ -745,11 +745,13 @@ class FanChartDescWidget(FanChartBaseWidget):
         """
         no drag occurred, expand or collapse the section
         """
+        self.notify_chart_changing()
         self.toggle_cell_state(self._mouse_click_cell_address)
         self._compute_angles(*self.rootangle_rad)
         self._mouse_click = False
         self.draw()
         self.queue_draw()
+        self.notify_chart_changed()
 
     def toggle_cell_state(self, cell_address):
         """
@@ -798,6 +800,8 @@ class FanChartDescGrampsGUI(FanChartGrampsGUI):
         Fill the data structures with the active data. This initializes all
         data.
         """
+        self.fan.notify_chart_changing()
+        self.format_helper.clear_cache()
         root_person_handle = self.get_active("Person")
         self.fan.set_values(
             root_person_handle,
@@ -818,3 +822,4 @@ class FanChartDescGrampsGUI(FanChartGrampsGUI):
         self.fan.reset()
         self.fan.draw()
         self.fan.queue_draw()
+        self.fan.notify_chart_changed()

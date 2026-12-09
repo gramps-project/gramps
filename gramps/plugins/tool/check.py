@@ -37,6 +37,8 @@ import os
 from io import StringIO
 from collections import defaultdict
 import time
+from collections.abc import Callable
+from typing import Any
 
 # ------------------------------------------------------------------------
 #
@@ -93,6 +95,8 @@ from gramps.gen.display.name import displayer as _nd
 from gramps.gui.glade import Glade
 from gramps.gen.errors import HandleError
 
+LOG = logging.getLogger(__name__)
+
 # table for handling control chars in notes.
 # All except 09, 0A, 0D are replaced with space.
 strip_dict = dict.fromkeys(
@@ -116,10 +120,54 @@ class ProgressMeter:
 
 # -------------------------------------------------------------------------
 #
+# RepairProgress
+#
+# -------------------------------------------------------------------------
+class RepairProgress:
+    """Own a native progress meter and guard its GTK event boundaries."""
+
+    def __init__(
+        self,
+        meter: Any,
+        require_owner: Callable[[], None],
+        cleanup_error: Callable[[str], None],
+    ) -> None:
+        """Retain the operation's meter, original owner and cleanup reporting."""
+        self._meter = meter
+        self._require_owner = require_owner
+        self._cleanup_error = cleanup_error
+        self._closed = False
+
+    def set_pass(self, *args: Any) -> None:
+        """Check the owner before and after dispatching pending GTK events."""
+        self._require_owner()
+        self._meter.set_pass(*args)
+        self._require_owner()
+
+    def step(self) -> Any:
+        """Retain the native progress return value and reject owner changes."""
+        self._require_owner()
+        result = self._meter.step()
+        self._require_owner()
+        return result
+
+    def close(self) -> None:
+        """Attempt cleanup once without masking the operation's failure."""
+        if not self._closed:
+            self._closed = True
+            try:
+                self._meter.close()
+            except Exception as error:
+                LOG.exception("Could not close integrity progress")
+                self._cleanup_error(_("Progress could not be closed: %s") % error)
+
+
+# -------------------------------------------------------------------------
+#
 # Low Level repair
 #
 # -------------------------------------------------------------------------
-def cross_table_duplicates(db, uistate):
+def cross_table_duplicates(db: Any, uistate: Any, progress: Any = None) -> bool:
     """
     Function to find the presence of identical handles that occur in different
     database tables.
@@ -135,27 +183,30 @@ def cross_table_duplicates(db, uistate):
         parent = uistate.window
     else:
         parent = None
-    progress = ProgressMeter(_("Checking Database"), "", parent=parent)
-    progress.set_pass(_("Looking for cross table duplicates"), 9)
-    logging.info("Looking for cross table duplicates")
+    if progress is None:
+        progress = ProgressMeter(_("Checking Database"), "", parent=parent)
     total_nr_handles = 0
-    all_handles = set([])
-    for get_handles_func in [
-        db.get_person_handles,
-        db.get_family_handles,
-        db.get_event_handles,
-        db.get_place_handles,
-        db.get_source_handles,
-        db.get_citation_handles,
-        db.get_media_handles,
-        db.get_repository_handles,
-        db.get_note_handles,
-    ]:
-        handle_list = get_handles_func()
-        total_nr_handles += len(handle_list)
-        all_handles.update(handle_list)
-        progress.step()
-    progress.close()
+    all_handles = set()
+    try:
+        progress.set_pass(_("Looking for cross table duplicates"), 9)
+        logging.info("Looking for cross table duplicates")
+        for get_handles_func in [
+            db.get_person_handles,
+            db.get_family_handles,
+            db.get_event_handles,
+            db.get_place_handles,
+            db.get_source_handles,
+            db.get_citation_handles,
+            db.get_media_handles,
+            db.get_repository_handles,
+            db.get_note_handles,
+        ]:
+            handle_list = get_handles_func()
+            total_nr_handles += len(handle_list)
+            all_handles.update(handle_list)
+            progress.step()
+    finally:
+        progress.close()
     num_errors = total_nr_handles - len(all_handles)
     if num_errors == 0:
         logging.info("    OK: No cross table duplicates")
@@ -170,104 +221,374 @@ def cross_table_duplicates(db, uistate):
 #
 # -------------------------------------------------------------------------
 class Check(tool.BatchTool):
-    def __init__(self, dbstate, user, options_class, name, callback=None):
+    def __init__(
+        self,
+        dbstate: Any,
+        user: Any,
+        options_class: Any,
+        name: str,
+        callback: Any = None,
+    ) -> None:
+        """Run repairs once and retain separate transaction/maintenance outcomes."""
         uistate = user.uistate
-
+        self._dbstate = dbstate
+        self._origin_db = dbstate.db
+        self._origin_path = self._origin_db.get_save_path()
         tool.BatchTool.__init__(self, dbstate, user, options_class, name)
         if self.fail:
             return
-
         cli = uistate is None
+        progress_factory = ProgressMeter
         if uistate:
             from gramps.gui.utils import ProgressMeter as PM
 
-            global ProgressMeter
-            ProgressMeter = PM
+            progress_factory = PM
 
-        if self.db.readonly:
-            # TODO: split plugin in a check and repair part to support
-            # checking of a read only database
-            return
+        self._progress = []
+        self._cleanup_errors = []
+        self._signals_owned = False
+        self._repair_entered = False
+        self._repair_body_complete = False
+        self._repair_confirmed = False
+        self._maintenance_started = False
+        self._maintenance_complete = False
+        self._views_refreshed = False
+        self._phase = _("Original tree and legacy precheck")
+        self.result_text = ""
+        checker = None
+        failure = ""
+        precheck_result = ""
+        parent = uistate.window if uistate else None
 
-        # The low-level repair is bypassing the transaction mechanism.
-        # As such, we run it before starting the transaction.
-        # We only do this for the dbdir backend.
-        if self.db.__class__.__name__ == "DbBsddb":
-            if cross_table_duplicates(self.db, uistate):
-                CheckReport(
-                    uistate,
+        def cb_cleanup_error(detail: str) -> None:
+            """Retain cleanup failures alongside the primary failure."""
+            self._cleanup_errors.append(detail)
+
+        def make_progress() -> RepairProgress:
+            """Register a locally owned meter before the next event boundary."""
+            meter = RepairProgress(
+                progress_factory(_("Checking Database"), "", parent=parent),
+                self._require_original_tree,
+                cb_cleanup_error,
+            )
+            self._progress.append(meter)
+            return meter
+
+        try:
+            self._require_original_tree()
+            if getattr(self.db, "transaction", None) is not None:
+                raise RuntimeError(
                     _(
-                        "Your Family Tree contains cross table duplicate handles."
-                        "\n "
-                        "This is bad and can be fixed by making a backup of your\n"
-                        "Family Tree and importing that backup in an empty family"
-                        "\n"
-                        "tree. The rest of the checking is skipped, the Check and"
-                        "\n"
-                        "Repair tool should be run anew on this new Family Tree."
-                    ),
-                    cli,
+                        "Another database transaction is active; "
+                        "repairs were not started."
+                    )
                 )
-                return
-        with DbTxn(_("Check Integrity"), self.db, batch=True) as trans:
-            self.db.disable_signals()
-            checker = CheckIntegrity(dbstate, uistate, trans)
-            # start with empty objects, broken links can be corrected below
-            # then. This is done before fixing encoding and missing photos,
-            # since otherwise we will be trying to fix empty records which are
-            # then going to be deleted.
-            checker.cleanup_empty_objects()
-            checker.fix_encoding()
-            checker.fix_alt_place_names()
-            checker.fix_ctrlchars_in_notes()
-            checker.cleanup_missing_photos(cli)
-            checker.cleanup_deleted_name_formats()
+            if self.db.__class__.__name__ == "DbBsddb" and cross_table_duplicates(
+                self.db, uistate, make_progress()
+            ):
+                precheck_result = _(
+                    "Your Family Tree contains cross table duplicate handles.\n"
+                    "Make a backup and import that backup into an empty Family "
+                    "Tree before running Check and Repair there. The remaining "
+                    "checks and repairs were skipped."
+                )
+            else:
+                trans = DbTxn(_("Check Integrity"), self.db, batch=True)
+                checker = CheckIntegrity(
+                    dbstate,
+                    uistate,
+                    trans,
+                    progress=make_progress(),
+                    require_owner=self._require_original_tree,
+                )
+                self._require_original_tree()
+                self._phase = _("Starting repair transaction")
+                with trans:
+                    self._repair_entered = True
+                    if self.db.signals_enabled():
+                        self._signals_owned = True
+                        self.db.disable_signals()
+                    self._phase = _("Repair rules and transaction exit")
+                    self._run_repair_rules(checker, cli)
+                    self._require_original_tree()
+                    self._repair_body_complete = True
+                self._repair_confirmed = True
 
-            prev_total = -1
-            total = 0
+                # Reference-map maintenance owns a separate transaction.
+                self._phase = _("Reference-map maintenance after saved repairs")
+                self._require_original_tree()
+                if checker.bad_backlinks:
+                    checker.progress.set_pass(_("Rebuilding reference maps..."), 6)
+                    self._maintenance_started = True
+                    self.db.reindex_reference_map(checker.callback)
+                    self._maintenance_complete = True
+                    checker.reference_maps_rebuilt = True
+                else:
+                    logging.info("    OK: no backlink problems found")
+        except Exception as error:
+            LOG.exception("Integrity operation failed during %s", self._phase)
+            failure = _("%(phase)s: %(error)s") % {
+                "phase": self._phase,
+                "error": str(error),
+            }
+        finally:
+            if self._signals_owned:
+                self._signals_owned = False
+                try:
+                    self._origin_db.enable_signals()
+                except Exception as error:
+                    LOG.exception("Could not restore integrity notifications")
+                    cb_cleanup_error(
+                        _("Notifications could not be restored: %s") % error
+                    )
+            for meter in self._progress:
+                meter.close()
 
-            while prev_total != total:
-                prev_total = total
+        if self._repair_entered:
+            try:
+                self._require_original_tree()
+                if self._maintenance_started and not self._maintenance_complete:
+                    raise RuntimeError(
+                        _(
+                            "Reference-map completion is unconfirmed; "
+                            "view refresh is deferred."
+                        )
+                    )
+                if not self._origin_db.signals_enabled():
+                    raise RuntimeError(
+                        _(
+                            "Notifications remain disabled by another "
+                            "operation; view refresh is deferred."
+                        )
+                    )
+                if getattr(self._origin_db, "transaction", None) is not None:
+                    raise RuntimeError(
+                        _(
+                            "A database transaction is still pending; "
+                            "view refresh is deferred."
+                        )
+                    )
+                self._origin_db.request_rebuild()
+                self._require_original_tree()
+                self._views_refreshed = True
+            except Exception as error:
+                LOG.exception("Could not refresh views after integrity operation")
+                cb_cleanup_error(_("Views could not be refreshed: %s") % error)
 
-                checker.check_for_broken_family_links()
-                checker.check_parent_relationships()
-                checker.cleanup_empty_families(cli)
-                checker.cleanup_duplicate_spouses()
+        if precheck_result:
+            self.result_text = precheck_result
+        elif self._repair_confirmed and not failure and not self._cleanup_errors:
+            try:
+                self._require_original_tree()
+                errors = checker.build_report(uistate)
+                if not errors:
+                    return
+                self.result_text = checker.text.getvalue()
+            except Exception as error:
+                LOG.exception("Could not finish the saved integrity report")
+                failure = _("Detailed result report could not be completed: %s") % error
 
-                total = checker.family_errors()
+        if failure or self._cleanup_errors:
+            self.fail = True
+            if precheck_result:
+                failure = precheck_result + ("\n" + failure if failure else "")
+            self.result_text = self._outcome_report(checker, failure)
+        self._publish_report(user, uistate, cli)
 
-            checker.fix_duplicated_grampsid()
-            checker.check_events()
-            checker.check_person_references()
-            checker.check_family_references()
-            checker.check_place_references()
-            checker.check_source_references()
-            checker.check_citation_references()
-            checker.check_media_references()
-            checker.check_repo_references()
-            checker.check_note_references()
-            checker.check_tag_references()
-            checker.check_checksum()
-            checker.check_media_sourceref()
-            checker.check_note_links()
-            checker.check_backlinks()
-            checker.fix_duplicated_event_role_names()
+    def _require_original_tree(self) -> None:
+        """Reject owner changes before continuing reads, writes or GTK work."""
+        if (
+            self._dbstate.db is not self._origin_db
+            or self.db is not self._origin_db
+            or not self._origin_db.is_open()
+            or self._origin_db.readonly
+            or self._origin_db.get_save_path() != self._origin_path
+        ):
+            raise RuntimeError(
+                _("The original writable Family Tree is no longer available.")
+            )
 
-        # rebuilding reference maps needs to be done outside of a transaction
-        # to avoid nesting transactions.
-        if checker.bad_backlinks:
-            checker.progress.set_pass(_("Rebuilding reference maps..."), 6)
-            logging.info("Rebuilding reference maps...")
-            self.db.reindex_reference_map(checker.callback)
+    def _run_repair_rules(self, checker: Any, cli: bool) -> None:
+        """Retain the original repair order and family convergence loop."""
+        self._require_original_tree()
+        # Empty objects precede encoding and missing-media repairs.
+        checker.cleanup_empty_objects()
+        checker.fix_encoding()
+        checker.fix_alt_place_names()
+        checker.fix_ctrlchars_in_notes()
+        checker.cleanup_missing_photos(cli)
+        checker.cleanup_deleted_name_formats()
+        prev_total = -1
+        total = 0
+        while prev_total != total:
+            prev_total = total
+            checker.check_for_broken_family_links()
+            checker.check_parent_relationships()
+            checker.cleanup_empty_families(cli)
+            checker.cleanup_duplicate_spouses()
+            total = checker.family_errors()
+        checker.fix_duplicated_grampsid()
+        checker.check_events()
+        checker.check_person_references()
+        checker.check_family_references()
+        checker.check_place_references()
+        checker.check_source_references()
+        checker.check_citation_references()
+        checker.check_media_references()
+        checker.check_repo_references()
+        checker.check_note_references()
+        checker.check_tag_references()
+        checker.check_checksum()
+        checker.check_media_sourceref()
+        checker.check_note_links()
+        checker.check_backlinks()
+        checker.fix_duplicated_event_role_names()
+
+    def _outcome_report(self, checker: Any, failure: str) -> str:
+        """Describe confirmed stages separately from unfinished observations."""
+        rows = [_("Check and Repair did not complete all stages.")]
+        if self._repair_confirmed:
+            rows.append(
+                _("The repair transaction completed and its changes were saved.")
+            )
+        elif self._repair_body_complete:
+            rows.append(
+                _(
+                    "Repair rules finished, but transaction completion is "
+                    "unconfirmed. Changes may already have been saved."
+                )
+            )
+        elif self._repair_entered:
+            rows.append(
+                _(
+                    "Repair rules stopped before completion. The backend's "
+                    "saved or reverted changes are unconfirmed."
+                )
+            )
         else:
-            logging.info("    OK: no backlink problems found")
+            rows.append(_("No repair rules were run."))
+        if self._maintenance_complete:
+            rows.append(_("Reference-map maintenance completed."))
+        elif self._maintenance_started:
+            rows.append(
+                _(
+                    "Reference-map maintenance did not report completion; "
+                    "its outcome is unconfirmed."
+                )
+            )
+        elif checker is not None and checker.bad_backlinks:
+            rows.append(_("Reference-map maintenance was required but did not start."))
+        else:
+            rows.append(_("Reference-map maintenance was not run."))
+        rows.append(
+            _("A view refresh was requested.")
+            if self._views_refreshed
+            else _("A view refresh was not confirmed.")
+        )
+        if failure:
+            rows.extend(("", failure))
+        rows.extend(self._cleanup_errors)
+        rows.extend(
+            (
+                "",
+                _(
+                    "This result does not rerun repairs. A further repair "
+                    "requires a fresh launch and the Undo-history warning."
+                ),
+            )
+        )
+        if checker is not None:
+            if self._repair_confirmed:
+                try:
+                    self._require_original_tree()
+                    checker.text = StringIO()
+                    checker.build_report(announce_success=False)
+                    rows.extend(
+                        (
+                            "",
+                            _("Detailed results from saved repairs:"),
+                            checker.text.getvalue(),
+                        )
+                    )
+                except Exception as error:
+                    LOG.exception("Could not assemble detailed integrity results")
+                    rows.extend(
+                        (
+                            "",
+                            _("Detailed results are incomplete: %s") % error,
+                            checker.text.getvalue(),
+                        )
+                    )
+            rows.extend(
+                (
+                    "",
+                    _(
+                        "Observations collected before completion; these "
+                        "counts alone do not confirm saved changes:"
+                    ),
+                    checker.observation_summary(),
+                )
+            )
+        return "\n".join(rows)
 
-        self.db.enable_signals()
-        self.db.request_rebuild()
+    def _publish_report(self, user: Any, uistate: Any, cli: bool) -> None:
+        """Display retained text without restarting repair or maintenance."""
+        try:
+            CheckReport(
+                uistate,
+                self.result_text,
+                cli,
+                refresh_callback=(
+                    self.cb_refresh_views
+                    if (
+                        self._repair_confirmed
+                        and not self._views_refreshed
+                        and not (
+                            self._maintenance_started and not self._maintenance_complete
+                        )
+                    )
+                    else None
+                ),
+            )
+        except Exception as error:
+            self.fail = True
+            LOG.exception("Could not display retained integrity results")
+            user.notify_error(
+                _("Integrity results could not be displayed"),
+                self.result_text + "\n\n" + str(error),
+            )
 
-        errs = checker.build_report(uistate)
-        if errs:
-            CheckReport(uistate, checker.text.getvalue(), cli)
+    def cb_refresh_views(self) -> str:
+        """Retry only original-tree view notification after confirmed repairs."""
+        try:
+            self._require_original_tree()
+            if not self._repair_confirmed:
+                return _("Repair completion is unconfirmed; no refresh was requested.")
+            if self._maintenance_started and not self._maintenance_complete:
+                return _(
+                    "Reference-map completion is unconfirmed; "
+                    "no refresh was requested."
+                )
+            if not self._origin_db.signals_enabled():
+                return _(
+                    "Notifications are still disabled by another operation; "
+                    "no refresh was requested."
+                )
+            if getattr(self._origin_db, "transaction", None) is not None:
+                return _(
+                    "A database transaction is still pending; "
+                    "no refresh was requested."
+                )
+            self._origin_db.request_rebuild()
+            self._require_original_tree()
+            self._views_refreshed = True
+            return _(
+                "A view refresh was requested. Repairs and reference-map maintenance "
+                "were not run again."
+            )
+        except Exception as error:
+            LOG.exception("Could not retry integrity view notification")
+            return _("Views could not be refreshed: %s") % error
 
 
 # -------------------------------------------------------------------------
@@ -276,14 +597,24 @@ class Check(tool.BatchTool):
 #
 # -------------------------------------------------------------------------
 class CheckIntegrity:
-    def __init__(self, dbstate, uistate, trans):
+    def __init__(
+        self,
+        dbstate: Any,
+        uistate: Any,
+        trans: DbTxn,
+        progress: Any = None,
+        require_owner: Callable[[], None] | None = None,
+    ) -> None:
+        """Retain native repair counters bound to the transaction's database."""
         self.uistate = uistate
         if self.uistate:
             self.parent_window = self.uistate.window
         else:
             self.parent_window = None
-        self.db = dbstate.db
+        self.db = trans.db
         self.trans = trans
+        self._require_owner = require_owner
+        self.reference_maps_rebuilt = False
         self.bad_photo = []
         self.replaced_photo = []
         self.removed_photo = []
@@ -316,8 +647,10 @@ class CheckIntegrity:
         self.duplicated_event_role_references = 0
         self.text = StringIO()
         self.last_img_dir = config.get("behavior.addmedia-image-dir")
-        self.progress = ProgressMeter(
-            _("Checking Database"), "", parent=self.parent_window
+        self.progress = (
+            progress
+            if progress is not None
+            else ProgressMeter(_("Checking Database"), "", parent=self.parent_window)
         )
         self.explanation = Note(
             _(
@@ -328,6 +661,50 @@ class CheckIntegrity:
             % time.strftime("%x %X", time.localtime())
         )
         self.explanation.set_handle(create_id())
+
+    def require_owner(self) -> None:
+        """Guard native modal decisions before they publish repair changes."""
+        if self._require_owner is not None:
+            self._require_owner()
+
+    def observation_summary(self) -> str:
+        """Describe retained counters without reading records or claiming fixes."""
+        groups = (
+            (_("Missing media retained"), len(self.bad_photo)),
+            (_("Media replacements attempted"), len(self.replaced_photo)),
+            (_("Media removals attempted"), len(self.removed_photo)),
+            (_("Empty families"), len(self.empty_family)),
+            (_("Broken child/family links"), len(self.broken_links)),
+            (_("Broken spouse/family links"), len(self.broken_parent_links)),
+            (_("Duplicate spouse links"), len(self.duplicate_links)),
+            (_("Family relationship changes"), len(self.fam_rel)),
+            (_("Invalid events"), len(self.invalid_events)),
+            (_("Invalid birth events"), len(self.invalid_birth_events)),
+            (_("Invalid death events"), len(self.invalid_death_events)),
+            (_("Invalid person references"), len(self.invalid_person_references)),
+            (_("Invalid family references"), len(self.invalid_family_references)),
+            (_("Invalid place references"), len(self.invalid_place_references)),
+            (_("Invalid source references"), len(self.invalid_source_references)),
+            (_("Invalid citation references"), len(self.invalid_citation_references)),
+            (_("Invalid repository references"), len(self.invalid_repo_references)),
+            (_("Invalid media references"), len(self.invalid_media_references)),
+            (_("Invalid note references"), len(self.invalid_note_references)),
+            (_("Invalid tag references"), len(self.invalid_tag_references)),
+            (_("Invalid dates"), len(self.invalid_dates)),
+            (_("Invalid name formats"), len(self.removed_name_format)),
+            (_("Invalid source citations"), len(self.replaced_sourceref)),
+            (_("Empty objects"), sum(map(len, self.empty_objects.values()))),
+            (_("Place problems"), self.place_errors),
+            (_("Duplicate Record IDs"), self.duplicated_gramps_ids),
+            (_("Bad backlinks"), self.bad_backlinks),
+            (_("Bad note links"), self.bad_note_links),
+            (_("Duplicate event role names"), self.duplicated_event_role_names),
+            (
+                _("Duplicate event role references"),
+                self.duplicated_event_role_references,
+            ),
+        )
+        return "\n".join("%s: %d" % pair for pair in groups)
 
     def family_errors(self):
         return (
@@ -758,7 +1135,9 @@ class CheckIntegrity:
         missmedia_action = 0
 
         # ---------------------------------------------------------------------
-        def remove_clicked():
+        def cb_remove_clicked() -> None:
+            """Apply the native missing-media removal only to the original tree."""
+            self.require_owner()
             # File is lost => remove all references and the object itself
 
             for handle in self.db.get_person_handles(sort_handles=False):
@@ -803,17 +1182,26 @@ class CheckIntegrity:
                 "        FAIL: media object and all references to " "it removed"
             )
 
-        def leave_clicked():
+        def cb_leave_clicked() -> None:
+            """Retain the native missing-media reference for the original tree."""
+            self.require_owner()
             self.bad_photo.append(objectid)
             logging.warning("        FAIL: references to missing file kept")
 
-        def select_clicked():
+        def cb_select_clicked() -> None:
+            """Choose a native replacement while preserving modal cleanup."""
+            self.require_owner()
+
             # File is lost => select a file to replace the lost one
-            def fs_close_window(dummy):
+            def cb_fs_close_window(dummy: Any) -> None:
+                """Retain the missing reference when replacement is cancelled."""
+                self.require_owner()
                 self.bad_photo.append(objectid)
                 logging.warning("        FAIL: references to missing file " "kept")
 
-            def fs_ok_clicked(obj):
+            def cb_fs_ok_clicked(obj: Any) -> None:
+                """Recheck the original owner after the native chooser returns."""
+                self.require_owner()
                 name = fs_top.get_filename()
                 if os.path.isfile(name):
                     obj = self.db.get_media_from_handle(objectid)
@@ -835,12 +1223,15 @@ class CheckIntegrity:
                 _("_Cancel"), Gtk.ResponseType.CANCEL, _("_OK"), Gtk.ResponseType.OK
             )
             fs_top.set_current_folder(self.last_img_dir)
-            response = fs_top.run()
-            if response == Gtk.ResponseType.OK:
-                fs_ok_clicked(fs_top)
-            elif response == Gtk.ResponseType.CANCEL:
-                fs_close_window(fs_top)
-            fs_top.destroy()
+            try:
+                response = fs_top.run()
+                self.require_owner()
+                if response == Gtk.ResponseType.OK:
+                    cb_fs_ok_clicked(fs_top)
+                elif response == Gtk.ResponseType.CANCEL:
+                    cb_fs_close_window(fs_top)
+            finally:
+                fs_top.destroy()
 
         # --------------------------------------------------------------------
 
@@ -880,12 +1271,13 @@ class CheckIntegrity:
                                 "or select a new file."
                             )
                             % {"file_name": "<b>%s</b>" % photo_name},
-                            remove_clicked,
-                            leave_clicked,
-                            select_clicked,
+                            cb_remove_clicked,
+                            cb_leave_clicked,
+                            cb_select_clicked,
                             parent=self.uistate.window,
                         )
                         missmedia_action = mmd.default_action
+                        self.require_owner()
                     elif missmedia_action == 1:
                         logging.warning(
                             '    FAIL: media object "%(desc)s" '
@@ -893,7 +1285,7 @@ class CheckIntegrity:
                             "found",
                             {"desc": photo_desc, "name": photo_name},
                         )
-                        remove_clicked()
+                        cb_remove_clicked()
                     elif missmedia_action == 2:
                         logging.warning(
                             '    FAIL: media object "%(desc)s" '
@@ -901,7 +1293,7 @@ class CheckIntegrity:
                             "found",
                             {"desc": photo_desc, "name": photo_name},
                         )
-                        leave_clicked()
+                        cb_leave_clicked()
                     elif missmedia_action == 3:
                         logging.warning(
                             '    FAIL: media object "%(desc)s" '
@@ -909,7 +1301,7 @@ class CheckIntegrity:
                             "found",
                             {"desc": photo_desc, "name": photo_name},
                         )
-                        select_clicked()
+                        cb_select_clicked()
             self.progress.step()
         if len(self.bad_photo + self.removed_photo) == 0:
             logging.info("    OK: no missing photos found")
@@ -2374,7 +2766,7 @@ class CheckIntegrity:
             + self.db.get_number_of_sources()
         )
 
-        self.progress.set_pass(_("Looking for Duplicated Gramps ID " "problems"), total)
+        self.progress.set_pass(_("Looking for Duplicated Record ID " "problems"), total)
         logging.info("Looking for Duplicated Gramps ID problems")
         gid_list = []
         for citation in self.db.iter_citations():
@@ -2722,8 +3114,8 @@ class CheckIntegrity:
     def commit_tag(self, tag, trans, dummy):
         self.db.add_tag(tag, trans)
 
-    def build_report(self, uistate=None):
-        """build the report from various counters"""
+    def build_report(self, uistate: Any = None, announce_success: bool = True) -> int:
+        """Build native detail, distinguishing completed reference maintenance."""
         self.progress.close()
         bad_photos = len(self.bad_photo)
         replaced_photos = len(self.replaced_photo)
@@ -2782,6 +3174,8 @@ class CheckIntegrity:
         )
 
         if errors == 0:
+            if not announce_success:
+                return 0
             if uistate:
                 OkDialog(
                     _("No errors were found"),
@@ -3119,8 +3513,8 @@ class CheckIntegrity:
             self.text.write(
                 # Translators: leave all/any {...} untranslated
                 ngettext(
-                    "{quantity} Duplicated Gramps ID fixed\n",
-                    "{quantity} Duplicated Gramps IDs fixed\n",
+                    "{quantity} Duplicated Record ID fixed\n",
+                    "{quantity} Duplicated Record IDs fixed\n",
                     dup_gramps_ids,
                 ).format(quantity=dup_gramps_ids)
             )
@@ -3153,8 +3547,17 @@ class CheckIntegrity:
 
         if self.bad_backlinks:
             self.text.write(
-                _("%d bad backlinks were fixed;\n") % self.bad_backlinks
-                + _("All reference maps have been rebuilt.")
+                (
+                    _("%d bad backlinks were fixed;\n")
+                    if self.reference_maps_rebuilt
+                    else _("%d bad backlinks were found;\n")
+                )
+                % self.bad_backlinks
+                + (
+                    _("All reference maps have been rebuilt.")
+                    if self.reference_maps_rebuilt
+                    else _("Reference-map rebuilding was not confirmed.")
+                )
                 + "\n"
             )
 
@@ -3183,7 +3586,16 @@ class CheckIntegrity:
 class CheckReport(ManagedWindow):
     """Report out the results"""
 
-    def __init__(self, uistate, text, cli=0):
+    def __init__(
+        self,
+        uistate: Any,
+        text: str,
+        cli: int = 0,
+        refresh_callback: Callable[[], str] | None = None,
+    ) -> None:
+        """Present retained results with optional notification-only recovery."""
+        self._refresh_callback = refresh_callback
+        self._retained_text = text
         if cli:
             print(text)
 
@@ -3194,7 +3606,14 @@ class CheckReport(ManagedWindow):
             topdialog.get_object("close").connect("clicked", self.close)
             window = topdialog.toplevel
             textwindow = topdialog.get_object("textwindow")
+            textwindow.set_editable(False)
             textwindow.get_buffer().set_text(text)
+            self._result_buffer = textwindow.get_buffer()
+            if refresh_callback is not None:
+                refresh = Gtk.Button.new_with_mnemonic(_("_Retry View Refresh"))
+                refresh.connect("clicked", self.cb_refresh_views)
+                window.get_action_area().pack_start(refresh, False, False, 0)
+                refresh.show()
 
             self.set_window(
                 window,
@@ -3205,6 +3624,16 @@ class CheckReport(ManagedWindow):
             self.setup_configs("interface.checkreport", 450, 400)
 
             self.show()
+
+    def cb_refresh_views(self, button: Gtk.Button) -> None:
+        """Append a refresh result without mutating the retained repair report."""
+        if self._refresh_callback is not None:
+            button.set_sensitive(False)
+            try:
+                result = self._refresh_callback()
+                self._result_buffer.set_text(self._retained_text + "\n\n" + result)
+            finally:
+                button.set_sensitive(True)
 
     def build_menu_names(self, obj):
         return (_("Check and Repair"), None)

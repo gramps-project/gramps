@@ -46,4 +46,4 @@ class RegExpIdOf(RegExpIdBase):
     """
 
     name = _("Places with Id containing <text>")
-    description = _("Matches places whose Gramps ID matches " "the regular expression")
+    description = _("Matches places whose Record ID matches " "the regular expression")

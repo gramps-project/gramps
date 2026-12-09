@@ -31,6 +31,8 @@ Geography for places
 import time
 import operator
 from collections import defaultdict
+from copy import deepcopy
+from typing import Any
 
 # -------------------------------------------------------------------------
 #
@@ -47,11 +49,13 @@ import logging
 from gi.repository import Gdk
 from gi.repository import Gtk
 from gramps.gen.const import GRAMPS_LOCALE as glocale
-from gramps.gen.lib import EventType
+from gramps.gen.lib import Date, EventType, Place
 from gramps.gen.lib import PlaceType
 from gramps.gen.config import config
 from gramps.gen.display.place import displayer as _pd
 from gramps.gen.utils.place import conv_lat_lon
+from gramps.gen.types import PlaceHandle
+from gramps.gui.placehistory import PlaceViewingDate, date_from_state
 from gramps.gui.views.bookmarks import PlaceBookmarks
 from gramps.plugins.lib.maps.geography import GeoGraphyView
 from gramps.plugins.lib.maps import constants
@@ -204,6 +208,14 @@ class GeoPlaces(GeoGraphyView):
     )
 
     def __init__(self, pdata, dbstate, uistate, nav_group=0):
+        self.place_context_date: Date | None = None
+        self.date_controls: PlaceViewingDate | None = None
+        self._map_building = False
+        self._map_database = dbstate.db
+        self._map_build_database = dbstate.db
+        self._map_scope: list[PlaceHandle] = []
+        self._map_name_rows: list[tuple[list[Any], int, PlaceHandle]] = []
+        self._restore_place_scope: list[PlaceHandle] | None = None
         self.window_name = _("Places map")
         GeoGraphyView.__init__(
             self, self.window_name, pdata, dbstate, uistate, PlaceBookmarks, nav_group
@@ -227,6 +239,135 @@ class GeoPlaces(GeoGraphyView):
         self.cal = config.get("preferences.calendar-format-report")
         self.plc_color = []
         self.plc_custom_color = defaultdict(set)
+
+    def build_widget(self) -> Gtk.Widget | None:
+        """Add explicit historical map naming beside the original map controls."""
+        widget = super().build_widget()
+        if widget is not None and config.get("interface.modern-workspace"):
+            self.date_controls = PlaceViewingDate(
+                self,
+                self.map_context_available,
+                self.apply_viewing_date,
+                default_label=_(
+                    "Map locations use native default names and display settings."
+                ),
+                dated_label=_(
+                    "Map locations with historical names at %s. Native date matching uses "
+                    "the date's start anchor and first applicable enclosure path; inspect "
+                    "Hierarchy for alternatives. Coordinates and marker scope are unchanged."
+                ),
+            )
+            self.vbox.pack_start(self.date_controls, False, False, 6)
+            self.vbox.reorder_child(self.date_controls, 0)
+            self.date_controls.show_all()
+        return widget
+
+    def map_context_available(self) -> bool:
+        """Keep Apply tied to the current idle view and its original map database."""
+        return bool(
+            self.active
+            and not self._map_building
+            and self.dbstate.is_open()
+            and self.dbstate.db is self._map_database
+            and self.osm is not None
+        )
+
+    def apply_viewing_date(self, date: Date | None) -> str:
+        """Replace only bound display labels, retaining markers, routes and viewport."""
+        if not self.map_context_available():
+            return _(
+                "Open this map and wait for its places to finish loading before applying a viewing date."
+            )
+        database = self._map_database
+        labels: dict[PlaceHandle, str] = {}
+        updates = []
+        for row, column, handle in self._map_name_rows:
+            if handle not in labels:
+                place = database.get_place_from_handle(handle)
+                if place is None:
+                    return _(
+                        "A displayed place is no longer available. Refresh the map before applying the viewing date."
+                    )
+                labels[handle] = _pd.display(database, place, date=date)
+            updates.append((row, column, labels[handle]))
+        if database is not self.dbstate.db or not self.map_context_available():
+            return _(
+                "The map's family tree changed. Reopen the map before applying a viewing date."
+            )
+        for row, column, label in updates:
+            row[column] = label
+        self.place_context_date = deepcopy(date)
+        if self.menu is not None and self.menu.get_mapped():
+            self.menu.popdown()
+        self.osm.queue_draw()
+        return ""
+
+    def capture_task_state(self) -> dict[str, Any]:
+        """Keep exact displayed Place handles, date drafts and viewport tree-local."""
+        state = super().capture_task_state()
+        state["place_viewing_date"] = (
+            self.date_controls.capture_state() if self.date_controls else {}
+        )
+        state["map_place_scope"] = list(self._map_scope)
+        if self.osm is not None:
+            state["map_viewport"] = (
+                self.osm.props.latitude,
+                self.osm.props.longitude,
+                self.osm.props.zoom,
+            )
+        return state
+
+    def restore_task_state(self, state: dict[str, Any]) -> None:
+        """Rebuild the task's exact handle scope with its applied date and pending draft."""
+        super().restore_task_state(state)
+        if not self.dbstate.is_open() or self._map_building:
+            return
+        date_state = state.get("place_viewing_date", {})
+        self.place_context_date = date_from_state(date_state.get("date"))
+        if self.date_controls is not None:
+            self.date_controls.restore_state(date_state)
+        if "map_place_scope" in state:
+            self._restore_place_scope = list(state["map_place_scope"])
+            self._createmap(None)
+        self.restore_task_position(state)
+
+    def restore_task_position(self, state: dict[str, Any]) -> None:
+        """Restore a pinned map viewport without changing provider or saved settings."""
+        super().restore_task_position(state)
+        viewport = state.get("map_viewport")
+        if viewport is not None and self.map_context_available():
+            self.osm.set_center_and_zoom(*viewport)
+
+    def clear_view(self) -> None:
+        """Discard historical context and handle bindings when the native tree closes."""
+        self.place_context_date = None
+        self._map_scope = []
+        self._map_name_rows = []
+        self._restore_place_scope = None
+        if self.date_controls is not None:
+            self.date_controls.restore_state({})
+        super().clear_view()
+
+    def change_db(self, database: Any) -> None:
+        """Clear map-local history before rebinding the original geography workflow."""
+        if database is not self._map_database:
+            self.clear_view()
+            self._map_database = database
+        super().change_db(database)
+
+    def _append_to_places_list(
+        self,
+        *args: Any,
+        place_handle: PlaceHandle | None = None,
+        **kwargs: Any,
+    ) -> None:
+        """Bind native mutable marker and hover labels to the resolved Place handle."""
+        hover_count = len(self.places_found)
+        super()._append_to_places_list(*args, **kwargs)
+        if place_handle is not None:
+            self._map_name_rows.append((self.place_list[-1], 0, place_handle))
+            if len(self.places_found) > hover_count:
+                self._map_name_rows.append((self.places_found[-1], 0, place_handle))
 
     def get_title(self):
         """
@@ -289,15 +430,20 @@ class GeoPlaces(GeoGraphyView):
         """
         pass
 
-    def _create_one_place(self, place):
+    def _create_one_place(self, place: Place | None) -> None:
         """
         Create one entry for one place with a lat/lon.
         """
-        if place is None:
+        if (
+            place is None
+            or self.dbstate.db is not self._map_build_database
+            or self.stop
+        ):
             return
         if self.nbplaces >= self._config.get("geography.max_places"):
             return
-        descr = _pd.display(self.dbstate.db, place)
+        self._map_scope.append(place.handle)
+        descr = _pd.display(self._map_database, place, date=self.place_context_date)
         longitude = place.get_longitude()
         latitude = place.get_latitude()
         latitude, longitude = conv_lat_lon(latitude, longitude, "D.D8")
@@ -329,9 +475,32 @@ class GeoPlaces(GeoGraphyView):
                 None,  # event.gramps_id
                 None,  # family.gramps_id
                 color=colour,
+                place_handle=place.handle,
             )
+        else:
+            previous_count = len(self.place_without_coordinates)
+            self._append_to_places_without_coord(place.gramps_id, descr)
+            if len(self.place_without_coordinates) > previous_count:
+                self._map_name_rows.append(
+                    (self.place_without_coordinates[-1], 1, place.handle)
+                )
 
-    def _createmap(self, place_x):
+    def _createmap(self, place_x: PlaceHandle | None) -> None:
+        """Build native marker scope while excluding date Apply during progress callbacks."""
+        if self._map_building or not self.dbstate.is_open():
+            return
+        self._map_building = True
+        self._map_database = self.dbstate.db
+        self._map_build_database = self._map_database
+        self._map_scope = []
+        self._map_name_rows = []
+        try:
+            self._build_place_map(place_x)
+        finally:
+            self._restore_place_scope = None
+            self._map_building = False
+
+    def _build_place_map(self, place_x: PlaceHandle | None) -> None:
         """
         Create all markers for each people's event in the database which has
         a lat/lon.
@@ -339,6 +508,7 @@ class GeoPlaces(GeoGraphyView):
         if self.osm is None:
             return
         dbstate = self.dbstate
+        database = self._map_build_database
         self.place_list = []
         self.places_found = []
         self.place_without_coordinates = []
@@ -403,10 +573,20 @@ class GeoPlaces(GeoGraphyView):
             time.strftime("start createmap : " "%a %d %b %Y %H:%M:%S", time.gmtime()),
         )
         self.custom_places()
-        if self.show_all:
+        if self._restore_place_scope is not None:
+            for handle in self._restore_place_scope:
+                if self.stop or self.dbstate.db is not database:
+                    break
+                self._create_one_place(database.get_place_from_handle(handle))
+            self.message_layer.add_message(
+                _(
+                    "Showing this task's saved places. Use the existing map actions to choose a different scope."
+                )
+            )
+        elif self.show_all:
             self.show_all = False
             try:
-                places_handle = dbstate.db.get_place_handles()
+                places_handle = database.get_place_handles()
             except Exception:
                 return
             progress = ProgressMeter(
@@ -415,28 +595,37 @@ class GeoPlaces(GeoGraphyView):
             length = len(places_handle)
             progress.set_pass(_("Selecting all places"), length)
             for place_hdl in places_handle:
-                place = dbstate.db.get_place_from_handle(place_hdl)
+                if self.stop or self.dbstate.db is not database:
+                    break
+                place = database.get_place_from_handle(place_hdl)
                 self._create_one_place(place)
                 progress.step()
             progress.close()
         elif self.generic_filter:
             user = self.uistate.viewmanager.user
-            place_list = self.generic_filter.apply(dbstate.db, user=user)
+            place_list = self.generic_filter.apply(database, user=user)
             progress = ProgressMeter(
                 self.window_name, can_cancel=False, parent=self.uistate.window
             )
             length = len(place_list)
             progress.set_pass(_("Selecting all places"), length)
             for place_handle in place_list:
-                place = dbstate.db.get_place_from_handle(place_handle)
+                if self.stop or self.dbstate.db is not database:
+                    break
+                place = database.get_place_from_handle(place_handle)
                 self._create_one_place(place)
                 progress.step()
             progress.close()
             # reset completely the filter. It will be recreated next time.
             self.generic_filter = None
         elif place_x is not None:
-            place = dbstate.db.get_place_from_handle(place_x)
+            place = database.get_place_from_handle(place_x)
             self._create_one_place(place)
+            if place is None:
+                self.message_layer.add_message(
+                    _("The selected place is no longer available.")
+                )
+                return
             self.message_layer.add_message(
                 _(
                     "Right click on the map and select 'show all places'"
@@ -462,6 +651,8 @@ class GeoPlaces(GeoGraphyView):
                     "You can use filtering."
                 )
             )
+        if self.stop or self.dbstate.db is not database:
+            return
         _LOG.debug(" stop createmap.")
         _LOG.debug(
             "%s", time.strftime("begin sort : " "%a %d %b %Y %H:%M:%S", time.gmtime())

@@ -23,12 +23,16 @@ Address List display tab.
 
 # -------------------------------------------------------------------------
 #
-# Python classes
+# Standard Python modules
 #
 # -------------------------------------------------------------------------
-from gramps.gen.const import GRAMPS_LOCALE as glocale
+from typing import Any
 
-_ = glocale.translation.gettext
+# -------------------------------------------------------------------------
+#
+# GTK/Gnome modules
+#
+# -------------------------------------------------------------------------
 from gi.repository import GObject, GLib
 
 # -------------------------------------------------------------------------
@@ -36,16 +40,20 @@ from gi.repository import GObject, GLib
 # Gramps classes
 #
 # -------------------------------------------------------------------------
+from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.lib import Address
 from gramps.gen.errors import WindowActiveError
 from ...ddtargets import DdTargets
 from .addressmodel import AddressModel
 from .embeddedlist import EmbeddedList, TEXT_COL, MARKUP_COL, ICON_COL
+from ..editsecondary import OwnerDetailAcceptance
+
+_ = glocale.translation.gettext
 
 
 # -------------------------------------------------------------------------
 #
-#
+# AddrEmbedList
 #
 # -------------------------------------------------------------------------
 class AddrEmbedList(EmbeddedList):
@@ -81,8 +89,19 @@ class AddrEmbedList(EmbeddedList):
         (_("Private"), 9, 30, ICON_COL, -1, "gramps-lock"),
     ]
 
-    def __init__(self, dbstate, uistate, track, data, config_key):
+    def __init__(
+        self,
+        dbstate: Any,
+        uistate: Any,
+        track: list[int],
+        data: list[Address],
+        config_key: str,
+    ) -> None:
+        """Bind native postal rows to their original owner lifecycle."""
         self.data = data
+        self._address_live = True
+        self._address_database = dbstate.db
+        self._address_scroll_sources = set()
         EmbeddedList.__init__(
             self,
             dbstate,
@@ -93,6 +112,44 @@ class AddrEmbedList(EmbeddedList):
             config_key,
             move_buttons=True,
         )
+        self.connect("destroy", self.cb_address_retire)
+
+    def cb_address_retire(self, *args: Any) -> None:
+        """Reject delayed acceptance and release queued owner scroll callbacks."""
+        self._address_live = False
+        for source in self._address_scroll_sources:
+            GLib.source_remove(source)
+        self._address_scroll_sources.clear()
+
+    def clean_up(self) -> None:
+        """Retire before the native tab releases GTK references."""
+        self.cb_address_retire()
+        super().clean_up()
+
+    def _queue_address_scroll(self, address: Address) -> None:
+        """Resolve a new Address identity only in its surviving original owner."""
+        data = self.get_data()
+        source_id = []
+
+        def cb_scroll() -> bool:
+            """Locate the accepted Address in the current visible model once."""
+            self._address_scroll_sources.discard(source_id[0])
+            if (
+                not self._address_live
+                or self.dbstate.db is not self._address_database
+                or not self._address_database.is_open()
+                or self.get_data() is not data
+            ):
+                return False
+            model = self.tree.get_model()
+            for row in model:
+                if row[self._HANDLE_COL] is address:
+                    self.tree.scroll_to_cell(model.get_path(row.iter))
+                    break
+            return False
+
+        source_id.append(GLib.idle_add(cb_scroll))
+        self._address_scroll_sources.add(source_id[0])
 
     def get_icon_name(self):
         """
@@ -123,7 +180,7 @@ class AddrEmbedList(EmbeddedList):
             (1, 7),
         )
 
-    def add_button_clicked(self, obj):
+    def add_button_clicked(self, obj: Any) -> None:
         """
         Called when the Add button is clicked. Creates a new Address instance
         and calls the EditAddress editor with the new address. If the window
@@ -131,23 +188,29 @@ class AddrEmbedList(EmbeddedList):
         the dialog from coming up twice on the same object.
         """
         addr = Address()
+        accept = OwnerDetailAcceptance(self, addr, True, lambda: self._address_live)
+        if not accept.is_current():
+            accept.retire()
+            return
         try:
             from .. import EditAddress
 
-            EditAddress(self.dbstate, self.uistate, self.track, addr, self.add_callback)
+            EditAddress(self.dbstate, self.uistate, self.track, addr, accept)
         except WindowActiveError:
+            accept.retire()
             return
 
-    def add_callback(self, name):
+    def add_callback(self, name: Address) -> None:
         """
         Called to update the screen when a new address is added
         """
         data = self.get_data()
         data.append(name)
+        self.changed = True
         self.rebuild()
-        GLib.idle_add(self.tree.scroll_to_cell, len(data) - 1)
+        self._queue_address_scroll(name)
 
-    def edit_button_clicked(self, obj):
+    def edit_button_clicked(self, obj: Any) -> None:
         """
         Called with the Edit button is clicked. Gets the selected Address instance
         and calls the EditAddress editor with the address. If the window
@@ -156,17 +219,23 @@ class AddrEmbedList(EmbeddedList):
         """
         addr = self.get_selected()
         if addr:
+            accept = OwnerDetailAcceptance(
+                self, addr, False, lambda: self._address_live
+            )
+            if not accept.is_current():
+                accept.retire()
+                return
             try:
                 from .. import EditAddress
 
-                EditAddress(
-                    self.dbstate, self.uistate, self.track, addr, self.edit_callback
-                )
+                EditAddress(self.dbstate, self.uistate, self.track, addr, accept)
             except WindowActiveError:
+                accept.retire()
                 return
 
-    def edit_callback(self, name):
+    def edit_callback(self, name: Address) -> None:
         """
         Called to update the screen when the address changes
         """
+        self.changed = True
         self.rebuild()

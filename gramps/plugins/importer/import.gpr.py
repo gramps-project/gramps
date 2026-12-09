@@ -41,6 +41,7 @@ plg.status = STABLE
 plg.fname = "importcsv.py"
 plg.ptype = IMPORT
 plg.import_function = "importData"
+plg.import_analyser = "analyse_import"
 plg.extension = "csv"
 
 # ------------------------------------------------------------------------
@@ -62,6 +63,7 @@ plg.status = STABLE
 plg.fname = "importgedcom.py"
 plg.ptype = IMPORT
 plg.import_function = "importData"
+plg.import_analyser = "analyse_import"
 plg.extension = "ged"
 
 # ------------------------------------------------------------------------
@@ -80,6 +82,7 @@ plg.status = STABLE
 plg.fname = "importgeneweb.py"
 plg.ptype = IMPORT
 plg.import_function = "importData"
+plg.import_analyser = "analyse_import"
 plg.extension = "gw"
 
 # ------------------------------------------------------------------------
@@ -90,9 +93,9 @@ plg.extension = "gw"
 
 plg = newplugin()
 plg.id = "im_gpkg"
-plg.name = _("Gramps package (portable XML)")
+plg.name = _("native media package (portable XML)")
 plg.description = _(
-    "Import data from a Gramps package (an archived XML "
+    "Import data from a native media package (an archived XML "
     "Family Tree together with the media object files)."
 )
 plg.version = "1.0"
@@ -101,6 +104,7 @@ plg.status = STABLE
 plg.fname = "importgpkg.py"
 plg.ptype = IMPORT
 plg.import_function = "impData"
+plg.import_analyser = "analyse_import"
 plg.extension = "gpkg"
 
 # ------------------------------------------------------------------------
@@ -111,9 +115,9 @@ plg.extension = "gpkg"
 
 plg = newplugin()
 plg.id = "im_gramps"
-plg.name = _("Gramps XML Family Tree")
+plg.name = _("native XML (.gramps) Family Tree")
 plg.description = _(
-    "The Gramps XML format is a text "
+    "The native XML (.gramps) format is a text "
     "version of a Family Tree. It is "
     "read-write compatible with the "
     "present Gramps database format."
@@ -125,6 +129,7 @@ plg.fname = "importxml.py"
 plg.ptype = IMPORT
 plg.import_function = "importData"
 plg.extension = "gramps"
+plg.import_analyser = "analyse_import"
 
 # ------------------------------------------------------------------------
 #
@@ -143,6 +148,11 @@ plg.fname = "importgrdb.py"
 plg.ptype = IMPORT
 plg.import_function = "importData"
 plg.extension = "grdb"
+plg.import_analysis_unavailable_reason = _(
+    "This version of Gramps cannot import GRDB files directly. Choose Import to "
+    "view guidance on converting the database to native XML (.gramps) using an older "
+    "Gramps version. No records will be imported."
+)
 
 # ------------------------------------------------------------------------
 #
@@ -161,6 +171,12 @@ plg.fname = "importprogen.py"
 plg.ptype = IMPORT
 plg.import_function = "_importData"
 plg.extension = "def"
+plg.import_analysis_unavailable_reason = _(
+    "Pro-Gen requires companion files and mapping and import options chosen in "
+    "the next step. The selected file alone cannot be assessed. Records, "
+    "unsupported content, duplicate candidates, media availability and privacy "
+    "cannot be confirmed."
+)
 
 # ------------------------------------------------------------------------
 #
@@ -178,4 +194,5 @@ plg.status = STABLE
 plg.fname = "importvcard.py"
 plg.ptype = IMPORT
 plg.import_function = "importData"
+plg.import_analyser = "analyse_import"
 plg.extension = "vcf"

@@ -24,6 +24,8 @@
 #
 # -------------------------------------------------------------------------
 import pickle
+from collections.abc import Callable
+from typing import Any
 
 # -------------------------------------------------------------------------
 #
@@ -641,3 +643,144 @@ class EmbeddedList(ButtonTab):
         """
         self.changed = True
         self.rebuild()
+
+
+# -------------------------------------------------------------------------
+# HandleReferenceList
+# -------------------------------------------------------------------------
+class HandleReferenceList(EmbeddedList):
+    """Maintain exact occurrences in sorted lists of reusable record handles."""
+
+    _INDEX_COL: int
+
+    def __init__(self, dbstate: Any, *args: Any, **kwargs: Any) -> None:
+        """Bind delayed reference selection to this native tab and original tree."""
+        self._reference_database = dbstate.db
+        self._reference_live = True
+        super().__init__(dbstate, *args, **kwargs)
+        self.connect("destroy", self.cb_reference_destroy)
+
+    def cb_reference_destroy(self, widget: Gtk.Widget) -> None:
+        """Prevent a delayed selector or editor callback from using a closed owner."""
+        self._reference_live = False
+
+    def capture_append(self, callback: Callable[..., None]) -> Callable[..., None]:
+        """Bind an attachment callback to the original owner list and tree."""
+        snapshot = tuple(self.get_data())
+
+        def cb_append(*values: Any) -> None:
+            """Retain separate shared saves while rejecting a stale owner attachment."""
+            if not self._reference_live:
+                return
+            if not self.append_context_current(snapshot):
+                return
+            callback(*values)
+
+        return cb_append
+
+    def append_context_current(self, snapshot: tuple[str, ...]) -> bool:
+        """Reject stale owner selection before opening or completing shared editing."""
+        if not self._reference_live:
+            return False
+        if (
+            self.dbstate.db is self._reference_database
+            and self._reference_database.is_open()
+            and not self._reference_database.readonly
+            and tuple(self.get_data()) == snapshot
+        ):
+            return True
+        from ...dialog import WarningDialog
+
+        WarningDialog(
+            _("Cannot attach this evidence"),
+            _(
+                "The original tree or attachment list changed. Select the evidence again. "
+                "Any shared record already saved remains saved separately."
+            ),
+            parent=self.uistate.window,
+        )
+        return False
+
+    def find_index(self, obj: str) -> int:
+        """Resolve the selected stored occurrence without first-match guessing."""
+        model, node = self.selection.get_selected()
+        values = self.get_data()
+        if node is not None and model.get_value(node, self._HANDLE_COL) == obj:
+            index = model.get_value(node, self._INDEX_COL)
+            if 0 <= index < len(values) and values[index] == obj:
+                return index
+            return -1
+        matches = [index for index, value in enumerate(values) if value == obj]
+        return matches[0] if len(matches) == 1 else -1
+
+    def select_occurrence(self, index: int) -> bool:
+        """Select an exact stored occurrence independently of visible sorting."""
+        paths = [row.path for row in self.model if row[self._INDEX_COL] == index]
+        self.selection.unselect_all()
+        if len(paths) != 1:
+            return False
+        self.selection.select_path(paths[0])
+        self.tree.scroll_to_cell(paths[0])
+        return True
+
+    def del_button_clicked(self, obj: Any) -> None:
+        """Detach only the selected occurrence, retaining the shared record."""
+        ref = self.get_selected()
+        if ref is None:
+            return
+        index = self.find_index(ref)
+        if index < 0:
+            return
+        values = self.get_data()
+        del values[index]
+        self.changed = True
+        self.rebuild()
+        if values:
+            self.select_occurrence(min(index, len(values) - 1))
+
+    def _move_occurrence(self, index: int, destination: int, ref: str) -> None:
+        """Move a known occurrence and restore its selection after rebuilding."""
+        values = self.get_data()
+        if (
+            not 0 <= index < len(values)
+            or not 0 <= destination < len(values)
+            or values[index] != ref
+        ):
+            return
+        values.insert(destination, values.pop(index))
+        self.changed = True
+        self.rebuild()
+        self.select_occurrence(destination)
+
+    def _move_up(self, row_from: int, obj: str, selmethod: Any = None) -> None:
+        """Move the exact stored occurrence earlier, including repeated handles."""
+        self._move_occurrence(row_from, row_from - 1, obj)
+
+    def _move_down(self, row_from: int, obj: str, selmethod: Any = None) -> None:
+        """Move the exact stored occurrence later, including repeated handles."""
+        self._move_occurrence(row_from, row_from + 1, obj)
+
+    def _find_row(self, x: int, y: int) -> int:
+        """Translate a sorted drop destination into its stored insertion position."""
+        row = self.tree.get_dest_row_at_pos(x, y)
+        if row is None:
+            return len(self.get_data())
+        model = self.tree.get_model()
+        index = model.get_value(model.get_iter(row[0]), self._INDEX_COL)
+        if row[1] in (
+            Gtk.TreeViewDropPosition.BEFORE,
+            Gtk.TreeViewDropPosition.INTO_OR_BEFORE,
+        ):
+            return index
+        return index + 1
+
+    def _move(self, row_from: int, row_to: int, obj: str) -> None:
+        """Reject stale drag origins before moving an exact handle occurrence."""
+        values = self.get_data()
+        if (
+            not 0 <= row_from < len(values)
+            or not 0 <= row_to <= len(values)
+            or values[row_from] != obj
+        ):
+            return
+        super()._move(row_from, row_to, obj)

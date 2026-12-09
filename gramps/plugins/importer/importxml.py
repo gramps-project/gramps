@@ -31,7 +31,10 @@ import os
 import ntpath
 import sys
 import time
-from typing import Any, BinaryIO
+import math
+from collections.abc import Callable
+from typing import Any, BinaryIO, cast
+from xml.parsers import expat
 from xml.parsers.expat import ExpatError, ParserCreate
 from xml.sax.saxutils import escape
 from gramps.gen.const import URL_WIKISTRING
@@ -129,6 +132,12 @@ from gramps.gen.db.dbconst import (
 from gramps.gen.updatecallback import UpdateCallback
 from gramps.version import VERSION
 from gramps.gen.config import config
+from gramps.gen.plug._importanalysis import (
+    ImportAnalysis,
+    ImportAnalysisCategory,
+    ImportAnalysisLimits,
+    ImportAnalysisStatus,
+)
 
 # import gramps.plugins.lib.libgrampsxml
 from gramps.plugins.lib import libgrampsxml
@@ -165,6 +174,291 @@ EVENT_PERSON_STR = _("%(event_name)s of %(person)s")
 
 HANDLE = 0
 INSTANTIATED = 1
+
+
+# ------------------------------------------------------------
+#
+# ImportAnalysisLimitError
+#
+# ------------------------------------------------------------
+class ImportAnalysisLimitError(ValueError):
+    """Stop a review scan when the source exceeds its safe analysis scope."""
+
+
+def analyse_import(
+    source: BinaryIO,
+    *,
+    limits: ImportAnalysisLimits,
+    cancelled: Callable[[], bool],
+) -> ImportAnalysis:
+    """Count primary records in a bounded, read-only scan of Gramps XML 1.8.0."""
+    gzip_stream = None
+    records = {
+        "People": ("people", "person"),
+        "Families": ("families", "family"),
+        "Events": ("events", "event"),
+        "Places": ("places", "place"),
+        "Sources": ("sources", "source"),
+        "Citations": ("citations", "citation"),
+        "Repositories": ("repositories", "repository"),
+        "Media": ("objects", "object"),
+        "Notes": ("notes", "note"),
+        "Tags": ("tags", "tag"),
+        "DNA tests": ("dnatests", "dnatest"),
+        "DNA matches": ("dnamatches", "dnamatch"),
+    }
+    counts = {label: 0 for label in records}
+    reverse_paths = {path: label for label, path in records.items()}
+    handles: set[str] = set()
+    duplicate_handles: list[str] = []
+    missing_handles = 0
+    categories = {
+        "records": ImportAnalysisCategory(
+            ImportAnalysisStatus.INCOMPLETE,
+            _("Record counts were not completed."),
+            scope=_("Primary records declared in the current Gramps XML structure."),
+        ),
+        "unsupported_content": ImportAnalysisCategory(
+            ImportAnalysisStatus.NOT_ASSESSED,
+            _("Unsupported or unmapped content was not assessed."),
+        ),
+        "duplicate_candidates": ImportAnalysisCategory(
+            ImportAnalysisStatus.INCOMPLETE,
+            _("In-file primary-record handle assessment is incomplete."),
+            _(
+                "Repeated handles among primary records in this file only; destination records were not compared."
+            ),
+        ),
+        "media_availability": ImportAnalysisCategory(
+            ImportAnalysisStatus.NOT_ASSESSED,
+            _("Referenced media availability was not assessed."),
+        ),
+        "privacy": ImportAnalysisCategory(
+            ImportAnalysisStatus.NOT_ASSESSED,
+            _("Privacy and living-person implications were not assessed."),
+        ),
+    }
+    version: str | None = None
+
+    def result(reason: str = "") -> ImportAnalysis:
+        """Build a result that never exposes partial counts as complete."""
+        current = categories["records"]
+        if reason:
+            categories["records"] = ImportAnalysisCategory(
+                ImportAnalysisStatus.INCOMPLETE,
+                _("Record counts are incomplete."),
+                current.scope,
+                reason,
+            )
+            categories["duplicate_candidates"] = ImportAnalysisCategory(
+                ImportAnalysisStatus.INCOMPLETE,
+                _("In-file primary-record handle assessment is incomplete."),
+                categories["duplicate_candidates"].scope,
+                reason,
+                tuple(duplicate_handles),
+            )
+        return ImportAnalysis(version, dict(categories))
+
+    try:
+        if (
+            min(
+                limits.source_bytes,
+                limits.decompressed_bytes,
+                limits.chunk_bytes,
+                limits.max_depth,
+                limits.max_records,
+                limits.max_elements,
+                limits.max_findings,
+                limits.max_finding_length,
+            )
+            <= 0
+            or not math.isfinite(limits.deadline_seconds)
+            or limits.deadline_seconds <= 0
+        ):
+            return result(_("The analyzer received invalid work limits."))
+        initial = source.tell()
+        source.seek(0, os.SEEK_END)
+        source_size = source.tell() - initial
+        source.seek(initial)
+        if initial != 0:
+            return result(_("Analysis requires a stream positioned at its start."))
+        if source_size > limits.source_bytes:
+            return result(
+                _("The compressed or plain source exceeds the analysis limit.")
+            )
+        signature = source.read(2)
+        source.seek(initial)
+        stream: BinaryIO
+        if signature == b"\x1f\x8b":
+            if not GZIP_OK:
+                return result(_("Gzip analysis is unavailable in this installation."))
+            gzip_stream = gzip.GzipFile(fileobj=source, mode="rb")
+            stream = cast(BinaryIO, gzip_stream)
+        else:
+            stream = source
+        parser = ParserCreate(namespace_separator="}")
+        parser.SetParamEntityParsing(expat.XML_PARAM_ENTITY_PARSING_NEVER)
+        stack: list[str] = []
+        elements = 0
+        record_count = 0
+        root_namespace = ""
+        started = time.monotonic()
+
+        def start_element(name: str, attrs: dict[str, str]) -> None:
+            """Count primary records only under their defined XML containers."""
+            nonlocal elements, record_count, root_namespace, version, missing_handles
+            namespace, separator, local = name.rpartition("}")
+            if not separator:
+                local = name
+            if not stack:
+                root_namespace = namespace
+                if local != "database" or namespace != (
+                    "http://gramps-project.org/xml/%s/"
+                    % libgrampsxml.GRAMPS_XML_VERSION
+                ):
+                    raise ImportAnalysisLimitError(
+                        _("Only Gramps XML %s can be assessed.")
+                        % libgrampsxml.GRAMPS_XML_VERSION
+                    )
+                version = libgrampsxml.GRAMPS_XML_VERSION
+            elif namespace != root_namespace:
+                raise ImportAnalysisLimitError(
+                    _("A foreign XML namespace prevents a complete structural count.")
+                )
+            stack.append(local)
+            elements += 1
+            if len(stack) > limits.max_depth:
+                raise ImportAnalysisLimitError(_("The XML nesting limit was reached."))
+            if elements > limits.max_elements:
+                raise ImportAnalysisLimitError(_("The XML element limit was reached."))
+            label = (
+                reverse_paths.get((stack[-2], stack[-1])) if len(stack) >= 2 else None
+            )
+            if label and len(stack) >= 3 and stack[-3] == "database":
+                counts[label] += 1
+                record_count += 1
+                handle = attrs.get("handle", "").strip()
+                if not handle:
+                    missing_handles += 1
+                elif handle in handles:
+                    if (
+                        handle not in duplicate_handles
+                        and len(duplicate_handles) < limits.max_findings
+                    ):
+                        duplicate_handles.append(handle[: limits.max_finding_length])
+                else:
+                    handles.add(handle)
+                if record_count > limits.max_records:
+                    raise ImportAnalysisLimitError(
+                        _("The primary-record limit was reached.")
+                    )
+
+        def end_element(name: str) -> None:
+            """Keep the qualified element path balanced during streaming."""
+            del name
+            if stack:
+                stack.pop()
+
+        def reject_internal_subset(
+            name: str, system_id: str | None, public_id: str | None, has_subset: int
+        ) -> None:
+            """Accept the normal external DTD identifier without resolving it."""
+            del name, system_id, public_id
+            if has_subset:
+                raise ImportAnalysisLimitError(
+                    _("Internal DTD subsets are not evaluated during review.")
+                )
+
+        def reject_entity(*args: Any) -> None:
+            """Never expand custom entity declarations during analysis."""
+            del args
+            raise ImportAnalysisLimitError(
+                _("Entity declarations are not evaluated during review.")
+            )
+
+        def ignore_external_entity(
+            context: str | None,
+            base: str | None,
+            system_id: str | None,
+            public_id: str | None,
+        ) -> int:
+            """Never retrieve external DTDs or referenced resources."""
+            del context, base, system_id, public_id
+            return 1
+
+        parser.StartElementHandler = start_element
+        parser.EndElementHandler = end_element
+        parser.StartDoctypeDeclHandler = reject_internal_subset
+        parser.EntityDeclHandler = reject_entity
+        parser.ExternalEntityRefHandler = ignore_external_entity
+        expanded_bytes = 0
+        while True:
+            if cancelled():
+                return result(_("Analysis was cancelled."))
+            if time.monotonic() - started > limits.deadline_seconds:
+                return result(_("The analysis time limit was reached."))
+            chunk = stream.read(limits.chunk_bytes)
+            if not chunk:
+                parser.Parse(b"", True)
+                break
+            expanded_bytes += len(chunk)
+            if expanded_bytes > limits.decompressed_bytes:
+                return result(_("The decompressed input limit was reached."))
+            parser.Parse(chunk, False)
+        categories["records"] = ImportAnalysisCategory(
+            ImportAnalysisStatus.COMPLETE,
+            _("; ").join(
+                _("%s: %s") % (label, count) for label, count in counts.items()
+            ),
+            _(
+                "Primary record elements declared in the file; this does not predict records created or resolved during import."
+            ),
+        )
+        if missing_handles:
+            categories["duplicate_candidates"] = ImportAnalysisCategory(
+                ImportAnalysisStatus.INCOMPLETE,
+                (
+                    _("Repeated in-file primary-record handles were found.")
+                    if duplicate_handles
+                    else _(
+                        "Some primary records have no handle; duplicate assessment is incomplete."
+                    )
+                ),
+                _(
+                    "Repeated handles among primary records in this file only; destination records were not compared."
+                ),
+                _("%s primary records have no handle.") % missing_handles,
+                tuple(duplicate_handles),
+            )
+        else:
+            categories["duplicate_candidates"] = ImportAnalysisCategory(
+                ImportAnalysisStatus.COMPLETE,
+                (
+                    _("Repeated in-file primary-record handles were found.")
+                    if duplicate_handles
+                    else _(
+                        "No repeated primary-record handles were found in this file."
+                    )
+                ),
+                _(
+                    "Repeated handles among primary records in this file only; destination records were not compared."
+                ),
+                findings=tuple(duplicate_handles),
+            )
+        return ImportAnalysis(version, dict(categories))
+    except ImportAnalysisLimitError as error:
+        return result(str(error)[: limits.max_finding_length])
+    except (OSError, EOFError, ValueError, ExpatError) as error:
+        return result(
+            _("The file could not be completely assessed: %s")
+            % str(error)[: limits.max_finding_length]
+        )
+    finally:
+        if gzip_stream is not None:
+            try:
+                gzip_stream.close()
+            except OSError:
+                pass
 
 
 # -------------------------------------------------------------------------
@@ -468,7 +762,7 @@ class LineParser:
                     f.read(1)
             except IOError:
                 use_gzip = 0
-            except (ValueError, EOFError):
+            except ValueError, EOFError:
                 use_gzip = 1
         else:
             use_gzip = 0
@@ -498,7 +792,7 @@ class LineParser:
                     self.count += 1
                     if PERSON_RE.match(line):
                         self.person_count += 1
-        except (OSError, EOFError, ValueError):
+        except OSError, EOFError, ValueError:
             self.count = 0
             self.person_count = 0
 
@@ -555,7 +849,7 @@ class ImportOpenFileContextManager:
                     ofile.read(1)
             except IOError as msg:
                 use_gzip = False
-            except (ValueError, EOFError):
+            except ValueError, EOFError:
                 use_gzip = True
         else:
             use_gzip = False

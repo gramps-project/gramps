@@ -47,5 +47,5 @@ class RegExpIdOf(RegExpIdBase):
 
     name = _("Media objects with Id containing <text>")
     description = _(
-        "Matches media objects whose Gramps ID matches " "the regular expression"
+        "Matches media objects whose Record ID matches " "the regular expression"
     )

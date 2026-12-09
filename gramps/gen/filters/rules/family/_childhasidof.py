@@ -52,7 +52,7 @@ class ChildHasIdOf(RegExpIdBase):
 
     labels = [_("Person ID:")]
     name = _("Families having child with Id containing <text>")
-    description = _("Matches families where child has a specified " "Gramps ID")
+    description = _("Matches families where child has a specified " "Record ID")
     category = _("Child filters")
 
     def apply_to_one(self, db: Database, family: Family) -> bool:  # type: ignore[override]

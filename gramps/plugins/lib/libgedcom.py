@@ -964,6 +964,75 @@ class Lexer:
             LOG.debug("Error in reading Gedcom line", exc_info=True)
             return None
 
+    def is_attribute_fact(self, level: int) -> bool:
+        """Inspect a FACT subtree without consuming input or reporting errors."""
+        type_count = 0
+        consumes_children = False
+
+        def classify(child_level: int, token: int, value: str) -> bool | None:
+            """Return a route decision, or continue inspecting the subtree."""
+            nonlocal type_count, consumes_children
+            # The lexer folds continuations before checking their levels.
+            if token in (TOKEN_CONT, TOKEN_CONC):
+                return None
+            if child_level <= level:
+                return type_count == 1
+            if child_level > level + 1:
+                return None if consumes_children else False
+            if token == TOKEN_TYPE:
+                type_count += 1
+                if type_count > 1 or not value.strip():
+                    return False
+            elif token not in (TOKEN_SOUR, TOKEN_NOTE):
+                return False
+            # Referenced notes do not consume descendants. A partial pointer
+            # can still become a reference through an unread CONC/CONT line.
+            # Legacy Description notes also expose their descendants.
+            consumes_children = token == TOKEN_SOUR or (
+                token == TOKEN_NOTE
+                and bool(value.strip())
+                and not value.strip().startswith("@")
+                and not value.startswith("Description: ")
+                and not "Description: ".startswith(value)
+            )
+            return None
+
+        for child_level, token, value, _tag, _number in reversed(self.current_list):
+            decision = classify(child_level, token, value)
+            if decision is not None:
+                return decision
+
+        stream = self.ifile.ifile
+        if not stream.seekable():
+            return False
+        position = stream.tell()
+        try:
+            while raw_line := self.ifile.readline(report_errors=False):
+                try:
+                    raw_line = raw_line.lstrip(" ").rstrip("\n\r")
+                    prefix, _space, remainder = raw_line.partition(" ")
+                    child_level = int(prefix)
+                    remainder = remainder.lstrip(" ")
+                    if remainder.startswith("@"):
+                        _empty, xref, value = remainder.split("@", 2)
+                        tag = "@" + xref + "@"
+                        value = value.lstrip()
+                        if value.startswith(("CONT ", "CONC ")):
+                            tag, _space, value = value.partition(" ")
+                    else:
+                        tag, _space, value = remainder.partition(" ")
+                    token = TOKENS.get(tag, TOKEN_UNKNOWN)
+                    value = value.replace("@@", "@").lstrip()
+                except (ValueError, IndexError):
+                    # Preserve the established event path for malformed input.
+                    return False
+                decision = classify(child_level, token, value)
+                if decision is not None:
+                    return decision
+            return type_count == 1
+        finally:
+            stream.seek(position)
+
     def __fix_token_cont(self, data):
         line = self.current_list[0]
         new_value = line[2] + "\n" + data[2]
@@ -1341,7 +1410,7 @@ class BaseReader:
         """return to beginning"""
         self.ifile.seek(0)
 
-    def readline(self):
+    def readline(self, report_errors: bool = True) -> str:
         """Read a single line"""
         raise NotImplementedError()
 
@@ -1370,7 +1439,8 @@ class UTF8Reader(BaseReader):
                 ifile, encoding="utf_8", errors="replace", newline=None
             )
 
-    def readline(self):
+    def readline(self, report_errors: bool = True) -> str:
+        """Read one normalised UTF-8 line without changing diagnostic state."""
         line = self.ifile.readline()
         return line.translate(STRIP_DICT)
 
@@ -1385,7 +1455,8 @@ class UTF16Reader(BaseReader):
         )
         self.reset()
 
-    def readline(self):
+    def readline(self, report_errors: bool = True) -> str:
+        """Read one normalised UTF-16 line without changing diagnostic state."""
         line = self.ifile.readline()
         return line.translate(STRIP_DICT)
 
@@ -1399,9 +1470,10 @@ class AnsiReader(BaseReader):
             ifile, encoding="latin1", errors="replace", newline=None
         )
 
-    def readline(self):
+    def readline(self, report_errors: bool = True) -> str:
+        """Read an ANSI line, optionally reporting disallowed control codes."""
         line = self.ifile.readline()
-        if line.translate(DEL_AND_C1) != line:
+        if report_errors and line.translate(DEL_AND_C1) != line:
             self.report_error(
                 "DEL or C1 control chars in line did you mean " "CHAR cp1252??", line
             )
@@ -1417,7 +1489,8 @@ class CP1252Reader(BaseReader):
             ifile, encoding="cp1252", errors="replace", newline=None
         )
 
-    def readline(self):
+    def readline(self, report_errors: bool = True) -> str:
+        """Read one normalised CP1252 line without changing diagnostic state."""
         line = self.ifile.readline()
         return line.translate(STRIP_DICT)
 
@@ -1836,7 +1909,7 @@ class AnselReader(BaseReader):
         b"\xf9\x68": "\u1e2b",
     }
 
-    def __ansel_to_unicode(self, text):
+    def __ansel_to_unicode(self, text: bytes, report_errors: bool = True) -> str:
         """Convert an ANSEL encoded text to unicode"""
 
         buff = StringIO()
@@ -1881,7 +1954,7 @@ class AnselReader(BaseReader):
             buff.write(head)
         ans = buff.getvalue()
 
-        if error:
+        if error and report_errors:
             # e.g. Illegal character (oxAB) (0xCB)... 1 NOTE xyz?pqr?lmn
             self.report_error(_("Illegal character%s") % error, ans)
         buff.close()
@@ -1895,10 +1968,11 @@ class AnselReader(BaseReader):
             ifile, encoding="ascii", errors="surrogateescape", newline=None
         )
 
-    def readline(self):
+    def readline(self, report_errors: bool = True) -> str:
+        """Read an ANSEL line, optionally reporting illegal characters."""
         line = self.ifile.readline()
         linebytes = line.encode(encoding="ascii", errors="surrogateescape")
-        return self.__ansel_to_unicode(linebytes)
+        return self.__ansel_to_unicode(linebytes, report_errors)
 
 
 # -------------------------------------------------------------------------
@@ -2766,6 +2840,7 @@ class GedcomParser(UpdateCallback):
             TOKEN_RIN: self.__family_cust_attr,
             TOKEN_SUBM: self.__ignore,
             TOKEN_ATTR: self.__family_attr,
+            TOKEN_FACT: self.__family_fact,
         }
         self.func_list.append(self.family_func)
 
@@ -4159,7 +4234,7 @@ class GedcomParser(UpdateCallback):
         self.__do_photo(state)
 
         self.__check_msgs(
-            _("INDI (individual) Gramps ID %s") % person.get_gramps_id(), state, person
+            _("INDI (individual) Record ID %s") % person.get_gramps_id(), state, person
         )
         # commit the person to the database
         self.dbase.commit_person(person, self.trans, state.person.change)
@@ -5542,7 +5617,7 @@ class GedcomParser(UpdateCallback):
         self.__add_default_tag(family)
 
         self.__check_msgs(
-            _("FAM (family) Gramps ID %s") % family.get_gramps_id(), state, family
+            _("FAM (family) Record ID %s") % family.get_gramps_id(), state, family
         )
         # commit family to database
         self.dbase.commit_family(family, self.trans, family.change)
@@ -5834,6 +5909,19 @@ class GedcomParser(UpdateCallback):
         sub_state.level = state.level + 1
         state.family.add_attribute(line.data)
         self.__parse_level(sub_state, self.person_attr_parse_tbl, self.__ignore)
+        state.msg += sub_state.msg
+
+    def __family_fact(self, line: GedLine, state: CurrentState) -> None:
+        """Keep simple attributes and preserve FACTs with event details."""
+        if line.level != state.level or not self.lexer.is_attribute_fact(line.level):
+            self.__family_even(line, state)
+            return
+        sub_state = CurrentState()
+        sub_state.attr = Attribute()
+        sub_state.attr.set_value(line.data)
+        sub_state.level = state.level + 1
+        state.family.add_attribute(sub_state.attr)
+        self.__parse_level(sub_state, self.person_fact_parse_tbl, self.__ignore)
         state.msg += sub_state.msg
 
     def __family_refn(self, line, state):
@@ -7040,7 +7128,7 @@ class GedcomParser(UpdateCallback):
 
         self.__parse_level(state, self.source_func, self.__undefined)
         self.__check_msgs(
-            _("SOUR (source) Gramps ID %s") % state.source.get_gramps_id(),
+            _("SOUR (source) Record ID %s") % state.source.get_gramps_id(),
             state,
             state.source,
         )
@@ -7302,7 +7390,7 @@ class GedcomParser(UpdateCallback):
         self.__add_default_tag(media)
 
         self.__check_msgs(
-            _("OBJE (multi-media object) Gramps ID %s") % media.get_gramps_id(),
+            _("OBJE (multi-media object) Record ID %s") % media.get_gramps_id(),
             state,
             media,
         )
@@ -7521,7 +7609,7 @@ class GedcomParser(UpdateCallback):
         self.__parse_level(state, self.repo_parse_tbl, self.__ignore)
 
         self.__check_msgs(
-            _("REPO (repository) Gramps ID %s") % repo.get_gramps_id(), state, repo
+            _("REPO (repository) Record ID %s") % repo.get_gramps_id(), state, repo
         )
         self.dbase.commit_repository(repo, self.trans, repo.change)
 
@@ -8216,7 +8304,7 @@ class GedcomParser(UpdateCallback):
 
             self.dbase.commit_note(new_note, self.trans, new_note.change)
             self.__check_msgs(
-                _("NOTE Gramps ID %s") % new_note.get_gramps_id(), state, None
+                _("NOTE Record ID %s") % new_note.get_gramps_id(), state, None
             )
 
     def __note_chan(self, line, state):

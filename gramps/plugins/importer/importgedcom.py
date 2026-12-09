@@ -22,6 +22,17 @@
 
 # ------------------------------------------------------------------------
 #
+# Standard Python modules
+#
+# ------------------------------------------------------------------------
+import math
+import io
+import time
+from collections.abc import Callable
+from typing import BinaryIO
+
+# ------------------------------------------------------------------------
+#
 # Set up logging
 #
 # ------------------------------------------------------------------------
@@ -41,6 +52,12 @@ from gramps.gen.errors import DbError, GedcomError
 from gramps.plugins.lib.libmixin import DbMixin
 from gramps.plugins.lib import libgedcom
 from gramps.gen.utils.libformatting import ImportInfo
+from gramps.gen.plug._importanalysis import (
+    ImportAnalysis,
+    ImportAnalysisCategory,
+    ImportAnalysisLimits,
+    ImportAnalysisStatus,
+)
 
 # The following code is necessary to ensure that when Help->Plugin
 # Manager->Reload is executed, not only is the top-level exportgedcom file
@@ -54,6 +71,237 @@ import importlib
 importlib.reload(module)
 
 from gramps.gen.config import config
+
+
+def analyse_import(
+    source: BinaryIO,
+    *,
+    limits: ImportAnalysisLimits,
+    cancelled: Callable[[], bool],
+) -> ImportAnalysis:
+    """Count supported top-level GEDCOM records in a bounded read-only scan."""
+    labels = {
+        "INDI": "People",
+        "FAM": "Families",
+        "SOUR": "Sources",
+        "REPO": "Repositories",
+        "SUBM": "Submitters",
+        "SUBN": "Submissions",
+        "OBJE": "Media records",
+        "NOTE": "Notes",
+        "EVEN": "Events",
+    }
+    counts = dict.fromkeys(labels.values(), 0)
+    version: str | None = None
+    errors: list[str] = []
+    unknown_root_tags: set[str] = set()
+    seen_xrefs: set[str] = set()
+    repeated_xrefs: set[str] = set()
+    records_complete = False
+
+    def result() -> ImportAnalysis:
+        """Return counts only when the bounded scan completed successfully."""
+        if records_complete:
+            status = ImportAnalysisStatus.COMPLETE
+            summary = "; ".join(f"{name}: {count}" for name, count in counts.items())
+            reason = ""
+        else:
+            status = ImportAnalysisStatus.INCOMPLETE
+            summary = _("GEDCOM record counts are incomplete.")
+            reason = errors[-1] if errors else _("The GEDCOM scan did not complete.")
+        if unknown_root_tags:
+            unsupported = ImportAnalysisCategory(
+                ImportAnalysisStatus.INCOMPLETE,
+                _("Unrecognized top-level GEDCOM records were found."),
+                scope=_(
+                    "Top-level record names only; nested extension content was not checked."
+                ),
+                findings=tuple(sorted(unknown_root_tags)[: limits.max_findings]),
+            )
+        else:
+            unsupported = ImportAnalysisCategory(
+                ImportAnalysisStatus.NOT_ASSESSED,
+                _("Unsupported GEDCOM content was not fully assessed."),
+            )
+        if records_complete:
+            duplicate_status = ImportAnalysisStatus.COMPLETE
+            if repeated_xrefs:
+                duplicate_summary = _(
+                    "%d repeated record identifier(s) were found in this file."
+                ) % len(repeated_xrefs)
+            else:
+                duplicate_summary = _(
+                    "No repeated record identifiers were found in this file."
+                )
+        else:
+            duplicate_status = ImportAnalysisStatus.INCOMPLETE
+            duplicate_summary = _(
+                "The scan did not complete, so repeated record identifiers could not be fully assessed."
+            )
+        return ImportAnalysis(
+            version,
+            {
+                "records": ImportAnalysisCategory(
+                    status,
+                    summary,
+                    scope=_(
+                        "Recognized genealogical record types; HEAD and TRLR are excluded."
+                    ),
+                    reason=reason,
+                ),
+                "unsupported_content": unsupported,
+                "duplicate_candidates": ImportAnalysisCategory(
+                    duplicate_status,
+                    duplicate_summary,
+                    scope=_(
+                        "Repeated top-level GEDCOM cross-reference IDs within this file only; the destination tree and genealogical fields were not compared."
+                    ),
+                    reason=(errors[-1] if not records_complete and errors else ""),
+                    findings=tuple(sorted(repeated_xrefs)[: limits.max_findings]),
+                ),
+                "media_availability": ImportAnalysisCategory(
+                    ImportAnalysisStatus.NOT_ASSESSED,
+                    _("Referenced media availability was not assessed."),
+                ),
+                "privacy": ImportAnalysisCategory(
+                    ImportAnalysisStatus.NOT_ASSESSED,
+                    _("Privacy and living-person implications were not assessed."),
+                ),
+            },
+        )
+
+    try:
+        if (
+            min(
+                limits.source_bytes,
+                limits.chunk_bytes,
+                limits.max_records,
+                limits.max_elements,
+                limits.max_findings,
+                limits.max_finding_length,
+            )
+            <= 0
+            or not math.isfinite(limits.deadline_seconds)
+            or limits.deadline_seconds <= 0
+        ):
+            errors.append(_("The analyzer received invalid work limits."))
+            return result()
+        start = source.tell()
+        source.seek(0, 2)
+        size = source.tell()
+        source.seek(start)
+        if start != 0:
+            errors.append(_("Analysis requires a stream positioned at its start."))
+            return result()
+        if size > limits.source_bytes:
+            errors.append(_("The GEDCOM file exceeds the analysis size limit."))
+            return result()
+        signature = source.read(3)
+        source.seek(0)
+        if signature[:2] in (b"\xff\xfe", b"\xfe\xff"):
+            encoding = "utf-16"
+        elif signature == b"\xef\xbb\xbf":
+            encoding = "utf-8-sig"
+        else:
+            encoding = "utf-8"
+        reader = io.TextIOWrapper(
+            source, encoding=encoding, errors="replace", newline=None
+        )
+        deadline = time.monotonic() + limits.deadline_seconds
+        element_count = 0
+        record_count = 0
+        found_header = False
+        found_trailer = False
+        parent_tag = ""
+        parent_level = -1
+        previous_level = -1
+        for line in reader:
+            if cancelled():
+                errors.append(_("Analysis was cancelled."))
+                break
+            if time.monotonic() >= deadline:
+                errors.append(_("The GEDCOM analysis time limit was reached."))
+                break
+            if len(line.encode(encoding, errors="replace")) > limits.chunk_bytes:
+                errors.append(_("A GEDCOM line exceeds the analysis line limit."))
+                break
+            parts = line.strip().split(None, 2)
+            if not parts:
+                continue
+            element_count += 1
+            if element_count > limits.max_elements:
+                errors.append(_("The GEDCOM line limit was reached."))
+                break
+            if len(parts) < 2 or not parts[0].isdigit():
+                errors.append(_("A GEDCOM line has an invalid level or tag."))
+                break
+            level = int(parts[0])
+            if level > limits.max_depth:
+                errors.append(_("The GEDCOM nesting limit was reached."))
+                break
+            if level > previous_level + 1:
+                errors.append(_("A GEDCOM line skips a nesting level."))
+                break
+            if level == 0:
+                if found_trailer:
+                    errors.append(_("Content follows the GEDCOM trailer."))
+                    break
+                if len(parts) == 3 and parts[1].startswith("@"):
+                    if len(parts[1]) <= 2 or not parts[1].endswith("@"):
+                        errors.append(
+                            _("A GEDCOM record has an invalid cross-reference.")
+                        )
+                        break
+                    tag = parts[2].split(None, 1)[0]
+                    if tag not in ("HEAD", "TRLR"):
+                        xref = parts[1]
+                        if xref in seen_xrefs:
+                            repeated_xrefs.add(xref)
+                        else:
+                            seen_xrefs.add(xref)
+                else:
+                    tag = parts[1]
+                    if tag not in ("HEAD", "TRLR"):
+                        errors.append(_("A GEDCOM data record has no cross-reference."))
+                        break
+                if tag == "HEAD":
+                    if found_header or element_count != 1:
+                        errors.append(_("The GEDCOM header is missing or repeated."))
+                        break
+                    found_header = True
+                elif not found_header:
+                    errors.append(_("The GEDCOM header is missing."))
+                    break
+                elif tag == "TRLR":
+                    found_trailer = True
+                elif tag in labels:
+                    counts[labels[tag]] += 1
+                    record_count += 1
+                    if record_count > limits.max_records:
+                        errors.append(_("The GEDCOM record limit was reached."))
+                        break
+                if tag not in labels and tag not in ("HEAD", "TRLR"):
+                    if len(unknown_root_tags) < limits.max_findings:
+                        unknown_root_tags.add(tag[: limits.max_finding_length])
+            elif (
+                len(parts) == 3
+                and level == 2
+                and parent_level == 1
+                and parent_tag == "GEDC"
+                and parts[1] == "VERS"
+            ):
+                version = parts[2][: limits.max_finding_length]
+            parent_level, parent_tag = level, parts[1] if len(parts) > 1 else ""
+            previous_level = level
+        else:
+            if found_header and found_trailer and not errors:
+                records_complete = True
+            elif not found_header or not found_trailer:
+                errors.append(_("The GEDCOM header or trailer is missing."))
+        reader.detach()
+    except (OSError, UnicodeError, ValueError, TypeError) as error:
+        errors.append(_("The GEDCOM file could not be fully scanned: %s") % str(error))
+    return result()
 
 
 # -------------------------------------------------------------------------

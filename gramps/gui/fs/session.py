@@ -203,6 +203,19 @@ class Session(fs_session_core.Session):
     _status_detail: str
     _status_http: int | None
 
+    def release_credentials(self) -> None:
+        """Drop GUI aliases after the core invalidates an authentication context."""
+        super().release_credentials()
+        global GLOBAL_SESSION, SESSION
+        if GLOBAL_SESSION is self:
+            GLOBAL_SESSION = None
+        if SESSION is self:
+            SESSION = None
+        if Session._shared is self:
+            Session._shared = None
+        if Session._last_instance is self:
+            Session._last_instance = None
+
     def __init__(self, server: int = 0, app_key: str = "", redirect: str = ""):
         super().__init__(server=server, app_key=app_key, redirect=redirect)
 
@@ -331,6 +344,7 @@ class Session(fs_session_core.Session):
         lab.set_line_wrap(True)
 
         entry = Gtk.Entry()
+        entry.set_visibility(False)
         entry.set_activates_default(True)
         dlg.set_default_response(Gtk.ResponseType.OK)
 
@@ -352,9 +366,7 @@ class Session(fs_session_core.Session):
         ) and not self._validate_oauth_state(params):
             return ""
         if "error" in params or "error_description" in params:
-            err = params.get("error", "")
-            desc = params.get("error_description", "")
-            self._set_status("ERROR", f"{err} {desc}".strip())
+            self._set_status("ERROR", "The provider declined authorisation")
             return ""
 
         return (params.get("code", "") or "").strip()
@@ -370,6 +382,31 @@ class Session(fs_session_core.Session):
             finally:
                 setattr(self, "_closing_auth_window", False)
         setattr(self, "_auth_win", None)
+
+    def capture_redirect_uri(self, uri: str, expected_state: str) -> None:
+        """Capture a callback without exposing provider-controlled diagnostics."""
+        try:
+            query = fs_session_core.urlparse(uri).query
+            values = fs_session_core.parse_qs(query, keep_blank_values=True)
+            state = values.get("state", [""])[0] or ""
+            if expected_state and state != expected_state:
+                self._oauth_error = "State mismatch (possible stale/duplicate redirect)"
+                self._oauth_code = ""
+                fs_session_core._dbg("auth ui: state mismatch")
+                return
+            if "error" in values or "error_description" in values:
+                self._oauth_error = "The provider declined authorisation"
+                self._oauth_code = ""
+            else:
+                self._oauth_code = values.get("code", [""])[0] or ""
+                self._oauth_error = ""
+            fs_session_core._dbg(
+                f"auth ui: captured code_present={bool(self._oauth_code)} "
+                f"error_present={bool(self._oauth_error)}"
+            )
+        except (ValueError, TypeError):
+            self._oauth_error = "Invalid authorisation response"
+            self._oauth_code = ""
 
     def _open_auth_ui(
         self, auth_url: str, capture_code: bool = False, expected_state: str = ""
@@ -439,36 +476,6 @@ class Session(fs_session_core.Session):
                 pass
             return False
 
-        def _capture_from_uri(uri: str) -> None:
-            try:
-                q = fs_session_core.urlparse(uri).query
-                qs = fs_session_core.parse_qs(q, keep_blank_values=True)
-                got_state = qs.get("state", [""])[0] or ""
-                if expected_state and got_state and got_state != expected_state:
-                    self._oauth_error = (
-                        "State mismatch (possible stale/duplicate redirect)"
-                    )
-                    self._oauth_code = ""
-                    fs_session_core._dbg(
-                        f"auth ui: state mismatch expected={expected_state!r} got={got_state!r}"
-                    )
-                    return
-                if "error" in qs or "error_description" in qs:
-                    self._oauth_error = (
-                        qs.get("error_description", [""])[0] or qs.get("error", [""])[0]
-                    )
-                    self._oauth_code = ""
-                else:
-                    self._oauth_code = qs.get("code", [""])[0] or ""
-                    self._oauth_error = ""
-                fs_session_core._dbg(
-                    f"auth ui: captured code_present={bool(self._oauth_code)} "
-                    f"error={fs_session_core._safe(self._oauth_error, 200)}"
-                )
-            except Exception as e:
-                self._oauth_error = f"{type(e).__name__}: {e}"
-                self._oauth_code = ""
-
         def on_decide_policy(view, decision, decision_type):
             try:
                 if decision_type not in (
@@ -479,15 +486,12 @@ class Session(fs_session_core.Session):
                 nav = decision.get_navigation_action()
                 req = nav.get_request()
                 uri = req.get_uri() or ""
-                fs_session_core._dbg(
-                    "auth ui: policy uri="
-                    f"{fs_session_core._safe_url_for_log(uri, 500)}"
-                )
+                fs_session_core._dbg("auth ui: navigation policy received")
                 if capture_code and self.redirect and uri.startswith(self.redirect):
                     fs_session_core._dbg(
                         "auth ui: policy hit redirect uri (capturing code; ignoring navigation)"
                     )
-                    _capture_from_uri(uri)
+                    self.capture_redirect_uri(uri, expected_state)
                     try:
                         decision.ignore()
                     except Exception:
@@ -506,10 +510,7 @@ class Session(fs_session_core.Session):
             try:
                 if load_event == WebKit2.LoadEvent.COMMITTED:
                     uri = view.get_uri() or ""
-                    fs_session_core._dbg(
-                        "auth ui: committed uri="
-                        f"{fs_session_core._safe_url_for_log(uri, 500)}"
-                    )
+                    fs_session_core._dbg("auth ui: navigation committed")
             except Exception:
                 pass
 

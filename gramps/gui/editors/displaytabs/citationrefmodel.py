@@ -36,6 +36,7 @@ from gramps.gen.config import config
 from gramps.gen.utils.string import conf_strings
 from gramps.gen.datehandler import get_date, get_date_valid
 from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.errors import HandleError
 
 _ = glocale.translation.gettext
 
@@ -56,27 +57,56 @@ invalid_date_format = config.get("preferences.invalid-date-format")
 class CitationRefModel(Gtk.ListStore):
     def __init__(self, citation_list, db):
         Gtk.ListStore.__init__(
-            self, str, str, str, str, str, str, str, bool, str, int, str
+            self, str, str, str, str, str, str, str, bool, str, int, str, int
         )
         self.db = db
         dbgsfh = self.db.get_source_from_handle
-        for handle in citation_list:
-            citation = self.db.get_citation_from_handle(handle)
-            src = dbgsfh(citation.get_reference_handle())
+        for index, handle in enumerate(citation_list):
+            try:
+                citation = self.db.get_citation_from_handle(handle)
+            except HandleError:
+                citation = None
+            if citation is None:
+                self.append(
+                    row=[
+                        _("Unavailable citation"),
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
+                        handle,
+                        False,
+                        "",
+                        0,
+                        handle,
+                        index,
+                    ]
+                )
+                continue
+            try:
+                src = dbgsfh(citation.get_reference_handle())
+            except HandleError:
+                src = None
             confidence = citation.get_confidence_level()
             self.append(
                 row=[
-                    src.title,
-                    src.author,
+                    src.title if src else _("Unavailable source"),
+                    src.author if src else "",
                     self.column_date(citation),
-                    src.get_publication_info(),
-                    _(conf_strings[confidence]),
+                    src.get_publication_info() if src else "",
+                    (
+                        _(conf_strings[confidence])
+                        if confidence in conf_strings
+                        else _("Unrecognised value: %s") % confidence
+                    ),
                     citation.page,
                     citation.gramps_id,
                     citation.get_privacy(),
                     self.column_sort_date(citation),
                     self.column_sort_confidence(citation),
                     handle,
+                    index,
                 ]
             )
 

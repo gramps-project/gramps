@@ -161,7 +161,7 @@ class Family(
             "properties": {
                 "_class": {"enum": [cls.__name__]},
                 "handle": {"type": "string", "maxLength": 50, "title": _("Handle")},
-                "gramps_id": {"type": "string", "title": _("Gramps ID")},
+                "gramps_id": {"type": "string", "title": _("Record ID")},
                 "father_handle": {
                     "type": ["string", "null"],
                     "maxLength": 50,

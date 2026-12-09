@@ -50,18 +50,25 @@ import webbrowser
 from dataclasses import dataclass
 from typing import Any, ClassVar
 from urllib.parse import parse_qs, urlencode, urljoin, urlparse, urlunparse
+from weakref import WeakSet
 
 import certifi
 import requests
 
 from gramps.gen.config import config
+from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.constfunc import win
+from gramps.gen.fs.policy import require_website_writes, website_mutation
+from gramps.gen.fs import lifecycle
+from gramps.gen.fs.credentials import configuration_identity, resolve_access_code
 
 LOG = logging.getLogger(__name__)
+_ = glocale.translation.gettext
 _DEBUG_LOGGING_CONFIGURED = False
 
 GLOBAL_SESSION: "Session | None" = None
 SESSION: "Session | None" = None
+_LIVE_SESSIONS: WeakSet["Session"] = WeakSet()
 
 DEFAULT_LOOPBACK_REDIRECT = "http://127.0.0.1:57938/familysearch-auth"
 
@@ -101,6 +108,76 @@ class FSException(Exception):
 
 class FSPermission(Exception):
     pass
+
+
+# -------------------------------------------------------------------------
+# AccountIdentity
+# -------------------------------------------------------------------------
+@dataclass(frozen=True, repr=False)
+class AccountIdentity:
+    """Minimal authenticated user metadata, distinct from genealogy person IDs."""
+
+    issuer: str
+    identifier: str
+    label: str
+
+    @classmethod
+    def from_current_user(cls, payload: Any, issuer: str) -> AccountIdentity | None:
+        """Read the single User in FamilySearch's current-user response."""
+        # FamilySearch's SDK defines User.id separately from personId and
+        # treeUserId (the contributor/agent). Do not infer identity from either.
+        users = payload.get("users") if isinstance(payload, dict) else None
+        if not isinstance(users, list) or len(users) != 1:
+            return None
+        user = users[0]
+        identifier = user.get("id") if isinstance(user, dict) else None
+        if (
+            not isinstance(identifier, str)
+            or not identifier.strip()
+            or len(identifier) > 512
+            or not identifier.isprintable()
+        ):
+            return None
+        label = ""
+        for key in ("displayName", "contactName", "fullName"):
+            value = user.get(key)
+            if (
+                isinstance(value, str)
+                and value.strip()
+                and len(value) <= 256
+                and value.isprintable()
+            ):
+                label = value.strip()
+                break
+        return cls(issuer.rstrip("/"), identifier.strip(), label)
+
+
+# -------------------------------------------------------------------------
+# LogoutRequest
+# -------------------------------------------------------------------------
+@dataclass(frozen=True, repr=False)
+class LogoutRequest:
+    """A detached revocation request with no access to a later login session."""
+
+    url: str
+    payload: dict[str, str]
+    headers: dict[str, str]
+    verify: Any
+
+    def revoke(self) -> bool:
+        """Bound server revocation without logging credentials or mutating the UI."""
+        try:
+            response = requests.post(
+                self.url,
+                json=self.payload,
+                headers=self.headers,
+                verify=self.verify,
+                timeout=(5, 15),
+                allow_redirects=False,
+            )
+            return 200 <= response.status_code < 300
+        except requests.RequestException:
+            return False
 
 
 def _dbg(msg: str) -> None:
@@ -305,6 +382,8 @@ class FamilySearchSession:
     def bind_context(self, dbstate=None, uistate=None, track=None, person_handle=None):
         if dbstate is not None:
             self._dbstate = dbstate
+            lifecycle.watch_database(dbstate)
+            lifecycle.bind_context(self, dbstate.db)
         if uistate is not None:
             self._uistate = uistate
         if track is not None:
@@ -395,23 +474,22 @@ class Listener(threading.Thread):
 
                     qs = parse_qs(query, keep_blank_values=True)
                     self.result = {k: (v[0] if v else "") for k, v in qs.items()}
-                    _dbg(
-                        f"Listener parsed params: {_safe_mapping_for_log(self.result)}"
-                    )
+                    _dbg("Listener received OAuth callback parameters")
 
                     if "error" in self.result or "error_description" in self.result:
                         msg = (
                             "Access denied or error returned. You can close this tab.\n"
                         )
                     else:
-                        msg = "Success! You can now return to Gramps.\n"
+                        msg = _("Success! You can now return to Gramps.\n")
 
+                    response = msg.encode("utf-8")
                     conn.sendall(b"HTTP/1.1 200 OK\r\n")
-                    conn.sendall(f"Content-Length: {len(msg)}\r\n".encode("utf-8"))
+                    conn.sendall(f"Content-Length: {len(response)}\r\n".encode("utf-8"))
                     conn.sendall(b"Content-Type: text/plain\r\n\r\n")
-                    conn.sendall(msg.encode("utf-8"))
+                    conn.sendall(response)
         except Exception as e:
-            self.error = f"{type(e).__name__}: {e}"
+            self.error = f"OAuth listener failed: {type(e).__name__}"
             _dbg(f"Listener exception: {self.error}")
 
 
@@ -450,7 +528,7 @@ def _normalize_base_url(value: str) -> str:
     return (value or "").strip().rstrip("/")
 
 
-class Session(requests.Session):
+class Session(requests.Session, FamilySearchSession):
     """Main FamilySearch session used by the core layer"""
 
     _shared: ClassVar["Session | None"] = None
@@ -464,8 +542,19 @@ class Session(requests.Session):
     _auth_win: Any
     listener: Listener | None
 
+    def bind_context(
+        self,
+        dbstate: Any = None,
+        uistate: Any = None,
+        track: Any = None,
+        person_handle: Any = None,
+    ) -> None:
+        """Bind native context and invalidate provider caches on tree changes."""
+        FamilySearchSession.bind_context(self, dbstate, uistate, track, person_handle)
+
     def __init__(self, server: int = 0, app_key: str = "", redirect: str = ""):
         super().__init__()
+        FamilySearchSession.__init__(self)
 
         self.verify = certifi.where()
         try:
@@ -478,16 +567,19 @@ class Session(requests.Session):
         self._legacy_redirect = (redirect or "").strip()
 
         self.access_token: str | None = None
+        self.account_identity: AccountIdentity | None = None
+        self._account_probe_active = False
+        self._account_probe_refreshed = False
+        self.authorization_epoch = 0
+        self._credentials_invalidated = False
         self.refresh_token: str | None = None
         self.id_token: str | None = None
         self.foundation_base_url: str = _normalize_base_url(
             os.environ.get("GRAMPS_FS_FOUNDATION_BASE_URL", "").strip()
             or str(_cfg_get("familysearch.middleware.base-url", "") or "").strip()
         )
-        self.foundation_access_code: str = (
-            os.environ.get("GRAMPS_FS_FOUNDATION_ACCESS_CODE", "").strip()
-            or str(_cfg_get("familysearch.middleware.access-code", "") or "").strip()
-        )
+        self.foundation_access_code: str = resolve_access_code().value
+        self.configuration_identity = configuration_identity()
         self.foundation_session_token: str = ""
         self.foundation_login_id: str = ""
         self._foundation_auth_payload: dict[str, Any] | None = None
@@ -572,6 +664,7 @@ class Session(requests.Session):
             pass
 
         self._set_status("DISCONNECTED", "No token yet")
+        _LIVE_SESSIONS.add(self)
 
         app_key_log = (
             "hidden-by-foundation"
@@ -664,6 +757,10 @@ class Session(requests.Session):
 
     def _apply_profile(self, prof: EnvProfile, clear_state: bool = True) -> None:
         """Apply the chosen profile and optionally clear auth state."""
+        if clear_state:
+            self.authorization_epoch += 1
+            lifecycle.invalidate()
+            self.account_identity = None
         self._profile = prof
         self.fs_url = prof.fs_url
         self.ident_url = prof.ident_url
@@ -758,9 +855,7 @@ class Session(requests.Session):
                 ) and not self._validate_oauth_state(params):
                     return ""
                 if "error" in params or "error_description" in params:
-                    err = params.get("error", "")
-                    desc = params.get("error_description", "")
-                    self._set_status("ERROR", f"{err} {desc}".strip())
+                    self._set_status("ERROR", "The provider declined authorisation")
                     return ""
                 return (params.get("code", "") or "").strip()
         except Exception:
@@ -847,6 +942,9 @@ class Session(requests.Session):
             headers["authorization"] = "Bearer " + auth_token
 
     def _refresh_direct_access_token(self) -> bool:
+        epoch = self.authorization_epoch
+        if not self.authentication_current(epoch):
+            return False
         refresh_token = (self.refresh_token or "").strip()
         if not refresh_token or not (self.app_key or "").strip():
             return False
@@ -864,11 +962,10 @@ class Session(requests.Session):
             }
             r = super().post(url, data=payload, headers=headers, verify=self.verify)
             data = r.json()
+            if not self.authentication_current(epoch):
+                return False
             if r.status_code >= 400 or not isinstance(data, dict):
-                _dbg(
-                    f"direct refresh failed HTTP {r.status_code}: "
-                    f"{_safe(getattr(r, 'text', ''), 220)}"
-                )
+                _dbg(f"direct refresh failed HTTP {r.status_code}")
                 return False
             access_token = (data.get("access_token") or "").strip()
             if not access_token:
@@ -877,10 +974,13 @@ class Session(requests.Session):
             self.refresh_token = (data.get("refresh_token") or refresh_token).strip()
             return True
         except Exception as e:
-            _dbg(f"direct refresh exception: {type(e).__name__}: {e}")
+            _dbg(f"direct refresh exception: {type(e).__name__}")
             return False
 
     def _refresh_foundation_access_token(self) -> bool:
+        epoch = self.authorization_epoch
+        if not self.authentication_current(epoch):
+            return False
         if (
             not self.foundation_base_url
             or not self.foundation_access_code
@@ -899,11 +999,10 @@ class Session(requests.Session):
                 verify=self.verify,
             )
             data = r.json()
+            if not self.authentication_current(epoch):
+                return False
             if r.status_code >= 400 or not isinstance(data, dict):
-                _dbg(
-                    f"foundation refresh failed HTTP {r.status_code}: "
-                    f"{_safe(getattr(r, 'text', ''), 220)}"
-                )
+                _dbg(f"foundation refresh failed HTTP {r.status_code}")
                 return False
             session_token = (
                 str(data.get("foundation_session_token") or "").strip()
@@ -915,7 +1014,7 @@ class Session(requests.Session):
             self.foundation_session_token = session_token
             return True
         except Exception as e:
-            _dbg(f"foundation refresh exception: {type(e).__name__}: {e}")
+            _dbg(f"foundation refresh exception: {type(e).__name__}")
             return False
 
     def refresh_access_token(self) -> bool:
@@ -923,13 +1022,51 @@ class Session(requests.Session):
             return self._refresh_foundation_access_token()
         return self._refresh_direct_access_token()
 
+    def send(
+        self, request: requests.PreparedRequest, **kwargs: Any
+    ) -> requests.Response:
+        """Enforce write policy at dispatch and prevent credential-bearing redirects."""
+        if website_mutation("POST", request.url or ""):
+            lifecycle.check_connection(self)
+        if website_mutation(request.method or "GET", request.url or ""):
+            require_website_writes()
+        if "x-gramps-access-code" in request.headers:
+            kwargs["allow_redirects"] = False
+        return super().send(request, **kwargs)
+
     def _request_with_api_retry(self, method_name: str, url: str, **kwargs):
+        epoch = self.authorization_epoch
+        previous_identity = self.account_identity
         method = getattr(super(), method_name)
         _dbg(f"{method_name.upper()} {url}")
         response = method(url, **kwargs)
         if response.status_code != 401:
             return response
+        if not self.authentication_current(epoch):
+            return response
         if not self.refresh_access_token():
+            if self.authentication_current(epoch):
+                self._set_account_identity(None)
+                self.connected = False
+                self.last_probe_http = 401
+                self.last_probe_detail = "Token refresh failed"
+                self._set_status("API_FAIL", self.last_probe_detail, http=401)
+            return response
+        if not self.authentication_current(epoch):
+            return response
+        if self._account_probe_active:
+            self._account_probe_refreshed = True
+        if not self._account_probe_active and not self.probe_api(
+            reason="token refresh"
+        ):
+            return response
+        if not self.authentication_current(epoch):
+            return response
+
+        if not self._account_probe_active and previous_identity is None:
+            # Two unidentified sign-ins are not evidence of the same account.
+            self.authorization_epoch += 1
+            lifecycle.invalidate()
             return response
 
         retry_kwargs = self._clone_kwargs(kwargs)
@@ -940,6 +1077,10 @@ class Session(requests.Session):
         return method(url, **retry_kwargs)
 
     def _route_api_request(self, method_name: str, url: str, **kwargs):
+        if website_mutation("POST", str(url)):
+            lifecycle.check_connection(self)
+        if website_mutation(method_name, str(url)):
+            require_website_writes()
         text_url = str(url)
         if self._using_foundation_middleware() and text_url.startswith(
             ("http://", "https://")
@@ -1037,21 +1178,15 @@ class Session(requests.Session):
 
         if r.status_code >= 400:
             self.write_log(
-                f"WARNING: HTTP {r.status_code} from {url}: {_safe(getattr(r, 'text', ''), 200)}"
+                f"WARNING: HTTP {r.status_code} from {_safe_url_for_log(url)}"
             )
             return None
 
         try:
             return r.json()
         except Exception as e:
-            body_preview = ""
-            try:
-                body_preview = _safe(getattr(r, "text", ""), 220)
-            except Exception:
-                pass
             self.write_log(
-                f"WARNING: JSON decode failed from {url}: {type(e).__name__}: {e}"
-                + (f"; body preview: {body_preview}" if body_preview else "")
+                f"WARNING: JSON decode failed from {_safe_url_for_log(url)}: {type(e).__name__}"
             )
             return None
 
@@ -1072,26 +1207,27 @@ class Session(requests.Session):
             self.listen_path = "/familysearch-auth"
 
     def listen(self) -> str:
+        epoch = self.authorization_epoch
         while self.listener and self.listener.is_alive():
+            if not self.authentication_current(epoch):
+                return ""
             time.sleep(0.1)
             self._iterate_ui_events()
 
-        _dbg(
-            f"listen(): finished. error={getattr(self.listener, 'error', None)!r} "
-            f"result={getattr(self.listener, 'result', None)!r}"
-        )
+        if not self.authentication_current(epoch):
+            return ""
+
+        _dbg("listen(): finished")
 
         if self.listener and self.listener.error:
-            self._set_status("ERROR", self.listener.error)
+            self._set_status("ERROR", "OAuth callback listener failed")
             return ""
 
         if self.listener and (
             "error_description" in self.listener.result
             or "error" in self.listener.result
         ):
-            err = self.listener.result.get("error", "")
-            desc = self.listener.result.get("error_description", "")
-            self._set_status("ERROR", f"{err} {desc}".strip())
+            self._set_status("ERROR", "The provider declined authorisation")
             return ""
 
         if self.listener and not self._validate_oauth_state(self.listener.result):
@@ -1113,10 +1249,7 @@ class Session(requests.Session):
         else:
             self._set_status("ERROR", "OAuth state missing from callback")
 
-        _dbg(
-            "oauth state validation failed: "
-            f"expected={expected_state!r} got={got_state!r}"
-        )
+        _dbg("oauth state validation failed")
         return False
 
     def canonical_web_url(self, url: str) -> str:
@@ -1150,9 +1283,23 @@ class Session(requests.Session):
         except Exception:
             return url
 
+    def _set_account_identity(self, identity: AccountIdentity | None) -> None:
+        """Invalidate reviews on identity changes without treating a rename as one."""
+        previous = self.account_identity
+        before = (previous.issuer, previous.identifier) if previous else None
+        after = (identity.issuer, identity.identifier) if identity else None
+        if before != after:
+            self.authorization_epoch += 1
+            lifecycle.invalidate()
+        self.account_identity = identity
+
     def probe_api(self, reason: str = "") -> bool:
-        """Hit a simple FS endpoint so we know whether the token still works."""
+        """Check API access and capture only authenticated current-user metadata."""
+        epoch = self.authorization_epoch
+        if not self.authentication_current(epoch):
+            return False
         if not self.access_token:
+            self._set_account_identity(None)
             self.connected = False
             self.last_probe_http = None
             self.last_probe_detail = "No access token"
@@ -1169,11 +1316,35 @@ class Session(requests.Session):
                 else "GET platform/users/current"
             ),
         )
+        previous_probe = self._account_probe_active
+        previous_refresh = self._account_probe_refreshed
+        self._account_probe_active = True
+        self._account_probe_refreshed = False
         try:
-            r = self.get("platform/users/current")
+            r = self.get("platform/users/current", timeout=(5, 15))
+            if not self.authentication_current(epoch):
+                return False
             http = r.status_code
+            identity = None
+            if http == 200:
+                try:
+                    identity = AccountIdentity.from_current_user(r.json(), self.api_url)
+                except (ValueError, TypeError):
+                    pass
+            if not self.authentication_current(epoch):
+                return False
+            if (
+                self._account_probe_refreshed
+                and identity is None
+                and self.account_identity is None
+            ):
+                self.authorization_epoch += 1
+                lifecycle.invalidate()
+            self._set_account_identity(identity)
             self.last_probe_http = http
-            self.last_probe_detail = (r.reason or "") or "OK"
+            self.last_probe_detail = (
+                "API probe OK" if http == 200 else "API probe failed"
+            )
             if http == 200:
                 self.connected = True
                 self._set_status("CONNECTED", "API probe OK", http=http)
@@ -1182,16 +1353,22 @@ class Session(requests.Session):
             self.connected = False
             self._set_status(
                 "API_FAIL",
-                _safe(r.text, 200) or (r.reason or "API probe failed"),
+                "API probe failed",
                 http=http,
             )
             return False
         except Exception as e:
+            if not self.authentication_current(epoch):
+                return False
+            self._set_account_identity(None)
             self.connected = False
             self.last_probe_http = None
-            self.last_probe_detail = f"{type(e).__name__}: {e}"
+            self.last_probe_detail = f"API probe failed: {type(e).__name__}"
             self._set_status("ERROR", self.last_probe_detail)
             return False
+        finally:
+            self._account_probe_active = previous_probe
+            self._account_probe_refreshed = previous_refresh
 
     def get_current_person(self) -> str:
         if not self.access_token:
@@ -1200,6 +1377,17 @@ class Session(requests.Session):
         return r.text
 
     def logout(self) -> None:
+        """Forget local credentials first, then make a bounded revocation request."""
+        request = self.begin_logout()
+        if request is not None:
+            request.revoke()
+
+    def begin_logout(self) -> LogoutRequest | None:
+        """Clear local authentication synchronously and detach any remote request."""
+        self.authorization_epoch += 1
+        lifecycle.invalidate()
+        self.account_identity = None
+        request = None
         if (
             self._using_foundation_middleware()
             and self.foundation_base_url
@@ -1207,28 +1395,28 @@ class Session(requests.Session):
             and self.foundation_session_token
             and self.foundation_login_id
         ):
-            try:
-                super().post(
-                    self._foundation_url("v1/fs/logout"),
-                    json={
-                        "login_id": self.foundation_login_id,
-                        "env": self._profile.env,
-                    },
-                    headers=self._foundation_headers(
-                        include_session=True, include_json=True
-                    ),
-                    verify=self.verify,
-                )
-            except Exception as e:
-                _dbg(f"foundation logout exception: {type(e).__name__}: {e}")
+            request = LogoutRequest(
+                self._foundation_url("v1/fs/logout"),
+                payload={
+                    "login_id": self.foundation_login_id,
+                    "env": self._profile.env,
+                },
+                headers=self._foundation_headers(
+                    include_session=True, include_json=True
+                ),
+                verify=self.verify,
+            )
         self.access_token = None
         self.refresh_token = None
         self.id_token = None
         self.foundation_session_token = ""
         self.foundation_login_id = ""
         self._foundation_auth_payload = None
-        self._auth_ui_cancelled = False
+        self._auth_ui_cancelled = True
         self._oauth_state = ""
+        self._oauth_code = ""
+        self._oauth_error = ""
+        self.username = ""
         self._pkce_verifier = ""
         self._pkce_challenge = ""
         try:
@@ -1239,6 +1427,24 @@ class Session(requests.Session):
         self.last_probe_http = None
         self.last_probe_detail = "Logged out"
         self._set_status("DISCONNECTED", "Logged out")
+        return request
+
+    def authentication_current(self, epoch: int | None = None) -> bool:
+        """Reject retained objects and replies belonging to a previous login."""
+        if self.configuration_identity != configuration_identity():
+            self.begin_logout()
+            release_session(self)
+        return not self._credentials_invalidated and (
+            epoch is None or epoch == self.authorization_epoch
+        )
+
+    def release_credentials(self) -> None:
+        """Make an obsolete object unusable even when an add-on retains its alias."""
+        self._set_account_identity(None)
+        self._credentials_invalidated = True
+        self.foundation_access_code = ""
+        self._auth_ui_cancelled = True
+        self._close_auth_window()
 
     def _available_methods(self) -> list[str]:
         methods = [AUTH_AUTO, AUTH_LOOPBACK, AUTH_MANUAL]
@@ -1267,7 +1473,7 @@ class Session(requests.Session):
         try:
             return bool(webbrowser.open(url, new=1, autoraise=True))
         except Exception as e:
-            _dbg(f"browser open failed: {type(e).__name__}: {e}")
+            _dbg(f"browser open failed: {type(e).__name__}")
             return False
 
     def _print_browser_url(self, url: str) -> None:
@@ -1322,11 +1528,14 @@ class Session(requests.Session):
     def _poll_foundation_login(
         self, login_id: str, poll_interval: float, timeout_s: int
     ) -> dict[str, Any]:
+        epoch = self.authorization_epoch
         deadline = time.time() + max(1, int(timeout_s or self.listen_timeout))
         url = self._foundation_url(f"v1/fs/login/status/{login_id}")
         headers = self._foundation_headers()
 
         while time.time() < deadline:
+            if not self.authentication_current(epoch):
+                return {}
             if self._auth_ui_cancelled:
                 self._set_status("DISCONNECTED", "Login canceled")
                 return {}
@@ -1337,28 +1546,23 @@ class Session(requests.Session):
                 self._set_status(
                     "ERROR", f"Middleware status failed: {type(e).__name__}"
                 )
-                _dbg(f"foundation status exception: {type(e).__name__}: {e}")
+                _dbg(f"foundation status exception: {type(e).__name__}")
                 return {}
 
             try:
                 data = r.json()
             except Exception as e:
                 self._set_status("ERROR", "Middleware returned non-JSON status")
-                _dbg(
-                    f"foundation status non-JSON: {type(e).__name__}: {e} "
-                    f"body={_safe(getattr(r, 'text', ''), 220)}"
-                )
+                _dbg(f"foundation status non-JSON: {type(e).__name__}")
+                return {}
+
+            if not self.authentication_current(epoch):
                 return {}
 
             if r.status_code >= 400:
-                err = (
-                    data.get("message")
-                    if isinstance(data, dict)
-                    else getattr(r, "text", "")
-                )
                 self._set_status(
                     "ERROR",
-                    f"Middleware status failed: {_safe(str(err), 200)}",
+                    "Middleware status request failed",
                     http=r.status_code,
                 )
                 return {}
@@ -1373,12 +1577,11 @@ class Session(requests.Session):
             if status == "failed":
                 self._set_status(
                     "ERROR",
-                    str(data.get("message") or data.get("error") or "Login failed"),
+                    "Middleware login failed",
                 )
                 return {}
 
-            detail = str(data.get("detail") or "Waiting for FamilySearch approval")
-            self._set_status("AWAITING_BROWSER", detail)
+            self._set_status("AWAITING_BROWSER", "Waiting for FamilySearch approval")
             time.sleep(max(3.0, float(poll_interval or 2.0)))
             self._iterate_ui_events()
 
@@ -1386,6 +1589,9 @@ class Session(requests.Session):
         return {}
 
     def _authorize_via_foundation(self, method: str) -> str:
+        epoch = self.authorization_epoch
+        if not self.authentication_current(epoch):
+            return ""
         if not self.foundation_base_url:
             self._set_status(
                 "ERROR", "Foundation middleware base URL is not configured"
@@ -1411,19 +1617,18 @@ class Session(requests.Session):
             )
             data = r.json()
         except Exception as e:
-            _dbg(f"foundation start exception: {type(e).__name__}: {e}")
+            _dbg(f"foundation start exception: {type(e).__name__}")
             self._set_status(
                 "ERROR", f"Middleware login start failed: {type(e).__name__}"
             )
             return ""
 
+        if not self.authentication_current(epoch):
+            return ""
         if r.status_code >= 400 or not isinstance(data, dict):
-            message = ""
-            if isinstance(data, dict):
-                message = str(data.get("message") or data.get("error") or "").strip()
-            if not message:
-                message = _safe(getattr(r, "text", ""), 200) or "Login start failed"
-            self._set_status("ERROR", message, http=r.status_code)
+            self._set_status(
+                "ERROR", "Middleware login start failed", http=r.status_code
+            )
             return ""
 
         login_id = str(data.get("login_id") or "").strip()
@@ -1444,13 +1649,15 @@ class Session(requests.Session):
         finally:
             if effective == AUTH_WEBKIT:
                 self._close_auth_window()
-        if not approved:
+        if not approved or not self.authentication_current(epoch):
             return ""
 
         self._foundation_auth_payload = approved
         return login_id
 
     def _apply_foundation_login_payload(self, data: dict[str, Any]) -> bool:
+        if not self.authentication_current():
+            return False
         foundation_session_token = (
             str(data.get("foundation_session_token") or "").strip()
             or str(data.get("access_token") or "").strip()
@@ -1471,10 +1678,12 @@ class Session(requests.Session):
         try:
             self.probe_api(reason="post-token")
         except Exception as e:
-            _dbg(f"foundation probe_api failed: {type(e).__name__}: {e}")
+            _dbg(f"foundation probe_api failed: {type(e).__name__}")
         return True
 
     def _get_token_via_foundation(self, login_id: str) -> bool:
+        if not self.authentication_current():
+            return False
         login_id = (login_id or "").strip()
         data = self._foundation_auth_payload
         if data is None:
@@ -1491,6 +1700,8 @@ class Session(requests.Session):
 
     def authorize(self, username: str | None = None, *args, **kwargs) -> str:
         """Pick the active env/method and start oauth"""
+        if not self.authentication_current():
+            return ""
         if username:
             self.username = username
 
@@ -1528,6 +1739,9 @@ class Session(requests.Session):
 
     def get_token(self, auth_code: str) -> bool:
         """Exchange auth code for an access token."""
+        epoch = self.authorization_epoch
+        if not self.authentication_current(epoch):
+            return False
         if self._using_foundation_middleware():
             return self._get_token_via_foundation(auth_code)
         if not auth_code:
@@ -1557,11 +1771,11 @@ class Session(requests.Session):
                 self._set_status(
                     "ERROR", "Token endpoint returned non-JSON", http=r.status_code
                 )
-                _dbg(
-                    f"get_token(): non-JSON: {type(e).__name__}: {e} body={_safe(getattr(r, 'text', ''), 900)}"
-                )
+                _dbg(f"get_token(): non-JSON: {type(e).__name__}")
                 return False
 
+            if not self.authentication_current(epoch):
+                return False
             if isinstance(data, dict) and data.get("access_token"):
                 self.access_token = data["access_token"]
                 self.refresh_token = data.get("refresh_token")
@@ -1571,22 +1785,14 @@ class Session(requests.Session):
                 try:
                     self.probe_api(reason="post-token")
                 except Exception as e:
-                    _dbg(f"get_token(): probe_api failed: {type(e).__name__}: {e}")
+                    _dbg(f"get_token(): probe_api failed: {type(e).__name__}")
                 return True
 
-            err = data.get("error") if isinstance(data, dict) else "token_error"
-            desc = (
-                (data.get("error_description") or data.get("message"))
-                if isinstance(data, dict)
-                else ""
-            )
-            self._set_status("ERROR", f"{err} {desc}".strip(), http=r.status_code)
-            _dbg(
-                f"get_token(): failed HTTP {r.status_code}: error={err!r} desc={desc!r}"
-            )
+            self._set_status("ERROR", "Token exchange failed", http=r.status_code)
+            _dbg(f"get_token(): failed HTTP {r.status_code}")
             return False
         except Exception as e:
-            _dbg(f"get_token(): exception: {type(e).__name__}: {e}")
+            _dbg(f"get_token(): exception: {type(e).__name__}")
             self._set_status("ERROR", f"token exchange failed: {type(e).__name__}")
             return False
 
@@ -1650,7 +1856,7 @@ class Session(requests.Session):
         try:
             opened = bool(webbrowser.open(auth_url, new=1, autoraise=True))
         except Exception as e:
-            _dbg(f"loopback browser open failed: {type(e).__name__}: {e}")
+            _dbg(f"loopback browser open failed: {type(e).__name__}")
 
         if not opened:
             try:
@@ -1666,6 +1872,7 @@ class Session(requests.Session):
 
     def _authorize_via_webkit_capture(self, auth_url: str, expected_state: str) -> str:
         """Use embedded webkit to capture the auth code directly."""
+        epoch = self.authorization_epoch
         if win():
             self._set_status("ERROR", "WebKit method is not available on Windows")
             return ""
@@ -1687,11 +1894,15 @@ class Session(requests.Session):
         self._set_status("AUTHORIZING", "Waiting for redirect (capturing code)")
         deadline = time.time() + self.listen_timeout
         while time.time() < deadline and not self._oauth_code and not self._oauth_error:
+            if not self.authentication_current(epoch) or self._auth_ui_cancelled:
+                return ""
             time.sleep(0.1)
             self._iterate_ui_events()
 
+        if not self.authentication_current(epoch):
+            return ""
         if self._oauth_error:
-            self._set_status("ERROR", self._oauth_error)
+            self._set_status("ERROR", "The provider declined authorisation")
             self._close_auth_window()
             return ""
 
@@ -1706,6 +1917,7 @@ class Session(requests.Session):
 
     def _authorize_via_manual(self, auth_url: str) -> str:
         """Open the browser and ask the user to paste the code back. (usually for Windows)"""
+        epoch = self.authorization_epoch
         self._set_status("AUTHORIZING", "Opening system browser (manual code entry)")
         try:
             print("Open this URL in your browser to continue FamilySearch login:")
@@ -1716,7 +1928,7 @@ class Session(requests.Session):
         try:
             opened = bool(webbrowser.open(auth_url, new=1, autoraise=True))
         except Exception as e:
-            _dbg(f"manual browser open failed: {type(e).__name__}: {e}")
+            _dbg(f"manual browser open failed: {type(e).__name__}")
 
         if not opened:
             try:
@@ -1726,12 +1938,38 @@ class Session(requests.Session):
                 pass
 
         code = self._prompt_for_auth_code(auth_url)
+        if not self.authentication_current(epoch):
+            return ""
         if not code:
             self._set_status("ERROR", "No code provided")
             return ""
 
         self._set_status("AUTH_CODE_RECEIVED", "Auth code received")
         return code
+
+
+def release_session(session: Session) -> None:
+    """Detach every shared alias of an obsolete session without touching a new login."""
+    global GLOBAL_SESSION, SESSION
+    session.release_credentials()
+    if GLOBAL_SESSION is session:
+        GLOBAL_SESSION = None
+    if SESSION is session:
+        SESSION = None
+    if Session._shared is session:
+        Session._shared = None
+    if Session._last_instance is session:
+        Session._last_instance = None
+    _LIVE_SESSIONS.discard(session)
+
+
+def cb_authentication_settings_changed(*args: Any) -> None:
+    """Invalidate live reviews immediately when their authentication context changes."""
+    identity = configuration_identity()
+    for session in list(_LIVE_SESSIONS):
+        if session.configuration_identity != identity:
+            session.begin_logout()
+            release_session(session)
 
 
 def get_active_session():
@@ -1741,3 +1979,27 @@ def get_active_session():
         or getattr(Session, "_shared", None)
         or getattr(Session, "_last_instance", None)
     )
+
+
+# A module-owned listener avoids retaining each session and does not remove
+# callbacks while ConfigManager is iterating its notification list.
+_AUTHENTICATION_SETTING_CALLBACKS = [
+    config.connect(key, cb_authentication_settings_changed)
+    for key in (
+        "familysearch.enable",
+        "familysearch.server",
+        "familysearch.app-key",
+        "familysearch.redirect",
+        "familysearch.auth-provider",
+        "familysearch.middleware.base-url",
+        "familysearch.middleware.access-code",
+        "familysearch.middleware.credential-id",
+        "familysearch.middleware.credential-endpoint",
+        "familysearch.env",
+        "familysearch.scope",
+        "familysearch.beta.app_key",
+        "familysearch.beta.redirect",
+        "familysearch.prod.app_key",
+        "familysearch.prod.redirect",
+    )
+]

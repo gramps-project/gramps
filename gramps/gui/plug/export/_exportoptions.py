@@ -170,6 +170,10 @@ class WriterOptionBox:
         from gi.repository import Pango
 
         widget = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        if config.get("interface.modern-workspace"):
+            widget.get_style_context().add_class("gramps-export-options")
+            widget.set_border_width(20)
+            widget.set_spacing(12)
 
         full_database_row = Gtk.Box()
         label = Gtk.Label(label=_("Unfiltered Family Tree:"))
@@ -296,6 +300,10 @@ class WriterOptionBox:
         button.set_size_request(107, -1)
         button.connect("clicked", self.show_preview_data)
         button.proxy_name = proxy_name
+        if config.get("interface.modern-workspace"):
+            button.set_label(_("Not calculated"))
+            box_label = _("Preview after this filter")
+            button.get_accessible().set_name(box_label)
         if proxy_name == "person":
             # Frame Person:
             self.filter_obj = Gtk.ComboBox()
@@ -405,6 +413,9 @@ class WriterOptionBox:
         self.preview_proxy_button[proxy_name] = button
         self.preview_proxy_button[proxy_name].set_sensitive(0)
         box.pack_end(button, False, True, 0)
+        if config.get("interface.modern-workspace"):
+            box.set_spacing(8)
+            box.set_border_width(12)
         hbox.pack_start(box, True, True, 0)
         hbox.pack_end(vbox, False, True, 0)
         self.proxy_widget[proxy_name] = box
@@ -520,6 +531,40 @@ class WriterOptionBox:
 
     def get_proxy_names(self):
         return [name for (name, value) in self.config.get("export.proxy-order")]
+
+    def get_review_summary(self) -> list[tuple[str, str]]:
+        """Describe current controls in processing order without applying them."""
+        controls = {
+            "person": (_("People"), self.filter_obj),
+            "note": (_("Notes"), self.filter_note),
+            "living": (_("Living people"), self.restrict_option),
+            "reference": (_("Referenced records"), self.reference_filter),
+        }
+        rows = []
+        for name in self.get_proxy_names():
+            if name == "privacy":
+                if self.private_check is not None:
+                    rows.append(
+                        (
+                            _("Private records"),
+                            (
+                                _("Excluded")
+                                if self.private_check.get_active()
+                                else _("Included")
+                            ),
+                        )
+                    )
+            elif name in controls:
+                title, widget = controls[name]
+                if widget is not None:
+                    node = widget.get_active_iter()
+                    value = (
+                        str(widget.get_model()[node][0])
+                        if node is not None
+                        else _("No selection")
+                    )
+                    rows.append((title, value))
+        return rows
 
     def swap_proxy_order(self, row1, row2):
         po = self.config.get("export.proxy-order")
@@ -816,6 +861,26 @@ class WriterOptionBoxWithCompression(WriterOptionBox):
 
     def get_use_compression(self):
         return self.use_compression
+
+    def get_review_summary(self) -> list[tuple[str, str]]:
+        """Include the current compression control and runtime availability."""
+        rows = super().get_review_summary()
+        enabled = (
+            _gzip_ok
+            and self.use_compression_check is not None
+            and self.use_compression_check.get_active()
+        )
+        rows.append(
+            (
+                _("Compression"),
+                (
+                    _("Unavailable")
+                    if not _gzip_ok
+                    else (_("Enabled") if enabled else _("Disabled"))
+                ),
+            )
+        )
+        return rows
 
     def get_option_box(self):
         from gi.repository import Gtk

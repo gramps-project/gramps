@@ -294,7 +294,7 @@ Line ignored as not understood                                      Line    29: 
       </style>
     </note>
     <note handle="_0000000900000009" change="1" id="N0005" type="GEDCOM import">
-      <text>Records not imported into NOTE Gramps ID N0003:
+      <text>Records not imported into NOTE Record ID N0003:
 
 Tag recognized but not supported                                    Line    32: 1 RIN Submission Note RIN
 Tag recognized but not supported                                    Line    33: 1 REFN Submission Note REFN
@@ -366,7 +366,7 @@ Line ignored as not understood                                      Line    46: 
       <text>Who knows OBJE REFN TYPE</text>
     </note>
     <note handle="_0000002100000021" change="1" id="N0020" type="GEDCOM import">
-      <text>Records not imported into INDI (individual) Gramps ID I0001:
+      <text>Records not imported into INDI (individual) Record ID I0001:
 
 Empty note ignored                                                  Line    54: 2 NOTE 
 Skipped subordinate line                                            Line    55: 3 NOTE Empty note subordinate (Should be skipped)
@@ -395,7 +395,7 @@ Line ignored as not understood                                      Line    94: 
       </style>
     </note>
     <note handle="_0000002200000022" change="1" id="N0021" type="GEDCOM import">
-      <text>Records not imported into NOTE Gramps ID N0018:
+      <text>Records not imported into NOTE Record ID N0018:
 
 Tag recognized but not supported                                    Line   103: 1 RIN 123456
 Tag recognized but not supported                                    Line   104: 1 REFN 98765
@@ -413,7 +413,7 @@ Skipped subordinate line                                            Line   112: 
       <text>Who knows REFN TYPE</text>
     </note>
     <note handle="_0000002500000025" change="1" id="N0023" type="GEDCOM import">
-      <text>Records not imported into OBJE (multi-media object) Gramps ID M1:
+      <text>Records not imported into OBJE (multi-media object) Record ID M1:
 
 Could not import photo.jpg                                          Line   114: 1 FILE photo.jpg
 </text>
@@ -426,7 +426,7 @@ Could not import photo.jpg                                          Line   114: 
       <tagref hlink="_0000000200000002"/>
     </note>
     <note handle="_0000002b0000002b" change="1" id="N0025" type="GEDCOM import">
-      <text>Records not imported into INDI (individual) Gramps ID I0002:
+      <text>Records not imported into INDI (individual) Record ID I0002:
 
 Empty note ignored                                                  Line   132: 2 NOTE 
 Skipped subordinate line                                            Line   133: 3 TEST Empty Note
@@ -451,7 +451,7 @@ Skipped subordinate line                                            Line   133: 
       <tagref hlink="_0000000200000002"/>
     </note>
     <note handle="_0000003800000038" change="1" id="N0030" type="GEDCOM import">
-      <text>Records not imported into INDI (individual) Gramps ID I0003:
+      <text>Records not imported into INDI (individual) Record ID I0003:
 
 Empty note ignored                                                  Line   141: 2 NOTE 
 Skipped subordinate line                                            Line   142: 3 TEST Empty Note
@@ -486,7 +486,7 @@ Skipped subordinate line                                            Line   168: 
       <tagref hlink="_0000000200000002"/>
     </note>
     <note handle="_0000004400000044" change="1" id="N0037" type="GEDCOM import">
-      <text>Records not imported into FAM (family) Gramps ID F0001:
+      <text>Records not imported into FAM (family) Record ID F0001:
 
 Line ignored as not understood                                      Line   183: 2 TEST Family Note
 Empty note ignored                                                  Line   187: 1 NOTE 
@@ -508,7 +508,7 @@ Line ignored as not understood                                      Line   196: 
       <tagref hlink="_0000000200000002"/>
     </note>
     <note handle="_0000004800000048" change="1" id="N0040" type="GEDCOM import">
-      <text>Records not imported into SOUR (source) Gramps ID S0001:
+      <text>Records not imported into SOUR (source) Record ID S0001:
 
 Line ignored as not understood                                      Line   206: 1 TEST source
 Empty note ignored                                                  Line   208: 2 NOTE 
@@ -525,7 +525,7 @@ Skipped subordinate line                                            Line   215: 
       <tagref hlink="_0000000200000002"/>
     </note>
     <note handle="_0000004a0000004a" change="1" id="N0042" type="GEDCOM import">
-      <text>Records not imported into REPO (repository) Gramps ID R0002:
+      <text>Records not imported into REPO (repository) Record ID R0002:
 
 Line ignored as not understood                                      Line   223: 1 TEST Repo
 Empty note ignored                                                  Line   224: 1 NOTE 

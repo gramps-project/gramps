@@ -78,6 +78,10 @@ class _DrawFormatComboBox(Gtk.ComboBox):
         """
         return self.__drawdoc_plugins[self.get_active()]
 
+    def get_plugins(self) -> tuple:
+        """Return the available native formats without changing the selection."""
+        return tuple(self.__drawdoc_plugins)
+
 
 # -----------------------------------------------------------------------
 #

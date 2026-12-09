@@ -30,12 +30,17 @@ creating, and deleting of databases.
 #
 # -------------------------------------------------------------------------
 import os
+import shutil
 import time
 import copy
 import subprocess
+import html
 from urllib.parse import urlparse
 import logging
 import re
+from collections.abc import Callable
+from datetime import datetime
+from typing import Any
 
 # -------------------------------------------------------------------------
 #
@@ -54,21 +59,44 @@ from gi.repository import Pango
 from .display import display_help
 from gramps.gen.const import URL_WIKISTRING, URL_MANUAL_PAGE
 from .user import User
-from .dialog import ErrorDialog, QuestionDialog, QuestionDialog2, ICON
+from .importresult import (
+    ImportResult,
+    ImportResults,
+    ImportResultUser,
+    show_import_results,
+)
+from .backupresult import SavedCopy, saved_copies_for
+from .dialog import ErrorDialog, InfoDialog, QuestionDialog, QuestionDialog2, ICON
+from .dbloader import (
+    format_maker,
+    icase,
+    GrampsLoginDialog,
+    import_file_identity,
+    review_importer_file,
+    ImportFileIdentity,
+)
 from .pluginmanager import GuiPluginManager
 from gramps.cli.clidbman import CLIDbManager, NAME_FILE, time_val, UNAVAILABLE
 from .managedwindow import ManagedWindow
 from .ddtargets import DdTargets
-from gramps.gen.recentfiles import rename_filename, remove_filename
+from gramps.gen.recentfiles import (
+    RecentFiles,
+    check_if_recent,
+    rename_filename,
+    remove_filename,
+)
 from .glade import Glade
 from gramps.gen.db.exceptions import DbException
-from gramps.gen.db.utils import make_database, open_database
+from gramps.gen.dbstate import DbState
+from gramps.gen.db.utils import get_dbid_from_path, make_database, open_database
 from gramps.gen.config import config
 from .listmodel import ListModel
 from gramps.gen.constfunc import win
 from gramps.gen.plug import BasePluginManager
+from gramps.gen.plug._import import ImportPlugin
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gui.widgets.persistenttreeview import PersistentTreeView
+from gramps.gui.recordworkspace import text_label
 
 _ = glocale.translation.gettext
 
@@ -113,6 +141,276 @@ BACKEND_COL = 7
 RCS_BUTTON = {True: _("_Extract"), False: _("_Archive")}
 
 
+def _show_lock_action_failure(
+    tree_name: str,
+    tree_path: str,
+    error: Exception,
+    parent: Gtk.Window,
+    lock_removed: bool = False,
+) -> None:
+    """Show copyable details for lock removal or subsequent refresh failure."""
+    if lock_removed:
+        title = _("The lock was removed, but the tree status could not be refreshed")
+        guidance = _("Refresh the Family Tree list before opening this tree.")
+    else:
+        title = _("Could not remove the Family Tree lock")
+        guidance = _(
+            "Resolve the reported problem, then choose Break lock again to retry."
+        )
+    details = str(error).strip() or type(error).__name__
+    lines = [
+        _("Family Tree: %s") % tree_name,
+        _("Location: %s") % tree_path,
+        _("Error: %s: %s") % (type(error).__name__, details),
+        guidance,
+    ]
+    message = Gtk.MessageDialog(
+        transient_for=parent,
+        modal=True,
+        message_type=Gtk.MessageType.ERROR,
+        buttons=Gtk.ButtonsType.CLOSE,
+        text=title,
+    )
+    details_label = Gtk.Label(label="\n".join(lines))
+    details_label.set_selectable(True)
+    details_label.set_line_wrap(True)
+    details_label.set_halign(Gtk.Align.START)
+    message.get_message_area().pack_start(details_label, False, False, 0)
+    details_label.show()
+    message.run()
+    message.destroy()
+
+
+def _tree_removal_key(path: str) -> str:
+    """Normalize a tree folder path for the manager's in-memory recovery map."""
+    return os.path.normcase(os.path.abspath(path))
+
+
+def _show_tree_deletion_result(
+    tree_name: str,
+    tree_path: str,
+    operation_path: str,
+    error: Exception,
+    parent: Gtk.Window,
+    tree_removed: bool = False,
+) -> None:
+    """Show copyable details for an incomplete deletion or recent-list failure."""
+    if tree_removed:
+        title = _("Family Tree removed, but its recent-list entry remains")
+        guidance = _(
+            "The tree folder was removed. Refresh the Family Tree list; do not retry deletion."
+        )
+        warning = ""
+    else:
+        title = _("Family Tree removal is incomplete")
+        guidance = _(
+            "Review the remaining files, then choose Remove again to retry. The normal removal confirmation will appear."
+        )
+        warning = _(
+            "Some files may already have been removed. Remaining files have been left in place."
+        )
+    details = [
+        _("Family Tree: %s") % tree_name,
+        _("Tree location: %s") % tree_path,
+        _("Operation path: %s") % operation_path,
+        _("Error: %s: %s")
+        % (type(error).__name__, str(error).strip() or type(error).__name__),
+    ]
+    if warning:
+        details.append(warning)
+    details.append(guidance)
+    message = Gtk.MessageDialog(
+        transient_for=parent,
+        modal=True,
+        message_type=Gtk.MessageType.ERROR,
+        buttons=Gtk.ButtonsType.CLOSE,
+        text=title,
+    )
+    details_label = Gtk.Label(label="\n".join(details))
+    details_label.set_selectable(True)
+    details_label.set_line_wrap(True)
+    details_label.set_halign(Gtk.Align.START)
+    message.get_message_area().pack_start(details_label, False, False, 0)
+    details_label.show()
+    message.run()
+    message.destroy()
+
+
+def _show_rename_recent_list_warning(
+    tree_name: str,
+    error: str,
+    parent: Gtk.Window,
+    retry_save: Callable[[], tuple[bool, str]],
+) -> None:
+    """Keep a successful rename distinct from a failed recent-list update."""
+    message = Gtk.MessageDialog(
+        transient_for=parent,
+        modal=True,
+        message_type=Gtk.MessageType.WARNING,
+        buttons=Gtk.ButtonsType.NONE,
+        text=_("Tree renamed to “%s”.") % tree_name,
+    )
+    message.format_secondary_text(
+        _(
+            "The recent-tree list could not be saved. It may not show the updated "
+            "name when Gramps next starts. Your genealogy records were not affected."
+        )
+    )
+    message.add_button(_("_Close"), Gtk.ResponseType.CLOSE)
+    retry_response = Gtk.ResponseType.ACCEPT
+    message.add_button(_("_Retry saving recent list"), retry_response)
+    message.set_default_response(Gtk.ResponseType.CLOSE)
+    details = Gtk.Label(label=_("Recent-list save error: %s") % error)
+    details.set_selectable(True)
+    details.set_line_wrap(True)
+    details.set_halign(Gtk.Align.START)
+    message.get_message_area().pack_start(details, False, False, 0)
+    details.show()
+    try:
+        while True:
+            response = message.run()
+            if response != retry_response:
+                return
+            saved, retry_error = retry_save()
+            if saved:
+                return
+            details.set_text(_("Recent-list save error: %s") % (retry_error or error))
+    finally:
+        message.destroy()
+
+
+def _show_repair_result(
+    tree_name: str,
+    tree_path: str,
+    outcome: str,
+    error: Exception | None,
+    parent: Gtk.Window,
+    moved: list[str] | None = None,
+    quarantine_dir: str | None = None,
+) -> None:
+    """Show copyable details for every Repair outcome without silent file loss."""
+    moved = moved or []
+    if outcome == "repaired":
+        message_type = Gtk.MessageType.INFO
+        title = _("Family Tree repaired")
+        details = [
+            _("Family Tree: %s") % tree_name,
+            _("Tree location: %s") % tree_path,
+            _("The tree was rebuilt from its backup files."),
+        ]
+    elif outcome == "unsupported":
+        message_type = Gtk.MessageType.WARNING
+        title = _("This Family Tree could not be repaired automatically")
+        details = [
+            _("Family Tree: %s") % tree_name,
+            _("Tree location: %s") % tree_path,
+            _(
+                "The current database type cannot rebuild a Family Tree "
+                "from its backup files. No file in the tree was changed "
+                "or removed."
+            ),
+            _(
+                'Use "Restore backup into a new tree" instead, or see '
+                "the recovery wiki page for other options:\n"
+                "%(gramps_wiki_recover_url)s"
+            )
+            % {
+                "gramps_wiki_recover_url": URL_WIKISTRING
+                + "Recover_corrupted_family_tree"
+            },
+        ]
+    else:
+        message_type = Gtk.MessageType.ERROR
+        title = _("Family Tree repair is incomplete")
+        details = [
+            _("Family Tree: %s") % tree_name,
+            _("Tree location: %s") % tree_path,
+        ]
+        if error is not None:
+            details.append(
+                _("Error: %s: %s")
+                % (
+                    type(error).__name__,
+                    str(error).strip() or type(error).__name__,
+                )
+            )
+        if moved:
+            details.append(
+                _("Files moved out of the tree folder: %s") % ", ".join(moved)
+            )
+        if quarantine_dir:
+            details.append(_("Moved files location: %s") % quarantine_dir)
+        details.append(
+            _(
+                "Review the moved files, then try Repair again, or restore "
+                "from a separate backup. Nothing was deleted; moved files "
+                "remain in the location above."
+            )
+        )
+    message = Gtk.MessageDialog(
+        transient_for=parent,
+        modal=True,
+        message_type=message_type,
+        buttons=Gtk.ButtonsType.CLOSE,
+        text=title,
+    )
+    details_label = Gtk.Label(label="\n".join(details))
+    details_label.set_selectable(True)
+    details_label.set_line_wrap(True)
+    details_label.set_halign(Gtk.Align.START)
+    message.get_message_area().pack_start(details_label, False, False, 0)
+    details_label.show()
+    message.run()
+    message.destroy()
+
+
+# -------------------------------------------------------------------------
+# TreeImportUser
+# -------------------------------------------------------------------------
+class TreeImportUser(ImportResultUser):
+    """Retain native importer error notifications for the separate-tree result."""
+
+    def __init__(
+        self,
+        errors: list[str],
+        result: ImportResult | None = None,
+        **kwargs: Any,
+    ) -> None:
+        """Share the import result's error collection with native notifications."""
+        super().__init__(result or ImportResult(None, "", "", ""), **kwargs)
+        self.errors = errors
+
+    def info(
+        self,
+        msg1: str,
+        infotext: Any,
+        parent: Gtk.Window | None = None,
+        monospaced: bool = False,
+    ) -> None:
+        """Keep complete importer information in the single retained result desk."""
+        if isinstance(infotext, str):
+            detail = infotext
+        else:
+            lines = []
+            for item in infotext:
+                if isinstance(item, (list, tuple)):
+                    lines.extend("\t".join(str(value) for value in row) for row in item)
+                else:
+                    lines.append(str(item))
+            detail = "\n".join(lines)
+        self.import_result.add_notice("information", msg1, detail)
+
+    def notify_db_error(self, error: str) -> None:
+        """Record database failure before opening the native error dialog."""
+        self.errors.append(error)
+        super().notify_db_error(error)
+
+    def notify_db_repair(self, error: str) -> None:
+        """Record recovery advice before opening the native repair guidance."""
+        self.errors.append(error)
+        super().notify_db_repair(error)
+
+
 class Information(ManagedWindow):
     def __init__(self, uistate, data, track):
         super().__init__(uistate, track, self, modal=True)
@@ -149,6 +447,12 @@ class DbManager(CLIDbManager, ManagedWindow):
     Database Manager. Opens a database manager window that allows users to
     create, rename, delete and open databases.
     """
+
+    connect_btn: Gtk.Button
+    new_btn: Gtk.Button
+    info_btn: Gtk.Button
+    close_btn: Gtk.Button
+    rcs_btn: Gtk.Button
 
     ICON_MAP = {
         CLIDbManager.ICON_NONE: None,
@@ -194,6 +498,7 @@ class DbManager(CLIDbManager, ManagedWindow):
         self.column = None
         self.lock_file = None
         self.data_to_delete = None
+        self.incomplete_tree_removals: dict[str, tuple[str, str, str]] = {}
 
         self.dblist = PersistentTreeView(uistate, "dbman")
         self.dblist.set_vexpand(True)
@@ -215,6 +520,666 @@ class DbManager(CLIDbManager, ManagedWindow):
             callback=self.uistate.pulse_progressbar,
             uistate=self.uistate,
         )
+        if config.get("interface.modern-workspace"):
+            self.build_workspace()
+
+    def build_workspace(self) -> None:
+        """Arrange existing tree controls beside readable location and status details."""
+        self.top.set_default_size(1100, 650)
+        self.top.resize(1100, 650)
+        content = self.top.get_content_area()
+        header = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        header.set_border_width(12)
+        header.pack_start(
+            text_label(_("Family trees"), "gramps-person-name"), False, False, 0
+        )
+        header.pack_start(
+            text_label(
+                _("Choose a tree to resume your research, or create a new family tree.")
+            ),
+            False,
+            False,
+            0,
+        )
+        content.pack_start(header, False, False, 0)
+        content.reorder_child(header, 0)
+        body = self.glade.get_object("hbox138")
+        content.set_child_packing(body, True, True, 0, Gtk.PackType.START)
+        button_box = self.glade.get_object("vbuttonbox2")
+        body.remove(button_box)
+        button_box.set_orientation(Gtk.Orientation.HORIZONTAL)
+        button_box.set_layout(Gtk.ButtonBoxStyle.START)
+        button_box.set_margin_start(0)
+        self.new_btn.set_label(_("New tree"))
+        self.info_btn.set_label(_("Tree information"))
+        self.close_btn.set_label(_("Close tree"))
+        self.connect_btn.set_label(_("Open selected tree"))
+        toolbar = Gtk.ScrolledWindow()
+        toolbar.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
+        toolbar.add(button_box)
+        content.pack_start(toolbar, False, False, 0)
+        content.reorder_child(toolbar, 1)
+        search = Gtk.SearchEntry()
+        search.set_placeholder_text(_("Find a family tree by name"))
+        search.get_accessible().set_name(_("Find a family tree"))
+        self.dblist.set_search_column(NAME_COL)
+        self.dblist.set_search_entry(search)
+        header.pack_start(search, False, False, 6)
+        transfer = Gtk.Box(spacing=8)
+        for title, restore in ((_("Import tree"), False), (_("Restore backup"), True)):
+            button = Gtk.Button(label=title)
+            button.set_tooltip_text(
+                _("Create a separate tree from a file; keep the currently open tree.")
+            )
+            button.connect("clicked", self.cb_import_tree, restore)
+            transfer.pack_start(button, False, False, 0)
+        header.pack_start(transfer, False, False, 0)
+        self.tree_import_results = ImportResults()
+        results_button = Gtk.Button(label=_("Import results"))
+        results_button.connect("clicked", self.cb_tree_import_results)
+        transfer.pack_start(results_button, False, False, 0)
+        self.import_status = text_label("")
+        header.pack_start(self.import_status, False, False, 0)
+        list_box = self.glade.get_object("vbox133")
+        body.remove(list_box)
+        split = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL)
+        split.set_position(600)
+        split.pack1(list_box, resize=True, shrink=True)
+        self.tree_summary = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.tree_summary.set_border_width(16)
+        self.tree_summary.get_style_context().add_class("gramps-person-card")
+        detail_scroll = Gtk.ScrolledWindow()
+        detail_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        detail_scroll.add(self.tree_summary)
+        split.pack2(detail_scroll, resize=True, shrink=True)
+        body.pack_start(split, True, True, 0)
+        self.selection.connect("changed", self.cb_tree_summary)
+        self.dblist.connect("notify::model", self.cb_tree_model)
+        self.tree_summary_model: Gtk.TreeModel | None = None
+        self.tree_summary_signals: list[int] = []
+        self.tree_summary_signal = 0
+        self.tree_workspace_closed = False
+        self.tree_saved_copies = saved_copies_for(self.dbstate)
+        self.tree_copy_signal = self.tree_saved_copies.connect(
+            "changed", self.cb_tree_summary
+        )
+        self.top.connect("destroy", self.cb_tree_workspace_destroy)
+        self.dblist.connect("destroy", self.cb_tree_workspace_destroy)
+        self.cb_tree_model(self.dblist)
+        header.show_all()
+        toolbar.show_all()
+        body.show_all()
+        if not _RCS_FOUND:
+            self.rcs_btn.set_no_show_all(True)
+            self.rcs_btn.hide()
+        self._select_default()
+
+    def cb_import_tree(self, button: Gtk.Button, restore: bool = False) -> None:
+        """Choose a local backup/import file and retain every registered format."""
+        chooser = Gtk.FileChooserDialog(
+            title=(
+                _("Restore backup into a new tree")
+                if restore
+                else _("Import into a new tree")
+            ),
+            transient_for=self.top,
+            modal=True,
+            action=Gtk.FileChooserAction.OPEN,
+        )
+        chooser.add_buttons(
+            _("_Cancel"),
+            Gtk.ResponseType.CANCEL,
+            _("Restore") if restore else _("Import"),
+            Gtk.ResponseType.OK,
+        )
+        chooser.set_local_only(True)
+        known = Gtk.FileFilter()
+        known.set_name(
+            _("Gramps backups") if restore else _("Supported family tree files")
+        )
+        plugins = GuiPluginManager.get_instance().get_import_plugins()
+        for plugin in plugins:
+            extension = plugin.get_extension()
+            if not restore or extension in ("gramps", "gpkg"):
+                known.add_pattern("*." + icase(extension))
+        chooser.add_filter(known)
+        for plugin in plugins:
+            file_filter = Gtk.FileFilter()
+            file_filter.set_name(
+                "%s (.%s)" % (plugin.get_name(), plugin.get_extension())
+            )
+            file_filter.add_pattern("*." + icase(plugin.get_extension()))
+            chooser.add_filter(file_filter)
+        all_files = Gtk.FileFilter()
+        all_files.set_name(_("All files"))
+        all_files.add_pattern("*")
+        chooser.add_filter(all_files)
+        extra, formats = format_maker()
+        chooser.set_extra_widget(extra)
+        folder = config.get(
+            "database.backup-path" if restore else "paths.recent-import-dir"
+        )
+        if folder and os.path.isdir(folder):
+            chooser.set_current_folder(folder)
+        try:
+            if chooser.run() != Gtk.ResponseType.OK:
+                return
+            filename = chooser.get_filename()
+            extension = formats.get_value()
+            get_plugin = getattr(formats, "get_plugin", None)
+            selected_plugin = get_plugin() if callable(get_plugin) else None
+        finally:
+            chooser.destroy()
+        if not filename or not os.path.isfile(filename):
+            ErrorDialog(
+                _("Cannot import file"),
+                _("Choose an existing local file."),
+                parent=self.top,
+            )
+            return
+        if extension == "auto":
+            extension = os.path.splitext(filename)[1][1:].lower()
+        plugin = selected_plugin or next(
+            (item for item in plugins if item.get_extension() == extension), None
+        )
+        if plugin is None:
+            ErrorDialog(
+                _("Unknown file type"),
+                _("Select a supported file type or install its importer add-on."),
+                parent=self.top,
+            )
+            return
+        self.import_selected_file(filename, plugin)
+
+    def import_selected_file(self, filename: str, plugin: ImportPlugin) -> str | None:
+        """Review an exact registered importer before creating a separate tree."""
+        importer = plugin.get_import_function()
+        identity = review_importer_file(
+            filename,
+            plugin,
+            _("A new family tree (current tree stays open)"),
+            self.top,
+        )
+        if identity is None:
+            return None
+        return self.import_tree_file(
+            filename, importer, reviewed_file=identity, importer_name=plugin.get_name()
+        )
+
+    def restore_saved_copy(self, receipt: SavedCopy) -> str | None:
+        """Review the writer-declared file using its exact registered native importer."""
+        reason = receipt.unavailable_reason()
+        if reason:
+            ErrorDialog(_("Saved copy unavailable"), reason, parent=self.top)
+            return None
+        manager = GuiPluginManager.get_instance()
+        plugin_data = manager.get_plugin(receipt.importer_id)
+        if (
+            plugin_data is None
+            or plugin_data not in manager.get_reg_importers()
+            or plugin_data.id in config.get("plugin.hiddenplugins")
+            or plugin_data.fname != receipt.importer_module + ".py"
+        ):
+            ErrorDialog(
+                _("Native recovery importer unavailable"),
+                _("Enable the registered importer '%s' before restoring this copy.")
+                % receipt.importer_id,
+                parent=self.top,
+            )
+            return None
+        try:
+            module = manager.load_plugin(plugin_data)
+            importer = getattr(module, plugin_data.import_function, None)
+            if not callable(importer):
+                raise ValueError(_("The native recovery importer could not be loaded."))
+            plugin = ImportPlugin(
+                plugin_data.name,
+                plugin_data.description,
+                importer,
+                plugin_data.extension,
+                (
+                    getattr(module, plugin_data.import_analyser, None)
+                    if plugin_data.import_analyser
+                    else None
+                ),
+                plugin_data.import_analysis_unavailable_reason,
+            )
+            identity = review_importer_file(
+                receipt.identity.path,
+                plugin,
+                _("A new recovery tree (current tree stays open)"),
+                self.top,
+            )
+            if identity is None:
+                return None
+            if identity != receipt.identity:
+                ErrorDialog(
+                    _("Saved copy changed"),
+                    _(
+                        "The generated copy changed before review. Use Restore backup to select and review the current file."
+                    ),
+                    parent=self.top,
+                )
+                return None
+            return self.import_tree_file(
+                identity.path,
+                importer,
+                reviewed_file=identity,
+                importer_name=plugin.get_name(),
+            )
+        except Exception as error:
+            LOG.exception("Could not prepare native copy restoration")
+            ErrorDialog(_("Could not prepare recovery"), str(error), parent=self.top)
+            return None
+
+    def cb_tree_import_results(self, *args: Any) -> None:
+        """Inspect separate-tree reports without opening any database."""
+        show_import_results(
+            self.top,
+            self.tree_import_results,
+            select_destination=self.select_import_destination,
+        )
+
+    def select_import_destination(self, result: ImportResult) -> str:
+        """Select the exact retained tree; opening it remains a native explicit action."""
+        if self.tree_workspace_closed or self.tree_import_active:
+            return _("The Family Tree manager is unavailable.")
+        for row in self.model:
+            if row[PATH_COL] == result.destination_path:
+                self.selection.select_iter(row.iter)
+                self.dblist.scroll_to_cell(row.path, None, False, 0.0, 0.0)
+                return _(
+                    "Destination selected. Choose Open selected tree to inspect it."
+                )
+        return _("The recorded destination is no longer in the Family Tree list.")
+
+    def import_tree_file(
+        self,
+        filename: str,
+        importer: Callable[..., Any],
+        reviewed_file: ImportFileIdentity | None = None,
+        importer_name: str = "",
+    ) -> str | None:
+        """Import into a separate database and leave opening it an explicit action."""
+        if getattr(self, "tree_import_active", False):
+            return None
+        if (
+            reviewed_file is not None
+            and import_file_identity(filename) != reviewed_file
+        ):
+            ErrorDialog(
+                _("Import file changed"),
+                _(
+                    "The selected file changed after review. Review it again before importing."
+                ),
+                parent=self.top,
+            )
+            return None
+        self.tree_import_active = True
+        path: str | None = None
+        database = None
+        load_started = False
+        user = None
+        sensitive = self.top.get_sensitive()
+        deletable = self.top.get_deletable()
+        errors: list[str] = []
+        result: ImportResult | None = None
+
+        def cb_import_error(title: str, message: str = "", **kwargs: Any) -> None:
+            """Retain a reported failure even when an importer catches its exception."""
+            errors.append(title)
+            ErrorDialog(title, message, parent=self.top)
+
+        try:
+            backend = config.get("database.backend")
+            database = make_database(backend)
+            credentials: dict[str, str] = {}
+            if database.requires_login():
+                login = GrampsLoginDialog(self.uistate).run()
+                if login is None:
+                    return None
+                credentials = {"username": login[0], "password": login[1]}
+            if (
+                reviewed_file is not None
+                and import_file_identity(filename) != reviewed_file
+            ):
+                ErrorDialog(
+                    _("Import file changed"),
+                    _(
+                        "The selected file changed after review. Review it again before importing."
+                    ),
+                    parent=self.top,
+                )
+                return None
+            path, name = self._create_new_db(
+                os.path.splitext(os.path.basename(filename))[0],
+                dbid=backend,
+                edit_entry=False,
+            )
+            self.top.set_sensitive(False)
+            self.top.set_deletable(False)
+            result = ImportResult(
+                database,
+                filename,
+                importer_name or _("Native importer"),
+                name,
+                path,
+            )
+            result.implementation = "%s.%s" % (
+                getattr(importer, "__module__", ""),
+                getattr(importer, "__qualname__", type(importer).__name__),
+            )
+            state = DbState()
+            state.db = database
+            user = TreeImportUser(
+                errors,
+                result=result,
+                error=cb_import_error,
+                parent=self.top,
+                uistate=self.uistate,
+                dbstate=state,
+            )
+            load_started = True
+            database.load(path, user.callback, **credentials)
+            state.change_database_noclose(database)
+            result.capture_counts(before=True)
+            information = importer(database, filename, user)
+            result.returned(information)
+            if information is False:
+                errors.append(_("The importer did not complete."))
+            config.set("paths.recent-import-dir", os.path.dirname(filename))
+            if errors or any(
+                kind != "information" for kind, _title, _detail in result.notices
+            ):
+                self.import_status.set_text(
+                    _(
+                        "The import reported a problem. The separate tree has been retained for inspection."
+                    )
+                )
+            elif result.report_error:
+                self.import_status.set_text(result.outcome_text())
+                ErrorDialog(
+                    _("Import report unavailable"),
+                    result.report_error,
+                    parent=self.top,
+                )
+            elif result.report:
+                self.import_status.set_text(
+                    _(
+                        "The importer returned into %s. Review Import results, then choose Open selected tree."
+                    )
+                    % name
+                )
+            else:
+                self.import_status.set_text(
+                    _(
+                        "The importer returned without a completion report. Inspect the new tree before using it."
+                    )
+                )
+        except Exception as error:
+            if result is not None:
+                result.failed(error)
+            LOG.exception("Import into a separate tree failed")
+            self.import_status.set_text(
+                _("Import failed. Any new tree has been retained for inspection.")
+            )
+            ErrorDialog(_("Could not import family tree"), str(error), parent=self.top)
+        finally:
+            if result is not None:
+                result.capture_counts(before=False)
+            try:
+                if user is not None:
+                    user.end_progress()
+            finally:
+                try:
+                    if database is not None and load_started:
+                        try:
+                            if database.is_open():
+                                database.close()
+                            else:
+                                # A load may acquire resources before is_open()
+                                # becomes true. Avoid persisting incomplete metadata.
+                                database.close(update=False)
+                        except Exception as error:
+                            if result is not None:
+                                result.add_notice(
+                                    "database",
+                                    _("Could not close imported tree"),
+                                    str(error),
+                                )
+                            LOG.exception("Could not close separate import database")
+                            self.import_status.set_text(
+                                _(
+                                    "The imported tree could not be closed cleanly. Check its recovery status before opening it."
+                                )
+                            )
+                            ErrorDialog(
+                                _("Could not close imported tree"),
+                                str(error),
+                                parent=self.top,
+                            )
+                finally:
+                    self.tree_import_active = False
+                    self.top.set_sensitive(sensitive)
+                    self.top.set_deletable(deletable)
+                    if path and self.model is not None:
+                        self._populate_cli()
+                        self._populate_model()
+                        for row in self.model:
+                            if row[PATH_COL] == path:
+                                self.selection.select_iter(row.iter)
+                                break
+                    if result is not None:
+                        result.ended = datetime.now()
+                        self.tree_import_results.add(result)
+                        self.cb_tree_import_results()
+        return path
+
+    def cb_tree_model(self, tree: Gtk.TreeView, specification: Any = None) -> None:
+        """Refresh the details when creation, conversion or deletion replaces the list."""
+        if self.tree_workspace_closed:
+            return
+        if self.tree_summary_model is not None:
+            for signal in self.tree_summary_signals:
+                self.tree_summary_model.disconnect(signal)
+        self.tree_summary_model = tree.get_model()
+        self.tree_summary_signals = []
+        if self.tree_summary_model is not None:
+            self.tree_summary_signals = [
+                self.tree_summary_model.connect(signal, self.cb_tree_summary)
+                for signal in ("row-changed", "row-inserted", "row-deleted")
+            ]
+        self.tree_summary_signal = (
+            self.tree_summary_signals[0] if self.tree_summary_signals else 0
+        )
+        self.cb_tree_summary()
+
+    def cb_tree_summary(self, *args: Any) -> None:
+        """Read catalogue metadata without opening, unlocking or repairing a tree."""
+        if self.tree_workspace_closed:
+            return
+        for child in self.tree_summary.get_children():
+            child.destroy()
+        model = self.dblist.get_model()
+        store, node = (
+            self.selection.get_selected() if model is not None else (None, None)
+        )
+        if model is not None and model.get_iter_first() is None:
+            self.tree_summary.pack_start(
+                text_label(
+                    _(
+                        "No family trees are listed. Choose New tree to begin, "
+                        "Import tree to use a genealogy file, or Restore backup."
+                    )
+                ),
+                False,
+                False,
+                0,
+            )
+        elif node is None or store is None:
+            self.tree_summary.pack_start(
+                text_label(_("Select a family tree to see its location and status.")),
+                False,
+                False,
+                0,
+            )
+        else:
+            name = store.get_value(node, NAME_COL)
+            icon = store.get_value(node, ICON_COL)
+            backend = store.get_value(node, BACKEND_COL)
+            archived_revision = len(store.get_path(node).get_indices()) > 1
+            if archived_revision:
+                parent = store.iter_parent(node)
+                parent_name = (
+                    store.get_value(parent, NAME_COL)
+                    if parent is not None
+                    else _("Unknown family tree")
+                )
+                status = _("Archived revision")
+                details = (
+                    (_("Family tree"), parent_name),
+                    (_("Revision"), store.get_value(node, PATH_COL)),
+                    (
+                        _("Archive location"),
+                        os.path.join(store.get_value(node, FILE_COL), ARCHIVE_V),
+                    ),
+                    (_("Archived on"), store.get_value(node, DATE_COL)),
+                )
+            else:
+                removal = getattr(self, "incomplete_tree_removals", {}).get(
+                    _tree_removal_key(store.get_value(node, PATH_COL))
+                )
+                status = (
+                    _("Removal incomplete")
+                    if removal
+                    else {
+                        "document-open": _("Open in this window"),
+                        "gramps-lock": _("Locked"),
+                        "dialog-error": _("Recovery required"),
+                    }.get(icon, _("Closed"))
+                )
+                if backend == UNAVAILABLE:
+                    status = _("Database backend unavailable")
+                if removal:
+                    status = _("Removal incomplete")
+                details = (
+                    (_("Location"), store.get_value(node, PATH_COL)),
+                    (_("Database type"), backend),
+                    (
+                        _("Last opened"),
+                        self.tree_last_opened(store.get_value(node, PATH_COL)),
+                    ),
+                    (
+                        _("Configured backup folder"),
+                        config.get("database.backup-path"),
+                    ),
+                )
+            self.tree_summary.pack_start(
+                text_label(name, "gramps-person-name"), False, False, 0
+            )
+            self.tree_summary.pack_start(
+                text_label(status, "gramps-person-badge"), False, False, 0
+            )
+            for title, value in details:
+                self.tree_summary.pack_start(
+                    text_label(title, "gramps-person-section"), False, False, 0
+                )
+                self.tree_summary.pack_start(
+                    text_label(str(value or "—")), False, False, 0
+                )
+            if not archived_revision:
+                self.tree_summary.pack_start(
+                    text_label(
+                        _(
+                            "Some files may already have been removed. Remaining "
+                            "files have been left in place. Choose Remove to "
+                            "review and retry the confirmed removal."
+                        )
+                        if removal
+                        else self.tree_backup_status(store.get_value(node, PATH_COL))
+                    ),
+                    False,
+                    False,
+                    0,
+                )
+            if not archived_revision and icon == "gramps-lock":
+                self.tree_summary.pack_start(
+                    text_label(
+                        _(
+                            "Another process may be using this tree. Opening it will show the existing lock details before any decision to unlock."
+                        )
+                    ),
+                    False,
+                    False,
+                    0,
+                )
+            if archived_revision:
+                self.tree_summary.pack_start(
+                    text_label(
+                        _("Archived revision. Use Extract to create a separate copy.")
+                    ),
+                    False,
+                    False,
+                    0,
+                )
+        self.tree_summary.show_all()
+
+    def tree_last_opened(self, path: str) -> str:
+        """Use the recorded open event rather than filesystem modification time."""
+        try:
+            key = _tree_removal_key(path)
+            stamps = [
+                item.get_time()
+                for item in RecentFiles().gramps_recent_files
+                if _tree_removal_key(item.get_path()) == key and item.get_time()
+            ]
+            if stamps:
+                return datetime.fromtimestamp(max(stamps)).strftime("%x %X")
+        except (OSError, ValueError, OverflowError):
+            LOG.warning("Could not read recorded tree opening time")
+        return _("Not recorded in recent history")
+
+    def tree_backup_status(self, path: str) -> str:
+        """Describe exact current-session receipts without guessing file ownership."""
+        if not self.dbstate.is_open() or _tree_removal_key(path) != _tree_removal_key(
+            self.dbstate.db.get_save_path()
+        ):
+            return _(
+                "Saved-copy history is available for the currently open tree in "
+                "this session. Use Restore backup to choose a copy of this tree."
+            )
+        entries = self.tree_saved_copies.entries
+        if not entries:
+            return _(
+                "No saved copies were recorded for this tree in this session. "
+                "Earlier backups may exist; use Restore backup to choose one."
+            )
+        values = [_("Saved copies recorded in this session: %d") % len(entries)]
+        for receipt in reversed(entries[-8:]):
+            values.append(
+                "%s\n%s"
+                % (
+                    receipt.identity.path,
+                    receipt.unavailable_reason()
+                    or _("File unchanged since writing · %s")
+                    % receipt.started.strftime("%x %X"),
+                )
+            )
+        values.append(_("A saved file has not been verified as a complete recovery."))
+        return "\n\n".join(values)
+
+    def cb_tree_workspace_destroy(self, widget: Gtk.Widget) -> None:
+        """Disconnect model observers when the native manager closes."""
+        self.tree_workspace_closed = True
+        if self.tree_copy_signal:
+            self.tree_saved_copies.disconnect(self.tree_copy_signal)
+            self.tree_copy_signal = 0
+        self.tree_import_results.cb_clear()
+        if self.tree_summary_model is not None:
+            for signal in self.tree_summary_signals:
+                self.tree_summary_model.disconnect(signal)
+            self.tree_summary_signals = []
+            self.tree_summary_model = None
 
     def build_menu_names(self, obj):
         """This window can have children, but they are modal so no submenu
@@ -324,6 +1289,20 @@ class DbManager(CLIDbManager, ManagedWindow):
 
         path = self.model.get_path(node)
         if path is None:
+            return
+
+        tree_path = store.get_value(node, PATH_COL)
+        if _tree_removal_key(tree_path) in getattr(
+            self, "incomplete_tree_removals", {}
+        ):
+            self.connect_btn.set_sensitive(False)
+            self.close_btn.set_sensitive(False)
+            self.rename_btn.set_sensitive(False)
+            self.convert_btn.set_sensitive(False)
+            self.rcs_btn.set_sensitive(False)
+            self.repair_btn.set_sensitive(False)
+            self.info_btn.set_sensitive(True)
+            self.remove_btn.set_sensitive(True)
             return
 
         is_rev = len(path.get_indices()) > 1
@@ -474,10 +1453,50 @@ class DbManager(CLIDbManager, ManagedWindow):
                     backend_type,
                 ]
                 self.model.append(node, data)
+        incomplete_removals = getattr(self, "incomplete_tree_removals", {})
+        visible_paths = set()
+        node = self.model.get_iter_first()
+        while node:
+            tree_path = self.model.get_value(node, PATH_COL)
+            key = _tree_removal_key(tree_path)
+            visible_paths.add(key)
+            if key in incomplete_removals:
+                self.model.set_value(node, ICON_COL, "dialog-error")
+            node = self.model.iter_next(node)
+        for key, (tree_name, _recent_name, tree_path) in incomplete_removals.items():
+            if key not in visible_paths:
+                self.model.append(
+                    None,
+                    [
+                        tree_name,
+                        tree_path,
+                        os.path.join(tree_path, NAME_FILE),
+                        _("Removal incomplete"),
+                        0,
+                        False,
+                        "dialog-error",
+                        UNAVAILABLE,
+                    ],
+                )
         if self._current_node is None:
             self._current_node = last_accessed_node
         self.model.set_sort_column_id(NAME_COL, Gtk.SortType.ASCENDING)
         self.dblist.set_model(self.model)
+
+    def _select_tree_path(self, tree_path: str) -> bool:
+        """Select and scroll to a tree or in-memory removal recovery row."""
+        node = self.model.get_iter_first()
+        key = _tree_removal_key(tree_path)
+        while node:
+            if _tree_removal_key(self.model.get_value(node, PATH_COL)) == key:
+                self.selection.select_iter(node)
+                self.dblist.scroll_to_cell(
+                    self.model.get_path(node), None, False, 0.5, 0.5
+                )
+                self.__update_buttons(self.selection)
+                return True
+            node = self.model.iter_next(node)
+        return False
 
     def existing_name(self, name, skippath=None):
         """
@@ -496,17 +1515,23 @@ class DbManager(CLIDbManager, ManagedWindow):
             iter = self.model.iter_next(iter)
         return False
 
-    def run(self):
+    def run(self, restore_copy: SavedCopy | None = None):
         """
         Runs the dialog, returning None if nothing has been chosen,
         or the path and name if something has been selected
         """
         self.show()
+        if restore_copy is not None:
+            self.restore_saved_copy(restore_copy)
         self.__update_buttons(self.selection)
         while True:
             value = self.top.run()
             if value == Gtk.ResponseType.OK:
                 store, node = self.selection.get_selected()
+                if _tree_removal_key(store.get_value(node, PATH_COL)) in getattr(
+                    self, "incomplete_tree_removals", {}
+                ):
+                    continue
                 # don't open a locked file
                 if store.get_value(node, ICON_COL) == "gramps-lock":
                     self.__ask_to_break_lock(store, node)
@@ -555,17 +1580,29 @@ class DbManager(CLIDbManager, ManagedWindow):
         Deletes the lock file associated with the selected database,
         then updates the display appropriately.
         """
+        store, node = self.selection.get_selected()
+        if node is None:
+            return
+        dbpath = store.get_value(node, PATH_COL)
+        tree_name = store.get_value(node, NAME_COL)
         try:
             self.break_lock(self.lock_file)
-            store, node = self.selection.get_selected()
-            dbpath = store.get_value(node, PATH_COL)
+        except OSError as error:
+            LOG.exception("Could not remove Family Tree lock")
+            _show_lock_action_failure(tree_name, dbpath, error, self.top)
+            return
+
+        try:
             tval, last = time_val(dbpath)
             store.set_value(node, OPEN_COL, 0)
             store.set_value(node, ICON_COL, "")  # see bug_fix
             store.set_value(node, DATE_COL, last)
             store.set_value(node, DSORT_COL, tval)
-        except IOError:
-            return
+        except Exception as error:
+            LOG.exception("Family Tree lock was removed but the list did not refresh")
+            _show_lock_action_failure(
+                tree_name, dbpath, error, self.top, lock_removed=True
+            )
 
     def __stop_edit(self, *args):
         self.name_renderer.set_property("editable", False)
@@ -671,8 +1708,15 @@ class DbManager(CLIDbManager, ManagedWindow):
             return
         old_text, new_text = self.rename_database(filename, new_text)
         if old_text is not None:
-            rename_filename(old_text, new_text)
             self.model.set_value(node, NAME_COL, new_text)
+            saved, error = rename_filename(old_text, new_text)
+            if not saved:
+                _show_rename_recent_list_warning(
+                    new_text,
+                    error,
+                    self.top,
+                    lambda: rename_filename(old_text, new_text),
+                )
         # scroll to new position
         store, node = self.selection.get_selected()
         tree_path = store.get_path(node)
@@ -738,6 +1782,23 @@ class DbManager(CLIDbManager, ManagedWindow):
         path = store.get_path(node)
         self.data_to_delete = store[path]
 
+        tree_path = self.data_to_delete[PATH_COL]
+        if _tree_removal_key(tree_path) in getattr(
+            self, "incomplete_tree_removals", {}
+        ):
+            QuestionDialog(
+                _("Continue removing files from '%s'?") % self.data_to_delete[0],
+                _(
+                    "The earlier removal was incomplete. Some files may already "
+                    "have been removed; remaining files will be permanently "
+                    "removed only after you confirm again."
+                ),
+                _("Retry removal"),
+                self.__really_delete_db,
+                parent=self.top,
+            )
+            return
+
         if len(path.get_indices()) == 1:
             QuestionDialog(
                 _("Remove the '%s' Family Tree?") % self.data_to_delete[0],
@@ -763,32 +1824,101 @@ class DbManager(CLIDbManager, ManagedWindow):
 
     def __really_delete_db(self):
         """
-        Delete the selected database. If the database is open, close it first.
-        Then scan the database directory, deleting the files, and finally
-        removing the directory.
+        Delete the confirmed tree and retain an actionable row after partial failure.
         """
 
-        # close the database if the user has requested to delete the
-        # active database
-        if self.data_to_delete[PATH_COL] == self.active:
-            self.uistate.viewmanager.close_database()
+        tree_name = str(self.data_to_delete[NAME_COL])
+        tree_path = str(self.data_to_delete[PATH_COL])
+        name_file = str(self.data_to_delete[FILE_COL])
+        removal_key = _tree_removal_key(tree_path)
+        removals = getattr(self, "incomplete_tree_removals", None)
+        if removals is None:
+            removals = self.incomplete_tree_removals = {}
+        previous_attempt = removals.get(removal_key)
+        recent_name = previous_attempt[1] if previous_attempt else tree_name
+        if not previous_attempt and os.path.isfile(name_file):
+            try:
+                with open(name_file, "r", encoding="utf-8") as name_source:
+                    recent_name = name_source.readline().strip() or tree_name
+            except OSError:
+                # The displayed tree name remains a safe recent-list fallback.
+                recent_name = tree_name
 
-        store, node = self.selection.get_selected()
-        path = store.get_path(node)
-        node = self.model.get_iter(path)
-        filename = self.model.get_value(node, FILE_COL)
+        # Close the exact confirmed target before touching its files.
+        if tree_path == self.active:
+            if not self.viewmanager.confirm_tree_change(self.top):
+                return
+            if self.uistate.viewmanager.close_database() is False:
+                return
+
+        operation_path = tree_path
         try:
-            with open(filename, "r", encoding="utf-8") as name_file:
-                file_name_to_delete = name_file.read()
-            remove_filename(file_name_to_delete)
-            directory = self.data_to_delete[1]
-            for top, dirs, files in os.walk(directory):
-                for filename in files:
-                    os.unlink(os.path.join(top, filename))
-            os.rmdir(directory)
-        except (IOError, OSError) as msg:
-            ErrorDialog(_("Could not delete Family Tree"), str(msg), parent=self.top)
-        # rebuild the display
+            if os.path.islink(tree_path):
+                os.unlink(tree_path)
+            elif os.path.isdir(tree_path):
+
+                def raise_walk_error(error: OSError) -> None:
+                    """Make directory traversal failures explicit to the user."""
+                    raise error
+
+                for root, directories, files in os.walk(
+                    tree_path, topdown=False, onerror=raise_walk_error
+                ):
+                    for filename in files:
+                        operation_path = os.path.join(root, filename)
+                        os.unlink(operation_path)
+                    for directory_name in directories:
+                        operation_path = os.path.join(root, directory_name)
+                        if os.path.islink(operation_path):
+                            os.unlink(operation_path)
+                        else:
+                            os.rmdir(operation_path)
+                operation_path = tree_path
+                os.rmdir(tree_path)
+        except (IOError, OSError) as error:
+            removals[removal_key] = (tree_name, recent_name, tree_path)
+            LOG.exception("Family Tree removal was incomplete")
+            _show_tree_deletion_result(
+                tree_name, tree_path, operation_path, error, self.top
+            )
+            self.__populate()
+            self._select_tree_path(tree_path)
+            return
+
+        removals.pop(removal_key, None)
+        try:
+            remove_filename(recent_name)
+        except Exception as error:
+            LOG.exception("Family Tree was removed but its recent-list entry remains")
+            _show_tree_deletion_result(
+                tree_name, tree_path, recent_name, error, self.top, tree_removed=True
+            )
+        else:
+            try:
+                if check_if_recent(recent_name):
+                    recent_error = OSError(
+                        "The recent Family Tree entry is still present"
+                    )
+                    _show_tree_deletion_result(
+                        tree_name,
+                        tree_path,
+                        recent_name,
+                        recent_error,
+                        self.top,
+                        tree_removed=True,
+                    )
+            except Exception as error:
+                LOG.exception(
+                    "Family Tree was removed but its recent-list status is unknown"
+                )
+                _show_tree_deletion_result(
+                    tree_name,
+                    tree_path,
+                    recent_name,
+                    error,
+                    self.top,
+                    tree_removed=True,
+                )
         self.__populate()
         self._select_default()
 
@@ -925,6 +2055,8 @@ class DbManager(CLIDbManager, ManagedWindow):
         no_database, update the sensitivity of the buttons in this dialogue box
         and get viewmanager to manage the main window and plugable views.
         """
+        if not self.viewmanager.confirm_tree_change(self.top):
+            return
         store, node = self.selection.get_selected()
         dbpath = store.get_value(node, PATH_COL)
         tval, last = time_val(dbpath)
@@ -949,11 +2081,37 @@ class DbManager(CLIDbManager, ManagedWindow):
 
     def __repair_db(self, obj):
         """
-        Start the repair process by calling the start_editing option on
-        the line with the cursor.
+        Confirm, then rebuild a Family Tree from its backup files only when
+        the current backend can actually restore one. Replaced files are
+        quarantined, never deleted, and every outcome is reported.
         """
         store, node = self.selection.get_selected()
-        dirname = store[node][1]
+        tree_path = store.get_value(node, PATH_COL)
+        tree_name = store.get_value(node, NAME_COL)
+        dirname = tree_path
+
+        # Check restore support before showing any destructive warning or
+        # touching the active tree: an unsupported backend should explain
+        # itself immediately, not after the user has already confirmed a
+        # backup, dismissed an unsaved-changes prompt and closed their own
+        # open tree for nothing.
+        try:
+            dbase = make_database(get_dbid_from_path(tree_path))
+        except Exception as error:
+            # Warning, not exception/error: this is already reported to
+            # the user via _show_repair_result below, and the root
+            # logger's GtkHandler pops up its own bug-report dialog for
+            # any ERROR-level record, which would otherwise duplicate
+            # that message with an unrelated-looking crash prompt.
+            LOG.warning("Family Tree repair could not start", exc_info=True)
+            _show_repair_result(tree_name, tree_path, "incomplete", error, self.top)
+            return
+        if not hasattr(dbase, "restore"):
+            # This backend cannot rebuild from backup files at all. Explain
+            # the limitation and stop; no file in the tree is touched, and
+            # the destructive warning below is never shown.
+            _show_repair_result(tree_name, tree_path, "unsupported", None, self.top)
+            return
 
         # First ask user if he is really sure :-)
         yes_no = QuestionDialog2(
@@ -991,42 +2149,172 @@ class DbManager(CLIDbManager, ManagedWindow):
                 "recover_file": "<i>need_recover</i>",
                 "gramps_wiki_recover_url": URL_WIKISTRING
                 + "Recover_corrupted_family_tree",
-                "dirname": dirname,
+                "dirname": html.escape(dirname),
             },
             _("Proceed, I have taken a backup"),
             _("Stop"),
             parent=self.top,
         )
+        # Repair is destructive to deleted/replaced files, so Stop (not
+        # Proceed) is the default and focused button; Enter cancels.
+        yes_no.top.set_default_response(-6)
+        yes_no.xml.get_object("no").grab_focus()
         prompt = yes_no.run()
         if not prompt:
             return
 
-        opened = store[node][OPEN_COL]
-        if opened:
-            self.dbstate.no_database()
+        # Only the tree that is actually open needs an unsaved-changes
+        # prompt and a close; repairing an unrelated tree must not ask
+        # about, or touch, whatever tree the user currently has open.
+        is_active_tree = tree_path == self.active
+        if is_active_tree:
+            if not self.viewmanager.confirm_tree_change(self.top):
+                return
+            if self.viewmanager.close_database() is False:
+                return
 
-        # delete files that are not backup files or the .txt file
-        for filename in os.listdir(dirname):
-            if os.path.splitext(filename)[1] not in (".gbkp", ".txt"):
-                fname = os.path.join(dirname, filename)
-                os.unlink(fname)
+        # Recheck every precondition after the dialogs and any close; the
+        # row, the backend, the backup or a lock may have changed.
+        self.__populate()
+        if not self._select_tree_path(tree_path):
+            return
+        store, node = self.selection.get_selected()
+        if store.get_value(node, PATH_COL) != tree_path:
+            return
+        if store.get_value(node, ICON_COL) != "dialog-error":
+            return
+        backup_file = os.path.join(tree_path, "person.gbkp")
+        if not os.path.isfile(backup_file):
+            return
+        if _tree_removal_key(tree_path) in getattr(
+            self, "incomplete_tree_removals", {}
+        ):
+            return
 
-        dbase = make_database("sqlite")
-        dbase.load(dirname, None)
+        self.connect_btn.set_sensitive(False)
+        self.rename_btn.set_sensitive(False)
+        self.convert_btn.set_sensitive(False)
+        self.info_btn.set_sensitive(False)
+        self.rcs_btn.set_sensitive(False)
+        self.repair_btn.set_sensitive(False)
+        self.remove_btn.set_sensitive(False)
+        self.new_btn.set_sensitive(False)
+
+        # Re-resolve and re-check capability: state may have changed while
+        # the dialogs were open and the active tree (if any) was closed.
+        try:
+            dbase = make_database(get_dbid_from_path(tree_path))
+        except Exception as error:
+            LOG.warning("Family Tree repair could not start", exc_info=True)
+            _show_repair_result(tree_name, tree_path, "incomplete", error, self.top)
+            self.__populate()
+            self._select_tree_path(tree_path)
+            return
+
+        if not hasattr(dbase, "restore"):
+            # This backend cannot rebuild from backup files at all. Explain
+            # the limitation and stop; no file in the tree is touched.
+            _show_repair_result(tree_name, tree_path, "unsupported", None, self.top)
+            self.__populate()
+            self._select_tree_path(tree_path)
+            return
+
+        # Quarantine files the backend is about to replace instead of
+        # deleting them, so a failed or unsupported restore never destroys
+        # the original data. need_recover is excluded along with .gbkp/.txt:
+        # it is the marker that puts the dialog-error icon on this row, and
+        # quarantining it would make a tree whose restore failed look like a
+        # normal, healthy tree -- the next Load would then silently create a
+        # fresh empty database instead of showing that the real data is
+        # sitting in the quarantine folder.
+        moved: list[str] = []
+        quarantine_dir = os.path.join(
+            tree_path, "repair-quarantine-" + time.strftime("%Y%m%d-%H%M%S")
+        )
+        try:
+            entries = os.listdir(tree_path)
+            targets = [
+                name
+                for name in entries
+                if os.path.splitext(name)[1] not in (".gbkp", ".txt")
+                and name not in ("rev.gramps", "rev.gramps,v", "need_recover")
+                and not os.path.isdir(os.path.join(tree_path, name))
+            ]
+            if targets:
+                os.makedirs(quarantine_dir, exist_ok=True)
+            for filename in targets:
+                shutil.move(
+                    os.path.join(tree_path, filename),
+                    os.path.join(quarantine_dir, filename),
+                )
+                moved.append(filename)
+        except OSError as error:
+            LOG.warning(
+                "Family Tree repair could not quarantine replaced files",
+                exc_info=True,
+            )
+            _show_repair_result(
+                tree_name,
+                tree_path,
+                "incomplete",
+                error,
+                self.top,
+                moved=moved,
+                quarantine_dir=quarantine_dir if moved else None,
+            )
+            self.__populate()
+            self._select_tree_path(tree_path)
+            return
 
         self.__start_cursor(_("Rebuilding database from backup files"))
-
+        restore_error: Exception | None = None
         try:
+            dbase.load(tree_path, None)
             dbase.restore()
-        except DbException as msg:
-            ErrorDialog(_("Error restoring backup data"), msg, parent=self.top)
+        except Exception as error:
+            restore_error = error
+            LOG.warning(
+                "Family Tree repair failed while rebuilding from backup",
+                exc_info=True,
+            )
+        finally:
+            self.__end_cursor()
+            try:
+                dbase.close(user=self.user)
+            except Exception:
+                LOG.warning(
+                    "Family Tree repair could not close the rebuilt database",
+                    exc_info=True,
+                )
 
-        self.__end_cursor()
+        if restore_error is not None:
+            _show_repair_result(
+                tree_name,
+                tree_path,
+                "incomplete",
+                restore_error,
+                self.top,
+                moved=moved,
+                quarantine_dir=quarantine_dir,
+            )
+        else:
+            # The tree is rebuilt: clear the recovery marker so this row no
+            # longer shows the dialog-error icon on the next population.
+            need_recover_path = os.path.join(tree_path, "need_recover")
+            try:
+                if os.path.isfile(need_recover_path):
+                    os.remove(need_recover_path)
+            except OSError:
+                LOG.warning(
+                    "Family Tree repair could not clear the recovery marker",
+                    exc_info=True,
+                )
+            _show_repair_result(tree_name, tree_path, "repaired", None, self.top)
 
-        dbase.close(user=self.user)
-        self.dbstate.no_database()
+        if is_active_tree:
+            self.dbstate.no_database()
         self.__populate()
-        self._select_default()
+        self._select_tree_path(tree_path)
 
     def __start_cursor(self, msg):
         """

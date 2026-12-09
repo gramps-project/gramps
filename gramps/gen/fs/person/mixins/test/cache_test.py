@@ -111,7 +111,7 @@ class TestFsCacheLogging(unittest.TestCase):
 
         mock_log.warning.assert_called_once()
         warning_args = mock_log.warning.call_args[0]
-        self.assertIn(self.cache.base_dir, str(warning_args))
+        self.assertEqual(self.cache.base_dir, warning_args[1])
 
     def test_write_json_happy_path_no_warning(self):
         """A successful write does not call LOG.warning."""

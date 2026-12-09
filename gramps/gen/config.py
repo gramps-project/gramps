@@ -112,6 +112,11 @@ def save(filename=None):
     return CONFIGMAN.save(filename)
 
 
+def save_with_result(filename: str | None = None, comments: object = None) -> bool:
+    """Save application preferences and report confirmed file replacement."""
+    return CONFIGMAN.save_with_result(filename, comments)
+
+
 def connect(key, func):
     """
     Module shortcut to connect a key to a callback func.
@@ -250,10 +255,15 @@ register("interface.grampletbar-close", True)
 register("interface.ignore-gexiv2", False)
 register("interface.ignore-pil", False)
 register("interface.ignore-osmgpsmap", False)
-register("interface.main-window-height", 500)
+register("interface.main-window-height", 900)
 register("interface.main-window-horiz-position", 15)
 register("interface.main-window-vert-position", 10)
-register("interface.main-window-width", 775)
+register("interface.main-window-width", 1440)
+register("interface.modern-workspace", True)
+register("interface.workspace-inspector", True)
+register("interface.compact-workspace", False)
+register("interface.workspace-palette", 1)
+register("interface.workspace-text-scale", 125)
 register("interface.mapservice", "OpenStreetMap")
 register("interface.open-with-default-viewer", False)
 register("interface.pedview-layout", 0)
@@ -395,13 +405,35 @@ register("utf8.buried-symbol", "[]")
 register("utf8.cremated-symbol", "⚱")
 register("utf8.killed-symbol", "x")
 
+register("hints.mode", "basic")
+register("hints.date_tolerance", 2)
+register("hints.dates", True)
+register("hints.places", True)
+register("hints.relatives", True)
+register("hints.occupations", True)
+register("hints.show_uncertain", True)
+register("hints.hide_unrelated", False)
+register("research-assistant.enabled", True)
+register("research-assistant.max-tasks", 8)
+register("research-assistant.shareable-briefs", True)
+register("research-assistant.include-living", False)
+
 register("familysearch.server", 0)  # beta
 register("familysearch.enable", False)
+register("familysearch.website-writes", False)
 register("familysearch.app-key", "")
 register("familysearch.redirect", "http://127.0.0.1:57938/familysearch-auth")
 register("familysearch.auth-provider", "foundation")
 register("familysearch.middleware.base-url", "")
 register("familysearch.middleware.access-code", "")
+register("familysearch.middleware.credential-id", "")
+register("familysearch.middleware.credential-endpoint", "")
+register("familysearch.env", "")
+register("familysearch.scope", "")
+register("familysearch.beta.app_key", "")
+register("familysearch.beta.redirect", "")
+register("familysearch.prod.app_key", "")
+register("familysearch.prod.redirect", "")
 
 if __debug__:  # enable a simple CLI test to see if the datestrings exist
     register("test.january", _("January", "localized lexeme inflections"))

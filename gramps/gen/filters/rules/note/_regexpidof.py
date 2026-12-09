@@ -46,4 +46,4 @@ class RegExpIdOf(RegExpIdBase):
     """
 
     name = _("Notes with Id containing <text>")
-    description = _("Matches notes whose Gramps ID matches " "the regular expression")
+    description = _("Matches notes whose Record ID matches " "the regular expression")

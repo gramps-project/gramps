@@ -46,4 +46,4 @@ class RegExpIdOf(RegExpIdBase):
     """
 
     name = _("Events with Id containing <text>")
-    description = _("Matches events whose Gramps ID matches " "the regular expression")
+    description = _("Matches events whose Record ID matches " "the regular expression")

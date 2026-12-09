@@ -145,7 +145,7 @@ class FanChart2WayView(fanchart2way.FanChart2WayGrampsGUI, NavigationView):
         self.fan.show_all()
         self.scrolledwindow.add(self.fan)
 
-        return self.scrolledwindow
+        return self.build_chart_workspace("two-way")
 
     def get_stock(self):
         """

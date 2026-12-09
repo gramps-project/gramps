@@ -52,7 +52,7 @@ class MatchIdOf(Rule):
 
     labels = [_("ID:")]
     name = _("Person with <Id>")
-    description = _("Matches person with a specified Gramps ID")
+    description = _("Matches person with a specified Record ID")
     category = _("General filters")
 
     def apply_to_one(self, db: Database, person: Person) -> bool:

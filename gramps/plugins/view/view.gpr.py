@@ -26,6 +26,56 @@ _ = glocale.translation.gettext
 
 MODULE_VERSION = "6.1"
 
+register(
+    VIEW,
+    id="familyworkspaceview",
+    name=_("Family focus"),
+    description=_("Explore parents, partners and children around the active person"),
+    version="1.0",
+    gramps_target_version=MODULE_VERSION,
+    status=STABLE,
+    fname="familyworkspace.py",
+    authors=["The Gramps project"],
+    authors_email=["https://gramps-project.org"],
+    category=("Ancestry", _("Ancestry")),
+    viewclass="FamilyWorkspaceView",
+    order=START,
+    stock_icon="gramps-pedigree",
+)
+
+register(
+    VIEW,
+    id="evidenceworkspaceview",
+    name=_("Evidence workspace"),
+    description=_("Sources, shared citations, originals and linked claims"),
+    version="1.0",
+    gramps_target_version=MODULE_VERSION,
+    status=STABLE,
+    fname="evidenceworkspace.py",
+    authors=["The Gramps project"],
+    authors_email=["https://gramps-project.org"],
+    category=("Sources", _("Sources")),
+    viewclass="EvidenceWorkspaceView",
+    order=START,
+    stock_icon="gramps-source",
+)
+
+register(
+    VIEW,
+    id="connectionsview",
+    name=_("Connections"),
+    description=_("Integration accounts and supported native workflows"),
+    version="1.0",
+    gramps_target_version=MODULE_VERSION,
+    status=STABLE,
+    fname="connections.py",
+    authors=["The Gramps project"],
+    authors_email=["https://gramps-project.org"],
+    category=("Integrations", _("Integrations")),
+    viewclass="ConnectionsView",
+    stock_icon="network-workgroup-symbolic",
+)
+
 # ------------------------------------------------------------------------
 #
 # default views of Gramps
@@ -68,7 +118,7 @@ register(
     VIEW,
     id="dashboardview",
     name=_("Dashboard"),
-    description=_("The view showing Gramplets"),
+    description=_("The view showing Research Widgets"),
     version="1.0",
     gramps_target_version=MODULE_VERSION,
     status=STABLE,
@@ -226,6 +276,22 @@ register(
     category=("People", _("People")),
     viewclass="PersonListView",
     stock_icon="gramps-tree-list",
+)
+
+register(
+    VIEW,
+    id="personworkspaceview",
+    name=_("Person workspace"),
+    description=_("Explore a person's timeline, family, evidence, media and notes"),
+    version="1.0",
+    gramps_target_version=MODULE_VERSION,
+    status=STABLE,
+    fname="personworkspace.py",
+    authors=["The Gramps project"],
+    authors_email=["https://gramps-project.org"],
+    category=("People", _("People")),
+    viewclass="PersonWorkspaceView",
+    stock_icon="gramps-person",
 )
 
 register(

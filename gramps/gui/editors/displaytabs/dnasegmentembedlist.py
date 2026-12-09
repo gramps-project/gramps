@@ -187,6 +187,7 @@ class DNASegmentEmbedList(EmbeddedList):
 
     def add_button_clicked(self, obj):
         seg = DNASegment()
+        seg.set_chromosome("1")
         try:
             self.get_editor()(
                 self.dbstate,

@@ -146,6 +146,18 @@ _DATA_MAP = {
 # EditLdsOrd class
 #
 # -------------------------------------------------------------------------
+def temple_options(ordinance: LdsOrd) -> list[tuple[str, str]]:
+    """Keep a saved unrecognised temple code visible until explicitly replaced."""
+    options = TEMPLES.name_code_data()
+    code = ordinance.get_temple()
+    if code and not any(value == code for value, _label in options):
+        options.append((code, _("Recorded temple code: %s") % code))
+    return options
+
+
+# -------------------------------------------------------------------------
+# EditLdsOrd
+# -------------------------------------------------------------------------
 class EditLdsOrd(EditSecondary):
     """
     Displays a dialog that allows the user to edit an attribute.
@@ -237,7 +249,7 @@ class EditLdsOrd(EditSecondary):
             self.top.get_object("temple"),
             self.obj.set_temple,
             self.obj.get_temple,
-            TEMPLES.name_code_data(),
+            temple_options(self.obj),
             self.db.readonly,
         )
         self.track_ref_for_deletion("temple_menu")
@@ -449,7 +461,7 @@ class EditFamilyLdsOrd(EditSecondary):
             self.top.get_object("temple"),
             self.obj.set_temple,
             self.obj.get_temple,
-            TEMPLES.name_code_data(),
+            temple_options(self.obj),
             self.db.readonly,
         )
         self.track_ref_for_deletion("temple_menu")

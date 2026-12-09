@@ -17,6 +17,8 @@
 # You should have received a copy of the GNU General Public License along
 # with this program; if not, see <https://www.gnu.org/licenses/>.
 #
+from typing import Any, Callable
+
 from gi.repository import GObject
 
 """
@@ -45,16 +47,28 @@ _KP_ENTER = Gdk.keyval_from_name("KP_Enter")
 #
 # -------------------------------------------------------------------------
 class SearchBar:
-    def __init__(self, dbstate, uistate, on_apply, apply_done=None, apply_clear=None):
+    def __init__(
+        self,
+        dbstate: Any,
+        uistate: Any,
+        on_apply: Callable[[], Any],
+        apply_done: Callable[..., Any] | None = None,
+        apply_clear: Callable[..., Any] | None = None,
+        apply_prepare: Callable[[], bool] | None = None,
+    ) -> None:
+        """Retain native apply hooks with optional preparation before GTK events."""
         self.on_apply_callback = on_apply
         self.apply_done_callback = apply_done
         self.apply_clear_callback = apply_clear
+        self.apply_prepare_callback = apply_prepare
+        self._apply_serial = 0
         self.dbstate = dbstate
         self.uistate = uistate
         self.apply_text = ""
         self.visible = False
 
         self.searchbar = Gtk.Box()
+        self.searchbar.get_style_context().add_class("gramps-search-bar")
         self.search_text = Gtk.Entry()
         self.find_button = Gtk.Button.new_with_mnemonic(_("_Find"))
         self.clear_button = Gtk.Button.new_with_mnemonic(_("_Clear"))
@@ -67,10 +81,13 @@ class SearchBar:
             GObject.TYPE_PYOBJECT,  # filter object
         )
 
-    def destroy(self):
+    def destroy(self) -> None:
         """Unset all things that can block garbage collection."""
         self.on_apply_callback = None
         self.apply_done_callback = None
+        self.apply_clear_callback = None
+        self.apply_prepare_callback = None
+        self._apply_serial += 1
         self.dbstate = None
         self.uistate = None
 
@@ -177,12 +194,34 @@ class SearchBar:
         filter = self.search_model.get_value(node, 4)
         return (type, filter, False) if type else (type, (index, text, inv), False)
 
-    def apply_search(self, current_model=None):
+    def apply_search(self, current_model: Any = None) -> None:
+        """Apply the prepared request only while this SearchBar still owns it."""
+        if self.on_apply_callback is None or self.uistate is None:
+            return
+        self._apply_serial += 1
+        request = self._apply_serial
+        if self.apply_prepare_callback is not None:
+            if self.apply_prepare_callback() is False:
+                return
         self.apply_text = str(self.search_text.get_text())
         self.find_button.set_sensitive(False)
         self.uistate.status_text(_("Updating display..."))
+        if (
+            request != self._apply_serial
+            or self.on_apply_callback is None
+            or self.uistate is None
+        ):
+            return
         self.on_apply_callback()
+        if (
+            request != self._apply_serial
+            or self.on_apply_callback is None
+            or self.uistate is None
+        ):
+            return
         self.search_text.grab_focus()
+        if self.uistate is None or self.dbstate is None:
+            return
         self.uistate.modify_statusbar(self.dbstate)
 
     def show(self):

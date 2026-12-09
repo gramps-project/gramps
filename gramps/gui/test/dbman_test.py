@@ -1,0 +1,2330 @@
+#
+# Gramps - a GTK+/GNOME based genealogy program
+#
+# Copyright (C) 2026  Gramps developers
+#
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 2 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; if not, see <https://www.gnu.org/licenses/>.
+#
+"""Tree-manager summaries must never open a database just to display its metadata."""
+
+# -------------------------------------------------------------------------
+# Standard Python modules
+# -------------------------------------------------------------------------
+import unittest
+import logging
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Event
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import Mock, call, patch
+
+# -------------------------------------------------------------------------
+# GTK/Gnome modules
+# -------------------------------------------------------------------------
+from gi.repository import Gdk, Gtk
+
+# -------------------------------------------------------------------------
+# Gramps modules
+# -------------------------------------------------------------------------
+from gramps.gui.dbman import (
+    BACKEND_COL,
+    DATE_COL,
+    DSORT_COL,
+    FILE_COL,
+    ICON_COL,
+    NAME_COL,
+    PATH_COL,
+    DbManager,
+    UNAVAILABLE,
+    _show_lock_action_failure,
+    _show_repair_result,
+    _show_tree_deletion_result,
+)
+from gramps.gui.viewmanager import ViewManager
+from gramps.gui.importresult import ImportResult, ImportResults
+from gramps.gui.dbloader import (
+    DbLoader,
+    GrampsFormatWidget,
+    GrampsImportFileDialog,
+    _append_csv_column_details,
+    _append_import_assessment,
+    _connect_import_analysis_cancellation,
+    _run_import_analyser_with_progress,
+    _group_import_findings,
+    _run_import_analyser,
+    import_file_identity,
+    review_import_file,
+    review_importer_file,
+)
+from gramps.gen.plug._importanalysis import (
+    ImportAnalysis,
+    ImportAnalysisCategory,
+    ImportAnalysisStatus,
+)
+from gramps.gen.config import config
+from gramps.gen.db.utils import get_dbid_from_path
+from gramps.gen.plug._import import ImportPlugin
+from gramps.plugins.importer import importxml
+
+
+# -------------------------------------------------------------------------
+# ImportAnalysisCancellationTest
+# -------------------------------------------------------------------------
+class ImportAnalysisCancellationTest(unittest.TestCase):
+    """Keep analyzer cancellation consistent across every dismissal route."""
+
+    def setUp(self) -> None:
+        """Capture the real signal handlers on small fictional GTK doubles."""
+        self.dialog = Mock()
+        self.status = Mock()
+        self.cancelled = Event()
+        _connect_import_analysis_cancellation(self.dialog, self.cancelled, self.status)
+        self.handlers = {
+            item.args[0]: item.args[1] for item in self.dialog.connect.call_args_list
+        }
+
+    def assert_cancelled_once(self) -> None:
+        """Repeated dismissal must not reset or repeat worker feedback."""
+        self.assertTrue(self.cancelled.is_set())
+        self.status.set_text.assert_called_once_with(
+            "Cancellation requested; waiting for the analyzer…"
+        )
+        self.dialog.set_response_sensitive.assert_called_once_with(
+            Gtk.ResponseType.CANCEL, False
+        )
+
+    def test_cancel_button_and_delete_response_request_cancellation(self) -> None:
+        """Both explicit Cancel and GTK's close response signal the worker."""
+        response = self.handlers["response"]
+        response(self.dialog, Gtk.ResponseType.CANCEL)
+        response(self.dialog, Gtk.ResponseType.DELETE_EVENT)
+        response(self.dialog, Gtk.ResponseType.CANCEL)
+        self.assert_cancelled_once()
+
+    def test_window_close_stays_visible_while_worker_cancels(self) -> None:
+        """The delete event is consumed after requesting cooperative stop."""
+        self.assertTrue(self.handlers["delete-event"](self.dialog, Mock()))
+        self.assert_cancelled_once()
+
+    def test_escape_requests_cancel_and_other_keys_are_untouched(self) -> None:
+        """Escape requests cancellation, while ordinary keys pass through."""
+        key_press = self.handlers["key-press-event"]
+        self.assertFalse(key_press(self.dialog, Mock(keyval=Gdk.KEY_a)))
+        self.assertFalse(self.cancelled.is_set())
+        self.assertTrue(key_press(self.dialog, Mock(keyval=Gdk.KEY_Escape)))
+        self.assertTrue(key_press(self.dialog, Mock(keyval=Gdk.KEY_Escape)))
+        self.assert_cancelled_once()
+
+
+# -------------------------------------------------------------------------
+# ImportFileValidationTest
+# -------------------------------------------------------------------------
+class ImportFileValidationTest(unittest.TestCase):
+    """Import selection validation must never create, truncate or delete a file."""
+
+    @unittest.skipUnless(Gtk.init_check()[0], "A GTK display is required")
+    def test_format_selector_retains_exact_plugin_identity(self) -> None:
+        """Duplicate extensions remain distinguishable by their displayed name."""
+        first, selected = Mock(), Mock()
+        widget = GrampsFormatWidget()
+        widget.set(
+            [
+                ("auto", "Automatically detected", None),
+                ("ged", "Fictional first importer", first),
+                ("ged", "Fictional selected importer", selected),
+            ]
+        )
+
+        widget.set_active(2)
+
+        self.assertEqual(widget.get_value(), "ged")
+        self.assertIs(widget.get_plugin(), selected)
+        widget.set_active(0)
+        self.assertEqual(widget.get_value(), "auto")
+        self.assertIsNone(widget.get_plugin())
+
+    def test_native_xml_importer_binds_its_optional_analyzer(self) -> None:
+        """The native XML importer carries its real analyzer into the review API."""
+        importer = ImportPlugin(
+            "Gramps XML",
+            "Fictional native importer",
+            importxml.importData,
+            "gramps",
+            importxml.analyse_import,
+        )
+        self.assertIs(importer.get_import_function(), importxml.importData)
+        self.assertIs(importer.get_import_analyser(), importxml.analyse_import)
+
+    def test_selected_importer_analyzer_is_forwarded_to_review(self) -> None:
+        """Shared routing preserves the selected plugin's review capability."""
+        plugin = Mock()
+        plugin.get_name.return_value = "Fictional GEDCOM"
+        analyzer = Mock()
+        plugin.get_import_analyser.return_value = analyzer
+        plugin.get_analysis_unavailable_reason.return_value = None
+        parent = Mock()
+        identity = Mock()
+        with patch(
+            "gramps.gui.dbloader.review_import_file", return_value=identity
+        ) as review:
+            result = review_importer_file(
+                "fictional.ged", plugin, "Fictional tree", parent
+            )
+        self.assertIs(result, identity)
+        review.assert_called_once_with(
+            "fictional.ged",
+            "Fictional GEDCOM",
+            "Fictional tree",
+            parent,
+            analyzer,
+            None,
+        )
+
+    def test_importer_without_report_does_not_crash_report_display(self) -> None:
+        """Legacy add-on return values cannot be mistaken for report objects."""
+        loader = DbLoader.__new__(DbLoader)
+        for result in (None, False, True):
+            loader.import_info = result
+            self.assertEqual(loader.import_info_text(), "")
+        loader.import_info = Mock()
+        loader.import_info.info_text.return_value = "Fictional report"
+        self.assertEqual(loader.import_info_text(), "Fictional report")
+
+    def test_report_formatting_failure_keeps_import_and_syncs_undo_actions(
+        self,
+    ) -> None:
+        """A report-only exception cannot skip post-import UI synchronization."""
+        loader = DbLoader.__new__(DbLoader)
+        loader.import_info = Mock()
+        loader.import_info.info_text.side_effect = ValueError(
+            "Fictional report formatter failure"
+        )
+        loader.import_report_error = None
+        loader.import_file = Mock()
+        manager = ViewManager.__new__(ViewManager)
+        manager.dbstate = Mock(is_open=Mock(return_value=True))
+        manager.db_loader = loader
+        manager.window = Mock()
+        manager._ViewManager__post_load = Mock()
+
+        history = ImportResults()
+        manager.dbstate._native_import_results = history
+        manager.cb_import_results = Mock()
+
+        def import_fixture() -> None:
+            """Retain the actual report result through the current native handoff."""
+            result = ImportResult(
+                manager.dbstate.db,
+                "fictional.gramps",
+                "Fixture importer",
+                "Fictional tree",
+            )
+            result.returned(loader.import_info)
+            history.add(result)
+
+        loader.import_file.side_effect = import_fixture
+        manager.import_data()
+
+        loader.import_info.info_text.assert_called_once_with()
+        self.assertEqual(
+            history.entries[-1].report_error, "Fictional report formatter failure"
+        )
+        self.assertIn(
+            "report could not be formatted", history.entries[-1].outcome_text()
+        )
+        manager._ViewManager__post_load.assert_called_once_with()
+        manager.cb_import_results.assert_called_once_with()
+        loader.import_file.assert_called_once_with()
+
+    def test_import_failure_is_visible_and_restores_controls(self) -> None:
+        """Exceptions and explicit failure results cannot become success reports."""
+        for outcome in (False, ValueError("Fictional import failure")):
+            dialog: Any = GrampsImportFileDialog.__new__(GrampsImportFileDialog)
+            dialog.uistate = Mock()
+            dialog.dbstate = Mock()
+            dialog._begin_progress = Mock()
+            dialog._end_progress = Mock()
+            importer = (
+                Mock(side_effect=outcome)
+                if isinstance(outcome, Exception)
+                else Mock(return_value=outcome)
+            )
+            saved = config.get("paths.recent-import-dir")
+            try:
+                with patch("gramps.gui.dbloader.ErrorDialog") as error:
+                    dialog.do_import(importer, "fictional.ged")
+                    error.assert_called_once()
+                self.assertIsNone(dialog.import_info)
+                self.assertEqual(
+                    [
+                        call.args[0]
+                        for call in dialog.uistate.set_sensitive.call_args_list
+                    ],
+                    [False, True],
+                )
+                dialog._end_progress.assert_called_once()
+            finally:
+                config.set("paths.recent-import-dir", saved)
+
+    def test_unicode_import_failure_warns_about_partial_changes_before_retry(
+        self,
+    ) -> None:
+        """Encoding diagnostics retain partial-change and retry guidance."""
+        dialog: Any = GrampsImportFileDialog.__new__(GrampsImportFileDialog)
+        dialog.uistate = Mock()
+        dialog.dbstate = Mock()
+        dialog._begin_progress = Mock()
+        dialog._end_progress = Mock()
+        failure = UnicodeDecodeError(
+            "utf-8", b"\xff", 0, 1, "Fictional invalid start byte"
+        )
+        importer = Mock(side_effect=failure)
+
+        with patch("gramps.gui.dbloader.ErrorDialog") as error:
+            dialog.do_import(importer, "fictional.ged")
+
+        importer.assert_called_once()
+        self.assertIsNone(dialog.import_info)
+        error.assert_called_once()
+        message = error.call_args.args[1]
+        self.assertIn("encoding problem", message)
+        self.assertIn("partial changes", message)
+        self.assertIn("Inspect it before importing again", message)
+        self.assertIn("Fictional invalid start byte", message)
+        self.assertEqual(
+            [call.args[0] for call in dialog.uistate.set_sensitive.call_args_list],
+            [False, True],
+        )
+        dialog._begin_progress.assert_called_once()
+        dialog._end_progress.assert_called_once()
+
+    def test_non_person_tree_still_warns_about_lost_undo_history(self) -> None:
+        """A tree containing only sources or DNA records still needs recovery advice."""
+        for counts in ((1, 0, 0), (0, 1, 0), (0, 0, 1)):
+            loader = DbLoader.__new__(DbLoader)
+            loader.dbstate = Mock()
+            loader.uistate = Mock()
+            loader.dbstate.db.get_number_of_people.return_value = 0
+            loader.dbstate.db.get_total.return_value = counts[0]
+            loader.dbstate.db.get_number_of_dnatests.return_value = counts[1]
+            loader.dbstate.db.get_number_of_dnamatches.return_value = counts[2]
+            with (
+                patch("gramps.gui.dbloader.QuestionDialog2") as question,
+                patch("gramps.gui.dbloader.GrampsImportFileDialog") as chooser,
+            ):
+                question.return_value.run.return_value = False
+                self.assertFalse(loader.import_file())
+                question.assert_called_once()
+                chooser.assert_not_called()
+
+    def test_missing_input_is_rejected_without_filesystem_writes(self) -> None:
+        """A missing path reports an input error without probing write permissions."""
+        dialog = GrampsImportFileDialog.__new__(GrampsImportFileDialog)
+        dialog.uistate = Mock()
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "missing.ged"
+            with (
+                patch("gramps.gui.dbloader.ErrorDialog") as error,
+                patch(
+                    "builtins.open",
+                    side_effect=AssertionError("Validation wrote a file"),
+                ),
+                patch(
+                    "gramps.gui.dbloader.os.remove",
+                    side_effect=AssertionError("Validation deleted a file"),
+                ),
+            ):
+                self.assertTrue(dialog.check_errors(str(path)))
+                error.assert_called_once()
+                self.assertIn("does not exist", error.call_args.args[1])
+            self.assertFalse(path.exists())
+
+    def test_existing_input_requires_read_access_and_retains_bytes(self) -> None:
+        """Readable files pass while directories and unreadable files are rejected."""
+        dialog = GrampsImportFileDialog.__new__(GrampsImportFileDialog)
+        dialog.uistate = Mock()
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "sample.ged"
+            path.write_bytes(b"0 HEAD\n0 TRLR\n")
+            with patch("gramps.gui.dbloader.ErrorDialog"):
+                self.assertFalse(dialog.check_errors(str(path)))
+                self.assertTrue(dialog.check_errors(directory))
+                self.assertTrue(dialog.check_errors(None))
+                with patch("gramps.gui.dbloader.os.access", return_value=False):
+                    self.assertTrue(dialog.check_errors(str(path)))
+            self.assertEqual(path.read_bytes(), b"0 HEAD\n0 TRLR\n")
+
+    def test_review_identity_rejects_replaced_file_before_import(self) -> None:
+        """A reviewed file replaced before execution never reaches the importer."""
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "sample.ged"
+            path.write_text("Fictional original")
+            identity = import_file_identity(str(path))
+            self.assertIsNotNone(identity)
+            path.write_text("Fictional replacement data")
+            dialog: Any = GrampsImportFileDialog.__new__(GrampsImportFileDialog)
+            dialog.uistate = Mock()
+            dialog._begin_progress = Mock()
+            importer = Mock()
+            with patch("gramps.gui.dbloader.ErrorDialog") as error:
+                dialog.do_import(importer, str(path), identity)
+            importer.assert_not_called()
+            dialog._begin_progress.assert_not_called()
+            error.assert_called_once()
+
+    def test_review_dialog_marks_unsupported_analysis_as_not_assessed(self) -> None:
+        """An add-on without a safe analyzer is never presented as verified."""
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "sample.custom"
+            path.write_text("Fictional content")
+            with patch("gramps.gui.dbloader.Gtk.MessageDialog") as dialog:
+                dialog.return_value.run.return_value = Gtk.ResponseType.CANCEL
+                self.assertIsNone(
+                    review_import_file(
+                        str(path), "Fictional add-on", "New tree", Mock()
+                    )
+                )
+            detail = dialog.return_value.format_secondary_text.call_args.args[0]
+            self.assertIn("Fictional add-on", detail)
+            self.assertIn("New tree", detail)
+            scroller = dialog.return_value.get_message_area.return_value.pack_start.call_args.args[
+                0
+            ]
+            text_view = scroller.get_child().get_child().get_children()[0]
+            buffer = text_view.get_buffer()
+            self.assertIn(
+                "Not assessed",
+                buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), True),
+            )
+            dialog.return_value.destroy.assert_called_once()
+
+    def test_importer_specific_unavailable_reason_precedes_scope_guidance(self) -> None:
+        """Pro-Gen can retain uncertainty; GRDB explains its guidance-only route."""
+        reasons = (
+            (
+                "Pro-Gen requires companion files and mapping chosen in the next step. "
+                "The selected file alone cannot be assessed. Records and privacy "
+                "cannot be confirmed.",
+                "Records and privacy cannot be confirmed.",
+            ),
+            (
+                "This version of Gramps cannot import GRDB files directly. Choose "
+                "Import to view conversion guidance. No records will be imported.",
+                "No records will be imported.",
+            ),
+        )
+        for explanation, expected in reasons:
+            with (
+                self.subTest(explanation=explanation),
+                TemporaryDirectory() as directory,
+            ):
+                path = Path(directory) / "sample.import"
+                path.write_text("Fictional content")
+                with patch("gramps.gui.dbloader.Gtk.MessageDialog") as dialog:
+                    dialog.return_value.run.return_value = Gtk.ResponseType.CANCEL
+                    self.assertIsNone(
+                        review_import_file(
+                            str(path),
+                            "Fictional importer",
+                            "New tree",
+                            Mock(),
+                            analysis_unavailable_reason=explanation,
+                        )
+                    )
+                scroller = dialog.return_value.get_message_area.return_value.pack_start.call_args.args[
+                    0
+                ]
+                text_view = scroller.get_child().get_child().get_children()[0]
+                buffer = text_view.get_buffer()
+                rendered = buffer.get_text(
+                    buffer.get_start_iter(), buffer.get_end_iter(), True
+                )
+                self.assertLess(
+                    rendered.index("Not assessed"), rendered.index(explanation)
+                )
+                self.assertIn(expected, rendered)
+                if "No records will be imported" in explanation:
+                    self.assertNotIn("duplicate candidates", rendered)
+
+    def test_importer_specific_unavailable_reason_is_bounded(self) -> None:
+        """An optional add-on explanation cannot expand the review without limit."""
+        assessment, sections = _run_import_analyser("unused", None, Mock(), "x" * 600)
+        self.assertEqual(len(assessment.splitlines()[1]), 512)
+        self.assertEqual(sections, {})
+
+    def test_review_dialog_shows_scoped_analyzer_results(self) -> None:
+        """Analyzer summaries reach the review without running an importer."""
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "sample.gramps"
+            path.write_bytes(b"fictional source bytes")
+            analyzer = Mock()
+            result = ImportAnalysis(
+                "1.8.0",
+                {
+                    "records": ImportAnalysisCategory(
+                        ImportAnalysisStatus.COMPLETE,
+                        "People: 3; Families: 1",
+                        scope="Primary record elements",
+                    ),
+                    "privacy": ImportAnalysisCategory(
+                        ImportAnalysisStatus.NOT_ASSESSED,
+                        "Privacy was not checked.",
+                    ),
+                },
+            )
+            with (
+                patch("gramps.gui.dbloader.Gtk.MessageDialog") as dialog,
+                patch(
+                    "gramps.gui.dbloader._run_import_analyser_with_progress",
+                    return_value=result,
+                ) as run_analyzer,
+            ):
+                dialog.return_value.run.return_value = Gtk.ResponseType.CANCEL
+                self.assertIsNone(
+                    review_import_file(
+                        str(path), "Fictional XML", "New tree", Mock(), analyzer
+                    )
+                )
+            expected_identity = import_file_identity(str(path))
+            if expected_identity is None:
+                self.fail("The fixture import path must have a stable identity")
+            self.assertEqual(
+                run_analyzer.call_args.args[:2],
+                (expected_identity.path, analyzer),
+            )
+            analyzer.assert_not_called()
+            scroller = dialog.return_value.get_message_area.return_value.pack_start.call_args.args[
+                0
+            ]
+            text_view = scroller.get_child().get_child().get_children()[0]
+            buffer = text_view.get_buffer()
+            body = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), True)
+            self.assertIn("People: 3; Families: 1", body)
+            self.assertIn("Privacy: Not assessed", body)
+
+    def test_analysis_detail_limit_does_not_hide_later_categories(self) -> None:
+        """Summaries and incomplete-scope guidance survive the detail cap."""
+        first_fifty = ImportAnalysis(
+            "1.8.0",
+            {
+                "records": ImportAnalysisCategory(
+                    ImportAnalysisStatus.COMPLETE,
+                    "Record checks complete.",
+                    findings=tuple(f"Fictional finding {index}" for index in range(50)),
+                ),
+                "media_availability": ImportAnalysisCategory(
+                    ImportAnalysisStatus.NOT_ASSESSED, "Media was not checked."
+                ),
+                "privacy": ImportAnalysisCategory(
+                    ImportAnalysisStatus.NOT_ASSESSED, "Privacy was not checked."
+                ),
+            },
+        )
+        over_limit = ImportAnalysis(
+            "1.8.0",
+            {
+                "records": ImportAnalysisCategory(
+                    ImportAnalysisStatus.COMPLETE,
+                    "Record checks complete.",
+                    findings=tuple(f"Fictional finding {index}" for index in range(51)),
+                ),
+                "privacy": ImportAnalysisCategory(
+                    ImportAnalysisStatus.INCOMPLETE,
+                    "Privacy assessment incomplete.",
+                    scope="Fictional supported record subset",
+                    reason="Fictional unsupported record type.",
+                ),
+            },
+        )
+        for result in (first_fifty, over_limit):
+            with self.subTest(findings=len(result.categories["records"].findings)):
+                with patch(
+                    "gramps.gui.dbloader._run_import_analyser_with_progress",
+                    return_value=result,
+                ):
+                    body, sections = _run_import_analyser(
+                        "fictional.ged", Mock(), Mock()
+                    )
+                self.assertEqual(sections, {})
+                self.assertEqual(body.count("Finding:"), 50)
+                if result is first_fifty:
+                    self.assertIn("Media availability: Not assessed", body)
+                    self.assertIn("Privacy: Not assessed", body)
+                    self.assertNotIn("additional finding details were omitted", body)
+                else:
+                    self.assertIn("additional finding details were omitted", body)
+                    self.assertIn("Privacy: Incomplete", body)
+                    self.assertIn("Fictional unsupported record type", body)
+                    self.assertIn("Fictional supported record subset", body)
+
+    def test_review_groups_csv_findings_only_with_valid_section_metadata(self) -> None:
+        """CSV details group by explicit metadata; malformed add-ons stay flat."""
+        category = ImportAnalysisCategory(
+            ImportAnalysisStatus.COMPLETE,
+            "3 column headings assessed.",
+            findings=("Surname", "Given name", "Date"),
+            section_numbers=(1, 1, 2),
+        )
+        self.assertEqual(
+            _group_import_findings(category),
+            {1: ["Surname", "Given name"], 2: ["Date"]},
+        )
+        malformed = ImportAnalysisCategory(
+            ImportAnalysisStatus.COMPLETE,
+            "3 column headings assessed.",
+            findings=("Surname", "Given name"),
+            section_numbers=(1,),
+        )
+        self.assertIsNone(_group_import_findings(malformed))
+        legacy_addon = ImportAnalysisCategory(
+            ImportAnalysisStatus.COMPLETE,
+            "Legacy finding.",
+            findings=("Keep this in the flat review.",),
+        )
+        self.assertIsNone(_group_import_findings(legacy_addon))
+
+    @unittest.skipUnless(Gtk.init_check()[0], "A GTK display is required")
+    def test_malformed_csv_assessment_keeps_review_and_cancel_available(self) -> None:
+        """An invalid CSV result cannot prevent review or hide valid categories."""
+        with TemporaryDirectory() as directory:
+            filename = Path(directory, "fictional.other")
+            filename.write_text("Fictional import data")
+            plugin = Mock()
+            plugin.get_extension.return_value = "ged"
+            plugin.get_name.return_value = "Fictional GEDCOM importer"
+            importer = plugin.get_import_function.return_value
+            result = ImportAnalysis(
+                "1.0",
+                {
+                    "column_mappings": object(),
+                    "privacy": ImportAnalysisCategory(
+                        ImportAnalysisStatus.NOT_ASSESSED,
+                        "Privacy was not checked.",
+                    ),
+                },
+            )
+            manager = GrampsImportFileDialog.__new__(GrampsImportFileDialog)
+            manager.dbstate = Mock(
+                db=Mock(get_dbname=Mock(return_value="Fictional tree"))
+            )
+            manager.uistate = Mock(window=Gtk.Window())
+            manager.check_errors = Mock(return_value=False)
+            manager.close = Mock()
+            chooser = Mock()
+            chooser.run.side_effect = [Gtk.ResponseType.OK, Gtk.ResponseType.CANCEL]
+            chooser.get_filename.return_value = str(filename)
+            selector = Mock(
+                get_value=Mock(return_value="ged"),
+                get_plugin=Mock(return_value=plugin),
+            )
+            plugins = Mock()
+            plugins.get_import_plugins.return_value = [plugin]
+
+            try:
+                with (
+                    patch(
+                        "gramps.gui.dbloader._run_import_analyser_with_progress",
+                        return_value=result,
+                    ),
+                    patch("gramps.gui.dbloader.Gtk.MessageDialog") as dialog,
+                    patch("gramps.gui.dbloader.ErrorDialog") as error,
+                ):
+                    dialog.return_value.run.return_value = Gtk.ResponseType.CANCEL
+                    manager.run_import_file_chooser(chooser, plugins, selector, None)
+
+                scroller = dialog.return_value.get_message_area.return_value.pack_start.call_args.args[
+                    0
+                ]
+                text_view = scroller.get_child().get_child().get_children()[0]
+                buffer = text_view.get_buffer()
+                details = buffer.get_text(
+                    buffer.get_start_iter(), buffer.get_end_iter(), True
+                )
+                self.assertIn("CSV columns: Not assessed", details)
+                self.assertIn("Privacy: Not assessed", details)
+                dialog.return_value.set_default_response.assert_called_once_with(
+                    Gtk.ResponseType.CANCEL
+                )
+                self.assertEqual(chooser.run.call_count, 2)
+                dialog.return_value.destroy.assert_called_once_with()
+                importer.assert_not_called()
+                error.assert_not_called()
+                manager.close.assert_called_once_with()
+            finally:
+                manager.uistate.window.destroy()
+
+    def test_review_keeps_csv_summary_visible_and_moves_grouped_details(self) -> None:
+        """CSV status stays in the summary while details go to the expander area."""
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "sample.csv"
+            path.write_bytes(b"Fictional CSV")
+            result = ImportAnalysis(
+                None,
+                {
+                    "column_mappings": ImportAnalysisCategory(
+                        ImportAnalysisStatus.COMPLETE,
+                        "3 column headings assessed.",
+                        scope="Fictional review-time settings",
+                        findings=("First", "Second", "Third"),
+                        section_numbers=(1, 1, 2),
+                    )
+                },
+            )
+            with (
+                patch("gramps.gui.dbloader.Gtk.MessageDialog") as dialog,
+                patch(
+                    "gramps.gui.dbloader._run_import_analyser_with_progress",
+                    return_value=result,
+                ),
+                patch(
+                    "gramps.gui.dbloader._append_csv_column_details"
+                ) as append_details,
+            ):
+                dialog.return_value.run.return_value = Gtk.ResponseType.CANCEL
+                self.assertIsNone(
+                    review_import_file(
+                        str(path), "Fictional CSV", "New tree", Mock(), Mock()
+                    )
+                )
+            context = dialog.return_value.format_secondary_text.call_args.args[0]
+            self.assertIn("Format: Fictional CSV", context)
+            scroller = dialog.return_value.get_message_area.return_value.pack_start.call_args.args[
+                0
+            ]
+            text_view = scroller.get_child().get_child().get_children()[0]
+            buffer = text_view.get_buffer()
+            summary = buffer.get_text(
+                buffer.get_start_iter(), buffer.get_end_iter(), True
+            )
+            self.assertIn("3 column headings assessed.", summary)
+            self.assertIn("Fictional review-time settings", summary)
+            self.assertNotIn("Finding: First", summary)
+            self.assertEqual(
+                append_details.call_args.args[:2],
+                (dialog.return_value, {1: ["First", "Second"], 2: ["Third"]}),
+            )
+            self.assertIsInstance(append_details.call_args.args[2], Gtk.Box)
+
+    def test_csv_expanders_are_collapsed_and_screen_reader_safe(self) -> None:
+        """Each section uses plain selectable labels in keyboard-native expanders."""
+        boxes = [Mock(), Mock(), Mock(), Mock(), Mock()]
+        with (
+            patch("gramps.gui.dbloader.Gtk.Box", side_effect=boxes),
+            patch("gramps.gui.dbloader.Gtk.Expander") as expander,
+            patch("gramps.gui.dbloader.Gtk.Label") as label,
+            patch("gramps.gui.dbloader.Gtk.ScrolledWindow") as scroller,
+        ):
+            dialog = Mock()
+            _append_csv_column_details(dialog, {1: ["<header>"], 2: ["Name"]})
+        self.assertEqual(expander.call_count, 2)
+        self.assertEqual(label.call_count, 2)
+        self.assertEqual(
+            label.call_args_list,
+            [call(label="<header>"), call(label="Name")],
+        )
+        self.assertEqual(
+            expander.return_value.set_expanded.call_args_list,
+            [call(False), call(False)],
+        )
+        self.assertEqual(
+            scroller.return_value.set_size_request.call_args.args, (-1, 180)
+        )
+        self.assertTrue(dialog.get_message_area().pack_start.called)
+
+    @unittest.skipUnless(Gtk.init_check()[0], "A GTK display is required")
+    def test_long_assessment_is_copyable_scrollable_and_keeps_actions_visible(
+        self,
+    ) -> None:
+        """Long Unicode findings scroll inside a bounded review area."""
+        dialog = Gtk.MessageDialog(
+            message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.NONE,
+            text="Review import",
+        )
+        cancel = dialog.add_button("_Cancel", Gtk.ResponseType.CANCEL)
+        import_button = dialog.add_button("_Import", Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        body = "\n".join(
+            [f"Finding {index}: fictional evidence 資料" for index in range(50)]
+            + ["Privacy: Incomplete. Fictional scope remains visible 資料"]
+        )
+
+        scroller = _append_import_assessment(dialog, body, {1: ["Name 資料"]})
+        dialog.show_all()
+        while Gtk.events_pending():
+            Gtk.main_iteration()
+
+        content = scroller.get_child().get_child()
+        text_view, csv_details = content.get_children()
+        buffer = text_view.get_buffer()
+        rendered = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), True)
+        adjustment = scroller.get_vadjustment()
+        text_view.grab_focus()
+        text_view.scroll_to_iter(buffer.get_end_iter(), 0.0, False, 0.0, 1.0)
+        while Gtk.events_pending():
+            Gtk.main_iteration()
+
+        self.assertEqual(scroller.get_size_request()[1], 220)
+        self.assertEqual(
+            scroller.get_policy(),
+            (Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC),
+        )
+        self.assertFalse(text_view.get_editable())
+        self.assertTrue(text_view.get_can_focus())
+        self.assertIn("Privacy: Incomplete", rendered)
+        self.assertIn("資料", rendered)
+        self.assertGreater(adjustment.get_upper(), adjustment.get_page_size())
+        self.assertTrue(cancel.get_visible())
+        self.assertTrue(import_button.get_visible())
+        self.assertTrue(cancel.get_receives_default())
+        self.assertEqual(len(csv_details.get_children()), 1)
+        dialog.destroy()
+
+
+# -------------------------------------------------------------------------
+# ImportAnalyzerDialogTest
+# -------------------------------------------------------------------------
+@unittest.skipUnless(Gtk.init_check()[0], "A GTK display is required")
+class ImportAnalyzerDialogTest(unittest.TestCase):
+    """Run the opt-in analysis worker without touching an importer or database."""
+
+    def test_progress_dialog_returns_analysis_and_preserves_source(self) -> None:
+        """A completed worker closes its progress dialog and leaves input bytes intact."""
+        with TemporaryDirectory() as directory:
+            filename = Path(directory) / "fixture.gramps"
+            filename.write_bytes(b"Fictional analyzer input")
+            parent = Gtk.Window()
+            self.addCleanup(parent.destroy)
+            expected = ImportAnalysis("1.8.0")
+
+            def analyzer(source: Any, *, limits: Any, cancelled: Any) -> ImportAnalysis:
+                """Read-only analyzer fixture with no Gramps destination."""
+                self.assertEqual(source.read(), b"Fictional analyzer input")
+                self.assertFalse(cancelled())
+                return expected
+
+            actual = _run_import_analyser_with_progress(str(filename), analyzer, parent)
+            self.assertIs(actual, expected)
+            self.assertEqual(filename.read_bytes(), b"Fictional analyzer input")
+
+
+# -------------------------------------------------------------------------
+# TreeSummaryTest
+# -------------------------------------------------------------------------
+@unittest.skipUnless(Gtk.init_check()[0], "A GTK display is required")
+class TreeSummaryTest(unittest.TestCase):
+    """Use catalogue rows only; no filesystem scanning or tree opening is needed."""
+
+    def setUp(self) -> None:
+        """Construct only the summary surface with the original tree-model shape."""
+        self.manager = DbManager.__new__(DbManager)
+        self.manager.tree_summary = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.manager.tree_workspace_closed = False
+        self.manager.tree_summary_model = None
+        self.manager.tree_summary_signals = []
+        self.manager.tree_summary_signal = 0
+        self.manager.tree_copy_signal = 0
+        self.manager.tree_import_results = ImportResults()
+        self.manager.dbstate = SimpleNamespace(db=Mock(), is_open=lambda: False)
+        self.model = Gtk.TreeStore(str, str, str, str, int, bool, str, str)
+        self.manager.dblist = Gtk.TreeView(model=self.model)
+        self.manager.selection = self.manager.dblist.get_selection()
+        self.manager.selection.connect("changed", self.manager.cb_tree_summary)
+        summary_patch = patch.object(
+            self.manager,
+            "get_dbdir_summary",
+            side_effect=AssertionError("Unexpected database access"),
+        )
+        self.database_summary = summary_patch.start()
+        self.addCleanup(summary_patch.stop)
+        self.manager.cb_tree_model(self.manager.dblist)
+
+    def tearDown(self) -> None:
+        """Release model observers before destroying the native tree widget."""
+        self.manager.cb_tree_workspace_destroy(self.manager.dblist)
+        self.manager.dblist.destroy()
+        self.manager.tree_summary.destroy()
+
+    def summary_text(self) -> str:
+        """Read literal native labels for state and escaping checks."""
+        return "\n".join(
+            child.get_text()
+            for child in self.manager.tree_summary.get_children()
+            if isinstance(child, Gtk.Label)
+        )
+
+    def append_revision(
+        self,
+        parent: Gtk.TreeIter,
+        name: str,
+        revision: str,
+        archive_directory: str,
+        archived_on: str,
+    ) -> Gtk.TreeIter:
+        """Append the existing archived-child row shape to the test model."""
+        return self.model.append(
+            parent,
+            [name, revision, archive_directory, archived_on, 0, False, "", "SQLite"],
+        )
+
+    def select_row(self, model: Gtk.TreeStore, row: Gtk.TreeIter) -> None:
+        """Expand an archived child before selecting it in the visible tree."""
+        path = model.get_path(row)
+        self.manager.dblist.expand_to_path(path)
+        self.manager.selection.select_iter(row)
+
+    def test_statuses_and_names_are_metadata_only(self) -> None:
+        """Locked/unavailable/recovery trees display without being opened."""
+        for icon, backend, expected in (
+            ("document-open", "SQLite", "Open in this window"),
+            ("gramps-lock", "SQLite", "Locked"),
+            ("dialog-error", "SQLite", "Recovery required"),
+            ("", UNAVAILABLE, "Database backend unavailable"),
+        ):
+            with self.subTest(icon=icon, backend=backend):
+                self.model.clear()
+                node = self.model.append(
+                    None,
+                    [
+                        "<b>Literal name</b>",
+                        "fictional/tree",
+                        "",
+                        "Yesterday",
+                        0,
+                        False,
+                        icon,
+                        backend,
+                    ],
+                )
+                self.manager.selection.select_iter(node)
+                self.manager.cb_tree_summary()
+                text = self.summary_text()
+                self.assertIn(expected, text)
+                self.assertIn("<b>Literal name</b>", text)
+                self.assertIn("fictional/tree", text)
+        self.database_summary.assert_not_called()
+
+    def test_empty_catalogue_guidance_is_distinct_from_loading_or_selection(
+        self,
+    ) -> None:
+        """Only a loaded empty model gets setup guidance; the first tree restores selection prompt."""
+        self.manager.cb_tree_summary()
+        self.assertEqual(
+            self.summary_text(),
+            "No family trees are listed. Choose New tree to begin, Import tree "
+            "to use a genealogy file, or Restore backup.",
+        )
+        self.database_summary.assert_not_called()
+
+        with patch(
+            "gramps.gui.dbman.find_revisions",
+            side_effect=AssertionError("Empty-state guidance must not scan files"),
+        ):
+            self.model.append(
+                None,
+                [
+                    "Fictional first tree",
+                    "fictional/first-tree",
+                    "",
+                    "Today",
+                    0,
+                    False,
+                    "",
+                    "SQLite",
+                ],
+            )
+            self.assertIn(
+                "Select a family tree to see its location and status.",
+                self.summary_text(),
+            )
+            self.assertNotIn("No family trees are listed", self.summary_text())
+
+            self.model.clear()
+            self.manager.cb_tree_summary()
+            self.assertIn("No family trees are listed", self.summary_text())
+            self.model.append(
+                None,
+                [
+                    "Fictional first tree",
+                    "fictional/first-tree",
+                    "",
+                    "Today",
+                    0,
+                    False,
+                    "",
+                    "SQLite",
+                ],
+            )
+            self.assertIn(
+                "Select a family tree to see its location and status.",
+                self.summary_text(),
+            )
+
+        self.manager.dblist.set_model(None)
+        self.manager.cb_tree_model(self.manager.dblist)
+        self.assertIn(
+            "Select a family tree to see its location and status.",
+            self.summary_text(),
+        )
+        self.assertNotIn("No family trees are listed", self.summary_text())
+        self.database_summary.assert_not_called()
+
+    def test_model_replacement_disconnects_old_rename_notifications(self) -> None:
+        """Conversion and new-tree lists cannot retain listeners on the old model."""
+        old_signal = self.manager.tree_summary_signal
+        new_model = Gtk.TreeStore(str, str, str, str, int, bool, str, str)
+        self.manager.dblist.set_model(new_model)
+        self.manager.cb_tree_model(self.manager.dblist)
+        self.assertFalse(self.model.handler_is_connected(old_signal))
+        node = new_model.append(
+            None, ["New tree", "fictional/new", "", "Today", 0, False, "", "SQLite"]
+        )
+        self.manager.selection.select_iter(node)
+        new_model.set_value(node, 0, "Renamed tree")
+        self.assertIn("Renamed tree", self.summary_text())
+        self.assertNotIn("New tree", self.summary_text())
+
+    def test_backup_folder_is_config_only_not_tree_backup_verification(self) -> None:
+        """Different trees show the configured path without probing backup files."""
+        self.model.clear()
+        nodes = [
+            self.model.append(
+                None,
+                [
+                    "Fictional tree one",
+                    "fictional/tree-one",
+                    "",
+                    "Today",
+                    0,
+                    False,
+                    "",
+                    "SQLite",
+                ],
+            ),
+            self.model.append(
+                None,
+                [
+                    "Fictional tree two",
+                    "fictional/tree-two",
+                    "",
+                    "Yesterday",
+                    0,
+                    False,
+                    "",
+                    "SQLite",
+                ],
+            ),
+        ]
+        with patch(
+            "gramps.gui.dbman.config.get", return_value="fictional/shared-backups"
+        ) as backup_setting:
+            for node, expected_path in zip(
+                nodes, ("fictional/tree-one", "fictional/tree-two")
+            ):
+                with self.subTest(path=expected_path):
+                    self.manager.selection.unselect_all()
+                    self.manager.selection.select_iter(node)
+                    text = self.summary_text()
+                    self.assertIn("Configured backup folder", text)
+                    self.assertIn("fictional/shared-backups", text)
+                    self.assertIn(
+                        "Saved-copy history is available for the currently open tree in this "
+                        "session. Use Restore backup to choose a copy of this tree.",
+                        text,
+                    )
+                    self.assertIn(expected_path, text)
+                    self.database_summary.assert_not_called()
+        self.assertEqual(backup_setting.call_count, 2)
+        backup_setting.assert_called_with("database.backup-path")
+
+    def test_archived_revision_shows_revision_metadata_under_correct_labels(
+        self,
+    ) -> None:
+        """Archive identifiers and timestamps are not presented as tree data."""
+        parent = self.model.append(
+            None,
+            [
+                "Fictional family tree",
+                "fictional/tree",
+                "",
+                "Last live access",
+                0,
+                False,
+                "",
+                "SQLite",
+            ],
+        )
+        revision = self.append_revision(
+            parent,
+            "Recovery point",
+            "1.2",
+            "fictional/tree",
+            "Archive timestamp",
+        )
+        with (
+            patch(
+                "gramps.gui.dbman.config.get",
+                side_effect=AssertionError("Archive summaries have no backup setting"),
+            ),
+            patch(
+                "gramps.gui.dbman.find_revisions",
+                side_effect=AssertionError("Summary must not invoke RCS"),
+            ),
+        ):
+            self.select_row(self.model, revision)
+
+        text = self.summary_text()
+        self.assertIn("Archived revision", text)
+        self.assertIn("Family tree\nFictional family tree", text)
+        self.assertIn("Revision\n1.2", text)
+        self.assertIn(
+            "Archive location\n" + os.path.join("fictional/tree", "rev.gramps,v"),
+            text,
+        )
+        self.assertIn("Archived on\nArchive timestamp", text)
+        self.assertIn("Archived revision. Use Extract to create a separate copy.", text)
+        self.assertNotIn("Last accessed", text)
+        self.assertNotIn("Location", text)
+        self.assertNotIn("Configured backup folder", text)
+        self.database_summary.assert_not_called()
+
+    def test_same_revision_names_remain_distinguishable_by_tree_and_archive(
+        self,
+    ) -> None:
+        """Identical RCS comments keep the selected tree and storage path clear."""
+        rows = []
+        for tree_name, directory in (
+            ("Fictional tree one", "fictional/one"),
+            ("Fictional tree two", "fictional/two"),
+        ):
+            parent = self.model.append(
+                None,
+                [tree_name, directory, "", "Today", 0, False, "", "SQLite"],
+            )
+            rows.append(
+                self.append_revision(
+                    parent, "Imported backup", "1.2", directory, "Yesterday"
+                )
+            )
+
+        for revision, tree_name, directory in zip(
+            rows,
+            ("Fictional tree one", "Fictional tree two"),
+            ("fictional/one", "fictional/two"),
+        ):
+            with self.subTest(tree=tree_name):
+                self.select_row(self.model, revision)
+                text = self.summary_text()
+                self.assertIn("Imported backup", text)
+                self.assertIn("Family tree\n" + tree_name, text)
+                self.assertIn("Revision\n1.2", text)
+                self.assertIn(
+                    "Archive location\n" + os.path.join(directory, "rev.gramps,v"),
+                    text,
+                )
+                self.assertNotIn(
+                    "Family tree\n"
+                    + (
+                        "Fictional tree two"
+                        if tree_name == "Fictional tree one"
+                        else "Fictional tree one"
+                    ),
+                    text,
+                )
+        self.database_summary.assert_not_called()
+
+    def test_revision_and_parent_switch_and_model_replacement_refresh_context(
+        self,
+    ) -> None:
+        """Parent renames and replacement models refresh metadata without RCS."""
+        parent = self.model.append(
+            None,
+            [
+                "Original tree",
+                "fictional/original",
+                "",
+                "Today",
+                0,
+                False,
+                "",
+                "SQLite",
+            ],
+        )
+        revision = self.append_revision(
+            parent, "Recovery point", "1.2", "fictional/original", "Archived yesterday"
+        )
+        self.select_row(self.model, revision)
+        self.assertIn("Family tree\nOriginal tree", self.summary_text())
+
+        self.model.set_value(parent, 0, "Renamed tree")
+        self.assertIn("Family tree\nRenamed tree", self.summary_text())
+        self.assertNotIn("Family tree\nOriginal tree", self.summary_text())
+
+        self.manager.selection.select_iter(parent)
+        parent_text = self.summary_text()
+        self.assertIn("Location\nfictional/original", parent_text)
+        self.assertIn("Last opened\nNot recorded in recent history", parent_text)
+        self.assertIn(
+            "Saved-copy history is available for the currently open tree in this "
+            "session. Use Restore backup to choose a copy of this tree.",
+            parent_text,
+        )
+        self.assertNotIn("Revision\n", parent_text)
+
+        replacement = Gtk.TreeStore(str, str, str, str, int, bool, str, str)
+        new_parent = replacement.append(
+            None,
+            [
+                "Replacement tree",
+                "fictional/replacement",
+                "",
+                "Now",
+                0,
+                False,
+                "",
+                "SQLite",
+            ],
+        )
+        new_revision = replacement.append(
+            new_parent,
+            [
+                "Snapshot",
+                "1.3",
+                "fictional/replacement",
+                "Archive time",
+                0,
+                False,
+                "",
+                "SQLite",
+            ],
+        )
+        self.manager.dblist.set_model(replacement)
+        self.manager.cb_tree_model(self.manager.dblist)
+        self.select_row(replacement, new_revision)
+        self.assertIn("Family tree\nReplacement tree", self.summary_text())
+        self.assertIn("Revision\n1.3", self.summary_text())
+        self.database_summary.assert_not_called()
+
+    def test_destroyed_tree_does_not_read_invalid_selection(self) -> None:
+        """GTK destruction cannot query a selection whose TreeView was released."""
+        self.manager.cb_tree_workspace_destroy(self.manager.dblist)
+        selection = Mock()
+        self.manager.selection = selection
+        self.manager.cb_tree_summary()
+        self.manager.cb_tree_model(self.manager.dblist)
+        selection.get_selected.assert_not_called()
+
+
+# -------------------------------------------------------------------------
+# TreeLockFailureTest
+# -------------------------------------------------------------------------
+@unittest.skipUnless(Gtk.init_check()[0], "A GTK display is required")
+class TreeLockFailureTest(unittest.TestCase):
+    """Keep failed lock operations visible without losing selection."""
+
+    def setUp(self) -> None:
+        """Create a fictional selected locked tree."""
+        self.manager = DbManager.__new__(DbManager)
+        self.model = Gtk.TreeStore(str, str, str, str, int, bool, str, str)
+        self.node = self.model.append(
+            None,
+            [
+                "José & North <Tree>",
+                "fictional/trees/jose",
+                "",
+                "",
+                0,
+                False,
+                "gramps-lock",
+                "SQLite",
+            ],
+        )
+        self.view = Gtk.TreeView(model=self.model)
+        self.manager.selection = self.view.get_selection()
+        self.manager.selection.select_iter(self.node)
+        self.manager.lock_file = "fictional/trees/jose"
+        self.manager.top = Mock()
+        self.manager.break_lock = Mock(
+            side_effect=PermissionError("Access <denied> & locked")
+        )
+
+    def tearDown(self) -> None:
+        """Release GTK widgets created for the fictional tree."""
+        self.view.destroy()
+
+    def test_failed_removal_keeps_locked_selection_and_explicit_retry(self) -> None:
+        """Dismissal leaves the selected lock untouched until retry."""
+        with (
+            patch("gramps.gui.dbman.time_val") as time_value,
+            patch("gramps.gui.dbman._show_lock_action_failure") as show_failure,
+        ):
+            self.manager._DbManager__really_break_lock()
+
+            self.manager.break_lock.assert_called_once_with("fictional/trees/jose")
+            time_value.assert_not_called()
+            show_failure.assert_called_once_with(
+                "José & North <Tree>",
+                "fictional/trees/jose",
+                self.manager.break_lock.side_effect,
+                self.manager.top,
+            )
+            self.assertEqual(self.model.get_value(self.node, ICON_COL), "gramps-lock")
+            self.assertEqual(
+                self.model.get_path(self.manager.selection.get_selected()[1]),
+                self.model.get_path(self.node),
+            )
+
+            self.manager.break_lock.reset_mock(side_effect=True)
+            with patch("gramps.gui.dbman.time_val", return_value=(42, "Now")):
+                self.manager._DbManager__really_break_lock()
+
+        self.manager.break_lock.assert_called_once_with("fictional/trees/jose")
+        self.assertEqual(self.model.get_value(self.node, ICON_COL), "")
+        self.assertEqual(self.model.get_value(self.node, DATE_COL), "Now")
+        self.assertEqual(self.model.get_value(self.node, DSORT_COL), 42)
+
+    def test_lock_failure_details_are_literal_and_selectable(self) -> None:
+        """Names, paths and OS errors stay copyable plain text."""
+        message = Mock()
+        label = Mock()
+        with (
+            patch("gramps.gui.dbman.Gtk.MessageDialog", return_value=message) as dialog,
+            patch("gramps.gui.dbman.Gtk.Label", return_value=label) as gtk_label,
+        ):
+            _show_lock_action_failure(
+                "José & North <Tree>",
+                "fictional/trees/jose",
+                PermissionError("Access <denied> & locked"),
+                self.manager.top,
+            )
+
+        self.assertEqual(
+            gtk_label.call_args.kwargs["label"],
+            "Family Tree: José & North <Tree>\n"
+            "Location: fictional/trees/jose\n"
+            "Error: PermissionError: Access <denied> & locked\n"
+            "Resolve the reported problem, then choose Break lock again to retry.",
+        )
+        label.set_selectable.assert_called_once_with(True)
+        dialog.assert_called_once()
+        message.run.assert_called_once_with()
+        message.destroy.assert_called_once_with()
+
+    def test_refresh_failure_is_not_reported_as_lock_removal_failure(self) -> None:
+        """Successful removal and failed list refresh have distinct guidance."""
+        with (
+            patch("gramps.gui.dbman.time_val", side_effect=OSError("Refresh failed")),
+            patch("gramps.gui.dbman._show_lock_action_failure") as show_failure,
+        ):
+            self.manager.break_lock.side_effect = None
+            self.manager._DbManager__really_break_lock()
+
+        self.manager.break_lock.assert_called_once_with("fictional/trees/jose")
+        show_failure.assert_called_once()
+        self.assertTrue(show_failure.call_args.kwargs["lock_removed"])
+
+
+# -------------------------------------------------------------------------
+# TreeRemovalRecoveryTest
+# -------------------------------------------------------------------------
+@unittest.skipUnless(Gtk.init_check()[0], "A GTK display is required")
+class TreeRemovalRecoveryTest(unittest.TestCase):
+    """Retain a visible, confirmed recovery route after partial tree deletion."""
+
+    def setUp(self) -> None:
+        """Create an isolated fictional tree and a selected manager row."""
+        self.temporary = TemporaryDirectory()
+        self.tree_path = Path(self.temporary.name, "fictional-tree")
+        self.tree_path.mkdir()
+        self.name_file = self.tree_path / "name.txt"
+        self.name_file.write_text("Fictional tree\n", encoding="utf-8")
+        self.record_file = self.tree_path / "records.db"
+        self.record_file.write_text("fictional records", encoding="utf-8")
+
+        self.manager = DbManager.__new__(DbManager)
+        self.manager.top = Gtk.Window()
+        self.model = Gtk.TreeStore(str, str, str, str, int, bool, str, str)
+        self.node = self.model.append(
+            None,
+            [
+                "Fictional tree",
+                str(self.tree_path),
+                str(self.name_file),
+                "Today",
+                1,
+                False,
+                "",
+                "SQLite",
+            ],
+        )
+        self.view = Gtk.TreeView(model=self.model)
+        self.manager.dblist = self.view
+        self.manager.selection = self.view.get_selection()
+        self.manager.selection.select_iter(self.node)
+        self.manager.model = self.model
+        self.manager.data_to_delete = list(self.model[self.model.get_path(self.node)])
+        self.manager.active = "fictional-other-tree"
+        self.manager.incomplete_tree_removals = {}
+        self.manager.current_names = [tuple(self.manager.data_to_delete)]
+        self.manager.dbstate = Mock(is_open=Mock(return_value=False))
+        self.manager.get_backend_name_from_dbid = Mock(return_value="SQLite")
+        self.manager._DbManager__update_buttons = Mock()
+        self.manager._select_default = Mock()
+        self.manager._DbManager__populate = Mock(side_effect=self.rebuild_model)
+        self.manager.viewmanager = Mock()
+        self.manager.viewmanager.confirm_tree_change.return_value = False
+        self.manager.uistate = Mock()
+
+    def tearDown(self) -> None:
+        """Destroy GTK widgets and remove the fictional filesystem fixture."""
+        self.manager.top.destroy()
+        self.view.destroy()
+        self.temporary.cleanup()
+
+    def rebuild_model(self) -> None:
+        """Rebuild from the surviving name file and append recovery status rows."""
+        if self.name_file.is_file():
+            self.manager.current_names = [
+                (
+                    "Fictional tree",
+                    str(self.tree_path),
+                    str(self.name_file),
+                    "Today",
+                    1,
+                    False,
+                    "",
+                    "SQLite",
+                )
+            ]
+        else:
+            self.manager.current_names = []
+        with patch("gramps.gui.dbman.find_revisions", return_value=[]):
+            DbManager._populate_model(self.manager)
+
+    def test_first_unlink_failure_preserves_recent_entry_and_selection(self) -> None:
+        """A failure before file changes remains visible and retry requires confirmation."""
+        error = PermissionError("Access <denied> & locked")
+        with (
+            patch("gramps.gui.dbman.os.unlink", side_effect=error),
+            patch("gramps.gui.dbman.remove_filename") as remove_recent,
+            patch("gramps.gui.dbman._show_tree_deletion_result") as show_failure,
+        ):
+            self.manager._DbManager__really_delete_db()
+
+        remove_recent.assert_not_called()
+        self.assertEqual(len(self.manager.incomplete_tree_removals), 1)
+        key = next(iter(self.manager.incomplete_tree_removals))
+        self.assertEqual(
+            self.manager.incomplete_tree_removals[key],
+            ("Fictional tree", "Fictional tree", str(self.tree_path)),
+        )
+        failure_call = show_failure.call_args.args
+        self.assertEqual(failure_call[0:2], ("Fictional tree", str(self.tree_path)))
+        self.assertEqual(failure_call[3:], (error, self.manager.top))
+        self.assertTrue(failure_call[2].startswith(str(self.tree_path)))
+        selected = self.manager.selection.get_selected()[1]
+        self.assertEqual(
+            self.manager.model.get_value(selected, ICON_COL), "dialog-error"
+        )
+        self.assertEqual(
+            Path(self.name_file).read_text(encoding="utf-8"), "Fictional tree\n"
+        )
+
+        with patch("gramps.gui.dbman.QuestionDialog") as question:
+            self.manager._DbManager__remove_db(Gtk.Button())
+        self.assertIn("Continue removing files", question.call_args.args[0])
+        self.assertIn("incomplete", question.call_args.args[1])
+        self.assertEqual(question.call_args.args[2], "Retry removal")
+
+    def test_missing_name_file_keeps_synthetic_removal_recovery_row(self) -> None:
+        """A later unlink failure retains the tree even after its name file is gone."""
+        real_unlink = os.unlink
+        real_walk = os.walk
+
+        def unlink_metadata_then_fail(path: str) -> None:
+            if Path(path) == self.record_file:
+                raise PermissionError("Fictional data file is locked")
+            real_unlink(path)
+
+        def ordered_walk(path, topdown=False, onerror=None):
+            for root, directories, files in real_walk(
+                path, topdown=topdown, onerror=onerror
+            ):
+                yield root, directories, sorted(files)
+
+        with (
+            patch("gramps.gui.dbman.os.walk", side_effect=ordered_walk),
+            patch("gramps.gui.dbman.os.unlink", side_effect=unlink_metadata_then_fail),
+            patch("gramps.gui.dbman.remove_filename") as remove_recent,
+            patch("gramps.gui.dbman._show_tree_deletion_result"),
+        ):
+            self.manager._DbManager__really_delete_db()
+
+        self.assertFalse(self.name_file.exists())
+        self.assertTrue(self.tree_path.is_dir())
+        remove_recent.assert_not_called()
+        node = self.manager.model.get_iter_first()
+        self.assertEqual(self.manager.model.get_value(node, NAME_COL), "Fictional tree")
+        self.assertEqual(
+            self.manager.model.get_value(node, PATH_COL), str(self.tree_path)
+        )
+        self.assertEqual(self.manager.model.get_value(node, ICON_COL), "dialog-error")
+        self.assertEqual(self.manager.model.get_value(node, BACKEND_COL), UNAVAILABLE)
+
+    def test_nested_directories_are_deleted_before_recent_entry(self) -> None:
+        """Confirmed removal cleans nested files without following symlinks."""
+        nested = self.tree_path / "media" / "nested"
+        nested.mkdir(parents=True)
+        (nested / "fictional-media.bin").write_bytes(b"fictional")
+        called_after_removal = []
+
+        def remove_recent(name: str) -> None:
+            called_after_removal.append(not self.tree_path.exists())
+            self.assertEqual(name, "Fictional tree")
+
+        with (
+            patch(
+                "gramps.gui.dbman.remove_filename", side_effect=remove_recent
+            ) as remove,
+            patch("gramps.gui.dbman.check_if_recent", return_value=False),
+        ):
+            self.manager._DbManager__really_delete_db()
+
+        self.assertFalse(self.tree_path.exists())
+        self.assertEqual(called_after_removal, [True])
+        remove.assert_called_once_with("Fictional tree")
+        self.manager._select_default.assert_called_once_with()
+        self.assertEqual(self.manager.incomplete_tree_removals, {})
+
+    def test_cancelled_active_tree_close_does_not_start_removal(self) -> None:
+        """Declining the existing close confirmation leaves tree and recents intact."""
+        self.manager.active = str(self.tree_path)
+        with patch("gramps.gui.dbman.remove_filename") as remove_recent:
+            self.manager._DbManager__really_delete_db()
+
+        self.manager.viewmanager.confirm_tree_change.assert_called_once_with(
+            self.manager.top
+        )
+        self.manager.uistate.viewmanager.close_database.assert_not_called()
+        self.manager._DbManager__populate.assert_not_called()
+        remove_recent.assert_not_called()
+        self.assertTrue(self.tree_path.exists())
+        self.assertEqual(self.manager.incomplete_tree_removals, {})
+
+    def test_recent_list_failure_after_tree_removal_is_reported_separately(
+        self,
+    ) -> None:
+        """A stale recent entry is not described as an incomplete tree deletion."""
+        with (
+            patch("gramps.gui.dbman.remove_filename"),
+            patch("gramps.gui.dbman.check_if_recent", return_value=True),
+            patch("gramps.gui.dbman._show_tree_deletion_result") as show_result,
+        ):
+            self.manager._DbManager__really_delete_db()
+
+        self.assertFalse(self.tree_path.exists())
+        self.assertEqual(self.manager.incomplete_tree_removals, {})
+        self.assertTrue(show_result.call_args.kwargs["tree_removed"])
+        self.assertEqual(
+            show_result.call_args.args[0:2], ("Fictional tree", str(self.tree_path))
+        )
+
+    def test_partial_removal_message_is_selectable_and_never_claims_rollback(
+        self,
+    ) -> None:
+        """Failure details identify possible partial changes without false safety claims."""
+        message = Mock()
+        label = Mock()
+        with (
+            patch("gramps.gui.dbman.Gtk.MessageDialog", return_value=message),
+            patch("gramps.gui.dbman.Gtk.Label", return_value=label) as gtk_label,
+        ):
+            _show_tree_deletion_result(
+                "Fictional & <tree>",
+                str(self.tree_path),
+                str(self.record_file),
+                PermissionError("Access denied & locked"),
+                self.manager.top,
+            )
+
+        details = gtk_label.call_args.kwargs["label"]
+        self.assertIn("Fictional & <tree>", details)
+        self.assertIn(str(self.record_file), details)
+        self.assertIn("Some files may already have been removed", details)
+        self.assertIn("Remaining files have been left in place", details)
+        self.assertNotIn("restored", details.lower())
+        label.set_selectable.assert_called_once_with(True)
+        message.run.assert_called_once_with()
+
+
+# -------------------------------------------------------------------------
+# SeparateTreeImportTest
+# -------------------------------------------------------------------------
+@unittest.skipUnless(Gtk.init_check()[0], "A GTK display is required")
+class SeparateTreeImportTest(unittest.TestCase):
+    """A new-tree import must retain the current tree and clean up its own backend."""
+
+    def setUp(self) -> None:
+        """Provide an isolated catalogue and destination backend boundary."""
+        self.directory = TemporaryDirectory()
+        self.manager: Any = DbManager.__new__(DbManager)
+        self.manager.top = Gtk.Window()
+        self.manager.model = None
+        self.manager.import_status = Gtk.Label()
+        self.manager.tree_import_results = ImportResults()
+        self.manager.cb_tree_import_results = Mock()
+        self.manager.tree_import_active = False
+        self.manager.uistate = Mock()
+        self.manager.viewmanager = Mock()
+        create_tree = patch.object(
+            self.manager,
+            "_create_new_db",
+            return_value=(self.directory.name, "Restored copy"),
+        )
+        self.create_tree = create_tree.start()
+        self.addCleanup(create_tree.stop)
+        self.database = Mock()
+        self.database.requires_login.return_value = False
+        self.database.is_open.return_value = True
+        self.previous_import_path = config.get("paths.recent-import-dir")
+
+    def tearDown(self) -> None:
+        """Release fictional widgets and restore this process's import preference."""
+        self.manager.top.destroy()
+        self.manager.import_status.destroy()
+        self.directory.cleanup()
+        config.set("paths.recent-import-dir", self.previous_import_path)
+
+    def test_separate_backend_retains_plugin_report_and_user_state(self) -> None:
+        """Importer options receive the destination state, never the current tree."""
+        report = Mock()
+        report.info_text.return_value = "Fictional import report"
+        importer = Mock(return_value=report)
+        with (
+            patch("gramps.gui.dbman.make_database", return_value=self.database),
+            patch("gramps.gui.dbman.InfoDialog") as dialog,
+        ):
+            result = self.manager.import_tree_file("fictional.gramps", importer)
+        self.assertEqual(result, self.directory.name)
+        database, filename, user = importer.call_args.args
+        self.assertIs(database, self.database)
+        self.assertIs(user.dbstate.db, self.database)
+        self.assertTrue(user.dbstate.open)
+        self.database.set_prefixes.assert_called_once_with(
+            *[
+                config.get("preferences." + prefix)
+                for prefix in (
+                    "iprefix",
+                    "oprefix",
+                    "fprefix",
+                    "sprefix",
+                    "cprefix",
+                    "pprefix",
+                    "eprefix",
+                    "rprefix",
+                    "nprefix",
+                    "tprefix",
+                    "mprefix",
+                )
+            ]
+        )
+        self.assertEqual(filename, "fictional.gramps")
+        dialog.assert_not_called()
+        latest = self.manager.tree_import_results.entries[-1]
+        self.assertEqual(latest.report, "Fictional import report")
+        self.assertIs(latest.database, self.database)
+        self.assertEqual(latest.destination_path, self.directory.name)
+        self.manager.cb_tree_import_results.assert_called_once_with()
+        self.database.close.assert_called_once_with()
+        self.manager.viewmanager.open_activate.assert_not_called()
+        self.assertTrue(self.manager.top.get_sensitive())
+        self.assertTrue(self.manager.top.get_deletable())
+
+    def test_report_formatting_failure_retains_new_tree_as_report_error(self) -> None:
+        """A failed report is not misreported as a failed import."""
+        report = Mock()
+        report.info_text.side_effect = ValueError("Fictional report formatting error")
+        importer = Mock(return_value=report)
+        with (
+            patch("gramps.gui.dbman.make_database", return_value=self.database),
+            patch("gramps.gui.dbman.ErrorDialog") as error,
+            patch("gramps.gui.dbman.InfoDialog") as info,
+        ):
+            result = self.manager.import_tree_file("fictional.gramps", importer)
+
+        self.assertEqual(result, self.directory.name)
+        importer.assert_called_once()
+        report.info_text.assert_called_once_with()
+        self.assertIn(
+            "report could not be formatted", self.manager.import_status.get_text()
+        )
+        self.assertNotIn("Import failed", self.manager.import_status.get_text())
+        error.assert_called_once()
+        self.assertEqual(error.call_args.args[0], "Import report unavailable")
+        self.assertIn("Fictional report formatting error", error.call_args.args[1])
+        latest = self.manager.tree_import_results.entries[-1]
+        self.assertEqual(latest.report_error, "Fictional report formatting error")
+        self.assertEqual(latest.destination_path, self.directory.name)
+        info.assert_not_called()
+        self.database.close.assert_called_once_with()
+        self.assertTrue(self.manager.top.get_sensitive())
+
+    def test_failure_closes_destination_and_retains_partial_tree(self) -> None:
+        """Reported and raised failures never delete the separate import result."""
+        partial = Path(self.directory.name, "partial.txt")
+        partial.write_text("Fictional partial result")
+        for reported in (False, True):
+            self.database.close.reset_mock()
+
+            def import_failure(database: Any, filename: str, user: Any) -> Any:
+                """Exercise both importer failure contracts."""
+                if reported:
+                    user.notify_error(
+                        "Fictional importer error", "Retain partial result"
+                    )
+                    return Mock(info_text=lambda: "Partial report")
+                raise ValueError("Fictional import failure")
+
+            with (
+                patch("gramps.gui.dbman.make_database", return_value=self.database),
+                patch("gramps.gui.dbman.ErrorDialog"),
+                patch("gramps.gui.dbman.InfoDialog") as dialog,
+            ):
+                self.manager.import_tree_file("fixture.gramps", import_failure)
+            self.database.close.assert_called_once_with()
+            self.assertTrue(partial.is_file())
+            self.assertTrue(self.manager.top.get_sensitive())
+            self.assertIn("retained", self.manager.import_status.get_text())
+            dialog.assert_not_called()
+
+    def test_cancelled_login_creates_no_tree(self) -> None:
+        """Cancellation before destination creation leaves the catalogue unchanged."""
+        self.database.requires_login.return_value = True
+        self.database.is_open.return_value = False
+        importer = Mock()
+        with (
+            patch("gramps.gui.dbman.make_database", return_value=self.database),
+            patch("gramps.gui.dbman.GrampsLoginDialog") as login,
+        ):
+            login.return_value.run.return_value = None
+            self.assertIsNone(self.manager.import_tree_file("fixture.gramps", importer))
+        self.create_tree.assert_not_called()
+        importer.assert_not_called()
+
+    def test_file_change_during_login_creates_no_tree(self) -> None:
+        """The selected source is checked again immediately before destination creation."""
+        filename = Path(self.directory.name, "fixture.gramps")
+        filename.write_text("Fictional original")
+        identity = import_file_identity(str(filename))
+
+        def change_source_during_login() -> bool:
+            """Replace the chosen source after the first identity check."""
+            filename.write_text("Fictional replacement")
+            return True
+
+        self.database.requires_login.side_effect = change_source_during_login
+        importer = Mock()
+        with (
+            patch("gramps.gui.dbman.make_database", return_value=self.database),
+            patch("gramps.gui.dbman.GrampsLoginDialog") as login,
+            patch("gramps.gui.dbman.ErrorDialog"),
+        ):
+            login.return_value.run.return_value = ("fictional", "secret")
+            self.assertIsNone(
+                self.manager.import_tree_file(
+                    str(filename), importer, reviewed_file=identity
+                )
+            )
+        self.create_tree.assert_not_called()
+        importer.assert_not_called()
+
+    def test_database_notifications_cannot_report_import_success(self) -> None:
+        """Native database errors and repair advice override a returned report."""
+        for method, dialog_name in (
+            ("notify_db_error", "DBErrorDialog"),
+            ("notify_db_repair", "RunDatabaseRepair"),
+        ):
+            with self.subTest(method=method):
+
+                def import_problem(database: Any, filename: str, user: Any) -> Any:
+                    """Return statistics after reporting a database problem."""
+                    getattr(user, method)("Fictional database problem")
+                    return Mock(info_text=lambda: "Partial statistics")
+
+                with (
+                    patch("gramps.gui.dbman.make_database", return_value=self.database),
+                    patch("gramps.gui.user." + dialog_name) as native_dialog,
+                    patch("gramps.gui.dbman.InfoDialog") as report,
+                ):
+                    self.manager.import_tree_file("fixture.gramps", import_problem)
+                native_dialog.assert_called_once()
+                report.assert_not_called()
+                self.assertIn(
+                    "reported a problem", self.manager.import_status.get_text()
+                )
+
+    def test_partial_load_attempts_cleanup_without_writing_metadata(self) -> None:
+        """A backend can acquire resources before reporting an open database."""
+        self.database.is_open.return_value = False
+        self.database.load.side_effect = ValueError("Fictional incomplete schema")
+        importer = Mock()
+        with (
+            patch("gramps.gui.dbman.make_database", return_value=self.database),
+            patch("gramps.gui.dbman.ErrorDialog"),
+        ):
+            self.manager.import_tree_file("fixture.gramps", importer)
+        self.database.close.assert_called_once_with(update=False)
+        importer.assert_not_called()
+        self.assertFalse(self.manager.tree_import_active)
+        self.assertTrue(self.manager.top.get_sensitive())
+
+    def test_chooser_cancel_and_explicit_format_preserve_native_options(self) -> None:
+        """Cancelling creates nothing; an explicit importer overrides the suffix."""
+        filename = Path(self.directory.name, "fixture.unknown")
+        filename.write_text("Fictional import data")
+        plugin = Mock()
+        plugin.get_extension.return_value = "gramps"
+        plugin.get_name.return_value = "Gramps XML"
+        analyzer = Mock()
+        plugin.get_import_analyser.return_value = analyzer
+        self.manager.import_tree_file = Mock()
+        with (
+            patch("gramps.gui.dbman.Gtk.FileChooserDialog") as dialog,
+            patch("gramps.gui.dbman.format_maker") as formats,
+            patch("gramps.gui.dbman.GuiPluginManager.get_instance") as plugins,
+            patch("gramps.gui.dbman.review_importer_file") as review,
+        ):
+            selected_plugin = Mock()
+            selected_plugin.get_extension.return_value = "gramps"
+            selected_plugin.get_name.return_value = "Fictional second importer"
+            selected_plugin.get_import_analyser.return_value = Mock()
+            selected_importer = selected_plugin.get_import_function.return_value
+            plugins.return_value.get_import_plugins.return_value = [
+                plugin,
+                selected_plugin,
+            ]
+            formats.return_value = (
+                Mock(),
+                Mock(
+                    get_value=lambda: "gramps",
+                    get_plugin=lambda: selected_plugin,
+                ),
+            )
+            dialog.return_value.run.return_value = Gtk.ResponseType.CANCEL
+            self.manager.cb_import_tree(None, True)
+            self.manager.import_tree_file.assert_not_called()
+            dialog.return_value.run.return_value = Gtk.ResponseType.OK
+            dialog.return_value.get_filename.return_value = str(filename)
+            review.return_value = import_file_identity(str(filename))
+            self.manager.cb_import_tree(None, True)
+            self.manager.import_tree_file.assert_called_once_with(
+                str(filename),
+                selected_importer,
+                reviewed_file=review.return_value,
+                importer_name="Fictional second importer",
+            )
+            self.assertIs(review.call_args.args[1], selected_plugin)
+            plugin.get_import_function.assert_not_called()
+
+    def test_cancelled_import_review_returns_to_chooser_for_fresh_review(self) -> None:
+        """A declined or invalidated review leaves the chooser ready to retry."""
+        first = Path(self.directory.name, "first.unknown")
+        second = Path(self.directory.name, "second.unknown")
+        first.write_text("Fictional first file")
+        second.write_text("Fictional replacement file")
+        first_identity = import_file_identity(str(first))
+        second_identity = import_file_identity(str(second))
+        plugin = Mock()
+        plugin.get_extension.return_value = "gramps"
+        importer = plugin.get_import_function.return_value
+        manager = GrampsImportFileDialog.__new__(GrampsImportFileDialog)
+        manager.dbstate = Mock(db=Mock(get_dbname=Mock(return_value="Fictional tree")))
+        manager.uistate = Mock(window=self.manager.top)
+        manager.check_errors = Mock(return_value=False)
+        manager.close = Mock()
+        manager.do_import = Mock()
+        manager.opened = True
+        manager.import_info = "Fictional completion report"
+        chooser = Mock()
+        chooser.run.side_effect = [Gtk.ResponseType.OK, Gtk.ResponseType.OK]
+        chooser.get_filename.side_effect = [str(first), str(second)]
+        selector = Mock(
+            get_value=Mock(return_value="gramps"), get_plugin=Mock(return_value=None)
+        )
+        plugins = Mock()
+        plugins.get_import_plugins.return_value = [plugin]
+        callback = Mock()
+
+        with (
+            patch(
+                "gramps.gui.dbloader.review_importer_file",
+                side_effect=[None, second_identity],
+            ) as review,
+            patch("gramps.gui.dbloader.config") as preferences,
+            patch("gramps.gui.dbloader.ErrorDialog") as error,
+        ):
+            manager.run_import_file_chooser(chooser, plugins, selector, callback)
+
+        self.assertEqual(chooser.run.call_count, 2)
+        self.assertEqual(
+            [call.args[0] for call in review.call_args_list], [str(first), str(second)]
+        )
+        self.assertIs(review.call_args_list[0].args[1], plugin)
+        self.assertEqual(
+            manager.do_import.call_args.args,
+            (importer, str(second), second_identity),
+        )
+        manager.close.assert_called_once_with()
+        callback.assert_called_once_with(manager.import_info)
+        self.assertEqual(preferences.set.call_count, 2)
+        error.assert_not_called()
+        self.assertIsNotNone(first_identity)
+
+    def test_cancelled_review_does_not_try_another_matching_importer(self) -> None:
+        """Declining one plugin's review returns to the chooser, not plugin scan."""
+        filename = Path(self.directory.name, "shared.gramps")
+        filename.write_text("Fictional import file")
+        plugins = [Mock(), Mock()]
+        for plugin in plugins:
+            plugin.get_extension.return_value = "gramps"
+        manager = GrampsImportFileDialog.__new__(GrampsImportFileDialog)
+        manager.dbstate = Mock(db=Mock(get_dbname=Mock(return_value="Fictional tree")))
+        manager.uistate = Mock(window=self.manager.top)
+        manager.check_errors = Mock(return_value=False)
+        manager.close = Mock()
+        manager.do_import = Mock()
+        manager.opened = True
+        chooser = Mock()
+        chooser.run.side_effect = [Gtk.ResponseType.OK, Gtk.ResponseType.CANCEL]
+        chooser.get_filename.return_value = str(filename)
+        selector = Mock(
+            get_value=Mock(return_value="gramps"), get_plugin=Mock(return_value=None)
+        )
+        plugin_manager = Mock()
+        plugin_manager.get_import_plugins.return_value = plugins
+
+        with (
+            patch(
+                "gramps.gui.dbloader.review_importer_file", return_value=None
+            ) as review,
+            patch("gramps.gui.dbloader.ErrorDialog") as error,
+        ):
+            manager.run_import_file_chooser(chooser, plugin_manager, selector, None)
+
+        self.assertEqual(chooser.run.call_count, 2)
+        review.assert_called_once()
+        self.assertIs(review.call_args.args[1], plugins[0])
+        manager.do_import.assert_not_called()
+        manager.close.assert_called_once_with()
+        error.assert_not_called()
+
+    def test_explicitly_selected_importer_identity_wins_for_shared_extension(
+        self,
+    ) -> None:
+        """The named plugin supplies both the review and import implementation."""
+        filename = Path(self.directory.name, "selected.other")
+        filename.write_text("Fictional import file")
+        first, selected = Mock(), Mock()
+        first.get_extension.return_value = selected.get_extension.return_value = "ged"
+        first_importer = first.get_import_function.return_value
+        selected_importer = selected.get_import_function.return_value
+        selected.get_name.return_value = "Fictional selected importer"
+        identity = import_file_identity(str(filename))
+        manager = GrampsImportFileDialog.__new__(GrampsImportFileDialog)
+        manager.dbstate = Mock(db=Mock(get_dbname=Mock(return_value="Fictional tree")))
+        manager.uistate = Mock(window=self.manager.top)
+        manager.check_errors = Mock(return_value=False)
+        manager.close = Mock()
+        manager.do_import = Mock()
+        manager.opened = True
+        chooser = Mock()
+        chooser.run.return_value = Gtk.ResponseType.OK
+        chooser.get_filename.return_value = str(filename)
+        selector = Mock(
+            get_value=Mock(return_value="ged"),
+            get_plugin=Mock(return_value=selected),
+        )
+        plugin_manager = Mock()
+        plugin_manager.get_import_plugins.return_value = [first, selected]
+
+        with patch(
+            "gramps.gui.dbloader.review_importer_file", return_value=identity
+        ) as review:
+            manager.run_import_file_chooser(chooser, plugin_manager, selector, None)
+
+        review.assert_called_once_with(
+            str(filename), selected, "Fictional tree", manager.uistate.window
+        )
+        manager.do_import.assert_called_once_with(
+            selected_importer,
+            str(filename),
+            identity,
+            importer_name="Fictional selected importer",
+        )
+        first.get_import_function.assert_not_called()
+        self.assertIsNot(first_importer, selected_importer)
+
+    def test_cancel_import_review_then_cancel_chooser_closes_without_import(
+        self,
+    ) -> None:
+        """Review dismissal returns to the chooser, whose Cancel closes normally."""
+        filename = Path(self.directory.name, "cancelled.gramps")
+        filename.write_text("Fictional import file")
+        plugin = Mock()
+        plugin.get_extension.return_value = "gramps"
+        manager = GrampsImportFileDialog.__new__(GrampsImportFileDialog)
+        manager.dbstate = Mock(db=Mock(get_dbname=Mock(return_value="Fictional tree")))
+        manager.uistate = Mock(window=self.manager.top)
+        manager.check_errors = Mock(return_value=False)
+        manager.close = Mock()
+        manager.do_import = Mock()
+        manager.opened = True
+        chooser = Mock()
+        chooser.run.side_effect = [Gtk.ResponseType.OK, Gtk.ResponseType.CANCEL]
+        chooser.get_filename.return_value = str(filename)
+        selector = Mock(
+            get_value=Mock(return_value="gramps"), get_plugin=Mock(return_value=None)
+        )
+        plugins = Mock()
+        plugins.get_import_plugins.return_value = [plugin]
+
+        with patch(
+            "gramps.gui.dbloader.review_importer_file", return_value=None
+        ) as review:
+            manager.run_import_file_chooser(chooser, plugins, selector, None)
+
+        self.assertEqual(chooser.run.call_count, 2)
+        review.assert_called_once()
+        manager.close.assert_called_once_with()
+        manager.do_import.assert_not_called()
+
+    def test_no_importer_report_is_not_claimed_as_verified_success(self) -> None:
+        """Legacy add-ons returning no statistics get a qualified result."""
+        with patch("gramps.gui.dbman.make_database", return_value=self.database):
+            self.manager.import_tree_file("fixture.custom", Mock(return_value=None))
+        self.assertIn(
+            "without a completion report", self.manager.import_status.get_text()
+        )
+        self.database.close.assert_called_once_with()
+
+    def test_close_failure_restores_controls_without_success_claim(self) -> None:
+        """A backend-close error leaves recovery information and usable controls."""
+        self.database.close.side_effect = OSError("Fictional close error")
+        with (
+            patch("gramps.gui.dbman.make_database", return_value=self.database),
+            patch("gramps.gui.dbman.ErrorDialog") as error,
+        ):
+            self.manager.import_tree_file("fixture.gramps", Mock(return_value=None))
+        self.assertIn("recovery status", self.manager.import_status.get_text())
+        self.assertFalse(self.manager.tree_import_active)
+        self.assertTrue(self.manager.top.get_sensitive())
+        error.assert_called_once()
+
+
+class TreeRepairRecoveryTest(unittest.TestCase):
+    """Repair never deletes tree files and reports every real outcome."""
+
+    def setUp(self) -> None:
+        """Create a fictional tree flagged dialog-error, with a usable backup."""
+        self.temporary = TemporaryDirectory()
+        self.tree_path = Path(self.temporary.name, "fictional-tree")
+        self.tree_path.mkdir()
+        self.name_file = self.tree_path / "name.txt"
+        self.name_file.write_text("Fictional tree\n", encoding="utf-8")
+        self.db_file = self.tree_path / "sqlite.db"
+        self.db_file.write_text("fictional corrupted records", encoding="utf-8")
+        self.backup_file = self.tree_path / "person.gbkp"
+        self.backup_file.write_text("fictional backup", encoding="utf-8")
+        self.rcs_file = self.tree_path / "rev.gramps,v"
+        self.rcs_file.write_text("fictional rcs archive", encoding="utf-8")
+        self.need_recover_file = self.tree_path / "need_recover"
+        self.need_recover_file.write_text("", encoding="utf-8")
+
+        self.manager = DbManager.__new__(DbManager)
+        self.manager.top = Gtk.Window()
+        self.model = Gtk.TreeStore(str, str, str, str, int, bool, str, str)
+        self.node = self.model.append(
+            None,
+            [
+                "Fictional tree",
+                str(self.tree_path),
+                str(self.name_file),
+                "Today",
+                1,
+                False,
+                "dialog-error",
+                "SQLite",
+            ],
+        )
+        self.view = Gtk.TreeView(model=self.model)
+        self.manager.dblist = self.view
+        self.manager.selection = self.view.get_selection()
+        self.manager.selection.select_iter(self.node)
+        self.manager.model = self.model
+        self.manager.active = "fictional-other-tree"
+        self.manager.incomplete_tree_removals = {}
+        self.manager.current_names = [tuple(self.model[self.model.get_path(self.node)])]
+        self.manager.dbstate = Mock(no_database=Mock())
+        self.manager.get_backend_name_from_dbid = Mock(return_value="SQLite")
+        self.manager._DbManager__update_buttons = Mock()
+        self.manager._DbManager__populate = Mock(side_effect=self.rebuild_model)
+        self.manager._DbManager__start_cursor = Mock()
+        self.manager._DbManager__end_cursor = Mock()
+        self.manager.user = Mock()
+        self.manager.viewmanager = Mock()
+        self.manager.viewmanager.confirm_tree_change.return_value = True
+        self.manager.viewmanager.close_database.return_value = None
+        for button_name in (
+            "connect_btn",
+            "rename_btn",
+            "convert_btn",
+            "info_btn",
+            "rcs_btn",
+            "repair_btn",
+            "remove_btn",
+            "new_btn",
+        ):
+            setattr(self.manager, button_name, Mock())
+
+    def tearDown(self) -> None:
+        """Destroy GTK widgets and remove the fictional filesystem fixture."""
+        self.manager.top.destroy()
+        self.view.destroy()
+        self.temporary.cleanup()
+
+    def rebuild_model(self) -> None:
+        """Refresh the row from current disk state, as native __populate does."""
+        icon = "dialog-error" if self.backup_file.is_file() else ""
+        self.model.set_value(self.node, ICON_COL, icon)
+
+    def tree_contents(self) -> set[str]:
+        """Return every entry currently inside the tree folder, non-recursive."""
+        return set(os.listdir(self.tree_path))
+
+    def test_stop_at_warning_changes_nothing(self) -> None:
+        """Declining the warning never touches a file or opens a backend."""
+        before = self.tree_contents()
+        with (
+            patch("gramps.gui.dbman.QuestionDialog2") as question,
+            patch("gramps.gui.dbman.make_database") as make_db,
+        ):
+            question.return_value.run.return_value = False
+            self.manager._DbManager__repair_db(None)
+        make_db.assert_called_once_with(get_dbid_from_path(str(self.tree_path)))
+        self.manager.viewmanager.confirm_tree_change.assert_not_called()
+        self.assertEqual(self.tree_contents(), before)
+
+    def test_declined_tree_change_changes_nothing(self) -> None:
+        """A declined tree-change confirmation stops before any file changes."""
+        self.manager.active = str(self.tree_path)
+        before = self.tree_contents()
+        self.manager.viewmanager.confirm_tree_change.return_value = False
+        with (
+            patch("gramps.gui.dbman.QuestionDialog2") as question,
+            patch("gramps.gui.dbman.make_database") as make_db,
+        ):
+            question.return_value.run.return_value = True
+            self.manager._DbManager__repair_db(None)
+        make_db.assert_called_once_with(get_dbid_from_path(str(self.tree_path)))
+        self.manager.viewmanager.confirm_tree_change.assert_called_once_with(
+            self.manager.top
+        )
+        self.manager.viewmanager.close_database.assert_not_called()
+        self.assertEqual(self.tree_contents(), before)
+
+    def test_stop_button_is_the_focused_default_response(self) -> None:
+        """Enter at the warning cancels; Proceed is never the implicit default."""
+        with (
+            patch("gramps.gui.dbman.QuestionDialog2") as question,
+            patch("gramps.gui.dbman.make_database"),
+        ):
+            dialog = question.return_value
+            dialog.run.return_value = False
+            self.manager._DbManager__repair_db(None)
+        dialog.top.set_default_response.assert_called_once_with(-6)
+        dialog.xml.get_object.assert_any_call("no")
+        dialog.xml.get_object.return_value.grab_focus.assert_called_once_with()
+
+    def test_backup_removed_after_warning_changes_nothing(self) -> None:
+        """A precondition that changes during the dialogs cancels the repair."""
+        self.manager.active = str(self.tree_path)
+        before = self.tree_contents()
+
+        def drop_backup(*_args: Any, **_kwargs: Any) -> bool:
+            self.backup_file.unlink()
+            return True
+
+        self.manager.viewmanager.confirm_tree_change.side_effect = drop_backup
+        with (
+            patch("gramps.gui.dbman.QuestionDialog2") as question,
+            patch("gramps.gui.dbman.make_database") as make_db,
+        ):
+            question.return_value.run.return_value = True
+            self.manager._DbManager__repair_db(None)
+        make_db.assert_called_once_with(get_dbid_from_path(str(self.tree_path)))
+        self.assertEqual(self.tree_contents(), before - {"person.gbkp"})
+
+    def test_unsupported_backend_leaves_every_file_untouched(self) -> None:
+        """An unsupported backend is reported before any dialog or file change."""
+        before = {
+            name: (self.tree_path / name).read_bytes()
+            for name in os.listdir(self.tree_path)
+        }
+        backend = Mock(spec=["load", "close"])
+        with (
+            patch("gramps.gui.dbman.QuestionDialog2") as question,
+            patch("gramps.gui.dbman.make_database", return_value=backend) as make_db,
+            patch("gramps.gui.dbman._show_repair_result") as show_result,
+        ):
+            self.manager._DbManager__repair_db(None)
+        # The capability check runs before any destructive warning, unsaved-
+        # changes prompt or close: none of them are ever reached.
+        question.assert_not_called()
+        self.manager.viewmanager.confirm_tree_change.assert_not_called()
+        self.manager.viewmanager.close_database.assert_not_called()
+        make_db.assert_called_once_with(get_dbid_from_path(str(self.tree_path)))
+        backend.load.assert_not_called()
+        after = {
+            name: (self.tree_path / name).read_bytes()
+            for name in os.listdir(self.tree_path)
+        }
+        self.assertEqual(after, before)
+        show_result.assert_called_once()
+        self.assertEqual(show_result.call_args.args[2], "unsupported")
+        self.manager._DbManager__populate.assert_not_called()
+
+    def test_successful_repair_quarantines_files_and_keeps_rcs_archive(self) -> None:
+        """A capable backend moves replaced files instead of deleting them."""
+        self.manager.active = str(self.tree_path)
+        backend = Mock(spec=["load", "restore", "close"])
+        with (
+            patch("gramps.gui.dbman.QuestionDialog2") as question,
+            patch("gramps.gui.dbman.make_database", return_value=backend) as make_db,
+            patch("gramps.gui.dbman._show_repair_result") as show_result,
+        ):
+            question.return_value.run.return_value = True
+            self.manager._DbManager__repair_db(None)
+        self.manager.viewmanager.confirm_tree_change.assert_called_once_with(
+            self.manager.top
+        )
+        self.manager.viewmanager.close_database.assert_called_once_with()
+        self.assertEqual(make_db.call_count, 2)
+        backend.load.assert_called_once_with(str(self.tree_path), None)
+        backend.restore.assert_called_once_with()
+        backend.close.assert_called_once_with(user=self.manager.user)
+        self.assertFalse(self.db_file.exists())
+        self.assertTrue(self.backup_file.exists())
+        self.assertTrue(self.rcs_file.exists())
+        self.assertFalse(self.need_recover_file.exists())
+        quarantined = [
+            entry
+            for entry in self.tree_path.iterdir()
+            if entry.is_dir() and entry.name.startswith("repair-quarantine-")
+        ]
+        self.assertEqual(len(quarantined), 1)
+        self.assertEqual(
+            (quarantined[0] / "sqlite.db").read_text(encoding="utf-8"),
+            "fictional corrupted records",
+        )
+        self.assertEqual(show_result.call_args.args[2], "repaired")
+        self.manager.dbstate.no_database.assert_called_once_with()
+
+    def test_failed_restore_quarantines_and_reports_incomplete(self) -> None:
+        """A raised restore() error is never silent and nothing is deleted."""
+        backend = Mock(spec=["load", "restore", "close"])
+        backend.restore.side_effect = RuntimeError("fictional rebuild failure")
+        with (
+            patch("gramps.gui.dbman.QuestionDialog2") as question,
+            patch("gramps.gui.dbman.make_database", return_value=backend),
+            patch("gramps.gui.dbman._show_repair_result") as show_result,
+        ):
+            question.return_value.run.return_value = True
+            self.manager._DbManager__repair_db(None)
+        backend.close.assert_called_once_with(user=self.manager.user)
+        self.assertFalse(self.db_file.exists())
+        self.assertTrue(self.need_recover_file.exists())
+        quarantined = [
+            entry
+            for entry in self.tree_path.iterdir()
+            if entry.is_dir() and entry.name.startswith("repair-quarantine-")
+        ]
+        self.assertEqual(len(quarantined), 1)
+        show_result.assert_called_once()
+        self.assertEqual(show_result.call_args.args[2], "incomplete")
+        self.assertIsInstance(show_result.call_args.args[3], RuntimeError)
+        self.assertEqual(show_result.call_args.kwargs["moved"], ["sqlite.db"])
+        # The targeted tree was never the active one, so an unrelated open
+        # tree's dbstate must not be touched.
+        self.manager.dbstate.no_database.assert_not_called()
+
+    def test_close_failure_after_successful_restore_is_logged_not_raised(self) -> None:
+        """A backend.close() failure after a successful restore never crashes."""
+        # Logged at WARNING, not ERROR: this failure is already reported to
+        # the user via _show_repair_result, and the root logger's
+        # GtkHandler would otherwise pop up its own bug-report dialog for
+        # any ERROR-level record, duplicating the message with an
+        # unrelated-looking crash prompt.
+        backend = Mock(spec=["load", "restore", "close"])
+        backend.close.side_effect = OSError("fictional close failure")
+        with (
+            patch("gramps.gui.dbman.QuestionDialog2") as question,
+            patch("gramps.gui.dbman.make_database", return_value=backend),
+            patch("gramps.gui.dbman._show_repair_result") as show_result,
+            self.assertLogs(".DbManager", level="WARNING") as logs,
+        ):
+            question.return_value.run.return_value = True
+            self.manager._DbManager__repair_db(None)
+        self.assertTrue(
+            any("could not close the rebuilt database" in m for m in logs.output)
+        )
+        self.assertTrue(all(record.levelno < logging.ERROR for record in logs.records))
+        self.assertEqual(show_result.call_args.args[2], "repaired")
+        self.assertFalse(self.need_recover_file.exists())
+        self.manager.dbstate.no_database.assert_not_called()
+
+    def test_ampersand_in_path_is_escaped_in_warning(self) -> None:
+        """A tree path containing markup-special characters displays safely."""
+        with TemporaryDirectory() as parent:
+            tree_path = Path(parent, "Smith & Jones")
+            tree_path.mkdir()
+            (tree_path / "person.gbkp").write_text("fictional backup", encoding="utf-8")
+            node = self.model.append(
+                None,
+                [
+                    "Smith & Jones",
+                    str(tree_path),
+                    str(tree_path / "name.txt"),
+                    "Today",
+                    1,
+                    False,
+                    "dialog-error",
+                    "SQLite",
+                ],
+            )
+            self.manager.selection.select_iter(node)
+            with (
+                patch("gramps.gui.dbman.QuestionDialog2") as question,
+                patch("gramps.gui.dbman.make_database"),
+            ):
+                question.return_value.run.return_value = False
+                self.manager._DbManager__repair_db(None)
+            message = question.call_args.args[1]
+            self.assertIn("Smith &amp; Jones", message)
+            self.assertNotIn("Smith & Jones", message)
+
+
+if __name__ == "__main__":
+    unittest.main()

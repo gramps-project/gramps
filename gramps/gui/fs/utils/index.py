@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+import html
 from typing import Optional
 
 from gramps.gen.const import GRAMPS_LOCALE as glocale
@@ -58,7 +59,7 @@ def build_fs_index(caller, progress, total_steps: int) -> None:
             if dup_warning:
                 qd = QuestionDialog2(
                     _("Duplicate FSFTID"),
-                    _("FamilySearch duplicate ID: %s ") % (fsid,),
+                    _("FamilySearch duplicate ID: %s ") % (html.escape(fsid),),
                     _("_Continue warning"),
                     _("_Stop warning"),
                     parent=getattr(caller.uistate, "window", None),

@@ -19,10 +19,12 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 !define APPNAME "GrampsAIO64"
+!define APPDISPLAYNAME "Gramps"
 !define APPVERSION "yourVersion"
 !define APPBUILD "yourBuild"
 !define APPNAMEANDVERSION "${APPNAME} ${APPVERSION}"
-!define APP_PUBLISHER "The Gramps project"
+!define APPDISPLAYNAMEANDVERSION "${APPDISPLAYNAME} ${APPVERSION}"
+!define APP_PUBLISHER "Gramps"
 !define APP_WEB_SITE "https://gramps-project.org"
 ; created a sanitized OutFile by replacing any characters which are not valid in a filename with "_"
 !define OUTFILE "GrampsAIO-${APPVERSION}-${APPBUILD}_win64.exe"
@@ -38,7 +40,7 @@
 BrandingText "Version ${APPVERSION}-${APPBUILD}"
 
 ; Main Install settings
-Name "${APPNAME}-${APPVERSION}-${APPBUILD}"
+Name "${APPDISPLAYNAME} ${APPVERSION}-${APPBUILD}"
 OutFile ${OUTFILE}
 
 CRCCheck on
@@ -82,13 +84,13 @@ XPStyle on
 
 
 ;--------- Pages---------------------------------------------------------------
-!insertmacro MUI_PAGE_WELCOME	
+!insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "..\share\doc\gramps\COPYING"
 !insertmacro MULTIUSER_PAGE_INSTALLMODE
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_DIRECTORY
 ;!insertmacro MUI_PAGE_STARTMENU
-!insertmacro MUI_PAGE_INSTFILES 
+!insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -141,7 +143,7 @@ ReserveFile "${NSISDIR}\Plugins\unicode\*.dll"
 
 ShowInstDetails show
 
-Section "Gramps" Section1
+Section "${APPDISPLAYNAME}" Section1
 	SectionIn RO
 	SetOverwrite on
 
@@ -151,34 +153,34 @@ Section "Gramps" Section1
 
 	SetOutPath "$INSTDIR\lib\"
 	File /r  "..\lib\"
-	
+
 	SetOutPath "$INSTDIR\etc\"
 	File /r "..\etc\"
-	
+
 	SetOutPath "$INSTDIR\share\"
 		File /r  "..\share\doc"
 		File /r  "..\share\glib-2.0"
 		File /r  "..\share\gramps"
 		File /r  "..\share\icons"
 		File /r  "..\share\xml"
-		
+
 	SetOutPath "$INSTDIR\gramps\"
 	File /r  "..\gramps\"
-	
+
 	SetOutPath "$INSTDIR\ssl\"
 	File /r  "..\etc\ssl\"
-	
+
 	SetOutPath "$INSTDIR\src\"
 	File /r  ".\"
-	
+
 	CreateDirectory "$INSTDIR\var\cache\fontconfig"
 
 	SetOutPath "$INSTDIR\"
-	CreateShortCut "$DESKTOP\${APPNAMEANDVERSION}.lnk" "$INSTDIR\grampsw.exe"  "" "" "" "" "" "Gramps"
-	CreateDirectory "$SMPROGRAMS\${APPNAMEANDVERSION}"
-	CreateShortCut "$SMPROGRAMS\${APPNAMEANDVERSION}\${APPNAMEANDVERSION}.lnk" "$INSTDIR\grampsw.exe" "" "" "" "" "" "Gramps"
-	CreateShortCut "$SMPROGRAMS\${APPNAMEANDVERSION}\${APPNAMEANDVERSION}-console.lnk" "$INSTDIR\gramps.exe" "" "" "" "" "" "Gramps (console)"
-	
+	CreateShortCut "$DESKTOP\${APPDISPLAYNAMEANDVERSION}.lnk" "$INSTDIR\grampsw.exe"  "" "" "" "" "" "${APPDISPLAYNAME}"
+	CreateDirectory "$SMPROGRAMS\${APPDISPLAYNAMEANDVERSION}"
+	CreateShortCut "$SMPROGRAMS\${APPDISPLAYNAMEANDVERSION}\${APPDISPLAYNAMEANDVERSION}.lnk" "$INSTDIR\grampsw.exe" "" "" "" "" "" "${APPDISPLAYNAME}"
+	CreateShortCut "$SMPROGRAMS\${APPDISPLAYNAMEANDVERSION}\${APPDISPLAYNAMEANDVERSION}-console.lnk" "$INSTDIR\gramps.exe" "" "" "" "" "" "${APPDISPLAYNAME} (console)"
+
 	DetailPrint "Writing resource-path ..."
 	FileOpen $4 "$INSTDIR\gramps\gen\utils\resource-path" w
 	FileWrite $4 "share"
@@ -193,10 +195,10 @@ Section "Gramps" Section1
 	FileClose $4 ; and close the file
 
 	DetailPrint "Compiling GLib schemas ..."
-	nsExec::ExecToStack '"$INSTDIR\glib-compile-schemas.exe" $INSTDIR\share\glib-2.0\schemas'	
-	
+	nsExec::ExecToStack '"$INSTDIR\glib-compile-schemas.exe" $INSTDIR\share\glib-2.0\schemas'
+
 	DetailPrint "Caching gdk-pixbuf-query-loaders ..."
-	nsExec::ExecToStack '"$INSTDIR\gdk-pixbuf-query-loaders.exe" --update-cache'	
+	nsExec::ExecToStack '"$INSTDIR\gdk-pixbuf-query-loaders.exe" --update-cache'
 SectionEnd
 
 SectionGroup "Dictionaries" sec_d
@@ -488,8 +490,8 @@ SectionEnd
 SectionGroupEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
-	!insertmacro MUI_DESCRIPTION_TEXT ${Section1} "Gramps application with all dependencies"
-	
+	!insertmacro MUI_DESCRIPTION_TEXT ${Section1} "${APPDISPLAYNAME} application with all dependencies"
+
 	;; Description of dictionaries
 	!insertmacro MUI_DESCRIPTION_TEXT ${sec_d} "Dictionaries for various languages"
 	!insertmacro MUI_DESCRIPTION_TEXT ${d_bg} "Bulgarian"
@@ -527,7 +529,7 @@ SectionGroupEnd
 	!insertmacro MUI_DESCRIPTION_TEXT ${d_vi} "Vietnamese"
 
 	;; Description of translations
-  !insertmacro MUI_DESCRIPTION_TEXT ${sec_t} "Translation of Gramps in various languages"
+  !insertmacro MUI_DESCRIPTION_TEXT ${sec_t} "Translation of ${APPDISPLAYNAME} in various languages"
 	!insertmacro MUI_DESCRIPTION_TEXT ${ar} "Arabic"
 	!insertmacro MUI_DESCRIPTION_TEXT ${bg} "Bulgarian"
 	!insertmacro MUI_DESCRIPTION_TEXT ${ca} "Catalan"
@@ -685,7 +687,7 @@ Section -FinishSection
 	nsExec::ExecToLog '"$INSTDIR\lib\fc-cache.exe" -fv'
     System::Call 'Kernel32::SetEnvironmentVariable(t, n)i ("FC_DEBUG", "").r0'
 
-	WriteRegStr SHCTX "${UNINST_KEY}" "DisplayName" "${APPNAME}"
+	WriteRegStr SHCTX "${UNINST_KEY}" "DisplayName" "${APPDISPLAYNAME}"
 	WriteRegStr SHCTX "${UNINST_KEY}" "DisplayVersion" "${APPVERSION}"
 	WriteRegStr SHCTX "${UNINST_KEY}" "Publisher" "${APP_PUBLISHER}"
 	WriteRegStr SHCTX "${UNINST_KEY}" "URLInfoAbout" "${APP_WEB_SITE}"
@@ -698,6 +700,10 @@ SectionEnd
 
 Section Uninstall
 	DeleteRegKey SHCTX "${UNINST_KEY}"
+	Delete "$DESKTOP\${APPDISPLAYNAMEANDVERSION}.lnk"
+	Delete "$SMPROGRAMS\${APPDISPLAYNAMEANDVERSION}\${APPDISPLAYNAMEANDVERSION}.lnk"
+	Delete "$SMPROGRAMS\${APPDISPLAYNAMEANDVERSION}\${APPDISPLAYNAMEANDVERSION}-console.lnk"
+	RMDir "$SMPROGRAMS\${APPDISPLAYNAMEANDVERSION}\"
 	Delete "$DESKTOP\${APPNAMEANDVERSION}.lnk"
 	Delete "$SMPROGRAMS\${APPNAMEANDVERSION}\${APPNAMEANDVERSION}.lnk"
 	Delete "$SMPROGRAMS\${APPNAMEANDVERSION}\${APPNAMEANDVERSION}-console.lnk"
@@ -716,14 +722,14 @@ SectionEnd
 
 Function .onInit
   !insertmacro MULTIUSER_INIT
-  
+
    ;; Prevent multiple instances.
    System::Call 'kernel32::CreateMutexA(i 0, i 0, t "GrampsInstaller") i .r1 ?e'
    Pop $R0
    StrCmp $R0 0 +3
-      MessageBox MB_OK|MB_ICONEXCLAMATION "The GrampsAIO installer is already running."
+      MessageBox MB_OK|MB_ICONEXCLAMATION "The ${APPDISPLAYNAME} installer is already running."
 			Abort
-  
+
   ${IfNot} ${RunningX64}
     MessageBox MB_OK "64bit Windows version required"
     Quit
@@ -746,7 +752,7 @@ Function un.onInit
    ;; MessageBox MB_OK|MB_ICONEXCLAMATION "Gramps Mutex Error $0, return $R0"
    IntCmpU $0 183 0 notRunning notRunning
     System::Call 'kernel32::CloseHandle(i $R0)'
-    MessageBox MB_OK|MB_ICONEXCLAMATION "Gramps is running. Please close it first"
+    MessageBox MB_OK|MB_ICONEXCLAMATION "${APPDISPLAYNAME} is running. Please close it first"
     Abort
 notRunning:
 FunctionEnd

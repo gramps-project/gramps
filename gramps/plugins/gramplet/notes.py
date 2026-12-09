@@ -19,318 +19,412 @@
 # with this program; if not, see <https://www.gnu.org/licenses/>.
 #
 
-# ------------------------------------------------------------------------
-#
-# Gtk
-#
-# ------------------------------------------------------------------------
+"""Read complete styled Notes and maintain their exact native attachments."""
+
+# -------------------------------------------------------------------------
+# Standard Python modules
+# -------------------------------------------------------------------------
+from collections.abc import Iterator
+from copy import deepcopy
+from typing import Any
+
+# -------------------------------------------------------------------------
+# GTK/Gnome modules
+# -------------------------------------------------------------------------
 from gi.repository import Gtk
 
-# ------------------------------------------------------------------------
-#
+# -------------------------------------------------------------------------
 # Gramps modules
-#
-# ------------------------------------------------------------------------
-from gramps.gen.plug import Gramplet
-from gramps.gui.editors import EditNote
-from gramps.gui.widgets.styledtexteditor import StyledTextEditor
-from gramps.gui.widgets import SimpleButton
-from gramps.gen.errors import WindowActiveError
-from gramps.gen.lib import StyledText
+# -------------------------------------------------------------------------
 from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.lib import Note, NoteType, StyledText
+from gramps.gui.evidenceinspector import (
+    EvidenceAttachmentTarget,
+    add_record_evidence,
+    maintain_evidence_attachment,
+)
+from gramps.gui.listmodel import ListModel, NOSORT
+from gramps.gui.widgets.persistenttreeview import PersistentTreeView
+from gramps.gui.widgets.styledtexteditor import StyledTextEditor
+from gramps.plugins.gramplet.referencegramplet import ReferenceGramplet
 
 _ = glocale.translation.gettext
 
 
-class Notes(Gramplet):
-    """
-    Displays the notes for an object.
-    """
+# -------------------------------------------------------------------------
+# Notes
+# -------------------------------------------------------------------------
+class Notes(ReferenceGramplet):
+    """Keep complete native styled previews beside exact attachment occurrences."""
 
-    def init(self):
-        self.gui.WIDGET = self.build_gui()
-        self.gui.get_container_widget().remove(self.gui.textview)
-        self.gui.get_container_widget().add(self.gui.WIDGET)
-        self.gui.WIDGET.show()
+    record_kind = "Note"
+    edit_label = _("Edit shared Note")
+    note_type = None
+    observed_kinds = (
+        "person",
+        "family",
+        "event",
+        "place",
+        "source",
+        "citation",
+        "repository",
+        "media",
+        "note",
+    )
 
-    def build_gui(self):
-        """
-        Build the GUI interface.
-        """
-        top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-
-        hbox = Gtk.Box()
-        self.left = SimpleButton("go-previous", self.left_clicked)
-        self.left.set_sensitive(False)
-        hbox.pack_start(self.left, False, False, 0)
-        self.right = SimpleButton("go-next", self.right_clicked)
-        self.right.set_sensitive(False)
-        hbox.pack_start(self.right, False, False, 0)
-        self.edit = SimpleButton("gtk-edit", self.edit_clicked)
-        self.edit.set_sensitive(False)
-        hbox.pack_start(self.edit, False, False, 0)
-        self.page = Gtk.Label()
-        self.page.set_halign(Gtk.Align.START)
-        hbox.pack_start(self.page, True, True, 10)
-        self.ntype = Gtk.Label()
-        hbox.pack_start(self.ntype, False, False, 10)
-
-        scrolledwindow = Gtk.ScrolledWindow()
-        scrolledwindow.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+    def init(self) -> None:
+        """Add original paging and full styled previews to the retained reading."""
+        self.page_index = 0
+        super().init()
+        self.preview_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        controls = Gtk.Box(spacing=6)
+        self.left = Gtk.Button.new_from_icon_name("go-previous", Gtk.IconSize.BUTTON)
+        self.left.set_tooltip_text(_("Previous Note"))
+        self.left.connect("clicked", self.cb_previous)
+        self.right = Gtk.Button.new_from_icon_name("go-next", Gtk.IconSize.BUTTON)
+        self.right.set_tooltip_text(_("Next Note"))
+        self.right.connect("clicked", self.cb_next)
+        self.page = Gtk.Label(xalign=0)
+        self.ntype = Gtk.Label(xalign=0)
+        for widget in (self.left, self.right, self.page, self.ntype):
+            controls.pack_start(widget, False, False, 0)
+        self.preview_box.pack_start(controls, False, False, 0)
+        scrolled = Gtk.ScrolledWindow()
+        scrolled.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         self.texteditor = StyledTextEditor()
         self.texteditor.set_editable(False)
-        self.texteditor.set_wrap_mode(Gtk.WrapMode.WORD)
-        scrolledwindow.add(self.texteditor)
+        scrolled.add(self.texteditor)
+        self.preview_box.pack_start(scrolled, True, True, 0)
+        self.gui.WIDGET.pack_start(self.preview_box, True, True, 0)
+        self.preview_box.show_all()
+        self.clear_text()
 
-        top.pack_start(hbox, False, False, 0)
-        top.pack_start(scrolledwindow, True, True, 0)
-        top.show_all()
-        return top
+    def build_gui(self) -> PersistentTreeView:
+        """Expose saved order, literal ID, type and first line without truncating preview."""
+        tree = PersistentTreeView(self.uistate, __name__ + "." + self.root_kind)
+        self.model = ListModel(
+            tree,
+            [
+                (_("Position"), NOSORT, 60),
+                (_("ID"), 1, 80),
+                (_("Type"), 2, 110),
+                (_("First line"), 3, 220),
+            ],
+            right_click=self.cb_right_click,
+        )
+        return tree
 
-    def clear_text(self):
-        self.left.set_sensitive(False)
-        self.right.set_sensitive(False)
-        self.edit.set_sensitive(False)
-        self.texteditor.set_text(StyledText())
-        self.page.set_text("")
-        self.current = 0
+    def accepts(self, note: Note | None) -> bool:
+        """Use the native To Do code; unavailable links stay visible as unresolved."""
+        return (
+            self.note_type is None or note is None or note.get_type() == self.note_type
+        )
 
-    def display_note(self):
-        """
-        Display the current note.
-        """
-        note_handle = self.note_list[self.current]
-        note = self.dbstate.db.get_note_from_handle(note_handle)
-        self.texteditor.set_text(note.get_styledtext())
-        self.ntype.set_text(str(note.get_type()))
+    def read_rows(self, run: dict[str, Any], root: Any) -> Iterator[None]:
+        """Retain full owner-list indices, repeated handles and detached rich text."""
+        run["ordered"] = []
+        if root is None:
+            return
+        owner = self.capture_owner(run, self.root_kind, root, None)
+        handles = (
+            tuple(root.get_note_list()) if self.root_kind != "Note" else (root.handle,)
+        )
+        for index, handle in enumerate(handles):
+            note = self.record(self.db, "Note", handle)
+            if self.accepts(note):
+                self.append_note(run, note, handle, owner, index, handles)
+            yield None
+
+    def append_note(
+        self,
+        run: dict[str, Any],
+        note: Note | None,
+        handle: Any,
+        owner: dict[str, Any],
+        index: int,
+        handles: tuple[Any, ...],
+    ) -> None:
+        """Copy complete Note content and exact attachment context for later actions."""
+        target = (
+            EvidenceAttachmentTarget(
+                self.root_kind, owner["handle"], "Note", index, handles
+            )
+            if self.root_kind != "Note"
+            else None
+        )
+        entry = {
+            "handle": handle,
+            "owner": owner,
+            "target": target,
+            "record_signature": deepcopy(note.serialize()) if note else None,
+            "note": Note(note) if note else None,
+            "index": index,
+            "page_index": len(run["ordered"]),
+            "key": (owner["kind"], owner["handle"], index),
+        }
+        lines = [
+            _("Owner: %s") % owner["label"],
+            _("Note handle: %s") % (handle or _("Not recorded")),
+        ]
+        if target is not None:
+            lines.append(
+                _("Position in the owner's full Note list: %(position)d of %(total)d")
+                % {"position": index + 1, "total": len(handles)}
+            )
+        if note is not None:
+            lines.extend(
+                [
+                    _("Note: %s") % self.identity(self.db, "Note", note),
+                    _("Privacy: %s")
+                    % (_("Private") if note.get_privacy() else _("Public")),
+                    _("Format: %s")
+                    % (
+                        _("Preformatted")
+                        if note.get_format() == Note.FORMATTED
+                        else _("Flowed")
+                    ),
+                ]
+            )
+        else:
+            lines.append(
+                _(
+                    "Linked Note unavailable. Its attachment is retained; its To Do type cannot be determined."
+                )
+            )
+        entry["detail"] = "\n".join(lines)
+        text = note.get() if note else ""
+        first_line = text.split("\n", 1)[0]
+        self.append_row(
+            run,
+            [
+                str(index + 1),
+                note.get_gramps_id() if note else "",
+                str(note.get_type()) if note else _("Unavailable"),
+                first_line,
+            ],
+            entry,
+        )
+        run["ordered"].append(entry)
+
+    def selection_signature(self, entry: dict[str, Any]) -> Any:
+        """Keep paging selection only for unchanged saved Notes and attachment order."""
+        target = entry["target"]
+        return (entry["record_signature"], target.handles if target else None)
+
+    def publish_content(self, run: dict[str, Any]) -> None:
+        """Select the first saved occurrence when no exact prior selection survives."""
+        if self.selected() is None and run["ordered"]:
+            self.tree.get_selection().select_iter(run["rows"][run["ordered"][0]["key"]])
+
+    def cb_selection(self, *args: Any) -> None:
+        """Read only copied complete rich text, including a stale retained reading."""
+        super().cb_selection(*args)
+        if self._publishing or not hasattr(self, "texteditor"):
+            return
+        entry = self.selected()
+        if entry is None:
+            self.clear_text()
+            return
+        note = entry["note"]
+        self.page_index = entry["page_index"]
+        self.texteditor.set_wrap_mode(
+            Gtk.WrapMode.NONE
+            if note and note.get_format() == Note.FORMATTED
+            else Gtk.WrapMode.WORD
+        )
+        self.texteditor.set_text(note.get_styledtext() if note else StyledText())
+        self.ntype.set_text(str(note.get_type()) if note else _("Unavailable"))
+        total = len(entry["snapshot"]["ordered"])
         self.page.set_text(
             _("%(current)d of %(total)d")
-            % {"current": self.current + 1, "total": len(self.note_list)}
+            % {"current": self.page_index + 1, "total": total}
         )
+        self.left.set_sensitive(self.page_index > 0)
+        self.right.set_sensitive(self.page_index + 1 < total)
 
-    def left_clicked(self, button):
-        """
-        Display the previous note.
-        """
-        if self.current > 0:
-            self.current -= 1
-            self.right.set_sensitive(True)
-            if self.current == 0:
-                self.left.set_sensitive(False)
-            self.display_note()
-
-    def right_clicked(self, button):
-        """
-        Display the next note.
-        """
-        if self.current < len(self.note_list) - 1:
-            self.current += 1
-            self.left.set_sensitive(True)
-            if self.current == len(self.note_list) - 1:
-                self.right.set_sensitive(False)
-            self.display_note()
-
-    def edit_clicked(self, button):
-        pass
-
-    def get_has_data(self, obj):
-        """
-        Return True if the gramplet has data, else return False.
-        """
-        if obj is None:
-            return False
-        if obj.get_note_list():
-            return True
-        return False
-
-
-class NotesOf(Notes):
-    def init(self, object_class):
-        super().init()
-        self.object_class = object_class
-
-    def db_changed(self):
-        self.connect(
-            self.dbstate.db, "%s-update" % self.object_class.lower(), self.update
-        )
-        self.connect(
-            self.dbstate.db, "%s-delete" % self.object_class.lower(), self.update
-        )
-        self.connect(self.dbstate.db, "note-add", self.update)
-        self.connect(self.dbstate.db, "note-update", self.update)
-        self.connect(self.dbstate.db, "note-delete", self.update)
-        # Avoid connecting Person object to update() because super class
-        # handles this already by connecting Person to active_changed()
-        if self.object_class != "Person":
-            self.connect_signal(self.object_class, self.update)
-
-    def active_changed(self, handle):
-        self.update()
-
-    def get_notes(self, obj):
-        """
-        Get the note list for the current object.
-        """
+    def clear_text(self) -> None:
+        """Erase preview, paging and type together when no occurrence is selected."""
+        if not hasattr(self, "texteditor"):
+            return
+        self.page_index = 0
+        self.texteditor.set_text(StyledText())
+        self.ntype.set_text("")
+        self.page.set_text("")
         self.left.set_sensitive(False)
         self.right.set_sensitive(False)
-        self.texteditor.set_text(StyledText())
-        self.note_list = obj.get_note_list()
-        self.page.set_text("")
-        self.ntype.set_text("")
-        self.edit.set_sensitive(len(self.note_list) > 0)
-        if len(self.note_list) > 0:
-            self.set_has_data(True)
-            if len(self.note_list) > 1:
-                self.right.set_sensitive(True)
-            self.current = 0
-            self.display_note()
-        else:
-            self.set_has_data(False)
 
-    def update_has_data(self):
-        active_handle = self.get_active(self.object_class)
-        if active_handle:
-            active = self.dbstate.db.method("get_%s_from_handle", self.object_class)(
-                active_handle
+    def select_page(self, offset: int) -> None:
+        """Page in recorded order even when the keyboard table is sorted."""
+        snapshot = self._snapshot
+        index = self.page_index + offset
+        if snapshot is not None and 0 <= index < len(snapshot["ordered"]):
+            entry = snapshot["ordered"][index]
+            node = snapshot["rows"][entry["key"]]
+            self.tree.get_selection().select_iter(node)
+            self.tree.scroll_to_cell(snapshot["model"].get_path(node))
+
+    def cb_previous(self, button: Gtk.Button) -> None:
+        """Show the previous captured Note occurrence."""
+        self.select_page(-1)
+
+    def cb_next(self, button: Gtk.Button) -> None:
+        """Show the next captured Note occurrence."""
+        self.select_page(1)
+
+    def menu_actions(self, entry: dict[str, Any]) -> list[tuple[str, str, bool]]:
+        """Maintain direct attachments without deleting the shared Note."""
+        target = entry["target"]
+        if target is None:
+            return []
+        return [
+            (_("Remove attachment from owner"), "remove", True),
+            (_("Move earlier in full Note list"), "up", target.index > 0),
+            (
+                _("Move later in full Note list"),
+                "down",
+                target.index + 1 < len(target.handles),
+            ),
+        ]
+
+    def add_menu_actions(
+        self, menu: Gtk.Menu, snapshot: dict[str, Any], entry: dict[str, Any] | None
+    ) -> None:
+        """Offer owner-specific creation and reuse even for an empty attachment list."""
+        if self.root_kind == "Note" or not snapshot["owners"]:
+            return
+        manager = self.uistate.viewmanager
+        writable = bool(
+            self.current(snapshot)
+            and manager is not None
+            and manager.hpane.get_sensitive()
+            and not snapshot["db"].readonly
+        )
+        owner = snapshot["owners"][0]
+        self.menu_item(
+            menu, _("Create Note for owner"), snapshot, None, "create", writable, owner
+        )
+        self.menu_item(
+            menu,
+            _("Reuse existing Note for owner"),
+            snapshot,
+            None,
+            "reuse",
+            writable,
+            owner,
+        )
+
+    def dispatch(
+        self,
+        manager: Any,
+        snapshot: dict[str, Any],
+        entry: dict[str, Any] | None,
+        operation: str,
+        target: dict[str, Any],
+    ) -> str:
+        """Keep separate Note saves and explicit native owner Save/Cancel boundaries."""
+        if operation in ("create", "reuse"):
+            return add_record_evidence(
+                manager,
+                snapshot["db"],
+                target["kind"],
+                target["handle"],
+                "Note",
+                operation == "reuse",
             )
-            self.set_has_data(self.get_has_data(active))
-        else:
-            self.set_has_data(False)
+        if operation in ("remove", "up", "down") and entry is not None:
+            return maintain_evidence_attachment(
+                manager, snapshot["db"], entry["target"], operation
+            )
+        return super().dispatch(manager, snapshot, entry, operation, target)
 
-    def edit_clicked(self, button):
-        """
-        Get the selected Note instance and call the EditNote editor with the
-        note.
+    def get_has_data(self, obj: Any) -> bool:
+        """Retain missing links and the native To Do type filter for tab visibility."""
+        if obj is None:
+            return False
+        if self.root_kind == "Note":
+            return self.accepts(obj)
+        for handle in obj.get_note_list():
+            if self.accepts(self.record(self.dbstate.db, "Note", handle)):
+                return True
+        return False
 
-        Called when the Edit button is clicked.
-        If the window already exists (WindowActiveError), we ignore it.
-        This prevents the dialog from coming up twice on the same object.
-        """
-        note_handle = self.note_list[self.current]
-        note = self.dbstate.db.get_note_from_handle(note_handle)
-        try:
-            EditNote(self.gui.dbstate, self.gui.uistate, [], note)
-        except WindowActiveError:
-            pass
-
-    def main(self):
+    def retire_content(self) -> None:
+        """Release private styled text and the retained occurrence inventory."""
         self.clear_text()
-        active_handle = self.get_active(self.object_class)
-        if active_handle:
-            active = self.dbstate.db.method("get_%s_from_handle", self.object_class)(
-                active_handle
-            )
-            if active:
-                self.get_notes(active)
-            else:
-                self.set_has_data(False)
-        else:
-            self.set_has_data(False)
+
+    def retire_results(self) -> None:
+        """Erase copied Note contents before the shared tree retirement clears models."""
+        if self._snapshot is not None:
+            self._snapshot.get("ordered", []).clear()
+        super().retire_results()
 
 
+# -------------------------------------------------------------------------
+# NotesOf
+# -------------------------------------------------------------------------
+class NotesOf(Notes):
+    """Bind direct attachment authoring to the registration's fixed owner type."""
+
+    def init(self, object_class: str | None = None) -> None:
+        """Retain the original optional explicit owner initialisation contract."""
+        if object_class is not None:
+            self.root_kind = object_class
+        self.object_class = self.root_kind
+        super().init()
+
+
+# -------------------------------------------------------------------------
+# Typed native Notes registrations
+# -------------------------------------------------------------------------
 class PersonNotes(NotesOf):
-    """
-    Displays the notes for a person.
-    """
+    """Display direct Person Notes."""
 
-    def init(self):
-        super().init("Person")
+    root_kind = "Person"
 
 
 class EventNotes(NotesOf):
-    """
-    Displays the notes for an event.
-    """
+    """Display direct Event Notes."""
 
-    def init(self):
-        super().init("Event")
+    root_kind = "Event"
 
 
 class FamilyNotes(NotesOf):
-    """
-    Displays the notes for a family.
-    """
+    """Display direct Family Notes."""
 
-    def init(self):
-        super().init("Family")
+    root_kind = "Family"
 
 
 class PlaceNotes(NotesOf):
-    """
-    Displays the notes for a place.
-    """
+    """Display direct Place Notes."""
 
-    def init(self):
-        super().init("Place")
+    root_kind = "Place"
 
 
 class SourceNotes(NotesOf):
-    """
-    Displays the notes for a source.
-    """
+    """Display direct Source Notes."""
 
-    def init(self):
-        super().init("Source")
+    root_kind = "Source"
 
 
 class CitationNotes(NotesOf):
-    """
-    Displays the notes for a Citation.
-    """
+    """Display direct Citation Notes."""
 
-    def init(self):
-        super().init("Citation")
+    root_kind = "Citation"
 
 
 class RepositoryNotes(NotesOf):
-    """
-    Displays the notes for a repository.
-    """
+    """Display direct Repository Notes."""
 
-    def init(self):
-        super().init("Repository")
+    root_kind = "Repository"
 
 
 class MediaNotes(NotesOf):
-    """
-    Displays the notes for a media object.
-    """
+    """Display direct Media Notes."""
 
-    def init(self):
-        super().init("Media")
+    root_kind = "Media"
 
 
 class NoteNotes(Notes):
-    """
-    Display a single note in NoteView.
-    """
+    """Preview the active Note itself, rather than an owner attachment list."""
 
-    def db_changed(self):
-        self.connect(self.dbstate.db, "note-update", self.update)
-        self.connect(self.dbstate.db, "note-delete", self.update)
-        self.connect_signal("Note", self.update)
-
-    def edit_clicked(self, button):
-        """
-        Get the selected Note instance and call the EditNote editor with the
-        note.
-
-        Called when the Edit button is clicked.
-        If the window already exists (WindowActiveError), we ignore it.
-        This prevents the dialog from coming up twice on the same object.
-        """
-        active_handle = self.get_active("Note")
-        note = self.dbstate.db.get_note_from_handle(active_handle)
-        try:
-            EditNote(self.gui.dbstate, self.gui.uistate, [], note)
-        except WindowActiveError:
-            pass
-
-    def main(self):
-        self.clear_text()
-        active_handle = self.get_active("Note")
-        if active_handle:
-            active = self.dbstate.db.get_note_from_handle(active_handle)
-            if active:
-                self.edit.set_sensitive(True)
-                self.texteditor.set_text(active.get_styledtext())
+    root_kind = "Note"

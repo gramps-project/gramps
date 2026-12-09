@@ -359,7 +359,7 @@ class EditNote(EditPrimary):
         if uses_dupe_id:
             msg1 = _("Cannot save note. ID already exists.")
             msg2 = _(
-                "You have attempted to use the existing Gramps ID with "
+                "You have attempted to use the existing Record ID with "
                 "value %(id)s. This value is already used. Please "
                 "enter a different ID or leave "
                 "blank to get the next available ID value."

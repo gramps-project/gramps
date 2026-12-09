@@ -46,6 +46,7 @@ _ = glocale.translation.sgettext
 
 from gramps.gen.config import config
 from gramps.gen.db import DbTxn
+from gramps.gen.errors import HandleError
 from gramps.gen.updatecallback import UpdateCallback
 
 from gramps.gui.display import display_help
@@ -54,6 +55,7 @@ from gramps.gui.managedwindow import ManagedWindow
 from gramps.gui.plug import tool
 from gramps.gui.utils import ProgressMeter
 from gramps.gui.widgets import MonitoredCheckbox, MonitoredEntry
+from gramps.plugins.tool.reorderidreview import IdReorderReview, peek_next_id
 
 # -------------------------------------------------------------------------
 #
@@ -243,13 +245,18 @@ class ReorderIds(tool.BatchTool, ManagedWindow, UpdateCallback):
         ("note", "notes"),
     )
 
-    def build_menu_names_(self, widget=None):
+    def build_menu_names(self, widget: object = None) -> tuple[str, str]:
         """The menu name"""
-        return (_("Main window"), _("Reorder Gramps IDs"))
+        return (_("Main window"), _("Reorder Record IDs"))
 
     def __init__(self, dbstate, user, options_class, name, callback=None):
         self.uistate = user.uistate
         self.db = dbstate.db
+        self.dbstate = dbstate
+        self._review = None
+        self._retired = False
+        self._closed = False
+        self._tree_handlers = []
 
         if self.uistate:
             tool.BatchTool.__init__(self, dbstate, user, options_class, name)
@@ -285,7 +292,11 @@ class ReorderIds(tool.BatchTool, ManagedWindow, UpdateCallback):
             self.prim_methods[prim_obj] = (
                 getattr(self.db, prefix_fmt),
                 getattr(self.db, get_number_obj)(),
-                getattr(self.db, next_from_id)(),
+                (
+                    peek_next_id(self.db, prim_obj, self.id_index_name(prim_obj))
+                    if self.uistate
+                    else getattr(self.db, next_from_id)()
+                ),
             )
             self.obj_methods[prim_obj] = (
                 getattr(self.db, get_handles),
@@ -302,8 +313,43 @@ class ReorderIds(tool.BatchTool, ManagedWindow, UpdateCallback):
 
         if self.uistate:
             self._display()
+            for signal in ("database-changed", "no-database"):
+                token = dbstate.connect(signal, self.cb_tree_changed)
+                if token is not None:
+                    self._tree_handlers.append(token)
         else:
             self._execute()
+
+    @staticmethod
+    def id_index_name(kind: str) -> str:
+        """Return the original namespace allocator-counter attribute."""
+        return DB_INDXES[kind] + "map_index"
+
+    @staticmethod
+    def prefix_code(kind: str) -> str:
+        """Return the original namespace preference key abbreviation."""
+        return PREFIXES[kind]
+
+    def cb_tree_changed(self, *args: object) -> None:
+        """Retire the exact original tree and close all private ID readings."""
+        if not self._closed:
+            self._retired = True
+            self.close()
+
+    def close(self, *args: object) -> bool:
+        """Close the review before its option owner without starting writes."""
+        if self._closed:
+            return True
+        if self._review is not None and self._review._writing:
+            return True
+        self._closed = True
+        if self._review is not None:
+            self._review.close()
+        for token in self._tree_handlers:
+            self.dbstate.disconnect(token)
+        self._tree_handlers.clear()
+        ManagedWindow.close(self, *args)
+        return True
 
     def __on_object_button_clicked(self, widget=None):
         """compute all primary objects and toggle the 'Active' attribute"""
@@ -451,11 +497,19 @@ class ReorderIds(tool.BatchTool, ManagedWindow, UpdateCallback):
         return False
 
     def __on_ok_button_clicked(self, widget=None):
-        """execute the reodering and close"""
-        self._execute()
-        self._update()
-
-        self.close()
+        """Keep original options and prepare a separate complete ID review."""
+        if (
+            self._closed
+            or self._retired
+            or self.dbstate.db is not self.db
+            or not self.dbstate.is_open()
+            or self.uistate.busy
+        ):
+            return
+        if self._review is not None:
+            self._review.window.present()
+        else:
+            self._review = IdReorderReview(self)
 
     def __on_cancel_button_clicked(self, widget=None):
         """cancel the reodering and close"""
@@ -473,7 +527,8 @@ class ReorderIds(tool.BatchTool, ManagedWindow, UpdateCallback):
         window = self.top.toplevel
 
         # set gramps style title for the window
-        self.set_window(window, self.top.get_object("title"), _("Reorder Gramps IDs"))
+        self.set_window(window, self.top.get_object("title"), _("Reorder Record IDs"))
+        self.top.get_object("reorder_ok").set_label(_("_Preview changes"))
 
         # connect signals
         self.top.connect_signals(
@@ -586,7 +641,7 @@ class ReorderIds(tool.BatchTool, ManagedWindow, UpdateCallback):
 
         # Update progress calculation
         if self.uistate:
-            self.progress = ProgressMeter(_("Reorder Gramps IDs"), "")
+            self.progress = ProgressMeter(_("Reorder Record IDs"), "")
         else:
             total_objs = 0
             for prim_obj, dummy in self.xobjects:
@@ -595,30 +650,36 @@ class ReorderIds(tool.BatchTool, ManagedWindow, UpdateCallback):
             self.set_total(total_objs)
 
         # Update database
-        self.db.disable_signals()
-        for prim_obj, prim_objs in self.xobjects:
-            with DbTxn(
-                _("Reorder %s IDs ...") % prim_obj, self.db, batch=True
-            ) as self.trans:
-                if self.obj_values[prim_obj].active_obj:
+        disabled = False
+        try:
+            self.db.disable_signals()
+            disabled = True
+            for prim_obj, prim_objs in self.xobjects:
+                with DbTxn(
+                    _("Reorder %s IDs ...") % prim_obj, self.db, batch=True
+                ) as self.trans:
+                    if self.obj_values[prim_obj].active_obj:
+                        if self.uistate:
+                            self.progress.set_pass(
+                                _("Reorder %s IDs ...") % _(prim_objs.title()),
+                                self.obj_values[prim_obj].quant_id,
+                            )
+                        # Restart each original allocator at its lowest position.
+                        setattr(self.db, DB_INDXES[prim_obj] + "map_index", 0)
+                        self._reorder(prim_obj)
+        finally:
+            try:
+                if disabled:
+                    self.db.enable_signals()
+            finally:
+                try:
+                    self.db.request_rebuild()
+                finally:
                     if self.uistate:
-                        self.progress.set_pass(
-                            _("Reorder %s IDs ...") % _(prim_objs.title()),
-                            self.obj_values[prim_obj].quant_id,
-                        )
-                    # reset the db next_id index to zero so we restart new IDs
-                    # at lowest possible position
-                    setattr(self.db, DB_INDXES[prim_obj] + "map_index", 0)
-                    # Process reordering
-                    self._reorder(prim_obj)
-
-        self.db.enable_signals()
-        self.db.request_rebuild()
+                        self.progress.close()
 
         # Update progress calculation
-        if self.uistate:
-            self.progress.close()
-        else:
+        if not self.uistate:
             print("\nDone.")
 
     # finds integer portion in a GrampsID
@@ -662,6 +723,16 @@ class ReorderIds(tool.BatchTool, ManagedWindow, UpdateCallback):
                 self.progress.step()
             else:
                 self.update()
+            if self.uistate and (
+                self._retired
+                or self._closed
+                or self.dbstate.db is not self.db
+                or not self.dbstate.is_open()
+                or self.db.readonly
+            ):
+                raise HandleError(
+                    _("The original ID-operation tree is no longer available.")
+                )
 
             # extract basic data out of the database
             obj = get_from_handle(handle)
@@ -690,13 +761,13 @@ class ReorderIds(tool.BatchTool, ManagedWindow, UpdateCallback):
 
                 top = xml.toplevel
                 # self.top.set_icon(ICON)
-                top.set_title("%s - Gramps" % _("Reorder Gramps IDs"))
+                top.set_title("%s - Gramps" % _("Reorder Record IDs"))
                 apply_to_rest = xml.get_object("apply_to_rest")
 
                 label1 = xml.get_object("toplabel")
                 label1.set_text(
                     '<span weight="bold" size="larger">%s</span>'
-                    % _("Reorder Gramps IDs")
+                    % _("Reorder Record IDs")
                 )
                 label1.set_use_markup(True)
 
@@ -709,6 +780,10 @@ class ReorderIds(tool.BatchTool, ManagedWindow, UpdateCallback):
                 do_same = apply_to_rest.get_active()
                 top.destroy()
                 self.progress._ProgressMeter__dialog.set_modal(True)
+                if self._retired or self._closed or self.dbstate.db is not self.db:
+                    raise HandleError(
+                        _("The original ID-operation tree changed during the choice.")
+                    )
                 if response != Gtk.ResponseType.YES:
                     continue
 

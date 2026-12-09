@@ -67,6 +67,11 @@ class Rule:
     category = _("Miscellaneous filters")
     description = _("No description")
     allow_regex = False
+    filter_reference_slots: tuple[tuple[str, int], ...] = ()
+
+    def filter_references(self) -> tuple[tuple[str, int], ...]:
+        """Declare referenced filter namespaces and their argument positions."""
+        return self.filter_reference_slots
 
     def __init__(self, arg, use_regex=False, use_case=False):
         self.list = []

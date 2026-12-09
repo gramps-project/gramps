@@ -32,6 +32,7 @@ from gramps.gen.const import GRAMPS_LOCALE as glocale
 _ = glocale.translation.gettext
 
 import logging
+from typing import Any
 
 _LOG = logging.getLogger(".widgets.styledtexteditor")
 
@@ -295,6 +296,95 @@ def find_parent_with_attr(self, attr="dbstate"):
 
 # -------------------------------------------------------------------------
 #
+# CapturedLinkDraft
+#
+# -------------------------------------------------------------------------
+class CapturedLinkDraft:
+    """Retain the exact native note occurrence until link acceptance or close."""
+
+    def __init__(self, editor: Any, tag: LinkTag | None = None) -> None:
+        """Capture the original buffer, owner, full styles and half-open ranges."""
+        self.editor = editor
+        self.owner = find_parent_with_attr(editor, attr="dbstate")
+        self.buffer = editor.textbuffer
+        self.db = self.owner.dbstate.db if self.owner is not None else None
+        self.db_path = self.db.get_dbname() if self.db is not None else None
+        self.baseline = editor.get_text().serialize()
+        self.tag = tag
+        self.target = tag.data if tag is not None else None
+        self.retired = False
+        self.published = False
+        if tag is not None:
+            self.ranges = tuple(
+                (start, end + 1)
+                for start, end in self.buffer._get_tag_from_range().get(
+                    tag.get_property("name"), []
+                )
+            )
+        else:
+            bounds = self.buffer.get_selection_bounds()
+            self.ranges = (
+                ((bounds[0].get_offset(), bounds[1].get_offset()),) if bounds else ()
+            )
+
+    def is_current(self) -> bool:
+        """Require the same writable owner, content and exact link occurrence."""
+        if self.retired or self.published or not self.ranges or self.owner is None:
+            return False
+        if (
+            find_parent_with_attr(self.editor, attr="dbstate") is not self.owner
+            or self.editor.textbuffer is not self.buffer
+            or self.editor.get_buffer() is not self.buffer
+            or not self.editor.get_editable()
+            or self.owner.dbstate.db is not self.db
+            or not self.db.is_open()
+            or self.db.readonly
+            or self.db.get_dbname() != self.db_path
+            or self.editor.get_text().serialize() != self.baseline
+        ):
+            return False
+        if self.tag is not None:
+            name = self.tag.get_property("name")
+            return (
+                self.buffer.get_tag_table().lookup(name) is self.tag
+                and self.tag.data == self.target
+                and tuple(
+                    (start, end + 1)
+                    for start, end in self.buffer._get_tag_from_range().get(name, [])
+                )
+                == self.ranges
+            )
+        return True
+
+    def __call__(self, uri: str) -> bool:
+        """Accept the captured link change once, retaining rejected drafts."""
+        if not uri or not self.is_current():
+            return False
+        if self.tag is not None and uri == self.target:
+            self.published = True
+            return True
+        self.published = True
+        self.buffer.replace_link(uri, self.ranges, self.tag)
+        self.editor.match = None
+        self.editor.last_match = None
+        return True
+
+    def retire(self) -> None:
+        """Release captured private note content and all live owner references."""
+        self.retired = True
+        self.baseline = None
+        self.ranges = ()
+        self.target = None
+        self.tag = None
+        self.buffer = None
+        self.editor = None
+        self.owner = None
+        self.db = None
+        self.db_path = None
+
+
+# -------------------------------------------------------------------------
+#
 # StyledTextEditor
 #
 # -------------------------------------------------------------------------
@@ -455,11 +545,12 @@ class StyledTextEditor(Gtk.TextView):
         self.set_tooltip_text(tooltip)
         return False
 
-    def make_tooltip_from_link(self, link_tag):
+    def make_tooltip_from_link(self, link_tag: LinkTag) -> str:
         """
         Return a string useful for a tooltip given a LinkTag object.
         """
         from gramps.gen.simple import SimpleAccess
+        from ..editors.editlink import EditLink
 
         win_obj = find_parent_with_attr(self, attr="dbstate")
         display = link_tag.data
@@ -467,8 +558,12 @@ class StyledTextEditor(Gtk.TextView):
             simple_access = SimpleAccess(win_obj.dbstate.db)
             url = link_tag.data
             if url.startswith("gramps://"):
-                obj_class, prop, value = url[9:].split("/", 2)
-                display = simple_access.display(obj_class, prop, value) or url
+                parsed = EditLink._parse_uri(url)
+                if parsed is not None:
+                    try:
+                        display = simple_access.display(*parsed) or url
+                    except Exception:
+                        _LOG.exception("Unable to describe recorded Note link")
         return display + (
             (
                 _("\nCommand-Click to follow link")
@@ -607,7 +702,14 @@ class StyledTextEditor(Gtk.TextView):
         self.connect("button-release-event", self.on_button_release_event)
         self.connect("populate-popup", self.on_populate_popup)
 
-    def create_toolbar(self, uimanager, window):
+    def create_toolbar(
+        self,
+        uimanager: Any,
+        window: Gtk.Window,
+        *,
+        action_host: Gtk.Widget | None = None,
+        action_prefix: str = "ste",
+    ) -> tuple[Gtk.Toolbar, ActionGroup]:
         """
         Create a formatting toolbar.
 
@@ -618,7 +720,7 @@ class StyledTextEditor(Gtk.TextView):
         # build the toolbar
         builder = Gtk.Builder()
         builder.set_translation_domain(glocale.get_localedomain())
-        builder.add_from_string(FORMAT_TOOLBAR)
+        builder.add_from_string(FORMAT_TOOLBAR.replace("ste.", action_prefix + "."))
 
         # define the actions...
         _actions = [
@@ -641,12 +743,15 @@ class StyledTextEditor(Gtk.TextView):
         fontface = builder.get_object("Fontface")
         fontface.init(fonts.get_system_fonts(), shortlist=True, validator=None)
         fontface.set_entry_editable(False)
+        fontface.get_accessible().set_name(_("Font family"))
         fontface.connect(
             "changed", make_cb(self._on_valueaction_changed, StyledTextTagType.FONTFACE)
         )
         # set initial value
         default = StyledTextTagType.STYLE_DEFAULT[StyledTextTagType.FONTFACE]
+        self.fontface_combo = fontface
         self.fontface = fontface.get_child()
+        self.fontface.get_accessible().set_name(_("Font family"))
         self.fontface.set_text(str(default))
         fontface.show()
 
@@ -654,19 +759,29 @@ class StyledTextEditor(Gtk.TextView):
         fontsize = builder.get_object("Fontsize")
         fontsize.init(items, shortlist=False, validator=is_valid_fontsize)
         fontsize.set_entry_editable(True)
+        fontsize.get_accessible().set_name(_("Font size"))
         fontsize.connect(
             "changed", make_cb(self._on_valueaction_changed, StyledTextTagType.FONTSIZE)
         )
         # set initial value
         default = StyledTextTagType.STYLE_DEFAULT[StyledTextTagType.FONTSIZE]
+        self.fontsize_combo = fontsize
         self.fontsize = fontsize.get_child()
+        self.fontsize.get_accessible().set_name(_("Font size"))
         self.fontsize.set_text(str(default))
         fontsize.show()
 
         # create the action group and insert all the actions
-        self.action_group = ActionGroup("Format", _actions, "ste")
+        if action_host is not None:
+            # Embedded editors own their buttons locally, without replacing
+            # application shortcuts used by native windows or other drafts.
+            _actions = [
+                tuple(list(item[:2]) + ([""] + list(item[3:]) if len(item) > 2 else []))
+                for item in _actions
+            ]
+        self.action_group = ActionGroup("Format", _actions, action_prefix)
         act_grp = SimpleActionGroup()
-        window.insert_action_group("ste", act_grp)
+        (action_host or window).insert_action_group(action_prefix, act_grp)
         window.set_application(uimanager.app)
         uimanager.insert_action_group(self.action_group, act_grp)
 
@@ -760,7 +875,7 @@ class StyledTextEditor(Gtk.TextView):
         _LOG.debug("applying style '%s' with value '%s'" % (style, str(value)))
         self.textbuffer.apply_style(getattr(StyledTextTagType, style), value)
 
-    def _on_link_activate(self, action, value):
+    def _on_link_activate(self, action: Any, value: Any) -> None:
         """
         Create a link of a selected region of text.
         """
@@ -780,25 +895,28 @@ class StyledTextEditor(Gtk.TextView):
                 Gdk.Display.get_default(), Gdk.SELECTION_PRIMARY
             )
             clipboard.set_text(text, -1)
-            uri_dialog(self, None, self.setlink_callback)
+            self._open_link_draft(None)
 
-    def setlink_callback(self, uri, tag=None):
-        """
-        Callback for setting or editing a link's object.
-        """
-        if uri:
-            _LOG.debug("applying style 'link' with value '%s'" % uri)
-            if not tag:
-                tag = LinkTag(
-                    self.textbuffer,
-                    data=uri,
-                    underline=Pango.Underline.SINGLE,
-                    foreground=self.linkcolor,
-                )
-                selection_bounds = self.textbuffer.get_selection_bounds()
-                self.textbuffer.apply_tag(tag, selection_bounds[0], selection_bounds[1])
-            else:
-                tag.data = uri
+    def _open_link_draft(self, tag: LinkTag | None) -> None:
+        """Open a nonblocking editor bound to the original content and range."""
+        draft = CapturedLinkDraft(self, tag)
+        if not draft.is_current():
+            draft.retire()
+            return
+        try:
+            if uri_dialog(self, draft.target, draft) is None:
+                draft.retire()
+        except Exception:
+            draft.retire()
+            raise
+
+    def setlink_callback(self, uri: str, tag: LinkTag | None = None) -> bool:
+        """Apply an immediate legacy callback through complete native style Undo."""
+        draft = CapturedLinkDraft(self, tag)
+        try:
+            return draft(uri)
+        finally:
+            draft.retire()
 
     def _on_action_activate(self, action, value):
         """Apply a format set from a Gtk.Action type of action."""
@@ -911,7 +1029,7 @@ class StyledTextEditor(Gtk.TextView):
         """Set spell checker spellcheck according to user selection."""
         self.spellcheck.set_active_spellcheck(spellcheck)
 
-    def _open_url_cb(self, menuitem, url, flavor):
+    def _open_url_cb(self, menuitem: Gtk.MenuItem, url: str, flavor: int) -> None:
         """Open the URL in a browser."""
         if not url:
             return
@@ -931,9 +1049,21 @@ class StyledTextEditor(Gtk.TextView):
                 win_obj = find_parent_with_attr(self, attr="dbstate")
                 if win_obj:
                     # Edit the object:
-                    obj_class, prop, value = url[9:].split("/", 2)
+                    from ..editors.editlink import EditLink
+                    from ..dialog import ErrorDialog
                     from ..editors import EditObject
 
+                    parsed = EditLink._parse_uri(url)
+                    if parsed is None:
+                        ErrorDialog(
+                            _("Recorded link is malformed or unsupported"),
+                            _(
+                                "Use Edit link to review the retained address and choose a replacement target."
+                            ),
+                            parent=self.get_toplevel(),
+                        )
+                        return
+                    obj_class, prop, value = parsed
                     EditObject(
                         win_obj.dbstate,
                         win_obj.uistate,
@@ -964,7 +1094,7 @@ class StyledTextEditor(Gtk.TextView):
         )
         clipboard.set_text(url, -1)
 
-    def _edit_url_cb(self, menuitem, link_tag):
+    def _edit_url_cb(self, menuitem: Gtk.MenuItem, link_tag: LinkTag) -> None:
         """
         Edit the URI of the link.
         """
@@ -980,9 +1110,7 @@ class StyledTextEditor(Gtk.TextView):
                 Gdk.Display.get_default(), Gdk.SELECTION_PRIMARY
             )
             clipboard.set_text(text, -1)
-        uri_dialog(
-            self, link_tag.data, lambda uri: self.setlink_callback(uri, link_tag)
-        )
+        self._open_link_draft(link_tag)
 
     # public methods
 
@@ -1020,7 +1148,7 @@ class StyledTextEditor(Gtk.TextView):
 # -------------------------------------------------------------------------
 
 
-def uri_dialog(self, uri, callback):
+def uri_dialog(self: StyledTextEditor, uri: str | None, callback: Any) -> Any:
     """
     Function to spawn the link editor.
     """
@@ -1045,7 +1173,8 @@ def uri_dialog(self, uri, callback):
                 if handle:
                     uri = "gramps://%s/handle/%s" % (object_class, handle)
                     break
-        EditLink(obj.dbstate, obj.uistate, obj.track, uri, callback)
+        return EditLink(obj.dbstate, obj.uistate, obj.track, uri, callback)
+    return None
 
 
 def is_valid_fontsize(size):

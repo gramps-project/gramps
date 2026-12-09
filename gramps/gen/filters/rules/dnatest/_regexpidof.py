@@ -34,6 +34,6 @@ class RegExpIdOf(RegExpIdBase):
 
     name = _("DNA tests with Id containing <text>")
     description = _(
-        "Matches DNA tests whose Gramps ID contains a substring "
+        "Matches DNA tests whose Record ID contains a substring "
         "or matches a regular expression"
     )

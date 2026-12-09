@@ -109,7 +109,7 @@ class Source(
                     "maxLength": 50,
                     "title": _("Handle"),
                 },
-                "gramps_id": {"type": "string", "title": _("Gramps ID")},
+                "gramps_id": {"type": "string", "title": _("Record ID")},
                 "title": {"type": "string", "title": _("Title")},
                 "author": {"type": "string", "title": _("Author")},
                 "pubinfo": {"type": "string", "title": _("Publication info")},

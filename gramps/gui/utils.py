@@ -720,7 +720,9 @@ def get_link_color(context):
     """
     from gi.repository import Gtk
 
-    col = context.get_color(Gtk.StateFlags.LINK)
+    found, col = context.lookup_color("workspace_accent")
+    if not found:
+        col = context.get_color(Gtk.StateFlags.LINK)
     return rgb_to_hex((col.red, col.green, col.blue))
 
 

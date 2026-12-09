@@ -38,6 +38,7 @@ from gi.repository import Gtk
 
 from gramps.gen import user
 from .utils import ProgressMeter
+from .activity import ActivityOperation
 from .dialog import (
     WarningDialog,
     ErrorDialog,
@@ -60,12 +61,21 @@ class User(user.UserBase):
     """
 
     def __init__(
-        self, callback=None, error=None, parent=None, uistate=None, dbstate=None
+        self,
+        callback=None,
+        error=None,
+        parent=None,
+        uistate=None,
+        dbstate=None,
+        activity: ActivityOperation | None = None,
     ):  # TODO User API: gen==cli==gui
         user.UserBase.__init__(self, callback, error, uistate, dbstate)
         self._progress = None
         self._last_pump = 0.0
         self._pulse_progress = False
+        self.activity = activity
+        self._activity_steps = 0
+        self._activity_index = 0
         self._print_func = self._gui_print
 
         if parent:
@@ -109,6 +119,8 @@ class User(user.UserBase):
         :type steps: int
         :returns: none
         """
+        self._activity_steps = steps
+        self._activity_index = 0
         self._progress = ProgressMeter(title, parent=self.parent)
         if steps > 0:
             self._progress.set_pass(message, steps, ProgressMeter.MODE_FRACTION)
@@ -119,6 +131,9 @@ class User(user.UserBase):
         """
         Advance the progress meter.
         """
+        if self.activity is not None and self._activity_steps > 0:
+            self._activity_index += 1
+            self.activity.update(100.0 * self._activity_index / self._activity_steps)
         if self._progress:
             self._progress.step()
         else:
@@ -141,6 +156,8 @@ class User(user.UserBase):
         if self._progress:
             self._progress.close()
             self._progress = None
+        self._activity_steps = 0
+        self._activity_index = 0
 
     def prompt(
         self,
@@ -185,6 +202,8 @@ class User(user.UserBase):
         :type warning: str
         :returns: none
         """
+        if self.activity is not None:
+            self.activity.mark_problem()
         WarningDialog(title, warning, parent=self.parent)
 
     def notify_error(self, title, error=""):
@@ -197,6 +216,8 @@ class User(user.UserBase):
         :type error: str
         :returns: none
         """
+        if self.activity is not None:
+            self.activity.mark_problem()
         if self.error_function:
             self.error_function(title, error, parent=self.parent)
         else:
@@ -210,6 +231,8 @@ class User(user.UserBase):
         :type error: str
         :returns: none
         """
+        if self.activity is not None:
+            self.activity.mark_problem()
         DBErrorDialog(error, parent=self.parent)
 
     def notify_db_repair(self, error):
@@ -220,6 +243,8 @@ class User(user.UserBase):
         :type error: str
         :returns: none
         """
+        if self.activity is not None:
+            self.activity.mark_problem()
         RunDatabaseRepair(error, parent=self.parent)
 
     def info(self, msg1, infotext, parent=None, monospaced=False):

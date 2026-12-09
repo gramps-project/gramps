@@ -29,6 +29,7 @@
 import os
 from io import StringIO
 import html
+from typing import Any
 
 # -------------------------------------------------------------------------
 #
@@ -67,6 +68,7 @@ from gramps.gen.relationship import get_relationship_calculator
 from .glade import Glade
 from gramps.gen.utils.db import navigation_label
 from gramps.gen.errors import HandleError
+from gramps.gen.types import PrimaryObjectHandle
 from .widgets.progressdialog import ProgressMonitor, GtkProgressDialog
 from .dialog import ErrorDialog, WarningDialog
 from .uimanager import ActionGroup
@@ -83,157 +85,163 @@ DISABLED = -1
 #
 # -------------------------------------------------------------------------
 class History(Callback):
-    """History manages the objects of a certain type that have been viewed,
-    with ability to go back, or forward.
-    When accessing an object, it should be pushed on the History.
-    """
+    """Keep typed navigation visits separate from unique most-recent recency."""
 
     __signals__ = {"active-changed": (str,), "mru-changed": (list,)}
 
-    def __init__(self, dbstate, nav_type):
+    def __init__(self, dbstate: Any, nav_type: str) -> None:
+        """Retain the native navigation type and bind only the current database."""
         Callback.__init__(self)
         self.dbstate = dbstate
         self.nav_type = nav_type
+        self._signal_db = None
+        self._db_signals = []
+        self.signal_map = {
+            nav_type.lower() + "-delete": self.handles_removed,
+            nav_type.lower() + "-rebuild": self.history_changed,
+        }
+        self.clear()
+        dbstate.connect("database-changed", self.connect_signals)
+        dbstate.connect("no-database", self.cb_no_database)
+        if dbstate.is_open():
+            self.connect_signals(dbstate.db)
+
+    def disconnect_signals(self) -> None:
+        """Release subscriptions owned by the previous database or proxy."""
+        for database, connection in self._db_signals:
+            database.disconnect(connection)
+        self._db_signals = []
+        self._signal_db = None
+
+    def connect_signals(self, database: Any) -> None:
+        """Ignore late callbacks from a retired database instead of changing history."""
+        self.disconnect_signals()
+        self._signal_db = database
+        for signal, callback in self.signal_map.items():
+
+            def cb_current(*args: Any, callback: Any = callback) -> None:
+                """Dispatch only a signal belonging to the current bound database."""
+                if (
+                    self._signal_db is database
+                    and self.dbstate.db is database
+                    and self.dbstate.is_open()
+                ):
+                    callback(*args)
+
+            self._db_signals.append((database, database.connect(signal, cb_current)))
+
+    def cb_no_database(self) -> None:
+        """Retire subscriptions and active identities when the tree closes."""
+        self.disconnect_signals()
         self.clear()
 
-        dbstate.connect("database-changed", self.connect_signals)
-        self.signal_map = {}
-        self.signal_map[nav_type.lower() + "-delete"] = self.handles_removed
-        self.signal_map[nav_type.lower() + "-rebuild"] = self.history_changed
-
-    def connect_signals(self, dbstate):
-        """
-        Connects database signals when the database has changed.
-        """
-        for sig in self.signal_map:
-            dbstate.connect(sig, self.signal_map[sig])
-
-    def clear(self):
-        """
-        Clears the history, resetting the values back to their defaults
-        """
+    def clear(self) -> None:
+        """Reset native history, preserving the initial Person selection contract."""
         self.history = []
         self.mru = []
         self.index = -1
         self.lock = False
-
         if self.dbstate.is_open() and self.nav_type == "Person":
             initial_person = self.dbstate.db.find_initial_person()
             if initial_person:
                 self.push(initial_person.get_handle())
+                return
+        self.emit("mru-changed", (list(self.mru),))
+        self.emit("active-changed", ("",))
 
-    def push(self, handle):
-        """
-        Pushes the handle on the history stack
-        """
-        self.prune()
-        if len(self.history) == 0 or handle != self.history[-1]:
-            self.history.append(handle)
-            if handle in self.mru:
-                self.mru.remove(handle)
-            self.mru.append(handle)
-            self.emit("mru-changed", (self.mru,))
-            self.index += 1
-        if self.history:
-            newact = self.history[self.index]
-            if not isinstance(newact, str):
-                newact = str(newact)
-            self.emit("active-changed", (newact,))
-
-    def forward(self, step=1):
-        """
-        Moves forward in the history list
-        """
-        self.index += step
-        handle = self.history[self.index]
+    def touch_mru(self, handle: PrimaryObjectHandle) -> None:
+        """Keep one recency entry while retaining repeated navigation visits."""
         if handle in self.mru:
             self.mru.remove(handle)
         self.mru.append(handle)
-        self.emit("mru-changed", (self.mru,))
-        newact = self.history[self.index]
-        if not isinstance(newact, str):
-            newact = str(newact)
-        self.emit("active-changed", (newact,))
-        return newact
+        self.emit("mru-changed", (list(self.mru),))
 
-    def back(self, step=1):
-        """
-        Moves backward in the history list
-        """
-        self.index -= step
-        try:
-            handle = self.history[self.index]
-            if handle in self.mru:
-                self.mru.remove(handle)
-            self.mru.append(handle)
-            self.emit("mru-changed", (self.mru,))
-            newact = self.history[self.index]
-            if not isinstance(newact, str):
-                newact = str(newact)
-            self.emit("active-changed", (newact,))
-            return newact
-        except IndexError:
+    def push(self, handle: PrimaryObjectHandle) -> None:
+        """Prune a future branch and activate the exact newly visited handle."""
+        if not handle:
+            return
+        self.prune()
+        if not self.history or handle != self.history[-1]:
+            self.history.append(handle)
+        self.index = len(self.history) - 1
+        self.touch_mru(handle)
+        self.emit("active-changed", (str(handle),))
+
+    def move(self, distance: int) -> str:
+        """Reject an out-of-range move before changing cursor or recency."""
+        target = self.index + distance
+        if not (
+            0 <= self.index < len(self.history) and 0 <= target < len(self.history)
+        ):
             return ""
+        self.index = target
+        handle = self.history[target]
+        self.touch_mru(handle)
+        self.emit("active-changed", (str(handle),))
+        return str(handle)
 
-    def present(self):
-        """
-        return the person handle that is now active in the history
-        """
-        try:
-            if self.history:
-                return self.history[self.index]
-            else:
-                return ""
-        except IndexError:
-            return ""
+    def forward(self, step: int = 1) -> str:
+        """Move forward within bounds, without changing a future branch."""
+        return self.move(step)
 
-    def at_end(self):
-        """
-        returns True if we are at the end of the history list
-        """
-        return self.index + 1 == len(self.history)
+    def back(self, step: int = 1) -> str:
+        """Move backwards within bounds, without negative-index wrapping."""
+        return self.move(-step)
 
-    def at_front(self):
-        """
-        returns True if we are at the front of the history list
-        """
-        return self.index <= 0
+    def present(self) -> PrimaryObjectHandle | str:
+        """Return the current typed handle or an explicit empty identity."""
+        return self.history[self.index] if 0 <= self.index < len(self.history) else ""
 
-    def prune(self):
-        """
-        Truncates the history list at the current object.
-        """
+    def at_end(self) -> bool:
+        """Treat empty history as having no forward destination."""
+        return not self.history or self.index >= len(self.history) - 1
+
+    def at_front(self) -> bool:
+        """Treat empty history as having no backward destination."""
+        return not self.history or self.index <= 0
+
+    def prune(self) -> None:
+        """Discard only visits beyond the current position."""
         if not self.at_end():
-            self.history = self.history[0 : self.index + 1]
+            self.history = self.history[: max(0, self.index + 1)]
 
-    def handles_removed(self, handle_list):
-        """
-        Called in response to an object-delete signal.
-        Removes a list of handles from the history.
-        """
-        for del_id in handle_list:
-            history_count = self.history.count(del_id)
-            for dummy in range(history_count):
-                self.history.remove(del_id)
-                self.index -= 1
+    def handles_removed(self, handle_list: list[PrimaryObjectHandle]) -> None:
+        """Keep a surviving visit's position; choose a neighbour only if it is removed."""
+        removed = set(handle_list)
+        old_index = self.index
+        surviving = [
+            (position, handle)
+            for position, handle in enumerate(self.history)
+            if handle not in removed
+        ]
+        self.history = [handle for _position, handle in surviving]
+        if not surviving:
+            self.index = -1
+        else:
+            exact = next(
+                (
+                    index
+                    for index, (position, _handle) in enumerate(surviving)
+                    if position == old_index
+                ),
+                None,
+            )
+            if exact is not None:
+                self.index = exact
+            else:
+                preceding = [
+                    index
+                    for index, (position, _handle) in enumerate(surviving)
+                    if position < old_index
+                ]
+                self.index = preceding[-1] if preceding else 0
+        self.mru = [handle for handle in self.mru if handle not in removed]
+        self.emit("active-changed", (str(self.present()),))
+        self.emit("mru-changed", (list(self.mru),))
 
-            mhc = self.mru.count(del_id)
-            for dummy in range(mhc):
-                self.mru.remove(del_id)
-        if self.history:
-            newact = self.history[self.index]
-            if not isinstance(newact, str):
-                newact = str(newact)
-            self.emit("active-changed", (newact,))
-        self.emit("mru-changed", (self.mru,))
-
-    def history_changed(self):
-        """
-        Called in response to an object-rebuild signal.
-        Objects in the history list may have been deleted.
-        """
+    def history_changed(self, *args: Any) -> None:
+        """Reset after a native rebuild, including an empty active identity."""
         self.clear()
-        self.emit("mru-changed", (self.mru,))
 
 
 # -------------------------------------------------------------------------
@@ -347,15 +355,36 @@ class WarnHandler(RotateHandler):
         self.button = button
         button.on_clicked(self.display)
         self.timer = None
+        self._timer_requested = False
         self.last_line = "-1"
         self.parent = parent
 
     def emit(self, record):
+        """
+        Record a warning and marshal all GTK updates to the main loop.
+        """
+        if self.timer is None and not self._timer_requested:
+            self._timer_requested = True
+            GLib.idle_add(self._start_warning_timer)
+        RotateHandler.emit(self, record)
+        GLib.idle_add(self._show_warning_button)
+
+    def _start_warning_timer(self):
+        """
+        Start the warning-button cleanup timer on the GTK main thread.
+        """
+        self._timer_requested = False
         if self.timer is None:
             # check every 3 minutes if warn button can disappear
             self.timer = GLib.timeout_add(3 * 60 * 1000, self._check_clear)
-        RotateHandler.emit(self, record)
+        return False
+
+    def _show_warning_button(self):
+        """
+        Show the warning button on the GTK main thread.
+        """
         self.button.show()
+        return False
 
     def _check_clear(self):
         buffer = self.get_buffer()
@@ -608,6 +637,7 @@ class DisplayState(Callback):
         tbar = self.uimanager.get_widget("ToolBar")
         tbar.set_sensitive(state)
         self.viewmanager.hpane.set_sensitive(state)
+        self.viewmanager.workspace_header.set_sensitive(state)
         self.uimanager.enable_all_actions(state)
 
     def db_changed(self, db):

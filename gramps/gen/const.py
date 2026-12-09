@@ -106,10 +106,12 @@ if "GRAMPSHOME" in os.environ:
     USER_HOME = get_env_var("GRAMPSHOME")
     USER_DATA = os.path.join(USER_HOME, "gramps")
     USER_CONFIG = USER_DATA
+    USER_CACHE = os.path.join(USER_HOME, "cache", "gramps")
 else:
     USER_HOME = get_user_home_dir()
     USER_DATA = os.path.join(get_user_data_dir(), "gramps")
     USER_CONFIG = os.path.join(get_user_config_dir(), "gramps")
+    USER_CACHE = os.path.join(get_user_cache_dir(), "gramps")
     if win():
         # Migrate data from AppData\Local to AppData\Roaming on Windows.
         OLD_HOME = os.path.join(USER_HOME, "AppData", "Local", "gramps")
@@ -128,8 +130,6 @@ else:
                 db_dir = os.path.join(OLD_HOME, "grampsdb")
                 if os.path.exists(db_dir):
                     shutil.copytree(db_dir, os.path.join(USER_DATA, "grampsdb"))
-
-USER_CACHE = os.path.join(get_user_cache_dir(), "gramps")
 
 if "SAFEMODE" in os.environ:
     USER_CONFIG = get_env_var("SAFEMODE")

@@ -158,7 +158,7 @@ class Place(CitationBase, NoteBase, MediaBase, UrlBase, PrimaryObject):
                     "maxLength": 50,
                     "title": _("Handle"),
                 },
-                "gramps_id": {"type": "string", "title": _("Gramps ID")},
+                "gramps_id": {"type": "string", "title": _("Record ID")},
                 "title": {"type": "string", "title": _("Title")},
                 "long": {"type": "string", "title": _("Longitude")},
                 "lat": {"type": "string", "title": _("Latitude")},

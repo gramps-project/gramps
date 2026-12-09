@@ -217,7 +217,7 @@ class DNAMatch(
                     "maxLength": 50,
                     "title": _("Handle"),
                 },
-                "gramps_id": {"type": "string", "title": _("Gramps ID")},
+                "gramps_id": {"type": "string", "title": _("Record ID")},
                 "subject_test_handle": {
                     "type": ["string", "null"],
                     "maxLength": 50,

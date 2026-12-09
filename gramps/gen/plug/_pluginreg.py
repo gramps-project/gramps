@@ -30,6 +30,7 @@ and a register for the data of all plugins .
 #
 # -------------------------------------------------------------------------
 import logging
+from dataclasses import dataclass
 import os
 import re
 import sys
@@ -125,7 +126,7 @@ PTYPE_STR = {
     MAPSERVICE: _("Map service"),
     VIEW: _("View"),
     RELCALC: _("Relationship calculator"),
-    GRAMPLET: _("Gramplet"),
+    GRAMPLET: _("Research Widget"),
     SIDEBAR: _("Sidebar"),
     DATABASE: _("Database"),
     RULE: _("Rule"),
@@ -383,6 +384,10 @@ class PluginData:
 
     .. attribute:: import_function
        Function that starts an import
+    .. attribute:: import_analyser
+       Optional function for database-independent read-only import analysis
+    .. attribute:: import_analysis_unavailable_reason
+       Optional explanation shown when this importer has no read-only analyzer
 
     Attributes for GRAMPLET plugins
 
@@ -507,13 +512,15 @@ class PluginData:
         self._export_options_title = ""
         # IMPORT attr
         self._import_function = None
+        self._import_analyser = None
+        self._import_analysis_unavailable_reason = None
         # GRAMPLET attr
         self._gramplet = None
         self._height = 200
         self._detached_height = 300
         self._detached_width = 400
         self._expand = False
-        self._gramplet_title = _("Gramplet")
+        self._gramplet_title = _("Research Widget")
         self._navtypes = []
         self._orientation = None
         # VIEW attr
@@ -1000,6 +1007,36 @@ class PluginData:
             raise ValueError("import_function may only be set for IMPORT plugins")
         self._import_function = import_function
 
+    @property
+    def import_analyser(self) -> str | None:
+        """Return the optional importer analysis function name."""
+        return self._import_analyser
+
+    @import_analyser.setter
+    def import_analyser(self, import_analyser: str | None) -> None:
+        """Set a named optional importer analysis function."""
+        if self._ptype != IMPORT:
+            raise ValueError("import_analyser may only be set for IMPORT plugins")
+        if import_analyser is not None and not isinstance(import_analyser, str):
+            raise ValueError("import_analyser must name a function or be None")
+        self._import_analyser = import_analyser
+
+    @property
+    def import_analysis_unavailable_reason(self) -> str | None:
+        """Return the optional reason why importer analysis is unavailable."""
+        return self._import_analysis_unavailable_reason
+
+    @import_analysis_unavailable_reason.setter
+    def import_analysis_unavailable_reason(self, reason: str | None) -> None:
+        """Set an importer-specific assessment explanation."""
+        if self._ptype != IMPORT:
+            raise ValueError(
+                "import_analysis_unavailable_reason may only be set for IMPORT plugins"
+            )
+        if reason is not None and not isinstance(reason, str):
+            raise ValueError("import_analysis_unavailable_reason must be text or None")
+        self._import_analysis_unavailable_reason = reason
+
     # GRAMPLET attributes
     @property
     def gramplet(self):
@@ -1340,8 +1377,28 @@ def make_environment(**kwargs):
 
 # -------------------------------------------------------------------------
 #
-# PluginRegister
+# PluginRegistrationIssue
 #
+# -------------------------------------------------------------------------
+@dataclass(frozen=True)
+class PluginRegistrationIssue:
+    """A scanner decision retained without registering or loading the rejected code."""
+
+    path: str
+    code: str
+    message: str
+    plugin: PluginData | None = None
+
+    @property
+    def id(self) -> str:
+        """Keep file-level failures and rejected replacement versions distinct."""
+        return (
+            "registration:" + self.path + ":" + (self.plugin.id if self.plugin else "")
+        )
+
+
+# -------------------------------------------------------------------------
+# PluginRegister
 # -------------------------------------------------------------------------
 class PluginRegister:
     """
@@ -1371,6 +1428,23 @@ class PluginRegister:
         self.__plugindata = []
         self.__id_to_pdata = {}
         self.__req = Requirements()
+        self.__registration_issues: list[PluginRegistrationIssue] = []
+
+    def get_registration_issues(self) -> tuple[PluginRegistrationIssue, ...]:
+        """Return the last scanner decisions without rescanning or importing code."""
+        return tuple(self.__registration_issues)
+
+    def clear_registration_issues(self) -> None:
+        """Clear obsolete decisions when the manager begins a full rescan."""
+        self.__registration_issues.clear()
+
+    def _record_registration_issue(
+        self, path: str, code: str, message: str, plugin: PluginData | None = None
+    ) -> None:
+        """Retain one local scan result for catalogue and diagnostic consumers."""
+        self.__registration_issues.append(
+            PluginRegistrationIssue(os.path.abspath(path), code, message, plugin)
+        )
 
     def add_plugindata(self, plugindata):
         """This is used to add an entry to the registration list.  The way it
@@ -1398,10 +1472,20 @@ class PluginRegister:
                 continue
             lenpd = len(self.__plugindata)
             full_filename = os.path.join(directory, filename)
+            self.__registration_issues = [
+                issue
+                for issue in self.__registration_issues
+                if issue.path != os.path.abspath(full_filename)
+            ]
             try:
                 with open(full_filename, "r", encoding="utf-8") as file_descriptor:
                     stream = file_descriptor.read()
             except Exception as msg:
+                self._record_registration_issue(
+                    full_filename,
+                    "registration",
+                    _("Registration file could not be read."),
+                )
                 print(
                     _("ERROR: Failed reading plugin registration %(filename)s")
                     % {"filename": filename}
@@ -1437,6 +1521,9 @@ class PluginRegister:
                         lenpd -= 1
                     self.__id_to_pdata[pdata.id] = pdata
             except ValueError as msg:
+                self._record_registration_issue(
+                    full_filename, "registration", _("Invalid plugin registration.")
+                )
                 print(
                     _("ERROR: Failed reading plugin registration %(filename)s")
                     % {"filename": filename}
@@ -1444,6 +1531,9 @@ class PluginRegister:
                 print(msg)
                 self.__plugindata = self.__plugindata[:lenpd]
             except:
+                self._record_registration_issue(
+                    full_filename, "registration", _("Plugin registration failed.")
+                )
                 print(
                     _("ERROR: Failed reading plugin registration %(filename)s")
                     % {"filename": filename}
@@ -1461,6 +1551,12 @@ class PluginRegister:
                 ind += 1
                 plugin.directory = directory
                 if not valid_plugin_version(plugin.gramps_target_version):
+                    self._record_registration_issue(
+                        full_filename,
+                        "version",
+                        _("Requires Gramps %s.") % plugin.gramps_target_version,
+                        plugin,
+                    )
                     print(
                         _(
                             "ERROR: Plugin file %(filename)s has a version of "
@@ -1476,18 +1572,44 @@ class PluginRegister:
                     rmlist.append(ind)
                     continue
                 if not self.__req.check_plugin(plugin):
+                    self._record_registration_issue(
+                        full_filename,
+                        "requirements",
+                        _("Plugin requirements are not met."),
+                        plugin,
+                    )
                     rmlist.append(ind)
                     continue
                 if plugin.status == UNSTABLE and self.stable_only:
+                    self._record_registration_issue(
+                        full_filename,
+                        "policy",
+                        _(
+                            "Unstable plugins are excluded by the current release policy."
+                        ),
+                        plugin,
+                    )
                     rmlist.append(ind)
                     continue
                 if plugin.ptype == TOOL and plugin.category == TOOL_DEBUG and not DEBUG:
+                    self._record_registration_issue(
+                        full_filename,
+                        "policy",
+                        _("Debug tools are excluded from this build."),
+                        plugin,
+                    )
                     rmlist.append(ind)
                     continue
                 if plugin.fname is None:
                     continue
                 match = pymod.match(plugin.fname)
                 if not match:
+                    self._record_registration_issue(
+                        full_filename,
+                        "registration",
+                        _("Invalid Python implementation filename."),
+                        plugin,
+                    )
                     rmlist.append(ind)
                     print(
                         _(
@@ -1501,6 +1623,12 @@ class PluginRegister:
                     )
                     continue
                 if not os.path.isfile(os.path.join(directory, plugin.fname)):
+                    self._record_registration_issue(
+                        full_filename,
+                        "missing",
+                        _("The plugin implementation file is missing."),
+                        plugin,
+                    )
                     rmlist.append(ind)
                     print(
                         _(

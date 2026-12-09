@@ -298,7 +298,7 @@ class EditEvent(EditPrimary):
             name = prim_object.get_description()
             msg1 = _("Cannot save event. ID already exists.")
             msg2 = _(
-                "You have attempted to use the existing Gramps ID with "
+                "You have attempted to use the existing Record ID with "
                 "value %(id)s. This value is already used by '"
                 "%(prim_object)s'. Please enter a different ID or leave "
                 "blank to get the next available ID value."

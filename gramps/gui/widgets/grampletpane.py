@@ -35,6 +35,8 @@ from xml.sax.saxutils import escape
 import time
 import os
 import configparser
+from typing import Any
+import weakref
 
 import logging
 
@@ -57,6 +59,7 @@ from ..plug.quick import run_quick_report_by_name
 from ..display import display_help, display_url
 from ..glade import Glade
 from ..pluginmanager import GuiPluginManager
+from ..taskstate import TaskDraftContext
 from .undoablebuffer import UndoableBuffer
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
@@ -226,7 +229,8 @@ class LinkTag(Gtk.TextTag):
         LinkTag.lid += 1
         Gtk.TextTag.__init__(self, name=str(LinkTag.lid))
         tag_table = buffer.get_tag_table()
-        self.set_property("foreground", self.linkcolor)
+        label = Gtk.Label()
+        self.set_property("foreground", get_link_color(label.get_style_context()))
         # self.set_property('underline', Pango.Underline.SINGLE)
         try:
             tag_table.add(self)
@@ -243,7 +247,7 @@ class GrampletWindow(ManagedWindow):
         """
         Constructs the window, and loads the GUI gramplet.
         """
-        self.title = gramplet.title + " " + _("Gramplet")
+        self.title = gramplet.title + " " + _("Research Widget")
         self.gramplet = gramplet
         self.gramplet.scrolledwindow.set_vexpand(True)
         self.gramplet.detached_window = self
@@ -288,18 +292,19 @@ class GrampletWindow(ManagedWindow):
         elif response == Gtk.ResponseType.HELP:
             # translated name:
             if self.gramplet.help_url:
-                if self.gramplet.help_url.startswith(("http://", "https://")):
-                    display_url(self.gramplet.help_url)
-                else:
-                    display_help(self.gramplet.help_url)
+                display_help(self.gramplet.help_url, parent=self.window)
             else:
-                display_help(WIKI_HELP_PAGE, self.gramplet.tname.replace(" ", "_"))
+                display_help(
+                    WIKI_HELP_PAGE,
+                    self.gramplet.tname.replace(" ", "_"),
+                    parent=self.window,
+                )
 
     def build_menu_names(self, obj):
         """
         Part of the Gramps window interface.
         """
-        return (self.title, "Gramplet")
+        return (self.title, _("Research Widget"))
 
     def get_title(self):
         """
@@ -380,7 +385,7 @@ class GuiGramplet:
         self._tags = []
         ########## Set defaults
         self.gname = kwargs.get("name", "Unnamed Gramplet")
-        self.tname = kwargs.get("tname", "Unnamed Gramplet")
+        self.tname = kwargs.get("tname", _("Unnamed Research Widget"))
         self.navtypes = kwargs.get("navtypes", [])
         self.version = kwargs.get("version", "0.0.0")
         self.gramps = kwargs.get("gramps", "0.0.0")
@@ -400,6 +405,7 @@ class GuiGramplet:
         ##########
         self.use_markup = False
         self.pui = None  # user code
+        self._task_draft_tokens: list[tuple[Any, object]] = []
         self.tooltips_text = None
 
         self.link_cursor = Gdk.Cursor.new_for_display(
@@ -412,6 +418,58 @@ class GuiGramplet:
         self.scrolledwindow = None
         self.textview = None
         self.buffer = None
+
+    def register_task_state(
+        self,
+        owner: Any,
+        component: str,
+        version: int,
+        *,
+        capture: str = "capture_task_draft",
+        restore: str = "restore_task_draft",
+    ) -> object:
+        """Opt a Gramplet's explicit draft methods into its current native view."""
+        page = self.pane.pageview
+        token = page.register_task_state(
+            owner,
+            component,
+            version,
+            capture=capture,
+            restore=restore,
+            host=self,
+        )
+        self._task_draft_tokens.append((weakref.ref(page.task_drafts), token))
+        return token
+
+    def discard_task_drafts(self) -> None:
+        """Erase registrations when the Gramplet is removed or reparented."""
+        for reference, token in self._task_draft_tokens:
+            registry = reference()
+            if registry is not None:
+                registry.unregister(token)
+        self._task_draft_tokens.clear()
+
+    def cb_discard_task_drafts(self, widget: Gtk.Widget) -> None:
+        """Release opt-in state when the native container is destroyed."""
+        self.discard_task_drafts()
+
+    def task_draft_is_current(
+        self, owner: Any, page: Any, context: TaskDraftContext
+    ) -> bool:
+        """Check actual docked/dashboard/detached ownership, never display names."""
+        pane = self.pane
+        if pane.pageview is not page or self.pui is not owner:
+            return False
+        if any(item is self for item in pane.detached_gramplets):
+            return True
+        if isinstance(pane, Gtk.Notebook):
+            return any(item is self for item in pane.get_children())
+        frame = getattr(self, "mainframe", None)
+        return (
+            frame is not None
+            and pane.frame_map.get(str(frame)) is self
+            and any(frame.get_parent() is column for column in pane.columns)
+        )
 
     def set_tooltip(self, tip):
         self.tooltips_text = tip
@@ -709,16 +767,16 @@ class GuiGramplet:
                     return True
                 elif link_type == "URL":
                     if event.button == 1:  # left mouse
-                        display_url(handle)
+                        display_url(handle, self.uistate, parent=view.get_toplevel())
                     return True
                 elif link_type == "WIKI":
                     if event.button == 1:  # left mouse
                         handle = handle.replace(" ", "_")
                         if "#" in handle:
                             page, section = handle.split("#", 1)
-                            display_help(page, section)
+                            display_help(page, section, parent=view.get_toplevel())
                         else:
-                            display_help(handle)
+                            display_help(handle, parent=view.get_toplevel())
                     return True
                 elif link_type == "Family":
                     if not self.dbstate.db.has_family_handle(handle):
@@ -791,6 +849,7 @@ class GridGramplet(GuiGramplet):
         self.xml = Glade()
         self.gvwin = self.xml.toplevel
         self.mainframe = self.xml.get_object("gvgramplet")
+        self.mainframe.connect("destroy", self.cb_discard_task_drafts)
         self.gvwin.remove(self.mainframe)
 
         self.textview = self.xml.get_object("gvtextview")
@@ -798,6 +857,7 @@ class GridGramplet(GuiGramplet):
         self.text_length = 0
         self.textview.set_buffer(self.buffer)
         self.textview.connect("key-press-event", self.on_key_press_event)
+        self.textview.connect("style-updated", self.cb_link_style_updated)
         # self.buffer = self.textview.get_buffer()
         self.scrolledwindow = self.xml.get_object("gvscrolledwindow")
         self.scrolledwindow.set_policy(
@@ -837,6 +897,17 @@ class GridGramplet(GuiGramplet):
         msg = _("Drag Properties Button to move and click it for setup")
         if not self.tooltips_text:
             self.set_tooltip(msg)
+
+    def cb_link_style_updated(self, widget: Gtk.TextView) -> None:
+        """Refresh generated links without changing user-authored text colours."""
+        colour = get_link_color(widget.get_style_context())
+
+        def cb_update_tag(tag: Gtk.TextTag, data: object) -> None:
+            """Update only the Gramplet's generated navigation links."""
+            if isinstance(tag, LinkTag):
+                tag.set_property("foreground", colour)
+
+        self.buffer.get_tag_table().foreach(cb_update_tag, None)
 
     def edit_title(self, widget):
         """
@@ -881,6 +952,7 @@ class GridGramplet(GuiGramplet):
         """
         if self.gstate == "detached":
             return
+        self.discard_task_drafts()
         self.gstate = "closed"
         self.pane.closed_gramplets.append(self)
         self.mainframe.get_parent().remove(self.mainframe)
@@ -1002,7 +1074,7 @@ class GridGramplet(GuiGramplet):
         self.title = new_title
         if self.detached_window:
             self.detached_window.window.set_title(
-                "%s %s - Gramps" % (new_title, _("Gramplet"))
+                "%s %s - Gramps" % (new_title, _("Research Widget"))
             )
         self.pane.gramplet_map[self.title] = self
         self.titlelabel.get_children()[0].set_text("<b><i>%s</i></b>" % self.title)
@@ -1034,7 +1106,7 @@ class GrampletPane(Gtk.ScrolledWindow):
         self.at_popup_menu = None
         user_gramplets = self.load_gramplets()
         # build the GUI:
-        msg = _("Right click to add gramplets")
+        msg = _("Right click to add research widgets")
         self.set_tooltip_text(msg)
         self.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         self.eventb = Gtk.EventBox()
@@ -1079,7 +1151,7 @@ class GrampletPane(Gtk.ScrolledWindow):
                 self.closed_opts.append(all_opts)
                 continue
             if "title" not in all_opts:
-                all_opts["title"] = _("Untitled Gramplet")
+                all_opts["title"] = _("Untitled Research Widget")
                 set_override = False
             else:
                 set_override = True
@@ -1219,7 +1291,7 @@ class GrampletPane(Gtk.ScrolledWindow):
                         ]
                     if "name" not in data:
                         data["name"] = "Unnamed Gramplet"
-                        data["tname"] = _("Unnamed Gramplet")
+                        data["tname"] = _("Unnamed Research Widget")
                     retval.append((data["name"], data))  # name, opts
             clean_up(cp)
         else:
@@ -1455,7 +1527,7 @@ class GrampletPane(Gtk.ScrolledWindow):
             LOG.warning("Unknown gramplet type: '%s'; bad " "gramplets.ini file?", name)
             return
         if "title" not in all_opts:
-            all_opts["title"] = "Untitled Gramplet"
+            all_opts["title"] = _("Untitled Research Widget")
         # uniqify titles:
         unique = all_opts["title"]
         cnt = 1
@@ -1496,13 +1568,13 @@ class GrampletPane(Gtk.ScrolledWindow):
             """    <menu id="Popup">
         <submenu>
           <attribute name="action">win.AddGramplet</attribute>
-          <attribute name="label" translatable="yes">Add a gramplet</attribute>
+          <attribute name="label" translatable="yes">Add a Research Widget</attribute>
           %s
         </submenu>
         <submenu>
           <attribute name="action">win.RestoreGramplet</attribute>
           <attribute name="label" translatable="yes">"""
-            """Restore a gramplet</attribute>
+            """Restore a Research Widget</attribute>
           %s
         </submenu>
         </menu>
@@ -1586,6 +1658,28 @@ class GrampletPane(Gtk.ScrolledWindow):
                 gramplet.pui.on_save()
         self.save()
 
+    def get_live_gramplets(self) -> list[GuiGramplet]:
+        """Return exact mounted and detached instances without building options."""
+        instances = []
+        seen = set()
+        for gramplet in list(self.gramplet_map.values()) + self.detached_gramplets:
+            if (
+                gramplet is None
+                or id(gramplet) in seen
+                or gramplet.pane is not self
+                or gramplet.gstate == "closed"
+            ):
+                continue
+            frame = gramplet.mainframe
+            detached = any(item is gramplet for item in self.detached_gramplets)
+            mounted = self.frame_map.get(str(frame)) is gramplet and any(
+                frame.get_parent() is column for column in self.columns
+            )
+            if detached or mounted:
+                seen.add(id(gramplet))
+                instances.append(gramplet)
+        return instances
+
     def can_configure(self):
         """
         See :class:`.PageView`
@@ -1605,10 +1699,7 @@ class GrampletPane(Gtk.ScrolledWindow):
         def generate_pages():
             return [self.config_panel] + [
                 self.build_panel(gramplet)
-                for gramplet in sorted(
-                    list(self.gramplet_map.values()), key=lambda g: g.title
-                )
-                if gramplet.gstate != "closed"
+                for gramplet in sorted(self.get_live_gramplets(), key=lambda g: g.title)
             ]
 
         return generate_pages
@@ -1640,7 +1731,7 @@ class GrampletPane(Gtk.ScrolledWindow):
             self._config.set,
             config=self._config,
         )
-        return _("Gramplet Layout"), grid
+        return _("Research Widget Layout"), grid
 
     def build_panel(self, gramplet):
         self._config.register(
@@ -1668,6 +1759,7 @@ class GrampletPane(Gtk.ScrolledWindow):
         def gramplet_panel(configdialog):
             configdialog.window.set_size_request(600, -1)
             grid = Gtk.Grid()
+            grid._gramps_config_gramplet = gramplet
             grid.set_border_width(12)
             grid.set_column_spacing(6)
             grid.set_row_spacing(6)

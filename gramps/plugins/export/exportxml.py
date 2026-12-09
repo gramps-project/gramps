@@ -293,9 +293,11 @@ class GrampsXmlWriter(UpdateCallback):
 
         self.g = codecs.getwriter("utf8")(g)
 
-        self.write_xml_data()
-        if filename != "-":
-            g.close()
+        try:
+            self.write_xml_data()
+        finally:
+            if filename != "-":
+                g.close()
         return 1
 
     def write_handle(self, handle):
@@ -313,8 +315,10 @@ class GrampsXmlWriter(UpdateCallback):
 
         self.g = codecs.getwriter("utf8")(g)
 
-        self.write_xml_data()
-        g.close()
+        try:
+            self.write_xml_data()
+        finally:
+            g.close()
         return 1
 
     def write_xml_data(self):

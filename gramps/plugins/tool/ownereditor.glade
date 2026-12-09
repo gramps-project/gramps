@@ -347,10 +347,10 @@
                 <property name="homogeneous">True</property>
                 <child>
                   <object class="GtkButton" id="copy_from_db_to_preferences">
-                    <property name="label" translatable="yes">Copy from DB to Preferences</property>
+                    <property name="label" translatable="yes">Copy draft to Preferences</property>
                     <property name="name">copy_from_db_to_preferences</property>
                     <property name="visible">True</property>
-                    <property name="can-focus">False</property>
+                    <property name="can-focus">True</property>
                     <property name="receives-default">True</property>
                     <property name="use-underline">True</property>
                     <signal name="clicked" handler="on_copy_clicked" swapped="no"/>
@@ -363,10 +363,10 @@
                 </child>
                 <child>
                   <object class="GtkButton" id="copy_from_preferences_to_db">
-                    <property name="label" translatable="yes">Copy from Preferences to DB</property>
+                    <property name="label" translatable="yes">Copy Preferences to draft</property>
                     <property name="name">copy_from_preferences_to_db</property>
                     <property name="visible">True</property>
-                    <property name="can-focus">False</property>
+                    <property name="can-focus">True</property>
                     <property name="receives-default">True</property>
                     <property name="use-underline">True</property>
                     <signal name="clicked" handler="on_copy_clicked" swapped="no"/>

@@ -62,6 +62,13 @@ from ._pluginreg import (
     STATUSTEXT,
 )
 from ._import import ImportPlugin
+from ._importanalysis import (
+    ImportAnalysis,
+    ImportAnalysisCategory,
+    ImportAnalysisLimits,
+    ImportAnalysisStatus,
+    ImportAnalyzer,
+)
 from ._export import ExportPlugin
 from ._docgenplugin import DocGenPlugin
 from ._manager import BasePluginManager
@@ -85,6 +92,11 @@ __all__ = [
     "PluginRegister",
     "BasePluginManager",
     "ImportPlugin",
+    "ImportAnalysis",
+    "ImportAnalysisCategory",
+    "ImportAnalysisLimits",
+    "ImportAnalysisStatus",
+    "ImportAnalyzer",
     "ExportPlugin",
     "DocGenPlugin",
     "REPORT",

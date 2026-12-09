@@ -234,7 +234,7 @@ Only one phone number supported                                     Line    35: 
       <tagref hlink="_0000000200000002"/>
     </note>
     <note handle="_0000001700000017" change="1" id="N0005" type="GEDCOM import">
-      <text>Records not imported into REPO (repository) Gramps ID R0002:
+      <text>Records not imported into REPO (repository) Record ID R0002:
 
 Only one phone number supported                                     Line    93: 1 PHON 800-765-4321
 </text>

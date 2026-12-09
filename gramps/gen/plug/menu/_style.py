@@ -74,4 +74,7 @@ class StyleOption(EnumeratedListOption):  # TODO this is likely dead code
     def get_style(self):
         """Get the selected style"""
         style_list = StyleSheetList(self.__style_file, self.__default_style)
-        return style_list.get_style_sheet(self.get_value())
+        name = self.get_value()
+        if name not in style_list.map:
+            name = "default"
+        return style_list.get_style_sheet(name)

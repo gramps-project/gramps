@@ -120,7 +120,15 @@ class MacLocaleDefaultsTest(unittest.TestCase):
         for var in ("COLLATION", "LANGUAGE", "LANG"):
             environ.pop(var, None)
 
-        with patch.object(maclocale.subprocess, "Popen", fake_popen):
+        with (
+            patch.object(maclocale.subprocess, "Popen", fake_popen),
+            patch.object(
+                maclocale.locale,
+                "LC_MESSAGES",
+                getattr(maclocale.locale, "LC_MESSAGES", maclocale.locale.LC_CTYPE),
+                create=True,
+            ),
+        ):
             with patch.dict(os.environ, environ, clear=True):
                 maclocale.mac_setup_localization(_FakeGLocale())
 

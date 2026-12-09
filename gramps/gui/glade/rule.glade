@@ -246,7 +246,7 @@
                 <property name="can-focus">False</property>
                 <property name="margin-start">6</property>
                 <property name="margin-end">6</property>
-                <property name="label" translatable="yes">Note: changes take effect only after this window is closed</property>
+                <property name="label" translatable="yes">Accepted definitions are saved immediately. Cancel leaves the original definition unchanged.</property>
                 <attributes>
                   <attribute name="style" value="italic"/>
                 </attributes>

@@ -1,4 +1,1358 @@
 Developer Guide
 ===============
 
+Native local research planning
+------------------------------
+
+``gramps/gen/utils/researchplan.py`` builds a bounded, provider-neutral
+research plan for one person from recorded values only. It counts
+name/birth/death/event/parent-link/marriage claims and their citations,
+reports recorded gaps and chronology conflicts (death before birth, recorded
+lifespan over 115 years, and non-post-mortem events dated before birth or after
+death), and scans a capped number of people for same-name possible duplicates
+using raw database pre-filtering when available. It makes no
+identity decision and performs no database write. Living/private
+assessment fails safe to withholding; ``render_research_brief`` withholds
+names, identifiers, known facts, task reasons and searches in shareable
+mode unless living details are explicitly enabled.
+
+``person_coverage`` and ``CoverageCache`` expose the same claim counting
+without tasks and are shared by the Person workspace summary strip and the
+Research Desk coverage worklist, which scans in bounded idle batches for its
+captured tree with live progress, cancellation, on-desk plan loading, and local
+text summary export. ``gramps/plugins/textreport/researchbriefreport.py`` renders the same
+plan through the report framework (privacy-checked by default), and the
+plan carries recorded FAN cluster members for local briefs only.
+``gramps/gui/transcription.py`` stages Transcript Notes on their exact
+media owner using the same snapshot, ``capture_append`` and owner-Save
+contract as research questions; the template separates source wording
+from uncertainty markers and editorial insertions. Briefs may also be
+written verbatim to a user-chosen local file. Catalogue access remains
+copy-based by design. ``gramps/gui/researchassistant.py`` renders the plan on demand on the
+Research Desk for its captured tree/person. Note creation always opens
+the native Note editor prefilled (To Do for questions, Research for
+briefs); the panel never commits a transaction itself. Brief copy uses
+the GTK clipboard only on the explicit button. Settings live under
+``research-assistant.*`` with a Preferences panel; the gen-layer module
+has no GUI imports so add-ons may reuse coverage and tasks.
+
+Native integration completion contract
+--------------------------------------
+
+I retain the existing ``HintHistory`` assessment and feedback layout. Additive
+``item.json`` references and append-only ``action-*.json`` receipts share the
+same tree/verified-account scope. Queue presentation is explicitly enabled per
+scope and performs no discovery. Local identity rejection and explicit re-review
+are independent of screening dismissal. A later failed attempt cannot clear an
+earlier identity rejection.
+
+I capture the journal scope before import. Within the existing ``DbTxn``, I
+annotate actual created/updated primary objects through
+``mark_transaction_origin`` and collect a coalesced first-before/final-after
+receipt using native serialisers and object-state/schema APIs. I publish the
+receipt only after the transaction exits successfully. Receipt storage failures
+are reported separately from committed data; they cannot cause an implicit
+second import. Receipts contain object identity and changed field names, not
+field payloads. Native Undo remains authoritative for database reversal.
+
+The shared origin tag is a conservative record-level signal. Native primary
+copy constructors retain tag memberships; merge unions and native XML/package
+tag references preserve them. ``restricted_origin`` is available to integration
+consumers, but mutable tags alone are not a sandbox or field-level permission
+system. External desktop automation requires independent enforcement; existing
+unmarked historic imports are not retroactively reclassified.
+
+I keep tree connection policy separate from sign-out, record mappings, queue
+visibility and evidence retention. Captured database/session/authorisation
+guards protect lifecycle controls. ``lifecycle`` invalidation expires drafts,
+clears volatile provider indexes and schedules weak native-view observers on
+GTK. Both normal request routing and prepared-request dispatch enforce explicit
+tree disconnection before transport. Revocation uses its existing detached path.
+
+Portable Windows delivery
+-------------------------
+
+I produce a new local folder with
+``python scripts/build_portable_desktop.py <new-folder-name>``, or a setup
+programme with ``python scripts/build_portable_desktop.py <new-folder-name>
+--setup``. Both builders copy the current working source, current resources,
+existing installed GTK runtime and local credential-store libraries. They
+compile only the native launcher (and, for a setup payload, its uninstaller)
+and record content hashes in ``build-info.json``. They neither launch the
+application nor run verification modes. Existing output folders are refused
+rather than replaced.
+
+The portable folder's launcher keeps profile paths and runtime environment
+changes inside the child process. Its new profile is empty; no research tree,
+account credentials or old portable profile is copied. The single-file Setup
+embeds that same payload and offers a separate installation or an in-place
+update. Update stages outside the destination, swaps only managed programme
+paths, preserves ``profile`` and unrelated user files, rolls those programme
+paths back on failure, and refuses a running destination executable. The
+setup/uninstaller sources are ``scripts/portable_setup.cs`` and
+``scripts/portable_uninstall.cs``. Generated runtime resources come from the
+supplied resource base with current source data/artwork overlaid; missing
+``.mo`` translation catalogues are compiled automatically from ``po/*.po`` so
+all bundled locales ship in the package, while internal workspace notes
+(``docs/ux`` and ``docs/project-separation-*.json``) are excluded. Both
+``build-info.json`` and ``setup-info.json`` record the git commit, bundled
+locale count, and SHA-256 hashes. Uninstallation verifies shortcut target
+ownership before removing Start Menu or Desktop links.
+Current GTK/platform/translation behaviour requires separate runtime evidence.
+
+Native owner Address authoring boundary
+--------------------------------------
+
+I deep-copy the complete Address before binding postal/contact/date/privacy
+fields and citation/Note tabs. Parent Save can therefore serialize only the
+preceding Address while the child remains unaccepted. The five-argument
+constructor, original-object managed-window key, direct Save entry and legacy
+same-object acceptance callback remain.
+
+The shared ``OwnerDetailAcceptance`` helper in ``editsecondary`` now owns the
+ordered owner/list/original-object/tree guard used by both Address and URL tabs.
+It snapshots complete persisted fields, checks the original open writable tree,
+list identity and ordered object identities, and stages accepted fields into
+the same original object exactly once before the native add/edit callback.
+The existing ``EditSecondary`` behaviour for other editor types is unchanged.
+
+Rejected Address drafts stay open. Callback uncertainty blocks replay and does
+not roll back unknown owner-side effects. Cancel restores only the detached
+child; shared Citation/Note saves remain independent from Address membership.
+Accepted additions scroll by identity only while the same owner/model survives,
+and queued sources are removed on retirement. Complete private snapshots and
+callback closures are released through native secondary-editor cleanup.
+
+Native owner URL authoring boundary
+----------------------------------
+
+I bind ``EditUrl`` fields to a complete detached ``Url`` while retaining its
+six-argument constructor, original-object window key and direct Save entry point.
+Native secondary-editor Cancel/restoration acts on the detached object. Parent
+Save therefore cannot commit an unaccepted child URL draft. Complete path,
+description, custom type and privacy retain their existing serialisation and
+explicit raw-address Jump behaviour.
+
+``WebEmbedList`` supplies a detached acceptance callback that captures original
+tree/path/open/write state, owner/list lifecycle, ordered object identities and
+the exact original URL fields. It rechecks that capture before copying accepted
+fields into the same original URL object. Accepted additions append that identity
+once; accepted edits rebuild it once. Duplicate value rows remain independent,
+and native owner Save/Undo is unchanged. Queued post-add scrolling resolves the
+accepted identity in the current visible model and is cancelled on retirement.
+
+Legacy callbacks still receive the original URL identity after explicit
+acceptance; ``None`` means success and explicit ``False`` retains the draft.
+Callback uncertainty blocks replay and does not claim rollback of owner-side
+effects. Retirement releases captured private contents and callback references.
+
+Native Place-format catalogue publication
+----------------------------------------
+
+I deep-copy the original Place catalogue and track original row identities
+separately from their numeric persisted indices. All field edits, Add/Remove and
+explicit default choices stay local until Apply. Full remains protected;
+invalid active levels retain their fields instead of leaking through selection
+changes. Existing slice/``p`` offsets, duplicate names, language, reversed order
+and street semantics remain. Unavailable street/default values remain explicit.
+
+The editor captures original catalogue/list/object identities and every field,
+Preferences/tree context, selected default and exact XML bytes or absence.
+Publication rechecks that context, persists detached formats, then publishes the
+remapped default, live catalogue and existing no-argument callback once. Cancel
+never invokes acceptance. Complete Preferences models suppress transient change
+signals and restore the numeric default, including a labelled unavailable value.
+Choosing a default is required if an unavailable index would be rebound to a new
+row. Native display falls back to Full for an out-of-range index without rewriting
+the saved preference.
+
+``PlaceDisplay.save_formats()`` retains its existing live-catalogue call and
+adds optional detached formats/file-baseline arguments. It writes the unchanged
+XML schema into a same-directory temporary file, flushes/fsyncs it, rechecks the
+saved baseline and replaces the destination. Failed preparation leaves the
+preceding file intact. Complete XML loads publish together; malformed/empty
+files cannot leave a partially appended catalogue. No new IDs enter the schema.
+The file checks are optimistic; separate processes are not mutually locked.
+Confirmed unchanged-file failures permit explicit retry. Conflicts or uncertain
+outcomes retain the draft and block replay, with saved-file and live-display
+completion reported separately.
+
+Native Name-format draft publication
+------------------------------------
+
+I keep inline Name-format rows in an independent GTK model. A provisional Add
+has no live registry ID and cannot become the default. Entry previews and
+acceptance use canonical translated/quoted templates without XML escaping.
+``NameDisplay.validate_format`` strictly compiles both native cooked/raw paths
+and evaluates the existing example; it does not cache error fallbacks. Ordinary
+format rendering keeps its existing fallback and compilation defaults.
+
+Preparation uses a detached NameDisplay copy and the native Add/deduplication
+API. Publication binds formatter wrappers through the live ``set_name_format``
+API, avoiding closures over copied catalogues. Exact original tree/path/open/
+write state, complete registry, metadata and defaults are checked before
+publication. Complete accepted models are prepared first; GTK selection
+callbacks are held while the live definitions and custom metadata, including
+inactive formats, are published and choices are rebuilt by ID.
+
+Esc/unfinished Close affect only the independent draft. Invalid or conflicting
+templates retain their text and original row identity. A pre-publication failure
+restores captured registry/metadata; unconfirmed restoration or failure after
+publication blocks replay and retains recovery text. The normal metadata
+persistence lifecycle remains, with no new transaction or forced disk flush.
+Remove retains inactive definitions and falls back only for a removed default.
+Saved inactive/unavailable display and sort IDs receive honest Name Editor
+choices while preserving native default rendering and unchanged serialisation.
+
+Native embedded Note-link drafts and Undo
+----------------------------------------
+
+I capture the original editor/buffer/owner/tree/path, complete styled-text
+serialisation and half-open selection or exact LinkTag identity and every range
+before opening the nonblocking Link Editor. Acceptance rechecks that capture
+and editable state. Per-type target drafts retain literal malformed/unavailable
+recorded addresses. Picker/new-record generations reject retired or superseded
+drafts; target resolution uses the original tree. Saved record edits remain
+separate native operations.
+
+``UndoableStyledBuffer.replace_link`` records the complete before state before
+changing any tag. It replaces the captured ranges under native Undo suppression,
+records the complete after state and appends one nonmergeable style action.
+Normal style/change notifications follow the completed action. Existing text,
+other formatting and all ranges of the edited LinkTag remain. Native Undo/Redo
+reconstruct the saved styles through the existing action handlers.
+
+The five-argument ``EditLink`` constructor and ``callback(uri)`` contract remain;
+``None`` still means acceptance and explicit ``False`` leaves a rejected draft
+open. Callback failure blocks replay. Retirement releases captured private Note
+content, target drafts and the callback. ``EditUrl`` remains a separate workflow.
+
+Native Name grouping and acceptance
+----------------------------------
+
+I keep ``EditName`` cleanup free of Name writes. Every unaccepted close restores
+the original serialised Name in the same object, while accepted grouping
+normalisation occurs on a detached candidate before callback publication.
+SurnameTab's existing update/post-rebuild callbacks are connected after field
+initialisation, covering surname edits, primary selection, add/remove and order.
+Inherited grouping follows the current primary surname; a deliberate local
+choice survives later surname changes. Guarded programmatic updates preserve
+that distinction and never re-enable read-only grouping fields.
+
+The native local/global decision branches remain. Prompts use the current
+surname's mapping, and acceptance checks the exact Name, override choice,
+original database/path/open/write state and mapping again after confirmation.
+The Name callback is attempted once. Callback/cleanup failures retain explicit
+uncertainty and cannot replay acceptance. Name identity, complete serialisation,
+surname semantics and Person Save staging remain.
+
+Shared mapping writes still occur after closing the Name Editor, retaining the
+native deferred-rebuild contract. Their original owner and mapping are checked
+before publication; failures distinguish already accepted Name staging from
+unconfirmed shared mapping. DBAPI grouping body failures abort only an owned
+low-level transaction. Enclosing transaction authority, commit uncertainty and
+the existing person-groupname-rebuild notification contract remain.
+
+Shared Tag organiser priority publication
+----------------------------------------
+
+I retain native Up/Down ordering, shared name/colour saves and non-batch priority
+Undo. Complete catalogue reads precede visible row clearing and establish an
+exact handle/priority baseline. Initial read failure disables mutation while
+leaving explicit reload available. Close prepares the full priority proposal,
+checks catalogue membership and priorities again inside ``DbTxn``, and commits
+fresh Tag copies so independent current name/colour values survive.
+
+Visible priority cells change only after the transaction normally returns.
+Conflicts and failures keep the modal order draft. A body-complete exit failure,
+or an attempted write without a fresh unchanged-priority proof, prevents replay.
+Failure after a confirmed save is labelled saved presentation failure and also
+blocks further catalogue mutation. Explicit reload confirms draft replacement;
+explicit discard and window-close confirmation affect local ordering alone.
+
+Native additions extend the expected priority baseline without silently rebasing
+other saved priority changes. Completed shared Tag authoring and owner membership
+remain separate. Existing deletion rules are retained; a failed deletion no
+longer claims rollback and blocks further catalogue mutation while retaining
+its error and any saved-catalogue read failure. This does not change backend
+transaction or Undo semantics.
+
+Detached shared Tag authoring
+----------------------------
+
+I retain ``EditTag(db, uistate, track, tag)`` and add optional exact ``dbstate``
+and native append-priority context. The editor uses ``Tag(tag)`` as its draft,
+preserves the complete saved baseline and the caller object's separate baseline,
+and keeps modal validation failures open. Native RGB conversion and duplicate
+names remain. Before and inside the existing non-batch transaction, saves check
+the original database/path/open/write state, absence of another transaction and
+the exact saved Tag snapshot. An independent priority change cannot be replaced
+by a stale whole-record commit.
+
+``saved`` and ``return_tag`` describe confirmed success. The supplied Tag is
+updated only after success and only if its own captured state is unchanged.
+Native new-tag assignment and organiser Add/Edit consume explicit success and
+check original ownership; editor row updates find the typed handle rather than
+reusing a stale iterator. New native tags compute their initial priority at save,
+while legacy callers retain their supplied new-tag priority by default.
+
+Commit-stage exceptions remain uncertain and prevent repeated saves. Earlier
+failures allow explicit retry only when a fresh read matches the original Tag
+(or shows the attempted new handle absent) and no native transaction remains.
+Reload stages current saved values, confirms draft replacement, then rechecks
+the exact snapshot before publication. Original-tree callbacks disable writes
+without changing the draft. Close disconnects those observers and releases
+unpublished values. The organiser's existing priority and deletion workflows
+retain their own semantics; owner checks now also cover their tree lifetime.
+
+Detached native calendar transitions
+-----------------------------------
+
+I track ``EditDate``'s control calendar separately from its retained Date copy.
+The control calendar advances after an empty or populated transition, so a
+later draft is interpreted in the calendar selected for those controls.
+``build_date_from_ui()`` captures six native values without rendering; the
+candidate helper commits pending numeric input and applies ``Date.set()`` to a
+detached copy. It also retains explicitly cleared text. No change to core Date
+validation, conversion, calendar definitions or New Year semantics is made.
+
+Calendar changes capture the old New Year before updating any controls. Empty
+dates set the selected calendar explicitly; populated dates use native
+conversion when their candidate calendar differs. Dual-date Julian handling
+remains native. Complete replacement month models retain the ComboBoxText
+schema, and numeric/month bounds reject values the controls would clamp.
+Publication suppresses intermediate callbacks. Failed transitions restore the
+original models, selector and literal fields, retaining an explanation through
+the calendar's trailing validation signal.
+
+One sensitivity policy covers numeric/text-only mode, compound dates,
+Gregorian pickers, fixed New Year and the Julian dual-date lock. Gregorian
+preview rendering follows validation and cannot feed back into field changes.
+User picker edits update all changed components before validation. Original
+callback entry points, constructor, detached OK result and Cancel behaviour
+remain available to native callers and extensions.
+
+Integrity repair lifecycle and retained outcomes
+-----------------------------------------------
+
+I retain ``Check``'s constructor-driven GUI/CLI entry contract and ``BatchTool``
+consent, all repair rules, their order, the family convergence loop and the
+legacy cross-table precheck. The operation captures its original database and
+path before consent and rejects an unavailable owner or existing transaction
+before repair. Owned progress wraps native event dispatch with owner checks;
+missing-media actions and replacement choosers recheck that owner before writes.
+Their modal cleanup now runs even if a decision fails.
+
+Repair transaction entry, completed rule body, normally returned transaction,
+reference-map maintenance and view notification remain distinct stages. A
+normally returned transaction confirms saved repairs; body/abort/commit failures
+do not imply rollback, particularly for non-ACID batch backends or errors after
+SQL commit. Failed outcomes use retained counters without claiming saved fixes.
+Confirmed repairs retain the original detailed report where records remain
+readable; report construction and display failures cannot replay repair.
+
+``Callback.signals_enabled()`` exposes instance suppression independently of the
+global flag. The tool restores only suppression it acquired and closes each
+owned progress meter once, retaining cleanup errors. View refresh checks the
+original owner, available instance notifications and absence of a pending native
+transaction. Optional report recovery requests only view notification.
+
+DBAPI reference-map rebuilding retains its tables, serializer and callback
+contracts. It aborts body failures only when it began its own low-level
+transaction; an enclosing transaction retains its authority. A rollback failure
+uses the existing ``DbWriteFailure`` with both errors. Commit failure stays
+uncertain and is not followed by a speculative abort or repair replay. Backend
+batch semantics remain unchanged.
+
+Shared CSV dialect identity and pre-open resolution
+--------------------------------------------------
+
+I use the gen-only ``gramps.gen.utils.csvdialect`` resolver in the native settings
+page, bounded import assessment, import execution, ``CSVTab`` and ``CSVWriter``.
+``csv.dialect`` and ``csv.delimiter`` remain the shared configuration keys.
+``__gramps_custom__`` is the stable Custom identity; the resolver also accepts
+legacy English and current-language Custom labels without changing preferences.
+Other names retain Python's registered-dialect semantics. Unrecognised older
+translations and unavailable add-on dialects require an explicit choice.
+
+The settings page selects its initial controls before connecting change handlers,
+preserving unknown saved names and literal delimiters during construction. Only
+explicit choices publish settings; the original callback entry points remain
+available. Custom delimiter changes also retain the stable identity. Invalid
+Custom delimiters remain visible with deliberate recovery; registered formats
+use their own delimiter independently of the saved custom delimiter.
+
+The resolver materialises and validates a complete native dialect. Both writers
+resolve it before opening/truncating output and use the resulting frozen dialect
+object. Import execution resolves before starting its write transaction; invalid
+settings raise the existing import exception. Bounded review uses the same
+resolver and reports the actual resolved delimiter. Existing quoting, registered
+format options, platform encoding/BOM/newline behaviour, export boolean returns
+and assessment limits remain. Successful resolution does not guarantee later
+file-write success or make the whole export atomic.
+
+Native typed selector result and preview retention
+-------------------------------------------------
+
+I retain ``BaseSelector`` constructor, native model arguments, column
+declarations, search/exact-match hooks and object-returning callbacks. Explicit
+Find/Clear capture the full native search tuple; sort and passive rebuild use
+the last successfully applied tuple. An optional SearchBar preparation callback
+captures the selector query before native status updates service pending events;
+the original apply callback still receives no arguments. Request serials stop
+superseded or retired applications after those updates. A candidate model is constructed before
+the visible model is replaced. Publication checks the original database object,
+path, open state, request serial and skip set. Failed preparation retains the
+preceding model and its query/sort/marks with explicit request retry. Native
+construction remains synchronous; it has no cooperative builder interface.
+
+I preserve marked record identities and native group references, expansion,
+keyboard cursor and viewport anchor independently of single-row ``goto_handle``.
+``SelectCitation`` discriminates Source/Citation using each node's ``secondary``
+flag rather than guessing from handle presence. Acceptance reads every marked
+native object from the originating tree before returning any result and checks
+the unchanged selection. Missing/read-failed entries retain the dialog. The
+existing Person group activation, Place alternate-name column and subclass
+getters remain. SearchBar stops post-apply focus/status work after destruction.
+
+Media previews stage an offscreen strip in idle slices of at most four items or
+twelve milliseconds between items. An individual native record/thumbnail read
+is synchronous and cannot be interrupted within that call. Original tree,
+selection generation, selected handles and Media signal revision must still
+match before publication. Failure retains a complete earlier strip and explicit
+stale/retry feedback. Media changes invalidate work without automatic read retry.
+Models retain handles rather than whole Media objects; close/tree retirement
+removes the source, disconnects observers and clears private previews. Gallery's
+multiple-choice route consumes native Media objects and creates references from
+their handles. This does not change the selector's single/multiple return types.
+
+File thumbnail freshness retains the existing thumbnail helper's policy.
+
+Original Columns configuration and retained presentation
+--------------------------------------------------------
+
+I retain the original ``ColumnOrder`` positional arguments and no-argument
+``on_apply`` callback. Native ListView supplies optional proposal/read callbacks
+bound to the exact configuration window, view schema and original database/path.
+The proposal keeps existing rank/visible/size keys, with widths in pixels mapped
+by model-column identity. It retains hidden and elastic widths rather than mixing
+``PersistentTreeView.get_columns_size()`` font-relative values into pixel sizes.
+Draft replacement is staged completely; toggles follow the current model.
+Keyboard move buttons act only on that draft and preserve the fixed tree column.
+
+I use the existing layout schema and string-returning ``apply_layout`` contract.
+It now prepares a candidate model before column publication and temporarily
+observes native saved-record signals. Publication rejects changed database/path,
+model, applied query, column settings or positional spacing. The latest Find
+draft, selection, native expanded groups, sidebar drafts and scroll are captured
+after preparation. ``build_tree`` consumes a supplied presentation model without
+destroying the retained original. Failure restores owned settings and the
+original complete model; independent settings remain intact. Native construction
+remains synchronous. Named layouts keep their explicit saved sort, while original
+Columns Apply keeps its first-visible-column ascending reset.
+
+Original Columns requests session publication separately from persistence.
+The page checks ``save_with_result()`` and retains exact applied settings for a
+save-only retry. That retry checks original-owner availability and unchanged
+column values, and does not invoke model construction or Find. Reload retains
+the old draft until a complete current draft is prepared and asks before replacing
+unpublished edits. The existing configuration-close recovery remains available.
+Font-relative spacing is cleared as part of column publication and regenerated
+after allocation using the existing exact-model/database/active-view guard and
+normal application-setting persistence cadence.
+
+Detached book composition and complete catalogue recovery
+--------------------------------------------------------
+
+I retain intentional ``Book(..., exact_copy=True)`` section sharing. The native
+``exact_copy=False`` path captures identity, all seven layout/output settings and
+every section occurrence before invoking fresh report constructors. Plain scalar
+and container values are copied without traversing a database, menu, handler or
+service. Unsupported object types and cyclic graphs identify the affected option
+and abort preparation. Repeated report IDs retain independent ordered sections
+and stylesheet names. ``BookItem.set_option_values()`` applies detached values
+through both native handler and menu contracts; opening saved compositions uses
+the same path. New report defaults remain available when an older saved entry
+does not define them. Custom paper-size setters copy their input arrays.
+
+Save prepares the continuing composition before changing the saved map, source
+identity or dirty flag. It then rechecks the original tree/path, current
+composition/name and confirmed saved-entry identity before publishing the native
+save and replacement. Existing report constructors and callbacks remain native;
+arbitrary add-on side effects are outside this preparation guarantee.
+
+``BookList.parse()`` reads the full source before using a detached book map.
+UTF-8 and legacy system-encoding fallback remain. Complete structural parsing
+and all required report construction precede publication into the existing map
+object. Root/element hierarchy, duplicate book/option names, list lengths and
+margin positions reject destructive partial interpretations. Failure retains
+the previous complete map and a visible ``get_load_error()`` with file/book/report
+context; construction remains non-raising. Missing files remain an ordinary empty
+catalogue case. External entity retrieval is disabled.
+
+Native Open/Manage/Save guard complete-read availability. Explicit retry keeps
+the current composition; pending saved edits are discarded only after explicit
+confirmation and a successful complete read. Read/write failures retain local
+selectable recovery details. The CLI book action reports read failure with an
+error exit before name lookup. Existing staged deletion and deferred close-write
+contracts remain. XML-character checks, content signatures, resolved targets and
+the native permission-preserving replacement helpers protect complete UTF-8
+writes. File comparisons do not lock another writer during the final replacement
+interval. Unsupported values retain the existing XML type representation rules;
+detachment does not claim a new serialization format.
+
+Detached native database-owner editing
+-------------------------------------
+
+I bind the original nine ``MonitoredEntry`` controls to ``Researcher(original)``
+and retain the complete ``serialize()`` baseline, including inherited fields.
+Preference-to-draft copy changes only the nine exposed fields. Applying rechecks
+the captured database object/path, open state, write permission and unchanged
+owner before calling the existing ``set_researcher()``. This retains native
+metadata-close/export semantics and does not introduce record Undo or force a
+backend metadata transaction. Backend errors are distinguished by a fresh owner
+reading: unchanged values permit explicit retry; matching applied or uncertain
+values block a repeated application.
+
+Preference copying captures the nine keys and draft values before a separate
+scope confirmation, then checks both again. ``save_with_result()`` uses the
+existing complete settings persistence. Failure restores only captured values
+still matching the proposed copy, verifies restoration even when a notification
+raises, and retains independent edits. Contact values and exception messages are
+not logged. If the editor retires during copy, future setters/save are stopped
+and rollback finishes before managed window-size persistence can run. Tree
+replacement disconnects the observer and releases monitored draft references.
+
+Transactional native report stylesheet management
+------------------------------------------------
+
+I preserve the public ``StyleSheetList`` constructor, ``SheetParser`` callbacks,
+writer hooks and successful ``save()`` return value. Complete reads stage a
+detached map and publish into the existing map object only after parsing succeeds.
+Missing files remain an ordinary constructor case; malformed XML, invalid
+attributes and incomplete style/table structure retain the preceding complete
+map and a recoverable ``get_load_error()``. Repeated explicit reads retain the
+original overlay semantics. External entity retrieval is disabled.
+
+``create_draft()`` copies every style and its captured file identity. The native
+manager and inner editor stage independent changes. ``apply_draft()`` prepares
+the publication copy, persists the whole draft, and only then updates existing
+readers. Cancel and failed Save never publish draft edits. The manager calls its
+report callback only after persistence, and reports a callback failure as a saved
+result. The legacy ``GuiStyleOption`` route updates its options only after manager
+acceptance. Combo and manager rows retain exact stored keys independently of
+localised labels; missing selected keys resolve explicitly to ``default``.
+
+I serialise every original paragraph/font/table/cell/graphics control before
+creating a same-directory temporary file. XML attribute whitespace and graphics
+paragraph names are escaped; characters XML cannot represent are rejected.
+Explicit UTF-8 bytes are written, flushed and synced before replacement through
+the existing permission-preserving ``configmanager`` helpers. Resolved symlink
+targets remain in place, while read-only and hard-linked targets are refused.
+Content signatures are compared before staging and again immediately before
+replacement, preventing known stale drafts from overwriting external edits.
+These comparisons do not lock out another process during the final replacement
+interval. Temporary-file cleanup is independent of save success.
+
+Native add-on preparation and recovery
+-------------------------------------
+
+I share ``AddonPreparation`` across ``AddonManager`` Install/Update and the
+original scheduled/manual ``UpdateAddons`` notification workflow. An iterative
+dependency traversal freezes the entire graph before extraction, detects native
+ID cycles and retains exact existing registration ownership. Bare ``do`` IDs
+remain compatible. Missing IDs resolve uniquely within the requester's catalogue
+origin, then uniquely across enabled catalogues; ambiguity never uses list order.
+Catalogue origin plus ID remains the acquisition and recovery identity, while
+runtime registration continues to use the original global plug-in ID.
+
+I check external requirements across the plan before preparation and consult
+``addons-allow-install`` for each missing Python module. Local operation details
+retain complete archive/pip messages, dependency results and the stopping stage.
+Explicit Retry survives metadata updates that remove the usual Update control;
+the captured catalogue content and current enabled origin are rechecked. A
+retired manager stops subsequent side effects and releases its recovery state.
+
+``load_addon_file`` retains its boolean contract and optionally appends extracted
+registration directories. I rescan only those directories, confirm the requested
+ID/type/version, and keep registration failure separate from activation.
+``reg_plugins(load_ids=...)`` limits startup hooks and rule integration to the
+requested IDs and propagates scoped activation failures; omitted ``load_ids``
+retains the original loading contract. ID, filename and Python module caches
+prevent an updated module from being described as active. A dependency needing
+restart propagates that result to dependants. Existing hidden settings, GUI icon
+loading, native hooks/rules and explicit manual restart remain in place.
+I retain pending restart IDs in the native manager for the process lifetime,
+including new Views and failed hooks after module loading. Closing a catalogue
+window or explicitly reloading modules does not prove those native workflows
+were reconstructed; their restart requirement is not silently cleared.
+
+Update rows preserve original columns 0–6 and append Project/Outcome at 7/8;
+``ListModel``'s trailing object column retains the complete offered snapshot and
+its origin/ID/version/archive key. Sorting uses row references rather than saved
+iterators. I freeze selected unfinished entries and resolve every selected graph
+before batch files change. Explicitly selected dependency releases participate
+in that resolution; competing releases for one runtime ID are refused. Completed
+archive steps retain exact registration objects/signatures, full local journals
+and activation/restart outcomes, so shared selected dependencies and retries do
+not re-extract completed code.
+
+Native progress counts only frozen selected entries. Cancellation is serviced
+between synchronous requirement, module, extraction and activation steps and
+leaves remaining entries pending. A failed dependency suppresses repeat attempts
+for its dependants while independent selected entries remain executable. The
+notification window stays open for result inspection and Retry Selected; only
+Close returns its native modal loop. Its legacy ``rescan`` still signals possible
+file changes, while ``registration_handled`` prevents the two native entry routes
+from repeating a broad registration/reload after scoped handling. ID-based
+previously-seen preferences and original notification tuple formats remain.
+
+Both catalogue readers reject late generations after owner retirement. Add-on
+Manager stages complete rows before publishing and retains its old reading on
+retrieval or construction failure. Selection and scroll are captured immediately
+before successful replacement, so choices made during retrieval survive. Python
+install preference changes refresh current actions locally without fetching a
+new catalogue. Update notifications retain original offered entries and outcomes
+when their complete dependency-catalogue refresh fails.
+
+Captured native add-on diagnostics
+---------------------------------
+
+I append ``PluginDiagnostic`` snapshots to the legacy registered/loaded models
+at columns 5/6, retaining existing ID, status and exception-column contracts.
+Rejected registration decisions have their own reading and never become expert
+action targets. Native scanner/failure/success lists are detached before staging
+complete replacement models. Metadata refresh preserves surviving occurrence
+selection and current sorting without registration rescans or code imports.
+
+Snapshots freeze full local text, descriptive fields, exact occurrence keys and
+the original ``PluginData`` object plus ID/type/version/source signature. Expert
+Load/Edit/Hide recheck that identity. Hide/Unhide uses fresh manager state and
+does not write a stale iterator after synchronous reload notifications. Original
+GUI load and default-file-open routes remain. Reload requires its exact response;
+cancellation and other responses cannot trigger it. Catalogue issue buttons
+hand their captured decision to the same status/reader workflow.
+
+I retain raw diagnostics in a read-only native reader. Its separate report adapter
+provides a non-emitted record with empty message/arguments and frozen exception
+type/callsite metadata, without exception objects or traceback frames. The existing
+report UI normalises call sites and keeps raw/system details excluded by default.
+No unrelated live log buffer is included. Managed ownership retires readers,
+private buffers, metadata observers and report children when their owner closes.
+
+Exact online Help and diagnostic handoff
+---------------------------------------
+
+I use ``help_target`` for the shared native manual and Welcome links. Relative
+wiki titles retain the existing locale suffix and MediaWiki anchor encoding;
+already-localised titles avoid a second suffix. Default-page sections survive.
+Absolute HTTP targets retain their exact query, encoding and existing fragment.
+An explicit section is appended only when the absolute target has no fragment.
+
+``launch_url`` captures desktop acceptance independently of page loading and
+reports launcher exceptions without harvesting their potentially private
+arguments. ``display_url`` retains the existing immediate opening and offers
+native recovery only after failure. Retry reuses the captured URL; explicit
+Copy changes only CLIPBOARD. The owner controls reader destruction, retry and
+focus restoration. No networking, browser configuration or automatic retry is
+introduced. The diagnostic assistant uses independent tracker feedback and
+copies only the tracker URL. Copying it retires the current report-copy claim;
+the selected diagnostic draft and raw-detail opt-ins remain intact.
+
+Managed editor contextual Help
+------------------------------
+
+I install the window-level Shift+F1 fallback after ordinary GTK key handling.
+Annotated fields retain their own descriptive metadata. The shared editor Help
+registration declares the existing button without replacing its callback;
+unregistered dialogs can expose their native Help response. The main action
+selects only visible owned active/modal windows before using the main window.
+
+``ControlShortcut`` providers describe the original tab, list and surname-cell
+handlers using explicit text and current button/edit availability. They read no
+field contents, tooltips or record-derived titles. I keep the native handlers
+and modifier rules unchanged; application shortcuts retain their separate guide.
+Providers release on widget destruction. A local explanation captures the exact
+owner, control and Help route, avoids duplicate readers, destroys with its parent
+and rechecks that route before dispatch. Focus returns only to the surviving
+original control. Add-ons can declare their own metadata through these hooks.
+
 Please consult the API documentation, and the development section of `our wiki <https://gramps-project.org/wiki/index.php?title=Portal:Developers>`_\ .
+
+Native Undo queue ownership and outcomes
+---------------------------------------
+
+I bind Undo History to the captured open database ID, object and undo manager.
+Rows carry native transaction objects; a full ordered fingerprint retains their
+journal ranges, timestamps and descriptions. Detached replacement models publish
+only after complete reads, preserve transaction selection and unblock handlers in
+``finally``. Clear confirmation and each multi-step dispatch recheck that exact
+owner, queue fingerprint and next transaction. Tree retirement erases readers.
+
+The journal reader uses ``DbTxn.get_recnos()`` and ``get_record()`` to retain every
+ordered occurrence. Before/after records decode into fresh detached native
+objects, including all primary record types and styled Notes. Reference entries
+and undecodable payloads remain literal. No current-tree label lookup is used.
+
+In ``DbGenericUndo``, I apply native journal reversal/order and reference updates
+inside the backend transaction, then move queues only after a known commit.
+Notifications follow the saved state; their failures do not change a successful
+result into a retry. Begin failure does not abort an unowned transaction.
+Successful pre-commit rollback preserves both queues. Failed rollback or uncertain
+commit latches the manager; reopening the dialog cannot clear that state. Custom
+backends retain their own contracts and need equivalent outcome semantics.
+
+The main Undo/Redo routes release busy cursors in ``finally`` and distinguish
+aborted, saved-with-display-failure and uncertain outcomes. A missing history
+window is checked explicitly; inner refresh errors are reported separately.
+
+Native Clipboard capture and reuse
+----------------------------------
+
+Source/Citation attributes, DNA attributes and shared-ancestor evidence use
+their existing ``sattr``, ``dnaattr`` and ``sharedancestor`` targets and complete
+native payloads. Destination entries come directly from each registered wrapper's
+target objects, retaining add-on flags and IDs even outside the global catalogue.
+
+I retain wrapper constructors, registrations, native target names and four-field
+tuple/list contracts. The receiving instance's full catalogue decodes list
+payloads, including add-ons. Secondary copies preserve their full original
+payload and repeated fields. Primary links bind the exact captured database;
+secondary linked availability uses native recursive embedded-reference inventory
+with the existing Tag policy. Missing records and read failures retain readings.
+
+Outbound tuples use Clipboard-owned copy identity and no source reorder index.
+Drag begin captures ordered wrappers/payloads and model/tree ownership; data-get
+serves the requested supported atom and rechecks availability. Local Clipboard
+ordering resolves exact retained rows and never requests source-record deletion.
+List-view drag batches label each handle with its actual record target, including
+mixed Source/Citation Tree rows. Complete decoding precedes publication; capture
+failure removes only rows from that batch.
+
+I expose detached copied fields and complete styled Notes separately from guarded
+live editing/navigation. Reader removal, tree retirement and window closure erase
+reader buffers and captured menus. Database, configuration, model, selection and
+window subscriptions have owned lifetimes; closing retains only the intended
+Clipboard model. Generated filter expressions escape each current literal ID
+and refuse unavailable captured records rather than widening a partial selection.
+
+Native bookmark ownership
+-------------------------
+
+I keep the eleven typed bookmark handlers, configuration names and subclass
+hooks. Each manager owns its database subscriptions and menu generation. Only
+the displayed manager publishes ``GoToBook``; callbacks capture the tree,
+collection and generation, then reread the target before dispatch. Rendering
+never edits the collection. Missing dependent labels fall back to the target ID.
+
+The organiser captures its original database and collection, keeps unavailable
+rows and resolves displayed handles against the live ordering. I retire it on
+tree transitions and finalise its original changes once across managed close,
+Close and Escape; Help keeps the session open. Native bookmark metadata
+persistence remains separate from record transactions. Generic navigation uses
+the view's declared type and group; Citation Tree rejection remains typed.
+
+Typed native History and recent navigation
+-----------------------------------------
+
+``History`` preserves repeated navigation visits independently of unique MRU
+recency. Bounds are checked before cursor changes. Deletion maps original visit
+positions to survivors, preserving the exact current occurrence when possible;
+only deletion of that occurrence selects a preceding or following neighbour.
+Empty/reset/rebuild paths emit an empty active identity. Original Person startup
+selection and native future-branch pruning remain. Database subscriptions are
+owned and disconnected when rebinding; retired database signals cannot modify
+the current history.
+
+``NavigationView`` releases Back/Forward locks in ``finally`` and updates both
+boundary controls from actual cursor state. Empty activation clears selection
+and dispatches the native view's empty-record path. Recent menus select the newest
+MRU tail while excluding the current record. Captured callbacks bind database,
+history object, native type/group and menu generation, then re-read the exact
+target. Label failures retain history rather than deleting or redirecting records.
+Active-view dependent-record and display observers refresh labels; inactive
+views cannot publish the shared recent section. Original actions, accelerators
+and mouse controls remain.
+
+Source and documentation are implemented without execution checks. GTK signal,
+menu, view-empty-state and callback behaviour, backends, add-ons, localisation,
+accessibility and platform parity remain unverified.
+
+Native Citation visit ownership
+------------------------------
+
+The five original ``Citations`` registrations reuse ``ReferenceGramplet`` with
+a ``TreeStore`` staging hook. Original Source-grouped column indices and the
+persistent preference key remain. A single traversal drives rendering and tab
+visibility; direct EventRef evidence is no longer omitted by presence detection.
+Person scope retains own-Family EventRef visits, names, attributes, addresses,
+associations, media and LDS Places. Other roots retain their original narrower
+scopes. No repeated reference, Family occurrence or nested evidence visit is
+deduplicated.
+
+Hidden row keys include the complete structural visit path and Citation-list
+index. Entries copy the evidence object's fields, shared Citation/Source signatures
+and every owning primary record in the visit's lineage. Menu callbacks capture
+these entries; original tree/root/revision and fresh lineage signatures guard
+dispatch. Source rows edit the shared Source; Citation rows keep shared Citation
+editing independent of detail-owned evidence.
+
+Direct maintenance uses ``EvidenceAttachmentTarget``. Enclosing secondary routes
+use ``EventParticipation``, ``MediaAttachmentTarget``, ``RecordAttributeTarget``,
+``RecordDetailTarget`` or the reusable GUI ``PersonDetailTarget`` helper.
+``persondetails.py`` matches native payload identity and full ordered detail
+snapshots without importing or constructing a navigation view. Nested reference
+attributes open their exact enclosing participation/attachment, with the inner
+position retained in the explanation. Owner Save and separate shared-record
+saves remain unchanged. Missing links remain visible without synthetic records.
+Source add/update/delete/rebuild signals now refresh dependent readings.
+
+Complete replacements preserve exact unchanged selection; cancellation/failure
+keeps previous groups. Tree retirement clears grouped caches as well as tables.
+Native reads, serialisation, formatting and final GTK publication remain
+synchronous. Source and documentation are implemented; GTK/backend/add-on,
+localisation, accessibility and platform behaviour is explicitly unverified.
+No execution checks were run for this batch.
+
+Native Note and To Do Gramplet ownership
+--------------------------------------
+
+``Notes`` and ``NotesOf`` reuse ``ReferenceGramplet`` for complete detached
+readings and exact hidden payloads. Entries copy full Note serialisation and
+styled text alongside ``EvidenceAttachmentTarget`` with the original index in
+the owner's complete ordered Note list. Native ``NoteType.TODO`` filters known
+Notes without compressing maintenance positions or deduplicating handles.
+Unavailable links retain an unresolved row. ``NoteNotes`` keeps the single active
+Note contract. Preview uses ``Note.FORMATTED``/``Note.FLOWED`` wrap semantics;
+``page_index`` does not shadow the base ``current(snapshot)`` lifetime method.
+
+``ToDo.create_for_owner`` preserves the existing separate native Note save and
+immediate attachment transaction. Its callback captures database/type/handle and
+ordered Note handles before opening ``EditNote``. It ignores subsequent active
+selection, checks the original tree and saved Note, rereads the owner inside
+``DbTxn``, compares the complete attachment list and commits that fresh owner.
+An unavailable/changed attachment target leaves the independently saved Note
+available and reports the failure. It never commits mutable ``self.obj``.
+New reuse uses the exact selected native To Do Note and stages its append through
+``capture_append`` in the owner editor; owner Save remains explicit.
+
+``ToDoGramplet`` keeps whole-tree scope independent of active navigation. It reads
+all native To Do Notes and every returned backlink context, including missing
+owners; owner menus carry fresh typed signatures. Standalone Note creation and
+explicit owner-selection reuse remain separate. Tree retirement clears retained
+styled content, inventories and menus. Source and documentation are implemented;
+no execution checks were run for this batch.
+
+Native backlink-owner Gramplets
+------------------------------
+
+The original nine ``Backlinks`` registrations reuse ``ReferenceGramplet`` for
+complete retained discovery and exact typed actions. Native backlink iteration
+preserves backend order and repeated returned pairs; keys include the per-pair
+encounter occurrence. The original Type/Name/Date displays, date sorting and
+conditional Date visibility remain. Copied root/owner signatures bind editors,
+menus, navigation and drag payloads to their originating tree and revision.
+The explanation explicitly distinguishes owner backlinks from field/reference
+occurrence enumeration; no secondary identity is inferred.
+
+``drag_begin`` captures the original selected entry. ``drag_data_get`` freshly
+resolves that captured root/owner and checks the requested native atom before
+emitting the unchanged ``(atom_name, id(self), handle, 0)`` pickle payload.
+Later selection cannot redirect it. Existing drag targets remain, and DNA Test
+owners use the already-existing ``DNATEST_LINK`` contract; no DNA Match or
+unknown add-on drag format is invented. Actual owner types dispatch their own
+native editor, including DNA owners returned by the backend.
+
+Middle-click and menus select/capture their actual pointed owner; keyboard
+activation, native read-only inspection and Make Active remain. Saved native
+owner/display changes, including DNA namespaces and rebuild signals, retire
+stale actions and schedule complete replacement. Missing owners retain visible
+identity. Tree retirement clears private tables/menus/drag ownership. Native
+queries, one-record copying/formatting and final GTK publication remain
+synchronous. GTK/backend/platform/add-on and accessibility behaviour is unchecked.
+
+Native Gallery attachment authoring
+----------------------------------
+
+The six original Gallery registrations reuse ``ReferenceGramplet`` complete
+reading, captured-root dispatch and optional keyboard-table handling. Each
+``MediaAttachmentTarget`` holds the full ordered deep-copied owner list and exact
+index; repeated Media/crop occurrences are never deduplicated. Staged native
+``Photo`` widgets and table rows publish after complete same-revision preparation.
+Original orientation and screen-height image sizing remain; non-image widgets
+now also retain native Media navigation context. Missing records, missing files
+and thumbnail failures remain distinct visible occurrences.
+
+``GalleryPhoto`` overrides only these Gramplets' Photo gestures. Context menus
+and keyboard actions bind captured entry/root/tree ownership. Explicit file
+opening compares fresh owner/Media payloads, resolved path and captured regular
+file stat identity; it never dispatches a stale cached path. This is an ordinary
+stat comparison, not a content hash or atomic file-open guarantee. Read-only
+viewing/navigation and native read-only record inspection remain available;
+attachment writes keep native manager/privacy/permission controls.
+
+Creation/reuse calls ``add_media_attachment``. Reference edits/removal/order call
+``edit_media_attachment``, preserving the Event ``gallery_list`` versus other
+owners' ``gallery_tab`` contract and native payload-identity selection. Owner
+Save and separate Media/evidence saves remain distinct. Saved Source/Citation
+owners now refresh their actual galleries, along with Media/dependent display
+changes. Tree retirement clears private tables/paths/photos/menus. Thumbnail
+decoding, native file/record reads and final GTK attachment remain synchronous.
+GTK, platform/backend/add-on and accessibility behaviour is explicitly unchecked.
+
+Native reference Gramplet authoring
+----------------------------------
+
+``ReferenceGramplet`` shares complete-reading and action lifetimes for the
+original Events and Children Gramplets. Its native scheduler prepares detached
+``ListStore`` rows in bounded generator slices. Complete replacements keep the
+original ``PersistentTreeView`` columns and preference keys. Hidden row payloads
+retain root/tree/revision, full owner and linked-record signatures, Family-list
+occurrence, exact reference index and the ordered reference snapshot. Sorting
+never becomes reference identity. Selection restoration requires the same exact
+key and copied reference signature.
+
+Events captures ``EventParticipation`` and dispatches reference edits through
+``edit_participation``; creation/reuse uses ``add_owner_event``. Person's direct
+references precede each partner Family occurrence. Children captures
+``FamilyChild`` with both parent slots and invokes ``edit_child`` or the existing
+``add_family_relationship``/``add_person_relationship`` previews. Every repeated
+ChildRef remains; the other-parent Spouse column retains ``find_spouse`` meaning.
+Owner-editor Save, native evidence/privacy, reciprocal links and Undo contracts
+remain the persistence boundaries. No reference is directly committed here.
+
+Menus bind the originating snapshot and payload rather than later selection.
+Dispatch freshly resolves captured root/owner signatures; shared-record editing
+also compares the linked record. Saved Person/Family/Event/Place changes and
+display changes retire stale actions and schedule replacement. Complete rows
+survive cancellation/failure; missing records keep editable owner-reference
+maintenance routes. Tree retirement removes private rows, menus and observers.
+Native reads, copying one object, native formatting and final GTK sorting/model
+attachment remain synchronous. These source changes have not been exercised in
+GTK or checked across backends, platforms and add-ons.
+
+Native custom-filter authoring and persistence
+---------------------------------------------
+
+``EditFilter`` reconstructs exact rule classes with copied arguments and
+regex/case flags using the XML constructor contract. Definition signatures
+guard changed originals; normalised names prevent collisions, and rule edits
+preserve order. Accepted drafts survive failed persistence. Native sidebar
+callbacks run after saving and retain their original selection contracts.
+Plugin-supplied definitions remain cloneable and separate from user entries.
+
+``Rule.filter_references()`` declares ``(namespace, argument_index)`` pairs.
+``MatchesFilterBase`` declares slot zero; native Person relationship wrappers
+declare their slots, including Deep Relationship Paths slot one. Add-ons can
+override this metadata hook. Arbitrary values are never inferred as references.
+Cross-namespace dependency traversal uses an early visited set; deletion binds
+the complete confirmed inventory rather than later selection.
+
+``FilterList`` stages complete file/string loads and retains prior definitions
+on malformed XML, unavailable classes or incompatible arguments. Global reload
+keeps its previous complete instance on failure. Plugin enumeration no longer
+appends transient plugin entries into persistent namespace lists. Save writes a
+same-directory temporary, flushes/fsyncs, rechecks the loaded digest and uses
+``os.replace``. This protects failed writes and ordinary stale-window saves;
+it is not filesystem compare-and-swap against uncoordinated external writers.
+Separate draft export and explicit reload support manual conflict recovery.
+Arguments escape whitespace without trimming; legacy ``sequence`` is retained
+for explicit repair and remains unsupported by native evaluation.
+
+Test retains ``GenericFilter.apply`` and native namespace inventories.
+``ShowResults`` prepares exact-handle rows and detached models in bounded GTK
+slices, publishes complete tables and observes tree/record/display lifetimes.
+Captured rows survive revision changes; stale editor actions retire and tree
+retirement erases private data. No background evaluation thread or automatic
+record acceptance is introduced.
+
+Native immediate-family occurrence reading
+-----------------------------------------
+
+``RelativesGramplet`` reuses ``LineageGramplet`` lifetime, exact native editor,
+occurrence-window and bounded full-copy handling. Its own reader stages an
+``UndoableBuffer`` with original theme-aware ``LinkTag`` links and a detached
+occurrence ``TreeStore`` together. Bounded slices cover partner Families,
+children and all parent-Family ChildRefs. Only complete preparations replace
+the prior summary/table; same-root scroll position and exact table selection
+survive. Person/Family updates now participate alongside add/delete/rebuild.
+
+Partner selection retains the original father-slot comparison. Partner Family,
+child and parent Family ordering and numbering remain; parents are mother-first
+and include all saved parent Families. Exact keys include direction, Family-list
+position, slot, ChildRef position and copied reference signatures. Every matching
+parent backlink is retained, with explicit absence/ambiguity and no inferred
+biology. Missing references produce readable occurrences rather than name-display
+failure. Tree retirement erases text/link data and independent readers.
+
+Summary links carry occurrence keys rather than generic current-database Person
+links. A local handler preserves native single-click navigation and double/right-
+click editing through captured ownership. A just-clicked double-click keeps its
+original exact handle across the intentional navigation, provided saved revision
+and original tree still match. Native theme link styling and buffer APIs remain.
+No shared generic link dispatcher or plugin registration/settings are changed.
+
+Native lineage occurrence reading
+---------------------------------
+
+``LineageGramplet`` shares reading/lifetime handling between the original
+``Ancestor`` and ``Descendant`` registrations. It stages detached native
+``TreeStore`` results using iterative depth-first frames and bounded native
+Gramplet slices. A branch-local handle set shows closing cycle edges without
+globally deduplicating legitimate repeated paths. No Python recursion or new
+Descendant depth cap is introduced. Captured tree/root/revision/global-depth
+ownership prevents mixed-state publication and retires stale native actions.
+
+Descendant edges retain recorded partner-Family and ChildRef positions plus
+complete copied ChildRef signatures. Ancestor edges retain the main parent
+Family, father/mother slot and every matching ChildRef signature. Missing
+records remain explicit rows or Event explanations; absent matching ChildRefs
+do not infer biological relationships. Ancestor generation numbering/depth,
+native primary fallback selection, date abbreviations, Name/Birth columns and
+sort keys remain. Saved Person/Family/Event and display/configuration signals
+participate in refresh; configuration observers disconnect on instance disposal.
+
+Complete publication restores surviving exact selection and collapsed paths.
+GTK model sorting, expansion and final attachment remain synchronous display
+operations. Independent ``LineageOccurrence`` windows retain selectable exact
+provenance and open only captured current native handles. Delayed menu actions
+bind their table and occurrence rather than a later selection. Tree retirement
+closes readers/menus and erases pending/complete private content.
+
+Copy uses bounded iterative traversal of all sorted captured rows, including
+collapsed branches, retaining ``model_to_text``'s original Name/Birth indentation
+and generation-prefix format. Clipboard replacement occurs after complete
+preparation. A blocking native getter, Event formatting operation or GTK display
+operation must return before cooperative interruption. Native plugin IDs,
+dimensions, navigation groups and absence of custom instance options remain.
+
+Native manual input-data correction
+-----------------------------------
+
+``RemoveSpaces`` remains a read-only finding tool, with no ``BatchTool`` warning
+or automatic normalisation transaction. Complete Person/Place field inventories
+and exact owner signatures stage in bounded GTK idle slices under original-tree
+and saved/display revision ownership. Original primary-Name scope and Place
+coordinate predicates remain. The old duplicate latitude check now reads and
+labels longitude. Literal values and Unicode character codes are retained.
+
+Finding identity includes object type, handle, field and surname-component
+position. A complete replacement compares active field keys with the previous
+complete result: remaining/new findings, freshly resolved values and removed
+owners/fields are distinct. Replacement updates both tables under a publication
+guard before selection callbacks can resolve row indexes. Saved Person/Place
+signals coalesce a replacement read; failed/cancelled scans publish no partial
+model. No unchanged failure is automatically retried.
+
+Editor dispatch resolves the original captured database and checks the complete
+owner signature before invoking the full native Person/Place editor. Native
+read-only/save/Undo semantics remain. Tree retirement disconnects observers,
+pending readers and callbacks and erases complete values/resolution history.
+Native enumeration, individual record reads and coordinate interpretation remain
+synchronous; interruption occurs between preparation operations.
+
+Native Name authoring batches
+----------------------------
+
+``namereview.NameBatchReview`` retains the original ``BatchTool`` Undo-history
+warning and each tool's original geometry/manual route. Both registered tools
+stage complete Person inventories, exact proposal rows, marks and combined
+detached operations in bounded GTK idle slices. Full serialized Person
+signatures protect unrelated saved fields as well as Name fields. A fresh
+complete source/proposal/settings comparison precedes the original batch
+without intervening GTK dispatch. Reading/cancellation/settings errors perform
+no writes. Complete replacement preserves surviving exact selection and marks.
+
+``PatchNames`` retains original Person order and primary-Name analysis, title /
+nickname / given-name-prefix detection precedence, separate GEDCOM compound
+reconstruction and native action order. Component traversal state resets for
+each surname, preserving later components. Primary/origin/prefix/connector
+fields and native trimming remain. Combined preview and writes use the same
+detached transformation; compound replacement can supersede prefix editing.
+All original candidate Person commits remain, even with no selected actions.
+Editable regex-fragment settings replace the old dialog that ignored Cancel.
+
+``ChangeNames`` retains native surname-catalogue discovery and literal selected
+strings. Exact primary/alternate Name occurrences expose the difference between
+catalogue and ``find_surname_name`` scopes. Once matched, every component uses
+the original ``name_cap`` algorithm, including patronymic components; blank
+components remain literal. Shared group keys synchronise marks across their
+catalogue/occurrence rows. Matching Persons retain one commit visit each.
+
+Both writes restore signals in ``finally``. Failed batch state is uncertain;
+no rollback guarantee is made. Display rebuild and completion callback failures
+are distinguished from a returned save, retaining recovery explanations and
+preventing immediate repeated acceptance. Native editors resolve captured exact
+Person handles and signatures. Tree retirement releases staged/complete private
+content, observers and pending readers. Native catalogue/handle enumeration,
+single-Person analysis/copying, detail formatting and batch writes remain
+synchronous; cooperative interruption occurs between preparation operations.
+
+Native ID reordering review
+--------------------------
+
+``reorderidreview.IdReorderReview`` owns the original tree and complete option
+tuple. Its detached plan stages every namespace inventory, full serialized
+record signature, exceptional-ID decision and ordered commit visit in bounded
+GTK idle slices. Original sorted-handle order, integer-preserving formatting,
+sequential Change arithmetic, Keep predicate and namespace-local exceptional
+rules remain. Integer extraction/formatting failures retain the native second
+pass. Occupancy is a multiset: repeated ID indexes are non-unique. Native
+fallback allocation uses the captured database prefix, not the proposed format.
+
+Only the inspected generic/DBAPI allocator, lookup, handle reading and secondary
+index contract supports detached Apply. Serialized IDs and native ID indexes
+must agree. Unknown backend overrides retain an explicit original-method route;
+its inventory is never described as a faithful prediction. A fresh complete
+comparison precedes detached writes without GTK dispatch between comparison and
+the original separate ``DbTxn(batch=True)`` namespace operations. Same-ID
+commits and duplicate-pass visits are retained. Signal restoration is in
+``finally`` for both the reviewed and original execution paths.
+
+Outcomes distinguish completed namespaces, uncertain failed namespaces,
+attempted/returned commits, allocator counters, display rebuild and preference
+persistence. No failed batch rollback is assumed. Prefix-only retry owns the
+eleven database/preference prefixes through each attempted mutation and refuses
+intervening preference edits. Modal choices, pending generators, observers,
+complete models and private decisions retire with their original owner/tree.
+Native getters, index enumeration/sorting, final model attachment and batch
+writes remain synchronous; cooperative cancellation occurs between reads.
+
+Native Statistics occurrence provenance
+--------------------------------------
+
+``StatsGramplet`` stages a complete summary and counted occurrences together
+under original database and saved/display revision ownership. Its native
+Gramplet generator yields in bounded 64-operation/15ms slices; interrupted
+nested cursors close and previous complete snapshots survive. Person, Family,
+Media and Event add/update/delete/rebuild signals and name-format changes
+schedule replacement. Metric identity preserves keyboard selection.
+
+Occurrence records retain exact owner/supporting handles, Name or MediaRef
+positions, literal saved values, reference crop/privacy, resolved media paths
+and per-record file measurements. Original missing-name component arithmetic,
+repeated MediaRefs, preferred displayed Birth dates, disconnected criterion,
+four genders and decimal MB remain. Native literal surname-list entries are
+distinguished from the quick report's Name group-name count. File-system reads
+remain synchronous and require explicit refresh after external file changes.
+
+``StatsOccurrences`` prepares independent tables in bounded GTK idle slices.
+Opening requires complete reader preparation and current tree/revision ownership;
+it resolves the exact handle before invoking the original editor. Captured
+details survive saved changes while stale record actions retire. Tree retirement
+erases summaries, paths and every independent reader. Original summary links
+and named current-data quick reports remain; no settings format is introduced.
+
+Native Age Stats occurrence provenance
+-------------------------------------
+
+``AgeStatsGramplet`` stages all three distributions under original database,
+saved/name-display revision and the original three integer option values. Its
+native Gramplet generator yields after bounded owner/Event/Family/ChildRef reads;
+publication replaces all charts, aggregate statistics and bucket tables together.
+Interrupted generators release their nested readers and retain previous results.
+Person, Family and Event add/update/delete/rebuild signals all participate in
+automatic refresh. Tree retirement clears instance snapshots and independent
+occurrence readers; instance settings retain their existing three-value format.
+
+Each counted observation retains exact Person/child and parent handles, selected
+Family and first matching ChildRef position, plus the preferred supporting Event
+handles and reference positions. Parent-slot selection preserves later-qualifying
+replacement independently for maternal and paternal slots; unavailable ChildRefs
+never imply Birth relationships. Native valid-date subtraction, non-negative
+year counts, five-year overflow grouping and upper-middle median remain intact.
+Parent observations and quick-report handle lists retain multiplicity. Bucket
+reader rows prepare in bounded slices from captured values; saved-record actions
+require current ownership. Record editing remains in the full native editors.
+
+Native reference-order planning
+-------------------------------
+
+``SortEvents`` overrides its own Execute callback to prepare a detached complete
+review; shared ``ToolManagedWindowBase`` execution remains unchanged. Native
+filters run before mutation. Owner/occurrence preparation yields on the GTK
+thread, retaining original Person traversal and repeated Family visits. Sort
+keys remain ``Sort`` keys; descending remains ascending stable sort followed by
+reversal, including equal-key occurrences. Virtual successive owner states
+reproduce repeated visits, while full original owner/Event signatures protect
+the eventual write. Every reference retains its complete secondary-object data.
+
+Previewed primary Birth/Death indices use the native first-primary-reference
+algorithm; Apply calls ``set_birth_death_index()`` after each Person reorder.
+The original ``DbTxn(batch=True)`` visit/commit sequence and Undo warning remain.
+Signals restore in ``finally`` and writes do not dispatch GTK progress events.
+Current review ownership includes original tree lifetime, all saved-record and
+display dependencies, filter-definition revision and all five native options.
+Table sorting affects inspection only. Retained review data is separate from
+action eligibility, so interruption or a finished write does not erase details.
+
+Native Event-type batch review
+------------------------------
+
+``ChangeTypes`` keeps GUI ``EventType.set()`` conversion separate from persisted
+and CLI ``set_from_xml_str()`` conversion. Matching uses exact ``xml_str()``
+equality. A detached review retains exact Event handles and signatures of full
+serialised Events; a bounded fresh inventory comparison precedes the GUI write.
+Preview reads use native GTK-thread idle slices, with interruption retiring Apply
+and retaining the previous complete rows. Saved Event/Place signals, Place display,
+type choices and original database lifetime define publication ownership.
+
+Mutation retains ``DbTxn(batch=True)``, the original Undo-history warning and the
+``(bool(modified), message)`` result contract, including zero-match and identical
+type batches. Signals are disabled inside the entered transaction and restored
+in ``finally``. The GUI write does not pump GTK progress events. Saved counts,
+post-save rebuild errors and options-persistence errors remain distinct. These
+controls do not establish a rollback guarantee for every database backend.
+
+Native relationship result diagnostics
+--------------------------------------
+
+``get_all_relationships()`` retains its two-list return contract and native
+locale/add-on calculator selection. The base calculator additionally exposes
+``get_last_relationship_messages()`` as a detached tuple of diagnostics from
+its most recent all-relationships call; a same-Person or missing-Person call
+clears it. An overriding calculator can expose that optional accessor without
+changing its existing return shape. GUI consumers must not share the mutable
+calculator or database across worker threads. Native recursion-limit failures
+retain the all-distances list shape as well as their warning.
+
+Relationship cache subscriptions remember the exact database that owns their
+keys. Tree replacement releases those keys before reconnecting; disconnection
+clears the connection flag so the calculator can be reused safely. Tool-owned
+result observers remain separate from the calculator's traversal cache.
+
+Native add-on task drafts
+------------------------
+
+I opt a Gramplet into transient research-task state with
+``self.gui.register_task_state(self, "myaddon.search", 1)``. I provide
+``capture_task_draft(context)`` and ``restore_task_draft(payload, context)``
+on the Gramplet logic instance. I return a dictionary of explicitly selected,
+non-secret draft values; I never capture credentials, records, GTK objects,
+callbacks or database references. The host supports exact ``None``, ``bool``,
+64-bit ``int``, finite ``float``, ``str``, ``list`` and string-keyed ``dict``
+values, with limits of 4,096 nodes, 64 KiB of value content and 16 nested levels.
+
+I restore controls while blocking my own autosave, execute and database-write
+handlers, then unblock them in a ``finally`` clause. I do not reuse ``on_save``,
+``on_load``, native tool Execute, option persistence or network operations.
+These callbacks execute trusted add-on code in the application process; this
+contract is not a sandbox and cannot suppress unknown add-on side effects.
+
+The frozen context contains opaque task and tree-lifetime tokens, the view ID,
+navigation type/group and record handle. I treat it as descriptive input.
+The host checks the exact live page, database, participant, registration and
+schema version before and after callbacks. Each capture, pin and restore
+detaches nested values. Failures are contained per participant and logged
+without payloads. An absent snapshot leaves controls unchanged.
+
+For a custom view component, I use
+``page.register_task_state(owner, "myaddon.component", 1)`` and implement
+``task_draft_is_current(owner, page, context)`` returning exactly ``True`` only
+while that instance belongs to the view. I retain the returned token and call
+``page.unregister_task_state(token)`` when removing the component. Re-registering
+the same component and owner invalidates its earlier snapshots. Gramplet
+helpers handle native container ownership and removal, including detached
+instances; moving to another view requires explicit registration there.
+
+Native chart reader task participation
+-------------------------------------
+
+The shared ``FanChartWorkspace`` registers its native reader with the owning
+``PageView`` under ``org.gramps.native-chart-reader`` schema 1. The ancestor,
+descendant, two-way and Pedigree readers share this registration code. Its
+durable guard identifies the live owner/page/widget; temporary root rebuilding
+is handled inside the capture/restore callbacks rather than discarding a live
+registration.
+
+The payload contains only exact primitive reading state: root/kind,
+representation, query, full occurrence identity, expanded text identities and
+two viewport positions. Pedigree's extra child/relationship-family identity
+dimensions are retained. It does not contain chart records, configuration,
+canvas branch commands or credentials. The existing bounded draft contract
+applies, including an explicit native message when no snapshot can be captured.
+
+Restore cancels an existing staged read, blocks the representation handler while
+setting controls, and resolves selection/expansion only after complete current
+publication. Deferred work also checks the exact task token, tree lifetime,
+database and root, so same-root pinned tasks cannot share a late restoration.
+Tree close clears pending values; destroying a reader unregisters its component
+and erases the registration's snapshots.
+
+Native importer review analyzers
+--------------------------------
+
+An importer can optionally register a read-only analyzer with
+``plg.import_analyser = "analyse_import"``. The plugin manager passes this
+function to the import review for the format actually selected by the user,
+including an explicit format override. Existing importers and add-ons need no
+changes; without the capability, Gramps reports ``Not assessed`` and continues
+to use the existing importer.
+
+An importer without an analyzer can provide a translated explanation with
+``plg.import_analysis_unavailable_reason``. Gramps displays it immediately
+below ``Not assessed``. Use this for format-specific constraints; the review
+does not infer content findings from the explanation. Omit it when the generic
+``Not assessed`` guidance is sufficient.
+
+The analyzer accepts a binary stream positioned at the beginning of the local
+file, ``ImportAnalysisLimits`` and a cancellation callback, and returns an
+``ImportAnalysis``. It must not receive or access a database, GUI ``User``
+object, destination path or importer function. It must not change the file,
+resolve media paths, fetch resources or invoke the importer. Analysis code runs
+in the Gramps process and is trusted add-on code; this API is not a sandbox.
+
+Each result category states whether its assessment is complete, incomplete or
+not assessed. A complete zero count is different from a scan stopped by a
+limit, parser error or cancellation. Reports should state their scope and
+limitations, bound findings, and leave unsupported categories explicitly not
+assessed. The built-in Gramps XML analyzer counts current-schema primary records
+in plain or gzip files. The GEDCOM analyzer counts recognized top-level record
+types and flags unknown top-level tags; it does not claim nested extension or
+field-level compatibility. It reports repeated top-level cross-reference IDs
+within the input only; it does not match records against the destination tree
+or infer genealogical duplicates. Import still runs once through the registered
+function after the user's review; the analyzer does not preview by importing
+into a database.
+
+For a ``ToolManagedWindowBase`` subclass, I provide the same capture/restore
+methods and call ``self.register_task_state("myaddon.tool", 1)`` after the
+window is open. Its registration belongs to the originating task and expires
+when that window closes. It is not cloned into another pinned task. Native
+view state hooks remain independent, so existing overrides need no changes.
+
+Windows GTK test runs
+---------------------
+
+For family GEDCOM ``FACT`` compatibility, I keep the complete existing
+``__family_even`` route for event details and ambiguous structures. The
+attribute route requires the expected FACT level, one non-empty direct
+``TYPE`` and only representable notes/citations. Citation and inline-note
+subtrees retain their ownership; descendants of TYPE, a possible note
+reference or the legacy Description note marker conservatively use the event
+route. No temporary database event is needed to classify a fact.
+
+``Lexer.is_attribute_fact`` inspects the chronological buffer and then the
+existing character reader with diagnostics suppressed. It restores the exact
+text-stream position in ``finally`` without changing lexer counters, buffers
+or progress. Readers retain normal diagnostic behaviour by default. The
+focused fictional cases are in
+``gramps/plugins/importer/test/importgedcom_family_fact_test.py``.
+
+On Windows, PyGObject needs the GTK runtime DLLs and GI typelibs on the process
+search paths. I use an isolated x64 environment at ``.venv-gtk\env`` rather
+than registering GTK or changing the system ``PATH``. The repository runner
+sets those paths only for the test process and checks for Black before running
+the selected unittest module:
+
+.. code-block:: powershell
+
+   .\scripts\run-gtk-tests.ps1 -TestModule gramps.gui.fs.test.review_test
+   .\scripts\run-gtk-tests.ps1 -BlackCheck `
+       -PythonFile gramps/gui/fs/fs_import/importer.py `
+       -TestModule gramps.gui.fs.test.review_test
+
+The runner expects a built resource tree at ``build/share``. During local
+preview work, I can pass ``-ResourcePath build/native-preview/share``. The
+``gui`` optional dependency includes PyGObject and pycairo; the ``testing``
+extra includes Black and mypy.

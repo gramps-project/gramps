@@ -1,0 +1,555 @@
+@define-color workspace_background @theme_bg_color;
+@define-color workspace_surface @theme_base_color;
+@define-color workspace_text @theme_fg_color;
+@define-color workspace_accent @theme_selected_bg_color;
+@define-color workspace_selected_text @theme_selected_fg_color;
+.gramps-merge-workspace { background-color: @workspace_surface; }
+.gramps-merge-workspace .gramps-merge-title { font-size: 1.5em; font-weight: bold; }
+.gramps-merge-column { font-weight: bold; padding: 8px 0; }
+.gramps-merge-identity { padding: 10px; border: 1px solid alpha(@workspace_text, 0.15); border-radius: 6px; }
+.gramps-merge-identity:checked { background-color: alpha(@workspace_accent, 0.08); }
+.gramps-merge-status { border-radius: 5px; padding: 5px 8px; background-color: alpha(@workspace_accent, 0.08); }
+.gramps-merge-status.different { background-color: alpha(#e69b26, 0.2); }
+.gramps-merge-proposed { border: 1px solid alpha(@workspace_text, 0.15); border-radius: 6px; padding: 12px; }
+.gramps-chart-toolbar flowboxchild { padding: 0; background-color: transparent; }
+.gramps-export-options frame {
+  background-color: @workspace_surface;
+  border: 1px solid alpha(@workspace_accent, 0.16);
+  border-radius: 5px;
+}
+.gramps-export-options frame border { border: none; }
+.gramps-export-options button:disabled { color: alpha(@workspace_text, 0.65); }
+/* Native GTK3 workspace. System theme colours preserve dark/high-contrast
+ * themes and user-selected fonts; existing semantic record colours win. */
+.gramps-workspace,
+.gramps-managed-window,
+.gramps-command-palette {
+  background-color: @workspace_background;
+  color: @workspace_text;
+}
+.gramps-workspace-toolbar,
+.gramps-gramplet-bar,
+.gramps-managed-window notebook,
+.gramps-record-list {
+  background-color: @workspace_background;
+  color: @workspace_text;
+}
+.gramps-workspace button,
+.gramps-managed-window button,
+.gramps-command-palette button {
+  background-image: none;
+  background-color: @workspace_surface;
+  color: @workspace_text;
+  border-color: alpha(@workspace_text, 0.2);
+  box-shadow: none;
+}
+.gramps-workspace button:hover,
+.gramps-managed-window button:hover {
+  background-color: mix(@workspace_surface, @workspace_accent, 0.12);
+}
+.gramps-workspace button:disabled,
+.gramps-managed-window button:disabled { color: alpha(@workspace_text, 0.45); }
+.gramps-workspace entry,
+.gramps-managed-window entry,
+.gramps-command-palette entry,
+treeview.view,
+.gramps-workspace textview text,
+.gramps-workspace viewport,
+.gramps-managed-window textview text {
+  background-color: @workspace_surface;
+  color: @workspace_text;
+}
+treeview.view:selected,
+.gramps-workspace button:checked,
+.gramps-managed-window notebook tab:checked {
+  background-color: @workspace_accent;
+  color: @workspace_selected_text;
+}
+.gramps-workspace notebook > header,
+.gramps-managed-window notebook > header {
+  background-color: @workspace_background;
+  color: @workspace_text;
+}
+.gramps-workspace notebook > header tab,
+.gramps-managed-window notebook > header tab { color: @workspace_text; }
+.gramps-workspace toolbar button,
+.gramps-navigation button {
+  background-color: transparent;
+  border-color: transparent;
+}
+.gramps-workspace button:focus,
+.gramps-managed-window button:focus,
+.gramps-workspace entry:focus,
+.gramps-managed-window entry:focus { outline-color: @workspace_accent; }
+.gramps-workspace-header {
+  padding: 5px 14px;
+  background-color: @workspace_background;
+  border-bottom: 1px solid alpha(@workspace_text, 0.14);
+}
+.gramps-workspace-title {
+  font-size: 1.4em;
+  font-weight: bold;
+}
+.gramps-workspace-header button {
+  border-radius: 5px;
+  padding: 4px 10px;
+}
+.gramps-global-search { min-width: 250px; }
+.gramps-navigation {
+  background-color: mix(@workspace_background, @workspace_surface, 0.5);
+  padding: 10px 6px;
+  border-right: 1px solid alpha(@workspace_text, 0.14);
+}
+.gramps-navigation button {
+  border-radius: 7px;
+  padding: 9px 8px;
+  margin: 2px 0;
+}
+.gramps-navigation button:checked {
+  background-image: none;
+  background-color: @workspace_accent;
+  color: @workspace_selected_text;
+  font-weight: bold;
+}
+.gramps-navigation button:focus {
+  outline-style: solid;
+  outline-width: 2px;
+  outline-offset: -3px;
+}
+.gramps-workspace-toolbar {
+  padding: 6px 10px;
+  border-bottom: 1px solid alpha(@workspace_text, 0.12);
+}
+.gramps-workspace-toolbar button {
+  border-radius: 6px;
+}
+.gramps-record-list { padding: 6px; }
+.gramps-record-heading {
+  padding: 10px 12px;
+  margin-bottom: 5px;
+  background-color: @workspace_surface;
+  border: 1px solid alpha(@workspace_text, 0.14);
+  border-radius: 5px;
+}
+.gramps-record-heading button { padding: 5px 12px; border-radius: 5px; }
+.gramps-search-bar { padding: 5px 4px; }
+.gramps-search-bar entry { border-radius: 6px; }
+treeview.view { -GtkTreeView-vertical-separator: 6; }
+treeview.view header button { padding: 7px 8px; font-weight: bold; }
+.gramps-editor-title { font-size: 1.2em; font-weight: bold; }
+.gramps-managed-window notebook > header {
+  background-color: @workspace_background;
+  border-bottom: 1px solid alpha(@workspace_text, 0.12);
+}
+.gramps-managed-window notebook > header tab { padding: 7px 12px; }
+.gramps-managed-window entry,
+.gramps-managed-window spinbutton,
+.gramps-managed-window button { border-radius: 5px; }
+.gramps-gramplet-bar > header tab { padding: 5px 10px; }
+.gramps-command-palette list { background-color: @workspace_surface; }
+.gramps-command-palette row { border-radius: 6px; margin: 2px; }
+.gramps-command-palette row:selected {
+  background-color: @workspace_accent;
+  color: @workspace_selected_text;
+}
+.gramps-command-palette row:selected .dim-label { opacity: 1; }
+
+.gramps-person-workspace,
+.gramps-person-backdrop { background-color: @workspace_surface; }
+iconview.gramps-media-grid {
+  background-color: @workspace_surface;
+  color: @workspace_text;
+}
+.gramps-workspace .gramps-workspace-status {
+  border-top: 1px solid alpha(@workspace_text, 0.12);
+  padding: 1px 8px;
+  font-size: 0.9em;
+  background-color: @workspace_background;
+}
+.gramps-workspace-status statusbar { padding: 3px 0; }
+.gramps-workspace-status button {
+  background-color: transparent;
+  border-color: transparent;
+  padding: 2px 7px;
+  min-height: 22px;
+}
+.gramps-tree-context { padding-right: 12px; border-right: 1px solid alpha(@workspace_text, 0.15); }
+iconview.gramps-media-grid:selected {
+  background-color: @workspace_accent;
+  color: @workspace_selected_text;
+}
+.gramps-person-workspace notebook > stack,
+.gramps-gramplet-bar > stack {
+  background-color: @workspace_surface;
+  color: @workspace_text;
+}
+.gramps-person-workspace notebook { border: none; }
+.gramps-person-card {
+  padding: 12px;
+  border-radius: 5px;
+  border: 1px solid alpha(@workspace_text, 0.14);
+  background-color: @workspace_surface;
+  color: @workspace_text;
+}
+.gramps-person-name { font-size: 1.65em; font-weight: bold; }
+.gramps-person-section { font-size: 1.08em; font-weight: bold; }
+.gramps-person-row {
+  padding: 10px 0;
+  border-top: 1px solid alpha(@workspace_text, 0.14);
+}
+.gramps-person-workspace button { border-radius: 6px; padding: 7px 10px; }
+.gramps-person-workspace notebook > header tab { padding: 10px 18px; }
+.gramps-person-workspace flowboxchild { padding: 0; }
+
+.gramps-task-strip {
+  padding: 0 4px;
+  background-color: @workspace_background;
+  border-bottom: 1px solid alpha(@workspace_text, 0.14);
+}
+.gramps-task-strip button { border-radius: 0; padding: 7px 10px; border: none; background-color: transparent; }
+.gramps-task-strip button:checked { background-color: @workspace_surface; color: @workspace_text; box-shadow: inset 0 -3px @workspace_accent; }
+.gramps-task-strip viewport { background-color: @workspace_background; }
+#integration-accounts notebook > stack { padding: 14px; }
+#research-navigation viewport { background-color: transparent; }
+
+/* Keep native notebook semantics, including live plugin pages and mnemonics. */
+.gramps-section-notebook > header.left,
+.gramps-section-notebook > header.right {
+  background-color: @workspace_background;
+  border: none;
+  padding: 6px;
+}
+.gramps-section-notebook > header tab {
+  border-radius: 6px;
+  margin: 2px 0;
+  padding: 7px 10px;
+  border: none;
+}
+.gramps-section-notebook > header tab:checked {
+  background-color: @workspace_accent;
+  color: @workspace_selected_text;
+}
+.gramps-section-notebook > header tab:focus {
+  outline-style: solid;
+  outline-width: 2px;
+  outline-offset: -3px;
+}
+.gramps-section-notebook > stack {
+  background-color: @workspace_surface;
+  color: @workspace_text;
+  padding: 8px;
+}
+.gramps-managed-window .dialog-action-area {
+  padding: 10px;
+  border-top: 1px solid alpha(@workspace_text, 0.14);
+}
+assistant.gramps-managed-window .sidebar {
+  background-color: @workspace_background;
+  color: @workspace_text;
+  padding: 14px;
+}
+assistant.gramps-managed-window .sidebar label { padding: 8px 4px; }
+assistant.gramps-managed-window .sidebar label.highlight {
+  color: @workspace_accent;
+  font-weight: bold;
+}
+
+.gramps-person-identity { padding: 0 2px 8px; }
+.gramps-person-avatar {
+  border-radius: 50%;
+  background-color: mix(@workspace_surface, @workspace_accent, 0.2);
+  color: @workspace_text;
+  font-size: 1.2em;
+  font-weight: normal;
+}
+.gramps-person-workspace .gramps-timeline-title {
+  border: none;
+  padding: 0;
+  background-color: transparent;
+  font-weight: bold;
+  min-height: 0;
+}
+.gramps-person-workspace .gramps-evidence-link {
+  border: none;
+  padding: 2px 6px;
+  min-height: 0;
+  background-color: mix(@workspace_surface, @workspace_background, 0.6);
+}
+.gramps-timeline-marker { color: @workspace_accent; }
+.gramps-timeline-marker separator { background-color: alpha(@workspace_accent, 0.45); min-width: 1px; margin: 0 5px; }
+.gramps-person-workspace .gramps-relative-card { padding: 8px; }
+.gramps-person-workspace button.suggested-action { background-color: @workspace_accent; color: @workspace_selected_text; }
+.gramps-person-workspace notebook > header { background-color: @workspace_surface; }
+.gramps-person-workspace notebook > header tab { padding: 8px 13px; }
+.gramps-person-workspace notebook > header tab:checked { box-shadow: inset 0 -3px @workspace_accent; }
+#record-inspector { background-color: @workspace_surface; }
+.gramps-inspector-heading { padding: 8px 12px; border-bottom: 1px solid alpha(@workspace_text, 0.14); }
+.gramps-inspector-heading button { padding: 3px; border: none; }
+.gramps-inspector-section { padding: 0 0 12px; border-bottom: 1px solid alpha(@workspace_text, 0.14); }
+#integration-accounts .gramps-provider-row { padding: 12px; }
+#integration-accounts .gramps-provider-selected { background-color: mix(@workspace_surface, @workspace_accent, 0.08); box-shadow: inset 3px 0 @workspace_accent; }
+.gramps-family-canvas { background-color: mix(@workspace_surface, @workspace_background, 0.4); color: @workspace_text; }
+.gramps-workspace .gramps-tree-card { padding: 12px; border-radius: 6px; border: 1px solid alpha(@workspace_text, 0.25); background-color: @workspace_surface; }
+.gramps-workspace .gramps-tree-selected { border: 2px solid @workspace_accent; background-color: mix(@workspace_surface, @workspace_accent, 0.06); }
+.gramps-workspace .gramps-tree-card label { font-family: inherit; }
+.gramps-tree-evidence { background-color: mix(@workspace_surface, @workspace_accent, 0.12); padding: 2px 6px; border-radius: 4px; }
+.gramps-review-board { padding: 12px; background-color: @workspace_surface; }
+.gramps-review-heading { padding: 10px 12px; background-color: @workspace_background; }
+.gramps-review-cell { padding: 10px 12px; border-bottom: 1px solid alpha(@workspace_text, 0.15); }
+.gramps-review-board .fs-merge-badge { border-radius: 4px; }
+.gramps-workspace.fs-compare-window .fs-compare-wrap { background-color: @workspace_surface; color: @workspace_text; padding: 12px; }
+
+
+/* Approved desktop presentation. Values are shared by native record surfaces. */
+.gramps-workspace .dim-label { opacity: 1; color: mix(@workspace_text, @workspace_surface, 0.3); }
+.gramps-workspace-header { padding: 4px 16px; min-height: 32px; background-image: linear-gradient(to right, @workspace_background, mix(@workspace_background, @workspace_surface, 0.55)); }
+.gramps-workspace-header .gramps-tree-selector { background: transparent; border: none; }
+.gramps-workspace headerbar.gramps-window-chrome { padding: 0 6px 0 0; min-height: 36px; border: none; border-radius: 0; background-color: @workspace_background; }
+.gramps-window-chrome .gramps-workspace-header { padding: 4px 8px 4px 16px; }
+.gramps-workspace headerbar.gramps-window-chrome button.titlebutton { border-radius: 0; border: none; box-shadow: none; margin: 0; padding: 0; min-width: 46px; min-height: 36px; color: @workspace_text; background-image: none; background-color: transparent; }
+.gramps-workspace headerbar.gramps-window-chrome button.titlebutton:hover { background-color: alpha(@workspace_accent, 0.12); }
+.gramps-workspace headerbar.gramps-window-chrome button.titlebutton.close:hover { background-color: #c42b1c; color: #ffffff; }
+.gramps-saved-searches { background-color: @workspace_surface; border: 1px solid alpha(@workspace_text, 0.15); border-radius: 5px; }
+.gramps-saved-search-row { padding: 8px; border-bottom: 1px solid alpha(@workspace_text, 0.08); }
+.gramps-window-chrome .gramps-global-search { min-width: 260px; }
+.gramps-workspace menubar { background-color: mix(@workspace_background, @workspace_surface, 0.5); padding: 0 10px; min-height: 26px; border-bottom: 1px solid alpha(@workspace_text, 0.1); }
+.gramps-workspace menubar > menuitem { padding: 3px 9px; }
+.gramps-global-search { min-width: 365px; color: mix(@workspace_text, @workspace_surface, 0.25); }
+.gramps-keycap { padding: 1px 5px; background-color: @workspace_background; border-radius: 3px; }
+.gramps-command-palette row:selected .gramps-keycap { background-color: transparent; color: @workspace_selected_text; }
+.gramps-storage-state { border-left: 1px solid alpha(@workspace_text, 0.22); padding-left: 14px; color: mix(@workspace_text, @workspace_surface, 0.2); }
+.gramps-navigation { background-image: linear-gradient(to bottom right, mix(@workspace_background, @workspace_surface, 0.45), @workspace_background); padding: 8px 6px; }
+.gramps-navigation button { padding: 10px 12px; margin: 1px 0; min-height: 26px; border-radius: 4px; font-size: 1.07em; }
+.gramps-navigation button:checked { background-image: linear-gradient(to right, mix(@workspace_accent, @workspace_text, 0.18), @workspace_accent); font-weight: normal; }
+.gramps-navigation .gramps-view-chooser { padding: 4px 1px; min-width: 12px; opacity: 1; }
+.gramps-navigation .gramps-view-chooser:hover, .gramps-navigation .gramps-view-chooser:focus { opacity: 1; }
+.gramps-workspace paned > separator { min-width: 1px; min-height: 1px; background: alpha(@workspace_text, 0.12); }
+.gramps-task-strip { padding: 0; min-height: 38px; }
+.gramps-task-tab { border-right: 1px solid alpha(@workspace_text, 0.12); background-image: linear-gradient(to bottom, mix(@workspace_background, @workspace_surface, 0.7), @workspace_background); }
+.gramps-task-active { background-image: none; background-color: @workspace_surface; box-shadow: inset 0 -3px @workspace_accent; }
+.gramps-task-tab button, .gramps-task-tab button:checked { padding: 5px 10px; background: transparent; box-shadow: none; color: @workspace_text; }
+.gramps-person-identity { padding: 0 2px 8px; }
+.gramps-person-name { font-size: 2em; font-weight: bold; }
+.gramps-person-section { font-size: 1.12em; font-weight: bold; }
+.gramps-person-avatar { background-image: linear-gradient(to bottom right, mix(@workspace_accent, @workspace_surface, 0.45), mix(@workspace_accent, @workspace_surface, 0.72)); color: @workspace_text; font-size: 1.35em; }
+.gramps-person-avatar.gramps-person-hero { color: @workspace_selected_text; font-size: 2em; background-image: linear-gradient(to bottom right, mix(@workspace_accent, @workspace_surface, 0.15), mix(@workspace_accent, @workspace_surface, 0.3)); }
+.gramps-relative-column { padding: 0 0 0 10px; border-left: 1px solid transparent; }
+.gramps-relative-column.gramps-relative-separated { border-left-color: alpha(@workspace_text, 0.15); }
+.gramps-person-portrait { border-radius: 5px; background-color: mix(@workspace_background, @workspace_surface, 0.5); }
+.gramps-person-card { padding: 12px 15px; border-color: alpha(@workspace_accent, 0.16); border-radius: 5px; }
+.gramps-person-tabs > header { padding: 0; border: none; border-bottom: 1px solid alpha(@workspace_text, 0.17); }
+.gramps-person-tabs > header tab { min-width: 70px; padding: 8px 10px; margin: 0; border: 1px solid @workspace_surface; background-color: mix(@workspace_background, @workspace_surface, 0.35); }
+.gramps-person-tabs > header tab:checked { color: @workspace_text; font-weight: bold; background-color: @workspace_background; }
+.gramps-person-tabs > stack { padding-top: 12px; }
+.gramps-person-row { border-top: 1px solid alpha(@workspace_text, 0.06); padding: 10px 18px; min-height: 64px; }
+.gramps-timeline { padding-top: 6px; }
+.gramps-timeline button { padding: 4px 10px; }
+.gramps-person-workspace .gramps-timeline-title { font-size: 1.12em; font-weight: bold; }
+.gramps-person-workspace .gramps-evidence-link { padding: 3px 12px; color: mix(@workspace_text, @workspace_surface, 0.25); }
+.gramps-caption { font-size: 0.9em; color: mix(@workspace_text, @workspace_surface, 0.22); }
+.gramps-relative-card { font-size: 0.88em; }
+.gramps-inspector-heading { padding: 7px 14px; background-image: linear-gradient(to bottom, @workspace_surface, @workspace_background); }
+.gramps-inspector-section { padding: 4px 0 16px; }
+.gramps-workspace .gramps-inspector-link { padding: 1px 2px; min-height: 0; border: none; background: transparent; color: @workspace_accent; }
+.gramps-inspector-tabs > header { background: @workspace_surface; border: none; }
+.gramps-inspector-tabs > header tab { padding: 7px 5px; margin: 0; font-size: 0.9em; }
+.gramps-inspector-tabs > stack { padding-top: 12px; }
+.gramps-research-question, .gramps-research-question text { background-color: mix(@workspace_surface, @workspace_accent, 0.09); border-radius: 5px; padding: 10px; }
+.gramps-family-canvas { background-color: mix(@workspace_background, @workspace_surface, 0.72); }
+.gramps-workspace .gramps-tree-card { padding: 9px; border-color: alpha(@workspace_text, 0.28); border-radius: 5px; box-shadow: 0 1px 2px alpha(@workspace_text, 0.12); }
+.gramps-workspace .gramps-tree-male { background-color: mix(@workspace_surface, @workspace_accent, 0.065); }
+.gramps-workspace .gramps-tree-female { background-color: mix(@workspace_surface, #b267a0, 0.08); }
+.gramps-workspace .gramps-tree-selected { border: 2px solid #0398ed; background-color: mix(@workspace_surface, @workspace_accent, 0.07); box-shadow: 0 2px 5px alpha(@workspace_text, 0.15); }
+.gramps-tree-card .gramps-person-section { font-size: 1em; }
+.gramps-tree-evidence { font-size: 0.83em; padding: 1px 6px; border: 1px solid alpha(@workspace_accent, 0.16); }
+.gramps-chart-toolbar { background: @workspace_surface; border-bottom: 1px solid alpha(@workspace_text, 0.13); }
+.gramps-union-label { font-size: 0.85em; background-color: mix(@workspace_background, @workspace_surface, 0.72); }
+
+.gramps-family-workspace .gramps-family-canvas {
+  background-color: mix(@workspace_background, @workspace_surface, 0.28);
+}
+.gramps-workspace .gramps-family-workspace button.gramps-tree-card {
+  border-radius: 12px;
+  border: 1px solid alpha(@workspace_text, 0.22);
+  background-image: none;
+  background-color: @workspace_surface;
+  color: @workspace_text;
+  padding: 7px 10px;
+  box-shadow: 0 2px 4px alpha(@workspace_text, 0.09);
+}
+.gramps-workspace .gramps-family-workspace button.gramps-tree-root {
+  box-shadow: inset 4px 0 @workspace_accent, 0 2px 4px alpha(@workspace_text, 0.1);
+}
+.gramps-workspace .gramps-family-workspace button.gramps-tree-selected,
+.gramps-workspace .gramps-family-workspace button.gramps-tree-card:focus {
+  border-color: @workspace_accent;
+  box-shadow: inset 0 0 0 1px @workspace_accent;
+}
+.gramps-workspace .gramps-family-workspace button.gramps-tree-selected {
+  background-color: mix(@workspace_surface, @workspace_accent, 0.10);
+}
+.gramps-family-workspace .gramps-tree-role {
+  font-weight: bold; font-size: 0.84em; color: mix(@workspace_text, @workspace_accent, 0.35);
+}
+.gramps-family-workspace .gramps-tree-evidence {
+  border-radius: 8px; color: @workspace_text; background-color: alpha(@workspace_text, 0.04);
+}
+.gramps-family-workspace .gramps-tree-lead {
+  font-weight: bold; background-color: alpha(@workspace_accent, 0.17);
+}
+.gramps-branch-inspector viewport {
+  background-color: @workspace_surface;
+}
+.gramps-family-workspace .gramps-branch-heading {
+  background-color: @workspace_surface;
+}
+.gramps-family-workspace .gramps-branch-title {
+  font-size: 1.45em;
+  font-weight: bold;
+}
+.gramps-branch-inspector .gramps-person-section { font-size: 1.14em; }
+
+.gramps-inspector-tabs { border: none; }
+.gramps-inspector-tabs > header.top { background-color: @workspace_surface; border: none; }
+.gramps-person-workspace notebook.gramps-person-tabs > header tab:checked { box-shadow: inset 0 -3px @workspace_accent; }
+
+.gramps-workspace .gramps-timeline-title { min-height: 0; }
+.gramps-person-row { min-height: 0; padding: 8px 18px; }
+.gramps-person-row.gramps-timeline-row { padding: 0 18px; border: none; }
+.gramps-timeline .gramps-evidence-link { padding: 2px 12px; }
+.gramps-research-dock { padding: 6px; background-color: @workspace_background; border-top: 1px solid alpha(@workspace_text, 0.15); }
+.gramps-dock-panel { background-color: @workspace_surface; border: 1px solid alpha(@workspace_accent, 0.14); border-radius: 5px; }
+.gramps-dock-panel .gramps-inspector-heading { padding: 3px 10px; }
+.gramps-dock-panel .gramps-inspector-heading button { font-size: 0.85em; }
+#integration-accounts { background-color: @workspace_surface; }
+#integration-accounts notebook { border: none; }
+#integration-accounts notebook > header { background: @workspace_surface; border: none; }
+#integration-accounts notebook > header tab { padding: 9px 14px; }
+#integration-accounts notebook > stack { padding: 10px 0; }
+#integration-accounts .gramps-provider-row { padding: 8px 10px; }
+#integration-accounts .gramps-provider-row { border: 1px solid alpha(@workspace_accent, 0.2); border-radius: 5px; background-color: @workspace_surface; }
+#integration-accounts .gramps-provider-row.gramps-provider-selected { background-color: mix(@workspace_surface, @workspace_accent, 0.08); box-shadow: inset 3px 0 @workspace_accent; }
+#integration-accounts .gramps-provider-select { padding: 0; border: none; background: transparent; box-shadow: none; }
+#integration-accounts .gramps-provider-select:focus { outline: 2px solid @workspace_accent; outline-offset: 2px; }
+#integration-accounts .gramps-provider-row > button { min-height: 26px; }
+#integration-accounts .gramps-person-card { padding: 10px 14px; }
+#integration-accounts .gramps-person-tabs > header tab { background: transparent; padding: 7px 14px; }
+#integration-accounts .gramps-person-tabs > header tab:checked { box-shadow: inset 0 -3px @workspace_accent; }
+#integration-accounts .gramps-provider-row .gramps-person-section { font-size: 1.03em; }
+
+.gramps-provider-mark { font-size: 2em; font-weight: bold; border-radius: 50%; color: @workspace_accent; }
+.provider-wikitree, .provider-ancestry { color: #4f781b; }
+.provider-myheritage { color: #c64f11; }
+.provider-geni, .provider-gramps-web { color: #0080ae; }
+.gramps-provider-action { padding: 5px 16px; border: 1px solid alpha(@workspace_accent, 0.4); border-radius: 4px; }
+.gramps-account-detail { padding: 18px; }
+.gramps-account-detail > label:first-child { font-size: 1.55em; }
+.gramps-account-name { font-size: 1.55em; }
+.gramps-review-cell { padding: 18px 16px; border: 1px solid alpha(@workspace_accent, 0.09); min-height: 70px; }
+.gramps-review-heading { padding: 14px 16px; border: 1px solid alpha(@workspace_accent, 0.09); }
+.gramps-review-board .fs-status-orange { background-color: #ffdcaf; color: #813c0b; padding: 4px 12px; }
+.gramps-review-board .fs-status-yellow3 { background-color: #cfebff; color: #07549e; padding: 4px 12px; }
+.gramps-review-board .fs-status-green { background-color: #d5ebe1; color: #205b48; padding: 4px 12px; }
+.gramps-review-board .fs-status-red { background-color: #ffe1de; color: #7d2422; padding: 4px 12px; }
+
+.gramps-review-sources { padding: 18px; border-left: 1px solid alpha(@workspace_accent, 0.15); background: @workspace_surface; }
+.gramps-review-sources label { font-size: 0.95em; }
+
+.gramps-person-workspace notebook.gramps-person-tabs > header tab { padding: 6px 10px; }
+.gramps-person-row { padding: 6px 18px; }
+.gramps-review-workspace { padding: 18px; background-color: @workspace_surface; }
+.gramps-review-workspace notebook { border: none; }
+.gramps-review-workspace notebook > header { background: @workspace_surface; border-bottom: 1px solid alpha(@workspace_text, 0.15); }
+.gramps-review-workspace notebook > header tab { padding: 10px 16px; }
+.gramps-review-workspace notebook > header tab:checked { box-shadow: inset 0 -3px @workspace_accent; }
+.gramps-review-workspace .gramps-review-board { padding: 12px 10px 0 0; }
+.gramps-review-workspace .gramps-review-cell { padding: 12px; min-height: 56px; }
+.gramps-review-workspace .gramps-review-heading { padding: 12px; }
+.gramps-review-actions { padding: 12px 0 0; border-top: 1px solid alpha(@workspace_text, 0.15); }
+.gramps-review-actions button { padding: 8px 18px; }
+.gramps-review-actions button.suggested-action { background: @workspace_accent; color: @workspace_selected_text; }
+#record-inspector progressbar trough { min-height: 7px; border-radius: 4px; background: @workspace_background; }
+#record-inspector progressbar progress { min-height: 7px; border-radius: 4px; background: @workspace_accent; }
+.gramps-date-precision { font-size: 0.85em; color: @workspace_accent; background-color: mix(@workspace_surface, @workspace_accent, 0.12); border-radius: 4px; padding: 1px 8px; }
+.gramps-person-workspace .gramps-person-link { padding: 0; min-height: 18px; border: none; background: transparent; color: @workspace_accent; box-shadow: none; }
+.gramps-person-workspace .gramps-person-link:hover { background-color: alpha(@workspace_accent, 0.08); }
+.gramps-person-workspace .gramps-person-link:focus { outline: 2px solid @workspace_accent; }
+
+.gramps-review-count { border-radius: 14px; background: alpha(@workspace_accent, 0.12); color: @workspace_text; padding: 1px 7px; font-weight: bold; }
+.gramps-source-inspector { border-left: 1px solid alpha(@workspace_accent, 0.15); }
+.gramps-source-inspector .gramps-review-sources { border-left: none; padding: 16px; }
+.gramps-source-inspector .gramps-person-section { font-size: 1.15em; font-weight: bold; }
+.gramps-source-inspector .gramps-inspector-tabs > header tab { padding: 10px 7px; }
+.gramps-source-original { padding: 14px; background: alpha(@workspace_accent, 0.09); border-radius: 4px; }
+.gramps-comparison-provider { color: #547b21; font-size: 1.25em; font-weight: bold; }
+#comparison-header button { margin: 6px 0; padding: 5px 14px; }
+
+.gramps-review-actions button.suggested-action:disabled { background: alpha(@workspace_accent, 0.12); color: alpha(@workspace_text, 0.55); }
+
+/* Use the approved primary-action treatment throughout the native shell. */
+.gramps-workspace button.suggested-action {
+  background-image: linear-gradient(to bottom, @workspace_accent, mix(@workspace_accent, @workspace_text, 0.15));
+  color: @workspace_selected_text;
+  border-color: @workspace_accent;
+}
+.gramps-workspace button.suggested-action:disabled {
+  background-image: none;
+  background-color: mix(@workspace_surface, @workspace_accent, 0.12);
+  color: mix(@workspace_text, @workspace_surface, 0.45);
+}
+#integration-accounts flowboxchild { padding: 0; }
+#integration-accounts .gramps-account-detail { padding: 14px; }
+#integration-accounts .gramps-account-secondary { padding: 3px 8px; font-size: 0.9em; }
+#integration-accounts .gramps-account-actions button { padding: 7px 12px; }
+#integration-accounts .gramps-account-actions button.destructive-action,
+#integration-accounts .gramps-provider-row button.destructive-action {
+  border-color: #bc3444;
+  color: #bc3444;
+  background: @workspace_surface;
+}
+#integration-accounts .gramps-account-actions button.destructive-action:disabled {
+  color: mix(@workspace_text, @workspace_surface, 0.45);
+  border-color: alpha(@workspace_text, 0.2);
+}
+#integration-accounts .gramps-account-notice {
+  padding: 10px 12px;
+  border-radius: 4px;
+  background-color: mix(@workspace_background, @workspace_surface, 0.45);
+}
+
+/* Research assistant: task cards fill wide desks and wrap on narrow ones.
+ * Priority is always shown as text; colour only reinforces it. */
+.gramps-research-assistant {
+  background-color: @workspace_surface;
+  border: 1px solid alpha(@workspace_accent, 0.25);
+  border-radius: 8px;
+}
+.gramps-research-assistant > border { border: none; }
+.gramps-research-tasks flowboxchild { padding: 0; background-color: transparent; }
+.gramps-research-task {
+  background-color: mix(@workspace_surface, @workspace_background, 0.35);
+  border: 1px solid alpha(@workspace_text, 0.16);
+  border-radius: 8px;
+}
+.gramps-research-task > border { border: none; }
+.gramps-research-task-title { font-weight: bold; }
+.gramps-research-priority-high { font-weight: bold; color: #b03a2e; }
+.gramps-research-priority-medium { font-weight: bold; color: #9a6700; }
+.gramps-research-priority-low { font-weight: bold; color: alpha(@workspace_text, 0.75); }
+.gramps-research-conflict {
+  border-radius: 5px;
+  padding: 5px 8px;
+  background-color: alpha(#e69b26, 0.2);
+}
+.gramps-research-strip {
+  padding: 6px 10px;
+  border: 1px solid alpha(@workspace_accent, 0.22);
+  border-radius: 7px;
+  background-color: alpha(@workspace_accent, 0.06);
+}
+.gramps-coverage-worklist {
+  background-color: @workspace_surface;
+  border: 1px solid alpha(@workspace_text, 0.16);
+  border-radius: 8px;
+}
+.gramps-coverage-worklist > border { border: none; }

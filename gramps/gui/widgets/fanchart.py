@@ -247,6 +247,18 @@ class FanChartBaseWidget(Gtk.DrawingArea):
         """
         raise NotImplementedError
 
+    def notify_chart_changed(self) -> None:
+        """Refresh an attached text reader after a completed layout change."""
+        callback = getattr(self, "text_refresh_callback", None)
+        if callback:
+            callback()
+
+    def notify_chart_changing(self) -> None:
+        """Retire attached text actions before the native layout changes."""
+        callback = getattr(self, "text_change_callback", None)
+        if callback:
+            callback()
+
     def do_size_request(self, requisition):
         """
         Overridden method to handle size request events.
@@ -1960,10 +1972,12 @@ class FanChartWidget(FanChartBaseWidget):
 
     def do_mouse_click(self):
         # no drag occurred, expand or collapse the section
+        self.notify_chart_changing()
         self.toggle_cell_state(self._mouse_click_cell_address)
         self._mouse_click = False
         self.draw()
         self.queue_draw()
+        self.notify_chart_changed()
 
 
 class FanChartGrampsGUI:
@@ -2004,11 +2018,20 @@ class FanChartGrampsGUI:
         self.fan.format_helper = self.format_helper
         self.fan.goto = self.on_childmenu_changed
 
+    def build_chart_workspace(self, kind: str) -> Gtk.Widget:
+        """Add the native chart/text chooser to a built-in navigation view."""
+        from .fancharttext import FanChartWorkspace
+
+        self.chart_workspace = FanChartWorkspace(self, self.scrolledwindow, kind)
+        return self.chart_workspace
+
     def main(self):
         """
         Fill the data structures with the active data. This initializes all
         data.
         """
+        self.fan.notify_chart_changing()
+        self.format_helper.clear_cache()
         root_person_handle = self.get_active("Person")
         self.fan.set_values(
             root_person_handle,
@@ -2029,6 +2052,7 @@ class FanChartGrampsGUI:
         self.fan.reset()
         self.fan.draw()
         self.fan.queue_draw()
+        self.fan.notify_chart_changed()
 
     def on_popup(self, obj, event, person_handle, family_handle=None):
         """

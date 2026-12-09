@@ -29,6 +29,7 @@ from gramps.gen.merge import MergeDNAMatchQuery
 from gramps.gen.utils.db import dnatest_short_label
 from ..display import display_help
 from ..managedwindow import ManagedWindow
+from ..mergeworkspace import reviewed_merge
 
 WIKI_HELP_PAGE = URL_MANUAL_PAGE
 WIKI_HELP_SEC = _("Merge_DNA_Matches", "manual")
@@ -210,6 +211,7 @@ class MergeDNAMatch(ManagedWindow):
     def cb_help(self, obj):
         display_help(webpage=WIKI_HELP_PAGE, section=WIKI_HELP_SEC)
 
+    @reviewed_merge
     def cb_merge(self, obj):
         use_handle1 = self.get_widget("handle_btn1").get_active()
         if use_handle1:

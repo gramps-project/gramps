@@ -193,7 +193,7 @@ class Person(
             "properties": {
                 "_class": {"enum": [cls.__name__]},
                 "handle": {"type": "string", "maxLength": 50, "title": _("Handle")},
-                "gramps_id": {"type": "string", "title": _("Gramps ID")},
+                "gramps_id": {"type": "string", "title": _("Record ID")},
                 "gender": {
                     "type": "integer",
                     "minimum": 0,
@@ -613,7 +613,7 @@ class Person(
         acquisition_id = acquisition.get_gramps_id()
         if acquisition_id:
             attr = Attribute()
-            attr.set_type(_("Merged Gramps ID"))
+            attr.set_type(_("Merged Record ID"))
             attr.set_value(acquisition.get_gramps_id())
             self.add_attribute(attr)
 

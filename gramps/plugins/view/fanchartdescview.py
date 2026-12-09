@@ -140,7 +140,7 @@ class FanChartDescView(fanchartdesc.FanChartDescGrampsGUI, NavigationView):
         self.fan.show_all()
         self.scrolledwindow.add(self.fan)
 
-        return self.scrolledwindow
+        return self.build_chart_workspace("descendant")
 
     def get_stock(self):
         """

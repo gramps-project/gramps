@@ -40,6 +40,13 @@ _LOG = logging.getLogger(".widgets.buttons")
 from gi.repository import Gdk
 from gi.repository import Gtk
 
+# -------------------------------------------------------------------------
+#
+# Gramps modules
+#
+# -------------------------------------------------------------------------
+from ..fieldhelp import set_privacy_control_help
+
 
 # -------------------------------------------------------------------------
 #
@@ -136,6 +143,7 @@ class PrivacyButton:
         self.obj = obj
         self.set_active(obj.get_privacy())
         self.button.set_sensitive(not readonly)
+        set_privacy_control_help(self.button)
 
     ##    def destroy(self):
     ##        """

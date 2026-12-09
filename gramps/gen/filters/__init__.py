@@ -37,8 +37,10 @@ from ._searchfilter import SearchFilter, ExactSearchFilter
 
 def reload_custom_filters():
     global CustomFilters
-    CustomFilters = FilterList(CUSTOM_FILTERS)
-    CustomFilters.load()
+    replacement = FilterList(CUSTOM_FILTERS)
+    replacement.load()
+    if replacement.load_error is None or CustomFilters is None:
+        CustomFilters = replacement
 
 
 def set_custom_filters(filter_list):

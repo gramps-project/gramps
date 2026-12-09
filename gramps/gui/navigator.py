@@ -97,8 +97,10 @@ class Navigator:
         if not config.is_set(self.config_name):
             config.register(self.config_name, "")
         self.conf_ft = True
+        self.loading_plugins = False
 
         self.top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.top.get_style_context().add_class("gramps-navigation")
         self.top.show()
 
         self.select_button = Gtk.ComboBoxText()
@@ -195,6 +197,8 @@ class Navigator:
                     UICATEGORYBAR % uibaritems,
                 ]
 
+        self.fav_menu = config.get(self.config_name)
+        self.loading_plugins = True
         for pdata in plugman.get_reg_sidebars():
             module = plugman.load_plugin(pdata)
             if not module:
@@ -204,9 +208,25 @@ class Navigator:
             sidebar_class = getattr(module, pdata.sidebarclass)
             sidebar_page = sidebar_class(dbstate, uistate, categories, views)
             self.add(pdata.menu_label, sidebar_page, pdata.order)
-        self.fav_menu = config.get(self.config_name)
         if self.fav_menu != "":
-            self.stack.set_visible_child_name(self.fav_menu)
+            selected = next(
+                (
+                    pdata.menu_label
+                    for pdata in plugman.get_reg_sidebars()
+                    if pdata.id == self.fav_menu
+                ),
+                self.fav_menu,
+            )
+            if selected in self.pages:
+                self.stack.set_visible_child_name(selected)
+        elif config.get("interface.modern-workspace"):
+            # A saved sidebar choice always wins; use the new host for new setups.
+            for pdata in plugman.get_reg_sidebars():
+                if pdata.id == "researchsidebar":
+                    self.stack.set_visible_child_name(pdata.menu_label)
+                    break
+        self.loading_plugins = False
+        self.conf_ft = False
 
     def get_top(self):
         """
@@ -265,6 +285,13 @@ class Navigator:
             return
         sidebar.view_changed(cat_num, view_num)
 
+    def panel_changed(self, destination: str | None) -> None:
+        """Notify supporting sidebars of task panels without changing native views."""
+        for sidebar in self.pages.values():
+            changed = getattr(sidebar, "panel_changed", None)
+            if callable(changed):
+                changed(destination)
+
     def cb_view_clicked(self, radioaction, value):
         """
         Called when a view is selected from the menu.
@@ -289,6 +316,8 @@ class Navigator:
         if self.active_view is not None:
             self.pages[title].view_changed(self.active_cat, self.active_view)
         self._active_page = title
+        if self.loading_plugins:
+            return
         if self.conf_ft:
             self.conf_ft = False
         else:

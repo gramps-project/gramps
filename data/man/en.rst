@@ -2,7 +2,7 @@ gramps
 ======
 
 -----------------------------------------------------------------
-Genealogical Research and Analysis Management Programming System.
+Gramps genealogy research desktop.
 -----------------------------------------------------------------
 
 :Manual section: 1
@@ -33,6 +33,7 @@ DESCRIPTION
 ###########
 
 Gramps is a Free, Open Source genealogy program.
+This edition is based on Gramps and retains the gramps command, profile paths and interchange formats.
 It is written in Python, using the GTK+/GNOME interface.
 Gramps should seem familiar to anyone who has used other genealogy programs
 before such as Family Tree Maker™, Personal Ancestral Files™,

@@ -28,6 +28,10 @@ SelectCitation class for Gramps.
 # internationalization
 #
 # -------------------------------------------------------------------------
+from __future__ import annotations
+from typing import Any
+
+from gi.repository import Gtk
 
 # -------------------------------------------------------------------------
 #
@@ -40,6 +44,7 @@ _ = glocale.translation.sgettext
 from ..views.treemodels import CitationTreeModel
 from .baseselector import BaseSelector
 from gramps.gen.const import URL_MANUAL_SECT2
+from gramps.gen.lib import Source, Citation
 
 # -------------------------------------------------------------------------
 #
@@ -82,6 +87,17 @@ class SelectCitation(BaseSelector):
             return self.db.get_source_from_handle(handle)
         else:
             return self.db.get_citation_from_handle(handle)
+
+    def row_identity(self, model: Any, iter_: Gtk.TreeIter) -> tuple:
+        """Keep the model's exact Source/Citation row type through refresh."""
+        node = model.get_node_from_iter(iter_)
+        return ("Citation" if node.secondary else "Source", node.handle)
+
+    def resolve_identity(self, identity: tuple) -> Source | Citation | None:
+        """Resolve the selected row type without source-first handle guessing."""
+        if identity[0] == "Source":
+            return self.db.get_source_from_handle(identity[1])
+        return self.db.get_citation_from_handle(identity[1])
 
     def get_config_name(self):
         return __name__

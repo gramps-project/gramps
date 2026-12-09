@@ -58,7 +58,7 @@ from gramps.gen.lib import NoteType, Person, Surname
 from gramps.gen.db import DbTxn
 from .. import widgets
 from gramps.gen.display.name import displayer as name_displayer
-from gramps.gen.errors import WindowActiveError
+from gramps.gen.errors import HandleError, WindowActiveError
 from ..glade import Glade
 from ..ddtargets import DdTargets
 from ..widgets.menuitem import add_menuitem
@@ -952,7 +952,7 @@ class EditPerson(EditPrimary):
             name = self.name_displayer.display(prim_object)
             msg1 = _("Cannot save person. ID already exists.")
             msg2 = _(
-                "You have attempted to use the existing Gramps ID with "
+                "You have attempted to use the existing Record ID with "
                 "value %(id)s. This value is already used by '"
                 "%(prim_object)s'. Please enter a different ID or leave "
                 "blank to get the next available ID value."
@@ -1078,8 +1078,13 @@ class EditPerson(EditPrimary):
         if media_list:
             ref = media_list[0]
             handle = ref.get_reference_handle()
-            obj = self.dbstate.db.get_media_from_handle(handle)
+            try:
+                obj = self.dbstate.db.get_media_from_handle(handle)
+            except HandleError:
+                obj = None
             if obj is None:
+                self.obj_photo.hide()
+                self.frame_photo.hide()
                 # notify user of error
                 from ..dialog import RunDatabaseRepair
 

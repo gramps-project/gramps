@@ -390,15 +390,15 @@ def add_gramps_id_option(menu, category, ownline=False):
     :type ownline: Boolean
     """
 
-    include_id = EnumeratedListOption(_("Gramps ID"), 0)
+    include_id = EnumeratedListOption(_("Record ID"), 0)
     include_id.add_item(0, _("Do not include"))
     if ownline:
         include_id.add_item(1, _("Share an existing line"))
         include_id.add_item(2, _("On a line of its own"))
-        include_id.set_help(_("Whether (and where) to include Gramps IDs"))
+        include_id.set_help(_("Whether (and where) to include Record IDs"))
     else:
         include_id.add_item(1, _("Include"))
-        include_id.set_help(_("Whether to include Gramps IDs"))
+        include_id.set_help(_("Whether to include Record IDs"))
     menu.add_option(category, "inc_id", include_id)
 
 

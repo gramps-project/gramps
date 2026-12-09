@@ -52,7 +52,7 @@ from gramps.gen.display.name import displayer as _nd
 from gramps.gen.display.place import displayer as _pd
 from gramps.gen.utils.place import conv_lat_lon
 from gramps.gui.views.bookmarks import EventBookmarks
-from gramps.plugins.lib.maps.geography import GeoGraphyView
+from gramps.plugins.lib.maps.geography import GeoGraphyView, map_name_scope
 from gramps.gui.utils import ProgressMeter
 
 # -------------------------------------------------------------------------
@@ -163,6 +163,8 @@ class GeoEvents(GeoGraphyView):
     The view used to render events map.
     """
 
+    HISTORICAL_MAP_NAMES = True
+
     def __init__(self, pdata, dbstate, uistate, nav_group=0):
         self.window_name = _("Events places map")
         GeoGraphyView.__init__(
@@ -265,7 +267,7 @@ class GeoEvents(GeoGraphyView):
         if place_handle:
             place = dbstate.db.get_place_from_handle(place_handle)
             if place:
-                descr1 = _pd.display(dbstate.db, place)
+                descr1 = self.place_display_name(place)
                 longitude = place.get_longitude()
                 latitude = place.get_latitude()
                 latitude, longitude = conv_lat_lon(latitude, longitude, "D.D8")
@@ -332,8 +334,10 @@ class GeoEvents(GeoGraphyView):
                         place.gramps_id,
                         event.gramps_id,
                         None,
+                        place_handle=place.handle,
                     )
 
+    @map_name_scope
     def _createmap(self, obj):
         """
         Create all markers for each people's event in the database which has

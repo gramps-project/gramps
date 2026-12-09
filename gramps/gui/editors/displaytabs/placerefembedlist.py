@@ -34,7 +34,7 @@ from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
 from gramps.gen.lib import Place, PlaceRef
-from gramps.gen.errors import WindowActiveError
+from gramps.gen.errors import HandleError, WindowActiveError
 from ...dialog import ErrorDialog
 from ...ddtargets import DdTargets
 from .placerefmodel import PlaceRefModel
@@ -187,7 +187,20 @@ class PlaceRefEmbedList(DbGUIElement, EmbeddedList):
     def edit_button_clicked(self, obj):
         ref = self.get_selected()
         if ref:
-            place = self.dbstate.db.get_place_from_handle(ref.ref)
+            try:
+                place = self.dbstate.db.get_place_from_handle(ref.ref)
+            except HandleError:
+                place = None
+            if place is None:
+                ErrorDialog(
+                    _("Enclosing place unavailable"),
+                    _(
+                        "The linked place is unavailable. Its recorded enclosure and "
+                        "date are retained in this Place editor."
+                    ),
+                    parent=self.uistate.window,
+                )
+                return
             try:
                 from .. import EditPlaceRef
 

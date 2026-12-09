@@ -62,6 +62,7 @@ from gramps.gui.editors import EditPerson, EditFamily
 from gramps.gui.ddtargets import DdTargets
 from gramps.gen.config import config
 from gramps.gui.views.bookmarks import PersonBookmarks
+from gramps.gui.widgets.pedigreetext import PedigreeChartWorkspace
 from gramps.gen.const import CUSTOM_FILTERS, URL_MANUAL_PAGE, URL_WIKISTRING
 from gramps.gui.dialog import RunDatabaseRepair, ErrorDialog
 from gramps.gui.utils import (
@@ -684,7 +685,10 @@ class PedigreeView(NavigationView):
         self.table.set_row_spacing(1)
         self.table.set_column_spacing(0)
 
-        return self.scrolledwindow
+        self._chart_root = None
+        self._chart_slots = {}
+        self.chart_workspace = PedigreeChartWorkspace(self, self.scrolledwindow)
+        return self.chart_workspace
 
     additional_ui = [  # Defines the UI string for UIManager
         """
@@ -899,6 +903,7 @@ class PedigreeView(NavigationView):
         Rebuild tree with root person_handle.
         Called from many fuctions, when need full redraw tree.
         """
+        self.chart_workspace.cb_rebuild_started()
         person = None
         if person_handle:
             person = self.dbstate.db.get_person_from_handle(person_handle)
@@ -990,6 +995,8 @@ class PedigreeView(NavigationView):
         self._depth = 1
         lst = [None] * (2**self.force_size)
         self.find_tree(person, 0, 1, lst)
+        self._chart_slots = {}
+        self._chart_root = person.get_handle() if person else None
 
         # Purge current table content
         for child in self.table.get_children():
@@ -998,6 +1005,7 @@ class PedigreeView(NavigationView):
 
         if person:
             self.rebuild(self.table, pos, lst, self.force_size)
+        self.chart_workspace.cb_chart_changed()
 
     def rebuild(self, table_widget, positions, lst, size):
         """
@@ -1134,6 +1142,15 @@ class PedigreeView(NavigationView):
                 )
 
             if pbw:
+                marriage_visible = self.show_marriage_data and bool(
+                    (self.tree_style == 1 and positions[i][2])
+                    or (self.tree_style in [0, 2] and level + 1 < size)
+                )
+                self._chart_slots[i] = (
+                    (lst[i][0], lst[i][1], lst[i][2], lst[i][3], marriage_visible)
+                    if lst[i]
+                    else (None, None, None, None, False)
+                )
                 self.attach_widget(
                     table_widget, pbw, xmax, x_pos, x_pos + width, y_pos, y_pos + height
                 )

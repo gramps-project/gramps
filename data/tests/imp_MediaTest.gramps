@@ -159,7 +159,7 @@ n OBJE
       <text>http:\\obje.form.on_event.org</text>
     </note>
     <note handle="_0000001100000011" change="1" id="N0001" type="GEDCOM import">
-      <text>Records not imported into INDI (individual) Gramps ID I0001:
+      <text>Records not imported into INDI (individual) Record ID I0001:
 
 Could not import test_emb_55.jpg                                    Line    18: 1 OBJE 
 Could not import test_emb_551.jpg                                   Line    26: 1 OBJE 
@@ -187,7 +187,7 @@ n @XREF:OBJE@ OBJE {1:1}
 +1 &lt;&lt;CHANGE_DATE&gt;&gt; {0:1} p.29</text>
     </note>
     <note handle="_0000001400000014" change="1" id="N0003" type="GEDCOM import">
-      <text>Records not imported into OBJE (multi-media object) Gramps ID M1:
+      <text>Records not imported into OBJE (multi-media object) Record ID M1:
 
 Tag recognized but not supported                                    Line    58: 1 BLOB 
                                                                                        .HM.......k.1..F.jwA.Dzzzzw............A....1.........0U.66..E.8
@@ -205,7 +205,7 @@ Filename omitted                                                    Line    55: 
       </style>
     </note>
     <note handle="_0000001600000016" change="1" id="N0004" type="GEDCOM import">
-      <text>Records not imported into OBJE (multi-media object) Gramps ID M2:
+      <text>Records not imported into OBJE (multi-media object) Record ID M2:
 
 Tag recognized but not supported                                    Line    77: 1 BLOB 
                                                                                        67890gramps doesn't do this anyway, so don't bother doing it right.
@@ -224,7 +224,7 @@ n @XREF:OBJE@ OBJE {1:1}
 +1 &lt;&lt;NOTE_STRUCTURE&gt;&gt; {0:M} p.33</text>
     </note>
     <note handle="_0000001800000018" change="1" id="N0005" type="GEDCOM import">
-      <text>Records not imported into OBJE (multi-media object) Gramps ID M3:
+      <text>Records not imported into OBJE (multi-media object) Record ID M3:
 
 Could not import test.jpg                                           Line    82: 1 FILE test.jpg
 </text>
@@ -253,7 +253,7 @@ n @XREF:OBJE@ OBJE {1:1}
       <text>who shall remain un-named</text>
     </note>
     <note handle="_0000001e0000001e" change="1" id="N0008" type="GEDCOM import">
-      <text>Records not imported into OBJE (multi-media object) Gramps ID M4:
+      <text>Records not imported into OBJE (multi-media object) Record ID M4:
 
 Could not import test.jpg                                           Line    88: 1 FILE test.jpg
 </text>
@@ -278,7 +278,7 @@ n @XREF:OBJE@ OBJE {1:1}
 +1 &lt;&lt;NOTE_STRUCTURE&gt;&gt; {0:M} p.33</text>
     </note>
     <note handle="_0000002200000022" change="1" id="N0017" type="GEDCOM import">
-      <text>Records not imported into OBJE (multi-media object) Gramps ID M5:
+      <text>Records not imported into OBJE (multi-media object) Record ID M5:
 
 Could not import test.jpg                                           Line   103: 1 FILE test.jpg
 </text>
@@ -296,7 +296,7 @@ Could not import test.jpg                                           Line   103: 
       <text>A source who shall remain un-named</text>
     </note>
     <note handle="_0000002800000028" change="1" id="N0022" type="GEDCOM import">
-      <text>Records not imported into OBJE (multi-media object) Gramps ID M6:
+      <text>Records not imported into OBJE (multi-media object) Record ID M6:
 
 Could not import test.jpg                                           Line   111: 1 FILE test.jpg
 Multiple FILE in a single OBJE ignored                              Line   115: 1 FILE test1.jpg
@@ -309,7 +309,7 @@ Skipped subordinate line                                            Line   118: 
       </style>
     </note>
     <note handle="_0000002900000029" change="1" id="N0023" type="GEDCOM import">
-      <text>Records not imported into OBJE (multi-media object) Gramps ID M8:
+      <text>Records not imported into OBJE (multi-media object) Record ID M8:
 
 Could not import No_path_No_Title_NoForm.jpg                        Line   138: 1 FILE No_path_No_Title_NoForm.jpg
 </text>

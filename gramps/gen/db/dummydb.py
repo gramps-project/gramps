@@ -166,6 +166,7 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
         self.basedb = None
         self.__feature = {}  # {"feature": VALUE, ...}
         self.db_is_open = False
+        self.has_changed = 0  # commit counter; a dummy database never commits
         self.readonly = True
         self.name_formats = []
         self.bookmarks = DbBookmarks()

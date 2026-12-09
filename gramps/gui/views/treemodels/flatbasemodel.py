@@ -562,6 +562,27 @@ class FlatBaseModel(GObject.GObject, Gtk.TreeModel, BaseModel):
         self._reverse = not self._reverse
         self.node_map.reverse_order()
 
+    def search_sort_compatible(self, search_column: int) -> bool:
+        """Return whether sort order groups displayed text prefixes together."""
+        sort_map = getattr(self, "sort_map", None)
+        sort_column = sort_map[self.sort_col][1] if sort_map else self.sort_col
+        try:
+            sort_func = self.smap[sort_column]
+            display_func = self.fmap[search_column]
+            return (
+                sort_column == search_column
+                and getattr(sort_func, "__self__", None)
+                is getattr(display_func, "__self__", None)
+                and getattr(sort_func, "__func__", sort_func)
+                is getattr(display_func, "__func__", display_func)
+            )
+        except (AttributeError, IndexError, TypeError):
+            return False
+
+    def search_normalized_sort_compatible(self, search_column: int) -> bool:
+        """Return whether the index is ordered by NFC-casefolded display text."""
+        return False
+
     def color_column(self):
         """
         Return the color column.
@@ -828,47 +849,25 @@ class FlatBaseModel(GObject.GObject, Gtk.TreeModel, BaseModel):
         """
         return self.node_map.iter_next(iter)
 
-    def do_iter_children(self, iterparent):
-        """
-        Return the first child of the node
-        See Gtk.TreeModel
-        """
-        # print 'do_iter_children'
-        print("ERROR: iter children, should not be called in flat base!!")
-        raise NotImplementedError
-        if handle is None and len(self.node_map):
-            return self.node_map.get_first_handle()
-        return None
+    def do_iter_children(
+        self, iterparent: Gtk.TreeIter | None
+    ) -> tuple[bool, Gtk.TreeIter | None]:
+        """Return the first top-level row; flat rows have no children."""
+        return self.do_iter_nth_child(iterparent, 0)
 
-    def do_iter_has_child(self, iter):
-        """
-        Returns true if this node has children
-        See Gtk.TreeModel
-        """
-        # print 'do_iter_has_child'
-        print("ERROR: iter has_child", iter, "should not be called in flat base")
-        return False
-        if handle is None:
-            return len(self.node_map) > 0
+    def do_iter_has_child(self, iter: Gtk.TreeIter) -> bool:
+        """Flat rows never have children."""
         return False
 
-    def do_iter_n_children(self, iter):
-        """
-        See Gtk.TreeModel
-        """
-        # print 'do_iter_n_children'
-        print("ERROR: iter_n_children", iter, "should not be called in flat base")
-        return 0
-        if handle is None:
-            return len(self.node_map)
-        return 0
+    def do_iter_n_children(self, iter: Gtk.TreeIter | None) -> int:
+        """Count top-level rows when GTK requests the invisible root."""
+        return len(self.node_map) if iter is None else 0
 
-    def do_iter_nth_child(self, iter, nth):
-        """
-        See Gtk.TreeModel
-        """
-        # print 'do_iter_nth_child', iter, nth
-        if iter is None:
+    def do_iter_nth_child(
+        self, iter: Gtk.TreeIter | None, nth: int
+    ) -> tuple[bool, Gtk.TreeIter | None]:
+        """Return a valid top-level row without indexing outside the model."""
+        if iter is None and 0 <= nth < len(self.node_map):
             return True, self.node_map.get_iter(nth)
         return False, None
 

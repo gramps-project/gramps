@@ -32,6 +32,7 @@ _ = glocale.translation.sgettext
 from gramps.gen.const import URL_MANUAL_SECT3
 from ..display import display_help
 from ..managedwindow import ManagedWindow
+from ..mergeworkspace import reviewed_merge
 from ..widgets.styledtextbuffer import StyledTextBuffer
 from gramps.gen.merge import MergeNoteQuery
 
@@ -148,6 +149,7 @@ class MergeNote(ManagedWindow):
         """Display the relevant portion of the Gramps manual"""
         display_help(webpage=WIKI_HELP_PAGE, section=WIKI_HELP_SEC)
 
+    @reviewed_merge
     def cb_merge(self, obj):
         """
         Perform the merge of the notes when the merge button is clicked.

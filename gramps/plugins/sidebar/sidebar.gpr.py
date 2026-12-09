@@ -22,6 +22,22 @@ _ = glocale.translation.gettext
 
 MODULE_VERSION = "6.1"
 
+register(
+    SIDEBAR,
+    id="researchsidebar",
+    name=_("Research Sidebar"),
+    description=_("Research navigation retaining all native and add-on views"),
+    version="1.0",
+    gramps_target_version=MODULE_VERSION,
+    status=STABLE,
+    fname="researchsidebar.py",
+    authors=["The Gramps project"],
+    authors_email=["https://gramps-project.org"],
+    sidebarclass="ResearchSidebar",
+    menu_label=_("Research"),
+    order=END,
+)
+
 # ------------------------------------------------------------------------
 #
 # Register default sidebars

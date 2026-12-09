@@ -35,7 +35,7 @@
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
-from gramps.gen.errors import ReportError
+from gramps.gen.errors import ReportError, ValidationError
 from gramps.gen.plug.docgen import (
     IndexMark,
     FontStyle,
@@ -53,6 +53,10 @@ from gramps.gen.plug.report import MenuReportOptions
 from gramps.gen.plug.report import stdoptions
 from gramps.gen.proxy import CacheProxyDb
 from gramps.gen.display.name import displayer as _nd
+
+MAX_END_OF_LINE_PREVIEW_WORK = 20000
+MAX_END_OF_LINE_PREVIEW_PATH_WORK = 2000000
+MAX_END_OF_LINE_PREVIEW_DEPTH = 500
 
 
 # ------------------------------------------------------------------------
@@ -114,12 +118,42 @@ class EndOfLineReport(Report):
         #
         # eol_map is populated by get_eol() which calls itself recursively.
         self.eol_map = {}
+        self._preview = bool(getattr(options, "is_preview", False))
+        self._preview_work = 0
+        self._preview_path_work = 0
         self.get_eol(self.center_person, 1, [])
 
     def get_eol(self, person, gen, pedigree):
         """
         Recursively find the end of the line for each person
         """
+        if self._preview:
+            self._preview_work += 1
+            self._preview_path_work += gen
+            if self._preview_work > MAX_END_OF_LINE_PREVIEW_WORK:
+                raise ValidationError(
+                    _(
+                        "This ancestry is too large for a complete preview. "
+                        "Use the normal report controls; no partial preview "
+                        "was produced."
+                    )
+                )
+            if self._preview_path_work > MAX_END_OF_LINE_PREVIEW_PATH_WORK:
+                raise ValidationError(
+                    _(
+                        "The End of Line pedigree expansion exceeds the "
+                        "preview work limit. Use the normal report controls; "
+                        "no partial preview was produced."
+                    )
+                )
+            if gen > MAX_END_OF_LINE_PREVIEW_DEPTH:
+                raise ValidationError(
+                    _(
+                        "The End of Line ancestry is too deep for a complete "
+                        "preview. Use the normal report controls; no partial "
+                        "preview was produced."
+                    )
+                )
         person_handle = person.get_handle()
         new_pedigree = list(pedigree) + [person_handle]
         person_is_eol = False

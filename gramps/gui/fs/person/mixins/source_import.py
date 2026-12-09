@@ -21,23 +21,36 @@
 from __future__ import annotations
 
 from collections import defaultdict
-import os
-from typing import Any, List, Optional, Tuple
+from contextlib import nullcontext
+import logging
+from typing import Any, Callable, List, Optional, Tuple, cast
 
 from gi.repository import GLib
 
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.db import DbTxn
-from gramps.gen.lib import Citation, Media, MediaRef, NoteType, Source, SrcAttribute
-from gramps.gen.mime import get_type
-from gramps.gen.utils.file import expand_media_path, relative_path
+from gramps.gen.fs.hints import (
+    save_local_receipt,
+    transaction_receipt,
+    require_review_open,
+    review_history,
+)
+from gramps.gen.fs.policy import mark_transaction_origin
+from gramps.gen.errors import HandleError, ValidationError
+from gramps.gen.lib import Citation, MediaRef, Source, SrcAttribute
+from gramps.gen.utils.research import CitationTarget, resolve_citation_target
+from gramps.gen.types import AnyHandle
 from gramps.gui.dialog import WarningDialog
 
 import gramps.gen.fs.fs_import as fs_import
 from gramps.gen.fs import utils as fs_utilities
 from gramps.gen.fs.fs_import import deserializer as deserialize
+from gramps.gen.fs.fs_import.review import ImportCacheSnapshot
+from gramps.gen.fs.fs_import.media import MediaBatch, ReviewedFile
+from gramps.gen.fs import lifecycle, tree
 
 _ = glocale.translation.gettext
+LOG = logging.getLogger(__name__)
 
 
 def _is_fs_web_url(url: str) -> bool:
@@ -224,12 +237,12 @@ class SourceImportMixin:
         fn2 = getattr(self, "set_active", None)
         if callable(fn2):
             try:
-                fn2("Person", handle)
+                cast(Callable[..., Any], fn2)("Person", handle)
                 return
             except Exception:
                 pass
             try:
-                fn2(handle, "Person")
+                cast(Callable[..., Any], fn2)(handle, "Person")
                 return
             except Exception:
                 pass
@@ -248,7 +261,7 @@ class SourceImportMixin:
             fn = getattr(self, "get_active", None)
             if callable(fn):
                 try:
-                    cur = fn("Person")
+                    cur = cast(Callable[..., Any], fn)("Person")
                 except Exception:
                     cur = None
 
@@ -271,51 +284,65 @@ class SourceImportMixin:
         GLib.timeout_add(interval_ms, _tick)
 
     def _get_restore_person_handle(self, gr: Any) -> Optional[str]:
-        # 1) self.get_active('Person')
-        fn = getattr(self, "get_active", None)
-        if callable(fn):
-            try:
-                h = fn("Person")
-                if h:
-                    return h
-            except Exception:
-                pass
-
-        # 2) uistate.get_active('Person')
-        uis = getattr(self, "uistate", None)
-        if uis is not None:
-            fn2 = getattr(uis, "get_active", None)
-            if callable(fn2):
-                try:
-                    h = fn2("Person")
-                    if h:
-                        return h
-                except Exception:
-                    pass
-
-        # 3) passed person handle
-        h3 = getattr(gr, "handle", None) or gr
-        return h3 or None
+        """Use the reviewed person's identity; navigation cannot retarget evidence."""
+        return getattr(gr, "handle", None) or (gr if isinstance(gr, str) else None)
 
     # ------------------------------------------------------------------
     # Main import
     # ------------------------------------------------------------------
 
-    def _import_fs_sources(self, gr: Any, items: List[Tuple[Any, ...]]) -> int:
+    def _import_fs_sources(
+        self,
+        gr: Any,
+        items: List[Tuple[Any, ...]],
+        attachments: dict[str, list[CitationTarget]] | None = None,
+        expected_records: dict[tuple[str, AnyHandle], Any] | None = None,
+        transaction: DbTxn | None = None,
+        prepared_media: MediaBatch | None = None,
+    ) -> int:
         """
-        Import/attach selected FS SourceDescriptions to the current Gramps person.
+        Import selected sources at their explicitly reviewed local attachment scopes.
 
-        This version DOES call db.request_rebuild(), but pins selection so we
-        end on the same person instead of Home.
+        The selected batch is atomic and remains bound to the reviewed person.
         """
         db = self.dbstate.db
+        receipt_session = tree._fs_session
+        if receipt_session is None:
+            message = _(
+                "The FamilySearch session is no longer available. Reopen source review."
+            )
+            if transaction is not None:
+                raise ValidationError(message)
+            WarningDialog(message)
+            return 0
+        receipt_history = review_history(db, receipt_session)
 
         target_handle = self._get_restore_person_handle(gr)
+        if not db.is_open() or db.readonly or not target_handle or not items:
+            if transaction is not None:
+                raise ValidationError(_("The source selection is no longer available."))
+            return 0
+        try:
+            reviewed = db.get_person_from_handle(target_handle)
+        except HandleError:
+            reviewed = None
+        if reviewed is None or (
+            hasattr(gr, "serialize") and reviewed.serialize() != gr.serialize()
+        ):
+            if transaction is not None:
+                raise ValidationError(
+                    _("The reviewed person changed. Reopen source review.")
+                )
+            WarningDialog(_("The reviewed person changed. Reopen source review."))
+            return 0
+        generation = lifecycle.generation
+        caches = ImportCacheSnapshot(db)
 
         def _cluster_citation_handles(person_obj: Any) -> set[str]:
             cl: set[str] = set(person_obj.get_citation_list() or [])
 
             for er in person_obj.get_event_ref_list() or []:
+                cl.update(er.get_citation_list() or [])
                 ev = db.get_event_from_handle(er.ref)
                 if ev:
                     cl.update(ev.get_citation_list() or [])
@@ -326,6 +353,7 @@ class SourceImportMixin:
                     continue
                 cl.update(fam.get_citation_list() or [])
                 for er2 in fam.get_event_ref_list() or []:
+                    cl.update(er2.get_citation_list() or [])
                     ev2 = db.get_event_from_handle(er2.ref)
                     if ev2:
                         cl.update(ev2.get_citation_list() or [])
@@ -333,143 +361,293 @@ class SourceImportMixin:
             return cl
 
         imported = 0
-        errors: List[str] = []
 
-        with DbTxn(_("Import FamilySearch sources"), db) as txn:
-            person = db.get_person_from_handle(target_handle) if target_handle else None
-            if not person:
-                return 0
-
-            sdid_to_cits: dict[str, list[str]] = defaultdict(list)
-            for ch in _cluster_citation_handles(person):
-                c = db.get_citation_from_handle(ch)
-                if not c:
-                    continue
-                sdid0 = fs_utilities.get_fsftid(c)
-                if sdid0:
-                    sdid_to_cits[sdid0].append(ch)
-
-            for tup in items:
-                if len(tup) == 4:
-                    sdid, fs_modified, contributor, final_kind = tup
-                    image_paths: List[str] = []
-                    add_to_person = False
-                elif len(tup) == 5:
-                    sdid, fs_modified, contributor, final_kind, image_paths = tup
-                    add_to_person = False
-                else:
-                    (
-                        sdid,
-                        fs_modified,
-                        contributor,
-                        final_kind,
-                        image_paths,
-                        add_to_person,
-                    ) = tup
-
-                sdid = (sdid or "").strip()
-                if not sdid:
-                    continue
-
-                try:
-                    existing_handles = sdid_to_cits.get(sdid, [])
-                    target_citations: List[Citation] = []
-
-                    if existing_handles:
-                        for h in existing_handles:
-                            c2 = db.get_citation_from_handle(h)
-                            if c2:
-                                target_citations.append(c2)
-
-                        for c2 in target_citations:
-                            if c2.handle not in (person.get_citation_list() or []):
-                                try:
-                                    person.add_citation(c2.handle)
-                                except Exception:
-                                    pass
-                    else:
-                        cit = fs_import.add_source(
-                            db, txn, sdid, person, person.get_citation_list()
+        try:
+            require_review_open(
+                db, receipt_session, fs_utilities.get_fsftid(reviewed), target_handle
+            )
+            for item in items:
+                require_review_open(
+                    db, receipt_session, "source:" + item[0], target_handle
+                )
+            prepared_items = []
+            files: list[ReviewedFile] = []
+            for item in items:
+                values = list(item)
+                if len(values) >= 5:
+                    values[4] = [
+                        (
+                            path
+                            if isinstance(path, ReviewedFile)
+                            else ReviewedFile.capture(path)
                         )
-                        if not cit:
-                            errors.append(f"{sdid}: add_source returned None")
-                            continue
+                        for path in values[4]
+                    ]
+                    files.extend(values[4])
+                prepared_items.append(tuple(values))
+            items = prepared_items
+            with (
+                (
+                    nullcontext(prepared_media)
+                    if prepared_media is not None
+                    else MediaBatch(db, files)
+                ) as media,
+                (
+                    nullcontext(transaction)
+                    if transaction is not None
+                    else DbTxn(_("Import FamilySearch sources"), db)
+                ) as txn,
+            ):
+                person = (
+                    db.get_person_from_handle(target_handle) if target_handle else None
+                )
+                if not person:
+                    return 0
 
-                        sd = deserialize.SourceDescription._index.get(sdid)
-                        url = _get_sd_about_url(sd)
-                        title = ""
-                        try:
-                            if sd:
-                                isrc = fs_import.IntermediateSource()
-                                isrc.from_fs(sd, None)
-                                title = isrc.citation_title or isrc.source_title or ""
-                                if not url:
-                                    url = isrc.url or ""
-                        except Exception:
-                            pass
-
-                        _ensure_citation_has_source_and_link(db, txn, cit, title, url)
-                        db.commit_citation(cit, txn)
-
-                        target_citations = [cit]
-                        sdid_to_cits[sdid].append(cit.handle)
-
-                    all_created_media: List[str] = []
-                    for cit2 in target_citations:
-                        self._set_attr_on_citation(
-                            cit2, "FS Modified", (fs_modified or "")
+                owners: dict[tuple[str, AnyHandle], Any] = {
+                    ("Person", person.handle): person
+                }
+                allowed = {("Person", person.handle)}
+                allowed.update(
+                    ("Event", ref.ref) for ref in person.get_event_ref_list()
+                )
+                for family_handle in person.get_family_handle_list():
+                    family = db.get_family_from_handle(family_handle)
+                    if family is not None:
+                        allowed.add(("Family", family_handle))
+                        allowed.update(
+                            ("Event", ref.ref) for ref in family.get_event_ref_list()
                         )
-                        self._set_attr_on_citation(
-                            cit2, "FS Contributor", (contributor or "")
+                resolved: dict[str, list[Any]] = {}
+                changed_owners = set()
+                for item in items:
+                    source_id = (item[0] or "").strip()
+                    targets = (
+                        attachments.get(source_id, [])
+                        if attachments is not None
+                        else [CitationTarget("Person", person.handle)]
+                    )
+                    if not targets:
+                        raise ValidationError(
+                            _("Choose where each source will attach.")
                         )
-                        self._set_attr_on_citation(cit2, "FS Kind", (final_kind or ""))
-
-                        if image_paths:
-                            created = self._attach_images_to_citation(
-                                cit2, image_paths, txn
+                    resolved[source_id] = []
+                    for target in dict.fromkeys(targets):
+                        key = (target.kind, target.handle)
+                        if key not in allowed:
+                            raise ValidationError(
+                                _(
+                                    "The source attachment is outside the reviewed family."
+                                )
                             )
-                            all_created_media.extend(created)
+                        attachment = resolve_citation_target(db, target, owners)
+                        keys = [key]
+                        if target.event_handle is not None:
+                            keys.append(("Event", target.event_handle))
+                        for record_key in keys:
+                            record = db.method("get_%s_from_handle", record_key[0])(
+                                record_key[1]
+                            )
+                            if record is None or (
+                                expected_records is not None
+                                and record.serialize()
+                                != expected_records.get(record_key)
+                            ):
+                                raise ValidationError(
+                                    _("A source attachment changed. Review it again.")
+                                )
+                        resolved[source_id].append(attachment)
+                        changed_owners.add(key)
 
-                        db.commit_citation(cit2, txn)
+                sdid_to_cits: dict[str, list[str]] = defaultdict(list)
+                for ch in _cluster_citation_handles(person):
+                    c = db.get_citation_from_handle(ch)
+                    if not c:
+                        continue
+                    sdid0 = fs_utilities.get_fsftid(c)
+                    if sdid0:
+                        sdid_to_cits[sdid0].append(ch)
 
-                    if add_to_person and all_created_media:
-                        self._attach_media_to_person_by_handles(
-                            person, all_created_media, txn
-                        )
+                for tup in items:
+                    if len(tup) == 4:
+                        sdid, fs_modified, contributor, final_kind = tup
+                        image_paths: list[ReviewedFile] = []
+                        add_to_person = False
+                    elif len(tup) == 5:
+                        sdid, fs_modified, contributor, final_kind, image_paths = tup
+                        add_to_person = False
+                    else:
+                        (
+                            sdid,
+                            fs_modified,
+                            contributor,
+                            final_kind,
+                            image_paths,
+                            add_to_person,
+                        ) = tup
 
-                    imported += 1
+                    sdid = (sdid or "").strip()
+                    if not sdid:
+                        continue
+                    source_targets = resolved[sdid]
 
-                except Exception as e:
-                    errors.append(f"{sdid}: {e}")
+                    try:
+                        existing_handles = sdid_to_cits.get(sdid, [])
+                        target_citations: List[Citation] = []
 
-            db.commit_person(person, txn)
+                        if existing_handles:
+                            for h in existing_handles:
+                                c2 = db.get_citation_from_handle(h)
+                                if c2:
+                                    target_citations.append(c2)
+
+                        else:
+                            cit = fs_import.add_source(
+                                db,
+                                txn,
+                                sdid,
+                                source_targets[0],
+                                source_targets[0].get_citation_list(),
+                            )
+                            if not cit:
+                                raise ValidationError(
+                                    _("A selected source could not be imported.")
+                                )
+
+                            sd = deserialize.SourceDescription._index.get(sdid)
+                            url = _get_sd_about_url(sd)
+                            title = ""
+                            try:
+                                if sd:
+                                    isrc = fs_import.IntermediateSource()
+                                    isrc.from_fs(sd, None)
+                                    title = (
+                                        isrc.citation_title or isrc.source_title or ""
+                                    )
+                                    if not url:
+                                        url = isrc.url or ""
+                            except Exception:
+                                pass
+
+                            _ensure_citation_has_source_and_link(
+                                db, txn, cit, title, url
+                            )
+                            db.commit_citation(cit, txn)
+
+                            target_citations = [cit]
+                            sdid_to_cits[sdid].append(cit.handle)
+
+                        for attachment in source_targets:
+                            for citation in target_citations:
+                                if (
+                                    citation.handle
+                                    not in attachment.get_citation_list()
+                                ):
+                                    attachment.add_citation(citation.handle)
+
+                        all_created_media: List[str] = []
+                        for cit2 in target_citations:
+                            self._set_attr_on_citation(
+                                cit2, "FS Modified", (fs_modified or "")
+                            )
+                            self._set_attr_on_citation(
+                                cit2, "FS Contributor", (contributor or "")
+                            )
+                            self._set_attr_on_citation(
+                                cit2, "FS Kind", (final_kind or "")
+                            )
+
+                            if image_paths:
+                                created = self._attach_images_to_citation(
+                                    cit2, image_paths, txn, media
+                                )
+                                all_created_media.extend(created)
+
+                            db.commit_citation(cit2, txn)
+
+                        if add_to_person and all_created_media:
+                            self._attach_media_to_person_by_handles(
+                                person, all_created_media, txn
+                            )
+
+                        imported += 1
+
+                    except Exception as error:
+                        raise ValidationError(
+                            _("A selected source could not be imported.")
+                        ) from error
+
+                if (
+                    self.dbstate.db is not db
+                    or not db.is_open()
+                    or generation != lifecycle.generation
+                ):
+                    raise ValidationError(
+                        _("The tree or account changed during source import.")
+                    )
+                for kind, handle in sorted(
+                    changed_owners - {("Person", person.handle)}
+                ):
+                    db.method("commit_%s", kind)(owners[kind, handle], txn)
+                db.commit_person(person, txn)
+                if transaction is None:
+                    mark_transaction_origin(db, txn)
+                receipt_items = transaction_receipt(txn) if transaction is None else []
+
+        except Exception:
+            caches.restore()
+            if transaction is not None:
+                raise
+            LOG.warning(
+                "Selected FamilySearch source import rolled back", exc_info=True
+            )
+            save_local_receipt(
+                db,
+                receipt_session,
+                fs_utilities.get_fsftid(reviewed),
+                target_handle,
+                "failed",
+                [],
+                history=receipt_history,
+            )
+            WarningDialog(
+                _("The source import failed. No selected sources were saved.")
+            )
+            return 0
+
+        if transaction is not None:
+            return imported
+
+        receipt_error = save_local_receipt(
+            db,
+            receipt_session,
+            fs_utilities.get_fsftid(person),
+            target_handle,
+            "applied",
+            receipt_items,
+            history=receipt_history,
+        )
+        for item in items:
+            source_error = save_local_receipt(
+                db,
+                receipt_session,
+                "source:" + item[0],
+                target_handle,
+                "applied",
+                receipt_items,
+                history=receipt_history,
+            )
+            receipt_error = receipt_error or source_error
+        if receipt_error:
+            WarningDialog(receipt_error)
 
         try:
             db.request_rebuild()
         except Exception:
             pass
 
-        if target_handle is not None and target_handle != "":
-            handle = target_handle  # mypy: narrow Optional[str] -> str
-
-            self._pin_active_person(handle, ms=15000, interval_ms=150)
-
-            def _late_pin() -> bool:
-                try:
-                    self._pin_active_person(handle, ms=15000, interval_ms=150)
-                except Exception:
-                    pass
-                return False
-
-            GLib.timeout_add(400, _late_pin)
-
-        if errors:
-            WarningDialog(
-                _("Some sources could not be imported:\n{errs}").format(
-                    errs="\n".join(errors[:10])
-                    + (("\n...") if len(errors) > 10 else "")
-                )
-            )
+        if self.dbstate.db is db and db.is_open():
+            self._try_set_active_person(target_handle)
 
         return imported
 
@@ -478,118 +656,14 @@ class SourceImportMixin:
     # --------------------------
 
     def _attach_images_to_citation(
-        self, cit: Citation, image_paths: List[str], txn: DbTxn
-    ) -> List[str]:
-        created_handles: List[str] = []
-        if not image_paths:
-            return created_handles
-
-        try:
-            base = expand_media_path(self.dbstate.db.get_mediapath(), self.dbstate.db)
-        except Exception:
-            base = None
-
-        src: Any = None
-        try:
-            sh = getattr(cit, "source_handle", None)
-            if sh:
-                src = self.dbstate.db.get_source_from_handle(sh)
-        except Exception:
-            src = None
-
-        for p in image_paths:
-            if not p:
-                continue
-            try:
-                path_use = p
-                if base:
-                    try:
-                        if os.path.commonprefix(
-                            [os.path.abspath(p), os.path.abspath(base)]
-                        ) == os.path.abspath(base):
-                            try:
-                                path_use = relative_path(p, base)
-                            except Exception:
-                                path_use = p
-                    except Exception:
-                        pass
-
-                m = Media()
-                m.set_path(path_use)
-                try:
-                    m.set_mime_type(get_type(p))
-                except Exception:
-                    pass
-
-                try:
-                    title = None
-                    for nh in getattr(cit, "note_list", []) or []:
-                        n = self.dbstate.db.get_note_from_handle(nh)
-                        if n and n.type == NoteType.CITATION:
-                            txt = n.get() or ""
-                            title = txt.splitlines()[0][:120] if txt else None
-                            break
-                    if title:
-                        m.set_description(title)
-                except Exception:
-                    pass
-
-                self.dbstate.db.add_media(m, txn)
-                self.dbstate.db.commit_media(m, txn)
-
-                mr = MediaRef()
-                mr.ref = m.handle
-
-                attached = False
-
-                # Citation attach (use getattr so mypy doesn't require stubbed methods)
-                fn = getattr(cit, "add_media_reference", None)
-                if callable(fn):
-                    try:
-                        fn(mr)
-                        attached = True
-                    except Exception:
-                        attached = False
-                if not attached:
-                    fn2 = getattr(cit, "add_media_ref", None)
-                    if callable(fn2):
-                        try:
-                            fn2(mr)
-                            attached = True
-                        except Exception:
-                            attached = False
-
-                # Source attach fallback
-                if not attached and src:
-                    fn3 = getattr(src, "add_media_reference", None)
-                    if callable(fn3):
-                        try:
-                            fn3(mr)
-                            self.dbstate.db.commit_source(src, txn)
-                            attached = True
-                        except Exception:
-                            pass
-                    if not attached:
-                        fn4 = getattr(src, "add_media_ref", None)
-                        if callable(fn4):
-                            try:
-                                fn4(mr)
-                                self.dbstate.db.commit_source(src, txn)
-                                attached = True
-                            except Exception:
-                                pass
-
-                if not attached:
-                    print(
-                        "WARN: Could not attach media to citation or source; leaving Media unattached."
-                    )
-
-                created_handles.append(m.handle)
-
-            except Exception as e:
-                print(f"Failed to attach media '{p}': {e}")
-
-        return created_handles
+        self,
+        cit: Citation,
+        image_paths: list[ReviewedFile],
+        txn: DbTxn,
+        media: MediaBatch,
+    ) -> list[str]:
+        """Attach verified managed copies inside the current import transaction."""
+        return list(media.attach(cit, image_paths, txn))
 
     def _attach_media_to_person_by_handles(
         self, person: Any, media_handles: List[str], txn: DbTxn
@@ -614,7 +688,9 @@ class SourceImportMixin:
                     fn2 = getattr(person, "add_media_ref", None)
                     if callable(fn2):
                         fn2(mr)
-            except Exception:
-                continue
+            except Exception as error:
+                raise ValidationError(
+                    _("A selected media file could not be linked to the person.")
+                ) from error
 
         self.dbstate.db.commit_person(person, txn)

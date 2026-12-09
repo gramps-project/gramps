@@ -35,7 +35,7 @@ _ = glocale.translation.gettext
 from gramps.gen.lib import RepoRef, Repository
 from ...dbguielement import DbGUIElement
 from ...selectors import SelectorFactory
-from gramps.gen.errors import WindowActiveError
+from gramps.gen.errors import HandleError, WindowActiveError
 from ...ddtargets import DdTargets
 from .reporefmodel import RepoRefModel
 from .embeddedlist import EmbeddedList, TEXT_COL, MARKUP_COL, ICON_COL
@@ -162,7 +162,21 @@ class RepoEmbedList(EmbeddedList, DbGUIElement):
     def edit_button_clicked(self, obj):
         ref = self.get_selected()
         if ref:
-            repo = self.dbstate.db.get_repository_from_handle(ref.ref)
+            try:
+                repo = self.dbstate.db.get_repository_from_handle(ref.ref)
+            except HandleError:
+                repo = None
+            if repo is None:
+                from ...dialog import WarningDialog
+
+                WarningDialog(
+                    _("Cannot edit this reference"),
+                    _(
+                        "The linked repository is unavailable. Its attachment is retained."
+                    ),
+                    parent=self.uistate.window,
+                )
+                return
             try:
                 from .. import EditRepoRef
 

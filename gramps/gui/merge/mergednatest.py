@@ -30,6 +30,7 @@ from gramps.gen.display.name import displayer as name_displayer
 from gramps.gen.merge import MergeDNATestQuery
 from ..display import display_help
 from ..managedwindow import ManagedWindow
+from ..mergeworkspace import reviewed_merge
 
 WIKI_HELP_PAGE = URL_MANUAL_PAGE
 WIKI_HELP_SEC = _("Merge_DNA_Tests", "manual")
@@ -195,6 +196,7 @@ class MergeDNATest(ManagedWindow):
     def cb_help(self, obj):
         display_help(webpage=WIKI_HELP_PAGE, section=WIKI_HELP_SEC)
 
+    @reviewed_merge
     def cb_merge(self, obj):
         use_handle1 = self.get_widget("handle_btn1").get_active()
         if use_handle1:

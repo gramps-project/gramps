@@ -94,7 +94,7 @@ from ..types import (
     TagHandle,
 )
 from ..updatecallback import UpdateCallback
-from ..utils.callback import Callback
+from ..utils.callback import Callback, capture_callback_errors
 from ..utils.id import create_id
 from . import (
     CITATION_KEY,
@@ -200,102 +200,103 @@ class DbGenericUndo(DbUndo):
         """
         return len(self.undodb)
 
-    def _redo(self, update_history):
-        """
-        Access the last undone transaction, and revert the data to the state
-        before the transaction was undone.
-        """
-        txn = self.redoq.pop()
-        self.undoq.append(txn)
-        transaction = txn
-        db = self.db
-        subitems = transaction.get_recnos()
-        # sigs[obj_type][trans_type]
-        sigs = [[[] for trans_type in range(3)] for key in range(DNAMATCH_KEY + 1)]
+    def _redo(self, update_history: bool) -> bool:
+        """Apply the next Redo transaction before publishing its queue movement."""
+        return self._apply_history(False, update_history)
 
-        # Process all records in the transaction
+    def _undo(self, update_history: bool) -> bool:
+        """Apply the next Undo transaction before publishing its queue movement."""
+        return self._apply_history(True, update_history)
+
+    def _apply_history(self, undo: bool, update_history: bool) -> bool:
+        """Keep failed applications, uncertain commits and saved notifications distinct."""
+        if getattr(self, "history_uncertain", False) or getattr(
+            self, "history_busy", False
+        ):
+            return False
+        origin, destination = (
+            (self.undoq, self.redoq) if undo else (self.redoq, self.undoq)
+        )
+        if not origin:
+            return False
+        transaction = origin[-1]
+        self.history_busy = True
+        self.history_result = {
+            "transaction": transaction,
+            "committed": None,
+            "notification_errors": [],
+        }
+        commit_attempted = False
+        began = False
+        sigs = [[[] for _operation in range(3)] for _kind in range(DNAMATCH_KEY + 1)]
         try:
-            self.db._txn_begin()
-            for record_id in subitems:
-                key, trans_type, handle, __, new_data = pickle.loads(
-                    self.undodb[record_id]
+            try:
+                self.db._txn_begin()
+                began = True
+                for record_id in transaction.get_recnos(reverse=undo):
+                    key, operation, handle, old_data, new_data = pickle.loads(
+                        self.undodb[record_id]
+                    )
+                    data = old_data if undo else new_data
+                    if key == REFERENCE_KEY:
+                        self.db.undo_reference(data, handle)
+                    else:
+                        self.db.undo_data(data, handle, key)
+                        sigs[key][operation].append(handle)
+                commit_attempted = True
+                self.db._txn_commit()
+            except Exception:
+                aborted = False
+                if began:
+                    try:
+                        self.db._txn_abort()
+                        aborted = True
+                    except Exception:
+                        LOG.exception("Could not abort a failed history application")
+                self.history_uncertain = commit_attempted or not aborted
+                self.history_result["committed"] = (
+                    None if self.history_uncertain else False
                 )
+                raise
 
-                if key == REFERENCE_KEY:
-                    self.db.undo_reference(new_data, handle)
-                else:
-                    self.db.undo_data(new_data, handle, key)
-                    sigs[key][trans_type].append(handle)
-            # now emit the signals
-            self.undo_sigs(sigs, False)
+            origin.pop()
+            destination.append(transaction)
+            self.history_result["committed"] = True
 
-            self.db._txn_commit()
-        except:
-            self.db._txn_abort()
-            raise
+            def cb_notify(callback: Any, *args: Any) -> None:
+                """A failed display notification cannot turn a saved change into a retry."""
+                if callback is None:
+                    return
+                try:
+                    with capture_callback_errors() as failures:
+                        callback(*args)
+                    if failures:
+                        self.history_result["notification_errors"].append(
+                            _("A saved-record observer failed")
+                        )
+                except Exception as error:
+                    self.history_result["notification_errors"].append(str(error))
+                    LOG.exception("History saved; a display notification failed")
 
-        # Notify listeners
-        if db.undo_callback:
-            db.undo_callback(_("_Undo %s") % transaction.get_description())
+            cb_notify(self.undo_sigs, sigs, undo)
 
-        if db.redo_callback:
-            if self.redo_count > 1:
-                new_transaction = self.redoq[-2]
-                db.redo_callback(_("_Redo %s") % new_transaction.get_description())
-            else:
-                db.redo_callback(None)
+            def cb_menu(callback: Any, queue: Any, pattern: str) -> None:
+                """Retire an unreadable next-action label after a known commit."""
+                try:
+                    label = pattern % queue[-1].get_description() if queue else None
+                except Exception as error:
+                    self.history_result["notification_errors"].append(str(error))
+                    label = None
+                cb_notify(callback, label)
 
-        if update_history and db.undo_history_callback:
-            db.undo_history_callback()
-        return True
-
-    def _undo(self, update_history):
-        """
-        Access the last committed transaction, and revert the data to the
-        state before the transaction was committed.
-        """
-        txn = self.undoq.pop()
-        self.redoq.append(txn)
-        transaction = txn
-        db = self.db
-        subitems = transaction.get_recnos(reverse=True)
-        # sigs[obj_type][trans_type]
-        sigs = [[[] for trans_type in range(3)] for key in range(DNAMATCH_KEY + 1)]
-
-        # Process all records in the transaction
-        try:
-            self.db._txn_begin()
-            for record_id in subitems:
-                key, trans_type, handle, old_data, x = pickle.loads(
-                    self.undodb[record_id]
-                )
-
-                if key == REFERENCE_KEY:
-                    self.db.undo_reference(old_data, handle)
-                else:
-                    self.db.undo_data(old_data, handle, key)
-                    sigs[key][trans_type].append(handle)
-            # now emit the signals
-            self.undo_sigs(sigs, True)
-
-            self.db._txn_commit()
-        except:
-            self.db._txn_abort()
-            raise
-
-        # Notify listeners
-        if db.undo_callback:
-            if self.undo_count > 0:
-                db.undo_callback(_("_Undo %s") % self.undoq[-1].get_description())
-            else:
-                db.undo_callback(None)
-
-        if db.redo_callback:
-            db.redo_callback(_("_Redo %s") % transaction.get_description())
-
-        if update_history and db.undo_history_callback:
-            db.undo_history_callback()
-        return True
+            cb_menu(self.db.undo_callback, self.undoq, _("_Undo %s"))
+            cb_menu(self.db.redo_callback, self.redoq, _("_Redo %s"))
+            if update_history:
+                self.history_busy = False
+                cb_notify(self.db.undo_history_callback)
+            return True
+        finally:
+            self.history_busy = False
 
     def undo_sigs(self, sigs, undo):
         """

@@ -23,10 +23,8 @@
 Covers two issues:
 
   Issue 4 – ``_apply_selected_merge_rows`` exception logging/tracking.
-    * A LOG.warning is emitted for each row that raises.
-    * A ``failed`` counter is tracked independently of ``changed``.
-    * When changed > 0 and failed > 0, OkDialog includes both counts.
-    * When changed == 0 and failed > 0, WarningDialog is shown.
+    * A failing row aborts the whole transaction and logs one failure.
+    * Failure returns zero and never displays a success notification.
 
   Issue 7 – ``_fs_photo_pixbuf`` must NOT cache a None result.
     * After a failed fetch, ``_FS_PHOTO_CACHE`` must not gain a new entry.
@@ -55,8 +53,10 @@ from dataclasses import dataclass
 from typing import Any, Optional
 from unittest.mock import MagicMock, patch
 
-# Protect headless / standalone CI runs from missing display.
-os.environ.setdefault("GDK_BACKEND", "-")
+# Protect headless / standalone CI runs from missing display. Windows
+# GTK builds have no "-" backend; there the real display is used instead.
+if sys.platform != "win32":
+    os.environ.setdefault("GDK_BACKEND", "-")
 
 # -------------------------------------------------------------------------
 #
@@ -114,31 +114,48 @@ os.environ["HOME"] = os.environ.get("HOME") or tempfile.mkdtemp(prefix="gramps-h
 #
 # -------------------------------------------------------------------------
 
+try:
+    import gi as _gi
+
+    _gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk as _RealGtk  # noqa: F401
+
+    _HAVE_REAL_GTK = bool(_RealGtk.init_check()[0])
+except Exception:
+    _HAVE_REAL_GTK = False
+
 # GLib stub: integer version fields satisfy gi/overrides/Gio.py:463
 _glib_mock = MagicMock()
 _glib_mock.MAJOR_VERSION = 2
 _glib_mock.MINOR_VERSION = 80
 _glib_mock.MICRO_VERSION = 0
 
-for _mod_name, _mock_obj in [
-    ("gi.repository.GLib", _glib_mock),
-    ("gi.repository.Gtk", MagicMock()),
-    ("gi.repository.Gdk", MagicMock()),
-    ("gi.repository.GdkPixbuf", MagicMock()),
-    ("gi.repository.Pango", MagicMock()),
-]:
-    if _mod_name not in sys.modules:
-        sys.modules[_mod_name] = _mock_obj
+if not _HAVE_REAL_GTK:
+    for _mod_name, _mock_obj in [
+        ("gi.repository.GLib", _glib_mock),
+        ("gi.repository.Gtk", MagicMock()),
+        ("gi.repository.Gdk", MagicMock()),
+        ("gi.repository.GdkPixbuf", MagicMock()),
+        ("gi.repository.Pango", MagicMock()),
+    ]:
+        if _mod_name not in sys.modules:
+            sys.modules[_mod_name] = _mock_obj
 
 # Stub Gramps GUI modules that pull in GTK at their own import time.
-for _gramps_gui_mod in (
-    "gramps.gui.dialog",
-    "gramps.gui.listmodel",
-    "gramps.gui.utils",
-    "gramps.gui.fs.tags",
-):
-    if _gramps_gui_mod not in sys.modules:
-        sys.modules[_gramps_gui_mod] = MagicMock()
+if not _HAVE_REAL_GTK:
+    for _gramps_gui_mod in (
+        "gramps.gui.dialog",
+        "gramps.gui.listmodel",
+        "gramps.gui.utils",
+        "gramps.gui.fs.tags",
+        "gramps.gui.recordworkspace",
+        "gramps.gui.integrationstatus",
+        "gramps.gui.hintscreening",
+        "gramps.gui.fs.sourceinspector",
+        "gramps.gui.fs.sourceselection",
+    ):
+        if _gramps_gui_mod not in sys.modules:
+            sys.modules[_gramps_gui_mod] = MagicMock()
 
 # -------------------------------------------------------------------------
 #
@@ -174,6 +191,7 @@ from gramps.gui.fs.person.mixins.compare_gtk import (  # noqa: E402
     CompareGtkMixin,
     _FSMergeRow,
 )
+from gramps.gui.fs.sourceselection import SourceChoice, SourceSelection  # noqa: E402
 
 import gramps.gui.fs.person.mixins.compare_gtk as _compare_gtk_mod  # noqa: E402
 
@@ -284,6 +302,28 @@ class _FsPhotoPixbufCacheTest(unittest.TestCase):
         self.assertIs(result, fake_pixbuf)
         fake_session.get_url.assert_not_called()
 
+    def test_late_portrait_cannot_repopulate_signed_out_cache(self) -> None:
+        """A portrait response arriving after logout is discarded before decoding."""
+        from gramps.gen.fs import lifecycle
+
+        instance = self._make_instance()
+        session = MagicMock()
+
+        def sign_out(*args: Any) -> Any:
+            """Simulate account invalidation while the portrait request is in flight."""
+            lifecycle.invalidate()
+            return MagicMock(content=b"untrusted-old-account-image")
+
+        session.get_url.side_effect = sign_out
+        with (
+            patch("gramps.gen.fs.tree._fs_session", session),
+            patch("gi.repository.GdkPixbuf.PixbufLoader") as loader,
+        ):
+            result = instance._fs_photo_pixbuf(self._make_fs_person())
+        self.assertIsNone(result)
+        loader.assert_not_called()
+        self.assertFalse(CompareGtkMixin._FS_PHOTO_CACHE)
+
 
 # -------------------------------------------------------------------------
 #
@@ -325,6 +365,8 @@ class _TestMixin(CompareGtkMixin):
     def __init__(self):
         """Set up dbstate / uistate mocks required by _apply_selected_merge_rows."""
         self.dbstate = MagicMock()
+        self.dbstate.db.readonly = False
+        self.dbstate.db.has_changed = 0
         self.uistate = MagicMock()
 
     def get_active(self, *args: Any) -> Any:
@@ -371,6 +413,74 @@ class _TestMixin(CompareGtkMixin):
         return True
 
 
+class _ReviewRefreshChoicesTest(unittest.TestCase):
+    """Refreshing should warn only when comparison decisions are staged."""
+
+    def test_detects_field_source_target_classification_and_local_files(self) -> None:
+        """Choices remain dirty for each staged review dimension independently."""
+        source = SourceSelection.__new__(SourceSelection)
+        choice = SourceChoice(
+            "FS-SOURCE-1",
+            "Fictional source",
+            {"title": "Fictional"},
+            targets=["person"],
+            initial_targets=("person",),
+            kind="Mention",
+            initial_kind="Mention",
+        )
+        source.choices = [choice]
+        self.assertFalse(CompareGtkMixin._has_staged_review_choices([], source))
+
+        field = _row("fact", selected=False)
+        self.assertFalse(CompareGtkMixin._has_staged_review_choices([field], source))
+        field.selected = True
+        self.assertTrue(CompareGtkMixin._has_staged_review_choices([field], source))
+        field.selected = False
+        field.selectable = False
+        self.assertFalse(CompareGtkMixin._has_staged_review_choices([field], source))
+
+        choice.selected = True
+        self.assertTrue(CompareGtkMixin._has_staged_review_choices([], source))
+        choice.selected = False
+        choice.targets.append("family")
+        self.assertTrue(CompareGtkMixin._has_staged_review_choices([], source))
+        choice.targets[:] = list(choice.initial_targets)
+        choice.kind = "Direct"
+        self.assertTrue(CompareGtkMixin._has_staged_review_choices([], source))
+        choice.kind = choice.initial_kind
+        choice.files.append(object())
+        self.assertTrue(CompareGtkMixin._has_staged_review_choices([], source))
+
+    def test_source_selection_dirty_state_tracks_only_current_choices(self) -> None:
+        """Source review detects changed targets and files, including reset state."""
+        source = SourceSelection.__new__(SourceSelection)
+        choice = SourceChoice(
+            "FS-SOURCE-2",
+            "Another fictional source",
+            {"title": "Snapshot"},
+            targets=["person"],
+            initial_targets=("person",),
+        )
+        source.choices = [choice]
+        self.assertFalse(source.has_staged_choices())
+
+        choice.targets.append("family")
+        self.assertTrue(source.has_staged_choices())
+        choice.targets[:] = list(choice.initial_targets)
+        self.assertFalse(source.has_staged_choices())
+
+        choice.kind = "Direct"
+        self.assertTrue(source.has_staged_choices())
+        choice.kind = choice.initial_kind
+        choice.files.append(object())
+        self.assertTrue(source.has_staged_choices())
+        choice.files.clear()
+        choice.selected = True
+        self.assertTrue(source.has_staged_choices())
+        choice.selected = False
+        self.assertFalse(source.has_staged_choices())
+
+
 class _ApplySelectedMergeRowsTest(unittest.TestCase):
     """Tests for _apply_selected_merge_rows exception tracking (issue 4)."""
 
@@ -397,13 +507,21 @@ class _ApplySelectedMergeRowsTest(unittest.TestCase):
         if gr is None:
             gr = MagicMock()
             gr.handle = "gr-handle-1"
+            gr.serialize.return_value = ("unchanged",)
+        mixin.dbstate.db.get_person_from_handle.return_value = gr
 
         parent = MagicMock()
         mock_txn_instance = self._make_context_txn()
         mock_fs_person = MagicMock()
         mock_fs_person.id = "FS-001"
 
+        fake_session = types.SimpleNamespace(logged=True, authorization_epoch=0)
         with (
+            patch("gramps.gen.fs.tree._fs_session", fake_session),
+            patch(
+                "gramps.gui.fs.person.mixins.compare_gtk.review_history",
+                return_value=MagicMock(),
+            ),
             patch(self._PATCH_QUESTION_DIALOG2) as mock_q2,
             patch(self._PATCH_OK_DIALOG) as mock_ok,
             patch(self._PATCH_WARNING_DIALOG) as mock_warn,
@@ -420,8 +538,8 @@ class _ApplySelectedMergeRowsTest(unittest.TestCase):
 
         return changed, mock_ok, mock_warn, mock_log
 
-    def test_warning_logged_for_each_failing_row(self):
-        """LOG.warning is called once per row that raises an exception."""
+    def test_warning_logged_when_transaction_aborts(self):
+        """The first failure stops the operation and reports one rolled-back import."""
 
         class _RaisingMixin(_TestMixin):
             def _merge_gender_row(self, gr, fs_person):
@@ -438,12 +556,12 @@ class _ApplySelectedMergeRowsTest(unittest.TestCase):
 
         self.assertEqual(
             mock_log.warning.call_count,
-            2,
-            "LOG.warning must be called once per failing row",
+            1,
+            "LOG.warning must report the aborted transaction",
         )
 
-    def test_ok_dialog_shows_both_counts_on_partial_failure(self):
-        """OkDialog message contains both changed count and failed count."""
+    def test_failure_never_reports_partial_success(self):
+        """An aborted import displays a rollback warning instead of success."""
 
         class _MixedMixin(_TestMixin):
             def _merge_gender_row(self, gr, fs_person):
@@ -456,11 +574,10 @@ class _ApplySelectedMergeRowsTest(unittest.TestCase):
 
         mixin = _MixedMixin()
         rows = [_row("gender"), _row("name")]
-        _changed, mock_ok, _warn, _log = self._run(mixin, rows)
-
-        self.assertEqual(mock_ok.call_count, 1, "OkDialog must be called once")
-        ok_msg_arg = mock_ok.call_args[0][1]
-        self.assertIn("1", ok_msg_arg, "OkDialog message should contain changed=1")
+        changed, mock_ok, warn, _log = self._run(mixin, rows)
+        self.assertEqual(changed, 0)
+        mock_ok.assert_not_called()
+        warn.assert_called_once()
 
     def test_warning_dialog_when_all_rows_fail(self):
         """WarningDialog is shown (not OkDialog) when all rows raise."""
@@ -532,7 +649,7 @@ class _ApplySelectedMergeRowsTest(unittest.TestCase):
         rows = [_row("gender"), _row("name")]
         changed, _ok, _warn, _log = self._run(mixin, rows)
 
-        self.assertEqual(changed, 1)
+        self.assertEqual(changed, 0)
 
 
 if __name__ == "__main__":

@@ -31,6 +31,7 @@ Place Model.
 #
 # -------------------------------------------------------------------------
 import logging
+from copy import deepcopy
 
 _LOG = logging.getLogger(".gui.views.treemodels.placemodel")
 
@@ -46,10 +47,11 @@ from gi.repository import Gtk
 # Gramps modules
 #
 # -------------------------------------------------------------------------
-from gramps.gen.lib import Place, PlaceType
+from gramps.gen.lib import Date, Place, PlaceType
 from gramps.gen.lib.json_utils import data_to_object
 from gramps.gen.datehandler import format_time
 from gramps.gen.utils.place import conv_lat_lon, coord_formats
+from gramps.gen.utils.location import get_location_list
 from gramps.gen.display.place import displayer as place_displayer
 from gramps.gen.config import config
 from .flatbasemodel import FlatBaseModel
@@ -71,7 +73,9 @@ _ = glocale.translation.gettext
 #
 # -------------------------------------------------------------------------
 class PlaceBaseModel:
-    def __init__(self, db):
+    def __init__(self, db, context_date: Date | None = None):
+        """Retain an optional view-local naming date without changing structural parents."""
+        self.context_date = deepcopy(context_date)
         self.gen_cursor = db.get_place_cursor
         self.map = db.get_raw_place_data
         self.fmap = [
@@ -128,12 +132,19 @@ class PlaceBaseModel:
         cached, value = self.get_cached_value(handle, "PLACE")
         if not cached:
             place = data_to_object(data)
-            value = place_displayer.display(self.db, place)
+            value = place_displayer.display(self.db, place, date=self.context_date)
             self.set_cached_value(handle, "PLACE", value)
         return value
 
     def column_name(self, data):
-        """Return the primary name"""
+        """Return the primary name or the native name for an explicit viewing date."""
+        if self.context_date is not None:
+            place = data_to_object(data)
+            language = place_displayer.get_formats()[
+                config.get("preferences.place-format")
+            ].language
+            locations = get_location_list(self.db, place, self.context_date, language)
+            return locations[0][0] if locations else "?"
         return data.name.value
 
     def search_name(self, data):
@@ -313,8 +324,9 @@ class PlaceTreeModel(PlaceBaseModel, TreeBaseModel):
         search=None,
         skip=set(),
         sort_map=None,
+        context_date: Date | None = None,
     ):
-        PlaceBaseModel.__init__(self, db)
+        PlaceBaseModel.__init__(self, db, context_date)
         TreeBaseModel.__init__(
             self,
             db,

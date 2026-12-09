@@ -81,12 +81,15 @@ if not OSMGPSMAP:
                 "To build it for Gramps see the Wiki (<F1>)\n"
                 " and search for 'build from source'"
             )
+            # Only show this warning when a real GUI window is available to
+            # parent it. Plugin registration also runs headlessly (CLI
+            # commands, scripts, tests) with uistate=None; attempting a
+            # parentless modal dialog there blocks forever waiting for a
+            # click that never comes instead of just skipping the notice.
             if uistate:
                 MessageHideDialog(
                     TITLE, MESSAGE, "interface.ignore-osmgpsmap", parent=uistate.window
                 )
-            else:
-                MessageHideDialog(TITLE, MESSAGE, "interface.ignore-osmgpsmap")
 else:
     # Load the view only if osmgpsmap library is present.
     register(

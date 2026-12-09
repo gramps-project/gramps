@@ -42,11 +42,13 @@ from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
 from ..managedwindow import ManagedWindow
+from ..workspace import SectionNotebook
 from gramps.gen.datehandler import displayer, parser
 from gramps.gen.display.name import displayer as name_displayer
 from gramps.gen.config import config
 from ..utils import is_right_click
 from ..display import display_help
+from ..fieldhelp import set_native_help_button
 from ..dialog import SaveDialog
 from gramps.gen.lib import PrimaryObject
 from ..dbguielement import DbGUIElement
@@ -135,6 +137,7 @@ class EditPrimary(ManagedWindow, DbGUIElement, metaclass=abc.ABCMeta):
             return id(self)
 
     def _setup_notebook_tabs(self, notebook):
+        SectionNotebook(notebook)
         for child in notebook.get_children():
             label = notebook.get_tab_label(child)
             page_no = notebook.page_num(child)
@@ -185,6 +188,7 @@ class EditPrimary(ManagedWindow, DbGUIElement, metaclass=abc.ABCMeta):
 
     def define_help_button(self, button, webpage="", section=""):
         button.connect("clicked", lambda x: display_help(webpage, section))
+        set_native_help_button(self.window, button)
 
     def _do_close(self, *obj):
         self._cleanup_db_connects()

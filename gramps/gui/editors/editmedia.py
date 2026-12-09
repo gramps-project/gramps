@@ -338,7 +338,7 @@ class EditMedia(EditPrimary):
             name = prim_object.get_description()
             msg1 = _("Cannot save media object. ID already exists.")
             msg2 = _(
-                "You have attempted to use the existing Gramps ID with "
+                "You have attempted to use the existing Record ID with "
                 "value %(id)s. This value is already used by '"
                 "%(prim_object)s'. Please enter a different ID or leave "
                 "blank to get the next available ID value."
@@ -349,8 +349,17 @@ class EditMedia(EditPrimary):
 
         path = self.file_path.get_text()
         full_path = media_path_full(self.db, path)
+        retained_path = (
+            self.original is not None
+            and self.obj.handle == self.original.handle
+            and path == self.original.get_path()
+        )
         if os.path.isfile(full_path) or path.startswith(("http://", "https://")):
             self.determine_mime()
+        elif retained_path:
+            # Metadata and evidence edits do not relink an unavailable file.
+            self.obj.set_mime_type(self.original.get_mime_type())
+            self.obj.set_checksum(self.original.get_checksum())
         else:
             msg1 = _("There is no media matching the current path value!")
             msg2 = _(
@@ -362,7 +371,11 @@ class EditMedia(EditPrimary):
             self.ok_button.set_sensitive(True)
             return
 
-        self.obj.set_path(path.strip())
+        if retained_path:
+            # Preserve imported path bytes without stripping or normalising them.
+            self.obj.path = self.original.get_path()
+        else:
+            self.obj.set_path(path.strip())
 
         if not self.obj.handle:
             with DbTxn(

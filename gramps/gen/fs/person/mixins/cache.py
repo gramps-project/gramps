@@ -20,12 +20,9 @@
 
 from __future__ import annotations
 
-import calendar
-import email.utils
 import json
 import logging
 import os
-import time
 from typing import Any, Callable, ClassVar, Optional, Tuple
 
 from gramps.gen.const import GRAMPS_LOCALE as glocale
@@ -33,6 +30,7 @@ from gramps.gen.const import GRAMPS_LOCALE as glocale
 LOG = logging.getLogger(__name__)
 
 from gramps.gen.fs import tree
+from gramps.gen.fs import lifecycle
 from gramps.gen.fs.fs_import import deserializer as deserialize
 
 _ = glocale.translation.gettext
@@ -55,6 +53,11 @@ class _FsCache:
         self.mem: dict[str, _FsCacheEntry] = {}
         self.base_dir = os.path.join(base_dir, "fs_cache")
         os.makedirs(self.base_dir, exist_ok=True)
+        lifecycle.register_cache(self)
+
+    def clear_cache(self) -> None:
+        """Discard volatile metadata; unscoped legacy disk data is never reused."""
+        self.mem.clear()
 
     def _path(self, fsid: str) -> str:
         return os.path.join(self.base_dir, f"{fsid}.json")
@@ -157,7 +160,7 @@ class _FsCache:
 class CacheMixin:
     """
     Mix-in that ensures a person (and optionally relatives) is available
-    in the in-memory Tree, using a disk cache to avoid re-downloading.
+    in the in-memory Tree for the current authorisation and database only.
 
     Typing note:
     `fs_Tree` and `_cache` are initialized by the addon at runtime (session/init).
@@ -216,6 +219,7 @@ class CacheMixin:
             return
 
         for endpoint in missing_endpoints:
+            generation = lifecycle.generation
             try:
                 payload = get_json(f"/platform/tree/persons/{fsid}/{endpoint}")
             except Exception as exc:
@@ -224,6 +228,8 @@ class CacheMixin:
                 )
                 continue
 
+            if generation != lifecycle.generation:
+                return
             if not isinstance(payload, dict) or not payload:
                 continue
 
@@ -248,120 +254,35 @@ class CacheMixin:
         with_relatives: bool,
         force: bool = False,
     ) -> deserialize.Person:
-        fs_tree = self.__class__._get_fs_tree()
+        """Fetch into the current authorisation/tree context; never read legacy disk data."""
         fs_session = self._get_fs_session()
-        cache = self.__class__._cache
-
-        etag: Optional[str] = None
-        last_mod: Optional[int] = None
-
-        # Fetch headers for freshness checks (etag / last-modified)
-        if force or (fsid not in fs_tree._persons):
-            r = fs_session.head_url(f"/platform/tree/persons/{fsid}")
-            if r and r.status_code == 301 and "X-Entity-Forwarded-Id" in r.headers:
-                fsid = r.headers["X-Entity-Forwarded-Id"]
-            if r:
-                etag = r.headers.get("Etag")
-                lm = r.headers.get("Last-Modified")
-                if lm:
-                    try:
-                        parsed = email.utils.parsedate(lm)
-                        last_mod = (
-                            calendar.timegm(parsed) if parsed is not None else None
-                        )
-                    except Exception:
-                        last_mod = None
-                else:
-                    last_mod = None
-
-        ce = cache.get_meta(fsid) if cache else None
-        up_to_date = (
-            (not force)
-            and ce
-            and (
-                (ce.etag and etag and ce.etag == etag)
-                or (ce.last_modified and last_mod and ce.last_modified == last_mod)
-            )
-        )
-
-        if not up_to_date:
-            # Disk cache first
-            disk = None if (force or not cache) else cache.read_json(fsid)
-            if (
-                disk
-                and (etag is None or disk[1] == etag)
-                and (last_mod is None or disk[2] == last_mod)
-            ):
-                try:
-                    # disk[0] := {"persons":[ <person json> ]}
-                    deserialize.deserialize_json(fs_tree, disk[0])
-                except Exception as e:
-                    LOG.warning(
-                        "FS Cache: deserialize (disk) failed for %s: %s", fsid, e
-                    )
-
-                p = deserialize.Person.index.get(fsid)
-                if p:
-                    # mypy dynamic attrs
-                    setattr(p, "_etag", disk[1])
-                    setattr(p, "_last_modified", disk[2])
-
-                    fs_tree._persons[fsid] = p
-                    if cache:
-                        cache.set_meta(fsid, disk[1], disk[2])
-
-            # If still not present, download and then write to disk cache
-            if fsid not in fs_tree._persons:
-                fs_tree.add_persons([fsid])
-                p = deserialize.Person.index.get(fsid)
-                if p:
-                    fs_tree._persons[fsid] = p
-
-                    if cache:
-                        cache.set_meta(
-                            fsid,
-                            getattr(p, "_etag", None),
-                            getattr(p, "_last_modified", None),
-                        )
-
-                        try:
-                            full_tree: dict[str, Any] = deserialize.serialize_json(
-                                fs_tree
-                            )
-                            persons: list[dict[str, Any]] = []
-
-                            for pj in full_tree.get("persons") or []:
-                                if not isinstance(pj, dict):
-                                    continue
-                                pid = pj.get("id") or pj.get("@id")
-                                if pid == fsid:
-                                    persons = [pj]
-                                    break
-
-                            if not persons and full_tree.get("persons"):
-                                first = full_tree["persons"][0]
-                                if isinstance(first, dict):
-                                    persons = [first]
-
-                            person_only: dict[str, Any] = {"persons": persons}
-                            cache.write_json(
-                                fsid,
-                                person_only,
-                                getattr(p, "_etag", None),
-                                getattr(p, "_last_modified", None),
-                            )
-                        except Exception as e:
-                            LOG.warning(
-                                "FS Cache: serialize/write failed for %s: %s", fsid, e
-                            )
-
-        if with_relatives:
+        dbstate = getattr(self, "dbstate", None)
+        if dbstate is not None:
+            lifecycle.watch_database(dbstate)
+        lifecycle.bind_context(fs_session, getattr(dbstate, "db", None))
+        fs_tree = self.__class__._get_fs_tree()
+        if force:
+            # Deserialisation merges object collections. A refresh must replace them
+            # so deleted facts and relationships cannot survive from the old payload.
+            lifecycle.invalidate()
+        generation = lifecycle.generation
+        if fsid not in fs_tree._persons:
+            response = fs_session.head_url(f"/platform/tree/persons/{fsid}")
+            if generation != lifecycle.generation:
+                return deserialize.Person()
+            if response is not None and response.status_code == 301:
+                fsid = response.headers.get("X-Entity-Forwarded-Id", fsid)
+            fs_tree.add_persons([fsid])
+        if with_relatives and fsid in fs_tree._persons:
             self._hydrate_relative_payloads(fsid, fs_tree, fs_session)
+            if generation != lifecycle.generation:
+                return deserialize.Person()
             fs_tree.add_spouses({fsid})
             fs_tree.add_children({fsid})
             fs_tree.add_parents({fsid})
-
-        return deserialize.Person.index.get(fsid) or deserialize.Person()
+        if generation != lifecycle.generation:
+            return deserialize.Person()
+        return fs_tree._persons.get(fsid) or deserialize.Person()
 
     def _ensure_notes_cached(self, fsid: str) -> None:
         cache = self.__class__._cache
@@ -463,6 +384,7 @@ class CacheMixin:
         Clear disk + in-memory FS compare cache.
         (Used by the UI 'Clear cache' button.)
         """
+        lifecycle.invalidate()
         cache = self.__class__._cache
         if cache:
             cache.clear()

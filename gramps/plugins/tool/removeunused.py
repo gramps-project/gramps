@@ -24,12 +24,22 @@
 
 # -------------------------------------------------------------------------
 #
+# Standard Python modules
+#
+# -------------------------------------------------------------------------
+import logging
+from time import monotonic
+from typing import Any
+
+# -------------------------------------------------------------------------
+#
 # gtk modules
 #
 # -------------------------------------------------------------------------
 from gi.repository import Gdk
 from gi.repository import Gtk
 from gi.repository import GObject
+from gi.repository import GLib
 
 # -------------------------------------------------------------------------
 #
@@ -37,18 +47,21 @@ from gi.repository import GObject
 #
 # -------------------------------------------------------------------------
 from gramps.gen.db import DbTxn
-from gramps.gen.errors import WindowActiveError
+from gramps.gen.errors import HandleError, WindowActiveError
 from gramps.gui.managedwindow import ManagedWindow
 from gramps.gen.datehandler import displayer as _dd
 from gramps.gen.display.place import displayer as _pd
 from gramps.gen.updatecallback import UpdateCallback
 from gramps.gui.plug import tool
 from gramps.gui.glade import Glade
-from gramps.gen.filters import GenericFilterFactory, rules
+from gramps.gen.filters import rules
+from gramps.gui.utils import ProgressMeter
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.config import config
 
 _ = glocale.translation.gettext
+ngettext = glocale.translation.ngettext
+LOG = logging.getLogger(".RemoveUnused")
 
 
 # -------------------------------------------------------------------------
@@ -81,6 +94,23 @@ class RemoveUnused(tool.Tool, ManagedWindow, UpdateCallback):
 
         self.dbstate = dbstate
         self.uistate = uistate
+        self._scan_generation = 0
+        self._scan_source = 0
+        self._scan_run: dict[str, Any] | None = None
+        self._scan_in_callback = False
+        self._scan_closed = False
+        self._scan_progress: ProgressMeter | None = None
+        self._scan_busy = False
+        self._record_revision = 0
+        self._results_revision: int | None = None
+        self._scan_db_handlers: list[int] = []
+        self._scan_state_handlers: list[int] = []
+        self._protected_note_rules = (
+            rules.note.HasType(["To Do"]),
+            rules.note.HasType(["Link"]),
+        )
+        for rule in self._protected_note_rules:
+            rule.prepare(self.db, None)
 
         self.tables = {
             "events": {
@@ -142,6 +172,7 @@ class RemoveUnused(tool.Tool, ManagedWindow, UpdateCallback):
         }
 
         self.init_gui()
+        self.connect_discovery_signals()
 
     def init_gui(self):
         self.top = Glade()
@@ -158,6 +189,7 @@ class RemoveUnused(tool.Tool, ManagedWindow, UpdateCallback):
         self.notes_box = self.top.get_object("notes_box")
         self.find_button = self.top.get_object("find_button")
         self.remove_button = self.top.get_object("remove_button")
+        self.status_label = self.top.get_object("status_label")
 
         self.events_box.set_active(self.options.handler.options_dict["events"])
         self.sources_box.set_active(self.options.handler.options_dict["sources"])
@@ -254,7 +286,20 @@ class RemoveUnused(tool.Tool, ManagedWindow, UpdateCallback):
     def build_menu_names(self, obj):
         return (self.title, None)
 
-    def find(self, obj):
+    def find(self, obj: Any = None) -> None:
+        """Start a cancellable discovery while retaining the last complete review."""
+        if self._scan_closed or self._scan_run is not None:
+            return
+        if not self.dbstate.is_open() or self.dbstate.db is not self.db:
+            self.status_label.set_text(
+                _("Reopen this tool in the intended family tree before searching.")
+            )
+            return
+        if self.uistate.busy:
+            self.status_label.set_text(
+                _("Wait for the current operation to finish before searching.")
+            )
+            return
         self.options.handler.options_dict.update(
             events=self.events_box.get_active(),
             sources=self.sources_box.get_active(),
@@ -265,85 +310,570 @@ class RemoveUnused(tool.Tool, ManagedWindow, UpdateCallback):
             notes=self.notes_box.get_active(),
         )
 
-        for item in self.sensitive_list:
-            item.set_sensitive(True)
+        selected = tuple(
+            key for key in self.tables if self.options.handler.options_dict[key]
+        )
+        self._scan_generation += 1
+        generation = self._scan_generation
+        self._scan_run = {
+            "generation": generation,
+            "database": self.db,
+            "tree": self.dbstate.db,
+            "revision": self._record_revision,
+            "categories": selected,
+            "index": 0,
+            "handles": None,
+            "invalidated": "",
+            "examined": 0,
+            "model": Gtk.ListStore(bool, str, str, str, str),
+        }
+        self.set_discovery_controls(False)
+        self.status_label.set_text(
+            _(
+                "Finding unused objects… Previous complete results and marks are retained."
+            )
+        )
+        try:
+            total = sum(
+                getattr(self.db, "get_number_of_%s" % self.category_suffix(key))()
+                for key in selected
+            )
+            self._scan_progress = ProgressMeter(
+                _("Find unused objects"),
+                can_cancel=True,
+                cancel_callback=self.cb_cancel_discovery,
+                parent=self.window,
+            )
+            self.uistate.set_busy_cursor(True)
+            self._scan_busy = True
+            self._scan_progress.set_pass(_("Reading selected native categories"), total)
+            if self.discovery_problem(self._scan_run):
+                self.finish_discovery(problem=self.discovery_problem(self._scan_run))
+                return
+            self._scan_source = GLib.idle_add(self.cb_discovery_batch, generation)
+        except Exception as error:
+            LOG.exception("Unused-object discovery could not start")
+            self.finish_discovery(problem=str(error) or type(error).__name__)
 
-        self.uistate.set_busy_cursor(True)
-        self.uistate.progress.show()
-        self.window.get_window().set_cursor(self.BUSY_CURSOR)
+    @staticmethod
+    def category_suffix(category: str) -> str:
+        """Map the retained repository option key to its native backend methods."""
+        return "repositories" if category == "repos" else category
 
-        self.real_model.clear()
-        self.collect_unused()
-
-        self.uistate.progress.hide()
-        self.uistate.set_busy_cursor(False)
-        self.window.get_window().set_cursor(None)
-        self.reset()
-
-        # Save options
-        self.options.handler.save_options()
-
-    def collect_unused(self):
-        # Run through all requested tables and check all objects
-        # for being referenced some place. If not, add_results on them.
-
-        db = self.db
-        tables = (
-            ("events", db.get_event_cursor, db.get_number_of_events),
-            ("sources", db.get_source_cursor, db.get_number_of_sources),
-            ("citations", db.get_citation_cursor, db.get_number_of_citations),
-            ("places", db.get_place_cursor, db.get_number_of_places),
-            ("media", db.get_media_cursor, db.get_number_of_media),
-            ("repos", db.get_repository_cursor, db.get_number_of_repositories),
-            ("notes", db.get_note_cursor, db.get_number_of_notes),
+    def protected_note(self, record: Any) -> bool:
+        """Preserve To Do/Link protection with native type semantics in any locale."""
+        return any(
+            rule.apply_to_one(self.db, record) for rule in self._protected_note_rules
         )
 
-        # bug 7619 : don't select notes from to do list.
-        # notes associated to the todo list doesn't have references.
-        # get the todo list (from get_note_list method of the todo gramplet )
-        all_notes = self.dbstate.db.get_note_handles()
-        FilterClass = GenericFilterFactory("Note")
-        filter1 = FilterClass()
-        filter1.add_rule(rules.note.HasType(["To Do"]))
-        todo_list = filter1.apply(self.dbstate.db, all_notes)
-        filter2 = FilterClass()
-        filter2.add_rule(rules.note.HasType(["Link"]))
-        link_list = filter2.apply(self.dbstate.db, all_notes)
+    def discovery_problem(self, run: dict[str, Any] | None) -> str:
+        """Reject retired, replaced or modified source context before publication."""
+        if (
+            run is None
+            or self._scan_closed
+            or self._scan_run is not run
+            or not self.dbstate.is_open()
+            or self.dbstate.db is not run["tree"]
+            or self.db is not run["database"]
+            or not self.db.is_open()
+        ):
+            return _("The original family tree is no longer available.")
+        if run["revision"] != self._record_revision:
+            return _(
+                "Saved records changed during discovery. Run Find again to review current data."
+            )
+        return run["invalidated"]
 
-        for the_type, cursor_func, total_func in tables:
-            if not self.options.handler.options_dict[the_type]:
-                # This table was not requested. Skip it.
-                continue
+    def cb_cancel_discovery(self, *args: Any) -> bool:
+        """Cancel discovery between backend reads without changing saved objects."""
+        if self._scan_progress is not None:
+            self._scan_progress.handle_cancel(*args)
+        return True
 
-            with cursor_func() as cursor:
-                self.set_total(total_func())
-                fbh = db.find_backlink_handles
-                for handle, data in cursor:
-                    if not any(h for h in fbh(handle)):
-                        if handle not in todo_list and handle not in link_list:
-                            self.add_results((the_type, handle, data))
-                    self.update()
-            self.reset()
+    def cb_discovery_batch(self, generation: int) -> bool:
+        """Stage a bounded slice on GTK's thread; never publish partial discoveries."""
+        if self._scan_in_callback:
+            return self._scan_run is not None
+        run = self._scan_run
+        if run is None or generation != self._scan_generation or self._scan_closed:
+            return False
+        self._scan_in_callback = True
+        try:
+            deadline = monotonic() + 0.015
+            operations = 0
+            while operations < 40 and monotonic() < deadline:
+                problem = self.discovery_problem(run)
+                if problem:
+                    self.finish_discovery(problem=problem)
+                    return False
+                progress = self._scan_progress
+                if progress is None or progress.get_cancelled():
+                    self.finish_discovery(cancelled=True)
+                    return False
+                if run["handles"] is None:
+                    if run["index"] >= len(run["categories"]):
+                        self.finish_discovery()
+                        return False
+                    category = run["categories"][run["index"]]
+                    run["category"] = category
+                    singular = {
+                        "events": "event",
+                        "sources": "source",
+                        "citations": "citation",
+                        "places": "place",
+                        "media": "media",
+                        "repos": "repository",
+                        "notes": "note",
+                    }[category]
+                    run["handles"] = iter(
+                        getattr(self.db, "iter_%s_handles" % singular)()
+                    )
+                try:
+                    handle = next(run["handles"])
+                except StopIteration:
+                    self.release_discovery_iterator(run)
+                    run["index"] += 1
+                    operations += 1
+                    continue
+                category = run["category"]
+                record = self.tables[category]["get_func"](handle)
+                if record is None:
+                    raise HandleError(
+                        _("A record disappeared during unused-object discovery.")
+                    )
+                if category != "notes" or not self.protected_note(record):
+                    backlinks = iter(self.db.find_backlink_handles(handle))
+                    try:
+                        unused = next(backlinks, None) is None
+                    finally:
+                        close = getattr(backlinks, "close", None)
+                        if callable(close):
+                            close()
+                    if unused:
+                        run["model"].append(
+                            self.unused_record_row(category, handle, record)
+                        )
+                run["examined"] += 1
+                operations += 1
+                progress.step()
+                # step() dispatches events: cancellation, close and saved changes
+                # must be reconsidered before the next backend read or publish.
+                if self._scan_run is not run or generation != self._scan_generation:
+                    return False
+            return True
+        except Exception as error:
+            LOG.exception("Unused-object discovery stopped")
+            self.finish_discovery(problem=str(error) or type(error).__name__)
+            return False
+        finally:
+            self._scan_in_callback = False
+
+    @staticmethod
+    def release_discovery_iterator(run: dict[str, Any]) -> None:
+        """Release a backend iterator on pass completion, cancellation and close."""
+        iterator = run.get("handles")
+        run["handles"] = None
+        close = getattr(iterator, "close", None)
+        if callable(close):
+            close()
+
+    def unused_record_row(self, category: str, handle: str, record: Any) -> list[Any]:
+        """Keep the existing native summaries and initially unmarked review rows."""
+        if category == "events":
+            text = record.get_description()
+            if not text:
+                text = str(record.get_type())
+                date = _dd.display(record.get_date_object())
+                if date:
+                    text += "; %s" % date
+                if record.get_place_handle():
+                    text += "; %s" % _pd.display_event(self.db, record)
+        elif category == "notes":
+            text = record.get_preview()
+        elif category == "places":
+            text = record.get_name().get_value()
+        else:
+            method = {
+                "sources": "get_title",
+                "citations": "get_page",
+                "media": "get_description",
+                "repos": "get_name",
+            }[category]
+            text = getattr(record, method)()
+        return [False, record.get_gramps_id(), str(text), category, handle]
+
+    def finish_discovery(self, problem: str = "", cancelled: bool = False) -> None:
+        """Publish one complete model or retain the previous model and its marks."""
+        run = self._scan_run
+        if run is None:
+            return
+        if not problem and not cancelled:
+            problem = self.discovery_problem(run)
+        self._scan_run = None
+        self._scan_generation += 1
+        source, self._scan_source = self._scan_source, 0
+        if source and not self._scan_in_callback:
+            GLib.source_remove(source)
+        try:
+            self.release_discovery_iterator(run)
+        except Exception as error:
+            problem = problem or str(error) or type(error).__name__
+            LOG.exception("Could not release unused-object discovery iterator")
+        progress, self._scan_progress = self._scan_progress, None
+        if progress is not None:
+            progress.close()
+        if self._scan_busy:
+            self._scan_busy = False
+            self.uistate.set_busy_cursor(False)
+        if self._scan_closed:
+            return
+        if (
+            not problem
+            and not cancelled
+            and (
+                not self.dbstate.is_open()
+                or self.dbstate.db is not run["tree"]
+                or self.db is not run["database"]
+                or run["revision"] != self._record_revision
+                or run["invalidated"]
+            )
+        ):
+            problem = _(
+                "The original tree or saved records changed before the completed review could open."
+            )
+        if problem or cancelled:
+            self.set_discovery_controls(True)
+            self.status_label.set_text(
+                _("Find cancelled. Previous complete results and marks are retained.")
+                if cancelled
+                else _(
+                    "Find stopped. Previous complete results and marks are retained. %s"
+                )
+                % problem
+            )
+            return
+        sort_column, sort_order = self.sort_model.get_sort_column_id()
+        previous_model, previous_node = self.selection.get_selected()
+        previous_key = (
+            (
+                previous_model.get_value(previous_node, self.OBJ_TYPE_COL),
+                previous_model.get_value(previous_node, self.OBJ_HANDLE_COL),
+            )
+            if previous_node is not None
+            else None
+        )
+        staged = run["model"]
+        try:
+            replacement = Gtk.TreeModelSort.new_with_model(staged)
+            if sort_column is not None:
+                replacement.set_sort_column_id(sort_column, sort_order)
+        except Exception as error:
+            LOG.exception("Completed unused-object discovery could not be presented")
+            self.set_discovery_controls(True)
+            self.status_label.set_text(
+                _(
+                    "The complete result could not be displayed. Previous results and marks are retained. %s"
+                )
+                % (str(error) or type(error).__name__)
+            )
+            return
+        self.warn_tree.set_model(replacement)
+        self.real_model, self.sort_model = staged, replacement
+        self._results_revision = run["revision"]
+        if previous_key is not None:
+            for row in replacement:
+                if (row[self.OBJ_TYPE_COL], row[self.OBJ_HANDLE_COL]) == previous_key:
+                    self.selection.select_iter(row.iter)
+                    break
+        self.set_discovery_controls(True)
+        message = ngettext(
+            "%d unused object found.",
+            "%d unused objects found.",
+            len(staged),
+        ) % len(staged)
+        try:
+            self.options.handler.save_options()
+        except Exception:
+            LOG.exception(
+                "Completed unused-object discovery options could not be saved"
+            )
+            message += " " + _("The selected defaults could not be saved.")
+        self.status_label.set_text(message)
+
+    def set_discovery_controls(self, ready: bool) -> None:
+        """Prevent overlapping scans, review edits and deletion while reading."""
+        current = (
+            not self._scan_closed
+            and self.dbstate.is_open()
+            and self.dbstate.db is self.db
+        )
+        for widget in (
+            self.events_box,
+            self.sources_box,
+            self.citations_box,
+            self.places_box,
+            self.media_box,
+            self.repos_box,
+            self.notes_box,
+            self.find_button,
+        ):
+            widget.set_sensitive(ready and current)
+        for widget in self.sensitive_list:
+            widget.set_sensitive(
+                ready and current and self._results_revision is not None
+            )
+        self.remove_button.set_sensitive(
+            ready
+            and current
+            and not self.db.readonly
+            and self._results_revision == self._record_revision
+        )
+
+    def cb_discovery_record_changed(self, *args: Any) -> None:
+        """Retire backlink-dependent snapshots whenever native saved data changes."""
+        self._record_revision += 1
+        if self._scan_run is None and not self._scan_closed:
+            self.set_discovery_controls(True)
+            if self._results_revision is not None:
+                self.status_label.set_text(
+                    _("Saved records changed. Run Find again before deletion.")
+                )
+
+    def cb_discovery_tree_changed(self, *args: Any) -> None:
+        """Clear private identities and prevent late publication into another tree."""
+        self._results_revision = None
+        self.real_model.clear()
+        run = self._scan_run
+        if run is not None:
+            run["invalidated"] = _("The family tree closed or was replaced.")
+            if not self._scan_in_callback:
+                self.finish_discovery(problem=run["invalidated"])
+        self.set_discovery_controls(self._scan_run is None)
+
+    def connect_discovery_signals(self) -> None:
+        """Observe every native backlink owner without loading or mutating records."""
+        for signal in ("no-database", "database-changed"):
+            self._scan_state_handlers.append(
+                self.dbstate.connect(signal, self.cb_discovery_tree_changed)
+            )
+        signals = getattr(self.db, "__signals__", {})
+        for kind in (
+            "person",
+            "family",
+            "event",
+            "place",
+            "source",
+            "citation",
+            "repository",
+            "media",
+            "note",
+            "tag",
+            "dnatest",
+            "dnamatch",
+        ):
+            for operation in ("add", "update", "delete", "rebuild"):
+                signal = "%s-%s" % (kind, operation)
+                if signal in signals:
+                    self._scan_db_handlers.append(
+                        self.db.connect(signal, self.cb_discovery_record_changed)
+                    )
+
+    def clean_up(self) -> None:
+        """Retire idle work, release native iterators and disconnect tree observers."""
+        self._scan_closed = True
+        self.finish_discovery(cancelled=True)
+        for handler in self._scan_db_handlers:
+            self.db.disconnect(handler)
+        self._scan_db_handlers.clear()
+        for handler in self._scan_state_handlers:
+            self.dbstate.disconnect(handler)
+        self._scan_state_handlers.clear()
+        ManagedWindow.clean_up(self)
 
     def do_remove(self, obj):
-        with DbTxn(_("Remove unused objects"), self.db, batch=False) as trans:
+        """Recheck the marked snapshot and publish UI changes after commit."""
+        if self._scan_run is not None:
+            self.status_label.set_text(
+                _("Finish or cancel Find before deleting objects.")
+            )
+            return
+        if self._results_revision != self._record_revision:
+            self.status_label.set_text(
+                _("Saved records changed. Run Find again before deletion.")
+            )
+            return
+        if self.dbstate.db is not self.db:
+            self.status_label.set_text(
+                _(
+                    "The active family tree changed. Nothing was deleted; run Find again."
+                )
+            )
+            return
+        if self.db.readonly:
+            self.status_label.set_text(
+                _("This family tree is now read-only. Nothing was deleted.")
+            )
+            return
+
+        candidates = []
+        stale = []
+        for row_num in range(len(self.real_model)):
+            row = self.real_model[(row_num,)]
+            if not row[RemoveUnused.MARK_COL]:
+                continue
+
+            the_type = row[RemoveUnused.OBJ_TYPE_COL]
+            handle = row[RemoveUnused.OBJ_HANDLE_COL]
+            try:
+                record = self.tables[the_type]["get_func"](handle)
+            except HandleError:
+                record = None
+            if record is None:
+                stale.append((the_type, row[RemoveUnused.OBJ_ID_COL]))
+                continue
+            protected_note = the_type == "notes" and self.protected_note(record)
+            if protected_note or any(self.db.find_backlink_handles(handle)):
+                stale.append((the_type, row[RemoveUnused.OBJ_ID_COL]))
+                continue
+            candidates.append((row_num, the_type, handle))
+
+        if stale:
+            descriptions = ", ".join(
+                "%s (%s)" % (gramps_id, the_type) for the_type, gramps_id in stale
+            )
+            self.status_label.set_text(
+                _(
+                    "These marked results changed or are no longer unused: %s. "
+                    "Nothing was deleted. Run Find again to review the current tree."
+                )
+                % descriptions
+            )
+            return
+        if not candidates:
+            self.status_label.set_text(_("Mark one or more results before deleting."))
+            return
+
+        transaction = DbTxn(_("Remove unused objects"), self.db, batch=False)
+        outcome = "begin_failed"
+        error = None
+        try:
             self.db.disable_signals()
+        except Exception as signal_error:
+            details = str(signal_error).strip() or type(signal_error).__name__
+            self.status_label.set_text(
+                _(
+                    "The deletion could not start because database notifications "
+                    "could not be paused. Nothing was removed. Error: %s: %s"
+                )
+                % (type(signal_error).__name__, details)
+            )
+            return
 
-            for row_num in range(len(self.real_model) - 1, -1, -1):
-                path = (row_num,)
-                row = self.real_model[path]
-                if not row[RemoveUnused.MARK_COL]:
-                    continue
+        signals_disabled = True
+        signal_restore_error = None
+        try:
+            try:
+                self.db.transaction_begin(transaction)
+            except Exception as begin_error:
+                error = begin_error
+                outcome = "begin_failed"
+            else:
+                try:
+                    for _row_num, the_type, handle in candidates:
+                        self.tables[the_type]["remove"](handle, transaction)
+                except Exception as remove_error:
+                    error = remove_error
+                    try:
+                        self.db.transaction_abort(transaction)
+                    except Exception as abort_error:
+                        error = abort_error
+                        outcome = "abort_uncertain"
+                    else:
+                        outcome = "aborted"
+                else:
+                    try:
+                        self.db.transaction_commit(transaction)
+                    except Exception as commit_error:
+                        error = commit_error
+                        outcome = "commit_uncertain"
+                    else:
+                        outcome = "committed"
+        finally:
+            if signals_disabled:
+                try:
+                    self.db.enable_signals()
+                except Exception as signal_error:
+                    signal_restore_error = signal_error
+                    if outcome == "committed":
+                        error = signal_error
+                        outcome = "committed_signal_error"
 
-                the_type = row[RemoveUnused.OBJ_TYPE_COL]
-                handle = row[RemoveUnused.OBJ_HANDLE_COL]
-                remove_func = self.tables[the_type]["remove"]
-                remove_func(handle, trans)
+        if outcome not in ("committed", "committed_signal_error"):
+            details = str(error).strip() or type(error).__name__
+            if signal_restore_error is not None:
+                signal_details = (
+                    str(signal_restore_error).strip()
+                    or type(signal_restore_error).__name__
+                )
+                details += _("; notification restoration failed: %s") % signal_details
+            if outcome == "aborted":
+                message = _(
+                    "Deletion was rolled back. The review results and marks are "
+                    "unchanged. Error: %s: %s"
+                ) % (type(error).__name__, details)
+            elif outcome in ("commit_uncertain", "abort_uncertain", "signal_error"):
+                message = _(
+                    "The deletion result could not be confirmed. Do not retry "
+                    "until you refresh the tree and run Find again. Error: %s: %s"
+                ) % (type(error).__name__, details)
+            else:
+                message = _(
+                    "The deletion could not start. Nothing was removed. Error: %s: %s"
+                ) % (type(error).__name__, details)
+            LOG.error("Remove unused objects failed: %s", message)
+            self.status_label.set_text(message)
+            return
 
+        try:
+            for row_num, _the_type, _handle in sorted(candidates, reverse=True):
+                row = self.real_model[(row_num,)]
                 self.real_model.remove(row.iter)
+            self.db.request_rebuild()
+            self._results_revision = self._record_revision
+            self.set_discovery_controls(True)
+        except Exception as refresh_error:
+            details = str(refresh_error).strip() or type(refresh_error).__name__
+            LOG.exception(
+                "Unused objects were deleted but the review could not refresh"
+            )
+            self.status_label.set_text(
+                _(
+                    "The marked objects were deleted, but the review could not "
+                    "refresh. Run Find again. Error: %s: %s"
+                )
+                % (type(refresh_error).__name__, details)
+            )
+            return
 
-        self.db.enable_signals()
-        self.db.request_rebuild()
+        if outcome == "committed_signal_error":
+            details = str(error).strip() or type(error).__name__
+            self.status_label.set_text(
+                _(
+                    "The marked objects were deleted, but database notifications "
+                    "could not be restored. Refresh the tree before continuing. "
+                    "Error: %s: %s"
+                )
+                % (type(error).__name__, details)
+            )
+        else:
+            self.status_label.set_text(
+                ngettext(
+                    "%d marked object deleted.",
+                    "%d marked objects deleted.",
+                    len(candidates),
+                )
+                % len(candidates)
+            )
 
     def selection_toggled(self, cell, path_string):
         sort_path = tuple(map(int, path_string.split(":")))

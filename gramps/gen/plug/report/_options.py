@@ -841,6 +841,9 @@ class ReportOptions(_options.Options):
     classes should derive from it.
     """
 
+    # Temporary previews opt in without changing plugin constructor contracts.
+    is_preview: bool = False
+
     def __init__(self, name, dbase):
         """
         Initialize the class, performing usual house-keeping tasks.

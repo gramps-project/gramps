@@ -21,6 +21,14 @@
 
 # -------------------------------------------------------------------------
 #
+# Standard Python modules
+#
+# -------------------------------------------------------------------------
+from copy import deepcopy
+from typing import Any
+
+# -------------------------------------------------------------------------
+#
 # GTK/Gnome modules
 #
 # -------------------------------------------------------------------------
@@ -36,6 +44,7 @@ from gramps.gen.const import GRAMPS_LOCALE as glocale
 _ = glocale.translation.gettext
 from ..dialog import ErrorDialog
 from ..managedwindow import ManagedWindow
+from ..workspace import SectionNotebook
 from .displaytabs import GrampsTab
 from gramps.gen.config import config
 from ..dbguielement import DbGUIElement
@@ -96,6 +105,7 @@ class EditReference(ManagedWindow, DbGUIElement):
         self.dbstate = state
         self.uistate = uistate
         self.source_ref = source_ref
+        self.original_reference = deepcopy(source_ref.serialize())
         self.source = source
         self.source_added = False
         self.update = update
@@ -146,6 +156,7 @@ class EditReference(ManagedWindow, DbGUIElement):
         pass
 
     def _setup_notebook_tabs(self, notebook):
+        SectionNotebook(notebook)
         for child in notebook.get_children():
             label = notebook.get_tab_label(child)
             page_no = notebook.page_num(child)
@@ -196,8 +207,10 @@ class EditReference(ManagedWindow, DbGUIElement):
     def define_cancel_button(self, button):
         button.connect("clicked", self.close_and_cancel)
 
-    def close_and_cancel(self, obj):
-        self.close(obj)
+    def close_and_cancel(self, *obj: Any) -> None:
+        """Discard reference changes in place without reversing shared-record saves."""
+        self.source_ref.unserialize(deepcopy(self.original_reference))
+        self.close(*obj)
 
     def check_for_close(self, handles):
         """
@@ -233,6 +246,8 @@ class EditReference(ManagedWindow, DbGUIElement):
         self.callman = None
 
     def close(self, *obj):
+        if obj and obj[0] is self.window:
+            self.source_ref.unserialize(deepcopy(self.original_reference))
         self._cleanup_db_connects()
         self._cleanup_connects()
         ManagedWindow.close(self)

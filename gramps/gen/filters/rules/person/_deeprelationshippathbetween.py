@@ -144,6 +144,8 @@ class DeepRelationshipPathBetween(Rule):
     """Checks if there is any familial connection between a person and a
     filter match by searching over all connections."""
 
+    filter_reference_slots = (("Person", 1),)
+
     labels = [_("ID:"), _("Filter name:")]
     name = _("Relationship path between <person> and people matching <filter>")
     category = _("Relationship filters")

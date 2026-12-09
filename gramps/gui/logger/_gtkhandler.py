@@ -20,6 +20,8 @@
 
 import logging
 
+from gi.repository import GLib
+
 from ._errorview import ErrorView
 
 
@@ -37,10 +39,17 @@ class GtkHandler(logging.Handler):
 
     def emit(self, record):
         """
-        Add the record to the rotating buffer.
+        Schedule the error window on GTK's main loop.
+        """
+        GLib.idle_add(self._show_error_view, record)
+
+    def _show_error_view(self, record):
+        """
+        Store the record and create its error window on the GTK main loop.
         """
         self._record = record
         ErrorView(error_detail=self, rotate_handler=self._rotate_handler)
+        return False
 
     def get_formatted_log(self):
         return self.format(self._record)

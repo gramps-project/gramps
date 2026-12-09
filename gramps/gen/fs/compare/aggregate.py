@@ -71,7 +71,13 @@ def _ui_row(row: Any) -> Any:
 
 
 def compare_fs_to_gramps(
-    fs_person: Any, gr_person: Person, db: Any, model: Any = None, dupdoc: bool = False
+    fs_person: Any,
+    gr_person: Person,
+    db: Any,
+    model: Any = None,
+    dupdoc: bool = False,
+    *,
+    persist: bool = True,
 ):
     """
     stores comparison timestamps/flags on the Person
@@ -211,20 +217,20 @@ def compare_fs_to_gramps(
         add_section(_("Parents"), sec_color, "ParentsKey", parent_rows)
 
     # families (spouses/children/events)
-    fam_rows = compare_spouses(db, gr_person, fs_person)
+    fam_rows = compare_spouses(db, gr_person, fs_person, persist=persist)
     FS_Family = any(line[0] != "green" for line in fam_rows)
     if model and fam_rows:
         sec_color = "white" if not connected else ("red" if FS_Family else "green")
         add_section(_("Families"), sec_color, "FamiliesKey", fam_rows)
 
     # other facts
-    other_rows = compare_other_facts(db, gr_person, fs_person)
+    other_rows = compare_other_facts(db, gr_person, fs_person, persist=persist)
     FS_Facts = any(line[0] != "green" for line in other_rows)
     if model and other_rows:
         sec_color = "white" if not connected else ("red" if FS_Facts else "green")
         add_section(_("Facts"), sec_color, "FactsKey", other_rows)
 
-    if not connected or fs_session is None:
+    if not persist or not connected or fs_session is None:
         return
 
     # ensure we have Last-Modified/Etag for this person, FSID redirect

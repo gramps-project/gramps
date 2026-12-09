@@ -41,6 +41,11 @@ options are defined (and read in) is not done the way it would be now.
 # ------------------------------------------------------------------------
 
 import os
+import logging
+import tempfile
+from time import monotonic
+from collections.abc import Iterator
+from typing import Any
 import pickle
 import statistics
 from hashlib import md5
@@ -52,7 +57,7 @@ from hashlib import md5
 # ------------------------------------------------------------------------
 from gi.repository import Gdk
 from gi.repository import Gtk
-from gi.repository import GObject
+from gi.repository import GObject, GLib
 
 # ------------------------------------------------------------------------
 #
@@ -82,12 +87,15 @@ from gramps.gui.managedwindow import ManagedWindow
 from gramps.gen.updatecallback import UpdateCallback
 from gramps.gui.plug import tool
 from gramps.gui.glade import Glade
+from gramps.gui.utils import ProgressMeter
 
 # -------------------------------------------------------------------------
 #
 # Constants
 #
 # -------------------------------------------------------------------------
+LOG = logging.getLogger(__name__)
+
 WIKI_HELP_PAGE = "%s_-_Tools" % URL_MANUAL_PAGE
 WIKI_HELP_SEC = _("Verify_the_Data", "manual")
 
@@ -423,6 +431,17 @@ class Verify(tool.Tool, ManagedWindow, UpdateCallback):
             UpdateCallback.__init__(self, self.uistate.pulse_progressbar)
 
         self.dbstate = dbstate
+        self._closed = False
+        self._retired = False
+        self._revision = 0
+        self._generation = 0
+        self._source = 0
+        self._in_batch = False
+        self._reading = False
+        self._pending: list[Any] = []
+        self._handlers: list[tuple[Any, int]] = []
+        self._run: dict[str, Any] | None = None
+        self.progress: ProgressMeter | None = None
         if uistate:
             self.init_gui()
         else:
@@ -472,6 +491,32 @@ class Verify(tool.Tool, ManagedWindow, UpdateCallback):
                 self.top.get_object(option).set_active(o_dict[option])
             else:
                 self.top.get_object(option).set_value(o_dict[option])
+        self.status = Gtk.Label(xalign=0)
+        self.status.set_line_wrap(True)
+        self.status.set_selectable(True)
+        self.window.get_content_area().pack_start(self.status, False, False, 8)
+        self.status.set_text(
+            _(
+                "Run reads research heuristics only. Findings never repair records automatically."
+            )
+        )
+        for source, signals, callback in (
+            (self.dbstate, ("database-changed", "no-database"), self.cb_tree_changed),
+            (self.uistate, ("nameformat-changed",), self.cb_saved_records),
+            (
+                self.db,
+                tuple(
+                    "%s-%s" % (category, action)
+                    for category in ("person", "family", "event")
+                    for action in ("add", "update", "delete", "rebuild")
+                ),
+                self.cb_saved_records,
+            ),
+        ):
+            for signal in signals:
+                key = source.connect(signal, callback)
+                if key is not None:
+                    self._handlers.append((source, key))
         self.show()
 
     def build_menu_names(self, obj):
@@ -482,60 +527,281 @@ class Verify(tool.Tool, ManagedWindow, UpdateCallback):
         """Display the relevant portion of Gramps manual"""
         display_help(webpage=WIKI_HELP_PAGE, section=WIKI_HELP_SEC)
 
-    def on_apply_clicked(self, obj):
-        """event handler for user clicking the OK button: start things"""
-        run_button = self.top.get_object("button4")
-        close_button = self.top.get_object("button5")
-        run_button.set_sensitive(False)
-        close_button.set_sensitive(False)
-        o_dict = self.options.handler.options_dict
-        for option in o_dict:
-            if option in ["estimate_age", "invdate"]:
-                o_dict[option] = self.top.get_object(option).get_active()
-            else:
-                o_dict[option] = self.top.get_object(option).get_value_as_int()
-
-        try:
-            self.v_r = VerifyResults(
-                self.dbstate, self.uistate, self.track, self.top, self.close
-            )
-            self.add_results = self.v_r.add_results
-            self.v_r.load_ignored(self.db.full_name)
-        except WindowActiveError:
-            pass
-        except AttributeError:  # VerifyResults.load_ignored was not run
-            self.v_r.ignores = {}
-
-        self.track_ref_for_deletion("v_r")
-        self.track_ref_for_deletion("add_results")
-        self.track_ref_for_deletion("options")
-
-        self.uistate.set_busy_cursor(True)
-        self.uistate.progress.show()
-        busy_cursor = Gdk.Cursor.new_for_display(
-            Gdk.Display.get_default(), Gdk.CursorType.WATCH
+    def same_tree(self) -> bool:
+        """Require the original open database and tool lifetime."""
+        return (
+            not self._closed
+            and not self._retired
+            and self.dbstate.is_open()
+            and self.dbstate.db is self.db
+            and self.db.is_open()
         )
-        self.window.get_window().set_cursor(busy_cursor)
+
+    def close(self, *obj: Any) -> bool:
+        """Preserve an unsaved result-mark draft on explicit settings-window close."""
+        if self._closed:
+            return True
+        result = self.v_r
+        if result is not None and not result._closed and not result._retired:
+            if result._result_revision is not None and not result.save_ignored(
+                result.get_new_marking()
+            ):
+                message = _(
+                    "Finding marks could not be saved. Both windows remain open; select Save marks to retry."
+                )
+                self.status.set_text(message)
+                result.status.set_text(message)
+                return True
+            result._parent_close = True
+        ManagedWindow.close(self, *obj)
+        return True
+
+    def on_apply_clicked(self, obj: Any) -> None:
+        """Stage a complete research review while retaining the previous findings."""
+        if self._run is not None or not self.same_tree():
+            return
+        if self.uistate.busy:
+            self.status.set_text(
+                _("Wait for the current operation before running research checks.")
+            )
+            return
+        options = self.options.handler.options_dict
+        for option in options:
+            widget = self.top.get_object(option)
+            options[option] = (
+                widget.get_active()
+                if option in ("estimate_age", "invdate")
+                else widget.get_value_as_int()
+            )
+        self._generation += 1
         try:
-            self.v_r.window.get_window().set_cursor(busy_cursor)
-        except AttributeError:
-            pass
+            if self.v_r is None:
+                self.v_r = VerifyResults(
+                    self.dbstate, self.uistate, self.track, self.top, self.close, self
+                )
+                self.v_r.load_ignored(self.db.full_name)
+            marks = (
+                self.v_r.get_new_marking()
+                if self.v_r._result_revision is not None
+                else self.v_r.ignores
+            )
+            run = {
+                "generation": self._generation,
+                "revision": self._revision,
+                "options": dict(options),
+                "cancelled": False,
+                "processed": 0,
+                "model": self.v_r.new_model(),
+                "parents": {},
+                "marks": marks,
+            }
+            run["iterator"] = self.scan_records(run["options"])
+            self._run = run
+            self.add_results = self.v_r.add_results
+            self.v_r._staging = run
+            self.v_r.set_reading(True)
+            self.top.get_object("button4").set_sensitive(False)
+            self.status.set_text(
+                _(
+                    "Reading native research heuristics. Previous complete findings remain inspectable."
+                )
+            )
+            self.options.handler.save_options()
+            progress = ProgressMeter(
+                self.label,
+                _("Reading research findings"),
+                parent=self.window,
+                can_cancel=True,
+                cancel_callback=self.cb_cancel,
+            )
+            if self._run is not run or not self.same_tree():
+                progress.close()
+                return
+            self.progress = progress
+            progress.set_pass(
+                _("Reading Person and Family rules"),
+                self.db.get_number_of_people() + self.db.get_number_of_families(),
+            )
+            if self._run is run:
+                self._source = GLib.idle_add(self.cb_scan_batch, run["generation"])
+        except Exception:
+            LOG.warning("Could not start native research verification")
+            self.finish_scan(
+                _(
+                    "The research read could not start. Previous complete findings remain."
+                )
+            )
 
-        self.run_the_tool(cli=False)
+    def cb_cancel(self, *args: Any) -> bool:
+        """Cancel between native record/rule reads without changing records."""
+        if self._run is not None:
+            self._run["cancelled"] = True
+        if self.progress is not None:
+            self.progress.handle_cancel(*args)
+        return True
 
-        self.uistate.progress.hide()
-        self.uistate.set_busy_cursor(False)
+    def scan_problem(self, run: dict[str, Any]) -> str:
+        """Require one original tree, saved revision and captured rule-option set."""
+        if not self.same_tree() or run["generation"] != self._generation:
+            return _("The original tree closed or changed.")
+        if run["revision"] != self._revision:
+            return _(
+                "Saved records or name display changed. Run again for current findings."
+            )
+        for option, value in run["options"].items():
+            widget = self.top.get_object(option)
+            current = (
+                widget.get_active()
+                if option in ("estimate_age", "invdate")
+                else widget.get_value_as_int()
+            )
+            if current != value:
+                return _(
+                    "Research options changed during the read. Run again with the intended options."
+                )
+        return ""
+
+    def cb_scan_batch(self, generation: int) -> bool:
+        """Prepare bounded native record slices and publish no partial findings."""
+        run = self._run
+        if run is None or generation != run["generation"] or self._closed:
+            return False
+        if self._in_batch:
+            return True
+        self._in_batch = True
         try:
-            self.window.get_window().set_cursor(None)
-            self.v_r.window.get_window().set_cursor(None)
-        except AttributeError:
-            pass
-        run_button.set_sensitive(True)
-        close_button.set_sensitive(True)
-        self.reset()
+            deadline = monotonic() + 0.015
+            for _operation in range(64):
+                problem = self.scan_problem(run)
+                if problem or run["cancelled"]:
+                    self.finish_scan(problem, run["cancelled"])
+                    return False
+                try:
+                    self._reading = True
+                    try:
+                        stage = next(run["iterator"])
+                    finally:
+                        self._reading = False
+                        pending, self._pending = self._pending, []
+                        for iterator in pending:
+                            iterator.close()
+                except StopIteration:
+                    self.finish_scan()
+                    return False
+                if self._run is not run or self._closed:
+                    return False
+                if stage in ("person", "family"):
+                    run["processed"] += 1
+                    self.progress.step()
+                if self._run is not run:
+                    return False
+                if monotonic() >= deadline:
+                    break
+            self.progress.set_header(
+                _("%(records)d records checked; %(groups)d finding groups prepared")
+                % {"records": run["processed"], "groups": len(run["parents"])}
+            )
+            return self._run is run
+        except Exception:
+            LOG.warning("Native research verification could not finish")
+            self.finish_scan(
+                _(
+                    "A native record or research rule failed. Previous complete findings remain."
+                )
+            )
+            return False
+        finally:
+            self._in_batch = False
 
-        # Save options
-        self.options.handler.save_options()
+    def finish_scan(self, problem: str = "", cancelled: bool = False) -> None:
+        """Publish only a complete unchanged review and release temporary caches."""
+        run, self._run = self._run, None
+        source, self._source = self._source, 0
+        if source:
+            GLib.source_remove(source)
+        progress, self.progress = self.progress, None
+        if progress is not None:
+            progress.close()
+        if run is not None:
+            if self._reading:
+                self._pending.append(run["iterator"])
+            else:
+                run["iterator"].close()
+                clear_cache()
+        if self.v_r is not None:
+            self.v_r._staging = None
+        if self._closed:
+            return
+        self.top.get_object("button4").set_sensitive(self.same_tree())
+        if self.v_r is not None:
+            self.v_r.set_reading(False)
+        if self._retired:
+            self.status.set_text(
+                _(
+                    "The original tree closed or changed. Reopen this tool in the intended tree."
+                )
+            )
+            return
+        if run is None:
+            if problem:
+                self.status.set_text(problem)
+            return
+        problem = problem or self.scan_problem(run)
+        if problem or cancelled:
+            self.status.set_text(
+                _("Read cancelled. Previous complete findings and marks remain.")
+                if cancelled
+                else problem
+            )
+            return
+        self.v_r.publish_review(run)
+        self.status.set_text(
+            _(
+                "Complete research review: %(records)d records; %(groups)d finding groups."
+            )
+            % {"records": run["processed"], "groups": len(run["parents"])}
+        )
+
+    def cb_saved_records(self, *args: Any) -> None:
+        """Retire displayed record actions while retaining the full research findings."""
+        self._revision += 1
+        if self._closed or self._retired:
+            return
+        self.status.set_text(
+            _(
+                "Saved records or name display changed. Existing findings remain inspectable; Run again."
+            )
+        )
+        if self.v_r is not None:
+            self.v_r.result_changed()
+
+    def cb_tree_changed(self, *args: Any) -> None:
+        """Retire the original tree and clear private findings and staging."""
+        self._retired = True
+        if self._run is not None:
+            self._run["cancelled"] = True
+        if self.v_r is not None:
+            self.v_r.retire_tree()
+        self.top.get_object("button4").set_sensitive(False)
+        if not self._in_batch:
+            self.finish_scan()
+        self.status.set_text(
+            _(
+                "The original tree closed or changed. Reopen this tool in the intended tree."
+            )
+        )
+
+    def clean_up(self) -> None:
+        """Release native read work and original-tree observers without a write."""
+        self._closed = True
+        self.finish_scan(cancelled=True)
+        for source, key in self._handlers:
+            source.disconnect(key)
+        self._handlers.clear()
+        self.add_results = None
+        self.update = None
+        self.v_r = None
+        ManagedWindow.clean_up(self)
 
     def process_family(
         self,
@@ -628,80 +894,72 @@ class Verify(tool.Tool, ManagedWindow, UpdateCallback):
         if not cli:
             self.update()
 
-    def run_the_tool(self, cli=False):
-        """run the tool"""
-
-        n_people = self.db.get_number_of_people()
-        n_families = self.db.get_number_of_families()
-        if n_people <= _person_cache_size:
-            preload_person_cache(self.db)
-        if n_families <= _family_cache_size:
-            preload_family_cache(self.db)
-
-        options_dict = self.options.handler.options_dict
-
-        if self.v_r:
-            self.v_r.real_model.clear()
-
-        self.set_total(n_people + n_families)
-
-        family_handles = set(self.db.get_family_handles())
-
-        for person in self.db.iter_people():
-            verify_person = VerifyPerson(self.db, person)
-            _person_cache[verify_person.get_handle()] = verify_person
-            for family_handle in verify_person.get_family_handle_list():
-                if family_handle in family_handles:
-                    verify_family = find_family(self.db, family_handle)
-                    self.process_family(
-                        cli,
-                        verify_family,
-                        options_dict["hwdif"],
-                        options_dict["yngmar"],
-                        options_dict["oldmar"],
-                        options_dict["oldmom"],
-                        options_dict["olddad"],
-                        options_dict["yngmom"],
-                        options_dict["yngdad"],
-                        options_dict["cbspan"],
-                        options_dict["cspace"],
-                        options_dict["estimate_age"],
-                    )
-                    family_handles.remove(family_handle)
-
-            self.process_person(
-                cli,
-                verify_person,
-                options_dict["oldage"],
-                options_dict["wedder"],
-                options_dict["oldunm"],
-                options_dict["mxchilddad"],
-                options_dict["mxchildmom"],
-                options_dict["invdate"],
-                options_dict["estimate_age"],
-            )
-
-        # Family-based rules - for any left over families (families without any spouses)
-        for family_handle in family_handles:
-            verify_family = find_family(self.db, family_handle)
-
-            self.process_family(
-                cli,
-                verify_family,
-                options_dict["hwdif"],
-                options_dict["yngmar"],
-                options_dict["oldmar"],
-                options_dict["oldmom"],
-                options_dict["olddad"],
-                options_dict["yngmom"],
-                options_dict["yngdad"],
-                options_dict["cbspan"],
-                options_dict["cspace"],
-                options_dict["estimate_age"],
-            )
-
+    def scan_records(self, options: dict[str, Any]) -> Iterator[str]:
+        """Yield between native cache and record reads without changing rule semantics."""
         clear_cache()
-        self.update = None  # Needed for garbage collection
+        try:
+            if self.db.get_number_of_people() <= _person_cache_size:
+                for person in self.db.iter_people():
+                    _person_cache[person.handle] = VerifyPerson(self.db, person)
+                    yield "cache"
+            if self.db.get_number_of_families() <= _family_cache_size:
+                for family in self.db.iter_families():
+                    _family_cache[family.handle] = VerifyFamily(self.db, family)
+                    yield "cache"
+            family_handles = set(self.db.get_family_handles())
+            family_args = [
+                options[key]
+                for key in (
+                    "hwdif",
+                    "yngmar",
+                    "oldmar",
+                    "oldmom",
+                    "olddad",
+                    "yngmom",
+                    "yngdad",
+                    "cbspan",
+                    "cspace",
+                    "estimate_age",
+                )
+            ]
+            person_args = [
+                options[key]
+                for key in (
+                    "oldage",
+                    "wedder",
+                    "oldunm",
+                    "mxchilddad",
+                    "mxchildmom",
+                    "invdate",
+                    "estimate_age",
+                )
+            ]
+            for person in self.db.iter_people():
+                verify_person = VerifyPerson(self.db, person)
+                _person_cache[verify_person.get_handle()] = verify_person
+                for handle in verify_person.get_family_handle_list():
+                    if handle in family_handles:
+                        self.process_family(
+                            True, find_family(self.db, handle), *family_args
+                        )
+                        family_handles.remove(handle)
+                        yield "family"
+                self.process_person(True, verify_person, *person_args)
+                yield "person"
+            for handle in family_handles:
+                self.process_family(True, find_family(self.db, handle), *family_args)
+                yield "family"
+        finally:
+            clear_cache()
+
+    def run_the_tool(self, cli: bool = False) -> None:
+        """Retain the native CLI report and synchronous callable entry point."""
+        self.set_total(
+            self.db.get_number_of_people() + self.db.get_number_of_families()
+        )
+        for stage in self.scan_records(dict(self.options.handler.options_dict)):
+            if not cli and stage in ("person", "family"):
+                self.update()
 
 
 # -------------------------------------------------------------------------
@@ -723,25 +981,36 @@ class VerifyResults(ManagedWindow):
     TRUE_COL = 8
     SHOW_COL = 9
 
-    def __init__(self, dbstate, uistate, track, glade, closeall):
+    def __init__(self, dbstate, uistate, track, glade, closeall, owner):
         """initialize things"""
         self.title = _("Data Verification Results")
 
         ManagedWindow.__init__(self, uistate, track, self.__class__)
 
         self.dbstate = dbstate
+        self.db = dbstate.db
+        self.owner = owner
+        self._closed = False
+        self._retired = False
+        self._reading = False
+        self._parent_close = False
+        self._result_revision: int | None = None
+        self._staging: dict[str, Any] | None = None
+        self._result_options: dict[str, Any] = {}
+        self.ignores = {}
+        self._mark_load_problem = False
         self.closeall = closeall
         self._set_filename()
         self.top = glade
         window = self.top.get_object("verify_result")
         self.set_window(window, self.top.get_object("title2"), self.title)
-        self.setup_configs("interface.verifyresults", 500, 300)
+        self.setup_configs("interface.verifyresults", 740, 580)
         window.connect("close", self.close)
         close_btn = self.top.get_object("closebutton1")
         close_btn.connect("clicked", self.close)
 
         self.warn_tree = self.top.get_object("warn_tree")
-        self.warn_tree.connect("button_press_event", self.double_click)
+        self.warn_tree.connect("row-activated", self.cb_row_activated)
 
         self.selection = self.warn_tree.get_selection()
 
@@ -759,18 +1028,7 @@ class VerifyResults(ManagedWindow):
 
         self.parent_iter_cache = {}
 
-        self.real_model = Gtk.TreeStore(
-            GObject.TYPE_BOOLEAN,
-            GObject.TYPE_STRING,
-            GObject.TYPE_STRING,
-            GObject.TYPE_STRING,
-            GObject.TYPE_STRING,
-            object,
-            GObject.TYPE_STRING,
-            GObject.TYPE_STRING,
-            GObject.TYPE_BOOLEAN,
-            GObject.TYPE_BOOLEAN,
-        )
+        self.real_model = self.new_model()
         self.filt_model = self.real_model.filter_new()
         self.filt_model.set_visible_column(VerifyResults.TRUE_COL)
         if hasattr(self.filt_model, "sort_new_with_model"):
@@ -827,12 +1085,363 @@ class VerifyResults(ManagedWindow):
         name_column.set_sort_column_id(VerifyResults.OBJ_NAME_COL)
         self.warn_tree.append_column(name_column)
 
+        self.build_finding_desk()
+        self.selection.connect("changed", self.cb_selected_finding)
         self.show()
-        self.window_shown = False
+        self.window_shown = True
+        self.update_actions()
+
+    @staticmethod
+    def new_model() -> Gtk.TreeStore:
+        """Create a detached native finding model with the original columns."""
+        return Gtk.TreeStore(bool, str, str, str, str, object, str, str, bool, bool)
+
+    def build_finding_desk(self) -> None:
+        """Expose a full selectable finding and exact native record actions."""
+        content = self.top.get_object("title2").get_parent()
+        self.status = Gtk.Label(xalign=0)
+        self.status.set_line_wrap(True)
+        self.status.set_selectable(True)
+        self.status.set_text(
+            _(
+                "No complete research review yet. These rules identify possible issues; they do not establish genealogy conclusions or repair records."
+            )
+        )
+        content.pack_start(self.status, False, False, 6)
+        self.detail = Gtk.TextView()
+        self.detail.set_editable(False)
+        self.detail.set_wrap_mode(Gtk.WrapMode.WORD)
+        self.detail.get_accessible().set_name(_("Full research finding"))
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_min_content_height(110)
+        scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroll.add(self.detail)
+        content.pack_start(scroll, False, True, 0)
+        actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.show_record = Gtk.Button(label=_("Show record"))
+        self.show_record.connect("clicked", self.cb_show_record)
+        self.edit_record = Gtk.Button(label=_("Edit record"))
+        self.edit_record.connect("clicked", self.cb_edit_record)
+        self.save_marks = Gtk.Button(label=_("Save marks"))
+        self.save_marks.connect("clicked", self.cb_save_marks)
+        self.discard_marks = Gtk.Button(label=_("Close without saving marks"))
+        self.discard_marks.connect("clicked", self.cb_close_without_saving)
+        for button in (
+            self.show_record,
+            self.edit_record,
+            self.save_marks,
+            self.discard_marks,
+        ):
+            actions.pack_start(button, False, False, 0)
+        content.pack_start(actions, False, False, 0)
+
+    def result_current(self) -> bool:
+        """Require the exact original saved-data revision before record actions."""
+        return bool(
+            not self._closed
+            and not self._retired
+            and self.owner.same_tree()
+            and self._result_revision is not None
+            and self._result_revision == self.owner._revision
+        )
+
+    def selected_row(self) -> Any:
+        """Read the exact selected visible native row."""
+        model, node = self.selection.get_selected()
+        return model[node] if node is not None else None
+
+    def update_actions(self) -> None:
+        """Keep record actions distinct from local finding-mark operations."""
+        row = self.selected_row()
+        record = row is not None and row[self.OBJ_TYPE_COL] in (
+            Rule.TYPE_PERSON,
+            Rule.TYPE_FAMILY,
+        )
+        for button in (self.show_record, self.edit_record):
+            button.set_sensitive(self.result_current() and record)
+        marking = (
+            not self._closed
+            and not self._retired
+            and not self._reading
+            and self._result_revision is not None
+        )
+        for button in (
+            self.mark_button,
+            self.unmark_button,
+            self.invert_button,
+            self.save_marks,
+        ):
+            button.set_sensitive(marking)
+        self.bool_renderer.set_property("sensitive", marking)
+
+    def set_reading(self, reading: bool) -> None:
+        """Retain the complete review while freezing its mark draft during a read."""
+        if self._closed:
+            return
+        self._reading = reading
+        self.update_actions()
+
+    def finding_key(self, row: Any) -> tuple[Any, ...]:
+        """Identify a finding by native object, exact handle, parameterised rule and message."""
+        if row[self.OBJ_TYPE_COL] == Rule.TYPE_GROUP:
+            child = self.real_model.iter_children(row.iter)
+            message = (
+                self.real_model[child][self.WARNING_COL]
+                if child is not None
+                else row[self.WARNING_COL]
+            )
+            return (Rule.TYPE_GROUP, message)
+        return (
+            row[self.OBJ_TYPE_COL],
+            row[self.OBJ_HANDLE_COL],
+            row[self.RULE_ID_COL],
+            row[self.WARNING_COL],
+        )
+
+    def publish_review(self, run: dict[str, Any]) -> None:
+        """Install one complete native finding set and retain surviving reading context."""
+        row = self.selected_row()
+        selected = self.finding_key(row) if row is not None else None
+        expanded = set()
+        for message, node in self.parent_iter_cache.items():
+            real_path = self.real_model.get_path(node)
+            filt_path = self.filt_model.convert_child_path_to_path(real_path)
+            path = (
+                self.sort_model.convert_child_path_to_path(filt_path)
+                if filt_path is not None
+                else None
+            )
+            if path is not None and self.warn_tree.row_expanded(path):
+                expanded.add(message)
+        sort_id, order = self.sort_model.get_sort_column_id()
+        self.real_model = run["model"]
+        self.parent_iter_cache = run["parents"]
+        self._result_revision = run["revision"]
+        self._result_options = dict(run["options"])
+        self.ignores = run["marks"]
+        self.filt_model = self.real_model.filter_new()
+        self.filt_model.set_visible_column(
+            self.SHOW_COL if self.hide_button.get_active() else self.TRUE_COL
+        )
+        self.sort_model = Gtk.TreeModelSort.new_with_model(self.filt_model)
+        self.sort_model.set_sort_column_id(
+            (
+                sort_id
+                if sort_id is not None
+                else Gtk.TREE_SORTABLE_UNSORTED_SORT_COLUMN_ID
+            ),
+            order,
+        )
+        self.refresh_all_parent_texts()
+        self.warn_tree.set_model(self.sort_model)
+        selected_path = None
+        for message, node in self.parent_iter_cache.items():
+            real_path = self.real_model.get_path(node)
+            filt_path = self.filt_model.convert_child_path_to_path(real_path)
+            path = (
+                self.sort_model.convert_child_path_to_path(filt_path)
+                if filt_path is not None
+                else None
+            )
+            if path is not None and message in expanded:
+                self.warn_tree.expand_row(path, False)
+            child = self.real_model.iter_children(node)
+            while child is not None:
+                leaf = self.real_model[child]
+                if selected == self.finding_key(leaf):
+                    filt_path = self.filt_model.convert_child_path_to_path(
+                        self.real_model.get_path(child)
+                    )
+                    selected_path = (
+                        self.sort_model.convert_child_path_to_path(filt_path)
+                        if filt_path is not None
+                        else None
+                    )
+                    break
+                child = self.real_model.iter_next(child)
+            if selected == (Rule.TYPE_GROUP, message):
+                selected_path = path
+        if selected_path is not None:
+            self.warn_tree.expand_to_path(selected_path)
+            self.selection.select_path(selected_path)
+            self.warn_tree.scroll_to_cell(selected_path, None, False, 0, 0)
+        self.status.set_text(
+            _(
+                "Complete research review of saved-record revision %(revision)d. %(groups)d finding groups; original thresholds and heuristic rules apply."
+            )
+            % {"revision": run["revision"], "groups": len(run["parents"])}
+        )
+        if self._mark_load_problem:
+            self.status.set_text(
+                self.status.get_text()
+                + " "
+                + _(
+                    "The previous mark file could not be read and will not be overwritten. Current marks remain an in-session draft."
+                )
+            )
+        self.cb_selected_finding(self.selection)
+        self.update_actions()
+
+    def cb_selected_finding(self, selection: Gtk.TreeSelection) -> None:
+        """Display full literal finding values and the captured option context."""
+        row = self.selected_row()
+        text = ""
+        if row is not None:
+            if row[self.OBJ_TYPE_COL] == Rule.TYPE_GROUP:
+                text = row[self.WARNING_COL]
+            else:
+                text = _(
+                    "%(message)s\n\n%(type)s: %(name)s [%(id)s]\nRule: %(rule)s\nSaved-record revision: %(revision)s"
+                ) % {
+                    "message": row[self.WARNING_COL],
+                    "type": row[self.OBJ_TYPE_COL],
+                    "name": row[self.OBJ_NAME_COL],
+                    "id": row[self.OBJ_ID_COL],
+                    "rule": str(row[self.RULE_ID_COL]),
+                    "revision": self._result_revision,
+                }
+            if self._result_options:
+                text += (
+                    "\n\n"
+                    + _("Captured native option values")
+                    + "\n"
+                    + "\n".join(
+                        "%s = %s" % (key, value)
+                        for key, value in self._result_options.items()
+                    )
+                )
+            if not self.result_current():
+                text += "\n\n" + _(
+                    "Retained finding: saved records or name display changed. Run again before opening a record from this review."
+                )
+        self.detail.get_buffer().set_text(text)
+        self.update_actions()
+
+    def result_changed(self) -> None:
+        """Retain findings and marks while retiring saved-record navigation."""
+        if self._closed:
+            return
+        self.status.set_text(
+            _(
+                "Saved records or name display changed. Findings remain inspectable; Run again before Show or Edit."
+            )
+        )
+        self.cb_selected_finding(self.selection)
+
+    def retire_tree(self) -> None:
+        """Erase original-tree private findings and retire all record and mark actions."""
+        if self._closed:
+            return
+        self._retired = True
+        self._result_revision = None
+        self._staging = None
+        self._result_options.clear()
+        self.real_model.clear()
+        self.parent_iter_cache.clear()
+        self.ignores.clear()
+        self.detail.get_buffer().set_text("")
+        self.status.set_text(
+            _(
+                "The original tree closed or changed. Reopen this tool in the intended tree."
+            )
+        )
+        self.update_actions()
+
+    def open_row(self, row: Any, edit: bool) -> None:
+        """Resolve the exact finding handle in its original current revision."""
+        if not self.result_current() or row is None:
+            self.result_changed()
+            return
+        category = row[self.OBJ_TYPE_COL]
+        handle = row[self.OBJ_HANDLE_COL]
+        try:
+            if category == Rule.TYPE_PERSON:
+                record = self.db.get_person_from_handle(handle)
+                editor, nav_type = EditPerson, "Person"
+            elif category == Rule.TYPE_FAMILY:
+                record = self.db.get_family_from_handle(handle)
+                editor, nav_type = EditFamily, "Family"
+            else:
+                return
+            if record is None:
+                self.status.set_text(
+                    _("This exact record is no longer available. Run again.")
+                )
+                return
+            if edit:
+                editor(self.dbstate, self.uistate, self.track, record)
+            else:
+                self.uistate.set_active(handle, nav_type)
+        except WindowActiveError:
+            pass
+        except Exception:
+            LOG.warning("Could not open a native verification finding record")
+            self.status.set_text(
+                _(
+                    "The exact record could not be opened. The finding remains inspectable."
+                )
+            )
+
+    def cb_show_record(self, button: Gtk.Button) -> None:
+        """Navigate to the exact selected Person or Family."""
+        self.open_row(self.selected_row(), False)
+
+    def cb_edit_record(self, button: Gtk.Button) -> None:
+        """Open the native editor for the exact selected Person or Family."""
+        self.open_row(self.selected_row(), True)
+
+    def cb_row_activated(
+        self, tree: Gtk.TreeView, path: Gtk.TreePath, column: Gtk.TreeViewColumn
+    ) -> None:
+        """Activate the clicked or keyboard row rather than an unrelated selection."""
+        if tree.get_model() is not self.sort_model:
+            return
+        row = self.sort_model[path]
+        if row[self.OBJ_TYPE_COL] == Rule.TYPE_GROUP:
+            if tree.row_expanded(path):
+                tree.collapse_row(path)
+            else:
+                tree.expand_row(path, False)
+        else:
+            self.open_row(row, True)
+
+    def cb_save_marks(self, button: Gtk.Button) -> None:
+        """Save the current leaf marks without closing either native window."""
+        if (
+            self._closed
+            or self._retired
+            or self._reading
+            or self._result_revision is None
+        ):
+            return
+        if self.save_ignored(self.get_new_marking()):
+            self.status.set_text(_("Finding marks were saved for this original tree."))
+        else:
+            self.status.set_text(
+                _(
+                    "Finding marks could not be saved. The previous file and current draft remain; select Save marks to retry."
+                )
+            )
+
+    def cb_close_without_saving(self, button: Gtk.Button) -> None:
+        """Explicitly discard the in-session mark draft while preserving the saved file."""
+        self._parent_close = True
+        self.close()
+
+    def clean_up(self) -> None:
+        """Release private finding snapshots and read-only model references."""
+        self._closed = True
+        self._staging = None
+        self._result_options.clear()
+        self.real_model.clear()
+        self.parent_iter_cache.clear()
+        self.ignores.clear()
+        self.detail.get_buffer().set_text("")
+        ManagedWindow.clean_up(self)
 
     def _set_filename(self):
         """set the file where people who will be ignored will be kept"""
-        db_filename = self.dbstate.db.get_save_path()
+        db_filename = self.db.get_save_path()
         if isinstance(db_filename, str):
             db_filename = db_filename.encode("utf-8")
         md5sum = md5(db_filename)
@@ -851,57 +1460,94 @@ class VerifyResults(ManagedWindow):
     def _load_ignored(self, filename):
         """load the file with the people who were previously ignored"""
         try:
-            try:
-                file = open(filename, "rb")
-            except IOError:
-                return False
-            self.ignores = pickle.load(file)
-            file.close()
+            with open(filename, "rb") as stream:
+                self.ignores = pickle.load(stream)
             return True
-        except (IOError, EOFError):
-            file.close()
+        except FileNotFoundError:
+            return False
+        except (OSError, EOFError, pickle.PickleError, ValueError):
+            self._mark_load_problem = True
+            LOG.warning("Could not read original native verification marks")
             return False
 
-    def save_ignored(self, new_ignores):
-        """get ready to save the file with the ignored people"""
-        self.ignores = new_ignores
-        self._save_ignored(self.ignores_filename)
+    def save_ignored(self, new_ignores: dict[str, set[Any]]) -> bool:
+        """Replace the original-tree mark file only after a complete atomic write."""
+        if self._mark_load_problem:
+            return False
+        if self._save_ignored(self.ignores_filename, new_ignores):
+            self.ignores = new_ignores
+            return True
+        return False
 
-    def _save_ignored(self, filename):
-        """save the file with the people the user wants to ignore"""
+    def _save_ignored(self, filename: str, marks: dict[str, set[Any]]) -> bool:
+        """Retain the legacy pickle format and previous file on a failed replacement."""
+        temporary = None
         try:
-            with open(filename, "wb") as file:
-                pickle.dump(self.ignores, file, 1)
+            with tempfile.NamedTemporaryFile(
+                mode="wb", dir=os.path.dirname(filename), prefix=".vfm-", delete=False
+            ) as stream:
+                temporary = stream.name
+                pickle.dump(marks, stream, 1)
+                stream.flush()
+                os.fsync(stream.fileno())
+            if os.path.exists(filename):
+                os.chmod(temporary, os.stat(filename).st_mode & 0o777)
+            os.replace(temporary, filename)
             return True
-        except IOError:
+        except (OSError, pickle.PickleError):
+            LOG.warning("Could not replace native verification marks")
             return False
+        finally:
+            if temporary is not None and os.path.exists(temporary):
+                try:
+                    os.unlink(temporary)
+                except OSError:
+                    LOG.warning(
+                        "Could not remove an incomplete native verification mark file"
+                    )
 
     def get_marking(self, handle, rule_id):
         if handle in self.ignores:
             return rule_id in self.ignores[handle]
         return False
 
-    def get_new_marking(self):
+    def get_new_marking(self) -> dict[str, set[Any]]:
+        """Collect leaf marks using the original handle and parameterised rule identity."""
         new_ignores = {}
-        for row_num in range(len(self.real_model)):
-            path = (row_num,)
-            row = self.real_model[path]
-            ignore = row[VerifyResults.IGNORE_COL]
-            if ignore:
-                handle = row[VerifyResults.OBJ_HANDLE_COL]
-                rule_id = row[VerifyResults.RULE_ID_COL]
-                if handle not in new_ignores:
-                    new_ignores[handle] = set()
-                new_ignores[handle].add(rule_id)
+        parent = self.real_model.get_iter_first()
+        while parent is not None:
+            child = self.real_model.iter_children(parent)
+            while child is not None:
+                row = self.real_model[child]
+                if row[self.IGNORE_COL] and row[self.OBJ_HANDLE_COL]:
+                    new_ignores.setdefault(row[self.OBJ_HANDLE_COL], set()).add(
+                        row[self.RULE_ID_COL]
+                    )
+                child = self.real_model.iter_next(child)
+            parent = self.real_model.iter_next(parent)
         return new_ignores
 
-    def close(self, *obj):
-        """close the dialog and write out the file"""
-        new_ignores = self.get_new_marking()
-        self.save_ignored(new_ignores)
-
+    def close(self, *obj: Any) -> None:
+        """Keep a failed mark-save draft open for explicit recovery."""
+        if self._closed:
+            return
+        if (
+            not self._retired
+            and not self._parent_close
+            and self._result_revision is not None
+        ):
+            if not self.save_ignored(self.get_new_marking()):
+                self.status.set_text(
+                    _(
+                        "Marks could not be saved. Both windows remain open and the previous file is unchanged; select Save marks to retry."
+                    )
+                )
+                return
+        closeall = self.closeall
+        parent_open = self.owner.opened
         ManagedWindow.close(self, *obj)
-        self.closeall()
+        if parent_open:
+            closeall()
 
     def set_parent_text(self, parent_iter, msg, num):
         """update the parent rows message including the number of the children"""
@@ -922,41 +1568,61 @@ class VerifyResults(ManagedWindow):
                 self.set_parent_text(real_parent_iter, msg, num)
             parent_iter = self.filt_model.iter_next(parent_iter)
 
-    def hide_toggled(self, button):
-        """either hide the marked rows or show all rows"""
-        # memorize all currently expanded rows
-        expanded_paths = []
-        parent_iter = self.sort_model.get_iter_first()
-        while parent_iter:
-            sort_path = self.sort_model.get_path(parent_iter)
-            if self.warn_tree.row_expanded(sort_path):
-                filt_path = self.sort_model.convert_path_to_child_path(sort_path)
-                expanded_paths.append(
-                    self.filt_model.convert_path_to_child_path(filt_path)
-                )
-            parent_iter = self.sort_model.iter_next(parent_iter)
-
+    def hide_toggled(self, button: Gtk.ToggleButton) -> None:
+        """Retain sort, expanded groups and surviving exact selection when filtering marks."""
+        row = self.selected_row()
+        real_selected = None
+        if row is not None:
+            sort_path = self.sort_model.get_path(row.iter)
+            filt_path = self.sort_model.convert_path_to_child_path(sort_path)
+            real_selected = self.filt_model.convert_path_to_child_path(filt_path)
+        expanded = []
+        parent = self.sort_model.get_iter_first()
+        while parent is not None:
+            path = self.sort_model.get_path(parent)
+            if self.warn_tree.row_expanded(path):
+                filt_path = self.sort_model.convert_path_to_child_path(path)
+                expanded.append(self.filt_model.convert_path_to_child_path(filt_path))
+            parent = self.sort_model.iter_next(parent)
+        sort_id, order = self.sort_model.get_sort_column_id()
         self.filt_model = self.real_model.filter_new()
         if button.get_active():
             button.set_label(_("_Show all"))
-            self.filt_model.set_visible_column(VerifyResults.SHOW_COL)
+            self.filt_model.set_visible_column(self.SHOW_COL)
         else:
             button.set_label(_("_Hide marked"))
-            self.filt_model.set_visible_column(VerifyResults.TRUE_COL)
-        if hasattr(self.filt_model, "sort_new_with_model"):
-            self.sort_model = self.filt_model.sort_new_with_model()
-        else:
-            self.sort_model = Gtk.TreeModelSort.new_with_model(self.filt_model)
-
+            self.filt_model.set_visible_column(self.TRUE_COL)
+        self.sort_model = Gtk.TreeModelSort.new_with_model(self.filt_model)
         self.refresh_all_parent_texts()
-
+        self.sort_model.set_sort_column_id(
+            (
+                sort_id
+                if sort_id is not None
+                else Gtk.TREE_SORTABLE_UNSORTED_SORT_COLUMN_ID
+            ),
+            order,
+        )
         self.warn_tree.set_model(self.sort_model)
-
-        # expand all not filtered rows which already where expanded
-        for real_path in expanded_paths:
+        for real_path in expanded:
             filt_path = self.filt_model.convert_child_path_to_path(real_path)
-            if filt_path is not None:
-                self.warn_tree.expand_row(filt_path, False)
+            path = (
+                self.sort_model.convert_child_path_to_path(filt_path)
+                if filt_path is not None
+                else None
+            )
+            if path is not None:
+                self.warn_tree.expand_row(path, False)
+        if real_selected is not None:
+            filt_path = self.filt_model.convert_child_path_to_path(real_selected)
+            path = (
+                self.sort_model.convert_child_path_to_path(filt_path)
+                if filt_path is not None
+                else None
+            )
+            if path is not None:
+                self.warn_tree.expand_to_path(path)
+                self.selection.select_path(path)
+        self.cb_selected_finding(self.selection)
 
     def set_row_selection(self, row_iter, value):
         """toggle the given rows checkbox"""
@@ -967,6 +1633,8 @@ class VerifyResults(ManagedWindow):
 
     def selection_toggled(self, cell, path_string):
         """the rows checkbox click handler"""
+        if self._reading or self._retired or self._closed:
+            return
         sort_path = tuple(map(int, path_string.split(":")))
         filt_path = self.sort_model.convert_path_to_child_path(Gtk.TreePath(sort_path))
         real_path = self.filt_model.convert_path_to_child_path(filt_path)
@@ -1062,36 +1730,6 @@ class VerifyResults(ManagedWindow):
         self.filt_model.refilter()
         self.refresh_all_parent_texts()
 
-    def double_click(self, obj, event):
-        """the user wants to edit the selected person or family"""
-        if event.type == Gdk.EventType.DOUBLE_BUTTON_PRESS and event.button == 1:
-            model, node = self.selection.get_selected()
-            if not node:
-                return
-            sort_path = self.sort_model.get_path(node)
-            filt_path = self.sort_model.convert_path_to_child_path(sort_path)
-            real_path = self.filt_model.convert_path_to_child_path(filt_path)
-            row = self.real_model[real_path]
-            the_type = row[VerifyResults.OBJ_TYPE_COL]
-            handle = row[VerifyResults.OBJ_HANDLE_COL]
-            if the_type == Rule.TYPE_PERSON:
-                try:
-                    person = self.dbstate.db.get_person_from_handle(handle)
-                    EditPerson(self.dbstate, self.uistate, self.track, person)
-                except WindowActiveError:
-                    pass
-            elif the_type == Rule.TYPE_FAMILY:
-                try:
-                    family = self.dbstate.db.get_family_from_handle(handle)
-                    EditFamily(self.dbstate, self.uistate, self.track, family)
-                except WindowActiveError:
-                    pass
-            elif the_type == Rule.TYPE_GROUP:
-                if self.warn_tree.row_expanded(filt_path):
-                    self.warn_tree.collapse_row(filt_path)
-                else:
-                    self.warn_tree.expand_row(filt_path, False)
-
     def get_image(self, column, cell, model, iter_, user_data=None):
         """flag whether each line is a person or family"""
         the_type = model.get_value(iter_, VerifyResults.OBJ_TYPE_COL)
@@ -1102,40 +1740,36 @@ class VerifyResults(ManagedWindow):
         else:
             cell.set_property("icon-name", None)
 
-    def add_results(self, results):
-        """adds the negative result of an evaluated Rule to the model"""
+    def add_results(self, results: tuple[Any, ...]) -> None:
+        """Append a native finding only to its detached complete-review candidate."""
+        run = self._staging
+        if run is None:
+            return
         msg, gramps_id, name, the_type, rule_id, severity, handle = results
-        ignore = self.get_marking(handle, rule_id)
-        if severity == Rule.ERROR:
-            line_color = "red"
-        else:
-            line_color = None
-
-        parent_iter = None
-        # rule_id can't be used because there are rules with dynamic messages
-        if msg in self.parent_iter_cache:
-            parent_iter = self.parent_iter_cache[msg]
-        else:
-            parent_iter = self.real_model.append(
+        ignore = rule_id in run["marks"].get(handle, set())
+        color = "red" if severity == Rule.ERROR else None
+        model = run["model"]
+        parents = run["parents"]
+        if msg not in parents:
+            parents[msg] = model.append(
                 None,
-                row=[
-                    None,
+                [
+                    True,
                     msg,
                     None,
                     None,
                     Rule.TYPE_GROUP,
                     rule_id,
                     None,
-                    line_color,
+                    color,
                     True,
-                    True,
+                    False,
                 ],
             )
-            self.parent_iter_cache[msg] = parent_iter
-
-        self.real_model.append(
-            parent_iter,
-            row=[
+        parent = parents[msg]
+        model.append(
+            parent,
+            [
                 ignore,
                 msg,
                 gramps_id,
@@ -1143,18 +1777,17 @@ class VerifyResults(ManagedWindow):
                 the_type,
                 rule_id,
                 handle,
-                line_color,
+                color,
                 True,
                 not ignore,
             ],
         )
-
-        num = self.real_model.iter_n_children(parent_iter)
-        self.set_parent_text(parent_iter, msg, num)
-
-        if not self.window_shown:
-            self.window.show()
-            self.window_shown = True
+        all_marked = model.get_value(parent, self.IGNORE_COL) and ignore
+        model.set_value(parent, self.IGNORE_COL, all_marked)
+        model.set_value(parent, self.SHOW_COL, not all_marked)
+        model.set_value(
+            parent, self.WARNING_COL, msg + " (%d)" % model.iter_n_children(parent)
+        )
 
     def build_menu_names(self, obj):
         """build the menu names"""

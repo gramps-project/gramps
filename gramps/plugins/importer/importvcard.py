@@ -29,6 +29,10 @@
 import sys
 import re
 import time
+import locale
+import math
+from collections.abc import Callable
+from typing import BinaryIO
 
 # ------------------------------------------------------------------------
 #
@@ -66,6 +70,12 @@ from gramps.gen.lib import (
 from gramps.gen.db import DbTxn
 from gramps.gen.plug.utils import OpenFileOrStdin
 from gramps.gen.utils.libformatting import ImportInfo
+from gramps.gen.plug._importanalysis import (
+    ImportAnalysis,
+    ImportAnalysisCategory,
+    ImportAnalysisLimits,
+    ImportAnalysisStatus,
+)
 
 
 # -------------------------------------------------------------------------
@@ -73,6 +83,141 @@ from gramps.gen.utils.libformatting import ImportInfo
 # Support Functions
 #
 # -------------------------------------------------------------------------
+def analyse_import(
+    source: BinaryIO,
+    *,
+    limits: ImportAnalysisLimits,
+    cancelled: Callable[[], bool],
+) -> ImportAnalysis:
+    """Count bounded vCard components without importing or creating records."""
+    records = ImportAnalysisCategory(
+        ImportAnalysisStatus.INCOMPLETE,
+        _("vCard component structure was not completely assessed."),
+        _(
+            "BEGIN:VCARD and END:VCARD components in this file; not a prediction of saved Gramps people."
+        ),
+    )
+    categories = {
+        "records": records,
+        "unsupported_content": ImportAnalysisCategory(
+            ImportAnalysisStatus.NOT_ASSESSED,
+            _("Unmapped vCard properties were not assessed."),
+        ),
+        "duplicate_candidates": ImportAnalysisCategory(
+            ImportAnalysisStatus.NOT_ASSESSED,
+            _("Possible duplicate records were not assessed."),
+        ),
+        "media_availability": ImportAnalysisCategory(
+            ImportAnalysisStatus.NOT_ASSESSED,
+            _("Referenced media availability was not assessed."),
+        ),
+        "privacy": ImportAnalysisCategory(
+            ImportAnalysisStatus.NOT_ASSESSED,
+            _("Privacy and living-person implications were not assessed."),
+        ),
+    }
+    version: str | None = None
+    count = 0
+    open_component = False
+    line_count = 0
+    max_line_bytes = min(limits.decompressed_bytes, max(limits.chunk_bytes * 4, 1024))
+
+    def result(reason: str) -> ImportAnalysis:
+        """Keep partial counts explicitly incomplete."""
+        categories["records"] = ImportAnalysisCategory(
+            ImportAnalysisStatus.INCOMPLETE,
+            _("vCard component structure is incomplete."),
+            records.scope,
+            reason,
+        )
+        return ImportAnalysis(version, dict(categories))
+
+    if (
+        min(
+            limits.source_bytes,
+            limits.decompressed_bytes,
+            limits.chunk_bytes,
+            limits.max_records,
+            limits.max_elements,
+            limits.max_findings,
+            limits.max_finding_length,
+        )
+        <= 0
+        or not math.isfinite(limits.deadline_seconds)
+        or limits.deadline_seconds <= 0
+    ):
+        return result(_("The analyzer received invalid work limits."))
+    try:
+        initial = source.tell()
+        source.seek(0, 2)
+        source_size = source.tell() - initial
+        source.seek(initial)
+        if initial != 0:
+            return result(_("Analysis requires a stream positioned at its start."))
+        if source_size > limits.source_bytes:
+            return result(_("The source exceeds the analysis size limit."))
+        started = time.monotonic()
+        encoding = locale.getpreferredencoding(False)
+        while True:
+            if cancelled():
+                return result(_("Analysis was cancelled."))
+            if time.monotonic() - started > limits.deadline_seconds:
+                return result(_("The analysis time limit was reached."))
+            raw_line = source.readline(max_line_bytes + 1)
+            if not raw_line:
+                break
+            line_count += 1
+            if line_count > limits.max_elements:
+                return result(_("The vCard line limit was reached."))
+            if len(raw_line) > max_line_bytes:
+                return result(_("A vCard line exceeds the analysis limit."))
+            if raw_line.startswith((b" ", b"\t")):
+                continue
+            try:
+                line = raw_line.decode(encoding).strip()
+            except (LookupError, UnicodeDecodeError):
+                return result(
+                    _("The file contains text the local importer cannot decode.")
+                )
+            if not line:
+                continue
+            split = VCardParser.name_value_split(line)
+            if not split:
+                continue
+            property_name = split[0].split(";", 1)[0].upper()
+            value = split[1].strip().upper()
+            if property_name == "BEGIN":
+                if value != "VCARD" or open_component:
+                    return result(
+                        _("The vCard component structure is unsupported or nested.")
+                    )
+                open_component = True
+                count += 1
+                if count > limits.max_records:
+                    return result(_("The vCard component limit was reached."))
+            elif property_name == "END":
+                if value != "VCARD" or not open_component:
+                    return result(
+                        _("An unmatched or unsupported vCard end marker was found.")
+                    )
+                open_component = False
+            elif property_name == "VERSION" and open_component:
+                if version is None:
+                    version = split[1].strip()
+                if split[1].strip() != "3.0":
+                    return result(_("The importer supports only vCard version 3.0."))
+        if open_component:
+            return result(_("A vCard component has no matching END:VCARD."))
+        categories["records"] = ImportAnalysisCategory(
+            ImportAnalysisStatus.COMPLETE,
+            _("%s vCard components.") % count,
+            records.scope,
+        )
+        return ImportAnalysis(version, dict(categories))
+    except (OSError, ValueError) as error:
+        return result(str(error)[: limits.max_finding_length])
+
+
 def importData(database, filename, user):
     """Function called by Gramps to import data on persons in vCard format."""
     parser = VCardParser(database)

@@ -33,6 +33,16 @@
 # -------------------------------------------------------------------------
 import os
 import time
+import hashlib
+import json
+import re
+import shutil
+import tarfile
+import tempfile
+import zlib
+import zipfile
+from typing import Any, TextIO
+from collections.abc import Generator
 
 # -------------------------------------------------------------------------
 #
@@ -59,6 +69,10 @@ from gramps.gen.lib import (
 from gramps.version import VERSION
 import gramps.plugins.lib.libgedcom as libgedcom
 from gramps.gen.errors import DatabaseError
+from gramps.gen.db.base import DbReadBase
+from gramps.gen.types import MediaHandle
+from gramps.gen.user import UserBase
+from gramps.plugins.export.exportxml import MediaPathProxy, XmlWriter
 
 # keep the following line even though not obviously used (works on import)
 from gramps.gui.plug.export import WriterOptionBox
@@ -163,6 +177,56 @@ NOTES_PER_PERSON = 104  # fudge factor to make progress meter a bit smoother
 
 
 # -------------------------------------------------------------------------
+# GedcomOptionBox
+# -------------------------------------------------------------------------
+class GedcomOptionBox(WriterOptionBox):
+    """Offer the normal tree filters and a checked-by-default media choice."""
+
+    export_message: str = ""
+    export_outputs: dict[str, str]
+
+    def __init__(
+        self,
+        person: Any,
+        dbstate: Any,
+        uistate: Any,
+        track: list[Any] | None = None,
+        window: Any | None = None,
+    ) -> None:
+        """Set up GEDCOM controls without changing the standard tree filters."""
+        super().__init__(
+            person,
+            dbstate,
+            uistate,
+            track=[] if track is None else track,
+            window=window,
+        )
+        self.media_check = None
+        self.export_outputs = {}
+        self.export_message = ""
+
+    def get_option_box(self) -> Any:
+        """Add an option to include copies of all local media."""
+        from gi.repository import Gtk
+
+        widget = super().get_option_box()
+        self.media_check = Gtk.CheckButton.new_with_label(
+            _("Include copies of all local media files")
+        )
+        self.media_check.set_active(True)
+        self.media_check.set_tooltip_text(
+            _("Copy each selected tree media file into the export.")
+        )
+        widget.pack_start(self.media_check, False, False, 0)
+        widget.show_all()
+        return widget
+
+    def includes_media(self) -> bool:
+        """Return whether portable media copies were selected."""
+        return self.media_check is None or self.media_check.get_active()
+
+
+# -------------------------------------------------------------------------
 #
 # sort_handles_by_id
 #
@@ -251,11 +315,29 @@ class GedcomWriter(UpdateCallback):
     so that it can provide visual feedback via a progress bar if needed.
     """
 
-    def __init__(self, database, user, option_box=None):
+    def __init__(
+        self,
+        database: DbReadBase,
+        user: UserBase,
+        option_box: WriterOptionBox | None = None,
+    ) -> None:
+        """Select the data to export without modifying the source database.
+
+        :param database: Source family tree.
+        :param user: Export progress and error interface.
+        :param option_box: Optional privacy and selection controls.
+        """
         UpdateCallback.__init__(self, user.callback)
         self.dbase = database
-        self.dirname = None
-        self.gedcom_file = None
+        self.user = user
+        self.option_box = option_box
+        self.media_paths: dict[MediaHandle, str] = {}
+        self.companion = ""
+        self.include_media = (
+            not isinstance(option_box, GedcomOptionBox) or option_box.includes_media()
+        )
+        self.dirname: str | None = None
+        self.gedcom_file: TextIO | None = None
         self.progress_cnt = 0
         self.setup(option_box)
 
@@ -269,9 +351,319 @@ class GedcomWriter(UpdateCallback):
             option_box.parse_options()
             self.dbase = option_box.get_filtered_database(self.dbase, self)
 
-    def write_gedcom_file(self, filename):
+    def write_gedcom_file(
+        self,
+        filename: str,
+        header_filename: str | None = None,
+        protected_destination: str | None = None,
+    ) -> bool:
+        """Publish GEDCOM only after its media and recovery package are complete.
+
+        :param filename: Destination GEDCOM filename.
+        :returns: True after all export files have been written successfully.
         """
-        Write the actual GEDCOM file to the specified filename.
+        filename = os.path.abspath(filename)
+        parent = os.path.dirname(filename)
+        # Each export owns a new directory. Previous exports, original media and
+        # unrelated files are never overwritten or removed during preparation.
+        companion = tempfile.mkdtemp(prefix="gramps-gedcom-", dir=parent)
+        self.companion = os.path.basename(companion)
+        self.media_paths = {}
+        if isinstance(self.option_box, GedcomOptionBox):
+            self.option_box.export_outputs = {}
+            self.option_box.export_message = ""
+        try:
+            paths, manifest = self._copy_media(
+                companion, protected_destination or filename
+            )
+            self._write_recovery(companion, paths)
+            with open(
+                os.path.join(companion, "manifest.json"), "w", encoding="utf-8"
+            ) as output:
+                json.dump(manifest, output, ensure_ascii=False, indent=2)
+                output.write("\n")
+            with open(
+                os.path.join(companion, "README.txt"), "w", encoding="utf-8"
+            ) as output:
+                media_readme = (
+                    _("The GEDCOM contains links to copied media in this folder. ")
+                    if self.include_media
+                    else _(
+                        "Media copying was not selected; the GEDCOM has no media links. "
+                    )
+                )
+                native_readme = (
+                    _("The native recovery package includes the copied media. ")
+                    if self.include_media
+                    else _("The native recovery package does not include media files. ")
+                )
+                output.write(
+                    _(
+                        "Keep this folder beside the GEDCOM file when moving or "
+                        "sharing the export. The .ged file contains standard "
+                        "genealogy data. "
+                    )
+                    + media_readme
+                    + _(
+                        "Family "
+                        "Tree Maker and other genealogy programs can import the "
+                        ".ged file; they cannot read the restore.gpkg file. "
+                        "Import restore.gpkg into Gramps to recover "
+                        "selected native data, including details that GEDCOM "
+                        "cannot represent. "
+                    )
+                    + native_readme
+                    + _(
+                        "Original files and the source family tree have not been "
+                        "changed.\n"
+                    )
+                )
+            staged = os.path.join(companion, "export.ged")
+            self._write_gedcom_file(staged, header_filename or filename)
+            os.replace(staged, filename)
+        except BaseException:
+            # Only this newly created directory is ours to remove.
+            shutil.rmtree(companion)
+            raise
+        if isinstance(self.option_box, GedcomOptionBox):
+            self.option_box.export_outputs = {
+                "gedcom": filename,
+                "companion": companion,
+                "manifest": os.path.join(companion, "manifest.json"),
+                "recovery": os.path.join(companion, "restore.gpkg"),
+            }
+            self.option_box.export_message = (
+                _(
+                    "A Gramps recovery package and the export files "
+                    "are saved in:\n%s\n\nKeep this folder beside the GEDCOM when "
+                    "moving or sharing it."
+                )
+                % companion
+                + (
+                    " "
+                    + _(
+                        "The GEDCOM includes links to the copied media; other "
+                        "genealogy programs can read those files but cannot read "
+                        "restore.gpkg."
+                    )
+                    if self.include_media
+                    else " "
+                    + _(
+                        "Media was not copied and the GEDCOM contains no media "
+                        "links. Other genealogy programs cannot read restore.gpkg."
+                    )
+                )
+                + " "
+                + _(
+                    "Import restore.gpkg into Gramps to restore "
+                    "selected native data and details that GEDCOM cannot represent."
+                )
+            )
+        return True
+
+    def write_gedcom_bundle(self, filename: str) -> bool:
+        """Write one ZIP containing GEDCOM, copied media and native recovery.
+
+        :param filename: Destination ZIP filename.
+        :returns: True after the complete ZIP has been published.
+        """
+        filename = os.path.abspath(filename)
+        parent = os.path.dirname(filename)
+        staging = tempfile.mkdtemp(prefix="gramps-gedcom-bundle-", dir=parent)
+        archive_path = ""
+        gedcom_name = os.path.splitext(os.path.basename(filename))[0] + ".ged"
+        try:
+            archive_fd, archive_path = tempfile.mkstemp(
+                prefix=".gramps-gedcom-", suffix=".zip.tmp", dir=parent
+            )
+            os.close(archive_fd)
+            self.write_gedcom_file(
+                os.path.join(staging, gedcom_name),
+                header_filename=gedcom_name,
+                protected_destination=filename,
+            )
+            with open(
+                os.path.join(staging, "README.txt"), "w", encoding="utf-8"
+            ) as readme:
+                media_instructions = (
+                    _(
+                        "Keep the companion folder beside the GEDCOM so its "
+                        "relative media links work. "
+                    )
+                    if self.include_media
+                    else _(
+                        "Media was not selected, so the GEDCOM has no media "
+                        "links and the companion contains no media files. "
+                    )
+                )
+                readme.write(
+                    _(
+                        "Extract this ZIP before importing %(gedcom)s into "
+                        "Family Tree Maker. Keep the %(companion)s folder beside "
+                        "the GEDCOM. "
+                    )
+                    % {"gedcom": gedcom_name, "companion": self.companion}
+                    + media_instructions
+                    + _(
+                        "Family Tree Maker cannot read %(companion)s/restore.gpkg; "
+                        "that package restores Gramps-specific data in Trace My "
+                        "Family Tree.\n"
+                    )
+                    % {"companion": self.companion}
+                )
+            with zipfile.ZipFile(
+                archive_path, "w", compression=zipfile.ZIP_DEFLATED, allowZip64=True
+            ) as archive:
+                for root, directories, files in os.walk(staging):
+                    directories.sort()
+                    for name in sorted(files):
+                        path = os.path.join(root, name)
+                        arcname = os.path.relpath(path, staging).replace(os.sep, "/")
+                        archive.write(path, arcname)
+            os.replace(archive_path, filename)
+        except BaseException:
+            if archive_path and os.path.exists(archive_path):
+                os.remove(archive_path)
+            raise
+        finally:
+            shutil.rmtree(staging)
+
+        if isinstance(self.option_box, GedcomOptionBox):
+            self.option_box.export_outputs = {}
+            self.option_box.export_message = _(
+                "One ZIP file was saved to:\n%s\n\nIt contains the GEDCOM and "
+                "a Gramps recovery package. Extract the ZIP "
+                "before importing its GEDCOM into Family Tree Maker. "
+                "Family Tree Maker cannot read the Gramps "
+                "recovery package."
+            ) % filename + (
+                " " + _("The ZIP also contains copied media linked by the GEDCOM.")
+                if self.include_media
+                else " "
+                + _(
+                    "Media copying was not selected, so the ZIP contains no "
+                    "media files and the GEDCOM has no media links."
+                )
+            )
+        return True
+
+    def _copy_media(
+        self, companion: str, filename: str
+    ) -> tuple[dict[MediaHandle, str], list[dict[str, str | int]]]:
+        """Copy and verify every selected local media file.
+
+        :param companion: Newly created export companion directory.
+        :param filename: GEDCOM destination, protected from media overwrite.
+        :returns: Portable media paths and their checksum manifest.
+        """
+        paths: dict[MediaHandle, str] = {}
+        manifest: list[dict[str, str | int]] = []
+        handles = sort_handles_by_id(
+            self.dbase.get_media_handles(), self.dbase.get_media_from_handle
+        )
+        if os.path.exists(filename):
+            for _gramps_id, handle in handles:
+                media = self.dbase.get_media_from_handle(handle)
+                source = media_path_full(self.dbase, media.get_path())
+                if os.path.isfile(source) and os.path.samefile(source, filename):
+                    raise OSError(
+                        _("The export destination is an original media file.")
+                    )
+        if (
+            isinstance(self.option_box, GedcomOptionBox)
+            and not self.option_box.includes_media()
+        ):
+            return paths, manifest
+        if handles:
+            os.mkdir(os.path.join(companion, "media"))
+        self.set_text(_("Copying media"))
+        self.set_total(max(1, len(handles)))
+        for index, (_gramps_id, handle) in enumerate(handles, 1):
+            media = self.dbase.get_media_from_handle(handle)
+            source = media_path_full(self.dbase, media.get_path())
+            if not media.get_path() or source.startswith(("http://", "https://")):
+                raise OSError(
+                    _(
+                        "Media %s has no local file. A complete export requires local media."
+                    )
+                    % media.get_gramps_id()
+                )
+            if os.path.exists(filename) and os.path.samefile(source, filename):
+                raise OSError(_("The export destination is an original media file."))
+            before = os.stat(source)
+            suffix = os.path.splitext(source)[1].lower()
+            if not re.fullmatch(r"\.[a-z0-9]{1,16}", suffix):
+                suffix = ".bin"
+            relative = "media/%06d%s" % (index, suffix)
+            target = os.path.join(companion, *relative.split("/"))
+            shutil.copyfile(source, target)
+            source_hash = self._checksum(source)
+            after = os.stat(source)
+            if self._checksum(target) != source_hash or (
+                before.st_size,
+                before.st_mtime_ns,
+                before.st_ino,
+                before.st_dev,
+            ) != (after.st_size, after.st_mtime_ns, after.st_ino, after.st_dev):
+                raise OSError(_("Media changed while exporting: %s") % source)
+            paths[handle] = relative
+            self.media_paths[handle] = self.companion + "/" + relative
+            manifest.append(
+                {
+                    "gramps_id": media.get_gramps_id(),
+                    "path": relative,
+                    "sha256": source_hash,
+                    "size": os.path.getsize(target),
+                }
+            )
+            self.update()
+        return paths, manifest
+
+    @staticmethod
+    def _checksum(filename: str) -> str:
+        """Calculate a SHA-256 checksum without loading the whole file.
+
+        :param filename: File whose contents should be checked.
+        :returns: Hexadecimal checksum.
+        """
+        digest = hashlib.sha256()
+        with open(filename, "rb") as source:
+            for block in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(block)
+        return digest.hexdigest()
+
+    def _write_recovery(self, companion: str, paths: dict[MediaHandle, str]) -> None:
+        """Save selected native data and portable media in a Gramps package.
+
+        :param companion: Directory containing verified media copies.
+        :param paths: Relative paths within the recovery package.
+        """
+        recovery_paths = paths
+        if not self.include_media:
+            recovery_paths = {
+                handle: self.dbase.get_media_from_handle(handle).get_path()
+                for handle in self.dbase.get_media_handles()
+            }
+        proxy = MediaPathProxy(self.dbase, recovery_paths)
+        with tarfile.open(os.path.join(companion, "restore.gpkg"), "w:gz") as archive:
+            for relative in paths.values():
+                archive.add(
+                    os.path.join(companion, *relative.split("/")), arcname=relative
+                )
+            with tempfile.TemporaryFile() as output:
+                XmlWriter(proxy, self.user, 0).write_handle(output)
+                member = tarfile.TarInfo("data.gramps")
+                member.size = output.seek(0, os.SEEK_END)
+                output.seek(0)
+                archive.addfile(member, output)
+
+    def _write_gedcom_file(self, filename: str, header_filename: str) -> bool:
+        """
+        Write a staged GEDCOM using the final destination in its header.
+
+        :param filename: Temporary file inside the companion directory.
+        :param header_filename: Final GEDCOM destination.
+        :returns: True once the GEDCOM trailer has been written.
         """
 
         self.dirname = os.path.dirname(filename)
@@ -284,7 +676,17 @@ class GedcomWriter(UpdateCallback):
 
             total_steps = person_len + family_len + source_len + repo_len + note_len
             self.set_total(total_steps)
-            self._header(filename)
+            self._header(header_filename)
+            self._writeln(
+                1,
+                "NOTE",
+                _(
+                    "Keep the companion folder %(folder)s beside this GEDCOM. "
+                    "Import %(folder)s/restore.gpkg into Gramps to restore "
+                    "the selected native data and media."
+                )
+                % {"folder": self.companion},
+            )
             self._submitter()
             self._individuals()
             self._families()
@@ -1517,7 +1919,7 @@ class GedcomWriter(UpdateCallback):
         """
         photo_obj_id = photo.get_reference_handle()
         photo_obj = self.dbase.get_media_from_handle(photo_obj_id)
-        if photo_obj:
+        if photo_obj and self.include_media:
             # if not os.path.isfile(path):
             # return
             self._writeln(level, "OBJE @%s@" % photo_obj.get_gramps_id())
@@ -1526,6 +1928,8 @@ class GedcomWriter(UpdateCallback):
         """
         Write out the list of media, sorting by Gramps ID.
         """
+        if not self.include_media:
+            return
         self.set_text(_("Writing media"))
         # generate a list of (GRAMPS_ID, HANDLE) pairs. This list
         # can then be sorted by the sort routine, which will use the
@@ -1560,7 +1964,7 @@ class GedcomWriter(UpdateCallback):
 
         self._writeln(0, "@%s@" % gramps_id, "OBJE")
         form = os.path.splitext(media.get_path())[1][1:]
-        path = media_path_full(self.dbase, media.get_path())
+        path = self.media_paths[media.get_handle()]
         self._writeln(1, "FILE", path, limit=255)
         if form:
             self._writeln(2, "FORM", form)
@@ -1654,9 +2058,168 @@ class GedcomWriter(UpdateCallback):
 #
 #
 # -------------------------------------------------------------------------
-def export_data(database, filename, user, option_box=None):
+def verify_companion_files(
+    gedcom_path: str, companion_path: str
+) -> Generator[dict[str, str | int], None, dict[str, bool | list[str]]]:
+    """Stream-check GEDCOM, manifest media and recovery archive without extraction.
+
+    Progress dictionaries are yielded between bounded reads. The generator's
+    return value contains ``complete``, ``checked`` and ``errors``; closing it
+    cancels open file and archive readers without changing any export files.
+    """
+    checked: list[str] = []
+    errors: list[str] = []
+
+    def read_file(
+        path: str,
+    ) -> Generator[dict[str, str | int], None, tuple[int, str]]:
+        digest = hashlib.sha256()
+        size = 0
+        with open(path, "rb") as stream:
+            while True:
+                block = stream.read(1024 * 1024)
+                if not block:
+                    break
+                digest.update(block)
+                size += len(block)
+                yield {"state": "progress", "path": path, "bytes": size}
+        return size, digest.hexdigest()
+
+    gedcom_path = os.path.abspath(gedcom_path)
+    companion_path = os.path.abspath(companion_path)
+    yield {"state": "checking", "path": gedcom_path}
+    try:
+        yield from read_file(gedcom_path)
+        checked.append(gedcom_path)
+    except (OSError, ValueError) as error:
+        errors.append("%s: %s" % (gedcom_path, str(error) or type(error).__name__))
+
+    manifest_path = os.path.join(companion_path, "manifest.json")
+    manifest: list[dict[str, str | int]] = []
+    yield {"state": "checking", "path": manifest_path}
+    try:
+        if os.path.getsize(manifest_path) > 8 * 1024 * 1024:
+            raise ValueError("manifest exceeds the 8 MiB safety limit")
+        with open(manifest_path, encoding="utf-8") as stream:
+            manifest_value = json.load(stream)
+        if not isinstance(manifest_value, list):
+            raise ValueError("manifest root must be a list")
+        manifest = manifest_value
+        checked.append(manifest_path)
+    except (OSError, UnicodeError, ValueError, json.JSONDecodeError) as error:
+        errors.append("%s: %s" % (manifest_path, str(error) or type(error).__name__))
+
+    expected_archive_members = {"data.gramps"}
+    seen_media: set[str] = set()
+    if not errors or manifest:
+        for entry in manifest:
+            if not isinstance(entry, dict):
+                errors.append("%s: each media entry must be an object" % manifest_path)
+                continue
+            relative = entry.get("path")
+            expected_hash = entry.get("sha256")
+            expected_size = entry.get("size")
+            if (
+                not isinstance(relative, str)
+                or relative.startswith(("/", "\\"))
+                or "\\" in relative
+                or any(part in ("", ".", "..") for part in relative.split("/"))
+                or not isinstance(expected_hash, str)
+                or not re.fullmatch(r"[0-9a-f]{64}", expected_hash)
+                or not isinstance(expected_size, int)
+                or isinstance(expected_size, bool)
+                or expected_size < 0
+                or relative in seen_media
+            ):
+                errors.append(
+                    "%s: invalid or duplicate media manifest entry" % manifest_path
+                )
+                continue
+            seen_media.add(relative)
+            expected_archive_members.add(relative)
+            path = os.path.join(companion_path, *relative.split("/"))
+            yield {"state": "checking", "path": path}
+            try:
+                root = os.path.realpath(companion_path)
+                resolved = os.path.realpath(path)
+                if os.path.commonpath((root, resolved)) != root:
+                    raise ValueError("media path escapes the companion folder")
+                size, digest = yield from read_file(path)
+                if size != expected_size:
+                    raise ValueError("size does not match manifest")
+                if digest != expected_hash:
+                    raise ValueError("SHA-256 does not match manifest")
+                checked.append(path)
+            except (OSError, ValueError) as error:
+                errors.append("%s: %s" % (path, str(error) or type(error).__name__))
+
+    recovery_path = os.path.join(companion_path, "restore.gpkg")
+    yield {"state": "checking", "path": recovery_path}
+    try:
+        with tarfile.open(recovery_path, "r:gz") as archive:
+            found: set[str] = set()
+            for member in archive:
+                name = member.name
+                if name in found:
+                    errors.append(
+                        "%s: duplicate archive member %s" % (recovery_path, name)
+                    )
+                    continue
+                if not member.isfile():
+                    errors.append(
+                        "%s: non-regular archive member %s" % (recovery_path, name)
+                    )
+                    continue
+                found.add(name)
+                source = archive.extractfile(member)
+                if source is None:
+                    errors.append(
+                        "%s: cannot read archive member %s" % (recovery_path, name)
+                    )
+                    continue
+                with source:
+                    while True:
+                        block = source.read(1024 * 1024)
+                        if not block:
+                            break
+                        yield {
+                            "state": "progress",
+                            "path": recovery_path,
+                            "bytes": len(block),
+                        }
+            missing = expected_archive_members - found
+            if missing:
+                errors.append(
+                    "%s: missing archive members %s"
+                    % (recovery_path, ", ".join(sorted(missing)))
+                )
+            unexpected = found - expected_archive_members
+            if unexpected:
+                errors.append(
+                    "%s: unexpected archive members %s"
+                    % (recovery_path, ", ".join(sorted(unexpected)))
+                )
+        checked.append(recovery_path)
+    except (OSError, EOFError, tarfile.TarError, ValueError, zlib.error) as error:
+        errors.append("%s: %s" % (recovery_path, str(error) or type(error).__name__))
+
+    return {"complete": not errors, "checked": checked, "errors": errors}
+
+
+def export_data(
+    database: DbReadBase,
+    filename: str,
+    user: UserBase,
+    option_box: WriterOptionBox | None = None,
+) -> bool:
     """
     External interface used to register with the plugin system.
+
+    :param database: Source family tree.
+    :param filename: Destination GEDCOM filename.
+    :param user: Export progress and error interface.
+    :param option_box: Optional privacy and selection controls.
+    :returns: True only if the complete export succeeds.
     """
     ret = False
     try:
@@ -1668,3 +2231,27 @@ def export_data(database, filename, user, option_box=None):
     except DatabaseError as msg:
         user.notify_db_error("%s\n%s" % (_("GEDCOM Export failed"), str(msg)))
     return ret
+
+
+def export_bundle_data(
+    database: DbReadBase,
+    filename: str,
+    user: UserBase,
+    option_box: WriterOptionBox | None = None,
+) -> bool:
+    """Export GEDCOM, media and native recovery data as one ZIP file.
+
+    :param database: Source family tree.
+    :param filename: Destination ZIP filename.
+    :param user: Export progress and error interface.
+    :param option_box: Optional privacy, selection and media controls.
+    :returns: True only if the complete ZIP succeeds.
+    """
+    try:
+        writer = GedcomWriter(database, user, option_box)
+        return writer.write_gedcom_bundle(filename)
+    except IOError as error:
+        user.notify_error(_("Could not create %s") % filename, str(error))
+    except DatabaseError as error:
+        user.notify_db_error("%s\n%s" % (_("GEDCOM Export failed"), str(error)))
+    return False

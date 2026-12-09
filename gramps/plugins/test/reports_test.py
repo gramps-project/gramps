@@ -113,8 +113,28 @@ def dynamic_cli_method(report_name, test_function, files, *args, **options):
     options["files"] = files
 
     def test_method(self):  # This needs to have "test" in name
-        out, err = self.call(*args)
-        self.assertTrue(test_function(out, err, report_name, **options), out + err)
+        ged_dirs = {
+            os.path.dirname(os.path.abspath(f))
+            for f in (files or [])
+            if isinstance(f, str) and f.lower().endswith(".ged")
+        }
+        before = {
+            (d, entry)
+            for d in ged_dirs
+            if os.path.isdir(d)
+            for entry in os.listdir(d)
+            if entry.startswith("gramps-gedcom-")
+        }
+        try:
+            out, err = self.call(*args)
+            self.assertTrue(test_function(out, err, report_name, **options), out + err)
+        finally:
+            for d in ged_dirs:
+                if not os.path.isdir(d):
+                    continue
+                for entry in os.listdir(d):
+                    if entry.startswith("gramps-gedcom-") and (d, entry) not in before:
+                        shutil.rmtree(os.path.join(d, entry), ignore_errors=True)
 
     return test_method
 
@@ -339,8 +359,8 @@ reports.addcli(
     err_does_contain("Cleaning up."),
     ["test_export.ged"],
     "--force",
-    "-O",
-    TREE_NAME,
+    "--import",
+    os.path.join(TEST_DIR, "exp_sample.gramps"),
     "--export",
     "test_export.ged",
 )

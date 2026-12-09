@@ -489,8 +489,8 @@ def compare_names(gr_person: Person, fs_person) -> List[Tuple]:
     return res
 
 
-def compare_parents(db, gr_person: Person, fs_person) -> List[Tuple]:
-    # add parent comparisons to result list
+def compare_parents(db: Any, gr_person: Person, fs_person: Any) -> list[CompareRow]:
+    """Compare local parents with the corresponding incoming identities."""
     family_handle = gr_person.get_main_parents_family_handle()
     father = None
     father_handle = None
@@ -498,7 +498,7 @@ def compare_parents(db, gr_person: Person, fs_person) -> List[Tuple]:
     mother = None
     mother_handle = None
     mother_name = ""
-    res: List[Tuple] = []
+    res: list[CompareRow] = []
 
     if family_handle:
         family = db.get_family_from_handle(family_handle)
@@ -567,7 +567,7 @@ def compare_parents(db, gr_person: Person, fs_person) -> List[Tuple]:
                 fs_value=fs_father_name + " [" + fs_father_id + "]",
                 kind="father",
                 gr_handle=father_handle,
-                fs_id=father_fsid,
+                fs_id=fs_father_id,
             )
         )
 
@@ -589,7 +589,7 @@ def compare_parents(db, gr_person: Person, fs_person) -> List[Tuple]:
                 fs_value=fs_mother_name + " [" + fs_mother_id + "]",
                 kind="mother",
                 gr_handle=mother_handle,
-                fs_id=mother_fsid,
+                fs_id=fs_mother_id,
             )
         )
 
@@ -714,7 +714,9 @@ def compare_spouse_notes(db, gr_person: Person, fs_person) -> List[Tuple]:
     return res
 
 
-def compare_spouses(db, gr_person: Person, fs_person) -> List[Tuple]:
+def compare_spouses(
+    db, gr_person: Person, fs_person, *, persist: bool = True
+) -> List[Tuple]:
     # add spouse &family event comparisons to result list
     res: List[Tuple] = []
     fs_spouses = fs_person._spouses.copy()
@@ -874,7 +876,7 @@ def compare_spouses(db, gr_person: Person, fs_person) -> List[Tuple]:
                         ]
                     else:
                         fs_facts.remove(fs_fact)
-                    if color == "green" and not gr_id and fs_id:
+                    if persist and color == "green" and not gr_id and fs_id:
                         logger.debug("Linking GR family event to FS fact id=%s", fs_id)
                         fs_utilities.link_gramps_fs_id(db, event, fs_id)
 
@@ -1205,7 +1207,9 @@ def compare_spouses(db, gr_person: Person, fs_person) -> List[Tuple]:
     return res
 
 
-def compare_other_facts(db, person: Person, fs_person) -> List[Tuple]:
+def compare_other_facts(
+    db, person: Person, fs_person, *, persist: bool = True
+) -> List[Tuple]:
     # compare non-core facts
     gr_facts = person.event_ref_list
     fs_facts = fs_person.facts.copy()
@@ -1283,7 +1287,7 @@ def compare_other_facts(db, person: Person, fs_person) -> List[Tuple]:
         fs_value = (
             fs_desc if fs_place == "" else " @ ".join(filter(None, [fs_desc, fs_place]))
         )
-        if color == "green" and gr_id == "" and fs_id:
+        if persist and color == "green" and gr_id == "" and fs_id:
             logger.debug("Linking GR event to FS fact id=%s", fs_id)
             fs_utilities.link_gramps_fs_id(db, event, fs_id)
 

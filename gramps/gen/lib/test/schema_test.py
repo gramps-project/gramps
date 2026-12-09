@@ -48,8 +48,15 @@ EXAMPLE = os.path.join(TEST_DIR, "example.gramps")
 class BaseTest(unittest.TestCase):
     def _schema_test(self, obj):
         instance = object_to_dict(obj)
+        cls = type(self)
+        validator = cls.__dict__.get("_schema_validator")
+        if validator is None:
+            validator_type = jsonschema.validators.validator_for(self.schema)
+            validator_type.check_schema(self.schema)
+            validator = validator_type(self.schema)
+            cls._schema_validator = validator
         try:
-            jsonschema.validate(instance, self.schema)
+            validator.validate(instance)
         except jsonschema.exceptions.ValidationError:
             self.fail("JSON Schema validation error")
 

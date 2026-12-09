@@ -34,6 +34,7 @@ _ = glocale.translation.sgettext
 from gramps.gen.const import URL_MANUAL_SECT3
 from ..display import display_help
 from ..managedwindow import ManagedWindow
+from ..mergeworkspace import reviewed_merge
 from gramps.gen.merge import MergeSourceQuery
 
 # -------------------------------------------------------------------------
@@ -146,6 +147,7 @@ class MergeSource(ManagedWindow):
         """Display the relevant portion of Gramps manual"""
         display_help(webpage=WIKI_HELP_PAGE, section=WIKI_HELP_SEC)
 
+    @reviewed_merge
     def cb_merge(self, obj):
         """
         Performs the merge of the sources when the merge button is clicked.

@@ -56,6 +56,7 @@ from gi.repository import GObject
 #
 # -------------------------------------------------------------------------
 from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.config import config
 
 _ = glocale.translation.gettext
 from ...listmodel import ListModel
@@ -78,6 +79,7 @@ from gramps.gen.plug.report import CATEGORY_BOOK, book_categories
 from gramps.gen.plug.report._options import ReportOptions
 from ._reportdialog import ReportDialog
 from ._docreportdialog import DocReportDialog
+from ._bookworkspace import BookWorkspace
 
 # ------------------------------------------------------------------------
 #
@@ -169,7 +171,9 @@ class BookListDisplay:
         self.dosave = dosave
         self.xml = Glade("book.glade", toplevel="book")
         self.top = self.xml.toplevel
-        self.unsaved_changes = False
+        self.unsaved_changes: bool = False
+        self.pending_deletions: dict[str, Book] = {}
+        self.selection: Book | None = None
 
         set_titles(self.top, self.xml.get_object("title2"), _("Available Books"))
 
@@ -178,8 +182,7 @@ class BookListDisplay:
             delete_button.hide()
         self.xml.connect_signals(
             {
-                "on_booklist_cancel_clicked": self.on_booklist_cancel_clicked,
-                "on_booklist_ok_clicked": self.on_booklist_ok_clicked,
+                "on_booklist_delete_event": self.on_booklist_delete_event,
                 "on_booklist_delete_clicked": self.on_booklist_delete_clicked,
                 "on_book_ok_clicked": self.do_nothing,
                 "on_book_help_clicked": self.do_nothing,
@@ -196,6 +199,7 @@ class BookListDisplay:
             }
         )
         self.guilistbooks = self.xml.get_object("list")
+        self.removal_status = self.xml.get_object("removal_status")
         self.guilistbooks.connect("button-press-event", self.on_button_press)
         self.guilistbooks.connect("key-press-event", self.on_key_pressed)
         self.blist = ListModel(
@@ -204,61 +208,180 @@ class BookListDisplay:
         )
 
         self.redraw()
-        self.selection = None
         self.top.set_transient_for(parent)
-        self.top.run()
+        self.run_dialog()
 
-    def redraw(self):
-        """Redraws the list of currently available books"""
+    def redraw(self, selected_name: str | None = None) -> None:
+        """Redraw available books, excluding removals staged in this dialog."""
 
         self.blist.model.clear()
-        names = self.booklist.get_book_names()
-        if not len(names):
-            return
+        names = [
+            name
+            for name in self.booklist.get_book_names()
+            if name not in self.pending_deletions
+        ]
+        if selected_name is None:
+            selected_name = names[-1] if names else None
+        elif selected_name not in names:
+            selected_name = names[0] if names else None
         for name in names:
             the_iter = self.blist.add([name])
-        if the_iter:
-            self.blist.selection.select_iter(the_iter)
+            if name == selected_name:
+                self.blist.selection.select_iter(the_iter)
+        self._update_removal_status()
 
-    def on_booklist_ok_clicked(self, obj):
+    def on_booklist_delete_clicked(self, obj: object) -> None:
         """
-        Return selected book.
-        Also marks the current list to be saved into the xml file, if needed.
-        """
-        store, the_iter = self.blist.get_selected()
-        if the_iter:
-            data = self.blist.get_data(the_iter, [0])
-            self.selection = self.booklist.get_book(str(data[0]))
-        if self.dosave and self.unsaved_changes:
-            self.booklist.set_needs_saving(True)
-
-    def on_booklist_delete_clicked(self, obj):
-        """
-        Deletes selected book from the list.
-
-        This change is not final. OK button has to be clicked to save the list.
+        Stage the selected book for removal when the dialog is accepted.
         """
         store, the_iter = self.blist.get_selected()
         if not the_iter:
             return
-        data = self.blist.get_data(the_iter, [0])
-        self.booklist.delete_book(str(data[0]))
+        name = str(self.blist.get_data(the_iter, [0])[0])
+        try:
+            book = self.booklist.get_book(name)
+        except KeyError:
+            self._show_stale_book_message([name])
+            return
+        row = self.blist.get_row(the_iter)
+        self.pending_deletions[name] = book
         self.blist.remove(the_iter)
         self.unsaved_changes = True
-        self.top.run()
+        remaining_names = [
+            item
+            for item in self.booklist.get_book_names()
+            if item not in self.pending_deletions
+        ]
+        next_name = (
+            remaining_names[min(row, len(remaining_names) - 1)]
+            if remaining_names
+            else None
+        )
+        self.redraw(selected_name=next_name)
+        if remaining_names:
+            self.guilistbooks.grab_focus()
+        else:
+            self.xml.get_object("delete_button").grab_focus()
 
-    def on_booklist_cancel_clicked(self, *obj):
-        """cancel the booklist dialog"""
-        if self.unsaved_changes:
-            qqq = QuestionDialog2(
-                _("Discard Unsaved Changes"),
-                _("You have made changes which have not been saved."),
-                _("Proceed"),
-                _("Cancel"),
+    def on_booklist_delete_event(self, *_args: object) -> bool:
+        """Route window dismissal through the same cancellable response loop."""
+        self.top.response(Gtk.ResponseType.DELETE_EVENT)
+        return True
+
+    def run_dialog(self) -> None:
+        """Run until saved-book selection is accepted or local edits are discarded."""
+        while True:
+            response = self.top.run()
+            if response == 0:
+                # Delete uses response 0 and is handled by its clicked callback.
+                continue
+            if response == Gtk.ResponseType.OK:
+                store, the_iter = self.blist.get_selected()
+                selected_name = None
+                if the_iter:
+                    selected_name = str(self.blist.get_data(the_iter, [0])[0])
+                if not self._apply_pending_deletions():
+                    continue
+                self.selection = (
+                    self.booklist.get_book(selected_name) if selected_name else None
+                )
+                return
+            if self.pending_deletions and not self._confirm_discard_removals():
+                continue
+            self.pending_deletions.clear()
+            self.selection = None
+            self._update_removal_status()
+            return
+
+    def _confirm_discard_removals(self) -> bool:
+        """Ask whether staged removals should be discarded before closing."""
+        count = len(self.pending_deletions)
+        message = glocale.translation.ngettext(
+            "Discard the book marked for removal?",
+            "Discard the books marked for removal?",
+            count,
+        )
+        dialog = QuestionDialog2(
+            _("Discard Pending Removals"),
+            message,
+            _("Discard"),
+            _("Keep Editing"),
+            parent=self.top,
+        )
+        return dialog.run()
+
+    def _apply_pending_deletions(self) -> bool:
+        """Apply staged removals only when every original Book still matches."""
+        error = self.booklist.get_load_error()
+        if error is not None:
+            ErrorDialog(
+                _("Saved books are unavailable"),
+                _(
+                    "No removals were applied. Repair or restore the file or required report add-on, then retry reading in Manage Books."
+                )
+                + "\n\n"
+                + error,
                 parent=self.top,
             )
-            if not qqq.run():
-                self.top.run()
+            return False
+        stale_names = []
+        for name, original_book in self.pending_deletions.items():
+            try:
+                current_book = self.booklist.get_book(name)
+            except KeyError:
+                current_book = None
+            if current_book is not original_book:
+                stale_names.append(name)
+        if stale_names:
+            self._show_stale_book_message(stale_names)
+            self.pending_deletions.clear()
+            self.redraw()
+            return False
+        for name in self.pending_deletions:
+            self.booklist.delete_book(name)
+        if self.dosave and self.pending_deletions:
+            self.booklist.set_needs_saving(True)
+        self.pending_deletions.clear()
+        self._update_removal_status()
+        return True
+
+    def _show_stale_book_message(self, names: list[str]) -> None:
+        """Explain a stale saved-book row with selectable literal details."""
+        dialog = Gtk.MessageDialog(
+            transient_for=self.top,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.ERROR,
+            buttons=Gtk.ButtonsType.CLOSE,
+            text=_("The saved-book list changed while this dialog was open."),
+        )
+        dialog.format_secondary_text(
+            _(
+                "No removals were applied. Close and reopen Manage saved books "
+                "before trying again. Affected book names: %s"
+            )
+            % ", ".join(names)
+        )
+        for child in dialog.get_message_area().get_children():
+            if isinstance(child, Gtk.Label):
+                child.set_selectable(True)
+                child.set_line_wrap(True)
+        dialog.run()
+        dialog.destroy()
+
+    def _update_removal_status(self) -> None:
+        """Expose staged removal count and when those changes will apply."""
+        count = len(self.pending_deletions)
+        if count:
+            message = glocale.translation.ngettext(
+                "1 book marked for removal; it will be removed when you choose OK.",
+                "%d books marked for removal; they will be removed when you choose OK.",
+                count,
+            )
+            self.removal_status.set_text(message % count if count > 1 else message)
+        elif not self.booklist.get_book_names():
+            self.removal_status.set_text(_("No saved books are available."))
+        else:
+            self.removal_status.set_text("")
 
     def on_button_press(self, obj, event):
         """
@@ -269,9 +392,8 @@ class BookListDisplay:
             store, the_iter = self.blist.get_selected()
             if not the_iter:
                 return False
-            self.on_booklist_ok_clicked(obj)
             # emit OK response on dialog to close it automatically
-            self.top.response(-5)
+            self.top.response(Gtk.ResponseType.OK)
             return True
         return False
 
@@ -282,9 +404,8 @@ class BookListDisplay:
         """
         if event.type == Gdk.EventType.KEY_PRESS:
             if event.keyval in (_RETURN, _KP_ENTER):
-                self.on_booklist_ok_clicked(obj)
                 # emit OK response on dialog to close it automatically
-                self.top.response(-5)
+                self.top.response(Gtk.ResponseType.OK)
                 return True
         return False
 
@@ -371,8 +492,6 @@ class BookSelector(ManagedWindow):
                 "on_booklist_ok_clicked": lambda _: None,
                 "on_booklist_delete_clicked": lambda _: None,
                 "on_booklist_cancel_clicked": lambda _: None,
-                "on_booklist_ok_clicked": lambda _: None,
-                "on_booklist_ok_clicked": lambda _: None,
             }
         )
 
@@ -412,6 +531,81 @@ class BookSelector(ManagedWindow):
         self.book = Book()
         self.book_list = BookList(self.file, self._db)
         self.book_list.set_needs_saving(False)  # just read in: no need to save
+        self._book_write_error = None
+        self.book_read_status = Gtk.Label()
+        self.book_read_status.set_no_show_all(True)
+        self.book_read_status.set_line_wrap(True)
+        self.book_read_status.set_max_width_chars(80)
+        self.book_read_status.set_selectable(True)
+        self.book_read_status.set_xalign(0)
+        self.book_read_retry = Gtk.Button(label=_("Retry reading saved books"))
+        self.book_read_retry.set_no_show_all(True)
+        self.book_read_retry.connect("clicked", self.cb_retry_book_read)
+        content = self.xml.get_object("vbox4")
+        content.pack_start(self.book_read_status, False, False, 6)
+        content.pack_start(self.book_read_retry, False, False, 6)
+        content.reorder_child(self.book_read_status, 0)
+        content.reorder_child(self.book_read_retry, 1)
+        self.update_book_read_status()
+        if config.get("interface.modern-workspace"):
+            self.workspace = BookWorkspace(self)
+
+    def update_book_read_status(self) -> None:
+        """Expose complete-read errors without retiring the current composition."""
+        error = self.book_list.get_load_error()
+        visible = error is not None or self._book_write_error is not None
+        text = ""
+        if error is not None:
+            text = _(
+                "Saved books could not be read completely. The file and current composition are preserved. Repair the file or restore the required report add-on, then choose Retry reading saved books."
+            )
+            text += "\n\n" + error
+        elif self._book_write_error is not None:
+            text = _(
+                "The saved-book file could not be written. Pending saved edits and the current composition remain available. Retry saving after fixing the cause, or explicitly reread the file and discard pending saved edits."
+            )
+            text += "\n\n" + self._book_write_error
+        self.book_read_status.set_text(text)
+        self.book_read_status.set_visible(visible)
+        self.book_read_retry.set_visible(visible)
+
+    def cb_retry_book_read(self, obj: Gtk.Widget) -> None:
+        """Retry the complete catalogue without discarding pending saved edits."""
+        if self.book_list.get_needs_saving():
+            if not QuestionDialog2(
+                _("Reread saved books and discard pending saved edits?"),
+                _(
+                    "If the file can be read completely, all pending saved-book changes in this window will be discarded. My current composition, sections and settings will remain available to save again. If reading fails, the pending saved changes are retained."
+                ),
+                _("Reread and Discard Pending Saves"),
+                _("Keep Pending Saves"),
+                parent=self.window,
+            ).run():
+                return
+        if self.dbstate.db is not self._db or not self._db.is_open():
+            return
+        self.book_list.parse()
+        if self.book_list.get_load_error() is None:
+            self.book_list.set_needs_saving(False)
+            self._book_write_error = None
+        self.update_book_read_status()
+
+    def _book_catalogue_available(self) -> bool:
+        """Protect saved-book operations until a complete catalogue is available."""
+        error = self.book_list.get_load_error()
+        if error is None:
+            return True
+        self.update_book_read_status()
+        ErrorDialog(
+            _("Saved books are unavailable"),
+            _(
+                "Repair or restore the saved-book file or required report add-on, then use Retry reading saved books. The current composition remains available."
+            )
+            + "\n\n"
+            + error,
+            parent=self.window,
+        )
+        return False
 
     def build_menu_names(self, obj):
         return (_("Book selection list"), self.title)
@@ -424,6 +618,7 @@ class BookSelector(ManagedWindow):
         """
         pmgr = GuiPluginManager.get_instance()
         regbi = pmgr.get_reg_bookitems()
+        self.available_reports = []
         if not regbi:
             return
 
@@ -433,6 +628,15 @@ class BookSelector(ManagedWindow):
             if pdata.supported and pdata.category in book_categories:
                 category = book_categories[pdata.category]
             available_reports.append([pdata.name, category, pdata.id])
+            self.available_reports.append(
+                (
+                    (pdata.name, category, pdata.id),
+                    " ".join(
+                        (pdata.name, category, pdata.id, pdata.description or "")
+                    ).casefold(),
+                )
+            )
+        self.available_reports.sort(key=lambda entry: entry[0])
         for data in sorted(available_reports):
             new_iter = self.avail_model.add(data)
 
@@ -450,20 +654,72 @@ class BookSelector(ManagedWindow):
 
         book:   the book object to load.
         """
+        if self.book.get_item_list() and not self._confirm_book_replacement(book):
+            return False
+
+        replacement = Book()
+        setting_accessors = (
+            ("set_paper_name", "get_paper_name"),
+            ("set_orientation", "get_orientation"),
+            ("set_paper_metric", "get_paper_metric"),
+            ("set_custom_paper_size", "get_custom_paper_size"),
+            ("set_margins", "get_margins"),
+            ("set_format_name", "get_format_name"),
+            ("set_output", "get_output"),
+        )
+        for setter, getter in setting_accessors:
+            getattr(replacement, setter)(getattr(self.book, getter)())
+
         if book.get_paper_name():
-            self.book.set_paper_name(book.get_paper_name())
+            replacement.set_paper_name(book.get_paper_name())
         if book.get_orientation() is not None:  # 0 is legal
-            self.book.set_orientation(book.get_orientation())
+            replacement.set_orientation(book.get_orientation())
         if book.get_paper_metric() is not None:  # 0 is legal
-            self.book.set_paper_metric(book.get_paper_metric())
+            replacement.set_paper_metric(book.get_paper_metric())
         if book.get_custom_paper_size():
-            self.book.set_custom_paper_size(book.get_custom_paper_size())
+            replacement.set_custom_paper_size(book.get_custom_paper_size())
         if book.get_margins():
-            self.book.set_margins(book.get_margins())
+            replacement.set_margins(book.get_margins())
         if book.get_format_name():
-            self.book.set_format_name(book.get_format_name())
+            replacement.set_format_name(book.get_format_name())
         if book.get_output():
-            self.book.set_output(book.get_output())
+            replacement.set_output(book.get_output())
+
+        replacement.set_name(book.get_name())
+        replacement_items = []
+        replacement_rows = []
+        try:
+            for saved_item in book.get_item_list():
+                name = saved_item.get_name()
+                item = BookItem(self._db, name)
+
+                # The option values were loaded magically by the book parser.
+                # But they still need to be applied to the menu options.
+                item.set_option_values(saved_item.option_class.handler.options_dict)
+
+                _initialize_options(item.option_class, self.dbstate, self.uistate)
+                item.set_style_name(saved_item.get_style_name())
+                replacement.append_item(item)
+
+                data = [
+                    item.get_translated_name(),
+                    item.get_category(),
+                    item.get_name(),
+                ]
+                data[2] = item.option_class.get_subject()
+                replacement_rows.append(data)
+        except Exception:
+            WarningDialog(
+                _("Unable to open saved book"),
+                _(
+                    "The saved book ‘%s’ could not be opened. "
+                    "The current composition has been retained."
+                )
+                % book.get_name(),
+                parent=self.window,
+            )
+            return False
+
         if book.get_dbname() != self._db.get_save_path():
             WarningDialog(
                 _("Different database"),
@@ -478,31 +734,38 @@ class BookSelector(ManagedWindow):
                 parent=self.window,
             )
 
+        for setter, getter in setting_accessors:
+            getattr(self.book, setter)(getattr(replacement, getter)())
+        self.book.set_name(replacement.get_name())
         self.book.clear()
-        self.book_model.clear()
-        for saved_item in book.get_item_list():
-            name = saved_item.get_name()
-            item = BookItem(self._db, name)
-
-            # The option values were loaded magically by the book parser.
-            # But they still need to be applied to the menu options.
-            opt_dict = item.option_class.handler.options_dict
-            orig_opt_dict = saved_item.option_class.handler.options_dict
-            menu = item.option_class.menu
-            for optname in opt_dict:
-                opt_dict[optname] = orig_opt_dict[optname]
-                menu_option = menu.get_option_by_name(optname)
-                if menu_option:
-                    menu_option.set_value(opt_dict[optname])
-
-            _initialize_options(item.option_class, self.dbstate, self.uistate)
-            item.set_style_name(saved_item.get_style_name())
+        for item in replacement.get_item_list():
             self.book.append_item(item)
-
-            data = [item.get_translated_name(), item.get_category(), item.get_name()]
-
-            data[2] = item.option_class.get_subject()
+        self.book_model.clear()
+        for data in replacement_rows:
             self.book_model.add(data)
+        return True
+
+    def _confirm_book_replacement(self, book):
+        """Ask before replacing a non-empty composition with a saved book."""
+        dialog = Gtk.MessageDialog(
+            transient_for=self.window,
+            modal=True,
+            destroy_with_parent=True,
+            message_type=Gtk.MessageType.QUESTION,
+            buttons=Gtk.ButtonsType.NONE,
+            text=_("Open ‘%s’ and replace the current composition?") % book.get_name(),
+        )
+        dialog.format_secondary_text(
+            _("Unsaved changes to the current sections and settings will be lost.")
+        )
+        dialog.add_button(_("Keep current book"), Gtk.ResponseType.CANCEL)
+        dialog.add_button(_("Open saved book"), Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        try:
+            response = dialog.run()
+        finally:
+            dialog.destroy()
+        return response == Gtk.ResponseType.OK
 
     def on_add_clicked(self, obj):
         """
@@ -533,8 +796,28 @@ class BookSelector(ManagedWindow):
 
     def on_clear_clicked(self, obj):
         """
-        Clear the whole current book.
+        Clear the current book only after explicit confirmation.
         """
+        if not self.book.get_item_list():
+            return
+        dialog = Gtk.MessageDialog(
+            transient_for=self.window,
+            modal=True,
+            destroy_with_parent=True,
+            message_type=Gtk.MessageType.QUESTION,
+            buttons=Gtk.ButtonsType.OK_CANCEL,
+            text=_("Clear all sections from this book?"),
+        )
+        dialog.format_secondary_text(
+            _(
+                "This removes the current sections and their options. Saved books remain unchanged."
+            )
+        )
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        response = dialog.run()
+        dialog.destroy()
+        if response != Gtk.ResponseType.OK:
+            return
         self.book_model.clear()
         self.book.clear()
 
@@ -687,13 +970,45 @@ class BookSelector(ManagedWindow):
             self.menu2.append(item)
         self.menu2.popup_at_pointer(event)
 
-    def on_close_clicked(self, obj):
+    def on_close_clicked(self, *_args):
         """
         close the BookSelector dialog, saving any changes if needed
         """
-        if self.book_list.get_needs_saving():
+        return self.close()
+
+    def _save_pending_book_list(self):
+        """Persist an explicitly staged book save before closing the selector."""
+        if not self.book_list.get_needs_saving():
+            return True
+        try:
             self.book_list.save()
-        ManagedWindow.close(self, *obj)
+        except Exception as error:
+            self._book_write_error = str(error)
+            self.update_book_read_status()
+            WarningDialog(
+                _("Unable to save report books"),
+                _(
+                    "The saved book could not be written. This window and its "
+                    "pending changes remain open. Retry Save book or close "
+                    "again after checking file access."
+                )
+                + "\n\n"
+                + str(error),
+                parent=self.window,
+            )
+            return False
+        self.book_list.set_needs_saving(False)
+        self._book_write_error = None
+        self.update_book_read_status()
+        return True
+
+    def close(self, *obj):
+        """Flush explicit book saves before either native close route."""
+        if hasattr(self, "opened") and not self.opened:
+            return True
+        if not self._save_pending_book_list():
+            return True
+        return ManagedWindow.close(self, *obj)
 
     def on_book_ok_clicked(self, obj):
         """
@@ -718,20 +1033,24 @@ class BookSelector(ManagedWindow):
             new_format_name = self.book.get_format_name()
             new_output = self.book.get_output()
             # only books in the booklist have a name (not "ad hoc" ones)
-            if self.book.get_name() and (
-                old_paper_name != new_paper_name
-                or old_orientation != new_orientation
-                or old_paper_metric != new_paper_metric
-                or old_custom_paper_size != new_custom_paper_size
-                or old_margins != new_margins
-                or old_format_name != new_format_name
-                or old_output != new_output
+            if (
+                self.book.get_name()
+                and self.book_list.get_load_error() is None
+                and (
+                    old_paper_name != new_paper_name
+                    or old_orientation != new_orientation
+                    or old_paper_metric != new_paper_metric
+                    or old_custom_paper_size != new_custom_paper_size
+                    or old_margins != new_margins
+                    or old_format_name != new_format_name
+                    or old_output != new_output
+                )
             ):
                 self.book.set_dbname(self._db.get_save_path())
                 self.book_list.set_book(self.book.get_name(), self.book)
                 self.book_list.set_needs_saving(True)
-            if self.book_list.get_needs_saving():
-                self.book_list.save()
+            if not self._save_pending_book_list():
+                return
         else:
             WarningDialog(
                 _("No items"), _("This book has no items."), parent=self.window
@@ -743,13 +1062,21 @@ class BookSelector(ManagedWindow):
         """
         Save the current book in the xml booklist file.
         """
+        if not self._book_catalogue_available():
+            return
         if not self.book.get_item_list():
             WarningDialog(
                 _("No items"), _("This book has no items."), parent=self.window
             )
             return
         name = str(self.name_entry.get_text())
-        if not name:
+        source = self.book
+        expected_saved = (
+            self.book_list.get_book(name)
+            if name in self.book_list.get_book_names()
+            else None
+        )
+        if not name.strip():
             WarningDialog(
                 _("No book name"),
                 _(
@@ -773,53 +1100,77 @@ class BookSelector(ManagedWindow):
             if not qqq.run():
                 return
 
-        # previously, the same book could be added to the booklist
-        # under multiple names, which became different books once the
-        # booklist was saved into a file so everything was fine, but
-        # this created a problem once the paper settings were added
-        # to the Book object in the BookDialog, since those settings
-        # were retrieved from the Book object in BookList.save, so mutiple
-        # books (differentiated by their names) were assigned the
-        # same paper values, so the solution is to make each Book be
-        # unique in the booklist, so if multiple copies are saved away
-        # only the last one will get the paper values assigned to it
-        # (although when the earlier books are then eventually run,
-        # they'll be assigned paper values also)
-        self.book.set_name(name)
-        self.book.set_dbname(self._db.get_save_path())
-        self.book_list.set_book(name, self.book)
-        self.book_list.set_needs_saving(True)  # user clicked on save
-        self.book = Book(self.book, exact_copy=False)  # regenerate old items
-        self.book.set_name(name)
-        self.book.set_dbname(self._db.get_save_path())
+        try:
+            if self.dbstate.db is not self._db or not self._db.is_open():
+                raise ValueError(_("The original tree is no longer open."))
+            database_name = self._db.get_save_path()
+            replacement = Book(source, exact_copy=False)
+            replacement.set_name(name)
+            replacement.set_dbname(database_name)
+            current_saved = (
+                self.book_list.get_book(name)
+                if name in self.book_list.get_book_names()
+                else None
+            )
+            if (
+                self.book is not source
+                or self.name_entry.get_text() != name
+                or current_saved is not expected_saved
+                or self.dbstate.db is not self._db
+                or not self._db.is_open()
+                or self._db.get_save_path() != database_name
+            ):
+                raise ValueError(
+                    _(
+                        "The composition, saved book or tree changed while preparing the save."
+                    )
+                )
+        except Exception as error:
+            ErrorDialog(
+                _("Unable to prepare saved book"),
+                _(
+                    "The current composition and saved books are unchanged. Repair the affected report or option, then explicitly retry Save book."
+                )
+                + "\n\n"
+                + str(error),
+                parent=self.window,
+            )
+            return
+        source.set_name(name)
+        source.set_dbname(database_name)
+        self.book_list.set_book(name, source)
+        self.book_list.set_needs_saving(True)
+        self.book = replacement
 
     def on_open_clicked(self, obj):
         """
         Run the BookListDisplay dialog to present the choice of books to open.
         """
+        if not self._book_catalogue_available():
+            return
         booklistdisplay = BookListDisplay(
             self.book_list, nodelete=True, dosave=False, parent=self.window
         )
         booklistdisplay.top.destroy()
         book = booklistdisplay.selection
         if book:
-            self.open_book(book)
-            self.name_entry.set_text(book.get_name())
-            self.book.set_name(book.get_name())
+            if self.open_book(book):
+                self.name_entry.set_text(book.get_name())
 
     def on_edit_clicked(self, obj):
         """
         Run the BookListDisplay dialog to present the choice of books to delete.
         """
+        if not self._book_catalogue_available():
+            return
         booklistdisplay = BookListDisplay(
             self.book_list, nodelete=False, dosave=True, parent=self.window
         )
         booklistdisplay.top.destroy()
         book = booklistdisplay.selection
         if book:
-            self.open_book(book)
-            self.name_entry.set_text(book.get_name())
-            self.book.set_name(book.get_name())
+            if self.open_book(book):
+                self.name_entry.set_text(book.get_name())
 
 
 # ------------------------------------------------------------------------
@@ -967,6 +1318,21 @@ class BookDialog(DocReportDialog):
             self, dbstate, uistate, options, "book", self.title, track=track
         )
         self.options.options_dict["bookname"] = self.book.get_name()
+
+        if config.get("interface.modern-workspace"):
+            try:
+                from ._bookpreview import attach_book_preview
+            except ImportError:
+                notice = Gtk.Label(
+                    label=_(
+                        "Book page preview requires Cairo and Pango. Normal book generation remains available."
+                    )
+                )
+                notice.set_line_wrap(True)
+                self.window.vbox.pack_start(notice, False, False, 6)
+                notice.show()
+            else:
+                self.preview = attach_book_preview(self)
 
         while True:
             response = self.window.run()

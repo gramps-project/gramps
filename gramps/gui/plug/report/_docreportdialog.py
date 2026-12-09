@@ -284,8 +284,8 @@ class DocReportDialog(ReportDialog):
         a file name, gather the options and create the report."""
 
         # Is there a filename?  This should also test file permissions, etc.
-        if not self.parse_target_frame():
-            self.window.run()
+        if not self.validate_report_submission():
+            return
 
         # Preparation
         self.parse_format_frame()
@@ -312,3 +312,4 @@ class DocReportDialog(ReportDialog):
         config.set(
             "interface.open-with-default-viewer", self.open_with_app.get_active()
         )
+        self._report_submission_ready = True

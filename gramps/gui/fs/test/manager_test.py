@@ -239,6 +239,37 @@ class GetSessionCachingTest(unittest.TestCase):
 
         self.assertIs(manager._SESSION, cached)
 
+    def test_environment_change_releases_cached_session(self) -> None:
+        """A changed environment credential invalidates aliases before reuse."""
+        with patch.dict(
+            os.environ, {"GRAMPS_FS_FOUNDATION_ACCESS_CODE": "fictional-old"}
+        ):
+            cached = MagicMock()
+            cached.configuration_identity = manager.configuration_identity()
+            manager._SESSION = cached
+        with (
+            patch.dict(
+                os.environ, {"GRAMPS_FS_FOUNDATION_ACCESS_CODE": "fictional-new"}
+            ),
+            patch.object(
+                manager,
+                "_cfg_get",
+                side_effect=lambda conf, key, default=None: key == "familysearch.enable"
+                or "",
+            ),
+            patch.object(manager, "release_session") as release,
+            patch.object(
+                manager,
+                "resolve_access_code",
+                side_effect=RuntimeError("stop before new login"),
+            ),
+            self.assertRaises(RuntimeError),
+        ):
+            get_session()
+        cached.begin_logout.assert_called_once()
+        release.assert_called_once_with(cached)
+        self.assertIsNone(manager._SESSION)
+
 
 if __name__ == "__main__":
     unittest.main()

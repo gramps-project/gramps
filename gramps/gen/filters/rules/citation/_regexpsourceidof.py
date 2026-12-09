@@ -56,7 +56,7 @@ class RegExpSourceIdOf(RegExpIdBase):
 
     name = _("Citations with Source Id containing <text>")
     description = _(
-        "Matches citations whose source has a Gramps ID that "
+        "Matches citations whose source has a Record ID that "
         "matches the regular expression"
     )
     category = _("Source filters")

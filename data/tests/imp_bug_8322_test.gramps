@@ -481,7 +481,7 @@
       <text>PLAC and ADDR match, use existing one</text>
     </note>
     <note handle="_0000005e0000005e" change="1472500316" id="N0027" type="GEDCOM import">
-      <text>Records not imported into INDI (individual) Gramps ID I0310:
+      <text>Records not imported into INDI (individual) Record ID I0310:
 
 A second PLAC ignored                                               Line   109: 2 PLAC a second PLACe ignored
 A second PLAC ignored                                               Line   110: 2 PLAC and a third one also ignored</text>

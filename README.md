@@ -1,14 +1,48 @@
-[The Gramps Project](https://gramps-project.org)
-===================
+[Gramps](https://gramps-project.org/)
+=======================================================
+
+I use Gramps for genealogy research on the native GTK desktop.
+Research Widgets provide the dashboard and record-side tools previously called
+Gramplets. This is a locally maintained edition of Gramps; original
+author credits, copyright and third-party licences remain in [AUTHORS](AUTHORS)
+and [COPYING](COPYING).
+
+The `gramps` command, Python package, profile locations, plug-in identifiers and
+Gramps XML/GEDCOM interchange remain compatible. The links and badges below refer
+to the upstream Gramps project.
+
 [![GitHub CI](https://github.com/gramps-project/gramps/actions/workflows/gramps-ci.yml/badge.svg?event=push&branch=maintenance/gramps60)](https://github.com/gramps-project/gramps/actions/workflows/gramps-ci.yml?query=branch%3Amaintenance/gramps60)
 [![codecov.io](https://codecov.io/github/gramps-project/gramps/coverage.svg?branch=maintenance/gramps60)](https://app.codecov.io/gh/gramps-project/gramps/branch/maintenance/gramps60)
 [![Translation status](https://hosted.weblate.org/widgets/gramps-project/-/gramps/svg-badge.svg)](https://hosted.weblate.org/engage/gramps-project)
 
-We strive to produce a genealogy program that is both intuitive for hobbyists and feature-complete for professional genealogists.
+Gramps retains the genealogy workflows, settings and add-on
+interfaces of its Gramps base.
 
-Please read the [**COPYING**](https://github.com/gramps-project/gramps/blob/maintenance/gramps60/COPYING) file first.
+Please read [**COPYING**](COPYING) first.
 
-Please read the [**INSTALL**](https://github.com/gramps-project/gramps/blob/maintenance/gramps60/INSTALL) file if you intend to build from source.
+Please read [**INSTALL**](INSTALL) if you intend to build from source.
+
+Windows Portable Setup
+======================
+Releases of this desktop edition provide a single-file unsigned Windows
+installer (`Gramps-Setup.exe`) bundling Python 3.14, GTK 3, and all 42 compiled
+translation catalogues:
+
+* **Upgrade / update an existing installation**: replaces managed programme
+  files in place while preserving your `profile/` folder, family trees,
+  backups and settings. Failed updates roll back automatically. Close any
+  running `Gramps.exe` in the target folder before updating.
+* **Install as a separate programme**: installs into a new folder with an
+  isolated empty `profile/`, separate shortcuts, and an independent uninstaller
+  (`Gramps-Uninstall.exe`) that preserves `profile/` unless removal is
+  explicitly requested.
+* **Silent CLI installation**:
+  * `Gramps-Setup.exe --quiet --mode separate --target "C:\Path\To\Gramps"`
+  * `Gramps-Setup.exe --quiet --mode update --target "C:\Path\To\Existing-Gramps"`
+
+See [docs/user_guide.rst](docs/user_guide.rst) and
+[docs/developer_guide.rst](docs/developer_guide.rst) for local research
+planning, privacy controls, and portable build instructions.
 
 Requirements
 ============
@@ -165,16 +199,21 @@ No longer needed:
 Documentation
 -------------
 
-The [User Manual](https://www.gramps-project.org/wiki/index.php?title=User_manual) is maintained on the Gramps website.
+The [upstream Gramps User Manual](https://www.gramps-project.org/wiki/index.php?title=User_manual)
+describes the retained native workflows. Its Gramplet terminology corresponds to
+Research Widgets in this edition.
 
 
 Bug Tracker
 -------------
 
-Use the Gramps [Bug Tracker](https://gramps-project.org/bugs/my_view_page.php) to report bugs and suggest new features.
+The Gramps [upstream Bug Tracker](https://gramps-project.org/bugs/my_view_page.php)
+tracks the original project's bugs. It is not a Gramps support
+endpoint; identify the edition and upstream version when researching an issue.
 
 
 Translation
 -------------
 
-Gramps uses [Hosted Weblate](https://hosted.weblate.org/engage/gramps-project) for its translations.
+The upstream Gramps translations use [Hosted Weblate](https://hosted.weblate.org/engage/gramps-project).
+Visible strings in this edition use the same translation infrastructure.

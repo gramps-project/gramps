@@ -2,7 +2,7 @@
 .
 .TH GRAMPS 1 "" "" "@VERSION@"
 .SH NAME
-gramps \- Genealogical Research and Analysis Management Programming System.
+gramps \- Gramps genealogy research desktop.
 .
 .nr rst2man-indent-level 0
 .
@@ -50,6 +50,7 @@ level margin: \\n[rst2man-indent\\n[rst2man-indent-level]]
 .SH DESCRIPTION
 .sp
 Gramps is a Free, Open Source genealogy program.
+This edition is based on Gramps and retains the gramps command, profile paths and interchange formats.
 It is written in Python, using the GTK+/GNOME interface.
 Gramps should seem familiar to anyone who has used other genealogy programs
 before such as Family Tree Maker™, Personal Ancestral Files™,

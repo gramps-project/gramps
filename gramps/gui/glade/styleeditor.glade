@@ -99,7 +99,7 @@
             </child>
             <child>
               <object class="GtkButton" id="button7">
-                <property name="label" translatable="yes">_OK</property>
+                <property name="label" translatable="yes">_Save</property>
                 <property name="visible">True</property>
                 <property name="can-focus">True</property>
                 <property name="can-default">True</property>
@@ -1749,7 +1749,6 @@
     </child>
     <action-widgets>
       <action-widget response="-6">button8</action-widget>
-      <action-widget response="-5">button7</action-widget>
     </action-widgets>
   </object>
   <object class="GtkDialog" id="styles">
@@ -1995,7 +1994,6 @@
     </child>
     <action-widgets>
       <action-widget response="-6">button2</action-widget>
-      <action-widget response="-5">button1</action-widget>
     </action-widgets>
   </object>
 </interface>

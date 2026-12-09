@@ -41,6 +41,8 @@ from gramps.gen.utils.db import get_birth_or_fallback
 from gramps.gen.utils.db import get_death_or_fallback
 
 from gramps.gen.fs import utils as fs_utilities
+from gramps.gen.fs.policy import require_website_writes
+from gramps.gen.errors import ValidationError
 from gramps.gen.fs.fs_import import deserializer as deserialize
 
 _ = glocale.translation.gettext
@@ -305,30 +307,43 @@ def _session_post_binary(
     session: Any, endpoint: str, data: bytes, headers: Dict[str, str]
 ) -> Any:
     """post raw bytes to FamilySearch and hand the response back."""
+    require_website_writes()
     endpoint = endpoint if endpoint.startswith("/") else ("/" + endpoint)
 
     # try the session wrappers first.
     post = getattr(session, "post", None)
     if callable(post):
         try:
+            require_website_writes()
             return post(endpoint, data=data, headers=headers)
         except TypeError:
             try:
+                require_website_writes()
                 return post(endpoint, data, headers)
+            except ValidationError:
+                raise
             except Exception:
                 pass
+        except ValidationError:
+            raise
         except Exception:
             pass
 
     post_url = getattr(session, "post_url", None)
     if callable(post_url):
         try:
+            require_website_writes()
             return post_url(endpoint, data=data, headers=headers)
         except TypeError:
             try:
+                require_website_writes()
                 return post_url(endpoint, data, headers)
+            except ValidationError:
+                raise
             except Exception:
                 pass
+        except ValidationError:
+            raise
         except Exception:
             pass
 
@@ -344,6 +359,7 @@ def _session_post_binary(
     ):
         final_headers["Authorization"] = f"Bearer {token}"
 
+    require_website_writes()
     try:
         return requests.post(url, data=data, headers=final_headers, timeout=90)
     except Exception:
@@ -636,6 +652,7 @@ def _session_post_json(
     """POST JSON to an endpoint and return the raw response."""
     endpoint = endpoint if endpoint.startswith("/") else ("/" + endpoint)
 
+    require_website_writes()
     final_headers = {
         "accept": "application/x-gedcomx-v1+json",
         "content-type": "application/x-gedcomx-v1+json",
@@ -647,19 +664,28 @@ def _session_post_json(
     post = getattr(session, "post", None)
     if callable(post):
         try:
+            require_website_writes()
             return post(endpoint, json=payload, headers=final_headers)
         except TypeError:
             try:
+                require_website_writes()
                 return post(endpoint, payload, final_headers)
+            except ValidationError:
+                raise
             except Exception:
                 pass
+        except ValidationError:
+            raise
         except Exception:
             pass
 
     post_url = getattr(session, "post_url", None)
     if callable(post_url):
         try:
+            require_website_writes()
             return post_url(endpoint, json=payload, headers=final_headers)
+        except ValidationError:
+            raise
         except Exception:
             pass
 
@@ -670,6 +696,7 @@ def _session_post_json(
     if token and "Authorization" not in final_headers:
         final_headers["Authorization"] = f"Bearer {token}"
 
+    require_website_writes()
     try:
         return requests.post(url, json=payload, headers=final_headers, timeout=30)
     except Exception:
@@ -1329,7 +1356,7 @@ def _post_couple_relationship(
     if not fsid1 or not fsid2:
         return False, "Missing spouse FSID(s)"
 
-    message = (change_message or "").strip() or "Created from Gramps"
+    message = (change_message or "").strip() or _("Created from Gramps")
     base = _api_base(session)
 
     rel = {
@@ -1380,7 +1407,7 @@ def _post_child_and_parents(
     if not parent1_fsid and not parent2_fsid:
         return False, "Missing parent FSID(s)"
 
-    message = (change_message or "").strip() or "Created from Gramps"
+    message = (change_message or "").strip() or _("Created from Gramps")
     base = _api_base(session)
 
     capr: Dict[str, Any] = {

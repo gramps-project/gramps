@@ -53,7 +53,7 @@ from .editmedia import EditMedia
 from .editnote import EditNote
 from ..selectors import SelectorFactory
 from ..ddtargets import DdTargets
-from gramps.gen.errors import WindowActiveError
+from gramps.gen.errors import HandleError, WindowActiveError
 from gramps.gen.display.place import displayer as place_displayer
 from gramps.gen.display.name import displayer as name_displayer
 
@@ -91,6 +91,7 @@ class ObjEntry:
         add_edt,
         share,
         callback=None,
+        retain_missing=False,
     ):
         """Pass the dbstate and uistate and present track.
         label is a Gtk.Label that shows the persent value
@@ -114,6 +115,8 @@ class ObjEntry:
         self.uistate = uistate
         self.track = track
         self.callback = callback
+        self.retain_missing = retain_missing
+        self.missing_handle = None
 
         # set the object specific code
         self._init_object()
@@ -121,14 +124,20 @@ class ObjEntry:
         # check if valid object:
         handle = self.get_val()
         if handle:
-            obj = self.get_from_handle(handle)
+            obj = self.read_entry_object(handle)
             if not obj:
-                # invalid val, set it to None
-                self.set_val(None)
+                if self.retain_missing:
+                    self.missing_handle = handle
+                else:
+                    self.set_val(None)
         if self.get_val():
             self.set_button(True)
-            obj = self.get_from_handle(self.get_val())
-            name = self.get_label(obj)
+            obj = self.read_entry_object(self.get_val())
+            name = (
+                self.get_label(obj)
+                if obj
+                else _("Unavailable record (%s)") % self.get_val()
+            )
         else:
             name = ""
             self.set_button(False)
@@ -139,7 +148,7 @@ class ObjEntry:
             self.share.set_sensitive(False)
         else:
             if self.add_edt is not None:
-                self.add_edt.set_sensitive(True)
+                self.add_edt.set_sensitive(not bool(self.missing_handle))
             self.share.set_sensitive(True)
 
         if self.add_edt is not None:
@@ -158,6 +167,15 @@ class ObjEntry:
         if self.callback:
             self.callback()
 
+    def read_entry_object(self, handle: str) -> object | None:
+        """Keep a retained missing reference visible without clearing its saved handle."""
+        try:
+            return self.get_from_handle(handle)
+        except HandleError:
+            if self.retain_missing:
+                return None
+            raise
+
     def _update_dnd_capability(self):
         """
         Connect drag and drop of object entry
@@ -172,7 +190,7 @@ class ObjEntry:
             )
             self.label.connect("drag_data_received", self.drag_data_received)
         # Set the drag action from this box
-        if self.get_val():
+        if self.get_val() and not self.missing_handle:
             if not self.label.drag_source_get_target_list():
                 self.label_event_box.drag_source_set(
                     Gdk.ModifierType.BUTTON1_MASK,
@@ -211,7 +229,12 @@ class ObjEntry:
     def add_edt_clicked(self, obj):
         """if value, edit, if no value, call editor on new object"""
         if self.get_val():
-            obj = self.get_from_handle(self.get_val())
+            obj = self.read_entry_object(self.get_val())
+            if obj is None and self.retain_missing:
+                self.missing_handle = self.get_val()
+                self.label.set_text(_("Unavailable record (%s)") % self.get_val())
+                self.set_button(True)
+                return
             self.call_editor(obj)
         else:
             self.call_editor()
@@ -263,7 +286,12 @@ class ObjEntry:
         If False: select icon and add icon
         If True:  remove icon and edit icon
         """
+        if self.missing_handle != self.get_val():
+            self.missing_handle = None
         if self.add_edt is not None:
+            self.add_edt.set_sensitive(
+                not self.db.readonly and not bool(self.missing_handle)
+            )
             list(map(self.add_edt.remove, self.add_edt.get_children()))
         for i in self.share.get_children():
             self.share.remove(i)
@@ -324,6 +352,7 @@ class PersonEntry(ObjEntry):
         add_edt,
         share,
         skip=[],
+        retain_missing=False,
     ):
         ObjEntry.__init__(
             self,
@@ -336,6 +365,7 @@ class PersonEntry(ObjEntry):
             get_val,
             add_edt,
             share,
+            retain_missing=retain_missing,
         )
         self.skip = skip
 
@@ -678,10 +708,15 @@ class DNATestEntry(ObjEntry):
         provider = str(test.get_provider())
         handle = test.get_person_handle()
         if handle:
-            person = self.db.get_person_from_handle(handle)
+            try:
+                person = self.db.get_person_from_handle(handle)
+            except HandleError:
+                person = None
             if person:
                 name = name_displayer.display(person)
                 return "%s (%s)" % (name, provider) if provider else name
+            name = _("Unavailable person (%s)") % handle
+            return "%s (%s)" % (name, provider) if provider else name
         account = test.get_account_name()
         return "%s (%s)" % (account, provider) if provider else account
 

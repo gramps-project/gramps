@@ -6,8 +6,16 @@
     <string>English</string>
     <key>CFBundleExecutable</key>
     <string>Gramps</string>
+    <key>CFBundleDisplayName</key>
+    <string>Trace My Family Tree</string>
+    <key>CFBundleName</key>
+    <string>Trace My Family Tree</string>
+    <key>CFBundleDisplayName</key>
+    <string>Trace My Family Tree</string>
+    <key>CFBundleName</key>
+    <string>Trace My Family Tree</string>
     <key>CFBundleGetInfoString</key>
-    <string>Gramps-6.1.0-req-mod-1, (C) 1997-2026 The Gramps Team http://www.gramps-project.org</string>
+    <string>Trace My Family Tree, based on Gramps-6.1.0-req-mod-1. Original code (C) 1997-2026 The Gramps Team http://www.gramps-project.org</string>
     <key>CFBundleIconFile</key>
     <string>gramps.icns</string>
     <key>CFBundleIdentifier</key>

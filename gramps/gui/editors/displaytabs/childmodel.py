@@ -35,7 +35,11 @@ from gramps.gen.display.name import displayer as name_displayer
 from gramps.gen.display.place import displayer as place_displayer
 from gramps.gen.utils.string import gender as gender_map
 from gramps.gen.lib import EventType
+from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.errors import HandleError
 from gramps.gen.utils.db import get_birth_or_fallback, get_death_or_fallback
+
+_ = glocale.translation.gettext
 
 
 # -------------------------------------------------------------------------
@@ -66,7 +70,10 @@ class ChildModel(Gtk.ListStore):
         )
         self.db = db
         for index, child_ref in enumerate(child_ref_list):
-            child = db.get_person_from_handle(child_ref.ref)
+            try:
+                child = db.get_person_from_handle(child_ref.ref)
+            except HandleError:
+                child = None
             if child:
                 self.append(
                     row=[
@@ -83,6 +90,27 @@ class ChildModel(Gtk.ListStore):
                         name_displayer.sort_string(child.primary_name),
                         self.column_birth_sort(child),
                         self.column_death_sort(child),
+                        child_ref.has_citations(),
+                        child_ref.get_privacy(),
+                        child_ref,
+                    ]
+                )
+            else:
+                self.append(
+                    row=[
+                        index + 1,
+                        "",
+                        _("Unavailable child (%s)") % child_ref.ref,
+                        "",
+                        str(child_ref.get_father_relation()),
+                        str(child_ref.get_mother_relation()),
+                        "",
+                        "",
+                        "",
+                        "",
+                        child_ref.ref or "",
+                        "",
+                        "",
                         child_ref.has_citations(),
                         child_ref.get_privacy(),
                         child_ref,

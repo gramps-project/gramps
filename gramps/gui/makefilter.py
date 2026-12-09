@@ -18,6 +18,7 @@
 #
 
 import time
+import re
 from .editors import EditFilter
 from gramps.gen.const import CUSTOM_FILTERS
 from gramps.gen.filters import (
@@ -56,8 +57,10 @@ def make_filter(dbstate, uistate, objclass, gramps_ids, title=None):
             "day": struct_time.tm_mday,
         }
     )
-    re = "|".join(["^%s$" % gid for gid in sorted(gramps_ids)])
-    re_rule = rule([re])
+    expression = (
+        "|".join(["^%s$" % re.escape(gid) for gid in sorted(gramps_ids)]) or "(?!)"
+    )
+    re_rule = rule([expression])
     re_rule.use_regex = True
     filter.add_rule(re_rule)
     filterdb = FilterList(CUSTOM_FILTERS)

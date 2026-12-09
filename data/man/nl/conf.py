@@ -228,7 +228,7 @@ texinfo_documents = [
         "Gramps Documentation",
         ".",
         "Gramps",
-        "One line description of project.",
+        "Genealogy research desktop, based on Gramps.",
         "Miscellaneous",
     ),
 ]

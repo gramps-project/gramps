@@ -147,7 +147,7 @@ class Media(CitationBase, NoteBase, DateBase, AttributeBase, PrimaryObject):
                     "maxLength": 50,
                     "title": _("Handle"),
                 },
-                "gramps_id": {"type": "string", "title": _("Gramps ID")},
+                "gramps_id": {"type": "string", "title": _("Record ID")},
                 "path": {"type": "string", "title": _("Path")},
                 "mime": {"type": "string", "title": _("MIME")},
                 "desc": {"type": "string", "title": _("Description")},

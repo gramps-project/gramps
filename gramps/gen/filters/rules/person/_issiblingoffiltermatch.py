@@ -39,6 +39,8 @@ _ = glocale.translation.gettext
 class IsSiblingOfFilterMatch(Rule):
     """Rule that checks for siblings of someone matched by a filter"""
 
+    filter_reference_slots = (("Person", 0),)
+
     labels = [_("Filter name:")]
     name = _("Siblings of <filter> match")
     category = _("Family filters")

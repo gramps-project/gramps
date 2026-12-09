@@ -942,6 +942,8 @@ class RelationshipCalculator:
     def __init__(self):
         self.signal_keys = []
         self.state_signal_key = None
+        self._signal_db = None
+        self._last_relationship_messages = ()
         self.storemap = False
         self.dirtymap = True
         self.stored_map = None
@@ -1414,7 +1416,8 @@ class RelationshipCalculator:
                 db, other_person, "", [], second_map, stoprecursemap=first_map
             )
         except RuntimeError:
-            return (-1, None, -1, [], -1, []), [
+            missing = (-1, None, -1, [], -1, [])
+            return ([missing] if all_dist else missing), [
                 _("Relationship loop detected")
             ] + self.__msg
 
@@ -2059,7 +2062,8 @@ class RelationshipCalculator:
         """
         relstrings = []
         commons = {}
-        if orig_person is None:
+        self._last_relationship_messages = ()
+        if orig_person is None or other_person is None:
             return ([], [])
 
         if orig_person.get_handle() == other_person.get_handle():
@@ -2078,6 +2082,7 @@ class RelationshipCalculator:
             all_families=True,
             only_birth=False,
         )
+        self._last_relationship_messages = tuple(msg)
         if data[0][0] != -1:
             data = self.collapse_relations(data)
             for rel in data:
@@ -2125,6 +2130,10 @@ class RelationshipCalculator:
         for rel_str in relstrings:
             common_list.append(commons[rel_str])
         return (relstrings, common_list)
+
+    def get_last_relationship_messages(self) -> tuple[str, ...]:
+        """Return detached diagnostics from the last all-relationships calculation."""
+        return self._last_relationship_messages
 
     def get_plural_relationship_string(
         self,
@@ -2535,6 +2544,7 @@ class RelationshipCalculator:
         self.__connect_db_signals(dbstate.db)
 
     def __connect_db_signals(self, db):
+        self._signal_db = db
         signals = [
             "person-add",
             "person-update",
@@ -2556,18 +2566,36 @@ class RelationshipCalculator:
         Method to disconnect to all signals the relationship calculator is
         subscribed
         """
-        dbstate.disconnect(self.state_signal_key)
-        list(map(dbstate.db.disconnect, self.signal_keys))
+        if self.state_signal_key is not None:
+            dbstate.disconnect(self.state_signal_key)
+            self.state_signal_key = None
+        self.__disconnect_record_signals()
+        self.__db_connected = False
         self.storemap = False
         self.stored_map = None
+        self.dirtymap = True
+        self.map_handle = None
+        self.map_meta = None
+        self._last_relationship_messages = ()
+
+    def __disconnect_record_signals(self) -> None:
+        """Release record observers from the exact database that owns their keys."""
+        if self._signal_db is not None:
+            for key in self.signal_keys:
+                self._signal_db.disconnect(key)
+        self.signal_keys.clear()
+        self._signal_db = None
 
     def _dbchange_callback(self, db):
         """
         When database changes, the map can no longer be used.
         Connects must be remade
         """
+        if not self.__db_connected:
+            return
         self.dirtymap = True
-        # signals are disconnected on close of old database, connect to new
+        self.stored_map = None
+        self.__disconnect_record_signals()
         self.__connect_db_signals(db)
 
     def _datachange_callback(self, handle_list=None):

@@ -190,6 +190,33 @@ plg.help_url = REPORTS_HELP
 
 # ------------------------------------------------------------------------
 #
+# Research Brief Report
+#
+# ------------------------------------------------------------------------
+
+plg = newplugin()
+plg.id = "research_brief_report"
+plg.name = _("Research Brief Report")
+plg.description = _(
+    "Produces a local, evidence-led research brief for one person: "
+    "recorded claims and citation coverage, gaps and conflicts, "
+    "suggested next investigations and a search log."
+)
+plg.version = "1.0"
+plg.gramps_target_version = MODULE_VERSION
+plg.status = STABLE
+plg.fname = "researchbriefreport.py"
+plg.ptype = REPORT
+plg.authors = ["Gramps developers"]
+plg.authors_email = [""]
+plg.category = CATEGORY_TEXT
+plg.reportclass = "ResearchBriefReport"
+plg.optionclass = "ResearchBriefOptions"
+plg.report_modes = [REPORT_MODE_GUI, REPORT_MODE_BKI, REPORT_MODE_CLI]
+plg.help_url = REPORTS_HELP
+
+# ------------------------------------------------------------------------
+#
 # Family Group Report
 #
 # ------------------------------------------------------------------------

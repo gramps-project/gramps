@@ -81,7 +81,12 @@ plg.name = _("GEDCOM")
 plg.name_accell = _("GE_DCOM")
 plg.description = _(
     "GEDCOM is used to transfer data between genealogy programs. "
-    "Most genealogy software will accept a GEDCOM file as input."
+    "The .ged file contains standard genealogy data and links to copied media; "
+    "keep its companion folder beside the GEDCOM file when importing it into "
+    "Family Tree Maker or another program. The companion also contains a "
+    "Gramps recovery package for Gramps-specific data that GEDCOM "
+    "cannot represent. Other genealogy programs cannot read that package. "
+    "Missing or remote media must be stored locally before exporting."
 )
 plg.version = "1.0"
 plg.gramps_target_version = MODULE_VERSION
@@ -89,9 +94,34 @@ plg.status = STABLE
 plg.fname = "exportgedcom.py"
 plg.ptype = EXPORT
 plg.export_function = "export_data"
-plg.export_options = "WriterOptionBox"
+plg.export_options = "GedcomOptionBox"
 plg.export_options_title = _("GEDCOM export options")
 plg.extension = "ged"
+
+# ------------------------------------------------------------------------
+#
+# GEDCOM and media bundle
+#
+# ------------------------------------------------------------------------
+
+plg = newplugin()
+plg.id = "ex_ged_bundle"
+plg.name = _("GEDCOM with media and Gramps data (ZIP)")
+plg.name_accell = _("GEDCOM with media and Gramps data (ZIP)")
+plg.description = _(
+    "Create one ZIP containing a GEDCOM, copied media, and a native "
+    "Gramps recovery package. Extract the ZIP before importing "
+    "the GEDCOM into Family Tree Maker or another genealogy program."
+)
+plg.version = "1.0"
+plg.gramps_target_version = MODULE_VERSION
+plg.status = STABLE
+plg.fname = "exportgedcom.py"
+plg.ptype = EXPORT
+plg.export_function = "export_bundle_data"
+plg.export_options = "GedcomOptionBox"
+plg.export_options_title = _("GEDCOM ZIP bundle options")
+plg.extension = "zip"
 
 # ------------------------------------------------------------------------
 #
@@ -122,10 +152,10 @@ plg.extension = "gw"
 
 plg = newplugin()
 plg.id = "ex_gpkg"
-plg.name = _("Gramps XML Package (family tree and media)")
+plg.name = _("native XML (.gramps) Package (family tree and media)")
 plg.name_accell = _("Gra_mps XML Package (family tree and media)")
 plg.description = _(
-    "Gramps package is an archived XML family tree together "
+    "native media package is an archived XML family tree together "
     "with the media object files."
 )
 plg.version = "1.0"
@@ -135,7 +165,7 @@ plg.fname = "exportpkg.py"
 plg.ptype = EXPORT
 plg.export_function = "writeData"
 plg.export_options = "WriterOptionBox"
-plg.export_options_title = _("Gramps package export options")
+plg.export_options_title = _("native media package export options")
 plg.extension = "gpkg"
 
 # ------------------------------------------------------------------------
@@ -146,10 +176,10 @@ plg.extension = "gpkg"
 
 plg = newplugin()
 plg.id = "ex_gramps"
-plg.name = _("Gramps XML (family tree)")
+plg.name = _("native XML (.gramps) (family tree)")
 plg.name_accell = _("Gramps _XML (family tree)")
 plg.description = _(
-    "Gramps XML export is a complete archived XML backup of a"
+    "native XML (.gramps) export is a complete archived XML backup of a"
     " Gramps family tree without the media object files."
     " Suitable for backup purposes."
 )
@@ -160,7 +190,7 @@ plg.fname = "exportxml.py"
 plg.ptype = EXPORT
 plg.export_function = "export_data"
 plg.export_options = "WriterOptionBoxWithCompression"
-plg.export_options_title = _("Gramps XML export options")
+plg.export_options_title = _("native XML (.gramps) export options")
 plg.extension = "gramps"
 
 # ------------------------------------------------------------------------

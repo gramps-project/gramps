@@ -31,7 +31,10 @@ Paragraph/Font style editor
 # Python modules
 #
 # ------------------------------------------------------------------------
+import html
 import logging
+from io import StringIO
+from typing import Any, Callable
 
 log = logging.getLogger(".")
 import re
@@ -53,6 +56,7 @@ from gramps.gen.const import GRAMPS_LOCALE as glocale
 _ = glocale.translation.sgettext
 from gramps.gen.plug.docgen import (
     StyleSheet,
+    StyleSheetList,
     FONT_SERIF,
     FONT_SANS_SERIF,
     PARA_ALIGN_RIGHT,
@@ -67,7 +71,7 @@ from gramps.gen.plug.docgen import (
 from ...listmodel import ListModel
 from ...managedwindow import ManagedWindow
 from ...glade import Glade
-from ...dialog import ErrorDialog
+from ...dialog import ErrorDialog, QuestionDialog2
 from ...display import display_help
 from gramps.gen.const import URL_MANUAL_PAGE
 
@@ -85,7 +89,14 @@ class StyleListDisplay(ManagedWindow):
     add, edit, and delete styles from a StyleSheetList.
     """
 
-    def __init__(self, stylesheetlist, uistate, track, callback=None):
+    def __init__(
+        self,
+        stylesheetlist: StyleSheetList,
+        uistate: Any,
+        track: Any,
+        callback: Callable[[], None] | None = None,
+        selected_name: str = "default",
+    ) -> None:
         """
         Create a StyleListDisplay object that displays the styles in the
         StyleSheetList.
@@ -100,7 +111,9 @@ class StyleListDisplay(ManagedWindow):
 
         self.callback = callback
 
-        self.sheetlist = stylesheetlist
+        self.original_sheetlist = stylesheetlist
+        self.sheetlist = stylesheetlist.create_draft()
+        self.accepted = False
 
         self.top = Glade(toplevel="styles")
         self.set_window(
@@ -111,12 +124,12 @@ class StyleListDisplay(ManagedWindow):
 
         self.top.connect_signals(
             {
-                "on_ok_clicked": self.on_ok_clicked,
-                "on_add_clicked": self.on_add_clicked,
-                "on_delete_clicked": self.on_delete_clicked,
-                "on_button_press": self.on_button_press,
-                "on_edit_clicked": self.on_edit_clicked,
-                "on_cancel_clicked": self.__cancel,
+                "on_ok_clicked": self.cb_ok_clicked,
+                "on_add_clicked": self.cb_add_clicked,
+                "on_delete_clicked": self.cb_delete_clicked,
+                "on_button_press": self.cb_button_press,
+                "on_edit_clicked": self.cb_edit_clicked,
+                "on_cancel_clicked": self.cb_cancel,
                 "on_help_btn_clicked": lambda x: display_help(
                     WIKI_HELP_PAGE, _("Document_Styles_dialog", "manual")
                 ),
@@ -130,7 +143,23 @@ class StyleListDisplay(ManagedWindow):
             self.top.get_object("list"),
             [(_("Style"), -1, 10)],
         )
-        self.redraw()
+        self.read_status = Gtk.Label()
+        self.read_status.set_no_show_all(True)
+        self.read_status.set_line_wrap(True)
+        self.read_status.set_max_width_chars(50)
+        self.read_status.set_selectable(True)
+        self.read_status.set_xalign(0)
+        self.retry_read = Gtk.Button(label=_("Retry Reading"))
+        self.retry_read.set_no_show_all(True)
+        self.retry_read.connect("clicked", self.cb_retry_reading)
+        content = self.top.get_object("vbox1")
+        content.pack_start(self.read_status, False, False, 6)
+        content.pack_start(self.retry_read, False, False, 6)
+        content.reorder_child(self.read_status, 1)
+        content.reorder_child(self.retry_read, 2)
+        self.redraw(selected_name)
+        self.update_read_status()
+        self.window.set_default(self.top.get_object("button1"))
         # the self.window.run() makes Gtk make it modal, so any change to that
         # line would require the ManagedWindow.__init__ to be changed also
         self.window.run()
@@ -141,75 +170,143 @@ class StyleListDisplay(ManagedWindow):
         """Override :class:`.ManagedWindow` method."""
         return (_("Document Styles"), " ")
 
-    def __cancel(self, obj):
-        pass
+    def cb_cancel(self, obj: Gtk.Widget) -> None:
+        """Discard the manager's detached styles."""
+        self.window.response(Gtk.ResponseType.CANCEL)
 
-    def redraw(self):
+    def redraw(self, selected_name: str | None = None) -> None:
         """Redraws the list of styles that are currently available"""
-
-        self.list.model.clear()
-        self.list.add([_("default")])
-
-        index = 1
+        if selected_name is None:
+            selected = self.list.get_selected_objects()
+            selected_name = selected[0] if selected else "default"
+        if selected_name not in self.sheetlist.map:
+            selected_name = "default"
+        self.list.clear()
+        default_label = _("default")
+        if default_label != "default" and default_label in self.sheetlist.map:
+            default_label = _("%s (built-in)") % default_label
+        node = self.list.add([default_label], "default")
+        chosen = node if selected_name == "default" else None
         for style in sorted(self.sheetlist.get_style_names()):
             if style == "default":
                 continue
-            self.list.add([style])
-            index += 1
+            node = self.list.add([style], style)
+            if style == selected_name:
+                chosen = node
+        if chosen is not None:
+            self.list.select_iter(chosen)
 
-    def on_add_clicked(self, obj):
+    def update_read_status(self) -> None:
+        """Keep unreadable files protected while exposing explicit recovery."""
+        error = self.sheetlist.get_load_error()
+        message = ""
+        if error is not None:
+            message = _(
+                "Saved styles could not be read. The file is preserved. Repair or restore it, then choose Retry Reading."
+            )
+            message += "\n\n" + error
+        self.read_status.set_text(message)
+        self.read_status.set_visible(error is not None)
+        self.retry_read.set_visible(error is not None)
+        for button in ("button1", "button3", "button4", "button5"):
+            self.top.get_object(button).set_sensitive(error is None)
+
+    def cb_retry_reading(self, obj: Gtk.Widget) -> None:
+        """Retry a failed complete read without publishing into the report."""
+        selected = self.list.get_selected_objects()
+        self.sheetlist.parse()
+        self.redraw(selected[0] if selected else "default")
+        self.update_read_status()
+
+    def cb_add_clicked(self, obj: Gtk.Widget) -> None:
         """Called when the ADD button is clicked. Invokes the StyleEditor to
         create a new style"""
+        if self.sheetlist.get_load_error() is not None:
+            return
         style = self.sheetlist.get_style_sheet("default")
         StyleEditor(_("New Style"), style, self)
 
-    def on_ok_clicked(self, obj):
-        """Called when the OK button is clicked; Calls the callback task,
-        then saves the stylesheet."""
-        if self.callback is not None:
-            self.callback()
+    def cb_ok_clicked(self, obj: Gtk.Widget) -> None:
+        """Persist complete styles before updating the report and closing."""
         try:
-            self.sheetlist.save()
-        except IOError as msg:
-            ErrorDialog(_("Error saving stylesheet"), str(msg), parent=self.window)
-        except:
-            log.error("Failed to save stylesheet", exc_info=True)
+            self.original_sheetlist.apply_draft(self.sheetlist)
+        except Exception as error:
+            ErrorDialog(
+                _("Error saving stylesheet"),
+                _("The draft remains open and has not been applied to the report.")
+                + "\n\n"
+                + str(error),
+                parent=self.window,
+            )
+            return
+        self.accepted = True
+        if self.callback is not None:
+            try:
+                self.callback()
+            except Exception as error:
+                log.error("Saved stylesheet menu refresh failed", exc_info=True)
+                ErrorDialog(
+                    _("Styles saved"),
+                    _(
+                        "The styles were saved, but the report selector could not refresh. Reopen the report to use the saved styles."
+                    )
+                    + "\n\n"
+                    + str(error),
+                    parent=self.window,
+                )
+        self.window.response(Gtk.ResponseType.OK)
 
-    def on_button_press(self, obj, event):
+    def cb_button_press(self, obj: Gtk.Widget, event: Gdk.EventButton) -> None:
+        """Edit the exact selected stored key after a double click."""
         if event.type == Gdk.EventType.DOUBLE_BUTTON_PRESS and event.button == 1:
-            self.on_edit_clicked(obj)
+            self.cb_edit_clicked(obj)
 
-    def on_edit_clicked(self, obj):
+    def cb_edit_clicked(self, obj: Gtk.Widget) -> None:
         """
         Called when the EDIT button is clicked.
         Calls the StyleEditor to edit the selected style.
         """
-        store, node = self.list.selection.get_selected()
-        if not node:
+        if self.sheetlist.get_load_error() is not None:
+            return
+        selected = self.list.get_selected_objects()
+        if not selected:
             ErrorDialog(
                 _("Missing information"), _("Select a style"), parent=self.window
             )
             return
 
-        name = str(self.list.model.get_value(node, 0))
-        if name == _("default"):  # the default style cannot be edited
+        name = selected[0]
+        if name == "default":
             return
         style = self.sheetlist.get_style_sheet(name)
-        StyleEditor(name, style, self)
+        StyleEditor(name, style, self, original_name=name)
 
-    def on_delete_clicked(self, obj):
+    def cb_delete_clicked(self, obj: Gtk.Widget) -> None:
         """Deletes the selected style."""
-        store, node = self.list.selection.get_selected()
-        if not node:
+        if self.sheetlist.get_load_error() is not None:
+            return
+        selected = self.list.get_selected_objects()
+        if not selected:
             ErrorDialog(
                 _("Missing information"), _("Select a style"), parent=self.window
             )
             return
-        name = str(self.list.model.get_value(node, 0))
-        if name == _("default"):  # the default style cannot be removed
+        name = selected[0]
+        if name == "default":
+            return
+        if not QuestionDialog2(
+            _("Delete document style?"),
+            _(
+                "Delete the style '%s' from this draft? The deletion is saved only when I choose OK in Document Styles."
+            )
+            % html.escape(name),
+            _("Delete"),
+            _("Keep"),
+            parent=self.window,
+        ).run():
             return
         self.sheetlist.delete_style_sheet(name)
-        self.redraw()
+        self.redraw("default")
 
 
 # ------------------------------------------------------------------------
@@ -223,7 +320,13 @@ class StyleEditor(ManagedWindow):
     Presents a dialog allowing the values in the style to be altered.
     """
 
-    def __init__(self, name, style, parent):
+    def __init__(
+        self,
+        name: str,
+        style: StyleSheet,
+        parent: StyleListDisplay,
+        original_name: str | None = None,
+    ) -> None:
         """
         Create the StyleEditor.
 
@@ -240,6 +343,7 @@ class StyleEditor(ManagedWindow):
 
         self.current_style = None
         self.current_name = None
+        self.original_name = original_name
 
         self.style = StyleSheet(style)
         self.parent = parent
@@ -267,8 +371,8 @@ class StyleEditor(ManagedWindow):
 
         self.top.connect_signals(
             {
-                "on_save_style_clicked": self.on_save_style_clicked,
-                "on_cancel_style_clicked": self.__cancel,
+                "on_save_style_clicked": self.cb_save_style_clicked,
+                "on_cancel_style_clicked": self.cb_cancel,
                 "on_help_btn_style_clicked": lambda x: display_help(
                     WIKI_HELP_PAGE, _("Style_editor_dialog", "manual")
                 ),
@@ -290,9 +394,9 @@ class StyleEditor(ManagedWindow):
 
         self.line_style = self.top.get_object("line_style")
         line_styles = Gtk.ListStore(int, str)
-        line_styles.append([0, "Solid"])
-        line_styles.append([1, "Dashed"])
-        line_styles.append([2, "Dotted"])
+        line_styles.append([0, _("Solid")])
+        line_styles.append([1, _("Dashed")])
+        line_styles.append([2, _("Dotted")])
         self.line_style.set_model(line_styles)
         renderer_text = Gtk.CellRendererText()
         self.line_style.pack_start(renderer_text, True)
@@ -331,6 +435,7 @@ class StyleEditor(ManagedWindow):
         for d_name in names:
             self.plist.add([d_name], self.style.get_draw_style(d_name))
         self.plist.select_row(0)
+        self.window.set_default(self.top.get_object("button7"))
 
         # the self.window.run() makes Gtk make it modal, so any change to that
         # line would require the ManagedWindow.__init__ to be changed also
@@ -342,8 +447,9 @@ class StyleEditor(ManagedWindow):
         """Override :class:`.ManagedWindow` method."""
         return (_("Style editor"), None)
 
-    def __cancel(self, obj):
-        pass
+    def cb_cancel(self, obj: Gtk.Widget) -> None:
+        """Discard this editor's changes without altering its parent draft."""
+        self.window.response(Gtk.ResponseType.CANCEL)
 
     def show_pages(self, show_pages):
         """
@@ -379,7 +485,8 @@ class StyleEditor(ManagedWindow):
         """
         g = self.current_style
         self.pname.set_text(
-            '<span size="larger" weight="bold">%s</span>' % self.current_name
+            '<span size="larger" weight="bold">%s</span>'
+            % html.escape(self.current_name)
         )
         self.pname.set_use_markup(True)
 
@@ -408,7 +515,8 @@ class StyleEditor(ManagedWindow):
         """
         c = self.current_style
         self.pname.set_text(
-            '<span size="larger" weight="bold">%s</span>' % self.current_name
+            '<span size="larger" weight="bold">%s</span>'
+            % html.escape(self.current_name)
         )
         self.pname.set_use_markup(True)
 
@@ -427,7 +535,8 @@ class StyleEditor(ManagedWindow):
         """
         t = self.current_style
         self.pname.set_text(
-            '<span size="larger" weight="bold">%s</span>' % self.current_name
+            '<span size="larger" weight="bold">%s</span>'
+            % html.escape(self.current_name)
         )
         self.pname.set_use_markup(True)
 
@@ -461,7 +570,8 @@ class StyleEditor(ManagedWindow):
         """
         p = self.current_style
         self.pname.set_text(
-            '<span size="larger" weight="bold">%s</span>' % self.current_name
+            '<span size="larger" weight="bold">%s</span>'
+            % html.escape(self.current_name)
         )
         self.pname.set_use_markup(True)
 
@@ -605,17 +715,45 @@ class StyleEditor(ManagedWindow):
 
         self.style.add_paragraph_style(self.current_name, self.current_style)
 
-    def on_save_style_clicked(self, obj):
+    def cb_save_style_clicked(self, obj: Gtk.Widget) -> None:
         """
         Saves the current style sheet and causes the parent to be updated with
         the changes.
         """
-        name = str(self.top.get_object("style_name").get_text())
-
-        self.save()
-        self.style.set_name(name)
-        self.parent.sheetlist.set_style_sheet(name, self.style)
-        self.parent.redraw()
+        entry = self.top.get_object("style_name")
+        name = entry.get_text().strip()
+        if not name or name == "default":
+            ErrorDialog(
+                _("Invalid style name"),
+                _("Enter a non-empty name other than the reserved name 'default'."),
+                parent=self.window,
+            )
+            entry.grab_focus()
+            return
+        if name != self.original_name and name in self.parent.sheetlist.map:
+            if not QuestionDialog2(
+                _("Replace document style?"),
+                _(
+                    "A style named '%s' already exists. Replace that style in this draft?"
+                )
+                % html.escape(name),
+                _("Replace"),
+                _("Keep"),
+                parent=self.window,
+            ).run():
+                entry.grab_focus()
+                return
+        try:
+            self.save()
+            candidate = self.parent.sheetlist.create_draft()
+            candidate.set_style_sheet(name, self.style)
+            candidate.write(StringIO())
+        except Exception as error:
+            ErrorDialog(_("Cannot save document style"), str(error), parent=self.window)
+            return
+        self.parent.sheetlist.set_style_sheet(name, StyleSheet(self.style))
+        self.parent.redraw(name)
+        self.window.response(Gtk.ResponseType.OK)
 
     def change_display(self, obj):
         """
@@ -629,6 +767,11 @@ class StyleEditor(ManagedWindow):
         # Then change to new paragraph
         objs = self.plist.get_selected_objects()
         store, node = self.plist.get_selected()
+        if node is None or not objs:
+            self.current_name = None
+            self.current_style = None
+            self.show_pages([])
+            return
         self.current_name = store.get_value(node, 0)
         self.current_style = objs[0]
         self.draw()

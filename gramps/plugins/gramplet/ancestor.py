@@ -17,201 +17,126 @@
 # with this program; if not, see <https://www.gnu.org/licenses/>.
 #
 
-"""Ancestors Gramplet"""
+"""Ancestors Gramplet with exact main-parent Family and parent-slot paths."""
 
 # -------------------------------------------------------------------------
-#
-# GTK modules
-#
+# Standard Python modules
 # -------------------------------------------------------------------------
-from gi.repository import Gtk
+from collections.abc import Iterator
+from copy import deepcopy
+from typing import Any
 
-# ------------------------------------------------------------------------
-#
+# -------------------------------------------------------------------------
 # Gramps modules
-#
-# ------------------------------------------------------------------------
-from gramps.gen.plug import Gramplet
-from gramps.gui.listmodel import ListModel, NOSORT
-from gramps.gui.editors import EditPerson
-from gramps.gen.errors import WindowActiveError
-from gramps.gen.display.name import displayer as name_displayer
-from gramps.gen.datehandler import get_date
-from gramps.gen.utils.db import get_birth_or_fallback, get_death_or_fallback
-from gramps.gen.config import config
-from gramps.gui.utils import model_to_text, text_to_clipboard
-
+# -------------------------------------------------------------------------
 from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.display.name import displayer as name_displayer
+from gramps.gen.types import PersonHandle
+from gramps.plugins.gramplet.lineage import LineageGramplet
 
-_ = glocale.translation.gettext
+_ = glocale.translation.sgettext
 
 
-class Ancestor(Gramplet):
-    """
-    Gramplet to display ancestors of the active person.
-    """
+# -------------------------------------------------------------------------
+# Ancestor
+# -------------------------------------------------------------------------
+class Ancestor(LineageGramplet):
+    """Read recorded main-parent paths within the original global depth."""
 
-    def init(self):
-        self.gui.WIDGET = self.build_gui()
-        self.gui.get_container_widget().remove(self.gui.textview)
-        self.gui.get_container_widget().add(self.gui.WIDGET)
-        self.gui.WIDGET.show()
+    ancestors = True
 
-    def build_gui(self):
-        """
-        Build the GUI interface.
-        """
-        self.view = Gtk.TreeView()
-        self.view.set_tooltip_column(3)
-        titles = [
-            (_("Name"), 0, 230),
-            (_("Birth"), 2, 100),
-            ("", NOSORT, 1),
-            ("", NOSORT, 1),  # tooltip
-            ("", NOSORT, 100),
-        ]  # handle
-        self.model = ListModel(
-            self.view,
-            titles,
-            list_mode="tree",
-            event_func=self.cb_double_click,
-            right_click=self.cb_right_click,
+    def get_has_data(self, active_handle: PersonHandle | None) -> bool:
+        """Retain parent-slot presence in the Person's main parent Family."""
+        if not self.dbstate.is_open():
+            return False
+        person = self.record(self.dbstate.db, "Person", active_handle)
+        if person is None:
+            return False
+        family = self.record(
+            self.dbstate.db, "Family", person.get_main_parents_family_handle()
         )
-        return self.view
-
-    def get_has_data(self, active_handle):
-        """
-        Return True if the gramplet has data, else return False.
-        """
-        if active_handle:
-            person = self.dbstate.db.get_person_from_handle(active_handle)
-            family_handle = person.get_main_parents_family_handle()
-            if family_handle:
-                family = self.dbstate.db.get_family_from_handle(family_handle)
-                if family and (
-                    family.get_father_handle() or family.get_mother_handle()
-                ):
-                    return True
-        return False
-
-    def cb_double_click(self, treeview):
-        """
-        Handle double click on treeview.
-        """
-        model, iter_ = treeview.get_selection().get_selected()
-        if not iter_:
-            return
-
-        try:
-            handle = model.get_value(iter_, 4)
-            person = self.dbstate.db.get_person_from_handle(handle)
-            EditPerson(self.dbstate, self.uistate, [], person)
-        except WindowActiveError:
-            pass
-
-    def cb_right_click(self, treeview, event):
-        """
-        Handle right click on treeview.
-        """
-        model, iter_ = treeview.get_selection().get_selected()
-        sensitivity = 1 if iter_ else 0
-        menu = Gtk.Menu()
-        menu.set_reserve_toggle_size(False)
-        entries = [
-            (_("Edit"), lambda obj: self.cb_double_click(treeview), sensitivity),
-            (None, None, 0),
-            (_("Copy all"), lambda obj: self.on_copy_all(treeview), 1),
-        ]
-        for title, callback, sensitivity in entries:
-            item = Gtk.MenuItem(label=title)
-            if callback:
-                item.connect("activate", callback)
-            else:
-                item = Gtk.SeparatorMenuItem()
-            item.set_sensitive(sensitivity)
-            item.show()
-            menu.append(item)
-        self.menu = menu
-        self.menu.popup_at_pointer(event)
-
-    def on_copy_all(self, treeview):
-        """
-        Copy tree to clipboard.
-        """
-        model = treeview.get_model()
-        text = model_to_text(model, [0, 1], level=1)
-        text_to_clipboard(text)
-
-    def db_changed(self):
-        self.update()
-
-    def active_changed(self, handle):
-        self.update()
-
-    def update_has_data(self):
-        active_handle = self.get_active("Person")
-        if active_handle:
-            self.set_has_data(self.get_has_data(active_handle))
-        else:
-            self.set_has_data(False)
-
-    def main(self):
-        active_handle = self.get_active("Person")
-        self.model.clear()
-        if active_handle:
-            self.add_to_tree(1, None, active_handle)
-            self.view.expand_all()
-            self.set_has_data(self.get_has_data(active_handle))
-        else:
-            self.set_has_data(False)
-
-    def add_to_tree(self, depth, parent_id, person_handle):
-        """
-        Add a person to the tree.
-        """
-        if depth > config.get("behavior.generation-depth"):
-            return
-
-        person = self.dbstate.db.get_person_from_handle(person_handle)
-        name = name_displayer.display(person)
-
-        birth = get_birth_or_fallback(self.dbstate.db, person)
-        death = get_death_or_fallback(self.dbstate.db, person)
-
-        birth_text = birth_date = birth_sort = ""
-        if birth:
-            birth_date = get_date(birth)
-            birth_sort = "%012d" % birth.get_date_object().get_sort_value()
-            birth_text = _("%(abbr)s %(date)s") % {
-                "abbr": birth.type.get_abbreviation(),
-                "date": birth_date,
-            }
-
-        death_date = death_sort = death_text = ""
-        if death:
-            death_date = get_date(death)
-            death_sort = "%012d" % death.get_date_object().get_sort_value()
-            death_text = _("%(abbr)s %(date)s") % {
-                "abbr": death.type.get_abbreviation(),
-                "date": death_date,
-            }
-
-        tooltip = name + "\n" + birth_text + "\n" + death_text
-
-        label = _("%(depth)s. %(name)s") % {"depth": depth, "name": name}
-        item_id = self.model.add(
-            [label, birth_date, birth_sort, tooltip, person_handle], node=parent_id
+        return bool(
+            family is not None
+            and (family.get_father_handle() or family.get_mother_handle())
         )
 
+    def read_edges(self, db: Any, person: Any) -> Iterator[dict[str, Any] | None]:
+        """Keep father-first main-parent traversal and every matching ChildRef."""
         family_handle = person.get_main_parents_family_handle()
-        if family_handle:
-            family = self.dbstate.db.get_family_from_handle(family_handle)
-            if family:
-                father_handle = family.get_father_handle()
-                if father_handle:
-                    self.add_to_tree(depth + 1, item_id, father_handle)
-                mother_handle = family.get_mother_handle()
-                if mother_handle:
-                    self.add_to_tree(depth + 1, item_id, mother_handle)
-
-        return item_id
+        if not family_handle:
+            return
+        family = self.record(db, "Family", family_handle)
+        yield None
+        if family is None:
+            yield {
+                "handle": None,
+                "key": ("missing-family", family_handle),
+                "label": _("Missing main parent Family: %s") % family_handle,
+                "detail": _(
+                    "Traversed child lists main parent Family %(handle)s, which is unavailable."
+                )
+                % {"handle": family_handle},
+                "targets": {"Parent": person.handle},
+            }
+            return
+        references = []
+        for position, reference in enumerate(family.get_child_ref_list()):
+            if reference.ref == person.handle:
+                references.append(
+                    (
+                        position,
+                        deepcopy(reference.serialize()),
+                        _(
+                            "ChildRef position %(position)d: paternal %(paternal)s; maternal %(maternal)s; private %(private)s; %(citations)d citations; %(notes)d notes."
+                        )
+                        % {
+                            "position": position + 1,
+                            "paternal": str(reference.get_father_relation()),
+                            "maternal": str(reference.get_mother_relation()),
+                            "private": _("Yes") if reference.get_privacy() else _("No"),
+                            "citations": len(reference.get_citation_list()),
+                            "notes": len(reference.get_note_list()),
+                        },
+                    )
+                )
+            yield None
+        detail = _(
+            "Traversed child: %(name)s [%(id)s]\nMain parent Family: [%(family_id)s]\nFamily handle: %(family_handle)s\nOnly this main parent Family determines the native Ancestor traversal."
+        ) % {
+            "name": name_displayer.display(person),
+            "id": person.get_gramps_id(),
+            "family_id": family.get_gramps_id(),
+            "family_handle": family_handle,
+        }
+        if references:
+            detail += "\n" + "\n".join(item[2] for item in references)
+        else:
+            detail += "\n" + _(
+                "No matching ChildRef exists for this child. The recorded main-parent path is retained; no biological or other child relationship is inferred."
+            )
+        reference_key = tuple(
+            (position, repr(signature)) for position, signature, _text in references
+        )
+        for slot, parent_handle in (
+            ("father", family.get_father_handle()),
+            ("mother", family.get_mother_handle()),
+        ):
+            if parent_handle:
+                yield {
+                    "handle": parent_handle,
+                    "key": (
+                        "parent",
+                        family_handle,
+                        slot,
+                        parent_handle,
+                        reference_key,
+                    ),
+                    "references": references,
+                    "detail": detail
+                    + "\n"
+                    + _("Recorded parent slot: %s")
+                    % (_("Father") if slot == "father" else _("Mother")),
+                    "targets": {"Parent": person.handle, "Family": family_handle},
+                }
+            else:
+                yield None

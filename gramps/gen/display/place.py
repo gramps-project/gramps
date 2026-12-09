@@ -27,6 +27,8 @@ Class handling displaying of places.
 #
 # ---------------------------------------------------------------
 import os
+import logging
+import tempfile
 import xml.dom.minidom
 
 # -------------------------------------------------------------------------
@@ -40,6 +42,10 @@ _ = glocale.translation.gettext
 from ..config import config
 from ..utils.location import get_location_list
 from ..lib import PlaceType
+from ..errors import ValidationError
+
+LOG = logging.getLogger(__name__)
+_UNGUARDED_FORMAT_FILE = object()
 
 
 # -------------------------------------------------------------------------
@@ -69,8 +75,8 @@ class PlaceDisplay:
             try:
                 self.load_formats()
                 return
-            except BaseException:
-                print(_("Error in '%s' file: cannot load.") % PLACE_FORMATS)
+            except Exception:
+                LOG.exception("Unable to load Place formats")
         pf = PlaceFormat(_("Full"), ":", "", 0, False)
         self.place_formats.append(pf)
 
@@ -92,6 +98,8 @@ class PlaceDisplay:
         else:
             if fmt == -1:
                 fmt = config.get("preferences.place-format")
+            if not 0 <= fmt < len(self.place_formats):
+                fmt = 0
             pf = self.place_formats[fmt]
             lang = pf.language
             all_places = get_location_list(db, place, date, lang)
@@ -150,26 +158,57 @@ class PlaceDisplay:
     def set_formats(self, formats):
         self.place_formats = formats
 
-    def load_formats(self):
+    def load_formats(self) -> None:
+        """Publish a complete XML catalogue after every format has been read."""
         dom = xml.dom.minidom.parse(PLACE_FORMATS)
-        top = dom.getElementsByTagName("place_formats")
+        try:
+            top = dom.getElementsByTagName("place_formats")
+            if not top:
+                raise ValidationError(_("Place format catalogue is missing."))
+            formats = []
+            for fmt in top[0].getElementsByTagName("format"):
+                name = fmt.attributes["name"].value
+                levels = fmt.attributes["levels"].value
+                language = fmt.attributes["language"].value
+                street = int(fmt.attributes["street"].value)
+                reverse = fmt.attributes["reverse"].value == "True"
+                formats.append(PlaceFormat(name, levels, language, street, reverse))
+            if not formats:
+                raise ValidationError(_("Place format catalogue is empty."))
+            self.set_formats(formats)
+        finally:
+            dom.unlink()
 
-        for fmt in top[0].getElementsByTagName("format"):
-            name = fmt.attributes["name"].value
-            levels = fmt.attributes["levels"].value
-            language = fmt.attributes["language"].value
-            street = int(fmt.attributes["street"].value)
-            reverse = fmt.attributes["reverse"].value == "True"
-            pf = PlaceFormat(name, levels, language, street, reverse)
-            self.place_formats.append(pf)
+    @staticmethod
+    def get_format_file_state() -> bytes | None:
+        """Read the exact saved file, distinguishing absence from read failure."""
+        try:
+            with open(PLACE_FORMATS, "rb") as stream:
+                return stream.read()
+        except FileNotFoundError:
+            return None
 
-        dom.unlink()
-
-    def save_formats(self):
+    def save_formats(
+        self,
+        formats: list[PlaceFormat] | None = None,
+        *,
+        expected: object = _UNGUARDED_FORMAT_FILE,
+    ) -> None:
+        """Atomically persist live or detached formats without publishing a draft."""
+        if (
+            expected is not _UNGUARDED_FORMAT_FILE
+            and self.get_format_file_state() != expected
+        ):
+            raise ValidationError(
+                _(
+                    "Saved Place formats changed. Reopen the editor before replacing them."
+                )
+            )
         doc = xml.dom.minidom.Document()
         place_formats = doc.createElement("place_formats")
         doc.appendChild(place_formats)
-        for fmt in self.place_formats:
+        catalogue = self.place_formats if formats is None else formats
+        for fmt in catalogue:
             node = doc.createElement("format")
             place_formats.appendChild(node)
             node.setAttribute("name", fmt.name)
@@ -177,8 +216,35 @@ class PlaceDisplay:
             node.setAttribute("language", fmt.language)
             node.setAttribute("street", str(fmt.street))
             node.setAttribute("reverse", str(fmt.reverse))
-        with open(PLACE_FORMATS, "w", encoding="utf-8") as f_d:
-            doc.writexml(f_d, addindent="  ", newl="\n", encoding="utf-8")
+        temporary = None
+        try:
+            descriptor, temporary = tempfile.mkstemp(
+                prefix=".place-formats-",
+                suffix=".xml",
+                dir=os.path.dirname(PLACE_FORMATS) or ".",
+            )
+            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                doc.writexml(stream, addindent="  ", newl="\n", encoding="utf-8")
+                stream.flush()
+                os.fsync(stream.fileno())
+            if (
+                expected is not _UNGUARDED_FORMAT_FILE
+                and self.get_format_file_state() != expected
+            ):
+                raise ValidationError(
+                    _(
+                        "Saved Place formats changed. Reopen the editor before replacing them."
+                    )
+                )
+            os.replace(temporary, PLACE_FORMATS)
+            temporary = None
+        finally:
+            doc.unlink()
+            if temporary is not None:
+                try:
+                    os.unlink(temporary)
+                except OSError:
+                    LOG.warning("Unable to remove temporary Place format file")
 
 
 def _get_offset(value, index):

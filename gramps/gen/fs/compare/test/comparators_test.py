@@ -26,7 +26,8 @@ import shutil
 import tempfile
 import types
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
+from typing import Any
 
 ROOT_DIR = os.path.abspath(
     os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "..")
@@ -69,6 +70,7 @@ os.environ["GRAMPS_RESOURCES"] = _ensure_test_resources()
 os.environ["HOME"] = os.environ.get("HOME") or tempfile.mkdtemp(prefix="gramps-home-")
 
 from gramps.gen.fs.compare.comparators import (
+    compare_parents,
     _child_id_for_rel,
     _child_rel_matches_family,
     _find_best_fs_fact_match,
@@ -423,3 +425,101 @@ class TestCoupleLoopUnrelatedCoupleSkipped(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# -------------------------------------------------------------------------
+# TestParentComparisonIds
+# -------------------------------------------------------------------------
+class TestParentComparisonIds(unittest.TestCase):
+    """Incoming parent identities must match their displayed comparison values."""
+
+    def test_parent_rows_keep_local_and_incoming_identities_separate(self) -> None:
+        """Both payload forms preserve IDs for absent, differing and matching parents."""
+        from gramps.gen.fs.fs_import import deserializer
+        from gramps.gen.lib import Attribute, Family, Person
+
+        for kind, gender in (("father", "Male"), ("mother", "Female")):
+            for payload in ("_parents", "_parentsCP"):
+                for state in ("incoming", "different", "local", "matching"):
+                    with self.subTest(kind=kind, payload=payload, state=state):
+                        child = Person()
+                        local = Person()
+                        local.handle = "local-parent"
+                        attr = Attribute()
+                        attr.set_type("_FSFTID")
+                        attr.set_value("INCOMING" if state == "matching" else "LOCAL")
+                        local.add_attribute(attr)
+                        family = Family()
+                        getattr(family, "set_" + kind + "_handle")(local.handle)
+                        if state != "incoming":
+                            child.add_parent_family_handle("local-family")
+                        db = MagicMock()
+                        db.get_family_from_handle.return_value = family
+                        db.get_person_from_handle.return_value = local
+                        incoming = deserializer.Person()
+                        deserializer.parse(
+                            incoming,
+                            {
+                                "id": "INCOMING",
+                                "gender": {"type": "http://gedcomx.org/" + gender},
+                                "names": [
+                                    {
+                                        "preferred": True,
+                                        "nameForms": [
+                                            {
+                                                "fullText": "Incoming Parent",
+                                                "parts": [
+                                                    {
+                                                        "type": "http://gedcomx.org/Given",
+                                                        "value": "Incoming",
+                                                    }
+                                                ],
+                                            }
+                                        ],
+                                    }
+                                ],
+                            },
+                        )
+                        ref = types.SimpleNamespace(resourceId="INCOMING")
+                        relationship = types.SimpleNamespace(
+                            person1=ref, person2=None, parent1=ref, parent2=None
+                        )
+                        profile: Any = types.SimpleNamespace(
+                            id="CHILD", _parents=[], _parentsCP=[]
+                        )
+                        if state != "local":
+                            setattr(profile, payload, [relationship])
+                        target = "gramps.gen.fs.compare.comparators."
+                        with (
+                            patch.dict(
+                                deserializer.Person.index,
+                                {"INCOMING": incoming},
+                                clear=True,
+                            ),
+                            patch(target + "_ensure_fs_people") as fetch,
+                            patch(target + "person_dates_str", return_value=""),
+                            patch(target + "fs_person_dates_str", return_value=""),
+                        ):
+                            row = next(
+                                row
+                                for row in compare_parents(db, child, profile)
+                                if row.kind == kind
+                            )
+                        self.assertEqual(
+                            row.fs_id, "" if state == "local" else "INCOMING"
+                        )
+                        self.assertEqual(
+                            row.gr_handle, None if state == "incoming" else local.handle
+                        )
+                        self.assertEqual(
+                            row.status,
+                            {
+                                "incoming": "yellow3",
+                                "different": "orange",
+                                "local": "yellow",
+                                "matching": "green",
+                            }[state],
+                        )
+                        if state == "different":
+                            self.assertIn("LOCAL", row.gr_value)
+                            self.assertIn("INCOMING", row.fs_value)

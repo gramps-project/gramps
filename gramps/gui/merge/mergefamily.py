@@ -35,6 +35,7 @@ from ..display import display_help
 from gramps.gen.errors import MergeError
 from ..dialog import ErrorDialog
 from ..managedwindow import ManagedWindow
+from ..mergeworkspace import reviewed_merge
 from gramps.gen.merge import MergePersonQuery, MergeFamilyQuery
 
 # -------------------------------------------------------------------------
@@ -60,6 +61,7 @@ class MergeFamily(ManagedWindow):
 
     def __init__(self, dbstate, uistate, track, handle1, handle2):
         ManagedWindow.__init__(self, uistate, track, self.__class__)
+        self.dbstate = dbstate
         self.database = dbstate.db
         self.fy1 = self.database.get_family_from_handle(handle1)
         self.fy2 = self.database.get_family_from_handle(handle2)
@@ -188,6 +190,7 @@ class MergeFamily(ManagedWindow):
         """Display the relevant portion of the Gramps manual"""
         display_help(webpage=WIKI_HELP_PAGE, section=WIKI_HELP_SEC)
 
+    @reviewed_merge
     def cb_merge(self, obj):
         """
         Perform the merge of the families when the merge button is clicked.

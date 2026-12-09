@@ -75,6 +75,7 @@ _ = glocale.translation.sgettext
 from ..lib.name import Name
 from ..lib.nameorigintype import NameOriginType
 from ..lib.json_utils import object_to_data
+from ..utils.grampslocale import GrampsLocale
 
 try:
     from ..config import config
@@ -375,7 +376,9 @@ class NameDisplay:
     format_funcs: dict[str, Callable] = {}
     raw_format_funcs: dict[str, Callable] = {}
 
-    def __init__(self, xlocale=glocale):
+    def __init__(
+        self, xlocale: GrampsLocale = glocale, *, update_preferences: bool = True
+    ) -> None:
         """
         Initialize the NameDisplay class.
 
@@ -384,6 +387,8 @@ class NameDisplay:
 
         :param xlocale: allow selection of the displayer script
         :type xlocale: a GrampsLocale instance
+        :param update_preferences: register and initialise shared preferences;
+            disable for short-lived, read-only report previews
         """
         global WITH_GRAMPS_CONFIG
         global PAT_AS_SURN
@@ -410,20 +415,23 @@ class NameDisplay:
 
         self.LNFN_STR = "%s" + COMMAGLYPH + " %s %s"
 
-        self.name_formats = {}
+        self.name_formats: dict[int, tuple[str, str, bool, Callable, Callable]] = {}
 
         if WITH_GRAMPS_CONFIG:
             self.default_format = config.get("preferences.name-format")
             if self.default_format == 0:
                 self.default_format = Name.LNFN
-                config.set("preferences.name-format", self.default_format)
+                if update_preferences:
+                    config.set("preferences.name-format", self.default_format)
             # if only one surname, see if pa/ma should be considered as
             # 'the' surname.
-            PAT_AS_SURN = config.get("preferences.patronimic-surname")
-            config.connect("preferences.patronimic-surname", self.change_pa_sur)
+            if update_preferences:
+                PAT_AS_SURN = config.get("preferences.patronimic-surname")
+                config.connect("preferences.patronimic-surname", self.change_pa_sur)
         else:
             self.default_format = Name.LNFN
-            PAT_AS_SURN = False
+            if update_preferences:
+                PAT_AS_SURN = False
 
         # preinit the name formats, this should be updated with the data
         # in the database once a database is loaded
@@ -588,7 +596,7 @@ class NameDisplay:
 
     # -------------------------------------------------------------------------
 
-    def _gen_raw_func(self, format_str):
+    def _gen_raw_func(self, format_str: str, *, strict: bool = False) -> Callable:
         """The job of building the name from a format string is rather
         expensive and it is called lots and lots of times. So it is worth
         going to some length to optimise it as much as possible.
@@ -720,9 +728,9 @@ class NameDisplay:
             "g": ("raw_data['famnick']", "familynick", _("familynick")),
         }
         args = "raw_data"
-        return self._make_fn(format_str, d, args)
+        return self._make_fn(format_str, d, args, strict=strict)
 
-    def _gen_cooked_func(self, format_str):
+    def _gen_cooked_func(self, format_str: str, *, strict: bool = False) -> Callable:
         """The job of building the name from a format string is rather
         expensive and it is called lots and lots of times. So it is worth
         going to some length to optimise it as much as possible.
@@ -842,7 +850,28 @@ class NameDisplay:
             "g": ("famnick", "familynick", _("familynick")),
         }
         args = "first,raw_surname_list,suffix,title,call,nick,famnick"
-        return self._make_fn(format_str, d, args)
+        return self._make_fn(format_str, d, args, strict=strict)
+
+    def validate_format(self, name: Name, format_str: str) -> str:
+        """Preview a complete draft without caching an error fallback function."""
+        if not format_str.strip():
+            raise NameDisplayError(_("Enter a name format."))
+        function = self._gen_cooked_func(format_str, strict=True)
+        self._gen_raw_func(format_str, strict=True)
+        try:
+            return function(
+                name.first_name,
+                [object_to_data(surname) for surname in name.surname_list],
+                name.suffix,
+                name.title,
+                name.call,
+                name.nick,
+                name.famnick,
+            )
+        except (ValueError, TypeError) as error:
+            raise NameDisplayError(
+                _("Invalid or incomplete format definition.")
+            ) from error
 
     def format_str(self, name, format_str):
         return self._format_str_base(
@@ -1156,7 +1185,14 @@ class NameDisplay:
             )
         return name
 
-    def _make_fn(self, format_str, d, args):
+    def _make_fn(
+        self,
+        format_str: str,
+        d: dict[str, tuple[str, str, str]],
+        args: str,
+        *,
+        strict: bool = False,
+    ) -> Callable:
         """
         Create the name display function and handles dependent punctuation.
         """
@@ -1236,7 +1272,7 @@ class NameDisplay:
 
         # This compiled pattern should match all of the format codes.
         pat = re.compile("|".join(patterns))
-        param = ()
+        param: tuple[str, ...] = ()
         mat = pat.search(format_str)
         while mat:
             match_pattern = mat.group(0)  # the matching pattern
@@ -1266,10 +1302,14 @@ def fn(%s):
             ",".join(param),
         )
         try:
-            result = {}
+            result: dict[str, Callable[..., str]] = {}
             exec(s, globals(), result)
             return result["fn"]
-        except SyntaxError:
+        except SyntaxError as error:
+            if strict:
+                raise NameDisplayError(
+                    _("Invalid or incomplete format definition.")
+                ) from error
             LOG.error(
                 "Wrong name format string %s\n"
                 "ERROR, Edit Name format in Preferences->Display to correct\n"

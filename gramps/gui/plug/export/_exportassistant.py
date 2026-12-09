@@ -64,6 +64,15 @@ from gramps.gen.utils.file import find_folder, get_new_filename
 from ...managedwindow import ManagedWindow
 from ...dialog import ErrorDialog
 from ...user import User
+from ...activity import ActivityKind, ActivityOutcome, activity_for
+from ...backupresult import SavedCopy, saved_copies_for
+from ._exportreview import (
+    CompanionFileCheck,
+    ExportReview,
+    result_information,
+    format_guidance,
+    text_label,
+)
 
 # -------------------------------------------------------------------------
 #
@@ -114,6 +123,15 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
 
         self.writestarted = False
         self.confirm = None
+        self.export_diagnostics: list[str] = []
+        self.recovery_copy: SavedCopy | None = None
+        self.recovery_error = ""
+        self.modern = config.get("interface.modern-workspace")
+        self.pages = dict(_ExportAssistant_pages)
+        if self.modern:
+            for name in ("fileselect", "confirm", "summary"):
+                self.pages[name] += 1
+            self.pages["review"] = 3
 
         # set export mode and busy mode to avoid all other operations
         self.uistate.set_export_mode(True)
@@ -150,6 +168,12 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
         self.create_page_intro()
         self.create_page_exporttypes()
         self.create_page_options()
+        if self.modern:
+            self.review = ExportReview(self)
+            self.append_page(self.review)
+            self.set_page_title(self.review, _("Review scope and media"))
+            self.set_page_type(self.review, Gtk.AssistantPageType.CONTENT)
+            self.set_page_complete(self.review, True)
         self.create_page_fileselect()
         self.create_page_confirm()
         # no progress page, looks ugly, and user needs to hit forward at end!
@@ -166,8 +190,63 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
         """Override ManagedWindow method."""
         return (self.top_title, self.top_title)
 
+    def scroll_page(self, content: Gtk.Widget) -> Gtk.Widget:
+        """Keep every original control reachable in smaller Modern windows."""
+        if not self.modern:
+            return content
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroll.add(content)
+        return scroll
+
     def create_page_intro(self):
         """Create the introduction page."""
+        if self.modern:
+            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+            page.set_border_width(24)
+            page.add(text_label(_("Export and backup"), "gramps-workspace-title"))
+            page.add(
+                text_label(_("Create a copy for recovery, sharing or another program."))
+            )
+            for title, description in (
+                (
+                    _("1. Choose your format"),
+                    _(
+                        "Use native XML (.gramps) Package for native recovery with readable media. Use an exchange format when sharing with another program."
+                    ),
+                ),
+                (
+                    _("2. Set scope and privacy"),
+                    _(
+                        "Keep all existing filters and exporter options. Review the chosen records, format limits and media before choosing a destination."
+                    ),
+                ),
+                (
+                    _("3. Export and check recovery"),
+                    _(
+                        "Export a separate copy, then review the result. Test a backup by restoring it into a separate family tree."
+                    ),
+                ),
+            ):
+                card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+                card.get_style_context().add_class("gramps-person-card")
+                card.add(text_label(title, "gramps-person-section"))
+                card.add(text_label(description))
+                page.add(card)
+            page.add(
+                text_label(
+                    _(
+                        "Changes to your current tree are already saved in its database. Creating an export does not replace that tree."
+                    )
+                )
+            )
+            page = self.scroll_page(page)
+            page.show_all()
+            self.append_page(page)
+            self.set_page_title(page, _("Export and backup"))
+            self.set_page_complete(page, True)
+            self.set_page_type(page, Gtk.AssistantPageType.INTRO)
+            return
         label = Gtk.Label(label=self.get_intro_text())
         label.set_line_wrap(True)
         label.set_use_markup(True)
@@ -219,13 +298,23 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
             button.set_tooltip_text(description)
             self.format_buttons.append(button)
             grid.attach(button, 0, 2 * ix, 2, 1)
+            if self.modern:
+                description_label = text_label(description)
+                description_label.set_margin_start(28)
+                description_label.set_margin_bottom(12)
+                grid.attach(description_label, 0, 2 * ix + 1, 2, 1)
             if ix == recent_type:
                 button.set_active(True)
             ix += 1
 
         box.pack_start(grid, False, False, 0)
 
-        page = box
+        if self.modern:
+            page = Gtk.ScrolledWindow()
+            page.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            page.add(box)
+        else:
+            page = box
 
         page.show_all()
 
@@ -240,6 +329,9 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
         page.set_border_width(0)
         page.set_spacing(12)
 
+        self.options_box = page
+        page = self.scroll_page(page)
+
         page.show_all()
 
         self.append_page(page)
@@ -253,14 +345,14 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
         Normally, go to next page, however, before options,
         we decide if options to show
         """
-        if pagenumber == _ExportAssistant_pages["exporttypes"]:
+        if pagenumber == self.pages["exporttypes"]:
             # decide if options need to be shown:
             self.option_box_instance = None
             ix = self.get_selected_format_index()
             if not self.map_exporters[ix].get_config():
                 # no options needed
                 return pagenumber + 2
-        elif pagenumber == _ExportAssistant_pages["options"]:
+        elif pagenumber == self.pages.get("review", self.pages["options"]):
             # need to check to see if we should show file selection
             if self.option_box_instance and hasattr(
                 self.option_box_instance, "no_fileselect"
@@ -272,7 +364,7 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
     def create_options(self):
         """This method gets the option page, and fills it with the options."""
         option = self.get_selected_format_index()
-        vbox = self.get_nth_page(_ExportAssistant_pages["options"])
+        vbox = self.options_box
         config_title, config_box_class = self.map_exporters[option].get_config()
         # self.set_page_title(vbox, config_title)
         # remove present content of the vbox
@@ -293,7 +385,7 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
         vbox.show_all()
 
         # We silently assume all options lead to accepted behavior
-        self.set_page_complete(vbox, True)
+        self.set_page_complete(self.get_nth_page(self.pages["options"]), True)
 
     def create_page_fileselect(self):
         self.chooser = Gtk.FileChooserWidget(action=Gtk.FileChooserAction.SAVE)
@@ -306,6 +398,9 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
 
         # created, folder and name not set
         self.folder_is_set = False
+        self.destination_exporter = None
+        self.destination_folder: str | None = None
+        self.destination_name: str | None = None
 
         # connect changes in filechooser with check to mark page complete
         self.chooser.connect("selection-changed", self.check_fileselect)
@@ -331,6 +426,18 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
         show=True
         """
         filename = filechooser.get_filename()
+        if (
+            self.destination_exporter
+            is self.map_exporters[self.get_selected_format_index()]
+        ):
+            folder = filechooser.get_current_folder()
+            if not folder and filename:
+                folder = find_folder(filename)
+            if folder:
+                self.destination_folder = folder
+            self.destination_name = filechooser.get_current_name()
+            if filename and not self.destination_name:
+                self.destination_name = os.path.basename(filename)
         if not filename:
             self.set_page_complete(filechooser, False)
         else:
@@ -351,6 +458,9 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
         self.confirm = Gtk.Label()
         self.confirm.set_line_wrap(True)
         self.confirm.set_use_markup(True)
+        if self.modern:
+            self.confirm.set_max_width_chars(65)
+            self.confirm.set_xalign(0)
         self.confirm.show()
 
         image = Gtk.Image()
@@ -359,12 +469,30 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         box.set_border_width(12)
         box.set_spacing(6)
-        box.pack_start(image, False, False, 5)
+        if self.modern:
+            box.pack_start(
+                text_label(_("Ready to export"), "gramps-workspace-title"),
+                False,
+                False,
+                5,
+            )
+            box.pack_start(
+                text_label(
+                    _(
+                        "Use Back to revisit scope, privacy, media and destination. Apply creates the copy using the selected exporter."
+                    )
+                ),
+                False,
+                False,
+                5,
+            )
+        else:
+            box.pack_start(image, False, False, 5)
         box.pack_start(self.confirm, False, False, 5)
         self.progressbar = Gtk.ProgressBar()
         box.pack_start(self.progressbar, False, False, 0)
 
-        page = box
+        page = self.scroll_page(box)
         self.append_page(page)
         self.set_page_title(page, _("Final confirmation"))
         self.set_page_type(page, Gtk.AssistantPageType.CONFIRM)
@@ -380,14 +508,39 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
 
         image = Gtk.Image()
         image.set_from_file(SPLASH)
-        vbox.pack_start(image, False, False, 5)
+        if self.modern:
+            vbox.pack_start(
+                text_label(_("Export result"), "gramps-workspace-title"),
+                False,
+                False,
+                5,
+            )
+        else:
+            vbox.pack_start(image, False, False, 5)
 
         self.labelsum = Gtk.Label()
         self.labelsum.set_line_wrap(True)
         self.labelsum.set_use_markup(True)
         vbox.pack_start(self.labelsum, False, False, 0)
+        if self.modern:
+            self.result_details = text_label("")
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            card.get_style_context().add_class("gramps-person-card")
+            card.add(text_label(_("Output and recovery"), "gramps-person-section"))
+            card.add(self.result_details)
+            self.companion_check = CompanionFileCheck()
+            card.add(self.companion_check)
+            self.restore_copy_button = Gtk.Button(
+                label=_("Restore this copy into a new tree")
+            )
+            self.restore_copy_button.set_sensitive(False)
+            self.restore_copy_button.connect("clicked", self.cb_restore_copy)
+            card.add(self.restore_copy_button)
+            self.restore_copy_status = text_label("")
+            card.add(self.restore_copy_status)
+            vbox.pack_start(card, False, False, 12)
 
-        page = vbox
+        page = self.scroll_page(vbox)
         page.show_all()
 
         self.append_page(page)
@@ -408,6 +561,24 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
     def do_cancel(self):
         self.do_close()
 
+    def cb_restore_copy(self, button: Gtk.Button) -> None:
+        """Release export mode before the exact native separate-tree recovery route."""
+        receipt = self.recovery_copy
+        if receipt is None or self.writestarted:
+            return
+        reason = receipt.unavailable_reason()
+        if reason:
+            self.restore_copy_status.set_text(reason)
+            return
+        manager = getattr(self.uistate, "viewmanager", None)
+        if manager is None:
+            self.restore_copy_status.set_text(
+                _("The native Family Tree manager is unavailable.")
+            )
+            return
+        self.do_close()
+        manager.restore_saved_copy(receipt)
+
     def do_prepare(self, page):
         """
         The "prepare" signal is emitted when a new page is set as the
@@ -419,6 +590,8 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
         # determine if we go backward or forward
         page_number = self.get_current_page()
         assert page == self.get_nth_page(page_number)
+        if self.modern and hasattr(self, "review") and page is not self.review:
+            self.review.cb_destroy(self.review)
         if page_number <= self.__previous_page:
             back = True
         else:
@@ -430,18 +603,28 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
             # to last page after backward move
             self.set_page_complete(self.get_nth_page(self.__previous_page), False)
 
-        elif page_number == _ExportAssistant_pages["options"]:
+        elif page_number == self.pages["options"]:
             self.create_options()
             self.set_page_complete(page, True)
+        elif self.modern and page_number == self.pages["review"]:
+            self.review.refresh()
+            self.set_page_complete(page, True)
         elif page == self.chooser:
-            # next page is the file chooser, reset filename, keep folder where user was
-            folder, name = self.suggest_filename()
-            page.set_action(Gtk.FileChooserAction.SAVE)
-            if self.folder_is_set:
-                page.set_current_name(name)
+            # Keep the draft when returning to the same export format.
+            exporter = self.map_exporters[self.get_selected_format_index()]
+            if self.folder_is_set and self.destination_exporter is exporter:
+                folder = self.destination_folder
+                name = self.destination_name
             else:
-                page.set_current_name(name)
+                folder, name = self.suggest_filename()
+                self.destination_exporter = exporter
+                self.destination_folder = folder
+                self.destination_name = name
+            page.set_action(Gtk.FileChooserAction.SAVE)
+            if folder:
                 page.set_current_folder(folder)
+            page.set_current_name(name or "")
+            if not self.folder_is_set:
                 self.folder_is_set = True
             # see if page is complete with above
             self.check_fileselect(page, show=True)
@@ -502,13 +685,15 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
             # Set the page_complete status
             self.set_page_complete(page, page_complete)
             # If it is ok, then look for alternate confirm_text
-            if (
+            custom_confirmation = (
                 page_complete
                 and self.option_box_instance
                 and hasattr(self.option_box_instance, "confirm_text")
-            ):
+            )
+            if custom_confirmation:
                 # Override message
                 confirm_text = self.option_box_instance.confirm_text
+            self.confirm.set_use_markup(bool(custom_confirmation))
             self.confirm.set_label(confirm_text)
             self.progressbar.hide()
 
@@ -534,9 +719,16 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
                     "not alter the copy you have just made. "
                 )
                 # add test, what is dir
-                conclusion_text += (
-                    "\n\n" + _("Filename: %s") % self.chooser.get_filename()
-                )
+                if not (
+                    self.option_box_instance
+                    and hasattr(self.option_box_instance, "no_fileselect")
+                ):
+                    conclusion_text += (
+                        "\n\n" + _("Filename: %s") % self.chooser.get_filename()
+                    )
+                export_message = getattr(self.option_box_instance, "export_message", "")
+                if export_message:
+                    conclusion_text += "\n\n" + export_message
             else:
                 conclusion_title = _("Saving failed")
                 conclusion_text = _(
@@ -546,7 +738,57 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
                     "It was only "
                     "a copy of your data that failed to save."
                 )
-            self.labelsum.set_label(conclusion_text)
+            self.labelsum.set_text(conclusion_text)
+            if self.modern:
+                self.labelsum.set_xalign(0)
+                self.labelsum.set_max_width_chars(65)
+                self.labelsum.set_text(
+                    _(
+                        "The exporter finished. Review the output and recovery information below."
+                    )
+                    if success
+                    else _("The export failed. Review the error before trying again.")
+                )
+                exporter = self.map_exporters[self.get_selected_format_index()]
+                filename = (
+                    ""
+                    if (
+                        self.option_box_instance
+                        and hasattr(self.option_box_instance, "no_fileselect")
+                    )
+                    else self.chooser.get_filename()
+                )
+                self.result_details.set_text(
+                    result_information(
+                        filename or "",
+                        bool(success),
+                        exporter.get_module_name(),
+                        "\n".join(self.export_diagnostics),
+                    )
+                    + (
+                        "\n\n" + getattr(self.option_box_instance, "export_message", "")
+                        if success
+                        and getattr(self.option_box_instance, "export_message", "")
+                        else ""
+                    )
+                )
+                self.companion_check.configure(
+                    getattr(self.option_box_instance, "export_outputs", {}),
+                    bool(success)
+                    and exporter.get_module_name().removeprefix(
+                        "gramps.plugins.export."
+                    )
+                    == "exportgedcom",
+                )
+                self.restore_copy_button.set_sensitive(self.recovery_copy is not None)
+                self.restore_copy_status.set_text(
+                    _(
+                        "Review this exact recovery file in the Family Tree manager. "
+                        "Restoration creates a separate tree; opening it is explicit."
+                    )
+                    if self.recovery_copy is not None
+                    else self.recovery_error
+                )
             self.set_page_title(page, conclusion_title)
             self.set_page_complete(page, True)
         else:
@@ -605,6 +847,11 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
 
         """
         success = False
+        self.export_diagnostics = []
+        self.recovery_copy = None
+        self.recovery_error = ""
+        operation = activity_for(self.dbstate).start(ActivityKind.EXPORT)
+        self._activity_operation = operation
         try:
             if self.option_box_instance and hasattr(
                 self.option_box_instance, "no_fileselect"
@@ -615,26 +862,66 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
                 config.set("paths.recent-export-dir", os.path.split(filename)[0])
             ix = self.get_selected_format_index()
             config.set("behavior.recent-export-type", ix)
-            export_function = self.map_exporters[ix].get_export_function()
+            exporter = self.map_exporters[ix]
+            export_function = exporter.get_export_function()
             success = export_function(
                 self.dbstate.db,
                 filename,
-                User(error=ErrorDialog, parent=self.window, callback=self.callback),
+                User(
+                    error=self.cb_export_error,
+                    parent=self.window,
+                    callback=self.callback,
+                    activity=operation,
+                ),
                 self.option_box_instance,
             )
-        except:
+            if success:
+                # Capture the declared recovery output from this invocation,
+                # rather than resolving a format or filename on a later click.
+                try:
+                    self.recovery_copy, self.recovery_error = saved_copies_for(
+                        self.dbstate
+                    ).remember(
+                        filename,
+                        exporter.get_module_name(),
+                        format_guidance(exporter.get_module_name())[1],
+                        _("Generated by %s") % exporter.get_name().replace("_", ""),
+                        getattr(self.option_box_instance, "export_outputs", None),
+                    )
+                except Exception as error:
+                    log.exception("Could not retain native export recovery handoff")
+                    self.recovery_error = str(error) or type(error).__name__
+        except Exception as error:
             # an error not catched in the export_function itself
             success = False
+            self.export_diagnostics.append(str(error) or type(error).__name__)
             log.error(_("Error exporting your Family Tree"), exc_info=True)
+        finally:
+            operation.finish(
+                ActivityOutcome.EXPORT_SUCCESS
+                if success
+                else ActivityOutcome.EXPORT_FAILED
+            )
+            self._activity_operation = None
         return success
+
+    def cb_export_error(
+        self, title: str, error: str = "", parent: Gtk.Window | None = None
+    ) -> None:
+        """Retain literal exporter diagnostics and preserve the native dialog."""
+        operation = getattr(self, "_activity_operation", None)
+        if operation is not None:
+            operation.mark_problem()
+        diagnostic = "\n".join(text for text in (str(title), str(error)) if text)
+        if diagnostic:
+            self.export_diagnostics.append(diagnostic)
+        ErrorDialog(title, error, parent=parent)
 
     def pre_save(self, page):
         """Since we are in 'prepare', the next page is not yet shown, so
         modify the 'confirm' page text and show the progress bar
         """
-        self.confirm.set_label(
-            _("Please wait while your data is selected and exported")
-        )
+        self.confirm.set_text(_("Please wait while your data is selected and exported"))
         self.writestarted = True
         self.progressbar.show()
         self.show_all()
@@ -665,10 +952,13 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
             Gtk.main_iteration()
 
     def pulse_progressbar(self, value, text=None):
+        operation = getattr(self, "_activity_operation", None)
+        if operation is not None:
+            operation.update(value)
         self.progressbar.set_fraction(min(value / 100.0, 1.0))
         if text:
             self.progressbar.set_text("%s: %d%%" % (text, value))
-            self.confirm.set_label(
+            self.confirm.set_text(
                 _("Please wait while your data is selected and exported") + "\n" + text
             )
         else:

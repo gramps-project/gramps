@@ -24,6 +24,7 @@
 #
 # -------------------------------------------------------------------------
 import time
+from typing import Any
 
 # -------------------------------------------------------------------------
 #
@@ -150,6 +151,133 @@ class SidebarFilter(DbGUIElement):
 
     def get_widget(self):
         return self.vbox
+
+    def capture_task_state(self) -> dict[str, Any]:
+        """Snapshot unfinished controls without constructing or applying a filter."""
+        state: dict[str, Any] = {}
+        monitored = {
+            value.obj
+            for value in vars(self).values()
+            if isinstance(value, widgets.MonitoredDataType)
+        }
+        for name, control in vars(self).items():
+            if isinstance(control, widgets.MonitoredDataType):
+                state[name] = (
+                    "type",
+                    control.get_val().serialize(),
+                    control.obj.get_child().get_text(),
+                )
+            elif isinstance(control, widgets.DateEntry):
+                state[name] = ("date", control.entry.get_text())
+            elif isinstance(control, widgets.PlaceWithin):
+                state[name] = (
+                    "distance",
+                    control.entry.get_text(),
+                    control.unit.get_active(),
+                )
+            elif isinstance(control, Gtk.Entry):
+                state[name] = ("text", control.get_text())
+            elif isinstance(control, Gtk.ToggleButton):
+                state[name] = ("toggle", control.get_active())
+            elif isinstance(control, Gtk.ComboBox) and control not in monitored:
+                node = control.get_active_iter()
+                model = control.get_model()
+                if name == "tag":
+                    index = control.get_active() - 1
+                    key = (
+                        self.__tag_list[index][1]
+                        if 0 <= index < len(self.__tag_list)
+                        else None
+                    )
+                    state[name] = ("tag", key)
+                elif name == "generic":
+                    selected = model[node][1] if node is not None else None
+                    state[name] = ("filter", selected.get_name() if selected else None)
+                else:
+                    key = (
+                        tuple(
+                            value
+                            for value in model[node]
+                            if isinstance(value, (str, int, float, bool))
+                        )
+                        if node is not None
+                        else None
+                    )
+                    entry = (
+                        control.get_child().get_text()
+                        if control.get_has_entry()
+                        else None
+                    )
+                    state[name] = ("choice", key, entry)
+        state["message"] = (
+            self.msg_label.get_text(),
+            self.msg_label.get_style_context().has_class("error"),
+        )
+        return state
+
+    def restore_task_state(self, state: dict[str, Any]) -> None:
+        """Restore a draft against current models while leaving applied results alone."""
+        # Regex toggling updates case sensitivity; restore its final choice last.
+        names = sorted(state, key=lambda name: name == "sensitive_regex")
+        for name in names:
+            if name == "message":
+                continue
+            control = getattr(self, name, None)
+            saved = state[name]
+            kind, value = saved[:2]
+            if kind == "type" and isinstance(control, widgets.MonitoredDataType):
+                control.set_val(value)
+                control.update()
+                control.obj.get_child().set_text(saved[2])
+            elif kind == "date" and isinstance(control, widgets.DateEntry):
+                control.entry.set_text(value)
+            elif kind == "distance" and isinstance(control, widgets.PlaceWithin):
+                control.entry.set_text(value)
+                control.unit.set_active(saved[2])
+            elif kind == "text" and isinstance(control, Gtk.Entry):
+                control.set_text(value)
+            elif kind == "toggle" and isinstance(control, Gtk.ToggleButton):
+                control.set_active(value)
+            elif kind in ("tag", "filter", "choice") and isinstance(
+                control, Gtk.ComboBox
+            ):
+                selected = -1
+                if kind == "tag":
+                    selected = next(
+                        (
+                            index + 1
+                            for index, (_title, handle) in enumerate(self.__tag_list)
+                            if handle == value
+                        ),
+                        0,
+                    )
+                else:
+                    for index, row in enumerate(control.get_model()):
+                        key = (
+                            (row[1].get_name() if row[1] else None)
+                            if kind == "filter"
+                            else tuple(
+                                item
+                                for item in row
+                                if isinstance(item, (str, int, float, bool))
+                            )
+                        )
+                        if key == value:
+                            selected = index
+                            break
+                    if kind == "filter" and selected < 0:
+                        selected = 0
+                control.set_active(selected)
+                if kind == "choice" and control.get_has_entry():
+                    control.get_child().set_text(saved[2] or "")
+        if "message" in state:
+            text, error = state["message"]
+            self.msg_label.set_text(text)
+            context = self.msg_label.get_style_context()
+            if error:
+                context.add_class("error")
+            else:
+                context.remove_class("error")
 
     def create_widget(self):
         pass
@@ -372,9 +500,6 @@ class SidebarFilter(DbGUIElement):
         """
         from gramps.gen.filters import reload_custom_filters
 
-        filterdb.save()
-        reload_custom_filters()
-        self.uistate.emit("filters-changed", (self.namespace,))
         self.set_filters_to_name(filter_name)
 
     def set_filters_to_name(self, filter_name):
@@ -404,7 +529,11 @@ class SidebarFilter(DbGUIElement):
         return True
 
     def define_filter(self, _obj):
-        self.filterdb = gramps.gen.filters.CustomFilters
+        from gramps.gen.filters import FilterList
+        from gramps.gen.const import CUSTOM_FILTERS
+
+        self.filterdb = FilterList(CUSTOM_FILTERS)
+        self.filterdb.load()
         the_filter = self.get_filter()
         if the_filter is None:
             self.msg_label.set_text(_("Supply at least one value"))
@@ -422,7 +551,7 @@ class SidebarFilter(DbGUIElement):
                 rule.list[2] = str(rule.list[2])
             new_rules.append(rule)
         the_filter.flist = new_rules
-        comment = _("Created by Filter gramplet on {today}").format(
+        comment = _("Created by Filter research widget on {today}").format(
             today=time.strftime("%Y-%m-%d", time.localtime())
         )
         the_filter.set_comment(comment)
@@ -440,6 +569,5 @@ class SidebarFilter(DbGUIElement):
         )
 
     def update(self):
-        self.filterdb.save()
-        reload_custom_filters()
-        self.uistate.emit("filters-changed", (self.namespace,))
+        """Refresh after the definition editor has persisted the shared library."""
+        self.on_filters_changed(self.namespace)

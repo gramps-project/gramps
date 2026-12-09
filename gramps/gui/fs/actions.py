@@ -23,7 +23,7 @@ import os
 import re
 import threading
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urlencode, urlparse
 
 import gi
@@ -37,6 +37,9 @@ from gramps.gen.db import DbTxn
 from gramps.gen.display.name import displayer as name_displayer
 from gramps.gen.fs import tags as fs_tags
 from gramps.gen.fs import tree as fs_tree
+from gramps.gen.fs import lifecycle
+from gramps.gen.fs.hints import review_history, save_local_receipt
+from gramps.gen.errors import HandleError, ValidationError
 from gramps.gen.lib import Family, Person, EventRef, EventRoleType, EventType
 from gramps.gen.fs.actions import (
     _bind_global_session,
@@ -66,12 +69,140 @@ from gramps.gui.dialog import ErrorDialog, OkDialog, QuestionDialog2
 from . import sync_directions
 from . import ui as fs_ui
 from .compare.window import CompareWindow
+from .relatives import review_relatives
 from .fs_import.importer import FSToGrampsImporter
 from .person import fsg_sync as FSG_Sync
 
 _ = glocale.translation.gettext
 
 _FS_ID_RE = re.compile(r"\b([A-Z0-9]{4}-[A-Z0-9]{3})\b", re.IGNORECASE)
+
+
+def change_tree_connection(
+    dbstate: Any,
+    session: Any,
+    parent: Gtk.Window,
+    connected: bool,
+) -> bool:
+    """Change this account/tree binding without editing evidence or signing out."""
+    database = dbstate.db
+    if not dbstate.is_open() or not session or not session.logged:
+        return False
+    epoch = session.authorization_epoch
+    text = (
+        _(
+            "Enable native FamilySearch requests for this tree and account? "
+            "No request is sent by reconnecting. Existing provider links are retained."
+        )
+        if connected
+        else _(
+            "Stop new native FamilySearch requests for this tree and account? "
+            "Cached provider data and active review drafts will expire. Account "
+            "sign-in, imported local records, evidence, media and provider links "
+            "are retained. A request already sent cannot be recalled."
+        )
+    )
+    question = QuestionDialog2(
+        _("Reconnect this tree") if connected else _("Disconnect this tree"),
+        GLib.markup_escape_text(text),
+        _("Reconnect") if connected else _("Disconnect"),
+        _("Cancel"),
+        parent=parent,
+    )
+    if not question.run():
+        return False
+    if (
+        dbstate.db is not database
+        or not database.is_open()
+        or session is not fs_tree._fs_session
+        or not session.logged
+        or session.authorization_epoch != epoch
+    ):
+        _error(
+            parent,
+            _("Connection unchanged"),
+            _("The tree or account changed. Reopen Connections."),
+        )
+        return False
+    try:
+        review_history(database, session).set_connected(connected)
+        lifecycle.invalidate()
+    except (OSError, ValueError) as error:
+        _error(parent, _("Connection unchanged"), str(error))
+        return False
+    return True
+
+
+def remove_provider_link(
+    dbstate: Any,
+    session: Any,
+    handle: Any,
+    parent: Gtk.Window,
+) -> bool:
+    """Remove one reviewed local mapping with native Undo and no remote delete."""
+    database = dbstate.db
+    if not dbstate.is_open() or database.readonly or database.transaction is not None:
+        return False
+    try:
+        person = database.get_person_from_handle(handle) if handle else None
+    except HandleError:
+        return False
+    identifier = _get_fs_id(person)
+    if person is None or not identifier:
+        return False
+    snapshot, revision = person.serialize(), database.has_changed
+    message = _(
+        "Remove the FamilySearch link %(id)s from %(name)s? Imported facts, "
+        "citations, media and restricted-origin tags stay in the tree. This "
+        "does not delete a website profile or sign out. Undo can restore the link."
+    ) % {"id": identifier, "name": person.get_primary_name().get_regular_name()}
+    question = QuestionDialog2(
+        _("Remove provider link"),
+        GLib.markup_escape_text(message),
+        _("Remove link"),
+        _("Cancel"),
+        parent=parent,
+    )
+    if not question.run():
+        return False
+    try:
+        if (
+            dbstate.db is not database
+            or not database.is_open()
+            or database.readonly
+            or database.has_changed != revision
+            or database.transaction is not None
+        ):
+            raise ValidationError(_("The tree changed. Review the link again."))
+        current = database.get_person_from_handle(handle)
+        if current is None or current.serialize() != snapshot:
+            raise ValidationError(_("The person changed. Review the link again."))
+        with DbTxn(_("Remove FamilySearch provider link"), database) as txn:
+            _set_fs_id(current, "")
+            database.commit_person(current, txn)
+        lifecycle.invalidate()
+    except Exception as error:
+        _error(parent, _("Provider link could not be removed"), str(error))
+        return False
+    if session and session.logged:
+        failure = save_local_receipt(
+            database,
+            session,
+            identifier,
+            handle,
+            "applied",
+            [
+                {
+                    "record_type": "Person",
+                    "handle": str(handle),
+                    "operation": "provider-link-removed",
+                    "fields": "_FSFTID",
+                }
+            ],
+        )
+        if failure:
+            _info(parent, _("Provider link removed"), failure)
+    return True
 
 
 # ------------------------------------------------------------
@@ -201,6 +332,11 @@ def link_familysearch_id(dbstate, uistate, track, person, session, parent, edito
 
 def compare_person(dbstate, uistate, track, person, session, parent, editor=None):
     _bind_global_session(session)
+    try:
+        lifecycle.bind_context(session, dbstate.db)
+    except ValidationError as error:
+        _info(parent, _("FamilySearch connection"), str(error))
+        return
 
     fsid = _get_fs_id(person)
     if not fsid:
@@ -231,116 +367,6 @@ def compare_person(dbstate, uistate, track, person, session, parent, editor=None
 # --------------------------
 # Relatives chooser dialog
 # --------------------------
-
-
-def _pick_fsid_list(parent, title: str, rows: list[tuple[str, str, bool]]) -> list[str]:
-    """
-    rows: [(fsid, label, exists)]
-    returns selected fsids
-    """
-    dlg = Gtk.Dialog(title=title, transient_for=parent, flags=0)
-    dlg.get_style_context().add_class("fs-rel-import-dialog")
-    fs_ui.set_headerbar(dlg, title)
-
-    dlg.add_button(_("Cancel"), Gtk.ResponseType.CANCEL)
-    dlg.add_button(_("Import selected"), Gtk.ResponseType.OK)
-
-    box = dlg.get_content_area()
-    box.get_style_context().add_class("fs-rel-import-wrap")
-    box.set_spacing(10)
-    box.set_margin_top(10)
-    box.set_margin_bottom(10)
-    box.set_margin_start(10)
-    box.set_margin_end(10)
-
-    store = Gtk.ListStore(bool, str, str, bool)
-    existing_ct = 0
-    for fsid, label, exists in rows:
-        if exists:
-            existing_ct += 1
-        store.append([not exists, label, fsid, bool(exists)])
-
-    total = len(rows)
-    new_ct = total - existing_ct
-
-    top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-    top.get_style_context().add_class("fs-rel-import-panel")
-
-    lbl_counts = Gtk.Label(
-        label=_("{total} found - {new} new - {existing} already in tree").format(
-            total=total, new=new_ct, existing=existing_ct
-        )
-    )
-    lbl_counts.set_xalign(0.0)
-    top.pack_start(lbl_counts, True, True, 0)
-
-    btn_none = Gtk.Button(label=_("Select none"))
-    btn_new = Gtk.Button(label=_("Select all new"))
-
-    def do_none(_btn):
-        for row in store:
-            row[0] = False
-
-    def do_new(_btn):
-        for row in store:
-            row[0] = not row[3]
-
-    btn_none.connect("clicked", do_none)
-    btn_new.connect("clicked", do_new)
-
-    top.pack_end(btn_new, False, False, 0)
-    top.pack_end(btn_none, False, False, 0)
-
-    tv = Gtk.TreeView(model=store)
-    tv.get_style_context().add_class("fs-rel-import-treeview")
-    fs_ui.tune_treeview(tv)
-
-    cr_toggle = Gtk.CellRendererToggle()
-    cr_toggle.connect(
-        "toggled", lambda _w, path: store[path].__setitem__(0, not store[path][0])
-    )
-    col_toggle = Gtk.TreeViewColumn(_("Import"), cr_toggle, active=0)
-    tv.append_column(col_toggle)
-
-    cr_text = Gtk.CellRendererText()
-    col_label = Gtk.TreeViewColumn(_("Person"), cr_text, text=1)
-
-    def _label_cell_func(_col, cell, model, itr, _data=None):
-        try:
-            exists = bool(model.get_value(itr, 3))
-        except Exception:
-            exists = False
-
-        if exists:
-            fs_ui.set_cell_bg(cell, "green")
-        else:
-            fs_ui.clear_cell_bg(cell)
-
-    col_label.set_cell_data_func(cr_text, _label_cell_func)
-    tv.append_column(col_label)
-
-    box.add(top)
-    box.add(
-        fs_ui.build_legend_row(
-            [("green", _("Already in tree")), ("gray", _("New (will import)"))],
-            hint=_("Tip: uncheck anything you don't want to import."),
-            wrap_class="fs-rel-import-legend",
-        )
-    )
-    box.add(fs_ui.wrap_scroller(tv, min_h=320))
-
-    dlg.show_all()
-    resp = dlg.run()
-    chosen: list[str] = []
-    if resp == Gtk.ResponseType.OK:
-        chosen = [row[2] for row in store if row[0] and row[2]]
-    dlg.destroy()
-    return chosen
-
-
-# ------------------------
-# Import pipeline wrapper
-# ------------------------
 
 
 def _familysearch_integration_enabled() -> bool:
@@ -538,6 +564,8 @@ def _search_familysearch_people(
             endpoint = "/platform/tree/search?" + urlencode({"q": query, "count": "25"})
             data = get_json(endpoint, headers=headers)
 
+    if not isinstance(data, dict) or not data or data.get("errors"):
+        raise RuntimeError(_("FamilySearch did not return a readable search response."))
     results: list[_FamilySearchSearchResult] = []
     seen: set[str] = set()
     for entry in _search_entries(data):
@@ -547,30 +575,6 @@ def _search_familysearch_people(
         seen.add(result.fsid)
         results.append(result)
     return results
-
-
-def _import_full_person(dbstate, uistate, fsid: str, verbosity: int = 0) -> None:
-    _ensure_status_schema(dbstate.db)
-
-    class _Caller:
-        def __init__(self, dbstate, uistate):
-            self.dbstate = dbstate
-            self.uistate = uistate
-
-    caller = _Caller(dbstate, uistate)
-
-    importer = FSToGrampsImporter()
-    importer.noreimport = False
-    importer.asc = 0
-    importer.desc = 0
-    importer.include_spouses = False
-    importer.include_notes = False
-    importer.include_sources = False
-    importer.refresh_signals = False
-    importer.verbosity = verbosity
-    importer.import_cpr = False  # avoid double relationship creation
-
-    importer.import_tree(caller, fsid)
 
 
 def _person_name_for_ui(person: Any) -> str:
@@ -632,7 +636,7 @@ def _bulk_import_options_dialog(
     fs_ui.set_headerbar(dlg, _("Bulk import relatives"))
 
     dlg.add_button(_("Cancel"), Gtk.ResponseType.CANCEL)
-    import_button = dlg.add_button(_("Import"), Gtk.ResponseType.OK)
+    import_button = dlg.add_button(_("Review records"), Gtk.ResponseType.OK)
     import_button.get_style_context().add_class("suggested-action")
 
     box = dlg.get_content_area()
@@ -732,13 +736,14 @@ def _bulk_import_options_dialog(
 
 
 def _empty_tree_start_person_dialog(
-    parent: Gtk.Window, session: Any
+    parent: Gtk.Window, session: Any, *, current: Callable[[], bool] | None = None
 ) -> _FamilySearchSearchResult | None:
-    """Ask for the FamilySearch person that should seed an empty tree."""
-    dlg = Gtk.Dialog(
-        title=_("Start FamilySearch import"), transient_for=parent, modal=True
+    """Choose a provider profile for a new tree or for evidence review."""
+    title = (
+        _("Find a FamilySearch profile") if current else _("Start FamilySearch import")
     )
-    fs_ui.set_headerbar(dlg, _("Start FamilySearch import"))
+    dlg = Gtk.Dialog(title=title, transient_for=parent, modal=True)
+    fs_ui.set_headerbar(dlg, title)
 
     dlg.add_button(_("Cancel"), Gtk.ResponseType.CANCEL)
     import_button = dlg.add_button(_("Continue"), Gtk.ResponseType.OK)
@@ -754,9 +759,16 @@ def _empty_tree_start_person_dialog(
     box.set_margin_end(12)
 
     intro = Gtk.Label(
-        label=_(
-            "Choose the FamilySearch person to use as the starting point for "
-            "this new Gramps tree."
+        label=(
+            _(
+                "Choose the FamilySearch person to use as the starting point for "
+                "this new Gramps tree."
+            )
+            if not current
+            else _(
+                "Enter an ID or search FamilySearch using only the terms you choose to send. "
+                "Select a profile to review as a possible match for the selected person."
+            )
         )
     )
     intro.set_xalign(0.0)
@@ -849,6 +861,11 @@ def _empty_tree_start_person_dialog(
 
     def cb_search(*_args: Any) -> None:
         """Search FamilySearch on a worker thread and populate the result list."""
+        if current and not current():
+            dlg.response(Gtk.ResponseType.CANCEL)
+            return
+        if not search_button.get_sensitive():
+            return
         raw_query = (search_entry.get_text() or "").strip()
         direct_fsid = _familysearch_id_from_text(raw_query)
         if direct_fsid:
@@ -861,12 +878,16 @@ def _empty_tree_start_person_dialog(
             return
 
         store.clear()
+        id_entry.set_text("")
         search_button.set_sensitive(False)
         status_label.set_text(_("Searching FamilySearch..."))
 
         def _do_search() -> None:
             outcome: list[_FamilySearchSearchResult] | Exception
             try:
+                if current and not current():
+                    GLib.idle_add(_on_search_done, [])
+                    return
                 outcome = _search_familysearch_people(session, raw_query)
             except Exception as exc:
                 outcome = exc
@@ -874,6 +895,9 @@ def _empty_tree_start_person_dialog(
 
         def _on_search_done(outcome: Any) -> bool:
             if not dlg_alive[0]:
+                return False
+            if current and not current():
+                dlg.response(Gtk.ResponseType.CANCEL)
                 return False
             if isinstance(outcome, Exception):
                 status_label.set_text(
@@ -885,9 +909,20 @@ def _empty_tree_start_person_dialog(
             for result in results:
                 store.append([result.fsid, result.name, result.life])
             if results:
-                selection.select_path(0)
+                if not current:
+                    selection.select_path(0)
                 status_label.set_text(
-                    _("Search results: %(count)d") % {"count": len(results)}
+                    _("Search results: %(count)d · %(screening)s")
+                    % {
+                        "count": len(results),
+                        "screening": (
+                            _("Unscreened")
+                            if current or config.get("hints.mode") == "off"
+                            else _(
+                                "Cannot assess yet — choose a local person before identity comparison"
+                            )
+                        ),
+                    }
                 )
             else:
                 status_label.set_text(_("No FamilySearch people found."))
@@ -915,6 +950,55 @@ def _empty_tree_start_person_dialog(
         return result
 
     return _FamilySearchSearchResult(fsid=fsid, name=_("FamilySearch person"))
+
+
+def find_profile_for_review(
+    dbstate: Any, uistate: Any, handle: str, session: Any
+) -> None:
+    """Search deliberately, then review the chosen identity without automatic linking."""
+    from gramps.gui.fs.session import get_active_session
+
+    database = dbstate.db
+    if database.readonly or not database.has_person_handle(handle):
+        return
+    epoch = session.authorization_epoch
+    try:
+        lifecycle.bind_context(session, database)
+    except ValidationError as error:
+        _info(uistate.window, _("FamilySearch connection"), str(error))
+        return
+    generation = lifecycle.generation
+
+    def current() -> bool:
+        """Reject requests and replies from a retired tree or account."""
+        return (
+            dbstate.db is database
+            and get_active_session() is session
+            and session.logged
+            and session.authorization_epoch == epoch
+            and lifecycle.generation == generation
+            and _familysearch_integration_enabled()
+        )
+
+    if not current():
+        return
+    result = _empty_tree_start_person_dialog(uistate.window, session, current=current)
+    if (
+        not result
+        or not current()
+        or not database.is_open()
+        or database.readonly
+        or not database.has_person_handle(handle)
+    ):
+        return
+    try:
+        lifecycle.check_connection(session)
+        review_history(database, session).offer("FamilySearch", result.fsid, handle)
+    except (ValidationError, ValueError, OSError) as error:
+        _info(uistate.window, _("Could not open profile review"), str(error))
+        return
+    _bind_global_session(session)
+    review_incoming_identity(dbstate, uistate, session, result.fsid, uistate.window)
 
 
 def _run_bulk_import_from_options(
@@ -951,23 +1035,103 @@ def _run_bulk_import_from_options(
     importer.import_cpr = bool(options["import_cpr"])
     importer.verbosity = 0
 
-    importer.import_tree(caller, fsid)
-    tree_imp = getattr(importer, "fs_TreeImp", None)
-    if tree_imp is None:
-        return False
+    return importer.import_tree(caller, fsid)
 
-    if not list(getattr(tree_imp, "persons", []) or []):
-        _error(
+
+def review_incoming_identity(
+    dbstate: Any,
+    uistate: Any,
+    session: Any,
+    fsid: str,
+    parent: Gtk.Window,
+) -> bool:
+    """Review one provider identity against local matches before creating data."""
+    database = dbstate.db
+    if (
+        not dbstate.is_open()
+        or database.readonly
+        or not session
+        or not session.logged
+        or not _familysearch_integration_enabled()
+    ):
+        _info(
             parent,
-            _("FamilySearch"),
+            _("Review incoming identity"),
             _(
-                "No FamilySearch person was imported. Check the selected person "
-                "ID and try again."
+                "Open a writable tree and sign in to FamilySearch before reviewing an identity."
             ),
         )
         return False
-
-    return True
+    epoch = session.authorization_epoch
+    dialog = Gtk.Dialog(
+        title=_("Review a FamilySearch identity"), transient_for=parent, modal=True
+    )
+    dialog.add_button(_("Cancel"), Gtk.ResponseType.CANCEL)
+    dialog.add_button(_("Retrieve for review"), Gtk.ResponseType.OK)
+    body = dialog.get_content_area()
+    body.set_border_width(16)
+    body.set_spacing(10)
+    explanation = Gtk.Label(
+        label=_(
+            "Retrieve this profile and its permitted source metadata by ID. No local "
+            "names or dates are sent. Review existing local matches, choose another "
+            "unlinked person, or deliberately create a new person. Nothing is saved "
+            "until Apply selected. Relatives are excluded from this retrieval."
+        ),
+        xalign=0,
+    )
+    explanation.set_line_wrap(True)
+    explanation.set_max_width_chars(70)
+    body.pack_start(explanation, False, False, 0)
+    entry = Gtk.Entry()
+    entry.set_text(fsid)
+    entry.set_placeholder_text(_("FamilySearch Person ID"))
+    entry.get_accessible().set_name(_("FamilySearch Person ID to retrieve"))
+    entry.set_activates_default(True)
+    dialog.set_default_response(Gtk.ResponseType.OK)
+    body.pack_start(entry, False, False, 0)
+    dialog.show_all()
+    response = dialog.run()
+    identifier = _familysearch_id_from_text(entry.get_text())
+    dialog.destroy()
+    if response != Gtk.ResponseType.OK:
+        return False
+    if not identifier:
+        _error(
+            parent,
+            _("Review incoming identity"),
+            _("Enter a valid FamilySearch Person ID."),
+        )
+        return False
+    if (
+        dbstate.db is not database
+        or not database.is_open()
+        or session is not fs_tree._fs_session
+        or not session.logged
+        or session.authorization_epoch != epoch
+    ):
+        _error(
+            parent,
+            _("Review incoming identity"),
+            _("The tree or account changed. Reopen review."),
+        )
+        return False
+    return _run_bulk_import_from_options(
+        dbstate,
+        uistate,
+        parent,
+        identifier,
+        {
+            "asc": 0,
+            "desc": 0,
+            "include_spouses": False,
+            "noreimport": False,
+            "include_sources": True,
+            "include_notes": True,
+            "import_cpr": False,
+        },
+        session,
+    )
 
 
 def offer_empty_tree_import(
@@ -1078,293 +1242,60 @@ def bulk_import_relatives(
 # ---------------------------------------
 
 
-def import_parents(dbstate, uistate, track, person, session, parent, editor=None):
+def import_parents(
+    dbstate: Any,
+    uistate: Any,
+    track: Any,
+    person: Person,
+    session: Any,
+    parent: Gtk.Window,
+    editor: Any = None,
+) -> None:
+    """Review parents, their evidence and explicit links before one Apply."""
     _bind_global_session(session)
-
-    fsid = _get_fs_id(person)
-    if not fsid:
-        _info(
+    if not _get_fs_id(person) or not _require_ready_person(dbstate, parent, person):
+        return
+    if (
+        review_relatives(
+            dbstate,
+            person,
+            session,
             parent,
-            _("FamilySearch"),
-            _("No FamilySearch ID linked. Click 'Link FamilySearch ID' first."),
+            "parents",
+            lambda endpoint: _platform_json(session, endpoint),
         )
-        return
-    me_handle = _require_ready_person(dbstate, parent, person)
-    if not me_handle:
-        return
-
-    _ensure_status_schema(dbstate.db)
-
-    try:
-        data = _platform_json(session, f"/platform/tree/persons/{fsid}/parents")
-    except Exception as err:
-        _error(
-            parent,
-            _("FamilySearch"),
-            _("Failed to fetch parents: {e}").format(e=err),
-        )
-        return
-
-    persons = {p.get("id"): p for p in (data.get("persons") or []) if p.get("id")}
-    caprs = data.get("childAndParentsRelationships") or []
-
-    parent_ids: list[str] = []
-    for rel in caprs:
-        child = (rel.get("child") or {}).get("resourceId")
-        if child != fsid:
-            continue
-        p1 = (rel.get("parent1") or {}).get("resourceId")
-        p2 = (rel.get("parent2") or {}).get("resourceId")
-        for pid in (p1, p2):
-            if pid and pid != fsid and pid not in parent_ids:
-                parent_ids.append(pid)
-
-    if not parent_ids:
-        _info(
-            parent,
-            _("FamilySearch"),
-            _("No parents found on FamilySearch for this person."),
-        )
-        return
-
-    db = dbstate.db
-    rows = []
-    for pid in parent_ids:
-        nm = _fs_display_name(persons.get(pid, {}) or {}) or pid
-        exists = _find_person_by_fsid(db, pid) is not None
-        label = f"{nm} [{pid}]" + (_("  - already in tree") if exists else "")
-        rows.append((pid, label, exists))
-
-    chosen = _pick_fsid_list(parent, _("Import parents"), rows)
-    if not chosen:
-        return
-
-    imported_parents: list[Person] = []
-    for pid in chosen:
-        _import_full_person(dbstate, uistate, pid, verbosity=0)
-        pr = _find_person_by_fsid(db, pid)
-        if pr:
-            imported_parents.append(pr)
-
-    if not imported_parents:
-        _error(
-            parent,
-            _("FamilySearch"),
-            _("Parents imported but could not be located in the local database."),
-        )
-        return
-
-    with DbTxn(_("FamilySearch: Link parents"), db) as txn:
-        child = db.get_person_from_handle(me_handle)
-
-        fam = None
-        fam_handle = None
-
-        if not (child.get_parent_family_handle_list() or []):
-            parent_handles = set(
-                p.handle
-                for p in imported_parents
-                if p is not None and getattr(p, "handle", None)
-            )
-            if len(parent_handles) >= 2:
-                fam = _find_existing_family_for_parents(db, parent_handles)
-                if fam:
-                    fam_handle = fam.handle
-                    _ensure_person_has_parent_family_handle(db, txn, child, fam_handle)
-
-        if fam is None:
-            for fh in child.get_parent_family_handle_list() or []:
-                f = db.get_family_from_handle(fh)
-                if not f:
-                    continue
-                if (not f.get_father_handle()) or (not f.get_mother_handle()):
-                    fam = f
-                    fam_handle = fh
-                    break
-
-        if fam is None:
-            fam = Family()
-            db.add_family(fam, txn)
-            fam_handle = fam.get_handle()
-            _ensure_person_has_parent_family_handle(db, txn, child, fam_handle)
-
-        if _ensure_child_in_family(db, fam, child.handle):
-            db.commit_family(fam, txn)
-
-        for p in imported_parents:
-            _place_parent_in_family(db, fam, p.handle)
-            _ensure_person_has_family_handle(db, txn, p, fam_handle)
-
-        db.commit_family(fam, txn)
-
-    if editor is not None and hasattr(editor, "_update_families"):
-        try:
-            editor._update_families()
-        except Exception:
-            pass
-
-    _info(parent, _("FamilySearch"), _("Parent(s) imported and linked."))
+        and editor is not None
+        and hasattr(editor, "_update_families")
+    ):
+        editor._update_families()
 
 
-def import_children(dbstate, uistate, track, person, session, parent, editor=None):
+def import_children(
+    dbstate: Any,
+    uistate: Any,
+    track: Any,
+    person: Person,
+    session: Any,
+    parent: Gtk.Window,
+    editor: Any = None,
+) -> None:
+    """Review children, their evidence and explicit links before one Apply."""
     _bind_global_session(session)
-
-    fsid = _get_fs_id(person)
-    if not fsid:
-        _info(
+    if not _get_fs_id(person) or not _require_ready_person(dbstate, parent, person):
+        return
+    if (
+        review_relatives(
+            dbstate,
+            person,
+            session,
             parent,
-            _("FamilySearch"),
-            _("No FamilySearch ID linked. Click 'Link FamilySearch ID' first."),
+            "children",
+            lambda endpoint: _platform_json(session, endpoint),
         )
-        return
-    me_handle = _require_ready_person(dbstate, parent, person)
-    if not me_handle:
-        return
-
-    _ensure_status_schema(dbstate.db)
-
-    try:
-        data = _platform_json(session, f"/platform/tree/persons/{fsid}/children")
-    except Exception as err:
-        _error(
-            parent,
-            _("FamilySearch"),
-            _("Failed to fetch children: {e}").format(e=err),
-        )
-        return
-
-    persons = {p.get("id"): p for p in (data.get("persons") or []) if p.get("id")}
-    caprs = data.get("childAndParentsRelationships") or []
-
-    child_map: dict[str, str | None] = {}
-    for rel in caprs:
-        child = (rel.get("child") or {}).get("resourceId")
-        p1 = (rel.get("parent1") or {}).get("resourceId")
-        p2 = (rel.get("parent2") or {}).get("resourceId")
-        if not child:
-            continue
-        if p1 == fsid:
-            child_map[child] = p2 if p2 and p2 != fsid else None
-        elif p2 == fsid:
-            child_map[child] = p1 if p1 and p1 != fsid else None
-
-    child_ids = [cid for cid in child_map.keys() if cid and cid != fsid]
-    if not child_ids:
-        _info(
-            parent,
-            _("FamilySearch"),
-            _("No children found on FamilySearch for this person."),
-        )
-        return
-
-    db = dbstate.db
-    rows = []
-    for cid in sorted(set(child_ids)):
-        cn = _fs_display_name(persons.get(cid, {}) or {}) or cid
-        other = child_map.get(cid)
-        other_label = ""
-        if other:
-            other_name = _fs_display_name(persons.get(other, {}) or {}) or other
-            other_label = _(" (other parent: {name})").format(name=other_name)
-        exists = _find_person_by_fsid(db, cid) is not None
-        label = f"{cn}{other_label} [{cid}]" + (
-            _("  - already in tree") if exists else ""
-        )
-        rows.append((cid, label, exists))
-
-    chosen = _pick_fsid_list(parent, _("Import children"), rows)
-    if not chosen:
-        return
-
-    imported_children: list[Person] = []
-    for cid in chosen:
-        _import_full_person(dbstate, uistate, cid, verbosity=0)
-        ch = _find_person_by_fsid(db, cid)
-        if ch:
-            imported_children.append(ch)
-
-    other_parent_ids = sorted(set(filter(None, (child_map.get(cid) for cid in chosen))))
-    for other_parent_id in other_parent_ids:
-        if _find_person_by_fsid(db, other_parent_id) is None:
-            _import_full_person(dbstate, uistate, other_parent_id, verbosity=0)
-
-    if not imported_children:
-        _error(
-            parent,
-            _("FamilySearch"),
-            _("Children imported but could not be located in the local database."),
-        )
-        return
-
-    with DbTxn(_("FamilySearch: Link children"), db) as txn:
-        me = db.get_person_from_handle(me_handle)
-
-        my_fams: list[Family] = []
-        for fh in me.get_family_handle_list() or []:
-            f = db.get_family_from_handle(fh)
-            if f:
-                my_fams.append(f)
-
-        for ch in imported_children:
-            other_parent_fsid = None
-            for cid in chosen:
-                p = _find_person_by_fsid(db, cid)
-                if p and p.handle == ch.handle:
-                    other_parent_fsid = child_map.get(cid)
-                    break
-
-            other_parent = (
-                _find_person_by_fsid(db, other_parent_fsid)
-                if other_parent_fsid
-                else None
-            )
-            if other_parent_fsid and other_parent is None:
-                continue
-
-            fam = None
-            if other_parent:
-                for f in my_fams:
-                    if _family_other_parent_handle(f, me.handle) == other_parent.handle:
-                        fam = f
-                        break
-
-            if fam is None:
-                for f in my_fams:
-                    if _family_other_parent_handle(f, me.handle):
-                        continue
-                    if other_parent and list(f.get_child_ref_list() or []):
-                        continue
-                    fam = f
-                    break
-
-            if fam is None:
-                fam = Family()
-                if me.get_gender() == Person.MALE:
-                    fam.set_father_handle(me.handle)
-                elif me.get_gender() == Person.FEMALE:
-                    fam.set_mother_handle(me.handle)
-                else:
-                    fam.set_father_handle(me.handle)
-                db.add_family(fam, txn)
-                db.commit_family(fam, txn)
-                my_fams.append(fam)
-                _ensure_person_has_family_handle(db, txn, me, fam.handle)
-
-            if other_parent:
-                _place_parent_in_family(db, fam, other_parent.handle)
-                _ensure_person_has_family_handle(db, txn, other_parent, fam.handle)
-
-            if _ensure_child_in_family(db, fam, ch.handle):
-                db.commit_family(fam, txn)
-            _ensure_person_has_parent_family_handle(db, txn, ch, fam.handle)
-
-    if editor is not None and hasattr(editor, "_update_families"):
-        try:
-            editor._update_families()
-        except Exception:
-            pass
-
-    _info(parent, _("FamilySearch"), _("Child(ren) imported and linked."))
+        and editor is not None
+        and hasattr(editor, "_update_families")
+    ):
+        editor._update_families()
 
 
 def import_spouse(dbstate, uistate, track, person, session, parent, editor=None):
@@ -1373,142 +1304,32 @@ def import_spouse(dbstate, uistate, track, person, session, parent, editor=None)
     )
 
 
-def import_spouses(dbstate, uistate, track, person, session, parent, editor=None):
+def import_spouses(
+    dbstate: Any,
+    uistate: Any,
+    track: Any,
+    person: Person,
+    session: Any,
+    parent: Gtk.Window,
+    editor: Any = None,
+) -> None:
+    """Review spouses, their evidence and explicit links before one Apply."""
     _bind_global_session(session)
-
-    fsid = _get_fs_id(person)
-    if not fsid:
-        _info(
+    if not _get_fs_id(person) or not _require_ready_person(dbstate, parent, person):
+        return
+    if (
+        review_relatives(
+            dbstate,
+            person,
+            session,
             parent,
-            _("FamilySearch"),
-            _("No FamilySearch ID linked. Click 'Link FamilySearch ID' first."),
+            "spouses",
+            lambda endpoint: _platform_json(session, endpoint),
         )
-        return
-    me_handle = _require_ready_person(dbstate, parent, person)
-    if not me_handle:
-        return
-
-    _ensure_status_schema(dbstate.db)
-
-    try:
-        data = _platform_json(session, f"/platform/tree/persons/{fsid}/spouses")
-    except Exception as err:
-        _error(
-            parent,
-            _("FamilySearch"),
-            _("Failed to fetch spouses: {e}").format(e=err),
-        )
-        return
-
-    persons = {p.get("id"): p for p in (data.get("persons") or []) if p.get("id")}
-    rels = data.get("relationships") or []
-    caprs = data.get("childAndParentsRelationships") or []
-
-    spouse_ids: set[str] = set()
-
-    for rel in rels:
-        p1 = (rel.get("person1") or {}).get("resourceId")
-        p2 = (rel.get("person2") or {}).get("resourceId")
-        if p1 == fsid and p2:
-            spouse_ids.add(p2)
-        elif p2 == fsid and p1:
-            spouse_ids.add(p1)
-
-    for rel in caprs:
-        p1 = (rel.get("parent1") or {}).get("resourceId")
-        p2 = (rel.get("parent2") or {}).get("resourceId")
-        if p1 == fsid and p2:
-            spouse_ids.add(p2)
-        elif p2 == fsid and p1:
-            spouse_ids.add(p1)
-
-    spouse_ids.discard(fsid)
-    if not spouse_ids:
-        _info(
-            parent,
-            _("FamilySearch"),
-            _("No spouses found on FamilySearch for this person."),
-        )
-        return
-
-    db = dbstate.db
-    rows = []
-    for sid in sorted(spouse_ids):
-        nm = _fs_display_name(persons.get(sid, {}) or {}) or sid
-        exists = _find_person_by_fsid(db, sid) is not None
-        label = f"{nm} [{sid}]" + (_("  - already in tree") if exists else "")
-        rows.append((sid, label, exists))
-
-    chosen = _pick_fsid_list(parent, _("Import spouse(s)"), rows)
-    if not chosen:
-        return
-
-    imported_spouses: list[Person] = []
-    for sid in chosen:
-        _import_full_person(dbstate, uistate, sid, verbosity=0)
-        sp = _find_person_by_fsid(db, sid)
-        if sp:
-            imported_spouses.append(sp)
-
-    if not imported_spouses:
-        _error(
-            parent,
-            _("FamilySearch"),
-            _("Spouses imported but could not be located in the local database."),
-        )
-        return
-
-    with DbTxn(_("FamilySearch: Link spouses"), db) as txn:
-        me = db.get_person_from_handle(me_handle)
-
-        my_fams: list[Family] = []
-        for fh in me.get_family_handle_list() or []:
-            f = db.get_family_from_handle(fh)
-            if f:
-                my_fams.append(f)
-
-        for sp in imported_spouses:
-            fam = None
-            for f in my_fams:
-                other = _family_other_parent_handle(f, me.handle)
-                if other == sp.handle:
-                    fam = f
-                    break
-
-            if fam is None:
-                for f in my_fams:
-                    if _family_other_parent_handle(f, me.handle):
-                        continue
-                    if list(f.get_child_ref_list() or []):
-                        continue
-                    fam = f
-                    break
-
-            if fam is None:
-                fam = Family()
-                if me.get_gender() == Person.MALE:
-                    fam.set_father_handle(me.handle)
-                elif me.get_gender() == Person.FEMALE:
-                    fam.set_mother_handle(me.handle)
-                else:
-                    fam.set_father_handle(me.handle)
-                db.add_family(fam, txn)
-                db.commit_family(fam, txn)
-                my_fams.append(fam)
-
-            _place_parent_in_family(db, fam, sp.handle)
-            db.commit_family(fam, txn)
-
-            _ensure_person_has_family_handle(db, txn, me, fam.handle)
-            _ensure_person_has_family_handle(db, txn, sp, fam.handle)
-
-    if editor is not None and hasattr(editor, "_update_families"):
-        try:
-            editor._update_families()
-        except Exception:
-            pass
-
-    _info(parent, _("FamilySearch"), _("Spouse(s) imported and linked."))
+        and editor is not None
+        and hasattr(editor, "_update_families")
+    ):
+        editor._update_families()
 
 
 def import_parent_family(dbstate, uistate, track, person, session, parent, editor=None):
@@ -1551,63 +1372,50 @@ def import_partner(dbstate, uistate, track, person, session, parent, editor=None
 
 
 def clear_cache(dbstate, uistate, track, person, session, parent, editor=None) -> None:
-    _bind_global_session(session)
-
-    cleared_indexes = 0
-    cleared_disk = False
-    disk_path = ""
-
-    try:
-        for _name, obj in list(vars(deserialize).items()):
-            idx = getattr(obj, "_index", None)
-            if isinstance(idx, dict):
-                idx.clear()
-                cleared_indexes += 1
-    except Exception as err:
-        _dbg(f"clear_cache: gedcomx index clear failed: {err}")
-
-    try:
-        try:
-            fs_tree._fs_session = session
-        except Exception:
-            pass
-
-        new_tree: Any = fs_tree.Tree()
-        try:
-            setattr(new_tree, "_getsources", False)
-        except Exception:
-            pass
-
-        setattr(FSG_Sync.FSG_Sync, "fs_Tree", new_tree)
-    except Exception as err:
-        _dbg(f"clear_cache: fs_Tree reset failed: {err}")
-
-    try:
-        cache_dir = os.path.dirname(cache_mod.__file__)
-        disk_path = cache_dir
-        FsCache = getattr(cache_mod, "_FsCache", None)
-        if FsCache:
-            cache = FsCache(cache_dir)
-            for meth in ("clear", "clear_all", "purge", "wipe", "reset"):
-                fn = getattr(cache, meth, None)
-                if callable(fn):
-                    fn()
-                    cleared_disk = True
-                    break
-    except Exception as err:
-        _dbg(f"clear_cache: disk cache clear failed: {err}")
-
-    msg = []
-    msg.append(_("Cleared GEDCOMX in-memory indices: {n}").format(n=cleared_indexes))
-    msg.append(_("Reset shared FS Tree cache: yes"))
-    if cleared_disk:
-        msg.append(_("Cleared on-disk cache: yes ({path})").format(path=disk_path))
-    else:
-        msg.append(
-            _("Cleared on-disk cache: (not available / not supported by cache helper)")
+    """Preview and forget volatile provider data without deleting local evidence."""
+    database = dbstate.db
+    if not dbstate.is_open() or not session or not session.logged:
+        return
+    epoch, generation = session.authorization_epoch, lifecycle.generation
+    records, metadata = lifecycle.cache_summary()
+    message = _(
+        "Discard %(records)d cached provider entries and %(metadata)d transient "
+        "metadata entries? Active comparison/import drafts will expire and must "
+        "be reopened. Imported records, local source files, copied media, "
+        "provider links, credentials and saved review receipts remain. Legacy "
+        "unscoped disk caches are not used or deleted by this action."
+    ) % {"records": records, "metadata": metadata}
+    question = QuestionDialog2(
+        _("Forget transient provider data"),
+        GLib.markup_escape_text(message),
+        _("Forget transient data"),
+        _("Cancel"),
+        parent=parent,
+    )
+    if not question.run():
+        return
+    if (
+        dbstate.db is not database
+        or not database.is_open()
+        or session is not fs_tree._fs_session
+        or not session.logged
+        or session.authorization_epoch != epoch
+        or lifecycle.generation != generation
+    ):
+        _info(
+            parent,
+            _("Cache unchanged"),
+            _("The tree or account changed. Review the cache again."),
         )
-
-    _info(parent, _("FamilySearch"), "\n".join(msg))
+        return
+    lifecycle.invalidate()
+    _info(
+        parent,
+        _("Transient provider data forgotten"),
+        _(
+            "Reopen comparisons to retrieve fresh data. Imported local evidence and review history were retained."
+        ),
+    )
 
 
 def tags_dialog(dbstate, uistate, track, person, session, parent, editor=None) -> None:
@@ -1685,159 +1493,16 @@ def _refresh_editor_person_views(editor) -> None:
 
 
 def sync_this_person(
-    dbstate, uistate, track, person, session, parent, editor=None
+    dbstate: Any,
+    uistate: Any,
+    track: Any,
+    person: Person,
+    session: Any,
+    parent: Gtk.Window,
+    editor: Any = None,
 ) -> None:
-    # Sync the *selected existing Gramps person* from FamilySearch - facts/events (dates + place) + notes
-    _bind_global_session(session)
-
-    fsid = _get_fs_id(person)
-    if not fsid:
-        _info(
-            parent,
-            _("FamilySearch"),
-            _("No FamilySearch ID linked. Click 'Link FamilySearch ID' first."),
-        )
-        return
-
-    me_handle = _require_ready_person(dbstate, parent, person)
-    if not me_handle:
-        return
-
-    db = dbstate.db
-    _ensure_status_schema(db)
-
-    fsid2 = _resolve_redirected_fsid(session, fsid)
-    if fsid2 and fsid2 != fsid:
-        try:
-            with DbTxn(_("FamilySearch: Update FSID after redirect"), db) as txn:
-                gr = db.get_person_from_handle(me_handle)
-                _set_fs_id(gr, fsid2)
-                db.commit_person(gr, txn)
-            fsid = fsid2
-        except Exception:
-            fsid = fsid2
-
-    try:
-        tmp = fs_tree.Tree()
-        try:
-            tmp._getsources = False
-        except Exception:
-            pass
-
-        tmp.add_persons([fsid])
-
-        notes_json = _platform_json(session, f"/platform/tree/persons/{fsid}/notes")
-        _strip_unknowns_inplace(notes_json)
-        try:
-            deserialize.deserialize_json(tmp, notes_json)
-        except Exception:
-            pass
-
-        fs_person = None
-        try:
-            fs_person = getattr(tmp, "_persons", {}).get(fsid)
-        except Exception:
-            fs_person = None
-
-        if fs_person is None:
-            try:
-                for p in list(getattr(tmp, "persons", []) or []):
-                    if getattr(p, "id", None) == fsid:
-                        fs_person = p
-                        break
-            except Exception:
-                pass
-
-        if fs_person is None:
-            _error(
-                parent,
-                _("FamilySearch"),
-                _(
-                    "Could not load this person from FamilySearch (no GEDCOMX person object)."
-                ),
-            )
-            return
-
-    except Exception as e:
-        _error(
-            parent,
-            _("FamilySearch"),
-            _("Failed to download from FamilySearch: {e}").format(e=e),
-        )
-        return
-
-    try:
-        with DbTxn(_("FamilySearch: Sync this person"), db) as txn:
-            gr_person = db.get_person_from_handle(me_handle)
-
-            for fs_fact in list(getattr(fs_person, "facts", []) or []):
-                ev = add_event(db, txn, fs_fact, gr_person)
-                if not ev or not getattr(ev, "handle", None):
-                    continue
-
-                already = False
-                for _er in list(gr_person.get_event_ref_list() or []):
-                    try:
-                        if getattr(_er, "ref", None) == ev.handle:
-                            already = True
-                            link_er = _er
-                            break
-                    except Exception:
-                        continue
-                else:
-                    link_er = None
-
-                if not already:
-                    link_er = EventRef()
-                    link_er.set_role(EventRoleType.PRIMARY)
-                    link_er.set_reference_handle(ev.get_handle())
-                    try:
-                        db.commit_event(ev, txn)
-                    except Exception:
-                        pass
-                    gr_person.add_event_ref(link_er)
-
-                try:
-                    ev_type = int(ev.type) if hasattr(ev.type, "__int__") else ev.type
-                    if ev_type == EventType.BIRTH:
-                        gr_person.set_birth_ref(link_er)
-                    elif ev_type == EventType.DEATH:
-                        gr_person.set_death_ref(link_er)
-                except Exception:
-                    pass
-
-                db.commit_person(gr_person, txn)
-
-            existing_notes = set(gr_person.get_note_list() or [])
-            for fs_note in list(getattr(fs_person, "notes", []) or []):
-                note = add_note(db, txn, fs_note, gr_person.note_list)
-                if (
-                    note
-                    and getattr(note, "handle", None)
-                    and note.handle not in existing_notes
-                ):
-                    gr_person.add_note(note.handle)
-                    existing_notes.add(note.handle)
-
-            try:
-                compare_fs_to_gramps(fs_person, gr_person, db, None)
-            except Exception:
-                pass
-
-            db.commit_person(gr_person, txn)
-
-    except Exception as e:
-        _error(parent, _("FamilySearch"), _("Sync failed: {e}").format(e=e))
-        return
-
-    _refresh_editor_person_views(editor)
-    _info(
-        parent,
-        _("FamilySearch"),
-        _(
-            "Sync complete: facts/events, dates/places, and notes updated for this person."
-        ),
-    )
+    """Review incoming changes with screening and explicit choices before Apply."""
+    compare_person(dbstate, uistate, track, person, session, parent, editor=editor)
 
 
 def sync_person(dbstate, uistate, track, person, session, parent, editor=None):

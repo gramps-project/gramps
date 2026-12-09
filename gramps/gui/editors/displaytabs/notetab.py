@@ -46,12 +46,12 @@ from gi.repository import GLib
 # Gramps classes
 #
 # -------------------------------------------------------------------------
-from gramps.gen.errors import WindowActiveError
+from gramps.gen.errors import HandleError, WindowActiveError
 from gramps.gen.lib import Note
 from ...dbguielement import DbGUIElement
 from ...selectors import SelectorFactory
 from .notemodel import NoteModel
-from .embeddedlist import EmbeddedList, TEXT_COL, MARKUP_COL, ICON_COL
+from .embeddedlist import HandleReferenceList, TEXT_COL, MARKUP_COL, ICON_COL
 from ...ddtargets import DdTargets
 
 
@@ -60,7 +60,7 @@ from ...ddtargets import DdTargets
 # NoteTab
 #
 # -------------------------------------------------------------------------
-class NoteTab(EmbeddedList, DbGUIElement):
+class NoteTab(HandleReferenceList, DbGUIElement):
     """
     Note List display tab for edit dialogs.
 
@@ -68,6 +68,7 @@ class NoteTab(EmbeddedList, DbGUIElement):
     """
 
     _HANDLE_COL = 3
+    _INDEX_COL = 4
     _DND_TYPE = DdTargets.NOTE_LINK
 
     _MSG = {
@@ -100,7 +101,7 @@ class NoteTab(EmbeddedList, DbGUIElement):
         self.data = data
         self.callertitle = callertitle
         self.notetype = notetype
-        EmbeddedList.__init__(
+        HandleReferenceList.__init__(
             self,
             dbstate,
             uistate,
@@ -165,7 +166,7 @@ class NoteTab(EmbeddedList, DbGUIElement):
                 self.uistate,
                 self.track,
                 note,
-                self.add_callback,
+                self.capture_append(self.add_callback),
                 self.callertitle,
                 extratype=[self.notetype],
             )
@@ -194,7 +195,19 @@ class NoteTab(EmbeddedList, DbGUIElement):
         """
         handle = self.get_selected()
         if handle:
-            note = self.dbstate.db.get_note_from_handle(handle)
+            try:
+                note = self.dbstate.db.get_note_from_handle(handle)
+            except HandleError:
+                note = None
+            if note is None:
+                from ...dialog import WarningDialog
+
+                WarningDialog(
+                    _("Cannot edit this note"),
+                    _("The linked note is unavailable. Its attachment is retained."),
+                    parent=self.uistate.window,
+                )
+                return
             try:
                 from .. import EditNote
 
@@ -211,11 +224,11 @@ class NoteTab(EmbeddedList, DbGUIElement):
 
     def share_button_clicked(self, obj):
         SelectNote = SelectorFactory("Note")
-
+        append = self.capture_append(self.add_callback)
         sel = SelectNote(self.dbstate, self.uistate, self.track)
         note = sel.run()
         if note:
-            self.add_callback(note)
+            append(note)
 
     def get_icon_name(self):
         """

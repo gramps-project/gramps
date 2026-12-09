@@ -30,11 +30,13 @@ Provide the base classes for GRAMPS' DataView classes
 # ----------------------------------------------------------------
 from __future__ import annotations
 from abc import abstractmethod
+from copy import deepcopy
 import os
 import pickle
 from time import perf_counter
 import logging
 from collections import deque
+from typing import Any
 
 LOG = logging.getLogger(".gui.listview")
 
@@ -46,6 +48,7 @@ LOG = logging.getLogger(".gui.listview")
 from gi.repository import Gdk
 from gi.repository import Gtk
 from gi.repository import Pango
+from gi.repository import GLib
 
 # ----------------------------------------------------------------
 #
@@ -55,12 +58,13 @@ from gi.repository import Pango
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.sgettext
-from .pageview import PageView
+from .pageview import PageView, scroll_position, restore_scroll_position
 from .navigationview import NavigationView
 from ..uimanager import ActionGroup
 from ..columnorder import ColumnOrder
 from ..csvdialect import CsvDialect
 from gramps.gen.config import config
+from gramps.gen.filters import GenericFilter
 from gramps.gen.db import DbTxn
 from gramps.gen.errors import WindowActiveError, FilterError, HandleError
 from ..filters import SearchBar
@@ -76,6 +80,8 @@ from ..plug.quick import create_quickreport_menu, create_web_connect_menu
 from ..utils import is_right_click
 from ..widgets.interactivesearchbox import InteractiveSearchBox
 from ..widgets.persistenttreeview import PersistentTreeView
+from ..workspace import RecordListHeader
+from ..listlayouts import ListLayouts, layout_error as validate_layout
 
 # ----------------------------------------------------------------
 #
@@ -95,7 +101,7 @@ ICON = 3
 class ListView(NavigationView):
     COLUMNS: list[tuple[str, int, str | None]] = []
     # listview config settings that are always present related to the columns
-    CONFIGSETTINGS = (
+    CONFIGSETTINGS: tuple[tuple[str, Any], ...] = (
         ("columns.visible", []),
         ("columns.rank", []),
         ("columns.size", []),
@@ -123,6 +129,8 @@ class ListView(NavigationView):
         NavigationView.__init__(
             self, title, pdata, dbstate, uistate, bm_type, nav_group
         )
+        self._config.register("layouts.saved", {})
+        self._applying_layout = False
         # default is listviews keep themself in sync with database
         self._dirty_on_change_inactive = False
 
@@ -138,6 +146,8 @@ class ListView(NavigationView):
         self.signal_map = signal_map
         self.multiple_selection = multiple
         self.generic_filter = None
+        self.applied_task_filter = (True, None, False)
+        self.task_filter_override = None
         dbstate.connect("database-changed", self.change_db)
         self.connect_signals()
         self.at_popup_action = None
@@ -147,10 +157,17 @@ class ListView(NavigationView):
         ## TODO GTK3: This is never called!! Dbguielement disconnects
         ## signals on database changed, so it cannot be called
         ## Undo part of Revision 20296 if all works good.
-        self.list.set_model(None)
+        self.set_list_model(None)
         self.model.destroy()
         self.model = None
         self.build_tree()
+
+    def set_list_model(self, model: Gtk.TreeModel | None) -> None:
+        """Attach a model after invalidating cached type-ahead paths."""
+        searchbox = getattr(self, "searchbox", None)
+        if searchbox is not None:
+            searchbox.invalidate_search_cache()
+        self.list.set_model(model)
 
     ####################################################################
     # Build interface
@@ -162,8 +179,13 @@ class ListView(NavigationView):
         a Gtk.Notebook page.
         """
         self.vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.vbox.get_style_context().add_class("gramps-record-list")
         self.vbox.set_border_width(4)
         self.vbox.set_spacing(4)
+        self.record_header = RecordListHeader(
+            self.pdata.name, self.ADD_MSG, self.EDIT_MSG
+        )
+        self.vbox.pack_start(self.record_header, False, False, 0)
 
         self.search_bar = SearchBar(self.dbstate, self.uistate, self.search_build_tree)
         filter_box = self.search_bar.build()
@@ -174,12 +196,19 @@ class ListView(NavigationView):
         self.list.set_fixed_height_mode(True)
         self.list.connect("button-press-event", self._button_press)
         self.list.connect("key-press-event", self._key_press)
+        self.list.connect("popup-menu", self.cb_popup_menu)
         self.list.connect("start-interactive-search", self.open_all_nodes)
-        self.searchbox = InteractiveSearchBox(self.list)
+        markup_columns = (
+            column_index
+            for column_index, (_name, column_type, _icon) in enumerate(self.COLUMNS)
+            if column_type == MARKUP
+        )
+        self.searchbox = InteractiveSearchBox(self.list, markup_columns)
 
         if self.drag_info():
             self.list.connect("drag_data_get", self.drag_data_get)
             self.list.connect("drag_begin", self.drag_begin)
+            self.list.connect("drag-end", self.cb_drag_end)
         if self.drag_dest_info():
             self.list.connect("drag_data_received", self.drag_data_received)
             self.list.drag_dest_set(
@@ -189,6 +218,7 @@ class ListView(NavigationView):
             )
 
         scrollwindow = Gtk.ScrolledWindow()
+        self.task_scroll = scrollwindow
         scrollwindow.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         scrollwindow.set_shadow_type(Gtk.ShadowType.ETCHED_IN)
         scrollwindow.add(self.list)
@@ -205,10 +235,19 @@ class ListView(NavigationView):
         if self.multiple_selection:
             self.selection.set_mode(Gtk.SelectionMode.MULTIPLE)
         self.selection.connect("changed", self.row_changed)
+        self.selection.connect("changed", self.cb_record_header)
 
         self.setup_searches()
         self.list.restore_column_size()
         return self.vbox
+
+    def cb_record_header(self, *args: object) -> None:
+        """Refresh contextual controls from the existing native list model."""
+        opened = self.dbstate.is_open()
+        displayed = self.model.displayed() if self.model and opened else 0
+        total = self.model.total() if self.model and opened else 0
+        selected = len(self.selected_handles()) if self.model and opened else 0
+        self.record_header.update(displayed, total, selected, self.active and opened)
 
     def define_actions(self):
         """
@@ -237,6 +276,7 @@ class ListView(NavigationView):
                 ("Edit", self.edit, "<Primary>Return"),
                 ("PRIMARY-J", self.jump, "<PRIMARY>J"),
                 ("FilterEdit", self.filter_editor),
+                ("ListLayouts", self.cb_list_layouts),
             ]
         )
 
@@ -319,16 +359,146 @@ class ListView(NavigationView):
         self.uistate.show_filter_results(
             self.dbstate, self.model.displayed(), self.model.total()
         )
+        self.cb_record_header()
 
     def set_inactive(self):
         """
         Called when the page is no longer displayed.
         """
+        self._native_drag_capture = None
         NavigationView.set_inactive(self)
+        self.cb_record_header()
         self.uistate.viewmanager.tags.tag_disable()
 
-    def build_tree(self, force_sidebar=False, preserve_col=True):
-        if self.list.get_columns()[0].get_width() > 0:
+    def capture_task_state(self) -> dict[str, Any]:
+        """Keep applied results separate from an unfinished search and selection."""
+        bar = self.search_bar
+        node = bar.search_list.get_active_iter()
+        choice = tuple(bar.search_model[node][:4]) if node is not None else None
+        visible_columns = [column for column in self.column_order() if column[0]]
+        expanded = []
+        if hasattr(getattr(self, "model", None), "get_node_from_iter"):
+            self.list.map_expanded_rows(self.cb_capture_expanded_group, expanded)
+        return {
+            "filter": self.applied_task_filter,
+            "generic_filter": self.generic_filter,
+            "query": bar.search_text.get_text(),
+            "choice": choice,
+            "apply_text": bar.apply_text,
+            "find_sensitive": bar.find_button.get_sensitive(),
+            "clear_sensitive": bar.clear_button.get_sensitive(),
+            "sort": (visible_columns[self.sort_col][1], self.sort_order),
+            "selected": tuple(self.selected_handles()),
+            "scroll": scroll_position(self.task_scroll),
+            "expanded": expanded,
+            "filter_drafts": {
+                name: bar.capture_filter_drafts()
+                for name in ("sidebar", "bottombar")
+                if (bar := getattr(self, name, None)) is not None
+            },
+        }
+
+    def cb_capture_expanded_group(
+        self, tree: Gtk.TreeView, path: Gtk.TreePath, refs: list
+    ) -> None:
+        """Keep native group references without retaining old model iterators."""
+        node = self.model.get_node_from_iter(self.model.get_iter(path))
+        refs.append(node.ref)
+
+    def apply_saved_search(self, saved_filter: GenericFilter) -> bool:
+        """Apply a native filter with either search-bar or sidebar presentation."""
+        if not self.active or not self.dbstate.is_open():
+            return False
+        bar = self.search_bar
+        self.generic_filter = saved_filter
+        name = saved_filter.get_name()
+        node = next(
+            (row.iter for row in bar.search_model if row[3] and row[0] == name),
+            None,
+        )
+        if node is None:
+            bar.append_filter(name, saved_filter)
+            node = bar.search_model.iter_nth_child(None, len(bar.search_model) - 1)
+        else:
+            bar.search_model.set_value(node, 4, saved_filter)
+        bar.search_list.set_active_iter(node)
+        bar.apply_search()
+        self.list.grab_focus()
+        return True
+
+    def restore_task_state(self, state: dict[str, Any]) -> None:
+        """Rebuild the saved results without applying the user's unfinished query."""
+        bar = self.search_bar
+        choice = next(
+            (
+                index
+                for index, row in enumerate(bar.search_model)
+                if tuple(row[:4]) == state["choice"]
+            ),
+            0,
+        )
+        bar.search_list.set_active(choice)
+        bar.search_text.set_text(state["query"])
+        bar.apply_text = state["apply_text"]
+        bar.find_button.set_sensitive(state["find_sensitive"])
+        bar.clear_button.set_sensitive(state["clear_sensitive"])
+        self.generic_filter = state["generic_filter"]
+        sort_column, self.sort_order = state["sort"]
+        visible_columns = [column for column in self.column_order() if column[0]]
+        self.sort_col = next(
+            (
+                index
+                for index, column in enumerate(visible_columns)
+                if column[1] == sort_column
+            ),
+            0,
+        )
+        self.task_filter_override = state["filter"]
+        try:
+            self.dirty = True
+            self.build_tree()
+        finally:
+            self.task_filter_override = None
+        for name, drafts in state.get("filter_drafts", {}).items():
+            bar = getattr(self, name, None)
+            if bar is not None:
+                bar.restore_filter_drafts(drafts)
+
+    def restore_task_position(self, state: dict[str, Any]) -> None:
+        """Restore surviving selections by handle without changing native history."""
+        if hasattr(self.model, "tree"):
+            for ref in state.get("expanded", []):
+                node = self.model.tree.get(ref)
+                if node is not None:
+                    path = self.model.get_path(self.model._get_iter(node))
+                    self.list.expand_to_path(path)
+                    self.list.expand_row(path, False)
+        self.restore_selection(state["selected"])
+        restore_scroll_position(self.task_scroll, state["scroll"])
+
+    def restore_selection(self, handles: list[str] | tuple[str, ...]) -> None:
+        """Restore surviving selected handles without changing native history."""
+        previous = getattr(self.model, "dont_change_active", False)
+        if hasattr(self.model, "dont_change_active"):
+            self.model.dont_change_active = True
+        try:
+            self.selection.unselect_all()
+            for handle in handles:
+                node = self.model.get_iter_from_handle(handle)
+                if node is not None:
+                    path = self.model.get_path(node)
+                    if path is not None:
+                        self.list.expand_to_path(path)
+                        self.selection.select_path(path)
+        finally:
+            if hasattr(self.model, "dont_change_active"):
+                self.model.dont_change_active = previous
+
+    def build_tree(
+        self, force_sidebar: bool = False, preserve_col: bool = True
+    ) -> None:
+        """Build native results, accepting a staged layout model when supplied."""
+        if not self._applying_layout and self.list.get_columns()[0].get_width() > 0:
             self.list.save_column_info(self.list)
         if self.active:
             cput0 = perf_counter()
@@ -343,21 +513,31 @@ class ListView(NavigationView):
                         filter_info[1][0] in self.exact_search(),
                     )
 
+            if self.task_filter_override is not None:
+                filter_info = self.task_filter_override
+            self.applied_task_filter = filter_info
             if self.dirty or not self.model:
-                if self.model:
-                    self.list.set_model(None)
-                    self.model.destroy()
-                self.model = self.make_model(
-                    self.dbstate.db,
-                    self.uistate,
-                    self.sort_col,
-                    search=filter_info,
-                    sort_map=self.column_order(),
-                )
+                prepared = getattr(self, "_prepared_layout_model", None)
+                if self._applying_layout and prepared is not None:
+                    # The layout owner retains the preceding complete model.
+                    self.model = prepared
+                    self._prepared_layout_model = None
+                else:
+                    if self.model:
+                        self.set_list_model(None)
+                        self.model.destroy()
+                    self.model = self.make_model(
+                        self.dbstate.db,
+                        self.uistate,
+                        self.sort_col,
+                        self.sort_order,
+                        search=filter_info,
+                        sort_map=self.column_order(),
+                    )
             else:
                 # the entire data to show is already in memory.
                 # run only the part that determines what to show
-                self.list.set_model(None)
+                self.set_list_model(None)
                 self.model.set_search(filter_info)
                 try:
                     self.model.rebuild_data()
@@ -367,9 +547,10 @@ class ListView(NavigationView):
 
             cput1 = perf_counter()
             self.build_columns(preserve_col)
-            self.list.restore_column_size()
+            if not self._applying_layout:
+                self.list.restore_column_size()
             cput2 = perf_counter()
-            self.list.set_model(self.model)
+            self.set_list_model(self.model)
             cput3 = perf_counter()
             self.__display_column_sort()
             self.goto_active(None)
@@ -379,6 +560,7 @@ class ListView(NavigationView):
             self.uistate.show_filter_results(
                 self.dbstate, self.model.displayed(), self.model.total()
             )
+            self.cb_record_header()
             LOG.debug(
                 self.__class__.__name__
                 + " build_tree "
@@ -524,30 +706,72 @@ class ListView(NavigationView):
         return None
 
     def drag_begin(self, widget, context):
+        """Capture ordered typed identities before selection can change."""
+        self._native_drag_capture = None
+        entries = []
+        single = self.drag_info()
+        kind = (
+            "Source"
+            if single.drag_type == DdTargets.SOURCE_LINK.drag_type
+            else self.navigation_type()
+        )
+        for handle in tuple(self.selected_handles()):
+            target = single
+            entry_kind = kind
+            if self.navigation_type() == "Citation" and hasattr(
+                self, "get_source_or_citation"
+            ):
+                source, citation = self.get_source_or_citation(handle, False)
+                if source is not None and citation is not None:
+                    return
+                if citation is not None:
+                    target, entry_kind = DdTargets.CITATION_LINK, "Citation"
+                elif source is not None:
+                    target, entry_kind = DdTargets.SOURCE_LINK, "Source"
+                else:
+                    return
+            entries.append((target.drag_type, entry_kind, handle))
+        self._native_drag_capture = (
+            self.dbstate.db,
+            self.model,
+            tuple(entries),
+            single,
+            self.drag_list_info(),
+        )
         widget.drag_source_set_icon_name(self.get_stock())
 
+    def cb_drag_end(self, widget: Any, context: Any) -> None:
+        """Release the native drag's captured tree and selection."""
+        self._native_drag_capture = None
+
     def drag_data_get(self, widget, context, sel_data, info, time):
-        selected_ids = self.selected_handles()
-
-        # Gtk.selection_add_target(widget, sel_data.get_selection(),
-        #                         Gdk.atom_intern(self.drag_info().drag_type, False),
-        #                         self.drag_info().app_id)
-
-        if len(selected_ids) == 1:
-            data = (self.drag_info().drag_type, id(self), selected_ids[0], 0)
-            sel_data.set(self.drag_info().atom_drag_type, 8, pickle.dumps(data))
-        elif len(selected_ids) > 1:
+        """Serve the requested native atom using the drag's starting identities."""
+        capture = getattr(self, "_native_drag_capture", None)
+        if capture is None or not self.active or not self.dbstate.is_open():
+            return
+        database, model, entries, single, multiple = capture
+        if database is not self.dbstate.db or model is not self.model or not entries:
+            return
+        requested = sel_data.get_target().name()
+        try:
+            for _target, kind, handle in entries:
+                getter = database.method("get_%s_from_handle", kind)
+                if getter is None or getter(handle) is None:
+                    return
+        except HandleError:
+            return
+        if len(entries) == 1 and requested == entries[0][0]:
+            data = (entries[0][0], id(self), entries[0][2], 0)
+        elif multiple is not None and requested == multiple.drag_type:
             data = (
-                self.drag_list_info().drag_type,
+                multiple.drag_type,
                 id(self),
-                [(self.drag_list_info().drag_type, handle) for handle in selected_ids],
+                [(target, handle) for target, _kind, handle in entries],
                 0,
             )
-            sel_data.set(self.drag_list_info().atom_drag_type, 8, pickle.dumps(data))
         else:
-            # pass empty
-            data = (self.drag_info().drag_type, id(self), [], 0)
-            sel_data.set(self.drag_list_info().atom_drag_type, 8, pickle.dumps(data))
+            return
+        sel_data.set(sel_data.get_target(), 8, pickle.dumps(data))
 
     def set_column_order(self):
         """
@@ -562,6 +786,270 @@ class ListView(NavigationView):
         self.sort_order = Gtk.SortType.ASCENDING
         self.setup_searches()
         self.build_tree(preserve_col=False)
+
+    def layout_error(self, layout: Any) -> str:
+        """Check the entire saved schema, including add-on columns and tree shape."""
+        tree = not bool(self.model.get_flags() & Gtk.TreeModelFlags.LIST_ONLY)
+        return validate_layout(layout, self.ident, self.COLUMNS, tree)
+
+    def capture_layout(self) -> dict[str, Any]:
+        """Capture model-column identities and native widths without saving data."""
+        order = self.column_order()
+        visible = [item[1] for item in order if item[0]]
+        widths = {item[1]: max(16, int(item[2])) for item in order}
+        # The final column is elastic; retain its configured width.
+        for identity, column in zip(visible[:-1], self.list.get_columns()[:-1]):
+            if column.get_width() > 0:
+                widths[identity] = column.get_width()
+        return {
+            "version": 1,
+            "view": self.ident,
+            "columns": [list(column) for column in self.COLUMNS],
+            "tree": not bool(self.model.get_flags() & Gtk.TreeModelFlags.LIST_ONLY),
+            "rank": [item[1] for item in order],
+            "visible": visible,
+            "widths": [widths[item[1]] for item in order],
+            "sort": visible[self.sort_col],
+            "direction": int(self.sort_order),
+        }
+
+    def apply_layout(self, layout: Any, persist: bool = True) -> str:
+        """Restore presentation while preserving applied filters and query drafts."""
+        if (
+            not self.active
+            or not self.dbstate.is_open()
+            or not self.uistate.viewmanager.hpane.get_sensitive()
+        ):
+            return _("The list is not available right now.")
+        error = self.layout_error(layout)
+        if error:
+            return error
+        if self._applying_layout:
+            return _(
+                "A column layout is already being prepared. Retry after it finishes."
+            )
+        database = self.dbstate.db
+        original_path = database.get_dbname()
+        original_model = self.model
+        candidate = None
+        changed_settings = []
+        spacing_started = False
+        revision = [0]
+        signals = []
+
+        def cb_revision(*args: Any) -> None:
+            """Reject a candidate spanning a saved-record change."""
+            revision[0] += 1
+
+        def owner_current() -> bool:
+            """Keep the captured presentation within its original open tree."""
+            return (
+                self.active
+                and self.dbstate.db is database
+                and database.is_open()
+                and database.get_dbname() == original_path
+            )
+
+        def retire_model(model: Any) -> None:
+            """Avoid retiring a native model already destroyed by a tree change."""
+            if model is not None and getattr(model, "db", None) is not None:
+                model.destroy()
+
+        def restore_owned_setting(
+            manager: Any, key: str, proposed: Any, original: Any
+        ) -> None:
+            """Restore only an owned value even when a notification fails."""
+            try:
+                if manager.get(key) == proposed:
+                    try:
+                        manager.set(key, deepcopy(original))
+                    except Exception:
+                        # The native setter may publish before notifying observers.
+                        pass
+            except Exception:
+                LOG.warning("Unable to restore owned column setting")
+
+        original_state = self.capture_task_state()
+        state = dict(original_state)
+        original_columns = {
+            key: deepcopy(self._config.get(key))
+            for key in ("columns.rank", "columns.visible", "columns.size")
+        }
+        original_spacing = deepcopy(config.get(self.list.config_name))
+        state["sort"] = (layout["sort"], Gtk.SortType(layout["direction"]))
+        choice = next(
+            (
+                tuple(row)
+                for row in self.search_bar.search_model
+                if tuple(row[:4]) == state["choice"]
+            ),
+            None,
+        )
+        self._applying_layout = True
+        try:
+            for signal in database.__signals__:
+                if signal.endswith(("-add", "-delete", "-update", "-rebuild")):
+                    signals.append(database.connect(signal, cb_revision))
+            visible = [
+                identity for identity in layout["rank"] if identity in layout["visible"]
+            ]
+            candidate = self.make_model(
+                database,
+                self.uistate,
+                visible.index(layout["sort"]),
+                Gtk.SortType(layout["direction"]),
+                search=original_state["filter"],
+                sort_map=[
+                    (int(identity in layout["visible"]), identity, width)
+                    for identity, width in zip(layout["rank"], layout["widths"])
+                ],
+            )
+            if (
+                not owner_current()
+                or revision[0]
+                or self.model is not original_model
+                or any(
+                    self._config.get(key) != value
+                    for key, value in original_columns.items()
+                )
+                or config.get(self.list.config_name) != original_spacing
+            ):
+                retire_model(candidate)
+                candidate = None
+                return _(
+                    "The list or its settings changed during preparation. The current presentation was retained; retry from the original list."
+                )
+            current_state = self.capture_task_state()
+            if current_state["filter"] != original_state["filter"]:
+                retire_model(candidate)
+                candidate = None
+                return _(
+                    "The applied Find choice changed during preparation. The current results remain; retry the column draft."
+                )
+            original_state = current_state
+            state = dict(current_state)
+            state["sort"] = (layout["sort"], Gtk.SortType(layout["direction"]))
+            choice = next(
+                (
+                    tuple(row)
+                    for row in self.search_bar.search_model
+                    if tuple(row[:4]) == state["choice"]
+                ),
+                None,
+            )
+            for key, value in (
+                ("columns.rank", layout["rank"]),
+                ("columns.visible", layout["visible"]),
+                ("columns.size", layout["widths"]),
+            ):
+                changed_settings.append(key)
+                self._config.set(key, list(value))
+            spacing_started = True
+            config.set(self.list.config_name, [])
+            self.setup_searches()
+            if choice is not None and not any(
+                tuple(row[:4]) == choice[:4] for row in self.search_bar.search_model
+            ):
+                self.search_bar.search_model.append(list(choice))
+            self._prepared_layout_model = candidate
+            candidate.dont_change_active = True
+            self.restore_task_state(state)
+            self.restore_task_position(state)
+            if not owner_current() or revision[0] or self.model is not candidate:
+                raise HandleError(
+                    _("The list changed while columns were being applied.")
+                )
+        except Exception:
+            LOG.warning("Unable to apply list column presentation", exc_info=True)
+            if spacing_started and config.get(self.list.config_name) == []:
+                restore_owned_setting(
+                    config, self.list.config_name, [], original_spacing
+                )
+            proposed = dict(
+                zip(
+                    ("columns.rank", "columns.visible", "columns.size"),
+                    (layout["rank"], layout["visible"], layout["widths"]),
+                )
+            )
+            for key, value in original_columns.items():
+                if key in changed_settings and self._config.get(key) == proposed[key]:
+                    restore_owned_setting(self._config, key, proposed[key], value)
+            if not owner_current():
+                retire_model(candidate)
+                retire_model(original_model)
+                return _(
+                    "The original list is no longer open. Its unpublished column draft was not applied to the replacement tree."
+                )
+            if getattr(original_model, "db", None) is None:
+                if self.model is not candidate:
+                    retire_model(candidate)
+                return _(
+                    "The original list reading changed during preparation. Reload its current columns before retrying."
+                )
+            if any(
+                self._config.get(key) != value
+                for key, value in original_columns.items()
+            ):
+                retire_model(
+                    candidate if self.model is not candidate else original_model
+                )
+                return _(
+                    "Column settings changed independently. Those changes were retained; reload the current columns before retrying."
+                )
+            try:
+                self._prepared_layout_model = original_model
+                self.setup_searches()
+                if choice is not None and not any(
+                    tuple(row[:4]) == choice[:4] for row in self.search_bar.search_model
+                ):
+                    self.search_bar.search_model.append(list(choice))
+                self.restore_task_state(original_state)
+                self.list.restore_column_size()
+                self.restore_task_position(original_state)
+            except Exception:
+                LOG.warning("Unable to restore original list column presentation")
+                return _(
+                    "The list could not be rebuilt. The previous column settings have been retained."
+                )
+            finally:
+                if self.model is not candidate:
+                    retire_model(candidate)
+            return _(
+                "The layout could not be applied. The previous layout has been restored."
+            )
+        finally:
+            for signal in signals:
+                database.disconnect(signal)
+            self._prepared_layout_model = None
+            if candidate is not None:
+                candidate.dont_change_active = False
+            self._applying_layout = False
+        retire_model(original_model)
+        # Forget positional widths from the former column order. Save the new
+        # font-relative widths only after GTK has allocated the rebuilt list.
+        if persist:
+            self._config.save()
+        model, database = self.model, self.dbstate.db
+
+        def cb_widths() -> bool:
+            """Avoid applying a deferred size update to a different model/tree."""
+            if (
+                self.model is model
+                and self.dbstate.db is database
+                and self.active
+                and self.list.get_realized()
+            ):
+                self.list.check_resize()
+                self.list.save_column_info()
+            return False
+
+        GLib.idle_add(cb_widths)
+        return ""
+
+    def cb_list_layouts(self, *args: object) -> None:
+        """Open the native preset manager for the current writable or read-only tree."""
+        if self.active and self.dbstate.is_open():
+            ListLayouts(self)
 
     def column_order(self):
         """
@@ -668,29 +1156,161 @@ class ListView(NavigationView):
         """
         Deletes multiple objects from the database.
         """
-        # set the busy cursor, so the user knows that we are working
-        self.uistate.set_busy_cursor(True)
-        self.uistate.progress.show()
-        self.uistate.push_message(self.dbstate, _("Processing..."))
-        hndl_cnt = len(ht_list) / 100
         _db = self.dbstate.db
-        _db.disable_signals()
+        handles = ht_list or []
+        signals_disabled = False
+        signals_restored = False
+        deletion_committed = False
+        body_error = None
+        failure = None
+        failure_phase = "delete"
+        additional_errors = []
 
-        # create the transaction
-        with DbTxn("", _db) as trans:
-            for indx, item in enumerate(ht_list):
-                result = self.remove_object_from_handle(
-                    *item, trans, in_use_prompt=False, parent=parent
-                )
-                self.uistate.pulse_progressbar(indx / hndl_cnt)
-                if result == -1:
-                    break
-            trans.set_description(_("Multiple Selection Delete"))
+        try:
+            self.uistate.set_busy_cursor(True)
+            self.uistate.progress.show()
+            self.uistate.push_message(self.dbstate, _("Processing..."))
+            _db.disable_signals()
+            signals_disabled = True
 
-        _db.enable_signals()
-        _db.request_rebuild()
-        self.uistate.progress.hide()
-        self.uistate.set_busy_cursor(False)
+            try:
+                with DbTxn("", _db) as trans:
+                    try:
+                        total = len(handles)
+                        for indx, item in enumerate(handles):
+                            result = self.remove_object_from_handle(
+                                *item, trans, in_use_prompt=False, parent=parent
+                            )
+                            if total:
+                                self.uistate.pulse_progressbar((indx + 1) / total)
+                            if result == -1:
+                                break
+                        trans.set_description(_("Multiple Selection Delete"))
+                    except Exception as error:
+                        body_error = error
+                        raise
+                deletion_committed = True
+            except Exception as error:
+                failure = error
+                LOG.exception("Batch deletion failed")
+
+        except Exception as error:
+            if failure is None:
+                failure = error
+                failure_phase = "setup"
+                LOG.exception("Could not start batch deletion")
+            else:
+                additional_errors.append(error)
+                LOG.exception("Batch deletion cleanup also failed")
+        finally:
+            if signals_disabled:
+                try:
+                    _db.enable_signals()
+                    signals_disabled = False
+                    signals_restored = True
+                except Exception as error:
+                    if failure is None:
+                        failure = error
+                        failure_phase = "signals"
+                    else:
+                        additional_errors.append(error)
+                        LOG.exception("Could not restore database signals")
+            try:
+                self.uistate.progress.hide()
+            except Exception as error:
+                if failure is None:
+                    failure = error
+                    failure_phase = "cleanup"
+                else:
+                    additional_errors.append(error)
+                    LOG.exception("Could not hide batch deletion progress")
+            try:
+                self.uistate.set_busy_cursor(False)
+            except Exception as error:
+                if failure is None:
+                    failure = error
+                    failure_phase = "cleanup"
+                else:
+                    additional_errors.append(error)
+                    LOG.exception("Could not restore the batch deletion cursor")
+
+        if deletion_committed and signals_restored and failure is None:
+            try:
+                _db.request_rebuild()
+            except Exception as error:
+                failure = error
+                failure_phase = "refresh"
+                LOG.exception("Batch deletion committed but the list could not refresh")
+
+        if failure is not None:
+            reported_error = body_error or failure
+            cleanup_detail = ""
+            details = []
+            if failure is not reported_error:
+                details.append(str(failure))
+            details.extend(str(error) for error in additional_errors)
+            if details:
+                cleanup_detail = "\n\n" + _(
+                    "Additional transaction or cleanup failures: %(errors)s"
+                ) % {"errors": "\n".join(details)}
+            self._show_batch_delete_error(
+                reported_error,
+                parent or self.uistate.window,
+                failure_phase,
+                deletion_committed,
+                cleanup_detail,
+                body_error is not None and failure is body_error,
+            )
+
+    @staticmethod
+    def _show_batch_delete_error(
+        error: Exception,
+        parent: Any,
+        phase: str,
+        deletion_committed: bool,
+        cleanup_detail: str = "",
+        transaction_aborted: bool = False,
+    ) -> None:
+        """Report batch deletion failure without implying rollback or retry."""
+        dialog = Gtk.MessageDialog(
+            transient_for=parent,
+            modal=True,
+            message_type=Gtk.MessageType.ERROR,
+            buttons=Gtk.ButtonsType.CLOSE,
+            text=_("Batch deletion failed"),
+        )
+        if deletion_committed and phase == "refresh":
+            status = _("The records were deleted, but the list could not be refreshed.")
+        elif deletion_committed:
+            status = _(
+                "The records were deleted, but interface cleanup did not finish. The list may be out of date."
+            )
+        elif transaction_aborted:
+            status = _(
+                "The database transaction was aborted; no deletion was committed."
+            )
+        elif phase == "cleanup":
+            status = _(
+                "Deletion status could not be fully confirmed after an interface cleanup failure."
+            )
+        else:
+            status = _(
+                "Deletion did not complete. The database did not confirm whether changes were committed."
+            )
+        details = Gtk.Label(
+            label=(status + "\n\n" + _("Details:") + "\n" + str(error) + cleanup_detail)
+        )
+        details.set_selectable(True)
+        details.set_line_wrap(True)
+        details.set_xalign(0.0)
+        details.set_max_width_chars(90)
+        dialog.get_message_area().pack_start(details, True, True, 0)
+        dialog.set_default_response(Gtk.ResponseType.CLOSE)
+        dialog.show_all()
+        try:
+            dialog.run()
+        finally:
+            dialog.destroy()
 
     def remove_object_from_handle(
         self, obj_type, handle, trans, in_use_prompt=False, parent=None
@@ -763,70 +1383,93 @@ class ListView(NavigationView):
         obj     A TreeViewColumn object of the column clicked
         data    The column index
         """
+        previous_sort_col = self.sort_col
+        previous_sort_order = self.sort_order
+        previous_filter = getattr(self, "applied_task_filter", None)
+        previous_model = self.model
+        previous_search_column = self.list.get_search_column()
+        selected_handles = self.selected_handles()
+        reversed_model = False
         self.uistate.set_busy_cursor(True)
-        self.uistate.push_message(self.dbstate, _("Column clicked, sorting..."))
         cput = perf_counter()
-        same_col = False
-        if self.sort_col != data:
-            order = Gtk.SortType.ASCENDING
-        else:
-            same_col = True
-            if (
-                self.columns[data].get_sort_order() == Gtk.SortType.DESCENDING
-                or not self.columns[data].get_sort_indicator()
-            ):
+        try:
+            self.uistate.push_message(self.dbstate, _("Column clicked, sorting..."))
+            same_col = previous_sort_col == data
+            if same_col:
+                if (
+                    self.columns[data].get_sort_order() == Gtk.SortType.DESCENDING
+                    or not self.columns[data].get_sort_indicator()
+                ):
+                    order = Gtk.SortType.ASCENDING
+                else:
+                    order = Gtk.SortType.DESCENDING
+            else:
                 order = Gtk.SortType.ASCENDING
+
+            if same_col:
+                # activate when https://bugzilla.gnome.org/show_bug.cgi?id=684558
+                # is resolved
+                if False:
+                    self.model.reverse_order()
+                else:
+                    ## GTK 3.6 rows_reordered not exposed by gi, we need to reconnect
+                    ## model to obtain desired effect, but this collapses nodes ...
+                    self.set_list_model(None)
+                    self.model.reverse_order()
+                    reversed_model = True
+                    self.set_list_model(self.model)
+                self.sort_order = order
             else:
-                order = Gtk.SortType.DESCENDING
+                if not self.search_bar.is_visible():
+                    filter_info = (True, self.generic_filter, False)
+                else:
+                    filter_info = getattr(self, "applied_task_filter", None)
+                    if filter_info is None:
+                        filter_info = self.search_bar.get_value()
+                        if not filter_info[0]:
+                            filter_info = (
+                                filter_info[0],
+                                filter_info[1],
+                                filter_info[1][0] in self.exact_search(),
+                            )
 
-        self.sort_col = data
-        self.sort_order = order
-        handle = self.first_selected()
-
-        if not self.search_bar.is_visible():
-            filter_info = (True, self.generic_filter, False)
-        else:
-            filter_info = self.search_bar.get_value()
-            if not filter_info[0]:
-                filter_info = (
-                    filter_info[0],
-                    filter_info[1],
-                    filter_info[1][0] in self.exact_search(),
+                new_model = self.make_model(
+                    self.dbstate.db,
+                    self.uistate,
+                    data,
+                    order,
+                    search=filter_info,
+                    sort_map=self.column_order(),
                 )
+                self.model = new_model
+                self.sort_col = data
+                self.sort_order = order
+                self.applied_task_filter = filter_info
+                self.set_list_model(new_model)
 
-        if same_col:
-            # activate when https://bugzilla.gnome.org/show_bug.cgi?id=684558
-            # is resolved
-            if False:
-                self.model.reverse_order()
-            else:
-                ## GTK 3.6 rows_reordered not exposed by gi, we need to reconnect
-                ## model to obtain desired effect, but this collapses nodes ...
-                self.list.set_model(None)
-                self.model.reverse_order()
-                self.list.set_model(self.model)
-        else:
-            self.model = self.make_model(
-                self.dbstate.db,
-                self.uistate,
-                self.sort_col,
-                self.sort_order,
-                search=filter_info,
-                sort_map=self.column_order(),
-            )
-
-            self.list.set_model(self.model)
-
-        self.__display_column_sort()
-
-        if handle:
-            self.goto_handle(handle)
-
-        # set the search column to be the sorted column
-        search_col = self.column_order()[data][1]
-        self.list.set_search_column(search_col)
-
-        self.uistate.set_busy_cursor(False)
+            self.__display_column_sort()
+            self.restore_selection(selected_handles)
+        except Exception as error:
+            LOG.exception("Could not sort the record list")
+            if reversed_model:
+                try:
+                    previous_model.reverse_order()
+                except Exception:
+                    LOG.exception("Could not restore the previous list order")
+            self.model = previous_model
+            self.sort_col = previous_sort_col
+            self.sort_order = previous_sort_order
+            self.applied_task_filter = previous_filter
+            try:
+                self.set_list_model(previous_model)
+                self.__display_column_sort()
+                self.list.set_search_column(previous_search_column)
+                self.restore_selection(selected_handles)
+            except Exception:
+                LOG.exception("Could not restore the previous record list")
+            self._show_sort_error(error, self.uistate.window)
+        finally:
+            self.uistate.set_busy_cursor(False)
 
         LOG.debug(
             "   "
@@ -836,10 +1479,36 @@ class ListView(NavigationView):
             + " sec"
         )
 
+    @staticmethod
+    def _show_sort_error(error: Exception, parent: Any) -> None:
+        """Show selectable details after a record-list sort cannot be applied."""
+        dialog = Gtk.MessageDialog(
+            transient_for=parent,
+            modal=True,
+            message_type=Gtk.MessageType.ERROR,
+            buttons=Gtk.ButtonsType.CLOSE,
+            text=_("Could not sort this list"),
+        )
+        details = Gtk.Label(label=str(error))
+        details.set_selectable(True)
+        details.set_line_wrap(True)
+        details.set_xalign(0.0)
+        details.set_max_width_chars(90)
+        dialog.get_message_area().pack_start(details, True, True, 0)
+        dialog.set_default_response(Gtk.ResponseType.CLOSE)
+        dialog.show_all()
+        try:
+            dialog.run()
+        finally:
+            dialog.destroy()
+
     def __display_column_sort(self):
         for i, c in enumerate(self.columns):
             c.set_sort_indicator(i == self.sort_col)
         self.columns[self.sort_col].set_sort_order(self.sort_order)
+        visible_columns = [pair for pair in self.column_order() if pair[0]]
+        if 0 <= self.sort_col < len(visible_columns):
+            self.list.set_search_column(visible_columns[self.sort_col][1])
 
     def connect_signals(self):
         """
@@ -853,7 +1522,7 @@ class ListView(NavigationView):
         """
         Called when the database is changed.
         """
-        self.list.set_model(None)
+        self.set_list_model(None)
         self._change_db(db)
         self.connect_signals()
 
@@ -879,11 +1548,12 @@ class ListView(NavigationView):
             # selection changed signal to a handle in progress of being
             # deleted.  In these cases we don't want to change the active to
             # non-existant handles.
-            if hasattr(self.model, "dont_change_active"):
-                if not self.model.dont_change_active:
+            if not getattr(self, "_restoring_object_selection", False):
+                if hasattr(self.model, "dont_change_active"):
+                    if not self.model.dont_change_active:
+                        self.change_active(selected_ids[0])
+                else:
                     self.change_active(selected_ids[0])
-            else:
-                self.change_active(selected_ids[0])
 
         if len(selected_ids) == 1:
             if self.drag_info():
@@ -921,6 +1591,7 @@ class ListView(NavigationView):
                 self.uistate.show_filter_results(
                     self.dbstate, self.model.displayed(), self.model.total()
                 )
+                self.cb_record_header()
         else:
             self.dirty = True
 
@@ -979,6 +1650,7 @@ class ListView(NavigationView):
                 self.uistate.show_filter_results(
                     self.dbstate, self.model.displayed(), self.model.total()
                 )
+                self.cb_record_header()
         else:
             self.dirty = True
 
@@ -988,22 +1660,24 @@ class ListView(NavigationView):
         """
         self.dirty = True
         if self.active:
-            # Save the currently selected handles, if any:
-            selected_ids = self.selected_handles()
-            self.bookmarks.redraw()
-            self.build_tree()
-            # Reselect one, if it still exists after rebuild:
-            nav_type = self.navigation_type()
-            lookup_handle = self.dbstate.db.method("get_%s_from_handle", nav_type)
-            for handle in selected_ids:
-                # Still exist?
-                try:
-                    lookup_handle(handle)
-                    # Select it, and stop selecting:
-                except HandleError:
-                    continue
-                self.change_active(handle)
-                break
+            selection_state = self.capture_task_state()
+            database = self.dbstate.db
+            previous = getattr(self, "_restoring_object_selection", False)
+            previous_filter_override = self.task_filter_override
+            self._restoring_object_selection = True
+            self.task_filter_override = selection_state["filter"]
+            try:
+                self.bookmarks.redraw()
+                self.build_tree()
+                if (
+                    selection_state["selected"]
+                    and self.dbstate.db is database
+                    and self.model is not None
+                ):
+                    self.restore_task_position(selection_state)
+            finally:
+                self.task_filter_override = previous_filter_override
+                self._restoring_object_selection = previous
 
     def related_update(self, hndl_list):
         """Find handles pointing to the view from a related object update;
@@ -1040,7 +1714,6 @@ class ListView(NavigationView):
         """
         if not self.dbstate.is_open():
             return False
-        menu = self.uimanager.get_widget("Popup")
         if event.type == Gdk.EventType.DOUBLE_BUTTON_PRESS and event.button == 1:
             if self.model.get_flags() & Gtk.TreeModelFlags.LIST_ONLY:
                 self.edit(obj)
@@ -1056,53 +1729,127 @@ class ListView(NavigationView):
                     else:
                         self.edit(obj)
                         return True
-        elif is_right_click(event) and menu:
-            prefix = "win"
-            self.at_popup_menu = []
-            actions = []
-            # Quick Reports
-            if self.QR_CATEGORY != CATEGORY_QR_MISC:
-                qr_ui, qr_actions = create_quickreport_menu(
-                    self.QR_CATEGORY,
-                    self.dbstate,
-                    self.uistate,
-                    self.first_selected(),
-                    prefix,
-                )
-                if self.get_active() and qr_actions:
-                    actions.extend(qr_actions)
-                    qr_ui = "<placeholder id='QuickReport'>%s</placeholder>" % qr_ui
-                    self.at_popup_menu.append(qr_ui)
-
-            # Web Connects
-            if self.QR_CATEGORY != CATEGORY_QR_MISC:
-                web_ui, web_actions = create_web_connect_menu(
-                    self.dbstate,
-                    self.uistate,
-                    self.navigation_type(),
-                    self.first_selected(),
-                    prefix,
-                )
-                if self.get_active() and web_actions:
-                    actions.extend(web_actions)
-                    self.at_popup_menu.append(web_ui)
-
-            if self.at_popup_action:
-                self.uimanager.remove_ui(self.at_popup_menu)
-                self.uimanager.remove_action_group(self.at_popup_action)
-            self.at_popup_action = ActionGroup("AtPopupActions", actions)
-            self.uimanager.insert_action_group(self.at_popup_action)
-            self.at_popup_menu = self.uimanager.add_ui_from_string(self.at_popup_menu)
-            self.uimanager.update_menu()
-
-            menu = self.uimanager.get_widget("Popup")
-            popup_menu = Gtk.Menu.new_from_model(menu)
-            popup_menu.attach_to_widget(obj, None)
-            popup_menu.show_all()
-            popup_menu.popup_at_pointer(event)
-            return True
+        elif is_right_click(event):
+            return self._show_context_menu(obj, event)
 
         return False
+
+    def cb_popup_menu(self, obj):
+        """Open the record context menu for the focused row, when it is a record."""
+        if not self.dbstate.is_open() or not self.get_active() or self.model is None:
+            return False
+        path, _column = obj.get_cursor()
+        if path is None:
+            return False
+        _store, selected_paths = self.selection.get_selected_rows()
+        if not selected_paths or not any(
+            selected.to_string() == path.to_string() for selected in selected_paths
+        ):
+            return False
+        try:
+            iter_ = self.model.get_iter(path)
+            if iter_ is None:
+                return False
+            handle = self.model.get_handle_from_iter(iter_)
+        except (ValueError, TypeError):
+            return False
+        # Group headings are structural rows, not action targets. Do not let a
+        # keyboard popup fall back to an older selection on a heading.
+        if handle is None:
+            return False
+        return self._show_context_menu(obj, None, path)
+
+    def _show_context_menu(self, obj, event=None, row_path=None):
+        """Build and show the shared native, report and integration menu."""
+        if not self.dbstate.is_open():
+            return False
+        menu_model = self.uimanager.get_widget("Popup")
+        if menu_model is None:
+            return False
+
+        prefix = "win"
+        fragments = []
+        actions = []
+        selected = self.first_selected()
+        if self.QR_CATEGORY != CATEGORY_QR_MISC:
+            qr_ui, qr_actions = create_quickreport_menu(
+                self.QR_CATEGORY,
+                self.dbstate,
+                self.uistate,
+                selected,
+                prefix,
+            )
+            if self.get_active() and qr_actions:
+                actions.extend(qr_actions)
+                fragments.append(
+                    "<placeholder id='QuickReport'>%s</placeholder>" % qr_ui
+                )
+
+            web_ui, web_actions = create_web_connect_menu(
+                self.dbstate,
+                self.uistate,
+                self.navigation_type(),
+                selected,
+                prefix,
+            )
+            if self.get_active() and web_actions:
+                actions.extend(web_actions)
+                fragments.append(web_ui)
+
+        # Keep the old fragments until after they have been removed. This also
+        # prevents stale provider/report entries accumulating after repeated
+        # keyboard or mouse invocation.
+        if self.at_popup_menu:
+            self.uimanager.remove_ui(self.at_popup_menu)
+        if self.at_popup_action:
+            self.uimanager.remove_action_group(self.at_popup_action)
+        self.at_popup_action = ActionGroup("AtPopupActions", actions)
+        self.uimanager.insert_action_group(self.at_popup_action)
+        self.uimanager.add_ui_from_string(fragments)
+        self.at_popup_menu = fragments
+        self.uimanager.update_menu()
+
+        menu_model = self.uimanager.get_widget("Popup")
+        popup_menu = Gtk.Menu.new_from_model(menu_model)
+        popup_menu.attach_to_widget(obj, None)
+        popup_menu.connect("selection-done", self.cb_context_menu_closed)
+        popup_menu.show_all()
+        if row_path is not None:
+            _path, column = obj.get_cursor()
+            if column is None:
+                column = next(
+                    (item for item in obj.get_columns() if item.get_visible()), None
+                )
+            if column is None:
+                popup_menu.popup_at_widget(
+                    obj,
+                    Gdk.Gravity.SOUTH_WEST,
+                    Gdk.Gravity.NORTH_WEST,
+                    None,
+                )
+            else:
+                popup_menu.popup_at_rect(
+                    obj.get_bin_window(),
+                    obj.get_cell_area(row_path, column),
+                    Gdk.Gravity.SOUTH_WEST,
+                    Gdk.Gravity.NORTH_WEST,
+                    None,
+                )
+        else:
+            popup_menu.popup_at_pointer(event)
+        return True
+
+    def cb_context_menu_closed(self, _menu):
+        """Return keyboard and pointer menu focus to its owning active list."""
+        window = self.list.get_toplevel()
+        if (
+            self.active
+            and self.dbstate.is_open()
+            and self.list.get_mapped()
+            and window.get_mapped()
+            and window.is_active()
+        ):
+            self.list.grab_focus()
 
     def _key_press(self, obj, event):
         """
@@ -1208,6 +1955,7 @@ class ListView(NavigationView):
             self.uistate.show_filter_results(
                 self.dbstate, self.model.displayed(), self.model.total()
             )
+            self.cb_record_header()
         self.uimanager.set_actions_visible(self.edit_action, True)
         self.uimanager.set_actions_sensitive(
             self.edit_action, not self.dbstate.db.readonly
@@ -1220,7 +1968,8 @@ class ListView(NavigationView):
         self.list.save_column_info()
         # The following is used when we change the columns order.
         self.save_column_info()
-        PageView.on_delete(self)
+        self._native_drag_capture = None
+        NavigationView.on_delete(self)
 
     def get_config_name(self):
         """
@@ -1259,7 +2008,9 @@ class ListView(NavigationView):
         chooser.add_buttons(
             _("_Cancel"), Gtk.ResponseType.CANCEL, _("_Save"), Gtk.ResponseType.OK
         )
-        chooser.set_do_overwrite_confirmation(True)
+        # The writer may append a format extension, so confirmation must be
+        # performed after resolving the exact destination path below.
+        chooser.set_do_overwrite_confirmation(False)
 
         combobox = Gtk.ComboBoxText()
         label = Gtk.Label(label=_("Format:"))
@@ -1281,13 +2032,104 @@ class ListView(NavigationView):
             fl = combobox.get_active()
             if value == Gtk.ResponseType.OK:
                 if fn:
+                    output_path = ListView._resolve_tabbed_export_filename(fn, fl)
+                    if os.path.exists(output_path) and not (
+                        ListView._confirm_spreadsheet_overwrite(
+                            output_path, self.uistate.window
+                        )
+                    ):
+                        continue
+                    try:
+                        self.write_tabbed_file(output_path, fl)
+                    except Exception as error:
+                        LOG.exception("Spreadsheet export failed for %s", output_path)
+                        ListView._show_spreadsheet_export_error(
+                            output_path, error, self.uistate.window
+                        )
+                        continue
                     chooser.destroy()
-                    break
+                    config.set("paths.recent-export-dir", os.path.split(output_path)[0])
+                    return
             else:
                 chooser.destroy()
                 return
-        config.set("paths.recent-export-dir", os.path.split(fn)[0])
-        self.write_tabbed_file(fn, fl)
+
+    @staticmethod
+    def _resolve_tabbed_export_filename(filename, file_type):
+        """Return the exact CSV or ODS filename that its writer will create."""
+        extension = ".csv" if file_type == 0 else ".ods"
+        if file_type == 0:
+            return filename if filename[-4:] == extension else filename + extension
+        return filename if filename.endswith(extension) else filename + extension
+
+    @staticmethod
+    def _confirm_spreadsheet_overwrite(filename, parent):
+        """Ask before replacing the exact resolved spreadsheet destination."""
+        dialog = Gtk.MessageDialog(
+            transient_for=parent,
+            modal=True,
+            message_type=Gtk.MessageType.QUESTION,
+            buttons=Gtk.ButtonsType.YES_NO,
+            text=_("Replace existing file?"),
+        )
+        dialog.format_secondary_text(
+            _("The file %(file)s already exists. Replace it?") % {"file": filename}
+        )
+        dialog.set_default_response(Gtk.ResponseType.NO)
+        try:
+            return dialog.run() == Gtk.ResponseType.YES
+        finally:
+            dialog.destroy()
+
+    @staticmethod
+    def _show_spreadsheet_export_error(
+        filename: str, error: Exception, parent: Any
+    ) -> None:
+        """Show selectable failure details while keeping the save chooser open."""
+        dialog = Gtk.MessageDialog(
+            transient_for=parent,
+            modal=True,
+            message_type=Gtk.MessageType.ERROR,
+            buttons=Gtk.ButtonsType.CLOSE,
+            text=_("Spreadsheet export failed"),
+        )
+        details = Gtk.Label(
+            label=(
+                _("Destination: %(file)s\nThe destination file may be incomplete.")
+                % {"file": filename}
+                + "\n\n"
+                + _("Details:")
+                + "\n"
+                + str(error)
+            )
+        )
+        details.set_selectable(True)
+        details.set_line_wrap(True)
+        details.set_xalign(0.0)
+        details.set_max_width_chars(90)
+        dialog.get_message_area().pack_start(details, True, True, 0)
+        dialog.set_default_response(Gtk.ResponseType.CLOSE)
+        dialog.show_all()
+        try:
+            dialog.run()
+        finally:
+            dialog.destroy()
+
+    @staticmethod
+    def _spreadsheet_cell_text(columns, column_index, value):
+        """Return visible text for a declared markup column."""
+        if columns[column_index][1] != MARKUP:
+            return value
+        try:
+            return Pango.parse_markup(value, -1, "\x00")[2]
+        except (GLib.Error, TypeError) as error:
+            raise ValueError(
+                _(
+                    "The %(column)s column contains malformed markup and "
+                    "cannot be exported."
+                )
+                % {"column": columns[column_index][0]}
+            ) from error
 
     def write_tabbed_file(self, name, type):
         """
@@ -1306,46 +2148,61 @@ class ListView(NavigationView):
         else:
             ofile = ODSTab(len(column_names))
 
-        ofile.open(name)
-        ofile.start_page()
-        ofile.start_row()
+        try:
+            ofile.open(name)
+            ofile.start_page()
+            ofile.start_row()
 
-        # Headings
-        if self.model.get_flags() & Gtk.TreeModelFlags.LIST_ONLY:
-            headings = column_names
-        else:
-            levels = self.model.get_tree_levels()
-            headings = levels + column_names[1:]
-            data_cols = data_cols[1:]
+            # Headings
+            if self.model.get_flags() & Gtk.TreeModelFlags.LIST_ONLY:
+                headings = column_names
+            else:
+                levels = self.model.get_tree_levels()
+                headings = levels + column_names[1:]
+                data_cols = data_cols[1:]
 
-        list(map(ofile.write_cell, headings))
-        ofile.end_row()
+            list(map(ofile.write_cell, headings))
+            ofile.end_row()
 
-        if self.model.get_flags() & Gtk.TreeModelFlags.LIST_ONLY:
-            # Flat model
-            for row in self.model:
-                ofile.start_row()
-                for index in data_cols:
-                    ofile.write_cell(row[index])
-                ofile.end_row()
-        else:
-            # Tree model
-            iter_ = self.model.get_iter((0,))
-            if iter_:
-                self.write_node(iter_, len(levels), [], ofile, data_cols)
+            if self.model.get_flags() & Gtk.TreeModelFlags.LIST_ONLY:
+                # Flat model
+                for row in self.model:
+                    ofile.start_row()
+                    for index in data_cols:
+                        ofile.write_cell(
+                            ListView._spreadsheet_cell_text(
+                                self.COLUMNS, index, row[index]
+                            )
+                        )
+                    ofile.end_row()
+            else:
+                # Tree model
+                iter_ = self.model.get_iter_first()
+                if iter_:
+                    self.write_node(iter_, len(levels), [], ofile, data_cols)
 
-        ofile.end_page()
-        ofile.close()
+            ofile.end_page()
+            ofile.close()
+        except Exception:
+            try:
+                ofile.abort()
+            except Exception:
+                LOG.exception("Could not clean up failed spreadsheet export")
+            raise
 
     def write_node(self, iter_, depth, level, ofile, data_cols):
         while iter_:
-            new_level = level + [self.model.get_value(iter_, 0)]
+            label = self.model.get_value(iter_, 0)
+            label = ListView._spreadsheet_cell_text(self.COLUMNS, 0, label)
+            new_level = level + [label]
             if self.model.get_handle_from_iter(iter_):
                 ofile.start_row()
                 padded_level = new_level + [""] * (depth - len(new_level))
                 list(map(ofile.write_cell, padded_level))
                 for index in data_cols:
-                    ofile.write_cell(self.model.get_value(iter_, index))
+                    value = self.model.get_value(iter_, index)
+                    value = ListView._spreadsheet_cell_text(self.COLUMNS, index, value)
+                    ofile.write_cell(value)
                 ofile.end_row()
 
             first_child = self.model.iter_children(iter_)
@@ -1451,9 +2308,53 @@ class ListView(NavigationView):
         :return: list of functions
         """
 
-        def columnpage(configdialog):
+        def columnpage(configdialog: Any) -> tuple[str, ColumnOrder]:
+            """Bind draft/recovery actions to this exact view and open tree."""
             flat = self.model.get_flags() & Gtk.TreeModelFlags.LIST_ONLY
             column_names = [col[0] for col in self.COLUMNS]
+            database = self.dbstate.db
+            path = database.get_dbname()
+            schema = tuple(self.COLUMNS)
+
+            def available() -> bool:
+                """Reject a retired owner without following a replacement view."""
+                return (
+                    configdialog.window.get_visible()
+                    and self.active
+                    and self.dbstate.db is database
+                    and database.is_open()
+                    and database.get_dbname() == path
+                    and tuple(self.COLUMNS) == schema
+                )
+
+            def cb_apply_columns(proposal: dict) -> str:
+                """Apply pixel widths and order through the retained native state."""
+                if not available():
+                    return _(
+                        "Return to the original list and tree before applying these columns."
+                    )
+                layout = self.capture_layout()
+                layout.update(
+                    {
+                        "rank": list(proposal["columns.rank"]),
+                        "visible": list(proposal["columns.visible"]),
+                        "widths": list(proposal["columns.size"]),
+                        "sort": proposal["columns.visible"][0],
+                        "direction": int(Gtk.SortType.ASCENDING),
+                    }
+                )
+                return self.apply_layout(layout, persist=False)
+
+            def cb_read_columns() -> dict:
+                """Read current pixel widths only from the original owner."""
+                if not available():
+                    return {
+                        "error": _(
+                            "Return to the original list and tree before reloading its columns."
+                        )
+                    }
+                return {"widths": self.get_column_widths()}
+
             return _("Columns"), ColumnOrder(
                 self._config,
                 column_names,
@@ -1461,6 +2362,8 @@ class ListView(NavigationView):
                 self.set_column_order,
                 tree=not flat,
                 resizable=self.list,
+                apply_columns=cb_apply_columns,
+                read_columns=cb_read_columns,
             )
 
         def csvdialect(configdialog):

@@ -18,10 +18,90 @@
 #
 
 from __future__ import annotations
-from typing import Optional
+from collections.abc import Iterator
+from dataclasses import dataclass
+from typing import Any, Optional
 
 from gramps.gen.lib import Event, Person
 from gramps.gen.lib import EventRoleType
+
+
+# -------------------------------------------------------------------------
+# SourceAttachment
+# -------------------------------------------------------------------------
+@dataclass(frozen=True)
+class SourceAttachment:
+    """An incoming source reference with its explicit owner and conclusion."""
+
+    owner_kind: str
+    owner_id: str
+    conclusion_id: str
+    conclusion_type: str
+    reference: Any
+    parent_id: str = ""
+
+
+def source_attachments(person: Any) -> Iterator[SourceAttachment]:
+    """Read profile, name and fact sources without inferring field-level support."""
+    if person is None:
+        return
+    owners = [("Person", person)] + [
+        ("Relationship", relationship)
+        for relationship in sorted(
+            getattr(person, "_spouses", []) or [],
+            key=lambda item: getattr(item, "id", "") or "",
+        )
+    ]
+    parent_links = {
+        getattr(link, "id", ""): link
+        for collection in ("_parentsCP", "_childrenCP")
+        for link in getattr(person, collection, []) or []
+    }
+    owners.extend(
+        ("ChildAndParentsRelationship", link)
+        for _identifier, link in sorted(parent_links.items())
+    )
+    for kind, owner in owners:
+        conclusions = [(owner, "")]
+        for collection in ("names", "facts"):
+            conclusions.extend(
+                (item, "")
+                for item in sorted(
+                    getattr(owner, collection, []) or [],
+                    key=lambda item: getattr(item, "id", "") or "",
+                )
+            )
+        for key in ("parent1", "parent2"):
+            parent_id = getattr(getattr(owner, key, None), "resourceId", "") or ""
+            conclusions.extend(
+                (item, parent_id)
+                for item in sorted(
+                    getattr(owner, key + "Facts", []) or [],
+                    key=lambda item: getattr(item, "id", "") or "",
+                )
+            )
+        for conclusion, parent_id in conclusions:
+            for reference in sorted(
+                getattr(conclusion, "sources", []) or [],
+                key=lambda item: getattr(item, "descriptionId", "") or "",
+            ):
+                if getattr(reference, "descriptionId", ""):
+                    yield SourceAttachment(
+                        kind,
+                        getattr(owner, "id", "") or "",
+                        (
+                            (getattr(conclusion, "id", "") or "")
+                            if conclusion is not owner
+                            else ""
+                        ),
+                        (
+                            (getattr(conclusion, "type", "") or "")
+                            if conclusion is not owner
+                            else ""
+                        ),
+                        reference,
+                        parent_id,
+                    )
 
 
 def get_fs_fact(person, fact_type):

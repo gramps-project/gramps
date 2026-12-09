@@ -415,8 +415,8 @@ register(
 register(
     TOOL,
     id="reorder_ids",
-    name=_("Reorder Gramps IDs"),
-    description=_("Reorders the Gramps IDs " "according to Gramps' default rules."),
+    name=_("Reorder Record IDs"),
+    description=_("Reorders the Record IDs " "according to Gramps' default rules."),
     version="1.0",
     gramps_target_version=MODULE_VERSION,
     status=STABLE,

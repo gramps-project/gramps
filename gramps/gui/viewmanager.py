@@ -35,13 +35,16 @@ Manages the main window and the pluggable views
 #
 # -------------------------------------------------------------------------
 from collections import defaultdict
+from collections.abc import Callable
 import os
+import tempfile
 import time
 import datetime
 from io import StringIO
 import gc
 import html
 import webbrowser
+from typing import Any
 
 # -------------------------------------------------------------------------
 #
@@ -69,6 +72,7 @@ from gi.repository import GLib
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.sgettext
+ngettext = glocale.translation.ngettext
 from gramps.cli.grampscli import CLIManager
 from .user import User
 from .plug import tool
@@ -105,6 +109,12 @@ from .display import display_help, display_url
 from .configure import GrampsPreferences
 from .aboutdialog import GrampsAboutDialog
 from .navigator import Navigator
+from .workspace import KeyboardShortcuts, WorkspaceHeader, WorkspaceTasks
+from .fieldhelp import show_control_help
+from .activity import show_activity
+from .importresult import import_results_for, show_import_results
+from .backupresult import SavedCopy, saved_copies_for, show_saved_copies
+from .plugincatalogue import PluginCatalogue
 from .views.tags import Tags
 from .uimanager import ActionGroup, valid_action_name
 from gramps.gen.lib import (
@@ -136,7 +146,9 @@ from gramps.gui.editors import (
     EditDNATest,
     EditDNAMatch,
 )
-from gramps.gen.db.exceptions import DbWriteFailure
+from gramps.gui.editors.editprimary import EditPrimary
+from gramps.gui.editors.editsecondary import EditSecondary
+from gramps.gui.editors.editreference import EditReference
 from gramps.gen.filters import reload_custom_filters
 from .managedwindow import ManagedWindow
 from .fs.manager import get_session, needs_access_code
@@ -159,6 +171,75 @@ CSS_FONT = """
     font-family: %s;
   }
 """
+
+
+# -------------------------------------------------------------------------
+#
+# _write_backup_atomically
+#
+# -------------------------------------------------------------------------
+def _write_backup_atomically(
+    filename: str, write_to: Callable[[str], object]
+) -> tuple[bool, str | None]:
+    """
+    Run write_to(path) against a temporary file beside filename, then
+    replace filename only when the write actually produced output.
+
+    A writer that returns a falsy value, raises an exception, or leaves
+    an empty file is treated as a failure; the previous contents of
+    filename are left untouched in every failure case.
+
+    :param filename: Final destination path for the backup file.
+    :param write_to: Callable taking a temporary path and returning a
+        truthy value on success, matching the writer's own return
+        convention (PackageWriter.export/XmlWriter.write).
+    :returns: A (success, error_message) tuple. error_message is only
+        set when an unexpected exception was raised; a writer-reported
+        failure returns (False, None) since the writer already showed
+        its own error dialog.
+    """
+    directory = os.path.dirname(filename) or "."
+    # Keep the real target name as the temp file's prefix (Gramps XML backups
+    # are optionally gzip-compressed, and gzip embeds the path it was opened
+    # with in its header) so an inspected header still points at a
+    # recognisable name even though the file is renamed into place afterward.
+    temp_prefix = os.path.basename(filename) + "."
+    temp_path: str | None = None
+    try:
+        fd, temp_path = tempfile.mkstemp(
+            dir=directory, prefix=temp_prefix, suffix=".tmp"
+        )
+        os.close(fd)
+        try:
+            result = write_to(temp_path)
+        except Exception as err:
+            # Warning, not LOG.exception/error: this failure is already
+            # reported to the user via the caller's own dialog, and the
+            # root logger's GtkHandler pops up its own bug-report dialog
+            # for any ERROR-level record, which would otherwise duplicate
+            # that message with an unrelated-looking crash prompt.
+            LOG.warning("Backup writer failed while saving %s", filename, exc_info=True)
+            return False, str(err)
+        if not result:
+            return False, None
+        if not os.path.isfile(temp_path) or os.path.getsize(temp_path) == 0:
+            return False, None
+        os.replace(temp_path, filename)
+        return True, None
+    except Exception as err:
+        # Covers failures outside the writer itself: creating the temp
+        # file, or the final rename (e.g. the target is locked on Windows).
+        # See the note above about using warning, not exception/error.
+        LOG.warning(
+            "Backup failed while preparing or finishing %s", filename, exc_info=True
+        )
+        return False, str(err)
+    finally:
+        if temp_path is not None and os.path.exists(temp_path):
+            try:
+                os.remove(temp_path)
+            except OSError:
+                pass
 
 
 # -------------------------------------------------------------------------
@@ -277,12 +358,15 @@ class ViewManager(CLIManager):
         if update:
             AvailableUpdates(self.uistate).start()
 
-    def process_updates(self, addon_update_list):
+    def process_updates(self, addon_update_list: list[Any]) -> None:
         """
         Called when add-on updates are available.
         """
-        rescan = PluginWindows.UpdateAddons(self.uistate, [], addon_update_list).rescan
-        self.do_reg_plugins(self.dbstate, self.uistate, rescan=rescan)
+        updates = PluginWindows.UpdateAddons(
+            self.uistate, [], addon_update_list, self.dbstate
+        )
+        if updates.rescan and not updates.registration_handled:
+            self.do_reg_plugins(self.dbstate, self.uistate, rescan=True)
 
     def _errordialog(self, title, errormessage):
         """
@@ -305,6 +389,13 @@ class ViewManager(CLIManager):
         self.window = Gtk.ApplicationWindow(application=self.app)
         self.app.window = self.window
         self.window.set_icon_from_file(ICON)
+        monitor = self.window.get_display().get_monitor_at_point(
+            horiz_position, vert_position
+        )
+        if monitor is not None:
+            workarea = monitor.get_workarea()
+            width = min(width, max(1, workarea.width - 30))
+            height = min(height, max(1, workarea.height - 60))
         self.window.set_default_size(width, height)
         self.window.move(horiz_position, vert_position)
 
@@ -337,13 +428,30 @@ class ViewManager(CLIManager):
         self.__init_lists()
         self.__build_ui_manager()
 
-        self.hpane.add2(self.notebook)
+        self.workspace_host = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.workspace_split = Gtk.Paned()
+        self.workspace_split.pack1(self.notebook, True, False)
+        self.workspace_host.pack_start(self.workspace_split, True, True, 0)
+        self.workspace_split.show()
+        self.hpane.add2(self.workspace_host)
+        self.workspace_host.show()
         toolbar = self.uimanager.get_widget("ToolBar")
         toolbar.show_all()
         self.statusbar = Statusbar()
         self.statusbar.show()
         vbox.pack_end(self.statusbar, False, True, 0)
-        vbox.pack_start(toolbar, False, True, 0)
+        self.workspace_header = WorkspaceHeader(self.window)
+        self.workspace_header.bind_titlebar(vbox)
+        self.workspace_header.menu_bar = Gtk.MenuBar.new_from_model(
+            self.app.get_menubar()
+        )
+        self.workspace_header.menu_bar.set_no_show_all(True)
+        vbox.pack_start(self.workspace_header.menu_bar, False, False, 0)
+        toolbar_holder = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        toolbar_holder.pack_start(toolbar, False, True, 0)
+        toolbar_holder.show()
+        vbox.pack_start(toolbar_holder, False, False, 0)
+        self.workspace_header.bind_toolbar(toolbar_holder, vbox)
         vbox.pack_end(self.hpane, True, True, 0)
         vbox.show()
 
@@ -373,6 +481,15 @@ class ViewManager(CLIManager):
             self.uistate.register(self.dbstate, nav_type, 0)
 
         self.dbstate.connect("database-changed", self.uistate.db_changed)
+        self.workspace_header.bind_manager(self)
+        self.statusbar.bind_workspace(self)
+        self.workspace_tasks = WorkspaceTasks(self)
+        self.workspace_host.pack_start(self.workspace_tasks, False, False, 0)
+        self.workspace_host.reorder_child(self.workspace_tasks, 0)
+        from gramps.gui.recordworkspace import RecordInspector
+
+        self.workspace_inspector = RecordInspector(self)
+        self.workspace_split.pack2(self.workspace_inspector, False, False)
 
         self.tags = Tags(self.uistate, self.dbstate)
 
@@ -509,6 +626,46 @@ class ViewManager(CLIManager):
         self.del_event = self.window.connect("delete-event", self.quit)
         self.notebook.connect("switch-page", self.view_changed)
 
+    def cb_keyboard_shortcuts(self, *args: object) -> None:
+        """Show the current native shortcuts while retaining the online reference."""
+        dialog = KeyboardShortcuts(self.window)
+        try:
+            while dialog.run() == Gtk.ResponseType.HELP:
+                key_bindings()
+        finally:
+            dialog.destroy()
+
+    def cb_explain_control(self, *args: object) -> None:
+        """Explain the current native field without reading its input or changing it."""
+        show_control_help(self.uistate.gwm.contextual_help_window(self.window))
+
+    def cb_local_activity(self, *args: object) -> None:
+        """Inspect retained current-tree operations without restarting them."""
+        show_activity(self.window, self.dbstate)
+
+    def cb_import_results(self, *args: object) -> None:
+        """Inspect private current-tree import reports without rerunning an import."""
+        show_import_results(self.window, import_results_for(self.dbstate), self)
+
+    def cb_saved_copies(self, *args: object) -> None:
+        """Inspect generated native copies and deliberately start separate recovery."""
+        show_saved_copies(self.window, self.dbstate, self)
+
+    def restore_saved_copy(self, receipt: SavedCopy) -> None:
+        """Reuse the Family Tree manager's explicit open/recovery protections."""
+        if self.uistate.get_export_mode() or not self.hpane.get_sensitive():
+            ErrorDialog(
+                _("Recovery unavailable"),
+                _("Finish the current native operation before restoring a saved copy."),
+                parent=self.window,
+            )
+            return
+        reason = receipt.unavailable_reason()
+        if reason:
+            ErrorDialog(_("Saved copy unavailable"), reason, parent=self.window)
+            return
+        self.open_tree_manager(restore_copy=receipt)
+
     def __init_lists(self):
         """
         Initialize the actions lists for the UIManager
@@ -539,7 +696,11 @@ class ViewManager(CLIManager):
             ("PluginStatus", self.__plugin_status),
             ("AddonManager", self.__addon_manager),
             ("FAQ", faq_activate),
-            ("KeyBindings", key_bindings),
+            ("KeyBindings", self.cb_keyboard_shortcuts),
+            ("ExplainControl", self.cb_explain_control, "<shift>F1"),
+            ("LocalActivity", self.cb_local_activity),
+            ("ImportResults", self.cb_import_results),
+            ("SavedCopies", self.cb_saved_copies),
             ("UserManual", manual_activate, "F1"),
             ("TipOfDay", self.tip_of_day_activate),
         ]
@@ -853,10 +1014,65 @@ class ViewManager(CLIManager):
 
         self.uistate.push_message(self.dbstate, _("Ready"))
 
+    def confirm_note_drafts(self, parent: Gtk.Window | None = None) -> bool:
+        """Resolve research drafts before a tree or application can be closed."""
+        inspector = getattr(self, "workspace_inspector", None)
+        return inspector is None or inspector.note_drafts.confirm(parent)
+
+    def confirm_tree_change(self, parent: Gtk.Window | None = None) -> bool:
+        """Let native editors resolve their work before closing their database."""
+        if getattr(self, "editor_transition_active", False):
+            return False
+        self.editor_transition_active = True
+        try:
+            database = self.dbstate.db
+            windows = list(self.uistate.gwm.id2item.values())
+            editors = [
+                item
+                for item in windows
+                if isinstance(item, (EditPrimary, EditSecondary, EditReference))
+                and item.opened
+                and item.db is database
+            ]
+            editors.sort(key=lambda item: len(item.track), reverse=True)
+            for editor in editors:
+                if not editor.opened:
+                    continue
+                children = [
+                    item
+                    for item in windows
+                    if item.opened
+                    and len(item.track) > len(editor.track)
+                    and item.track[: len(editor.track)] == editor.track
+                ]
+                if not isinstance(editor, EditPrimary) or children:
+                    window = children[-1].window if children else editor.window
+                    WarningDialog(
+                        _("Finish the open editor first"),
+                        _(
+                            "Use Save or Cancel in the open detail editor before changing trees or closing Gramps. Your current work has been kept."
+                        ),
+                        parent=window,
+                    )
+                    if window is not None:
+                        window.present()
+                    return False
+                # close() owns each editor's native validation and SaveDialog.
+                # Never use close_track(): it destroys children after close(),
+                # even when an editor has cancelled its close request.
+                editor.close()
+                if editor.opened:
+                    return False
+            return self.confirm_note_drafts(parent)
+        finally:
+            self.editor_transition_active = False
+
     def close_database(self, action=None, make_backup=True):
         """
         Close the database
         """
+        if not self.confirm_tree_change():
+            return False
         self.dbstate.no_database()
         self.post_close_db()
 
@@ -869,6 +1085,8 @@ class ViewManager(CLIManager):
         """
         Closes out the program, backing up data
         """
+        if not self.confirm_tree_change():
+            return True
         # mark interface insenstitive to prevent unexpected events
         self.uistate.set_sensitive(False)
         # the following prevents reentering quit if user hits 'x' again
@@ -916,6 +1134,8 @@ class ViewManager(CLIManager):
             )
 
             if dialog.run():
+                if not self.confirm_tree_change():
+                    return
                 self.dbstate.db.disable_signals()
                 while self.dbstate.db.undo():
                     pass
@@ -1207,13 +1427,19 @@ class ViewManager(CLIManager):
         config.save()
 
         self.navigator.view_changed(cat_num, view_num)
+        metadata = self.views[cat_num][view_num][0]
+        self.workspace_header.set_view(metadata.category[1], metadata.name)
         self.__change_page(page_num)
+        self.workspace_tasks.update_view()
+        self.workspace_inspector.update_view()
         self.view_changing = False
 
     def __change_page(self, page_num):
         """
         Perform necessary actions when a page is changed.
         """
+        self.workspace_tasks.capture_current()
+        self.workspace_tasks.cancel_restore()
         self.__disconnect_previous_page()
 
         # The following is to avoid 'IndexError: list index out of range'
@@ -1286,26 +1512,29 @@ class ViewManager(CLIManager):
         Imports a file
         """
         if self.dbstate.is_open():
+            history = import_results_for(self.dbstate)
+            previous = history.entries[-1] if history.entries else None
             self.db_loader.import_file()
-            infotxt = self.db_loader.import_info_text()
-            if infotxt:
-                InfoDialog(_("Import Statistics"), infotxt, parent=self.window)
             self.__post_load()
+            if history.entries and history.entries[-1] is not previous:
+                self.cb_import_results()
 
     def __open_activate(self, obj, value):
         """
         Called when the Open button is clicked, opens the DbManager
         """
+        self.open_tree_manager()
+
+    def open_tree_manager(self, restore_copy: SavedCopy | None = None) -> None:
+        """Open native tree management with an optional exact-copy recovery handoff."""
         from .dbman import DbManager
 
         dialog = DbManager(self.uistate, self.dbstate, self, self.window)
-        value = dialog.run()
+        value = dialog.run(restore_copy=restore_copy)
         if value:
-            if self.dbstate.is_open():
-                self.dbstate.db.close(user=self.user)
             filename, title = value
-            self.db_loader.read_file(filename)
-            self._post_load_newdb(filename, "x-directory/normal", title)
+            if self.db_loader.read_file(filename):
+                self._post_load_newdb(filename, "x-directory/normal", title)
         else:
             if dialog.after_change != "":
                 # We change the title of the main window.
@@ -1467,24 +1696,28 @@ class ViewManager(CLIManager):
         the Undo History menu item (enable/disable) and
         the contents of the Undo History window.
         """
-        try:
-            # Try updating undo history window if it exists
-            self.undo_history_window.update()
-        except AttributeError:
-            # Let it go: history window does not exist
+        window = getattr(self, "undo_history_window", None)
+        if window is None or not getattr(window, "opened", False):
             return
+        try:
+            window.update()
+        except Exception as error:
+            window._set_operation_status(
+                _(
+                    "History display refresh failed: %s. Refresh the display before another history action."
+                )
+                % str(error),
+                refresh_available=True,
+            )
+            window._update_action_buttons()
 
     def undo_history_close(self):
         """
         Closes the undo history
         """
-        try:
-            # Try closing undo history window if it exists
-            if self.undo_history_window.opened:
-                self.undo_history_window.close()
-        except AttributeError:
-            # Let it go: history window does not exist
-            return
+        window = getattr(self, "undo_history_window", None)
+        if window is not None and getattr(window, "opened", False):
+            window.close()
 
     def quick_backup(self, *obj):
         """
@@ -1522,12 +1755,12 @@ class ViewManager(CLIManager):
             self.autobackup_time = now
             return
         self.autobackup_time = now
-        # Only backup if more commits since last time
-        if (
-            self.dbstate.db.is_open()
-            and self.dbstate.db.has_changed > self.prev_has_changed
-        ):
-            self.prev_has_changed = self.dbstate.db.has_changed
+        # Only backup if more commits since last time. The dummy database
+        # used while no tree is open has no commit counter to read.
+        if not self.dbstate.db.is_open():
+            return
+        has_changed = self.dbstate.db.has_changed
+        if has_changed > self.prev_has_changed:
             message = _("Please wait for backup to complete.")
             message = '<span size="larger" weight="bold">%s</span>' % message
             pgr_title = _("Autobackup...")
@@ -1536,33 +1769,57 @@ class ViewManager(CLIManager):
             self.uistate.progress.show()
             self.uistate.push_message(self.dbstate, _("Autobackup..."))
             try:
-                self.__backup()
-            except DbWriteFailure as msg:
+                success = self.__backup()
+            except Exception:
+                # Warning, not exception/error: already reported to the
+                # user below, and ERROR would trigger the root logger's
+                # GtkHandler bug-report dialog for an already-handled
+                # failure.
+                LOG.warning("Autobackup failed", exc_info=True)
+                success = False
+            finally:
+                self.uistate.set_busy_cursor(False)
+                popup.destroy()
+                self.uistate.progress.hide()
+            if success:
+                # Only advance the watermark once the backup actually
+                # succeeded, so a failure is retried at the next check
+                # instead of waiting for further unrelated changes.
+                self.prev_has_changed = has_changed
+                self.uistate.push_message(self.dbstate, _("Autobackup complete"))
+            else:
                 self.uistate.push_message(self.dbstate, _("Error saving backup data"))
-            self.uistate.set_busy_cursor(False)
-            popup.destroy()
-            self.uistate.progress.hide()
 
-    def __backup(self):
+    def __backup(self) -> bool:
         """
         Backup database to a Gramps XML file.
+
+        :returns: True if the backup file was written successfully.
         """
         from gramps.plugins.export.exportxml import XmlWriter
 
         backup_path = config.get("database.backup-path")
         compress = config.get("database.compress-backup")
-        writer = XmlWriter(
-            self.dbstate.db, self.user, strip_photos=0, compress=compress
-        )
         timestamp = "{0:%Y-%m-%d-%H-%M-%S}".format(datetime.datetime.now())
         backup_name = "%s-%s.gramps" % (self.dbstate.db.get_dbname(), timestamp)
         filename = os.path.join(backup_path, backup_name)
-        writer.write(filename)
+
+        def write_to(path: str) -> bool:
+            writer = XmlWriter(
+                self.dbstate.db, self.user, strip_photos=0, compress=compress
+            )
+            return bool(writer.write(path))
+
+        success, _error_message = _write_backup_atomically(filename, write_to)
+        return success
 
     def reports_clicked(self, *obj):
         """
         Displays the Reports dialog
         """
+        if config.get("interface.modern-workspace"):
+            self.open_catalogue("reports")
+            return
         try:
             ReportPluginDialog(self.dbstate, self.uistate, [])
         except WindowActiveError:
@@ -1572,10 +1829,23 @@ class ViewManager(CLIManager):
         """
         Displays the Tools dialog
         """
+        if config.get("interface.modern-workspace"):
+            self.open_catalogue("tools")
+            return
         try:
             ToolPluginDialog(self.dbstate, self.uistate, [])
         except WindowActiveError:
             return
+
+    def open_catalogue(self, scope: str = "all") -> None:
+        """Keep registered reports, tools and extensions in a searchable task."""
+        for task in self.workspace_tasks.tasks:
+            if isinstance(task.panel, PluginCatalogue) and task.panel.scope == scope:
+                self.workspace_tasks.cb_open(None, task)
+                return
+        panel = PluginCatalogue(self, scope, run_plugin)
+        title = _("Add-ons") if scope == "plugins" else _("Reports & tools")
+        self.workspace_tasks.open_panel(title, panel)
 
     def clipboard(self, *obj):
         """
@@ -1694,17 +1964,82 @@ class ViewManager(CLIManager):
         """
         Calls the undo function on the database
         """
-        self.uistate.set_busy_cursor(True)
-        self.dbstate.db.undo()
-        self.uistate.set_busy_cursor(False)
+        self.cb_history_step(True)
 
     def redo(self, *obj):
         """
         Calls the redo function on the database
         """
+        self.cb_history_step(False)
+
+    def cb_history_step(self, undo: bool) -> None:
+        """Dispatch one native step without repeating saved or uncertain outcomes."""
+        if not self.dbstate.is_open():
+            return
+        database = self.dbstate.db
+        manager = database.undodb
+        if (
+            database.readonly
+            or getattr(manager, "history_busy", False)
+            or getattr(manager, "history_uncertain", False)
+            or getattr(database, "_native_history_uncertain_manager", None) is manager
+        ):
+            self.uistate.push_message(
+                self.dbstate,
+                _("History changes are unavailable for the current tree session."),
+            )
+            return
         self.uistate.set_busy_cursor(True)
-        self.dbstate.db.redo()
-        self.uistate.set_busy_cursor(False)
+        message = None
+        queue = manager.undoq if undo else manager.redoq
+        target = queue[-1] if queue else None
+        previous_result = getattr(manager, "history_result", None)
+        try:
+            result = database.undo(False) if undo else database.redo(False)
+            if result is not True and result is not False:
+                database._native_history_uncertain_manager = manager
+                message = _(
+                    "The history operation returned an unknown result. Further history changes are blocked for this tree session."
+                )
+            outcome = getattr(manager, "history_result", {})
+            if (
+                result is True
+                and outcome is not previous_result
+                and outcome.get("transaction") is target
+                and outcome.get("notification_errors")
+            ):
+                message = _(
+                    "The change was saved; display notifications failed. No operation will be repeated.\n%s"
+                ) % "\n".join(outcome["notification_errors"])
+        except Exception as error:
+            outcome = getattr(manager, "history_result", {})
+            known = (
+                outcome.get("committed")
+                if outcome is not previous_result
+                and outcome.get("transaction") is target
+                else None
+            )
+            if known is True:
+                message = _(
+                    "The change was saved, but its completion display failed: %s. No operation will be repeated."
+                ) % str(error)
+            elif known is False:
+                message = _("The history change failed and was aborted: %s") % str(
+                    error
+                )
+            else:
+                database._native_history_uncertain_manager = manager
+                message = _(
+                    "The history result is uncertain: %s. Further history changes are blocked for this tree session."
+                ) % str(error)
+        finally:
+            self.uistate.set_busy_cursor(False)
+        if self.dbstate.db is database and database.undodb is manager:
+            self.undo_history_update()
+        if message:
+            ErrorDialog(
+                _("History operation result"), message, parent=self.uistate.window
+            )
 
     def undo_history(self, *obj):
         """
@@ -1943,6 +2278,34 @@ def faq_activate(*obj):
     display_help(webpage=WIKI_HELP_PAGE_FAQ)
 
 
+def plugin_failure_message(
+    pdata: Any, failures: list[tuple[str, tuple[Any, ...], Any]]
+) -> str:
+    """Return the latest diagnostic for this plugin or its source module."""
+    source = os.path.normcase(
+        os.path.abspath(os.path.join(pdata.fpath or "", pdata.fname or ""))
+    )
+    for filename, error, failed_plugin in reversed(failures):
+        same_plugin = failed_plugin is not None and failed_plugin.id == pdata.id
+        same_source = False
+        if failed_plugin is not None and filename == pdata.fname:
+            failed_source = os.path.normcase(
+                os.path.abspath(
+                    os.path.join(failed_plugin.fpath or "", failed_plugin.fname or "")
+                )
+            )
+            same_source = failed_source == source
+        if not (same_plugin or same_source):
+            continue
+        diagnostic = error[1] if len(error) > 1 else None
+        if diagnostic is not None and str(diagnostic):
+            return str(diagnostic)
+    return _(
+        "No diagnostic details were recorded for this attempt. "
+        "Check the Gramps error output for details."
+    )
+
+
 def run_plugin(pdata, dbstate, uistate):
     """
     run a plugin based on it's PluginData:
@@ -1953,11 +2316,7 @@ def run_plugin(pdata, dbstate, uistate):
     mod = pmgr.load_plugin(pdata)
     if not mod:
         # import of plugin failed
-        failed = pmgr.get_fail_list()
-        if failed:
-            error_msg = failed[-1][1][1]
-        else:
-            error_msg = "(no error message)"
+        error_msg = plugin_failure_message(pdata, pmgr.get_fail_list())
         ErrorDialog(
             _("Failed Loading Plugin"),
             _(
@@ -2057,7 +2416,7 @@ class QuickBackup(ManagedWindow):  # TODO move this class into its own module
         window = Gtk.Dialog(
             title="", transient_for=self.uistate.window, destroy_with_parent=True
         )
-        self.set_window(window, None, _("Gramps XML Backup"))
+        self.set_window(window, None, _("native XML (.gramps) Backup"))
         self.setup_configs("interface.quick-backup", 500, 150)
         close_button = window.add_button(_("_Close"), Gtk.ResponseType.CLOSE)
         ok_button = window.add_button(_("_OK"), Gtk.ResponseType.APPLY)
@@ -2147,7 +2506,7 @@ class QuickBackup(ManagedWindow):  # TODO move this class into its own module
             if os.path.exists(filename):
                 question = QuestionDialog2(
                     _("Backup file already exists! Overwrite?"),
-                    _("The file '%s' exists.") % filename,
+                    _("The file '%s' exists.") % html.escape(filename),
                     _("Proceed and overwrite"),
                     _("Cancel the backup"),
                     parent=self.window,
@@ -2170,25 +2529,87 @@ class QuickBackup(ManagedWindow):  # TODO move this class into its own module
             self.uistate.pulse_progressbar(0)
             self.uistate.progress.show()
             self.uistate.push_message(self.dbstate, _("Making backup..."))
+            missing_media = 0
+            for media in self.dbstate.db.iter_media():
+                mediapath = media_path_full(self.dbstate.db, media.get_path())
+                if not (os.path.isfile(mediapath) and os.access(mediapath, os.R_OK)):
+                    missing_media += 1
             if include.get_active():
                 from gramps.plugins.export.exportpkg import PackageWriter
 
-                writer = PackageWriter(self.dbstate.db, filename, self.user)
-                writer.export()
+                def write_to(path: str) -> bool:
+                    writer = PackageWriter(self.dbstate.db, path, self.user)
+                    return bool(writer.export())
+
             else:
                 from gramps.plugins.export.exportxml import XmlWriter
 
-                writer = XmlWriter(
-                    self.dbstate.db, self.user, strip_photos=0, compress=1
+                def write_to(path: str) -> bool:
+                    writer = XmlWriter(
+                        self.dbstate.db, self.user, strip_photos=0, compress=1
+                    )
+                    return bool(writer.write(path))
+
+            try:
+                success, error_message = _write_backup_atomically(filename, write_to)
+            finally:
+                self.uistate.set_busy_cursor(False)
+                popup.destroy()
+                self.uistate.progress.hide()
+            if success:
+                if missing_media and include.get_active():
+                    status = ngettext(
+                        "Backup saved to '%(filename)s' "
+                        "(%(count)d media file was missing and was not included)",
+                        "Backup saved to '%(filename)s' "
+                        "(%(count)d media files were missing and were not "
+                        "included)",
+                        missing_media,
+                    ) % {"filename": filename, "count": missing_media}
+                else:
+                    status = _("Backup saved to '%s'") % filename
+                self.uistate.push_message(self.dbstate, status)
+                config.set("paths.quick-backup-directory", path_entry.get_text())
+                receipt, receipt_error = saved_copies_for(self.dbstate).remember(
+                    filename,
+                    (
+                        "gramps.plugins.export.exportpkg"
+                        if include.get_active()
+                        else "gramps.plugins.export.exportxml"
+                    ),
+                    (
+                        _(
+                            "This package contains the native records and readable media. "
+                            "Missing or unreadable media were not included."
+                        )
+                        if include.get_active()
+                        else _(
+                            "This XML copy contains native records and media links. "
+                            "Media file contents are external; keep them with this copy."
+                        )
+                    ),
+                    status,
                 )
-                writer.write(filename)
-            self.uistate.set_busy_cursor(False)
-            popup.destroy()
-            self.uistate.progress.hide()
-            self.uistate.push_message(
-                self.dbstate, _("Backup saved to '%s'") % filename
-            )
-            config.set("paths.quick-backup-directory", path_entry.get_text())
+                if receipt_error:
+                    ErrorDialog(
+                        _("Backup saved; recovery handoff unavailable"),
+                        receipt_error,
+                        parent=self.uistate.window,
+                    )
+                elif receipt is not None:
+                    show_saved_copies(
+                        self.uistate.window,
+                        self.dbstate,
+                        self.uistate.viewmanager,
+                    )
+            else:
+                self.uistate.push_message(self.dbstate, _("Backup failed"))
+                if error_message:
+                    ErrorDialog(
+                        _("Backup failed"),
+                        error_message,
+                        parent=self.window,
+                    )
         else:
             self.uistate.push_message(self.dbstate, _("Backup aborted"))
         if dbackup != Gtk.ResponseType.DELETE_EVENT:

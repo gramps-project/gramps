@@ -47,7 +47,8 @@ from gi.repository import GLib
 #
 # -------------------------------------------------------------------------
 from gramps.gen.const import GRAMPS_LOCALE as glocale
-from gramps.gen.lib import EventRoleType, EventType
+from gramps.gen.lib import EventRoleType, EventType, Person
+from gramps.gen.db import DbReadBase
 from gramps.gen.config import config
 from gramps.gen.datehandler import displayer
 from gramps.gen.display.name import displayer as _nd
@@ -55,7 +56,7 @@ from gramps.gen.display.place import displayer as _pd
 from gramps.gen.utils.place import conv_lat_lon
 from gramps.gui.views.bookmarks import PersonBookmarks
 from gramps.plugins.lib.maps import constants
-from gramps.plugins.lib.maps.geography import GeoGraphyView
+from gramps.plugins.lib.maps.geography import GeoGraphyView, map_name_scope
 
 # -------------------------------------------------------------------------
 #
@@ -203,7 +204,12 @@ class GeoMoves(GeoGraphyView):
         ("geography.generation_interval", 500),
     )
 
+    HISTORICAL_MAP_NAMES = True
+
     def __init__(self, pdata, dbstate, uistate, nav_group=0):
+        self._moves_source = 0
+        self._moves_token = object()
+        self._moves_database = dbstate.db
         GeoGraphyView.__init__(
             self,
             _("Descendants of the active person."),
@@ -235,6 +241,84 @@ class GeoMoves(GeoGraphyView):
         self.count = dict()
         self.no_show_places_in_status_bar = False
         self.person_list = []
+
+    def cancel_move_generation(self) -> None:
+        """Retire only this map's animation and its captured tree lifetime."""
+        if self._moves_source:
+            GLib.source_remove(self._moves_source)
+            self._moves_source = 0
+        self._moves_token = object()
+        self._map_date_async = False
+        self.started = False
+
+    def clear_view(self) -> None:
+        """Stop pending descendant callbacks before the native map's tree closes."""
+        self.cancel_move_generation()
+        super().clear_view()
+
+    def on_delete(self) -> None:
+        """Release map animation before the native view is destroyed."""
+        self.cancel_move_generation()
+        super().on_delete()
+
+    def schedule_move_generation(
+        self, index: int, person: Person, rgba: Gdk.RGBA
+    ) -> None:
+        """Schedule the next native generation against one captured database/token."""
+        self._map_date_async = True
+        self.started = True
+        self._moves_source = GLib.timeout_add(
+            int(self._config.get("geography.generation_interval")),
+            self.cb_move_generation,
+            self._moves_token,
+            self._moves_database,
+            index,
+            person,
+            rgba,
+        )
+
+    def cb_move_generation(
+        self,
+        token: object,
+        database: DbReadBase,
+        index: int,
+        person: Person,
+        rgba: Gdk.RGBA,
+    ) -> bool:
+        """Exclude old trees/tasks and finish deferred naming on every terminal path."""
+        if token is not self._moves_token:
+            return False
+        self._moves_source = 0
+        if (
+            self.stop
+            or self._map_date_retired
+            or database is not self.dbstate.db
+            or not self.dbstate.is_open()
+        ):
+            self.cancel_move_generation()
+            return False
+        try:
+            self.animate_moves(index, person, rgba)
+        except Exception:
+            self.cancel_move_generation()
+            self._map_date_pending_state = None
+            _LOG.exception("Native descendant map generation failed")
+            self.message_layer.add_message(
+                _("Map generation could not finish. Reopen the map to restart it.")
+            )
+            if self._map_date_controls is not None:
+                self._map_date_controls.status.set_text(
+                    _(
+                        "Map generation could not finish. The previous viewing date is retained."
+                    )
+                )
+        finally:
+            self.uistate.set_busy_cursor(False)
+            if token is self._moves_token and not self._moves_source:
+                self._map_date_async = False
+                self.started = False
+                self.finish_map_date_scope()
+        return False
 
     def get_title(self):
         """
@@ -368,7 +452,7 @@ class GeoMoves(GeoGraphyView):
                         longitude = place.get_longitude()
                         latitude = place.get_latitude()
                         latitude, longitude = conv_lat_lon(latitude, longitude, "D.D8")
-                        descr = _pd.display(dbstate.db, place)
+                        descr = self.place_display_name(place)
                         evt = EventType(event.get_type())
                         descr1 = _("%(eventtype)s : %(name)s") % {
                             "eventtype": evt,
@@ -391,9 +475,12 @@ class GeoMoves(GeoGraphyView):
                                 place.gramps_id,
                                 event.gramps_id,
                                 role,
+                                place_handle=place.handle,
                             )
                         else:
-                            self._append_to_places_without_coord(place.gramps_id, descr)
+                            self._append_to_places_without_coord(
+                                place.gramps_id, descr, place_handle=place.handle
+                            )
             family_list = person.get_family_handle_list()
             descr1 = " - "
             for family_hdl in family_list:
@@ -428,7 +515,7 @@ class GeoMoves(GeoGraphyView):
                                         latitude, longitude = conv_lat_lon(
                                             latitude, longitude, "D.D8"
                                         )
-                                        descr = _pd.display(dbstate.db, place)
+                                        descr = self.place_display_name(place)
                                         evt = EventType(event.get_type())
                                         eyear = (
                                             str(
@@ -464,10 +551,13 @@ class GeoMoves(GeoGraphyView):
                                                 place.gramps_id,
                                                 event.gramps_id,
                                                 role,
+                                                place_handle=place.handle,
                                             )
                                         else:
                                             self._append_to_places_without_coord(
-                                                place.gramps_id, descr
+                                                place.gramps_id,
+                                                descr,
+                                                place_handle=place.handle,
                                             )
 
             sort1 = sorted(self.place_list, key=operator.itemgetter(1, 6))
@@ -571,11 +661,14 @@ class GeoMoves(GeoGraphyView):
             if person not in self.markers_by_level[curlevel]:
                 self.markers_by_level[curlevel].append(person)
 
+    @map_name_scope
     def _createmap(self, person):
         """
         Create all markers for each family's person in the database which has
         a lat/lon.
         """
+        self.cancel_move_generation()
+        self._moves_database = self.dbstate.db
         dbstate = self.dbstate
         self.cal = config.get("preferences.calendar-format-report")
         self.place_list = []
@@ -602,13 +695,7 @@ class GeoMoves(GeoGraphyView):
         )
         rgba = Gdk.RGBA()
         rgba.parse(self._config.get("geography.color_base"))
-        GLib.timeout_add(
-            int(self._config.get("geography.generation_interval")),
-            self.animate_moves,
-            0,
-            person,
-            rgba,
-        )
+        self.schedule_move_generation(0, person, rgba)
 
     def animate_moves(self, index, person, rgba):
         """
@@ -674,12 +761,9 @@ class GeoMoves(GeoGraphyView):
                     rgba.blue = (rgba.blue + index * 3000 / 65535) % 1
                 self._createmap_for_one_person(person, rgba)
         if index < int(self._config.get("geography.maximum_generations")):
-            time_to_wait = int(self._config.get("geography.generation_interval"))
             self._create_markers()
             # process next generation in a few milliseconds
-            GLib.timeout_add(
-                int(time_to_wait), self.animate_moves, index + 1, person, rgba
-            )
+            self.schedule_move_generation(index + 1, person, rgba)
         else:
             self.started = False
         return False

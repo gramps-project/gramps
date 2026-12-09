@@ -47,6 +47,7 @@ WEIGHT_BOLD = Pango.Weight.BOLD
 # -------------------------------------------------------------------------
 from ...widgets.undoablebuffer import UndoableBuffer
 from gramps.gen.display.name import displayer as name_displayer
+from gramps.gen.errors import HandleError
 
 # -------------------------------------------------------------------------
 #
@@ -149,7 +150,10 @@ class NameModel(Gtk.TreeStore):
     def notepreview(self, name):
         nlist = name.get_note_list()
         if nlist:
-            note = self.db.get_note_from_handle(nlist[0])
-            return note.get_preview()
+            try:
+                note = self.db.get_note_from_handle(nlist[0])
+            except HandleError:
+                note = None
+            return note.get_preview() if note else _("Unavailable note")
         else:
             return ""

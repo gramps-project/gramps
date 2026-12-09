@@ -28,11 +28,12 @@ __all__ = ["UndoableStyledBuffer"]
 
 from contextlib import contextmanager
 
-from gi.repository import Gtk
+from gi.repository import Gtk, Pango
 
 from gramps.gen.lib.styledtext import StyledText
+from gramps.gen.lib import StyledTextTagType
 from .undoablebuffer import UndoableInsert, UndoableDelete
-from .styledtextbuffer import StyledTextBuffer
+from .styledtextbuffer import LinkTag, StyledTextBuffer
 
 
 class UndoableInsertStyled(UndoableInsert):
@@ -113,10 +114,10 @@ class UndoableStyledBuffer(StyledTextBuffer):
     def on_tag_insert_undoable(self, buffer, tag, start, end):
         if tag.get_property("name") == "hyperlink":
             return
-        if not self.undo_in_progress:
-            self._empty_redo_stack()
         if self.not_undoable_action:
             return
+        if not self.undo_in_progress:
+            self._empty_redo_stack()
         if end.get_offset() - start.get_offset() == 1:
             # only store this 1 character tag if in a different place
             if (
@@ -142,6 +143,49 @@ class UndoableStyledBuffer(StyledTextBuffer):
             ).get_tags(),
             buffer.get_iter_at_mark(buffer.get_insert()).get_offset(),
         )
+
+    def replace_link(
+        self, uri: str, ranges: tuple[tuple[int, int], ...], tag: LinkTag | None = None
+    ) -> None:
+        """Apply one link-target change with complete native style Undo."""
+        if not ranges or any(
+            start < 0 or end <= start or end > self.get_char_count()
+            for start, end in ranges
+        ):
+            raise ValueError("Invalid link range")
+        action = UndoableApplyStyle(self, tag, None, None)
+        replacement = LinkTag(
+            self,
+            uri,
+            underline=Pango.Underline.SINGLE,
+            foreground=self.linkcolor,
+        )
+        try:
+            with self.undo_disabled():
+                for start, end in ranges:
+                    first = self.get_iter_at_offset(start)
+                    last = self.get_iter_at_offset(end)
+                    if tag is not None:
+                        self.remove_tag(tag, first, last)
+                    self.apply_tag(replacement, first, last)
+            action.set_after(
+                self.get_text().get_tags(),
+                self.get_iter_at_mark(self.get_insert()).get_offset(),
+            )
+        except Exception:
+            with self.undo_disabled():
+                for start, end in ranges:
+                    first = self.get_iter_at_offset(start)
+                    last = self.get_iter_at_offset(end)
+                    self.remove_tag(replacement, first, last)
+                    if tag is not None:
+                        self.apply_tag(tag, first, last)
+            raise
+        self._empty_redo_stack()
+        self.undo_stack.append(action)
+        self.set_modified(True)
+        self.emit("style-changed", {StyledTextTagType.LINK: uri})
+        self.emit("changed")
 
     def _undo_insert(self, undo_action):
         start = self.get_iter_at_offset(undo_action.offset)

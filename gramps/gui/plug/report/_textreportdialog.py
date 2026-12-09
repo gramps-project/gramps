@@ -79,6 +79,10 @@ class _TextFormatComboBox(Gtk.ComboBox):
         """
         return self.__textdoc_plugins[self.get_active()]
 
+    def get_plugins(self) -> tuple:
+        """Return the available native formats without changing the selection."""
+        return tuple(self.__textdoc_plugins)
+
 
 # -----------------------------------------------------------------------
 #

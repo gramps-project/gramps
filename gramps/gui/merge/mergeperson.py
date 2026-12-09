@@ -47,6 +47,7 @@ from gramps.gen.datehandler import get_date
 from gramps.gen.errors import MergeError
 from ..dialog import ErrorDialog, WarningDialog
 from ..managedwindow import ManagedWindow
+from ..mergeworkspace import reviewed_merge
 from gramps.gen.merge import MergePersonQuery
 
 # -------------------------------------------------------------------------
@@ -92,6 +93,7 @@ class MergePerson(ManagedWindow):
         expand_context_info=True,
     ):
         ManagedWindow.__init__(self, uistate, track, self.__class__)
+        self.dbstate = dbstate
         self.database = dbstate.db
         self.pr1 = self.database.get_person_from_handle(handle1)
         self.pr2 = self.database.get_person_from_handle(handle2)
@@ -339,6 +341,7 @@ class MergePerson(ManagedWindow):
         """Display the relevant portion of Gramps manual"""
         display_help(webpage=WIKI_HELP_PAGE, section=WIKI_HELP_SEC)
 
+    @reviewed_merge
     def cb_merge(self, obj):
         """
         Perform the merge of the persons when the merge button is clicked.

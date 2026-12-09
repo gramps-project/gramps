@@ -47,5 +47,5 @@ class RegExpIdOf(RegExpIdBase):
 
     name = _("Families with Id containing <text>")
     description = _(
-        "Matches families whose Gramps ID matches " "the regular expression"
+        "Matches families whose Record ID matches " "the regular expression"
     )

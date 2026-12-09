@@ -48,5 +48,5 @@ class RegExpIdOf(RegExpIdBase):
 
     name = _("Citations with Id containing <text>")
     description = _(
-        "Matches citations whose Gramps ID matches " "the regular expression"
+        "Matches citations whose Record ID matches " "the regular expression"
     )

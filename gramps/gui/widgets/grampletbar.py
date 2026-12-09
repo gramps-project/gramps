@@ -40,6 +40,8 @@ LOG = logging.getLogger(".grampletbar")
 import time
 import os
 import configparser
+from typing import Any
+import weakref
 
 # -------------------------------------------------------------------------
 #
@@ -124,7 +126,7 @@ class GrampletBar(Gtk.Notebook):
         menu_button = Gtk.MenuButton(
             direction=Gtk.ArrowType.DOWN,
             relief=Gtk.ReliefStyle.NONE,
-            tooltip_text=_("Gramplet Bar Menu"),
+            tooltip_text=_("Research Widget Bar Menu"),
             use_popover=False,
         )
         menu_button.show()
@@ -232,7 +234,7 @@ class GrampletBar(Gtk.Notebook):
                         ]
                     if "name" not in data:
                         data["name"] = "Unnamed Gramplet"
-                        data["tname"] = _("Unnamed Gramplet")
+                        data["tname"] = _("Unnamed Research Widget")
                     retval.append(data)
             clean_up(cp)
         else:
@@ -364,6 +366,7 @@ class GrampletBar(Gtk.Notebook):
         """
         for gramplet in self.detached_gramplets:
             if gramplet.gname == gname:
+                gramplet.discard_task_drafts()
                 self.__dock_gramplet(gramplet)
                 self.remove_page(self.page_num(gramplet))
                 return
@@ -371,6 +374,7 @@ class GrampletBar(Gtk.Notebook):
         for page_num in range(self.get_n_pages()):
             gramplet = self.get_nth_page(page_num)
             if gramplet.gname == gname:
+                gramplet.discard_task_drafts()
                 self.remove_page(page_num)
                 return
 
@@ -392,6 +396,32 @@ class GrampletBar(Gtk.Notebook):
                 for gramplet in self.get_children() + self.detached_gramplets
             ]
 
+    def capture_filter_drafts(
+        self,
+    ) -> list[tuple[weakref.ReferenceType[Any], dict[str, Any]]]:
+        """Keep native filter drafts for docked and detached instances separately."""
+        from gramps.gui.filters.sidebar import SidebarFilter
+
+        drafts = []
+        for gramplet in self.get_children() + self.detached_gramplets:
+            form = getattr(getattr(gramplet, "pui", None), "filter", None)
+            if isinstance(form, SidebarFilter):
+                drafts.append((weakref.ref(form), form.capture_task_state()))
+        return drafts
+
+    def restore_filter_drafts(
+        self, drafts: list[tuple[weakref.ReferenceType[Any], dict[str, Any]]]
+    ) -> None:
+        """Restore only still-mounted instances; removed add-ons stay removed."""
+        current = [
+            getattr(getattr(gramplet, "pui", None), "filter", None)
+            for gramplet in self.get_children() + self.detached_gramplets
+        ]
+        for reference, state in drafts:
+            form = reference()
+            if form is not None and any(form is candidate for candidate in current):
+                form.restore_task_state(state)
+
     def restore(self):
         """
         Restore the GrampletBar to its default gramplets.
@@ -404,10 +434,10 @@ class GrampletBar(Gtk.Notebook):
         """
         Create an empty tab to be displayed when the GrampletBar is empty.
         """
-        tab_label = Gtk.Label(label=_("Gramplet Bar"))
+        tab_label = Gtk.Label(label=_("Research Widget Bar"))
         tab_label.show()
         msg = _(
-            "Select the down arrow on the right corner for adding, removing or restoring gramplets."
+            "Select the down arrow on the right corner for adding, removing or restoring research widgets."
         )
         content = Gtk.Label(label=msg)
         content.set_halign(Gtk.Align.START)
@@ -456,6 +486,7 @@ class GrampletBar(Gtk.Notebook):
         """
         Called when the delete button is clicked.
         """
+        gramplet.discard_task_drafts()
         page_num = self.page_num(gramplet)
         self.remove_page(page_num)
 
@@ -492,6 +523,8 @@ class GrampletBar(Gtk.Notebook):
                     self.remove_page(0)
             else:
                 return
+        if gramplet.pane.pageview is not self.pageview:
+            gramplet.discard_task_drafts()
         gramplet.pane = self
         label = self.__create_tab_label(gramplet)
         self.set_tab_label(gramplet, label)
@@ -528,6 +561,21 @@ class GrampletBar(Gtk.Notebook):
         gramplet.detached_window.close()
         gramplet.detached_window = None
 
+    def create_menu_button(self, label: str) -> Gtk.MenuButton:
+        """Expose this bar's native add/remove actions without replacing its owner."""
+        self.__refresh_menu()
+        original = self.get_action_widget(Gtk.PackType.END)
+        button = Gtk.MenuButton(label=label, use_popover=True)
+        button.set_menu_model(self.menu)
+        button.insert_action_group("menu", original.get_action_group("menu"))
+        button.connect("toggled", self.cb_external_menu)
+        return button
+
+    def cb_external_menu(self, button: Gtk.MenuButton) -> None:
+        """Refresh available compatible registrations before opening an external menu."""
+        if button.get_active():
+            self.__refresh_menu()
+
     def __refresh_menu(self):
         """
         Called when the drop-down button is clicked.
@@ -540,7 +588,7 @@ class GrampletBar(Gtk.Notebook):
         gramplet_list = GET_GRAMPLET_LIST(nav_type, skip)
         gramplet_list.sort()
         ag_menu = self.__create_submenu(gramplet_list, "add")
-        menu.append_submenu(label=_("Add a gramplet"), submenu=ag_menu)
+        menu.append_submenu(label=_("Add a research widget"), submenu=ag_menu)
 
         if not (self.empty or config.get("interface.grampletbar-close")):
             gramplet_list = [
@@ -549,15 +597,15 @@ class GrampletBar(Gtk.Notebook):
             ]
             gramplet_list.sort()
             rg_menu = self.__create_submenu(gramplet_list, "remove")
-            menu.append_submenu(label=_("Remove a gramplet"), submenu=rg_menu)
+            menu.append_submenu(label=_("Remove a research widget"), submenu=rg_menu)
 
         menu.append(
-            label=_("Restore default gramplets"), detailed_action="menu.restore"
+            label=_("Restore default research widgets"), detailed_action="menu.restore"
         )
 
         section = Gio.Menu()
-        section.append(label=_("Gramplet Bar Help"), detailed_action="menu.help")
-        section.append(label=_("About Gramplets"), detailed_action="menu.about")
+        section.append(label=_("Research Widget Bar Help"), detailed_action="menu.help")
+        section.append(label=_("About Research Widgets"), detailed_action="menu.about")
         menu.append_section(label=None, section=section)
 
     def __create_submenu(self, gramplet_list, action_name):
@@ -593,26 +641,38 @@ class GrampletBar(Gtk.Notebook):
         QuestionDialog(
             _("Restore to defaults?"),
             _(
-                "The gramplet bar will be restored to contain its default "
-                "gramplets.  This action cannot be undone."
+                "The research widget bar will be restored to contain its default "
+                "research widgets.  This action cannot be undone."
             ),
             _("OK"),
             self.restore,
             parent=self.uistate.window,
         )
 
+    def get_live_gramplets(self) -> list[GuiGramplet]:
+        """Return exact docked and detached owners without rebuilding controls."""
+        instances = []
+        seen = set()
+        children = [] if self.empty else self.get_children()
+        for gramplet in children + self.detached_gramplets:
+            if (
+                isinstance(gramplet, GuiGramplet)
+                and gramplet.pane is self
+                and id(gramplet) not in seen
+            ):
+                seen.add(id(gramplet))
+                instances.append(gramplet)
+        return instances
+
     def get_config_funcs(self):
         """
         Return a list of configuration functions.
         """
         funcs = []
-        if self.empty:
-            gramplets = []
-        else:
-            gramplets = self.get_children()
-        for gramplet in gramplets + self.detached_gramplets:
+        for gramplet in self.get_live_gramplets():
             gui_options = gramplet.make_gui_options()
             if gui_options:
+                gui_options._gramps_config_gramplet = gramplet
                 funcs.append(self.__build_panel(gramplet.title, gui_options))
         return funcs
 
@@ -652,6 +712,7 @@ class TabGramplet(Gtk.ScrolledWindow, GuiGramplet):
         """
         Gtk.ScrolledWindow.__init__(self)
         GuiGramplet.__init__(self, pane, dbstate, uistate, title, **kwargs)
+        self.connect("destroy", self.cb_discard_task_drafts)
 
         self.scrolledwindow = self
         self.textview = Gtk.TextView()
@@ -697,7 +758,7 @@ class DetachedWindow(ManagedWindow):
         """
         Construct the window.
         """
-        self.title = gramplet.title + " " + _("Gramplet")
+        self.title = gramplet.title + " " + _("Research Widget")
         self.grampletbar = grampletbar
         self.gramplet = gramplet
 
@@ -736,12 +797,13 @@ class DetachedWindow(ManagedWindow):
         elif response == Gtk.ResponseType.HELP:
             # translated name:
             if self.gramplet.help_url:
-                if self.gramplet.help_url.startswith(("http://", "https://")):
-                    display_url(self.gramplet.help_url)
-                else:
-                    display_help(self.gramplet.help_url)
+                display_help(self.gramplet.help_url, parent=self.window)
             else:
-                display_help(WIKI_HELP_PAGE, self.gramplet.tname.replace(" ", "_"))
+                display_help(
+                    WIKI_HELP_PAGE,
+                    self.gramplet.tname.replace(" ", "_"),
+                    parent=self.window,
+                )
 
     def get_notebook(self):
         """
@@ -753,7 +815,7 @@ class DetachedWindow(ManagedWindow):
         """
         Part of the Gramps window interface.
         """
-        return (self.title, "Gramplet")
+        return (self.title, _("Research Widget"))
 
     def get_title(self):
         """

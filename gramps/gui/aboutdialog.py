@@ -125,7 +125,7 @@ class GrampsAboutDialog(Gtk.AboutDialog):
         self.set_version(VERSION)
         self.set_copyright(COPYRIGHT_MSG)
         artists = _(
-            "Much of Gramps' artwork is either from\n"
+            "Artwork inherited from Gramps is either from\n"
             "the Tango Project or derived from the Tango\n"
             "Project. This artwork is released under the\n"
             "Creative Commons Attribution-ShareAlike 2.5\n"

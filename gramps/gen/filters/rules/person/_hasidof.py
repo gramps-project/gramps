@@ -44,7 +44,7 @@ class HasIdOf(HasGrampsId):
     """Rule that checks for a person with a specific Gramps ID"""
 
     name = _("Person with <Id>")
-    description = _("Matches person with a specified Gramps ID")
+    description = _("Matches person with a specified Record ID")
 
     def prepare(self, db: Database, user):
         data = db._get_raw_person_from_id_data(self.list[0])

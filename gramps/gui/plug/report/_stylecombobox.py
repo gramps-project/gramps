@@ -18,12 +18,23 @@
 # with this program; if not, see <https://www.gnu.org/licenses/>.
 #
 
-from gramps.gen.const import GRAMPS_LOCALE as glocale
-
-_ = glocale.translation.gettext
-
+# -------------------------------------------------------------------------
+#
+# GTK/Gnome modules
+#
+# -------------------------------------------------------------------------
 from gi.repository import Gtk
 from gi.repository import GObject
+
+# -------------------------------------------------------------------------
+#
+# Gramps modules
+#
+# -------------------------------------------------------------------------
+from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.plug.docgen import StyleSheet
+
+_ = glocale.translation.gettext
 
 
 # -------------------------------------------------------------------------
@@ -47,7 +58,7 @@ class StyleComboBox(Gtk.ComboBox):
         self.pack_start(cell, True)
         self.add_attribute(cell, "text", 0)
 
-    def set(self, style_map, default):
+    def set(self, style_map: dict[str, StyleSheet], default: str | None) -> None:
         """
         Set the options for the ComboBox, using the passed style
         map as the data.
@@ -58,21 +69,25 @@ class StyleComboBox(Gtk.ComboBox):
         @param default: Default selection in the ComboBox
         @type default: str
         """
-        self.store = Gtk.ListStore(GObject.TYPE_STRING)
+        self.store = Gtk.ListStore(GObject.TYPE_STRING, GObject.TYPE_STRING)
         self.set_model(self.store)
         self.style_map = style_map
-        start_index = 0
-        for index, key in enumerate(sorted(style_map)):
-            if key == "default":
-                self.store.append(row=[_("default")])
-            else:
-                self.store.append(row=[key])
-            if key == default:
+        start_index = -1
+        selected = default if default in style_map else "default"
+        keys = sorted(key for key in style_map if key != "default")
+        if "default" in style_map:
+            keys.insert(0, "default")
+        for index, key in enumerate(keys):
+            label = _("default") if key == "default" else key
+            if key == "default" and label in style_map and label != "default":
+                label = _("%s (built-in)") % label
+            self.store.append(row=[label, key])
+            if key == selected:
                 start_index = index
 
         self.set_active(start_index)
 
-    def get_value(self):
+    def get_value(self) -> tuple[str, StyleSheet] | None:
         """
         Return the selected key (style sheet name).
 
@@ -82,7 +97,8 @@ class StyleComboBox(Gtk.ComboBox):
         active = self.get_active()
         if active < 0:
             return None
-        key = str(self.store[active][0])
-        if key == _("default"):
+        key = str(self.store[active][1])
+        if key not in self.style_map:
             key = "default"
-        return (key, self.style_map[key])
+        sheet = self.style_map.get(key)
+        return (key, sheet) if sheet is not None else None

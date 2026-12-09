@@ -40,6 +40,8 @@ class IsDescendantOfFilterMatch(IsDescendantOf):
     """Rule that checks for a person that is a descendant
     of someone matched by a filter"""
 
+    filter_reference_slots = (("Person", 0),)
+
     labels = [_("Filter name:")]
     name = _("Descendants of <filter> match")
     category = _("Descendant filters")

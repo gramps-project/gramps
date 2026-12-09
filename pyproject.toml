@@ -27,7 +27,7 @@ build-backend = "hatchling.build"
 [project]
 name = "gramps"
 dynamic = ["version"]
-description = "Gramps (Genealogical Research and Analysis Management Programming System)"
+description = "Gramps genealogy research desktop"
 readme = "README.md"
 license = "GPL-2.0-or-later"
 license-files = ["COPYING"]
@@ -43,6 +43,7 @@ dependencies = [
     "orjson",
     "requests",
     "certifi",
+    "keyring>=25.7",
 ]
 classifiers = [
     "Development Status :: 1 - Planning",
@@ -116,7 +117,7 @@ all = ["Pillow",
        "pycairo",
        "pycountry",
 ]
-testing = ["jsonschema", "mock", "lxml"]
+testing = ["black", "jsonschema", "lxml", "mock", "mypy", "types-requests"]
 
 [project.urls]
 Homepage = "https://gramps-project.org"

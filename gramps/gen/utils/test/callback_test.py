@@ -18,11 +18,44 @@
 #
 
 import unittest
+from unittest.mock import patch
 
-from ..callback import Callback
+from ..callback import Callback, capture_callback_errors
 
 
 class TestCallback(unittest.TestCase):
+    def test_scoped_error_observer(self) -> None:
+        """Observers retain normal dispatch and do not leak past their scope."""
+
+        class TestSignals(Callback):
+            """A minimal source for a failing and a successful callback."""
+
+            __signals__ = {"test-signal": (int,)}
+
+        calls: list[int] = []
+
+        def cb_failure(value: int) -> None:
+            """Fail synchronously without stopping the remaining callbacks."""
+            raise ValueError("Fictional callback failure")
+
+        def cb_success(value: int) -> None:
+            """Retain the successful native callback's side effect."""
+            calls.append(value)
+
+        signals = TestSignals()
+        signals.connect("test-signal", cb_failure)
+        signals.connect("test-signal", cb_success)
+        with patch.object(signals, "_warn") as warning:
+            with capture_callback_errors() as outer:
+                with capture_callback_errors() as inner:
+                    signals.emit("test-signal", (1,))
+                self.assertEqual(inner, [True])
+                self.assertEqual(outer, [True])
+            signals.emit("test-signal", (2,))
+            self.assertEqual(outer, [True])
+            self.assertEqual(warning.call_count, 2)
+        self.assertEqual(calls, [1, 2])
+
     def test_simple(self):
         class TestSignals(Callback):
             __signals__ = {"test-signal": (int,)}

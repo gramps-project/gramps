@@ -152,8 +152,10 @@ def _canon_fs_web(url: str) -> str:
         return u
     try:
         p = urlparse(u)
-        host = (p.netloc or "").lower()
-        if host.endswith("familysearch.org"):
+        host = (p.hostname or "").lower()
+        if not (p.username or p.password) and (
+            host == "familysearch.org" or host.endswith(".familysearch.org")
+        ):
             return urlunparse(
                 (
                     p.scheme or "https",
@@ -182,7 +184,10 @@ def normalize_source_url(url: str | None) -> str:
         host = (parsed.netloc or "").lower()
         scheme = parsed.scheme or "https"
         path = parsed.path or ""
-        if host.endswith("familysearch.org"):
+        hostname = (parsed.hostname or "").lower()
+        if not (parsed.username or parsed.password) and (
+            hostname == "familysearch.org" or hostname.endswith(".familysearch.org")
+        ):
             host = "www.familysearch.org"
             scheme = "https"
         if path != "/":
@@ -437,6 +442,8 @@ def fetch_source_dates(
             finally:
                 sd._fs_links_fetched = True
 
+        if progress_callback:
+            progress_callback(_("Source response received"))
         if r and getattr(r, "status_code", None) == 200:
             data = _safe_json(r)
             if isinstance(data, dict):
@@ -526,6 +533,8 @@ def fetch_source_dates(
 
         # if we still do not have a usable about url, from api.
         if (not getattr(sd, "about", "")) and (not sd._fs_api_hydrated):
+            if progress_callback:
+                progress_callback(_("Retrieving source description"))
             _hydrate_source_description(fs_tree, sd.id)
             sd._fs_api_hydrated = True
 

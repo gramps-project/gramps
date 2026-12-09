@@ -28,15 +28,30 @@
 # standard python modules
 #
 # -------------------------------------------------------------------------
+import copy
+import hashlib
 import os
+import tempfile
+from io import BytesIO, StringIO
 from xml.sax.saxutils import escape
+from xml.sax.xmlreader import AttributesImpl
 
 
-def escxml(string):
+def escxml(string: str) -> str:
     """
     Escapes XML special characters.
     """
-    return escape(string, {'"': "&quot;"})
+    if any(
+        char not in "\t\n\r"
+        and not (
+            0x20 <= ord(char) <= 0xD7FF
+            or 0xE000 <= ord(char) <= 0xFFFD
+            or 0x10000 <= ord(char) <= 0x10FFFF
+        )
+        for char in string
+    ):
+        raise ValueError(_("A stylesheet contains a character XML cannot store."))
+    return escape(string, {'"': "&quot;", "\n": "&#10;", "\r": "&#13;", "\t": "&#9;"})
 
 
 # -------------------------------------------------------------------------
@@ -48,6 +63,13 @@ from .paragraphstyle import ParagraphStyle
 from .fontstyle import FontStyle
 from .tablestyle import TableStyle, TableCellStyle
 from .graphicstyle import GraphicsStyle
+from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.utils.configmanager import (
+    preserve_config_permissions,
+    replace_config_file,
+)
+
+_ = glocale.translation.gettext
 
 # -------------------------------------------------------------------------
 #
@@ -63,7 +85,7 @@ log = logging.getLogger(".stylesheet")
 # SAX interface
 #
 # -------------------------------------------------------------------------
-from xml.sax import make_parser, handler, SAXParseException
+from xml.sax import make_parser, handler
 
 
 # ------------------------------------------------------------------------
@@ -102,7 +124,28 @@ class StyleSheetList:
         defstyle.set_name("default")
         self.map = {"default": defstyle}
         self.__file = filename
+        self._load_error = None
+        self._file_signature = None
         self.parse()
+
+    def get_load_error(self) -> str | None:
+        """Return the last complete-read error without exposing partial styles."""
+        return self._load_error
+
+    def create_draft(self) -> "StyleSheetList":
+        """Return detached styles and the file identity captured when loaded."""
+        return copy.deepcopy(self)
+
+    def apply_draft(self, draft: "StyleSheetList") -> None:
+        """Persist a detached draft before publishing it to existing readers."""
+        if draft.__file != self.__file:
+            raise ValueError(_("This stylesheet draft belongs to another file."))
+        published = copy.deepcopy(draft.map)
+        draft.save()
+        self.map.clear()
+        self.map.update(published)
+        self._file_signature = draft._file_signature
+        self._load_error = None
 
     def delete_style_sheet(self, name):
         """
@@ -143,34 +186,95 @@ class StyleSheetList:
         if name != "default":
             self.map[name] = style
 
-    def save(self):
-        """
-        Saves the current StyleSheet definitions to the associated file.
-        """
-        with open(self.__file, "w") as xml_file:
-            xml_file.write('<?xml version="1.0" encoding="utf-8"?>\n')
-            xml_file.write("<stylelist>\n")
+    def save(self) -> None:
+        """Replace a complete UTF-8 stylesheet, preserving the previous file on failure."""
+        if self._load_error is not None:
+            raise OSError(
+                _(
+                    "Saved styles could not be read. Restore or repair the file before saving."
+                )
+            )
+        target, signature = self._read_file_signature()
+        if (target, signature) != self._file_signature:
+            raise OSError(
+                _(
+                    "The saved stylesheet has changed. Reopen the report to read the current styles before saving."
+                )
+            )
+        if signature is not None:
+            self._check_target_permissions(target)
+        output = StringIO()
+        self.write(output)
+        content = output.getvalue().encode("utf-8")
+        temporary = None
+        try:
+            descriptor, temporary = tempfile.mkstemp(
+                prefix=".gramps-style-", suffix=".tmp", dir=os.path.dirname(target)
+            )
+            with os.fdopen(descriptor, "wb") as staged:
+                preserve_config_permissions(temporary, target)
+                staged.write(content)
+                staged.flush()
+                os.fsync(staged.fileno())
+            if self._read_file_signature() != self._file_signature:
+                raise OSError(
+                    _(
+                        "The saved stylesheet changed while saving. The draft is still available."
+                    )
+                )
+            if signature is not None:
+                self._check_target_permissions(target)
+            replace_config_file(temporary, target)
+            temporary = None
+            self._file_signature = (target, hashlib.sha256(content).digest())
+        finally:
+            if temporary is not None:
+                try:
+                    os.unlink(temporary)
+                except OSError:
+                    log.warning("Could not remove staged stylesheet %s", temporary)
 
-            for name in sorted(self.map.keys()):  # enable diff of archived ones
-                if name == "default":
-                    continue
-                sheet = self.map[name]
-                xml_file.write('  <sheet name="%s">\n' % escxml(name))
+    def _check_target_permissions(self, target: str) -> None:
+        """Retain direct-write permission and hard-link safeguards before replacement."""
+        metadata = os.stat(target)
+        if not os.access(target, os.W_OK) or not metadata.st_mode & 0o222:
+            raise PermissionError(_("The saved stylesheet is read-only."))
+        if metadata.st_nlink > 1:
+            raise OSError(
+                _(
+                    "The saved stylesheet has hard links. Use a separate copy before editing it."
+                )
+            )
 
-                for p_name in sorted(sheet.get_paragraph_style_names()):
-                    self.write_paragraph_style(xml_file, sheet, p_name)
+    def _read_file_signature(self) -> tuple[str, bytes | None]:
+        """Identify the resolved file by its exact contents, including absence."""
+        target = os.path.realpath(os.path.abspath(self.__file))
+        try:
+            with open(target, "rb") as source:
+                signature = hashlib.sha256(source.read()).digest()
+        except FileNotFoundError:
+            signature = None
+        return target, signature
 
-                for t_name in sorted(sheet.get_table_style_names()):
-                    self.write_table_style(xml_file, sheet, t_name)
-
-                for c_name in sorted(sheet.get_cell_style_names()):
-                    self.write_cell_style(xml_file, sheet, c_name)
-
-                for g_name in sorted(sheet.get_draw_style_names()):
-                    self.write_graphics_style(xml_file, sheet, g_name)
-
-                xml_file.write("  </sheet>\n")
-            xml_file.write("</stylelist>\n")
+    def write(self, xml_file: StringIO) -> None:
+        """Serialise every native style using the existing format and writer hooks."""
+        xml_file.write('<?xml version="1.0" encoding="utf-8"?>\n')
+        xml_file.write("<stylelist>\n")
+        for name in sorted(self.map):
+            if name == "default":
+                continue
+            sheet = self.map[name]
+            xml_file.write('  <sheet name="%s">\n' % escxml(name))
+            for p_name in sorted(sheet.get_paragraph_style_names()):
+                self.write_paragraph_style(xml_file, sheet, p_name)
+            for t_name in sorted(sheet.get_table_style_names()):
+                self.write_table_style(xml_file, sheet, t_name)
+            for c_name in sorted(sheet.get_cell_style_names()):
+                self.write_cell_style(xml_file, sheet, c_name)
+            for g_name in sorted(sheet.get_draw_style_names()):
+                self.write_graphics_style(xml_file, sheet, g_name)
+            xml_file.write("  </sheet>\n")
+        xml_file.write("</stylelist>\n")
 
     def write_paragraph_style(self, xml_file, sheet, p_name):
         para = sheet.get_paragraph_style(p_name)
@@ -260,7 +364,7 @@ class StyleSheetList:
             '    <style name="%s">\n' % escxml(g_name)
             + "      <draw "
             + 'description="%s" ' % escxml(draw.get_description())
-            + 'para="%s" ' % draw.get_paragraph_style()
+            + 'para="%s" ' % escxml(draw.get_paragraph_style())
             + 'width="%.3f" ' % draw.get_line_width()
             + 'style="%d" ' % draw.get_line_style()
             + 'color="#%02x%02x%02x" ' % draw.get_color()
@@ -271,18 +375,34 @@ class StyleSheetList:
             + "    </style>\n"
         )
 
-    def parse(self):
-        """
-        Loads the StyleSheets from the associated file, if it exists.
-        """
+    def parse(self) -> None:
+        """Publish only completely parsed files and retain a recoverable read error."""
         try:
-            if os.path.isfile(self.__file):
-                parser = make_parser()
-                parser.setContentHandler(SheetParser(self))
-                with open(self.__file) as the_file:
-                    parser.parse(the_file)
-        except (IOError, OSError, SAXParseException):
-            pass
+            target = os.path.realpath(os.path.abspath(self.__file))
+            try:
+                with open(target, "rb") as source:
+                    content = source.read()
+            except FileNotFoundError:
+                self._file_signature = (target, None)
+                self._load_error = None
+                return
+            staged = self.create_draft()
+            parser = make_parser()
+            parser.setFeature(handler.feature_external_ges, False)
+            reader = SheetParser(staged)
+            parser.setContentHandler(reader)
+            parser.parse(BytesIO(content))
+            if not reader.complete:
+                raise ValueError(
+                    _("The stylesheet does not contain a complete style list.")
+                )
+            self.map.clear()
+            self.map.update(staged.map)
+            self._file_signature = (target, hashlib.sha256(content).digest())
+            self._load_error = None
+        except Exception as error:
+            self._load_error = str(error)
+            log.warning("Could not read stylesheet (%s)", type(error).__name__)
 
 
 # ------------------------------------------------------------------------
@@ -459,17 +579,39 @@ class SheetParser(handler.ContentHandler):
         self.p = None
         self.s = None
         self.t = None
-        self.columns_widths = []
+        self.column_widths = []
         self.sheet_name = None
         self.style_name = None
+        self.stack = []
+        self.complete = False
+        self.seen_sheets = set()
 
-    def startElement(self, tag, attrs):
+    def startElement(self, tag: str, attrs: AttributesImpl) -> None:
         """
         Overridden class that handles the start of a XML element
         """
+        parent = self.stack[-1] if self.stack else None
+        allowed = {
+            None: ("stylelist",),
+            "stylelist": ("sheet",),
+            "sheet": ("style",),
+            "style": ("font", "para", "table", "cell", "draw"),
+            "table": ("column",),
+        }
+        if self.complete or tag not in allowed.get(parent, ()):
+            raise ValueError(
+                _("The stylesheet contains an unexpected element: %s") % tag
+            )
+        self.stack.append(tag)
         if tag == "sheet":
             self.s = StyleSheet(self.sheetlist.map["default"])
             self.sheet_name = attrs["name"]
+            if self.sheet_name in self.seen_sheets:
+                raise ValueError(
+                    _("The stylesheet contains a repeated sheet name: %s")
+                    % self.sheet_name
+                )
+            self.seen_sheets.add(self.sheet_name)
         elif tag == "font":
             self.f = FontStyle()
             self.f.set_type_face(int(attrs["face"]))
@@ -503,6 +645,7 @@ class SheetParser(handler.ContentHandler):
             self.p.set_font(self.f)
         elif tag == "style":
             self.style_name = attrs["name"]
+            self.f = FontStyle()
         elif tag == "table":
             self.t = TableStyle()
             if "description" in attrs:
@@ -532,13 +675,20 @@ class SheetParser(handler.ContentHandler):
             self.g.set_fill_color(cnv2color(attrs["fillcolor"]))
             self.g.set_shadow(int(attrs["shadow"]), float(attrs["space"]))
 
-    def endElement(self, tag):
+    def endElement(self, tag: str) -> None:
         "Overridden class that handles the end of a XML element"
-        if tag == "sheet":
+        self.stack.pop()
+        if tag == "stylelist":
+            self.complete = True
+        elif tag == "sheet":
             self.sheetlist.set_style_sheet(self.sheet_name, self.s)
         elif tag == "para":
             self.s.add_paragraph_style(self.style_name, self.p)
         elif tag == "table":
+            if len(self.column_widths) != self.t.get_columns():
+                raise ValueError(
+                    _("The stylesheet table has an incomplete column list.")
+                )
             self.t.set_column_widths(self.column_widths)
             self.s.add_table_style(self.style_name, self.t)
         elif tag == "cell":

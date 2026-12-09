@@ -22,30 +22,31 @@
 """Tools/Database Processing/Fix Capitalization of Family Names"""
 
 # -------------------------------------------------------------------------
+# Standard Python modules
+# -------------------------------------------------------------------------
+from collections.abc import Iterator
+from copy import deepcopy
+from typing import Any
+
+# -------------------------------------------------------------------------
 #
 # gnome/gtk
 #
 # -------------------------------------------------------------------------
-from gi.repository import GObject
-from gi.repository import Gtk
 
 # -------------------------------------------------------------------------
 #
 # gramps modules
 #
 # -------------------------------------------------------------------------
-from gramps.gen.db import find_surname_name, DbTxn
+from gramps.gen.db import find_surname_name
+from gramps.gen.errors import HandleError
 from gramps.gen.const import URL_MANUAL_PAGE
-from gramps.gui.utils import ProgressMeter
-from gramps.gui.display import display_help
-from gramps.gui.managedwindow import ManagedWindow
 
-from gramps.gui.dialog import OkDialog
 from gramps.gui.plug import tool
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.sgettext
-from gramps.gui.glade import Glade
 
 # -------------------------------------------------------------------------
 #
@@ -92,88 +93,194 @@ WIKI_HELP_SEC = _("Fix_Capitalization_of_Family_Names", "manual")
 # ChangeNames
 #
 # -------------------------------------------------------------------------
-class ChangeNames(tool.BatchTool, ManagedWindow):
-    def __init__(self, dbstate, user, options_class, name, callback=None):
-        uistate = user.uistate
-        self.label = _("Capitalization changes")
-        self.cb = callback
+from gramps.plugins.tool.namereview import NameBatchReview
 
-        ManagedWindow.__init__(self, uistate, [], self.__class__)
-        self.set_window(Gtk.Window(), Gtk.Label(), "")
 
-        tool.BatchTool.__init__(self, dbstate, user, options_class, name)
+class ChangeNames(NameBatchReview):
+    """Retain original surname-group selection and every affected Name slot."""
+
+    help_page = WIKI_HELP_PAGE
+    help_section = WIKI_HELP_SEC
+
+    def __init__(
+        self,
+        dbstate: Any,
+        user: Any,
+        options_class: Any,
+        name: str,
+        callback: Any = None,
+    ) -> None:
+        """Keep native catalogue choices and add their complete affected Names."""
+        super().__init__(
+            dbstate,
+            user,
+            options_class,
+            name,
+            callback,
+            _("Capitalization changes"),
+            "interface.changenames",
+            500,
+            450,
+        )
         if self.fail:
             return
-
-        self.progress = ProgressMeter(
-            _("Checking Family Names"), "", parent=uistate.window
-        )
-        self.progress.set_pass(
-            _("Searching family names"), len(self.db.get_surname_list())
-        )
-        self.name_list = []
-
-        for name in self.db.get_surname_list():
-            name.strip()
-            namesplitSP = name.split()
-            lSP = len(namesplitSP)
-            namesplitHY = name.split("-")
-            lHY = len(namesplitHY)
-            if lSP == lHY == 1:
-                if name != name.capitalize():
-                    # Single surname without hyphen(s)
-                    self.name_list.append(name)
-            # if lSP == 1 and lHY > 1:
-            # print "LSP==1", name, name.capitalize()
-            # if name != name.capitalize():
-            # Single surname with hyphen(s)
-            # self.name_list.append(name)
-            if lSP > 1 and lHY == 1:
-                # more than one string in surname but no hyphen
-                # check if first string is in prefix_list, if so test for cap in rest
-                s1 = 0
-                if namesplitSP[0].lower() in prefix_list:
-                    s1 = 1
-                for x in range(len(namesplitSP) - s1):
-                    # check if any subsurname is not cap
-                    notcap = False
-                    if namesplitSP[s1 + x] != namesplitSP[s1 + x].capitalize():
-                        notcap = True
-                        break
-                if notcap:
-                    # Multiple surnames possibly after prefix
-                    self.name_list.append(name)
-            if lHY > 1:
-                # more than one string in surname but hyphen(s) exists
-                # check if first string is in prefix_list, if so test for cap
-                if namesplitSP[0].lower() in prefix_list:
-                    namesplitHY[0] = namesplitHY[0].replace(namesplitSP[0], "").strip()
-                for x in range(len(namesplitHY)):
-                    # check if any subsurname is not cap
-                    notcap = False
-                    if namesplitHY[x] != namesplitHY[x].capitalize():
-                        notcap = True
-                        break
-                if notcap:
-                    # Multiple surnames possibly after frefix
-                    self.name_list.append(name)
-
-            if uistate:
-                self.progress.step()
-
-        if self.name_list:
-            self.display()
-        else:
-            self.progress.close()
-            self.close()
-            OkDialog(
-                _("No modifications made"),
-                _("No capitalization changes were detected."),
-                parent=uistate.window,
+        self.description.set_text(
+            _(
+                "Original surname-catalogue groups remain the selection authority. "
+                "Affected rows show exact primary/alternate Names matched by the "
+                "native joined non-patronymic/non-matronymic surname key. Once a "
+                "Name matches, every surname component is capitalised by the original "
+                "rules, including patronymic components. Select or clear a group "
+                "from any of its rows; all occurrences share that choice. Blank "
+                "components are retained. Accept compares the complete inventory."
             )
+        )
+        self.show()
+        self.start_read()
 
-    def name_cap(self, name):
-        name.strip()
+    @staticmethod
+    def needs_change(name: str) -> bool:
+        """Retain original catalogue detection without changing literal strings."""
+        spaces = name.split()
+        hyphens = name.split("-")
+        if not spaces:
+            return False
+        if len(spaces) == len(hyphens) == 1:
+            return name != name.capitalize()
+        if len(spaces) > 1 and len(hyphens) == 1:
+            start = 1 if spaces[0].lower() in prefix_list else 0
+            return any(value != value.capitalize() for value in spaces[start:])
+        if len(hyphens) > 1:
+            if spaces[0].lower() in prefix_list:
+                hyphens[0] = hyphens[0].replace(spaces[0], "").strip()
+            return any(value != value.capitalize() for value in hyphens)
+        return False
+
+    def prepare(self, run: dict[str, Any]) -> Iterator[None]:
+        """Retain catalogue discovery order and native matching across all Names."""
+        catalogue = tuple(self.db.get_surname_list())
+        run["catalogue"] = catalogue
+        groups = []
+        run["affected"] = {}
+        for original in catalogue:
+            if self.needs_change(original):
+                groups.append(original)
+                run["rows"].append(
+                    {
+                        "key": original,
+                        "handle": None,
+                        "position": None,
+                        "id": original,
+                        "name": original,
+                        "type": _("Original surname group"),
+                        "before": original,
+                        "after": self.name_cap(original),
+                    }
+                )
+                run["affected"][original] = []
+            yield None
+        group_set = set(groups)
+        for handle in self.db.get_person_handles(False):
+            person = self.db.get_person_from_handle(handle)
+            if person is None:
+                raise HandleError(
+                    _("A capitalisation-review Person became unavailable.")
+                )
+            run["inventory"].append((handle, self.signature(person)))
+            occurrences = []
+            for position, name in enumerate(
+                [person.get_primary_name()] + person.get_alternate_names()
+            ):
+                group = find_surname_name(name.get_surname_list())
+                if group in group_set:
+                    occurrences.append((position, group))
+                    proposed = deepcopy(name)
+                    for component in proposed.get_surname_list():
+                        component.set_surname(self.name_cap(component.get_surname()))
+                        yield None
+                    run["rows"].append(
+                        {
+                            "key": group,
+                            "handle": handle,
+                            "position": position,
+                            "id": person.get_gramps_id(),
+                            "name": name.get_name(),
+                            "type": (
+                                _("Primary Name")
+                                if position == 0
+                                else _("Alternate Name %d") % position
+                            ),
+                            "before": name.get_name(),
+                            "after": proposed.get_name(),
+                        }
+                    )
+                    run["affected"][group].append((handle, position))
+                yield None
+            if occurrences:
+                run["records"][handle] = deepcopy(person)
+            yield None
+
+    def proposed(
+        self, run: dict[str, Any], handle: Any, marks: dict[Any, bool]
+    ) -> Any | None:
+        """Capitalise all components of matched Names and commit each Person once."""
+        person = deepcopy(run["records"][handle])
+        changed = False
+        for name in [person.get_primary_name()] + person.get_alternate_names():
+            group = find_surname_name(name.get_surname_list())
+            if group in run["affected"] and marks.get(group, True):
+                changed = True
+                for surname in name.get_surname_list():
+                    surname.set_surname(self.name_cap(surname.get_surname()))
+        return person if changed else None
+
+    def inspect(self, run: dict[str, Any], row: dict[str, Any]) -> str:
+        """Explain actual group matching and every selected Name's full fields."""
+        group = row["key"]
+        selected = self._marks.get(group, True)
+        summary = _(
+            "Original catalogue group: [%(group)s]\nSelected for Apply: %(selected)s\nAffected Name occurrences: %(count)d\nNative matching joins non-patronymic/non-matronymic components. A matched Name capitalises all components. One Person commit covers all selected primary/alternate Names."
+        ) % {
+            "group": group,
+            "selected": _("Yes") if selected else _("No"),
+            "count": len(run["affected"][group]),
+        }
+        handle = row["handle"]
+        if handle is None:
+            return (
+                summary
+                + "\n"
+                + _(
+                    "Select an affected Name row below to read its exact component fields and open its native Person."
+                )
+            )
+        person = run["records"][handle]
+        before = ([person.get_primary_name()] + person.get_alternate_names())[
+            row["position"]
+        ]
+        proposed = self.proposed(run, handle, self._marks) or person
+        after = ([proposed.get_primary_name()] + proposed.get_alternate_names())[
+            row["position"]
+        ]
+        return (
+            summary
+            + "\n\n"
+            + _(
+                "Exact Person handle: %(handle)s\nPerson ID: %(id)s\nName slot: %(slot)s\n\nBefore:\n%(before)s\n\nCombined selected result:\n%(after)s"
+            )
+            % {
+                "handle": handle,
+                "id": row["id"],
+                "slot": row["type"],
+                "before": self.name_text(before),
+                "after": self.name_text(after),
+            }
+        )
+
+    def name_cap(self, name: str) -> str:
+        """Retain native prefix/hyphen rules and preserve blank components."""
+        if not name.split():
+            return name
         namesplitSP = name.split()
         lSP = len(namesplitSP)
         lHY = len(name.split("-"))
@@ -182,6 +289,8 @@ class ChangeNames(tool.BatchTool, ManagedWindow):
             namesep = "-"
             namesplitSP = name.replace(namesep, " ").split()
             lSP = len(namesplitSP)
+            if not namesplitSP:
+                return name
         if lSP == lHY == 1:
             # if name != name.capitalize():
             # Single surname without space(s) or hyphen(s), normal case
@@ -200,111 +309,15 @@ class ChangeNames(tool.BatchTool, ManagedWindow):
                 result = result + namesplitSP[s1 + x].capitalize() + namesep
             return result[:-1]
 
-    def display(self):
-        self.top = Glade()
-        window = self.top.toplevel
-        self.top.connect_signals(
-            {
-                "destroy_passed_object": self.close,
-                "on_ok_clicked": self.on_ok_clicked,
-                "on_help_clicked": self.on_help_clicked,
-                "on_delete_event": self.close,
-            }
-        )
 
-        self.list = self.top.get_object("list")
-        self.set_window(window, self.top.get_object("title"), self.label)
-        self.setup_configs("interface.changenames", 500, 450)
-
-        self.model = Gtk.ListStore(
-            GObject.TYPE_BOOLEAN, GObject.TYPE_STRING, GObject.TYPE_STRING
-        )
-
-        r = Gtk.CellRendererToggle()
-        r.connect("toggled", self.toggled)
-        c = Gtk.TreeViewColumn(_("Select"), r, active=0)
-        self.list.append_column(c)
-
-        c = Gtk.TreeViewColumn(_("Original Name"), Gtk.CellRendererText(), text=1)
-        self.list.append_column(c)
-
-        c = Gtk.TreeViewColumn(
-            _("Capitalization Change"), Gtk.CellRendererText(), text=2
-        )
-        self.list.append_column(c)
-
-        self.list.set_model(self.model)
-
-        self.iter_list = []
-        self.progress.set_pass(_("Building display"), len(self.name_list))
-        for name in self.name_list:
-            handle = self.model.append()
-            self.model.set_value(handle, 0, True)
-            self.model.set_value(handle, 1, name)
-            namecap = self.name_cap(name)
-            self.model.set_value(handle, 2, namecap)
-            self.iter_list.append(handle)
-            self.progress.step()
-        self.progress.close()
-
-        self.show()
-
-    def toggled(self, cell, path_string):
-        path = tuple(map(int, path_string.split(":")))
-        row = self.model[path]
-        row[0] = not row[0]
-
-    def build_menu_names(self, obj):
-        return (self.label, None)
-
-    def on_help_clicked(self, obj):
-        """Display the relevant portion of Gramps manual"""
-        display_help(WIKI_HELP_PAGE, WIKI_HELP_SEC)
-
-    def on_ok_clicked(self, obj):
-        with DbTxn(_("Capitalization changes"), self.db, batch=True) as self.trans:
-            self.db.disable_signals()
-            changelist = set(
-                self.model.get_value(node, 1)
-                for node in self.iter_list
-                if self.model.get_value(node, 0)
-            )
-
-            # with self.db.get_person_cursor(update=True, commit=True) as cursor:
-            #  for handle, data in cursor:
-            for handle in self.db.get_person_handles(False):
-                person = self.db.get_person_from_handle(handle)
-                # person = Person(data)
-                change = False
-                for name in [person.get_primary_name()] + person.get_alternate_names():
-                    sname = find_surname_name(name.surname_list)
-                    if sname in changelist:
-                        change = True
-                        for surn in name.get_surname_list():
-                            sname = self.name_cap(surn.get_surname())
-                            surn.set_surname(sname)
-                if change:
-                    # cursor.update(handle, person.serialize())
-                    self.db.commit_person(person, self.trans)
-
-        self.db.enable_signals()
-        self.db.request_rebuild()
-        # FIXME: this probably needs to be removed, and bookmarks
-        # should always be rebuilt on a commit_person via signals
-        # self.parent.bookmarks.redraw()
-        self.close()
-        self.cb()
-
-
-# ------------------------------------------------------------------------
-#
-#
-#
-# ------------------------------------------------------------------------
+# -------------------------------------------------------------------------
+# ChangeNamesOptions
+# -------------------------------------------------------------------------
 class ChangeNamesOptions(tool.ToolOptions):
     """
     Defines options and provides handling interface.
     """
 
-    def __init__(self, name, person_id=None):
+    def __init__(self, name: str, person_id: Any = None) -> None:
+        """Initialise the original native capitalisation options."""
         tool.ToolOptions.__init__(self, name, person_id)

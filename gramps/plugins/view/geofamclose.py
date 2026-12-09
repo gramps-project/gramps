@@ -53,7 +53,7 @@ from gramps.gen.display.place import displayer as _pd
 from gramps.gen.utils.place import conv_lat_lon
 from gramps.gui.views.bookmarks import FamilyBookmarks
 from gramps.plugins.lib.maps import constants
-from gramps.plugins.lib.maps.geography import GeoGraphyView
+from gramps.plugins.lib.maps.geography import GeoGraphyView, map_name_scope
 from gramps.gui.selectors import SelectorFactory
 
 # -------------------------------------------------------------------------
@@ -213,6 +213,8 @@ class GeoFamClose(GeoGraphyView):
         ("geography.maximum_meeting_zone", 5),
     )
 
+    HISTORICAL_MAP_NAMES = True
+
     def __init__(self, pdata, dbstate, uistate, nav_group=0):
         GeoGraphyView.__init__(
             self,
@@ -322,6 +324,7 @@ class GeoFamClose(GeoGraphyView):
             }
         return label
 
+    @map_name_scope
     def goto_handle(self, handle=None):
         """
         Rebuild the tree with the given family handle as reference.
@@ -582,7 +585,7 @@ class GeoFamClose(GeoGraphyView):
                         longitude = place.get_longitude()
                         latitude = place.get_latitude()
                         latitude, longitude = conv_lat_lon(latitude, longitude, "D.D8")
-                        descr = _pd.display(dbstate.db, place)
+                        descr = self.place_display_name(place)
                         evt = EventType(event.get_type())
                         descr1 = _("%(eventtype)s : %(name)s") % {
                             "eventtype": evt,
@@ -605,9 +608,12 @@ class GeoFamClose(GeoGraphyView):
                                 place.gramps_id,
                                 event.gramps_id,
                                 role,
+                                place_handle=place.handle,
                             )
                         else:
-                            self._append_to_places_without_coord(place.gramps_id, descr)
+                            self._append_to_places_without_coord(
+                                place.gramps_id, descr, place_handle=place.handle
+                            )
             family_list = person.get_family_handle_list()
             descr1 = " - "
             for family_hdl in family_list:
@@ -642,7 +648,7 @@ class GeoFamClose(GeoGraphyView):
                                         latitude, longitude = conv_lat_lon(
                                             latitude, longitude, "D.D8"
                                         )
-                                        descr = _pd.display(dbstate.db, place)
+                                        descr = self.place_display_name(place)
                                         evt = EventType(event.get_type())
                                         eyear = (
                                             str(
@@ -678,10 +684,13 @@ class GeoFamClose(GeoGraphyView):
                                                 place.gramps_id,
                                                 event.gramps_id,
                                                 role,
+                                                place_handle=place.handle,
                                             )
                                         else:
                                             self._append_to_places_without_coord(
-                                                place.gramps_id, descr
+                                                place.gramps_id,
+                                                descr,
+                                                place_handle=place.handle,
                                             )
 
             sort1 = sorted(self.place_list, key=operator.itemgetter(6))

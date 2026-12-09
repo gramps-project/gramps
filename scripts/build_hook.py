@@ -220,6 +220,7 @@ class GrampsBuildHook(BuildHookInterface):
         data_files = [
             "familysearch.css",
             "gramps.css",
+            "workspace.css",
             "grampsxml.rng",
             "grampsxml.dtd",
             "gramps_canonicalize.xsl",

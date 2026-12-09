@@ -34,6 +34,7 @@ from gi.repository import Gtk
 #
 # -------------------------------------------------------------------------
 from gramps.gui.views.pageview import PageView
+from gramps.gui.recordworkspace import ResearchDesk
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
@@ -70,7 +71,11 @@ class DashboardView(PageView):
         self.widget = GrampletPane(
             "Gramplets_dashboardview_gramplets", self, self.dbstate, self.uistate
         )
-        return self.widget
+        host = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.research_desk = ResearchDesk(self.uistate.viewmanager)
+        host.pack_start(self.research_desk, False, False, 0)
+        host.pack_start(self.widget, True, True, 0)
+        return host
 
     def build_tree(self):
         """
@@ -108,6 +113,7 @@ class DashboardView(PageView):
         self.widget.set_inactive()
 
     def set_active(self):
+        self.research_desk.refresh()
         new_title = "%s - %s - Gramps" % (
             self.dbstate.db.get_dbname(),
             self.get_title(),

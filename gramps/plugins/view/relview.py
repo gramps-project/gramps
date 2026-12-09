@@ -67,7 +67,9 @@ from gramps.gen.lib import (
     Surname,
 )
 from gramps.gen.lib.date import Today
-from gramps.gen.db import DbTxn
+from gramps.gen.db import DbReadBase, DbTxn
+from gramps.gen.errors import HandleError
+from gramps.gen.types import FamilyHandle, PersonHandle
 from gramps.gui.views.navigationview import NavigationView
 from gramps.gui.uimanager import ActionGroup
 from gramps.gui.editors import EditPerson, EditFamily
@@ -1821,8 +1823,18 @@ class RelationshipView(NavigationView):
 
     def sel_child_to_fam(self, obj, event, handle, surname=None):
         if button_activated(event, _LEFT_BUTTON):
+            database = self.dbstate.db
+            if not self.dbstate.is_open() or database.readonly:
+                return
+            try:
+                family = database.get_family_from_handle(handle)
+            except HandleError:
+                return
+            expected_parents = (
+                family.get_father_handle(),
+                family.get_mother_handle(),
+            )
             SelectPerson = SelectorFactory("Person")
-            family = self.dbstate.db.get_family_from_handle(handle)
             # it only makes sense to skip those who are already in the family
             skip_list = [family.get_father_handle(), family.get_mother_handle()]
             skip_list.extend(x.ref for x in family.get_child_ref_list())
@@ -1833,40 +1845,99 @@ class RelationshipView(NavigationView):
             person = sel.run()
 
             if person:
-                self.callback_add_child(person, handle)
+                self._stage_existing_child(
+                    database, person.handle, handle, expected_parents
+                )
 
     def select_family(self, obj, event, handle):
         if button_activated(event, _LEFT_BUTTON):
-            SelectFamily = SelectorFactory("Family")
-
+            database = self.dbstate.db
+            if not self.dbstate.is_open() or database.readonly:
+                return
             phandle = self.get_active()
-            person = self.dbstate.db.get_person_from_handle(phandle)
+            try:
+                person = database.get_person_from_handle(phandle)
+            except HandleError:
+                return
             skip = set(person.get_family_handle_list())
 
+            SelectFamily = SelectorFactory("Family")
             dialog = SelectFamily(self.dbstate, self.uistate, skip=skip)
-            family = dialog.run()
+            selected = dialog.run()
 
-            if family:
-                child = self.dbstate.db.get_person_from_handle(self.get_active())
-
-                self.dbstate.db.add_child_to_family(family, child)
+            if selected:
+                expected_parents = (
+                    selected.get_father_handle(),
+                    selected.get_mother_handle(),
+                )
+                self._stage_existing_child(
+                    database, phandle, selected.handle, expected_parents
+                )
 
     def select_parents(self, *obj):
-        SelectFamily = SelectorFactory("Family")
-
+        database = self.dbstate.db
+        if not self.dbstate.is_open() or database.readonly:
+            return
         phandle = self.get_active()
-        person = self.dbstate.db.get_person_from_handle(phandle)
+        try:
+            person = database.get_person_from_handle(phandle)
+        except HandleError:
+            return
         skip = set(
             person.get_family_handle_list() + person.get_parent_family_handle_list()
         )
 
+        SelectFamily = SelectorFactory("Family")
         dialog = SelectFamily(self.dbstate, self.uistate, skip=skip)
-        family = dialog.run()
+        selected = dialog.run()
 
-        if family:
-            child = self.dbstate.db.get_person_from_handle(self.get_active())
+        if selected:
+            expected_parents = (
+                selected.get_father_handle(),
+                selected.get_mother_handle(),
+            )
+            self._stage_existing_child(
+                database, phandle, selected.handle, expected_parents
+            )
 
-            self.dbstate.db.add_child_to_family(family, child)
+    def _stage_existing_child(
+        self,
+        database: DbReadBase,
+        child_handle: PersonHandle,
+        family_handle: FamilyHandle,
+        expected_parents: tuple[PersonHandle | None, PersonHandle | None],
+    ) -> None:
+        """Open family review for an existing child without committing a link."""
+        if (
+            not self.dbstate.is_open()
+            or self.dbstate.db is not database
+            or database.readonly
+        ):
+            return
+        try:
+            child = database.get_person_from_handle(child_handle)
+            family = database.get_family_from_handle(family_handle)
+        except HandleError:
+            return
+        if (
+            not child
+            or not family
+            or (
+                (family.get_father_handle(), family.get_mother_handle())
+                != expected_parents
+                or child_handle
+                in (family.get_father_handle(), family.get_mother_handle())
+                or any(ref.ref == child_handle for ref in family.get_child_ref_list())
+                or family_handle in child.get_family_handle_list()
+                or family_handle in child.get_parent_family_handle_list()
+            )
+        ):
+            return
+        try:
+            editor = EditFamily(self.dbstate, self.uistate, [], family)
+            editor.child_list.new_child_added(child)
+        except WindowActiveError:
+            pass
 
     def add_parents(self, *obj):
         family = Family()

@@ -70,6 +70,7 @@ from gramps.gen.updatecallback import UpdateCallback
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.db import DbTxn
 from gramps.gen.errors import HandleError
+from gramps.gen.db.exceptions import DbWriteFailure
 
 LOG = logging.getLogger(".dbapi")
 _LOG = logging.getLogger(DBLOGNAME)
@@ -710,24 +711,38 @@ class DBAPI(DbGeneric):
         row = self.dbapi.fetchone()
         return row and row[0] is not None
 
-    def set_name_group_mapping(self, name, group):
-        """
-        Set the default grouping name for a surname.
-        """
+    def set_name_group_mapping(self, name: str, group: str | None) -> None:
+        """Set shared grouping, aborting body failure only in an owned transaction."""
+        owns_transaction = self.transaction is None
         self._txn_begin()
-        self.dbapi.execute("SELECT 1 FROM name_group WHERE name = ?", [name])
-        row = self.dbapi.fetchone()
-        if row and group is not None:
-            self.dbapi.execute(
-                "UPDATE name_group SET grouping=? WHERE name = ?", [group, name]
-            )
-        elif row and group is None:
-            self.dbapi.execute("DELETE FROM name_group WHERE name = ?", [name])
-        else:
-            self.dbapi.execute(
-                "INSERT INTO name_group (name, grouping) VALUES (?, ?)",
-                [name, group],
-            )
+        try:
+            self.dbapi.execute("SELECT 1 FROM name_group WHERE name = ?", [name])
+            row = self.dbapi.fetchone()
+            if row and group is not None:
+                self.dbapi.execute(
+                    "UPDATE name_group SET grouping=? WHERE name = ?", [group, name]
+                )
+            elif row and group is None:
+                self.dbapi.execute("DELETE FROM name_group WHERE name = ?", [name])
+            else:
+                self.dbapi.execute(
+                    "INSERT INTO name_group (name, grouping) VALUES (?, ?)",
+                    [name, group],
+                )
+        except BaseException as error:
+            if owns_transaction:
+                try:
+                    self._txn_abort()
+                except Exception as abort_error:
+                    LOG.exception("Shared Name grouping rollback failed")
+                    raise DbWriteFailure(
+                        _(
+                            "Shared Name grouping failed: %(error)s\n"
+                            "Its transaction could not be rolled back: %(abort)s"
+                        )
+                        % {"error": str(error), "abort": str(abort_error)}
+                    ) from error
+            raise
         self._txn_commit()
         if group is None:
             group = ""
@@ -989,66 +1004,78 @@ class DBAPI(DbGeneric):
                 to_do.append(row[0])
                 yield (row[0], self.serializer.string_to_data(row[1]))
 
-    def reindex_reference_map(self, callback):
-        """
-        Reindex all primary records in the database.
-        """
+    def reindex_reference_map(self, callback: object) -> None:
+        """Reindex records, aborting body failures only in an owned transaction."""
+        owns_transaction = self.transaction is None
         self._txn_begin()
-        self.dbapi.execute("DELETE FROM reference")
-        total = 0
-        for tbl in (
-            "people",
-            "families",
-            "events",
-            "places",
-            "sources",
-            "citations",
-            "media",
-            "repositories",
-            "notes",
-            "tags",
-            "dnatests",
-            "dnamatches",
-        ):
-            total += self.method("get_number_of_%s", tbl)()
-        UpdateCallback.__init__(self, callback)
-        self.set_total(total)
-        primary_table = (
-            (self.get_person_cursor, Person),
-            (self.get_family_cursor, Family),
-            (self.get_event_cursor, Event),
-            (self.get_place_cursor, Place),
-            (self.get_source_cursor, Source),
-            (self.get_citation_cursor, Citation),
-            (self.get_media_cursor, Media),
-            (self.get_repository_cursor, Repository),
-            (self.get_note_cursor, Note),
-            (self.get_tag_cursor, Tag),
-            (self.get_dnatest_cursor, DNATest),
-            (self.get_dnamatch_cursor, DNAMatch),
-        )
-        # Now we use the functions and classes defined above
-        # to loop through each of the primary object tables.
-        for cursor_func, class_func in primary_table:
-            logging.info("Rebuilding %s reference map", class_func.__name__)
-            with cursor_func() as cursor:
-                for _, val in cursor:
-                    obj = self.serializer.data_to_object(val, class_func)
-                    references = set(obj.get_referenced_handles_recursively())
-                    # handle addition of new references
-                    for ref_class_name, ref_handle in references:
-                        self.dbapi.execute(
-                            "INSERT INTO reference "
-                            "(obj_handle, obj_class, ref_handle, ref_class) "
-                            "VALUES (?, ?, ?, ?)",
-                            [
-                                obj.handle,
-                                obj.__class__.__name__,
-                                ref_handle,
-                                ref_class_name,
-                            ],
+        try:
+            self.dbapi.execute("DELETE FROM reference")
+            total = 0
+            for tbl in (
+                "people",
+                "families",
+                "events",
+                "places",
+                "sources",
+                "citations",
+                "media",
+                "repositories",
+                "notes",
+                "tags",
+                "dnatests",
+                "dnamatches",
+            ):
+                total += self.method("get_number_of_%s", tbl)()
+            UpdateCallback.__init__(self, callback)
+            self.set_total(total)
+            primary_table = (
+                (self.get_person_cursor, Person),
+                (self.get_family_cursor, Family),
+                (self.get_event_cursor, Event),
+                (self.get_place_cursor, Place),
+                (self.get_source_cursor, Source),
+                (self.get_citation_cursor, Citation),
+                (self.get_media_cursor, Media),
+                (self.get_repository_cursor, Repository),
+                (self.get_note_cursor, Note),
+                (self.get_tag_cursor, Tag),
+                (self.get_dnatest_cursor, DNATest),
+                (self.get_dnamatch_cursor, DNAMatch),
+            )
+            for cursor_func, class_func in primary_table:
+                logging.info("Rebuilding %s reference map", class_func.__name__)
+                with cursor_func() as cursor:
+                    for _handle, val in cursor:
+                        obj = self.serializer.data_to_object(val, class_func)
+                        references = set(obj.get_referenced_handles_recursively())
+                        for ref_class_name, ref_handle in references:
+                            self.dbapi.execute(
+                                "INSERT INTO reference "
+                                "(obj_handle, obj_class, ref_handle, ref_class) "
+                                "VALUES (?, ?, ?, ?)",
+                                [
+                                    obj.handle,
+                                    obj.__class__.__name__,
+                                    ref_handle,
+                                    ref_class_name,
+                                ],
+                            )
+                        self.update()
+        except BaseException as error:
+            if owns_transaction:
+                try:
+                    self._txn_abort()
+                except Exception as abort_error:
+                    LOG.exception("Reference-map rollback failed")
+                    raise DbWriteFailure(
+                        _(
+                            "Reference-map rebuilding failed: %(error)s\n"
+                            "Its transaction could not be rolled back: %(abort)s"
                         )
-                    self.update()
+                        % {"error": str(error), "abort": str(abort_error)}
+                    ) from error
+            raise
+        # A failed commit may already have saved the replacement map.
         self._txn_commit()
 
     def rebuild_secondary(self, callback=None):

@@ -28,9 +28,13 @@ from gi.repository import Gtk
 # Gramps modules
 #
 # ------------------------------------------------------------------------
-from gramps.gen.const import URL_WIKISTRING, URL_MANUAL_PAGE, URL_HOMEPAGE
+from gramps.gen.const import (
+    URL_MANUAL_PAGE,
+    URL_HOMEPAGE,
+    URL_MAILINGLIST,
+)
 from gramps.gen.const import WIKI_EXTRAPLUGINS
-from gramps.gui.display import EXTENSION
+from gramps.gui.display import help_target
 from gramps.gen.plug import Gramplet
 from gramps.gui.widgets.styledtexteditor import StyledTextEditor
 from gramps.gen.lib import StyledText, StyledTextTag, StyledTextTagType
@@ -61,15 +65,11 @@ def linkst(text, url):
     return StyledText("  • ") + StyledText(text, tags)
 
 
-def wiki(page, manual=False):
+def wiki(page: str, manual: bool = False) -> str:
     """
     Build a link to a wiki page.
     """
-    url = URL_WIKISTRING
-    if manual:
-        url += URL_MANUAL_PAGE
-    url += page + EXTENSION
-    return url
+    return help_target(URL_MANUAL_PAGE + page if manual else page)
 
 
 # ------------------------------------------------------------------------
@@ -124,31 +124,34 @@ class WelcomeGramplet(Gramplet):
         welcome += linkst(_("Home Page"), URL_HOMEPAGE) + "\n\n"
 
         welcome += (
-            boldst(_("Who makes Gramps?"))
+            boldst(_("About this edition"))
             + "\n\n"
             + _(
-                "Gramps is created by genealogists for genealogists, organized in"
-                " the Gramps Project. "
-                "Gramps is an Open Source Software package, which means you are"
-                " free to make copies and distribute it to anyone you like. It's"
-                " developed and maintained by a worldwide team of volunteers whose"
-                " goal is to make Gramps powerful, yet easy to use.\n\n"
+                "Gramps is based on the open source Gramps genealogy"
+                " program, originally developed by the Gramps Project. Original"
+                " authors, contributors and licences are retained in About and"
+                " the accompanying licence files. You may use and share this"
+                " program under the GNU General Public License.\n\n"
             )
         )
         welcome += _(
-            "There is an active community of users available on the mailing"
-            " lists and Discourse forum to share ideas and techniques.\n\n"
+            "The upstream Gramps community shares genealogy ideas and techniques"
+            " on its mailing lists and Discourse forum.\n\n"
         )
-        welcome += linkst(_("Gramps online manual"), wiki("", manual=True)) + "\n\n"
+        welcome += (
+            linkst(_("Upstream Gramps online manual"), wiki("", manual=True)) + "\n\n"
+        )
         welcome += (
             linkst(
-                _("Ask questions on gramps-users mailing list"),
-                "%(gramps_home_url)scontact/" % {"gramps_home_url": URL_HOMEPAGE},
+                _("Upstream Gramps mailing lists"),
+                URL_MAILINGLIST,
             )
             + "\n\n"
         )
         welcome += (
-            linkst(_("Gramps Discourse Forum"), "https://gramps.discourse.group/")
+            linkst(
+                _("Upstream Gramps Discourse forum"), "https://gramps.discourse.group/"
+            )
             + "\n\n"
         )
         welcome += (
@@ -226,13 +229,13 @@ class WelcomeGramplet(Gramplet):
             + "\n\n"
             + _(
                 'You are currently reading from the "Dashboard" view, where you can'
-                " add your own gramplets. You can also add gramplets to any view by"
+                " add your own research widgets. You can also add research widgets to any view by"
                 " adding a sidebar and/or bottombar, and right-clicking to the"
                 " right of the tab.\n\n"
                 "You can click the configuration icon in the toolbar to add"
                 " additional columns, while right-click on the background allows to"
-                " add gramplets. You can also drag the Properties button to"
-                " reposition the gramplet on this page, and detach the gramplet to"
+                " add research widgets. You can also drag the Properties button to"
+                " reposition the research widget on this page, and detach the research widget to"
                 " float above Gramps."
             )
         )
@@ -242,16 +245,18 @@ class WelcomeGramplet(Gramplet):
             + "\n\n"
         )
         welcome += (
-            boldst(_('Addons and "Gramplets"'))
+            boldst(_('Addons and "Research Widgets"'))
             + "\n\n"
             + _(
-                'There are many Addons or "Gramplets" that are available to assist you'
+                'There are many Addons or "Research Widgets" that are available to assist you'
                 " in data entry and visualizing your family tree. Many of these tools"
                 " are already available to you. Many more are available to download"
                 " and install.\n\n"
             )
         )
-        welcome += linkst(_('Addons and "Gramplets"'), wiki(WIKI_EXTRAPLUGINS)) + "\n\n"
+        welcome += (
+            linkst(_('Addons and "Research Widgets"'), wiki(WIKI_EXTRAPLUGINS)) + "\n\n"
+        )
         welcome += (
             boldst(_("Example Database"))
             + "\n\n"

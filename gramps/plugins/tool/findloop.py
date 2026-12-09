@@ -17,9 +17,16 @@
 # You should have received a copy of the GNU General Public License along
 # with this program; if not, see <https://www.gnu.org/licenses/>.
 #
-from collections import OrderedDict
-
 "Find possible loop in a people descendance"
+
+# ------------------------------------------------------------------------
+#
+# Standard Python modules
+#
+# ------------------------------------------------------------------------
+import logging
+from time import monotonic
+from typing import Any
 
 # ------------------------------------------------------------------------
 #
@@ -27,7 +34,7 @@ from collections import OrderedDict
 #
 # ------------------------------------------------------------------------
 from gi.repository import Gtk
-from gi.repository import GObject
+from gi.repository import GObject, GLib
 
 # ------------------------------------------------------------------------
 #
@@ -42,12 +49,12 @@ from gramps.gui.managedwindow import ManagedWindow
 from gramps.gui.utils import ProgressMeter
 from gramps.gui.display import display_help
 from gramps.gui.glade import Glade
-from gramps.gen.display.name import displayer as _nd
-from gramps.gen.proxy import CacheProxyDb
+from gramps.gui.familyloops import FamilyLoopScan
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.sgettext
 ngettext = glocale.translation.ngettext  # else "nearby" comments are ignored
+LOG = logging.getLogger(__name__)
 
 # -------------------------------------------------------------------------
 #
@@ -75,8 +82,18 @@ class FindLoop(ManagedWindow):
         ManagedWindow.__init__(self, uistate, [], self.__class__)
         self.dbstate = dbstate
         self.uistate = uistate
-        # self.db = CacheProxyDb(dbstate.db)
         self.db = dbstate.db
+        self._closed = False
+        self._retired = False
+        self._in_batch = False
+        self._reading = False
+        self._pending: list[object] = []
+        self._source = 0
+        self._generation = 0
+        self._revision = 0
+        self._run: dict[str, Any] | None = None
+        self._handlers: list[tuple[object, int]] = []
+        self.progress: ProgressMeter | None = None
 
         top_dialog = Glade()
 
@@ -92,12 +109,14 @@ class FindLoop(ManagedWindow):
         title = top_dialog.get_object("title")
         self.set_window(window, title, self.title)
 
-        # start the progress indicator
-        self.progress = ProgressMeter(self.title, _("Starting"), parent=uistate.window)
-        self.progress.set_pass(
-            _("Looking for possible loop for each person"),
-            self.db.get_number_of_people(),
-        )
+        self.status = Gtk.Label(xalign=0)
+        self.status.set_line_wrap(True)
+        self.status.set_margin_start(8)
+        self.status.set_margin_end(8)
+        self.window.get_content_area().pack_start(self.status, False, False, 6)
+        self.find_button = Gtk.Button(label=_("Find again"))
+        self.find_button.connect("clicked", self.cb_find)
+        self.window.get_content_area().pack_start(self.find_button, False, False, 6)
 
         self.model = Gtk.ListStore(
             GObject.TYPE_STRING,  # 0==father id
@@ -106,15 +125,21 @@ class FindLoop(ManagedWindow):
             GObject.TYPE_STRING,  # 3==son
             GObject.TYPE_STRING,  # 4==family gid
             GObject.TYPE_STRING,
+            GObject.TYPE_STRING,  # 6==exact family handle
+            GObject.TYPE_STRING,  # 7==exact parent handle
+            GObject.TYPE_STRING,  # 8==exact child handle
+            GObject.TYPE_STRING,  # 9==closing family handle
+            GObject.TYPE_STRING,  # 10==closing parent handle
+            GObject.TYPE_STRING,  # 11==closing child handle
         )  # 5==loop number
         self.model.set_sort_column_id(Gtk.TREE_SORTABLE_UNSORTED_SORT_COLUMN_ID, 0)
 
         self.treeview = top_dialog.get_object("treeview")
         self.treeview.set_model(self.model)
         col0 = Gtk.TreeViewColumn("", Gtk.CellRendererText(), text=5)
-        col1 = Gtk.TreeViewColumn(_("Gramps ID"), Gtk.CellRendererText(), text=0)
+        col1 = Gtk.TreeViewColumn(_("Record ID"), Gtk.CellRendererText(), text=0)
         col2 = Gtk.TreeViewColumn(_("Parent"), Gtk.CellRendererText(), text=1)
-        col3 = Gtk.TreeViewColumn(_("Gramps ID"), Gtk.CellRendererText(), text=2)
+        col3 = Gtk.TreeViewColumn(_("Record ID"), Gtk.CellRendererText(), text=2)
         col4 = Gtk.TreeViewColumn(_("Child"), Gtk.CellRendererText(), text=3)
         col5 = Gtk.TreeViewColumn(_("Family ID"), Gtk.CellRendererText(), text=4)
         col1.set_resizable(True)
@@ -136,145 +161,288 @@ class FindLoop(ManagedWindow):
         self.treeselection = self.treeview.get_selection()
         self.treeview.connect("row-activated", self.rowactivated_cb)
 
-        self.curr_fam = None
-        people = self.db.get_person_handles()
-        self.total = len(people)  # total number of people to process.
-        self.count = 0  # current number of people completely processed
-        self.loop = 0  # Number of loops found for GUI
-
-        pset = OrderedDict()
-        # pset is the handle list of persons from the current start of
-        # exploration path to the current limit.  The use of OrderedDict
-        # allows us to use it as a LIFO during recursion, as well as makes for
-        # quick lookup.  If we find a loop, pset provides a nice way to get
-        # the loop path.
-        self.done = set()
-        # self.done is the handle set of people that have been fully explored
-        # and do NOT have loops in the decendent tree.  We use this to avoid
-        # repeating work when we encounter one of these during the search.
-        for person_handle in people:
-            person = self.db.get_person_from_handle(person_handle)
-            self.current = person
-            self.parent = None
-            self.descendants(person_handle, pset)
-
-        # close the progress bar
-        self.progress.close()
-
+        self.connect_search_signals()
         self.show()
+        self.cb_find(self.find_button)
 
-    def descendants(self, person_handle, pset):
-        """
-        Find the descendants of a given person.
-        Returns False if a loop for the person is NOT found, True if loop found
-        We use the return value to ensure a person is not put on done list if
-        part of a loop
-        """
-        if person_handle in self.done:
-            return False  # We have already verified no loops for this one
-        if person_handle in pset:
-            # We found one loop.
-            # person_handle is child, self.parent, self.curr_fam valid
-            # see if it has already been put into display
-            person = self.db.get_person_from_handle(person_handle)
-            pers_id = person.get_gramps_id()
-            pers_name = _nd.display(person)
-            parent_id = self.parent.get_gramps_id()
-            parent_name = _nd.display(self.parent)
-            value = (parent_id, parent_name, pers_id, pers_name, self.curr_fam)
-            found = False
-            for pth in range(len(self.model)):
-                path = Gtk.TreePath(pth)
-                treeiter = self.model.get_iter(path)
-                find = (
-                    self.model.get_value(treeiter, 0),
-                    self.model.get_value(treeiter, 1),
-                    self.model.get_value(treeiter, 2),
-                    self.model.get_value(treeiter, 3),
-                    self.model.get_value(treeiter, 4),
+    def same_tree(self) -> bool:
+        """Require the original effective database and open-tree lifetime."""
+        return (
+            not self._closed
+            and not self._retired
+            and self.dbstate.is_open()
+            and self.dbstate.db is self.db
+            and self.db.is_open()
+        )
+
+    def cb_find(self, button: Gtk.Button) -> None:
+        """Stage a same-tree replacement while retaining the complete loop review."""
+        if self._run is not None or not self.same_tree():
+            return
+        if self.uistate.busy:
+            self.status.set_text(_("Wait for the current operation before searching."))
+            return
+        self._generation += 1
+        try:
+            model, selected = self.treeselection.get_selected()
+            key = tuple(model[selected][6:12]) if selected is not None else None
+            scanner = FamilyLoopScan(self.db)
+            run = {
+                "generation": self._generation,
+                "revision": self._revision,
+                "scanner": scanner,
+                "iterator": scanner.scan(),
+                "model": Gtk.ListStore(*([str] * 12)),
+                "key": key,
+                "reference": None,
+                "cancelled": False,
+            }
+            self._run = run
+            self.find_button.set_sensitive(False)
+            self.status.set_text(
+                _(
+                    "Reading native descendant paths. Previous complete results remain available."
                 )
-                if find == value:
-                    found = True  # This loop is in display model
-                    break
-            if not found:
-                # Need to put loop in display model.
-                self.loop += 1
-                # place first node
-                self.model.append(value + (str(self.loop),))
-                state = 0
-                # Now search for loop beginning.
-                for hndl in pset.keys():
-                    if hndl != person_handle and state == 0:
-                        continue  # beginning not found
-                    if state == 0:
-                        state = 1  # found beginning, get first item to display
-                        continue
-                    # we have a good handle, now put item on display list
-                    self.parent = person
-                    person = self.db.get_person_from_handle(hndl)
-                    # Get the family that is both parent/person
-                    for fam_h in person.get_parent_family_handle_list():
-                        if fam_h in self.parent.get_family_handle_list():
-                            break
-                    family = self.db.get_family_from_handle(fam_h)
-                    fam_id = family.get_gramps_id()
-                    pers_id = person.get_gramps_id()
-                    pers_name = _nd.display(person)
-                    parent_id = self.parent.get_gramps_id()
-                    parent_name = _nd.display(self.parent)
-                    value = (
-                        parent_id,
-                        parent_name,
-                        pers_id,
-                        pers_name,
-                        fam_id,
-                        str(self.loop),
-                    )
-                    self.model.append(value)
-            return True
-        # We are not part of loop (yet) so search descendents
-        person = self.db.get_person_from_handle(person_handle)
-        # put in the pset path list for recursive calls to find
-        pset[person_handle] = None
-        loop = False
-        for family_handle in person.get_family_handle_list():
-            family = self.db.get_family_from_handle(family_handle)
-            if not family:
-                # can happen with LivingProxyDb(PrivateProxyDb(db))
-                continue
-            for child_ref in family.get_child_ref_list():
-                child_handle = child_ref.ref
-                self.curr_fam = family.get_gramps_id()
-                self.parent = person
-                # if any descendants are part of loop, so is search person
-                loop |= self.descendants(child_handle, pset)
-        # we have completed search, we can pop the person off pset list
-        person_handle, dummy = pset.popitem(last=True)
+            )
+            progress = ProgressMeter(
+                self.title,
+                _("Looking for possible loops"),
+                parent=self.window,
+                can_cancel=True,
+                cancel_callback=self.cb_cancel,
+            )
+            if self._run is not run or not self.same_tree():
+                progress.close()
+                return
+            self.progress = progress
+            progress.set_pass(_("Inspecting native Person roots"), scanner.total)
+            if self._run is run:
+                self._source = GLib.idle_add(self.cb_scan_batch, run["generation"])
+        except Exception:
+            LOG.warning("Could not start native family-loop discovery")
+            self.finish_search(_("The native loop search could not start."))
 
-        if not loop:
-            # person was not in loop, so add to done list and update progress
-            self.done.add(person_handle)
-            self.count += 1
-            self.progress.set_header("%d/%d" % (self.count, self.total))
-            self.progress.step()
-            return False
-        # person was in loop...
+    def cb_cancel(self, *args: Any) -> bool:
+        """Cancel discovery between native reads without changing any record."""
+        if self._run is not None:
+            self._run["cancelled"] = True
+        if self.progress is not None:
+            self.progress.handle_cancel(*args)
         return True
+
+    def search_problem(self, run: dict[str, Any]) -> str:
+        """Require one unchanged original family graph and name-display context."""
+        if not self.same_tree() or run["generation"] != self._generation:
+            return _("The original family tree is no longer available.")
+        if run["revision"] != self._revision:
+            return _(
+                "Saved records or name display changed. Run Find again for current paths."
+            )
+        return ""
+
+    def cb_scan_batch(self, generation: int) -> bool:
+        """Stage a bounded non-recursive slice without exposing incomplete loop paths."""
+        run = self._run
+        if run is None or generation != run["generation"] or self._closed:
+            return False
+        if self._in_batch:
+            return True
+        self._in_batch = True
+        try:
+            deadline = monotonic() + 0.015
+            for _operation in range(64):
+                problem = self.search_problem(run)
+                if problem or run["cancelled"]:
+                    self.finish_search(problem, run["cancelled"])
+                    return False
+                try:
+                    self._reading = True
+                    try:
+                        kind, value = next(run["iterator"])
+                    finally:
+                        self._reading = False
+                        pending, self._pending = self._pending, []
+                        for iterator in pending:
+                            iterator.close()
+                except StopIteration:
+                    self.finish_search()
+                    return False
+                if self._run is not run or self._closed:
+                    return False
+                if kind == "row":
+                    node = run["model"].append(value)
+                    if tuple(value[6:12]) == run["key"]:
+                        run["reference"] = Gtk.TreeRowReference.new(
+                            run["model"],
+                            run["model"].get_path(node),
+                        )
+                elif kind == "root":
+                    self.progress.step()
+                if self._run is not run:
+                    return False
+                if monotonic() >= deadline:
+                    break
+            scanner = run["scanner"]
+            self.progress.set_header(
+                _(
+                    "%(roots)d/%(total)d roots; %(links)d child links; %(loops)d loop groups"
+                )
+                % {
+                    "roots": scanner.roots,
+                    "total": scanner.total,
+                    "links": scanner.links,
+                    "loops": scanner.loops,
+                }
+            )
+            return self._run is run
+        except Exception:
+            LOG.warning("Native family-loop discovery could not finish")
+            self.finish_search(_("A native descendant-path read failed."))
+            return False
+        finally:
+            self._in_batch = False
+
+    def finish_search(self, problem: str = "", cancelled: bool = False) -> None:
+        """Publish a complete same-revision loop review or retain the preceding one."""
+        run, self._run = self._run, None
+        source, self._source = self._source, 0
+        if source:
+            GLib.source_remove(source)
+        progress, self.progress = self.progress, None
+        if progress is not None:
+            progress.close()
+        if run is not None:
+            if self._reading:
+                self._pending.append(run["iterator"])
+            else:
+                try:
+                    run["iterator"].close()
+                except Exception:
+                    LOG.warning("Could not release the native loop reader")
+        if self._closed:
+            return
+        self.find_button.set_sensitive(self.same_tree())
+        if self._retired:
+            self.status.set_text(
+                _(
+                    "The original tree closed or changed. Reopen this tool in the intended tree."
+                )
+            )
+            return
+        if run is None:
+            if problem:
+                self.status.set_text(problem)
+            return
+        problem = problem or self.search_problem(run)
+        if problem or cancelled:
+            self.status.set_text(
+                _(
+                    "Search cancelled. Previous complete loop results and selection are retained."
+                )
+                if cancelled
+                else _(
+                    "Search stopped. Previous complete loop results are retained. %s"
+                )
+                % problem
+            )
+            return
+        sort_column, order = self.model.get_sort_column_id()
+        self.model = run["model"]
+        self.model.set_sort_column_id(
+            (
+                sort_column
+                if sort_column is not None
+                else Gtk.TREE_SORTABLE_UNSORTED_SORT_COLUMN_ID
+            ),
+            order,
+        )
+        self.treeview.set_model(self.model)
+        if run["reference"] is not None:
+            path = run["reference"].get_path()
+            if path is not None:
+                self.treeselection.select_path(path)
+        scanner = run["scanner"]
+        self.status.set_text(
+            _(
+                "Complete search: %(roots)d Person roots, %(loops)d loop groups, %(rows)d path rows."
+            )
+            % {"roots": scanner.roots, "loops": scanner.loops, "rows": len(self.model)}
+        )
+
+    def connect_search_signals(self) -> None:
+        """Observe saved graph changes and native name-display changes without side effects."""
+        for source, signals, callback in (
+            (self.dbstate, ("database-changed", "no-database"), self.cb_tree_changed),
+            (self.uistate, ("nameformat-changed",), self.cb_saved_records),
+            (
+                self.db,
+                tuple(
+                    "%s-%s" % (category, action)
+                    for category in ("person", "family")
+                    for action in ("add", "update", "delete", "rebuild")
+                ),
+                self.cb_saved_records,
+            ),
+        ):
+            for signal in signals:
+                handler = source.connect(signal, callback)
+                if handler is not None:
+                    self._handlers.append((source, handler))
+
+    def cb_saved_records(self, *args: Any) -> None:
+        """Retain inspection while retiring any mixed-state replacement scan."""
+        self._revision += 1
+        if not self._closed:
+            self.status.set_text(
+                _(
+                    "Saved records or name display changed. Existing loop rows remain inspectable; run Find again."
+                )
+            )
+
+    def cb_tree_changed(self, *args: Any) -> None:
+        """Erase private loop rows and retire the original database lifetime."""
+        self._retired = True
+        self.model.clear()
+        self.find_button.set_sensitive(False)
+        self.status.set_text(
+            _(
+                "The original tree closed or changed. Reopen this tool in the intended tree."
+            )
+        )
+        if self._run is not None:
+            self._run["cancelled"] = True
+            if not self._in_batch:
+                self.finish_search()
+
+    def clean_up(self) -> None:
+        """Release idle scans, explicit paths and all native lifetime observers."""
+        self._closed = True
+        self.finish_search(cancelled=True)
+        for source, handler in self._handlers:
+            source.disconnect(handler)
+        self._handlers.clear()
+        self.model.clear()
+        ManagedWindow.clean_up(self)
 
     def rowactivated_cb(self, treeview, path, column):
         """
         Called when a row is activated.
         """
-        # first we need to check that the row corresponds to a person
-        iter_ = self.model.get_iter(path)
-        fam_id = self.model.get_value(iter_, 4)
-        fam = self.dbstate.db.get_family_from_gramps_id(fam_id)
+        if not self.same_tree() or treeview.get_model() is not self.model:
+            return False
+        try:
+            iter_ = self.model.get_iter(path)
+            handle = self.model.get_value(iter_, 6)
+            fam = self.db.get_family_from_handle(handle)
+        except Exception:
+            fam = None
         if fam:
             try:
                 EditFamily(self.dbstate, self.uistate, [], fam)
             except WindowActiveError:
                 pass
             return True
+        self.status.set_text(_("This Family is no longer available. Run Find again."))
         return False
 
     def on_help_clicked(self, obj):

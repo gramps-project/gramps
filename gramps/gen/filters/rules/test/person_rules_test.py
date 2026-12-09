@@ -1648,8 +1648,8 @@ class FilterMatchProxyDbTest(unittest.TestCase):
     """
 
     # I0988 is the one private person in example.gramps; I0092 is their child.
-    PRIVATE_PERSON_ID = "I0988"
-    CHILD_OF_PRIVATE_ID = "I0092"
+    PRIVATE_PERSON_ID = "I00988"
+    CHILD_OF_PRIVATE_ID = "I00092"
 
     @classmethod
     def setUpClass(cls):

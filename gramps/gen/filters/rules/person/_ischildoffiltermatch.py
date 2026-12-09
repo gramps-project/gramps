@@ -40,6 +40,8 @@ class IsChildOfFilterMatch(Rule):
     """Rule that checks for a person that is a child
     of someone matched by a filter"""
 
+    filter_reference_slots = (("Person", 0),)
+
     labels = [_("Filter name:")]
     name = _("Children of <filter> match")
     category = _("Family filters")

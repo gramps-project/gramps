@@ -57,7 +57,7 @@ from gramps.gen.utils.file import (
     create_checksum,
 )
 from gramps.gen.utils.thumbnails import get_thumbnail_image
-from gramps.gen.errors import WindowActiveError
+from gramps.gen.errors import HandleError, WindowActiveError
 from gramps.gen.mime import get_type, is_valid_type
 from ...ddtargets import DdTargets
 from .buttontab import ButtonTab
@@ -138,10 +138,8 @@ class GalleryTab(ButtonTab, DbGUIElement):
             self.edit_button_clicked(obj)
             return True
         elif is_right_click(event):
-            reflist = self.iconlist.get_selected_items()
-            if len(reflist) == 1:
-                path = reflist[0].get_indices()
-                ref = self.media_list[path[0]]
+            ref = self.get_selected()
+            if ref is not None:
                 self.right_click(ref, event)
                 return True
         return
@@ -157,8 +155,13 @@ class GalleryTab(ButtonTab, DbGUIElement):
         self.menu = Gtk.Menu()
         self.menu.set_reserve_toggle_size(False)
 
-        ref_obj = self.dbstate.db.get_media_from_handle(obj.ref)
-        media_path = media_path_full(self.dbstate.db, ref_obj.get_path())
+        try:
+            ref_obj = self.dbstate.db.get_media_from_handle(obj.ref)
+        except HandleError:
+            ref_obj = None
+        media_path = (
+            media_path_full(self.dbstate.db, ref_obj.get_path()) if ref_obj else ""
+        )
         if media_path:
             # Translators: _View means "to look at this"
             item = Gtk.MenuItem.new_with_mnemonic(_("_View", "verb:look at this"))
@@ -207,6 +210,7 @@ class GalleryTab(ButtonTab, DbGUIElement):
         self.iconlist.set_model(self.iconmodel)
         self.iconmodel.connect_after("row-inserted", self._update_internal_list)
         self.iconmodel.connect_after("row-deleted", self._update_internal_list)
+        self.iconmodel.connect_after("rows-reordered", self._update_internal_list)
 
     def build_interface(self):
         """Setup the GUI.
@@ -254,16 +258,15 @@ class GalleryTab(ButtonTab, DbGUIElement):
         self.pack_end(scroll, True, True, 0)
 
     def _update_internal_list(self, *obj):
+        """Replace the owner's ordered list with the exact visible reference payloads."""
         newlist = []
         node = self.iconmodel.get_iter_first()
         while node is not None:
-            newlist.append(self.iconmodel.get_value(node, 2))
+            reference = self.iconmodel.get_value(node, 2)
+            if reference is not None:
+                newlist.append(reference)
             node = self.iconmodel.iter_next(node)
-        for i in self.media_list:
-            self.media_list.pop()
-        for i in newlist:
-            if i:
-                self.media_list.append(i)
+        self.media_list[:] = newlist
 
         if self.update:
             self.update()
@@ -276,7 +279,10 @@ class GalleryTab(ButtonTab, DbGUIElement):
         self._build_icon_model()
         for ref in self.media_list:
             handle = ref.get_reference_handle()
-            obj = self.dbstate.db.get_media_from_handle(handle)
+            try:
+                obj = self.dbstate.db.get_media_from_handle(handle)
+            except HandleError:
+                obj = None
             if obj is None:
                 # notify user of error
                 from ...dialog import RunDatabaseRepair
@@ -284,6 +290,9 @@ class GalleryTab(ButtonTab, DbGUIElement):
                 RunDatabaseRepair(
                     _("Non existing media found in the Gallery"),
                     parent=self.uistate.window,
+                )
+                self.iconmodel.append(
+                    row=[None, _("Unavailable media: %s") % handle, ref]
                 )
             else:
                 pixbuf = get_thumbnail_image(
@@ -299,10 +308,11 @@ class GalleryTab(ButtonTab, DbGUIElement):
             self.update()
 
     def get_selected(self):
+        """Return the selected model payload, including an unavailable media reference."""
         node = self.iconlist.get_selected_items()
         if len(node) > 0:
-            path = node[0].get_indices()
-            return self.media_list[path[0]]
+            model = self.iconlist.get_model()
+            return model.get_value(model.get_iter(node[0]), 2)
         return None
 
     def add_button_clicked(self, obj):
@@ -346,7 +356,7 @@ class GalleryTab(ButtonTab, DbGUIElement):
             "media reference, you need to close the media object."
         )
 
-    def share_button_clicked(self, obj):
+    def share_button_clicked(self, obj: Gtk.Button) -> None:
         """
         Function called when the Share button is clicked.
 
@@ -358,15 +368,15 @@ class GalleryTab(ButtonTab, DbGUIElement):
         sel = SelectObject(
             self.dbstate, self.uistate, self.track, allow_multiple_selection=True
         )
-        handles = sel.run()
-        if handles:
-            if len(handles) > 1:
-                for src in handles:
+        media_objects = sel.run()
+        if media_objects:
+            if len(media_objects) > 1:
+                for src in media_objects:
                     media_ref = MediaRef()
-                    media_ref.set_reference_handle(src)
+                    media_ref.set_reference_handle(src.handle)
                     self.add_callback(media_ref, src)
             else:
-                for src in handles:
+                for src in media_objects:
                     sref = MediaRef()
                     try:
                         from .. import EditMediaRef
@@ -397,7 +407,21 @@ class GalleryTab(ButtonTab, DbGUIElement):
     def edit_button_clicked(self, obj):
         ref = self.get_selected()
         if ref:
-            obj = self.dbstate.db.get_media_from_handle(ref.get_reference_handle())
+            try:
+                obj = self.dbstate.db.get_media_from_handle(ref.get_reference_handle())
+            except HandleError:
+                obj = None
+            if obj is None:
+                from ...dialog import WarningDialog
+
+                WarningDialog(
+                    _("Cannot edit this reference"),
+                    _(
+                        "The linked media record is unavailable. The attachment is retained in the Gallery."
+                    ),
+                    parent=self.uistate.window,
+                )
+                return
             try:
                 from .. import EditMediaRef
 
@@ -543,9 +567,7 @@ class GalleryTab(ButtonTab, DbGUIElement):
         # get the selected object, returning if not is defined
 
         try:
-            reflist = self.iconlist.get_selected_items()
-            path = reflist[0].get_indices()
-            obj = self.media_list[path[0]]
+            obj = self.get_selected()
 
             if not obj:
                 return

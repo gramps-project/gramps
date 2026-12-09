@@ -46,7 +46,7 @@ from gramps.gen.utils.lds import TEMPLES
 #
 # -------------------------------------------------------------------------
 class LdsModel(Gtk.ListStore):
-    _HANDLE_COL = 6
+    _HANDLE_COL = 7
 
     def __init__(self, lds_list, db):
         Gtk.ListStore.__init__(self, str, str, str, str, str, bool, bool, object)

@@ -87,12 +87,22 @@ class DNAMatchAttrEmbedList(EmbeddedList):
     def on_value_edit_start(self, cellr, celle, path, colnr):
         pass
 
-    def on_value_edited(self, cell, path, new_text, colnr):
-        node = self.model.get_iter(path)
-        self.model.set_value(node, colnr, new_text)
-        path = int(path)
-        attr = self.data[path]
+    def on_value_edited(
+        self, cell: object, path: str, new_text: str, colnr: int
+    ) -> None:
+        """Update the exact DNA attribute payload rather than its visual position."""
+        if self.dbstate.db.readonly:
+            return
+        try:
+            node = self.model.get_iter(path)
+        except (TypeError, ValueError):
+            return
+        attr = self.model.get_value(node, self._HANDLE_COL)
+        if not any(item is attr for item in self.data):
+            return
         attr.set_value(new_text)
+        self.changed = True
+        self.model.set_value(node, colnr, new_text)
 
     def add_button_clicked(self, obj):
         attr = DNAAttribute()

@@ -54,6 +54,7 @@ class FilterParser(handler.ContentHandler):
         self.namespace = "Person"
         self.use_regex = False
         self.use_case = False
+        self.errors = []
 
     def setDocumentLocator(self, locator):
         self.locator = locator
@@ -80,7 +81,11 @@ class FilterParser(handler.ContentHandler):
                     op = attrs["function"]
                     if op == "xor":  # Synonym for "one" removed in v6.0
                         op = "one"
-                self.f.set_logical_op(op)
+                if op == "sequence":
+                    # Retain legacy definitions for explicit repair in the editor.
+                    self.f.logical_op = op
+                else:
+                    self.f.set_logical_op(op)
             if "invert" in attrs:
                 self.f.set_invert(attrs["invert"])
             if "comment" in attrs:
@@ -116,6 +121,7 @@ class FilterParser(handler.ContentHandler):
                             "filter '%s' not found!" % (save_name, self.f.get_name())
                         )
                         self.r = None
+                        self.errors.append(save_name)
                         return
             self.a = []
         elif tag == "arg":
@@ -126,6 +132,7 @@ class FilterParser(handler.ContentHandler):
             if len(self.r.labels) != len(self.a):
                 self.__upgrade()
             if len(self.r.labels) < len(self.a):
+                self.errors.append(self.r.__name__)
                 print(
                     _(
                         "WARNING: Too many arguments in filter '%s'!\n"
@@ -149,6 +156,7 @@ class FilterParser(handler.ContentHandler):
                 try:
                     rule = self.r(self.a, self.use_regex, self.use_case)
                 except AssertionError as msg:
+                    self.errors.append(self.r.__name__)
                     print(msg)
                     print(
                         _(

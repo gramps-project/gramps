@@ -111,7 +111,7 @@ class Citation(
                     "maxLength": 50,
                     "title": _("Handle"),
                 },
-                "gramps_id": {"type": "string", "title": _("Gramps ID")},
+                "gramps_id": {"type": "string", "title": _("Record ID")},
                 "date": Date.get_schema(),
                 "page": {"type": "string", "title": _("Page")},
                 "confidence": {

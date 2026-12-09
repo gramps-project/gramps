@@ -94,7 +94,9 @@ class FSToGrampsImporter:
         if handle:
             try:
                 person = self.dbstate.db.get_person_from_handle(handle)
-                return person.get_gender()
+                if person is not None and get_fsftid(person) == fsid:
+                    return person.get_gender()
+                fs_utilities.FS_INDEX_PEOPLE.pop(fsid, None)
             except HandleError:
                 fs_utilities.FS_INDEX_PEOPLE.pop(fsid, None)
             except Exception:
@@ -116,8 +118,10 @@ class FSToGrampsImporter:
         handle = fs_utilities.FS_INDEX_PEOPLE.get(fsid)
         if handle:
             try:
-                self.dbstate.db.get_person_from_handle(handle)
-                return handle
+                person = self.dbstate.db.get_person_from_handle(handle)
+                if person is not None and get_fsftid(person) == fsid:
+                    return handle
+                fs_utilities.FS_INDEX_PEOPLE.pop(fsid, None)
             except HandleError:
                 fs_utilities.FS_INDEX_PEOPLE.pop(fsid, None)
             except Exception:
@@ -292,6 +296,10 @@ class FSToGrampsImporter:
         if gr_handle:
             try:
                 gr_person = db.get_person_from_handle(gr_handle)
+                if gr_person is not None and get_fsftid(gr_person) != fsid:
+                    gr_person = None
+                    gr_handle = None
+                    fs_utilities.FS_INDEX_PEOPLE.pop(fsid, None)
             except HandleError:
                 fs_utilities.FS_INDEX_PEOPLE.pop(fsid, None)
                 gr_handle = None

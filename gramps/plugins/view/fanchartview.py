@@ -128,7 +128,7 @@ class FanChartView(fanchart.FanChartGrampsGUI, NavigationView):
         self.fan.show_all()
         self.scrolledwindow.add(self.fan)
 
-        return self.scrolledwindow
+        return self.build_chart_workspace("ancestor")
 
     def get_stock(self):
         """

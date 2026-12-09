@@ -50,6 +50,7 @@ from .embeddedlist import EmbeddedList, TEXT_EDIT_COL
 from ...ddtargets import DdTargets
 from gramps.gen.lib import Surname, NameOriginType
 from ...utils import match_primary_mask, no_match_primary_mask
+from ...fieldhelp import ControlShortcut
 
 # table for skipping illegal control chars
 INVISIBLE = dict.fromkeys(list(range(32)))
@@ -109,6 +110,15 @@ class SurnameTab(EmbeddedList):
             config_key,
             move_buttons=True,
             top_label=top_label,
+        )
+
+    def get_list_shortcuts(self) -> tuple[ControlShortcut, ...]:
+        """Include the native surname cell traversal alongside existing list keys."""
+        return super().get_list_shortcuts() + (
+            ControlShortcut("Tab", _("Edit the next surname cell or row")),
+            ControlShortcut(
+                "<Primary><Shift>Tab", _("Edit the previous surname cell or row")
+            ),
         )
 
     def build_columns(self):

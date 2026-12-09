@@ -57,6 +57,7 @@ from gramps.gen.lib import EventType, Person
 from gramps.gen.lib.eventroletype import EventRoleType
 from gramps.gui.plug.export import WriterOptionBox
 from gramps.gen.utils.string import gender as gender_map
+from gramps.gen.utils.csvdialect import resolve_csv_dialect
 from gramps.gen.datehandler import get_date
 from gramps.gen.display.place import displayer as _pd
 from gramps.gui.glade import Glade
@@ -163,6 +164,22 @@ class CSVWriterOptionBox(WriterOptionBox):
 
         return option_box
 
+    def get_review_summary(self) -> list[tuple[str, str]]:
+        """Describe every CSV switch without changing cached export options."""
+        rows = super().get_review_summary()
+        for widget in (
+            self.include_individuals_check,
+            self.include_marriages_check,
+            self.include_children_check,
+            self.include_places_check,
+            self.translate_headers_check,
+        ):
+            if widget is not None:
+                rows.append(
+                    (widget.get_label(), _("Yes") if widget.get_active() else _("No"))
+                )
+        return rows
+
     def parse_options(self):
         WriterOptionBox.parse_options(self)
         if self.include_individuals_check:
@@ -261,8 +278,17 @@ class CSVWriter:
     def write_csv(self, *items):
         self.g.writerow(items)
 
-    def export_data(self):
+    def export_data(self) -> bool:
+        """Write the genealogy tables after resolving the shared CSV format."""
         self.dirname = os.path.dirname(self.filename)
+        try:
+            dialect = resolve_csv_dialect(
+                config.get("csv.dialect"), config.get("csv.delimiter")
+            )
+        except (ValueError, csv.Error, TypeError) as error:
+            self.user.notify_error(_("CSV settings need attention"), str(error))
+            return False
+        self.fp = None
         try:
             self.fp = open(
                 self.filename,
@@ -270,18 +296,17 @@ class CSVWriter:
                 encoding="utf_8_sig" if win() else "utf_8",
                 newline="",
             )
-            my_dialect = config.get("csv.dialect")
-            my_delimiter = config.get("csv.delimiter")
-            if my_dialect == _("Custom"):
-                self.g = csv.writer(self.fp, delimiter=my_delimiter)
-            else:
-                self.g = csv.writer(self.fp, dialect=my_dialect)
+            self.g = csv.writer(self.fp, dialect=dialect)
         except IOError as msg:
+            if self.fp is not None:
+                self.fp.close()
             msg2 = _("Could not create %s") % self.filename
             self.user.notify_error(msg2, str(msg))
             return False
-        except:
-            self.user.notify_error(_("Could not create %s") % self.filename)
+        except Exception as error:
+            if self.fp is not None:
+                self.fp.close()
+            self.user.notify_error(_("Could not create %s") % self.filename, str(error))
             return False
         ######################### initialize progress bar
         self.count = 0

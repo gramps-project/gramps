@@ -38,12 +38,12 @@ from gi.repository import GLib
 #
 # -------------------------------------------------------------------------
 from gramps.gen.const import GRAMPS_LOCALE as glocale
-from gramps.gen.errors import WindowActiveError
+from gramps.gen.errors import HandleError, WindowActiveError
 from gramps.gen.lib import Citation, Source
 from ...dbguielement import DbGUIElement
 from ...selectors import SelectorFactory
 from .citationrefmodel import CitationRefModel
-from .embeddedlist import EmbeddedList, TEXT_COL, MARKUP_COL, ICON_COL
+from .embeddedlist import HandleReferenceList, TEXT_COL, MARKUP_COL, ICON_COL
 from ...ddtargets import DdTargets
 
 LOG = logging.getLogger(".citation")
@@ -55,7 +55,7 @@ _ = glocale.translation.gettext
 # CitationEmbedList
 #
 # -------------------------------------------------------------------------
-class CitationEmbedList(EmbeddedList, DbGUIElement):
+class CitationEmbedList(HandleReferenceList, DbGUIElement):
     """
     Citation List display tab for edit dialogs.
 
@@ -63,6 +63,7 @@ class CitationEmbedList(EmbeddedList, DbGUIElement):
     """
 
     _HANDLE_COL = 10  # Column number from CitationRefModel
+    _INDEX_COL = 11
     _DND_TYPE = DdTargets.CITATION_LINK
     _DND_EXTRA = DdTargets.SOURCE_LINK
 
@@ -93,7 +94,7 @@ class CitationEmbedList(EmbeddedList, DbGUIElement):
     def __init__(self, dbstate, uistate, track, data, config_key, callertitle=None):
         self.data = data
         self.callertitle = callertitle
-        EmbeddedList.__init__(
+        HandleReferenceList.__init__(
             self,
             dbstate,
             uistate,
@@ -157,7 +158,7 @@ class CitationEmbedList(EmbeddedList, DbGUIElement):
                 self.track,
                 Citation(),
                 Source(),
-                self.add_callback,
+                self.capture_append(self.add_callback),
                 self.callertitle,
             )
         except WindowActiveError:
@@ -176,12 +177,13 @@ class CitationEmbedList(EmbeddedList, DbGUIElement):
 
     def share_button_clicked(self, obj):
         SelectCitation = SelectorFactory("Citation")
-
+        snapshot = tuple(self.get_data())
+        append = self.capture_append(self.add_callback)
         sel = SelectCitation(self.dbstate, self.uistate, self.track)
         objct = sel.run()
         LOG.debug("selected object: %s" % objct)
         # the object returned should either be a Source or a Citation
-        if objct:
+        if objct and self.append_context_current(snapshot):
             if isinstance(objct, Source):
                 try:
                     from .. import EditCitation
@@ -192,7 +194,7 @@ class CitationEmbedList(EmbeddedList, DbGUIElement):
                         self.track,
                         Citation(),
                         objct,
-                        callback=self.add_callback,
+                        callback=append,
                         callertitle=self.callertitle,
                     )
                 except WindowActiveError:
@@ -204,7 +206,7 @@ class CitationEmbedList(EmbeddedList, DbGUIElement):
                         parent=self.uistate.window,
                     )
             elif isinstance(objct, Citation):
-                self.add_callback(objct.handle)
+                append(objct.handle)
             else:
                 raise ValueError("selection must be either source or citation")
 
@@ -231,7 +233,21 @@ class CitationEmbedList(EmbeddedList, DbGUIElement):
         """
         handle = self.get_selected()
         if handle:
-            citation = self.dbstate.db.get_citation_from_handle(handle)
+            try:
+                citation = self.dbstate.db.get_citation_from_handle(handle)
+            except HandleError:
+                citation = None
+            if citation is None:
+                from ...dialog import WarningDialog
+
+                WarningDialog(
+                    _("Cannot edit this citation"),
+                    _(
+                        "The linked citation is unavailable. Its attachment is retained."
+                    ),
+                    parent=self.uistate.window,
+                )
+                return
             try:
                 from .. import EditCitation
 

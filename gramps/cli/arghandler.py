@@ -245,7 +245,7 @@ class ArgHandler:
             self.__error(
                 _(
                     'Error: Input Family Tree "%s" does not exist.\n'
-                    "If GEDCOM, Gramps-xml or grdb, use the -i option "
+                    "If GEDCOM, native XML (.gramps) or grdb, use the -i option "
                     "to import into a Family Tree instead."
                 )
                 % value
@@ -740,6 +740,13 @@ class ArgHandler:
 
             name = options_str_dict.pop("name", None)
             book_list = BookList("books.xml", self.dbstate.db)
+            error = book_list.get_load_error()
+            if error is not None:
+                print(
+                    _("Saved books could not be read completely:") + "\n" + error,
+                    file=sys.stderr,
+                )
+                sys.exit(1)
             if name:
                 if name in book_list.get_book_names():
                     cl_book(

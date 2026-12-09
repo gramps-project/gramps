@@ -45,4 +45,4 @@ class RegExpIdOf(RegExpIdBase):
     """
 
     name = _("People with Id containing <text>")
-    description = _("Matches people whose Gramps ID matches " "the regular expression")
+    description = _("Matches people whose Record ID matches " "the regular expression")

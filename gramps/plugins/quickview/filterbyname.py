@@ -234,7 +234,7 @@ def run(database, document, filter_name, *args, **kwargs):
 
     if filter_name == "Inverse Person":
         sdb.dbase = database.db
-        stab.columns(_("Person"), _("Gramps ID"), _("Birth Date"))
+        stab.columns(_("Person"), _("Record ID"), _("Birth Date"))
         proxy_handles = set(database.iter_person_handles())
 
         for person in database.db.iter_people():
@@ -244,7 +244,7 @@ def run(database, document, filter_name, *args, **kwargs):
 
     elif filter_name == "Inverse Family":
         sdb.dbase = database.db
-        stab.columns(_("Family"), _("Gramps ID"))
+        stab.columns(_("Family"), _("Record ID"))
         proxy_handles = set(database.iter_family_handles())
 
         for family in database.db.iter_families():
@@ -254,7 +254,7 @@ def run(database, document, filter_name, *args, **kwargs):
 
     elif filter_name == "Inverse Event":
         sdb.dbase = database.db
-        stab.columns(_("Event"), _("Gramps ID"))
+        stab.columns(_("Event"), _("Record ID"))
         proxy_handles = set(database.iter_event_handles())
 
         for event in database.db.iter_events():
@@ -264,7 +264,7 @@ def run(database, document, filter_name, *args, **kwargs):
 
     elif filter_name == "Inverse Place":
         sdb.dbase = database.db
-        stab.columns(_("Place"), _("Gramps ID"))
+        stab.columns(_("Place"), _("Record ID"))
         proxy_handles = set(database.iter_place_handles())
 
         for place in database.db.iter_places():
@@ -274,7 +274,7 @@ def run(database, document, filter_name, *args, **kwargs):
 
     elif filter_name == "Inverse Source":
         sdb.dbase = database.db
-        stab.columns(_("Source"), _("Gramps ID"))
+        stab.columns(_("Source"), _("Record ID"))
         proxy_handles = set(database.iter_source_handles())
 
         for source in database.db.iter_sources():
@@ -284,7 +284,7 @@ def run(database, document, filter_name, *args, **kwargs):
 
     elif filter_name == "Inverse Repository":
         sdb.dbase = database.db
-        stab.columns(_("Repository"), _("Gramps ID"))
+        stab.columns(_("Repository"), _("Record ID"))
         proxy_handles = set(database.iter_repository_handles())
 
         for repository in database.db.iter_repositories():
@@ -294,7 +294,7 @@ def run(database, document, filter_name, *args, **kwargs):
 
     elif filter_name == "Inverse Media":
         sdb.dbase = database.db
-        stab.columns(_("Media"), _("Gramps ID"))
+        stab.columns(_("Media"), _("Record ID"))
         proxy_handles = set(database.iter_media_handles())
 
         for media in database.db.iter_media():
@@ -304,7 +304,7 @@ def run(database, document, filter_name, *args, **kwargs):
 
     elif filter_name == "Inverse Note":
         sdb.dbase = database.db
-        stab.columns(_("Note"), _("Gramps ID"))
+        stab.columns(_("Note"), _("Record ID"))
         proxy_handles = set(database.iter_note_handles())
 
         for note in database.db.iter_notes():
@@ -313,49 +313,49 @@ def run(database, document, filter_name, *args, **kwargs):
                 matches += 1
 
     elif filter_name in ["all people", "Person"]:
-        stab.columns(_("Person"), _("Gramps ID"), _("Birth Date"))
+        stab.columns(_("Person"), _("Record ID"), _("Birth Date"))
         for person in database.iter_people():
             stab.row(person, person.gramps_id, sdb.birth_or_fallback(person))
             matches += 1
 
     elif filter_name in ["all families", "Family"]:
-        stab.columns(_("Family"), _("Gramps ID"))
+        stab.columns(_("Family"), _("Record ID"))
         for family in database.iter_families():
             stab.row(family, family.gramps_id)
             matches += 1
 
     elif filter_name in ["all events", "Event"]:
-        stab.columns(_("Event"), _("Gramps ID"))
+        stab.columns(_("Event"), _("Record ID"))
         for obj in database.iter_events():
             stab.row(obj, obj.gramps_id)
             matches += 1
 
     elif filter_name in ["all places", "Place"]:
-        stab.columns(_("Place"), _("Gramps ID"))
+        stab.columns(_("Place"), _("Record ID"))
         for obj in database.iter_places():
             stab.row(obj, obj.gramps_id)
             matches += 1
 
     elif filter_name in ["all sources", "Source"]:
-        stab.columns(_("Source"), _("Gramps ID"))
+        stab.columns(_("Source"), _("Record ID"))
         for obj in database.iter_sources():
             stab.row(obj, obj.gramps_id)
             matches += 1
 
     elif filter_name in ["all repositories", "Repository"]:
-        stab.columns(_("Repository"), _("Gramps ID"))
+        stab.columns(_("Repository"), _("Record ID"))
         for obj in database.iter_repositories():
             stab.row(obj, obj.gramps_id)
             matches += 1
 
     elif filter_name in ["all media", "Media"]:
-        stab.columns(_("Media"), _("Gramps ID"))
+        stab.columns(_("Media"), _("Record ID"))
         for obj in database.iter_media():
             stab.row(obj, obj.gramps_id)
             matches += 1
 
     elif filter_name in ["all notes", "Note"]:
-        stab.columns(_("Note"), _("Gramps ID"))
+        stab.columns(_("Note"), _("Record ID"))
         for obj in database.iter_notes():
             stab.row(obj, obj.gramps_id)
             matches += 1

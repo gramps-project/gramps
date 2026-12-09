@@ -28,6 +28,7 @@ import re
 import math
 import logging
 import gi
+from typing import Any
 from gi.repository import Gtk
 
 # -------------------------------------------------------------------------
@@ -44,6 +45,7 @@ from gramps.gen.lib import PlaceType
 from gramps.gen.utils.place import conv_lat_lon
 from gramps.gen.display.place import displayer as _pd
 from .osmgps import OsmGps
+from .placechoices import apply_place_choice_background, place_choice_rows
 
 # -------------------------------------------------------------------------
 #
@@ -125,12 +127,6 @@ class PlaceSelection(ManagedWindow, OsmGps):
             "On the map you should see a circle or an"
             " oval depending on the latitude."
         )
-        mylabel += _(
-            "\nIn the following table you may have :"
-            "\n - a green row related to a selected place."
-        )
-        if GEOCODEGLIB:
-            mylabel += _("\n - a red row related to a geocoding result.")
         label = Gtk.Label(label=mylabel)
         label.set_valign(Gtk.Align.END)
         self.window.vbox.pack_start(label, False, True, 0)
@@ -152,14 +148,21 @@ class PlaceSelection(ManagedWindow, OsmGps):
         self.scroll = Gtk.ScrolledWindow(vadjustment=self.vadjust)
         self.scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         self.scroll.set_shadow_type(Gtk.ShadowType.IN)
-        self.plist = Gtk.ListStore(str, str, str, str, str)
+        self.plist = Gtk.ListStore(str, str, str, str, str, str)
         self.choices = Gtk.TreeView(model=self.plist)
         self.scroll.add(self.choices)
+        self.origin_renderer = Gtk.CellRendererText()
+        self.origin_column = Gtk.TreeViewColumn(
+            _("Origin"), self.origin_renderer, text=5
+        )
+        self.choices.append_column(self.origin_column)
         self.renderer = Gtk.CellRendererText()
-        self.tvcol1 = Gtk.TreeViewColumn(_("Country"), self.renderer, markup=0)
-        self.tvcol2 = Gtk.TreeViewColumn(_("State"), self.renderer, markup=1)
-        self.tvcol3 = Gtk.TreeViewColumn(_("County"), self.renderer, markup=2)
-        self.tvcol4 = Gtk.TreeViewColumn(_("Other"), self.renderer, markup=3)
+        self.tvcol1 = Gtk.TreeViewColumn(_("Country"), self.renderer, text=0)
+        self.tvcol2 = Gtk.TreeViewColumn(_("State"), self.renderer, text=1)
+        self.tvcol3 = Gtk.TreeViewColumn(_("County"), self.renderer, text=2)
+        self.tvcol4 = Gtk.TreeViewColumn(_("Other"), self.renderer, text=3)
+        for column in (self.tvcol1, self.tvcol2, self.tvcol3, self.tvcol4):
+            column.set_cell_data_func(self.renderer, self.cb_choice_cell_data)
         self.tvcol1.set_sort_column_id(0)
         self.tvcol2.set_sort_column_id(1)
         self.tvcol3.set_sort_column_id(2)
@@ -170,13 +173,12 @@ class PlaceSelection(ManagedWindow, OsmGps):
         self.choices.append_column(self.tvcol4)
         self.window.vbox.pack_start(self.scroll, True, True, 0)
         self.label2 = Gtk.Label()
-        self.label2.set_markup(
-            '<span background="green" foreground="black"'
-            ">%s</span>"
-            % _(
-                "The green values in the row correspond " "to the current place values."
+        self.label2.set_text(
+            _(
+                "The Origin column identifies each choice. Geocoding suggestions require review."
             )
         )
+        self.label2.set_line_wrap(True)
         self.label2.set_valign(Gtk.Align.END)
         self.window.vbox.pack_start(self.label2, False, True, 0)
         self.window.set_default_size(400, 300)
@@ -184,7 +186,6 @@ class PlaceSelection(ManagedWindow, OsmGps):
         self.window.connect("response", self.close)
         self.window.show_all()
         self.show()
-        self.label2.hide()
         self.slider_change(None, lat, lon)
 
     def close(self, *obj):
@@ -203,44 +204,55 @@ class PlaceSelection(ManagedWindow, OsmGps):
         self.show_the_region(self.radius)
         self.match(lat, lon)
         self.plist.clear()
-        if self.oldvalue != None:
+        current = None
+        if self.oldvalue is not None:
             # The old values are always in the first row.
             # In this case, we change the color of the row.
-            # display the associated message
-            self.label2.show()
+            # Keep the original values in the first five callback fields.
             place = self.dbstate.db.get_place_from_handle(self.oldvalue)
             loc = get_main_location(self.dbstate.db, place)
-            self.plist.append(
-                (
-                    PLACE_STRING % loc.get(PlaceType.COUNTRY, ""),
-                    PLACE_STRING % loc.get(PlaceType.STATE, ""),
-                    PLACE_STRING % loc.get(PlaceType.COUNTY, ""),
-                    PLACE_STRING % _("Other"),
-                    self.oldvalue,
-                )
+            current = (
+                loc.get(PlaceType.COUNTRY, ""),
+                loc.get(PlaceType.STATE, ""),
+                loc.get(PlaceType.COUNTY, ""),
+                _("Other"),
+                self.oldvalue,
             )
-        for place in self.places:
-            self.plist.append((place[0], place[1], place[2], place[3], place[4]))
+        geocoding = None
         # here, we could add value from geography names services ...
         if GEOCODEGLIB:
             loc = GeocodeGlib.Location.new(lat, lon, 0)
             obj = GeocodeGlib.Reverse.new_for_location(loc)
             try:
                 result = GeocodeGlib.Reverse.resolve(obj)
-                self.plist.append(
-                    (
-                        GEOCODE_STRING % result.get_country(),
-                        GEOCODE_STRING % result.get_state(),
-                        GEOCODE_STRING % result.get_town(),
-                        GEOCODE_STRING % result.get_name(),
-                        "",
-                    )
+                geocoding = (
+                    result.get_country(),
+                    result.get_state(),
+                    result.get_town(),
+                    result.get_name(),
+                    "",
                 )
             except:
                 pass
 
-        # if we found no place, we must create a default place.
-        self.plist.append((_("New place with empty fields"), "", "...", "", None))
+        for row in place_choice_rows(
+            current,
+            [tuple(place) for place in self.places],
+            geocoding,
+            _("New place with empty fields"),
+        ):
+            self.plist.append(row)
+
+    def cb_choice_cell_data(
+        self,
+        column: Gtk.TreeViewColumn,
+        renderer: Gtk.CellRendererText,
+        model: Gtk.TreeModel,
+        tree_iter: Gtk.TreeIter,
+        _data: Any = None,
+    ) -> None:
+        """Highlight origin in the renderer without marking literal text as markup."""
+        apply_place_choice_background(renderer, model.get_value(tree_iter, 5))
 
     def hide_the_region(self):
         """

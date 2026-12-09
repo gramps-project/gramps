@@ -123,7 +123,7 @@
                     <property name="receives-default">True</property>
                     <property name="has-tooltip">True</property>
                     <property name="tooltip-markup">Click to delete gramplet from view</property>
-                    <property name="tooltip-text" translatable="yes">Click to delete gramplet from view</property>
+                    <property name="tooltip-text" translatable="yes">Click to delete research widget from view</property>
                     <child>
                       <object class="GtkImage" id="gvcloseimage">
                         <property name="visible">True</property>
@@ -150,7 +150,7 @@
                 </child>
                 <child>
                   <object class="GtkButton" id="gvtitle">
-                    <property name="label" translatable="yes">Gramplet</property>
+                    <property name="label" translatable="yes">Research Widget</property>
                     <property name="visible">True</property>
                     <property name="can-focus">True</property>
                     <property name="receives-default">True</property>

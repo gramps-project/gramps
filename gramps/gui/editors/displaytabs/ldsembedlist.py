@@ -60,8 +60,8 @@ class LdsEmbedList(EmbeddedList):
     _column_names = [
         (_("Type"), 0, 150, TEXT_COL, -1, None),
         (_("Date"), 1, 150, MARKUP_COL, -1, None),
-        (_("Status"), 3, 75, TEXT_COL, -1, None),
-        (_("Temple"), 2, 200, TEXT_COL, -1, None),
+        (_("Status"), 2, 75, TEXT_COL, -1, None),
+        (_("Temple"), 3, 200, TEXT_COL, -1, None),
         (_("Place"), 4, 100, TEXT_COL, -1, None),
         (_("Source"), 5, 30, ICON_COL, -1, "gramps-source"),
         (_("Private"), 6, 30, ICON_COL, -1, "gramps-lock"),

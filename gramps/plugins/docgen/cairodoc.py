@@ -116,82 +116,7 @@ class CairoDocgen(libcairodoc.CairoDoc):
                 PangoCairo.context_set_font_options(pango_context, options)
                 layout = Pango.Layout(pango_context)
                 PangoCairo.update_context(cr, pango_context)
-                # paginate the document
-                self.paginate_document(layout, page_width, page_height, DPI, DPI)
-                body_pages = self._pages
-
-                # build the table of contents and alphabetical index
-                toc_page = None
-                index_page = None
-                toc = []
-                index = {}
-                for page_nr, page in enumerate(body_pages):
-                    if page.has_toc():
-                        toc_page = page_nr
-                    if page.has_index():
-                        index_page = page_nr
-                    for mark in page.get_marks():
-                        if mark.type == INDEX_TYPE_ALP:
-                            if mark.key in index:
-                                if page_nr + 1 not in index[mark.key]:
-                                    index[mark.key].append(page_nr + 1)
-                            else:
-                                index[mark.key] = [page_nr + 1]
-                        elif mark.type == INDEX_TYPE_TOC:
-                            toc.append([mark, page_nr + 1])
-
-                # paginate the table of contents
-                rebuild_required = False
-                if toc_page is not None:
-                    toc_pages = self.__generate_toc(
-                        layout, page_width, page_height, toc
-                    )
-                    offset = len(toc_pages) - 1
-                    if offset > 0:
-                        self.__increment_pages(toc, index, toc_page, offset)
-                        rebuild_required = True
-                    if index_page and toc_page < index_page:
-                        index_page += offset
-                else:
-                    toc_pages = []
-
-                # paginate the index
-                if index_page is not None:
-                    index_pages = self.__generate_index(
-                        layout, page_width, page_height, index
-                    )
-                    offset = len(index_pages) - 1
-                    if offset > 0:
-                        self.__increment_pages(toc, index, index_page, offset)
-                        rebuild_required = True
-                    if toc_page and toc_page > index_page:
-                        toc_page += offset
-                else:
-                    index_pages = []
-
-                # rebuild the table of contents and index if required
-                if rebuild_required:
-                    if toc_page is not None:
-                        toc_pages = self.__generate_toc(
-                            layout, page_width, page_height, toc
-                        )
-                    if index_page is not None:
-                        index_pages = self.__generate_index(
-                            layout, page_width, page_height, index
-                        )
-
-                # render the pages
-                if toc_page is not None:
-                    body_pages = (
-                        body_pages[:toc_page] + toc_pages + body_pages[toc_page + 1 :]
-                    )
-                if index_page is not None:
-                    body_pages = (
-                        body_pages[:index_page]
-                        + index_pages
-                        + body_pages[index_page + 1 :]
-                    )
-                self._pages = body_pages
+                self.prepare_pages(layout, page_width, page_height)
                 for page_nr, page in enumerate(self._pages):
                     cr.save()
                     cr.translate(left_margin, top_margin)
@@ -210,6 +135,82 @@ class CairoDocgen(libcairodoc.CairoDoc):
             except Exception as err:
                 errmsg = "%s\n%s" % (_("Could not create %s") % filename, err)
                 raise ReportError(errmsg)
+
+    def prepare_pages(
+        self,
+        layout: Pango.Layout,
+        page_width: float,
+        page_height: float,
+        body_paginated: bool = False,
+    ) -> None:
+        """Prepare the same body, contents and index for output and preview."""
+        # paginate the document
+        if not body_paginated:
+            self.paginate_document(layout, page_width, page_height, DPI, DPI)
+        body_pages = self._pages
+
+        # build the table of contents and alphabetical index
+        toc_page = None
+        index_page = None
+        toc = []
+        index: dict[str, list[int]] = {}
+        for page_nr, page in enumerate(body_pages):
+            if page.has_toc():
+                toc_page = page_nr
+            if page.has_index():
+                index_page = page_nr
+            for mark in page.get_marks():
+                if mark.type == INDEX_TYPE_ALP:
+                    if mark.key in index:
+                        if page_nr + 1 not in index[mark.key]:
+                            index[mark.key].append(page_nr + 1)
+                    else:
+                        index[mark.key] = [page_nr + 1]
+                elif mark.type == INDEX_TYPE_TOC:
+                    toc.append([mark, page_nr + 1])
+
+        # paginate the table of contents
+        rebuild_required = False
+        if toc_page is not None:
+            toc_pages = self.__generate_toc(layout, page_width, page_height, toc)
+            offset = len(toc_pages) - 1
+            if offset > 0:
+                self.__increment_pages(toc, index, toc_page, offset)
+                rebuild_required = True
+            if index_page is not None and toc_page < index_page:
+                index_page += offset
+        else:
+            toc_pages = []
+
+        # paginate the index
+        if index_page is not None:
+            index_pages = self.__generate_index(layout, page_width, page_height, index)
+            offset = len(index_pages) - 1
+            if offset > 0:
+                self.__increment_pages(toc, index, index_page, offset)
+                rebuild_required = True
+            if toc_page is not None and toc_page > index_page:
+                toc_page += offset
+        else:
+            index_pages = []
+
+        # rebuild the table of contents and index if required
+        if rebuild_required:
+            if toc_page is not None:
+                toc_pages = self.__generate_toc(layout, page_width, page_height, toc)
+            if index_page is not None:
+                index_pages = self.__generate_index(
+                    layout, page_width, page_height, index
+                )
+
+        # render the pages
+        if toc_page is not None:
+            body_pages = body_pages[:toc_page] + toc_pages + body_pages[toc_page + 1 :]
+        if index_page is not None:
+            body_pages = (
+                body_pages[:index_page] + index_pages + body_pages[index_page + 1 :]
+            )
+        self._pages = body_pages
 
     def __increment_pages(self, toc, index, start_page, offset):
         """

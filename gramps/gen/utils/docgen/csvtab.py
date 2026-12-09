@@ -29,12 +29,10 @@ import csv
 # gramps modules
 #
 # -------------------------------------------------------------------------
-from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.config import config
+from gramps.gen.utils.csvdialect import resolve_csv_dialect
 from .tabbeddoc import *
 from ...constfunc import win
-
-_ = glocale.translation.gettext
 
 
 class CSVTab(TabbedDoc):
@@ -45,7 +43,11 @@ class CSVTab(TabbedDoc):
         self.dlist = []
         self.writer = None
 
-    def open(self, filename):
+    def open(self, filename: str) -> None:
+        """Resolve the CSV format before opening the requested destination."""
+        dialect = resolve_csv_dialect(
+            config.get("csv.dialect"), config.get("csv.delimiter")
+        )
         if filename[-4:] != ".csv":
             self.filename = filename + ".csv"
         else:
@@ -54,16 +56,20 @@ class CSVTab(TabbedDoc):
         self.f = open(
             self.filename, "w", newline="", encoding="utf_8_sig" if win() else "utf_8"
         )
-        my_dialect = config.get("csv.dialect")
-        my_delimiter = config.get("csv.delimiter")
-        if my_dialect == _("Custom"):
-            self.writer = csv.writer(self.f, delimiter=my_delimiter)
-        else:
-            self.writer = csv.writer(self.f, dialect=my_dialect)
+        try:
+            self.writer = csv.writer(self.f, dialect=dialect)
+        except Exception:
+            self.f.close()
+            raise
 
     def close(self):
         assert self.f
         self.f.close()
+
+    def abort(self):
+        """Close an incomplete export without replacing or removing its file."""
+        if self.f is not None and not self.f.closed:
+            self.f.close()
 
     def start_row(self):
         self.dlist = []

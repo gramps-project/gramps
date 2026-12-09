@@ -31,6 +31,7 @@ from gramps.gen.lib import NoteType
 from ..glade import Glade
 from ..widgets import MonitoredEntry
 from .editsecondary import EditSecondary
+from .dnachoices import recorded_dna_choice
 from .objectentries import PersonEntry
 from .displaytabs import CitationEmbedList, NoteTab
 
@@ -77,6 +78,7 @@ class EditSharedAncestor(EditSecondary):
             self.obj.get_person_handle,
             self.add_del_btn,
             self.share_btn,
+            retain_missing=True,
         )
 
         self.description_field = MonitoredEntry(
@@ -87,14 +89,19 @@ class EditSharedAncestor(EditSecondary):
         )
 
         combo = self.top.get_object("confidence")
-        for label in _CONFIDENCE_LABELS:
-            combo.append_text(label)
-        combo.set_active(self.obj.get_confidence())
+        recorded_dna_choice(
+            combo,
+            [(str(index), label) for index, label in enumerate(_CONFIDENCE_LABELS)],
+            str(self.obj.get_confidence()),
+            self.db.readonly,
+        )
         combo.connect("changed", self._on_confidence_changed)
         combo.set_sensitive(not self.db.readonly)
 
     def _on_confidence_changed(self, combo):
-        self.obj.set_confidence(combo.get_active())
+        value = combo.get_active_id()
+        if value is not None:
+            self.obj.set_confidence(int(value))
 
     def _create_tabbed_pages(self):
         notebook = Gtk.Notebook()

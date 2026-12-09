@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import os
 import re
+from copy import deepcopy
 from typing import Any, Dict, List, Optional, Tuple, TYPE_CHECKING, cast
 from types import ModuleType
 
@@ -37,12 +38,23 @@ except Exception:
     Pango = None
 
 from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.config import config
 from gramps.gui.dialog import OkDialog, WarningDialog
 
 import gramps.gen.fs.fs_import as fs_import
 from gramps.gen.fs import utils as fs_utilities
+from gramps.gen.fs import lifecycle, tree
+from gramps.gen.errors import HandleError, ValidationError
 from gramps.gen.fs.fs_import import deserializer as deserialize
+from gramps.gen.fs.fs_import.review import provider_review_state
+from gramps.gen.fs.fs_import.media import ReviewedFile
+from gramps.gen.fs.hints import local_record, review_history, source_record
+from gramps.gen.types import AnyHandle
+from gramps.gen.utils.db import navigation_label
+from gramps.gen.utils.research import CitationTarget
+from gramps.gen.datehandler import displayer as date_displayer
 from gramps.gui.fs import ui as fs_ui
+from gramps.gui.hintscreening import HintReview
 
 _has_img_picker = False
 fs_source_image: Optional[ModuleType] = None
@@ -76,7 +88,13 @@ if TYPE_CHECKING:
 
         def _gather_sr_meta(self, fsid: str) -> dict[str, Any]: ...
 
-        def _import_fs_sources(self, gr: Any, selected_items: Any) -> int: ...
+        def _import_fs_sources(
+            self,
+            gr: Any,
+            selected_items: Any,
+            attachments: dict[str, list[CitationTarget]] | None = None,
+            expected_records: dict[tuple[str, AnyHandle], Any] | None = None,
+        ) -> int: ...
 
         def _pretty_tags(self, tags: Any) -> str: ...
 
@@ -108,16 +126,63 @@ class SourcesDialogMixin:
         .fs-sources-treeview header button {
             font-weight: 700;
         }
+        .fs-source-details { padding: 16px; }
+        .fs-source-heading { font-size: 18px; font-weight: bold; }
         """
         fs_ui.install_css_once(self._CSS_KEY, css)
 
-    def _import_sources_dialog(self, gr: Any, fsid: str) -> None:
+    def _import_sources_dialog(self, gr: Any, fsid: str) -> int:
+        """Review sources for this linked profile and return the committed count."""
         deps = cast("_SourcesDialogDeps", self)
 
+        database = deps.dbstate.db
+        session = tree._fs_session
+        authorization_epoch = getattr(session, "authorization_epoch", 0)
+        generation = lifecycle.generation
+        revision = database.has_changed
+        original = deepcopy(gr.serialize()) if gr is not None else None
+
+        def review_valid() -> bool:
+            """Reject a changed person, tree or account after nested UI/network calls."""
+            if (
+                original is None
+                or deps.dbstate.db is not database
+                or not database.is_open()
+                or database.readonly
+                or database.has_changed != revision
+                or tree._fs_session is not session
+                or session is None
+                or not session.logged
+                or getattr(session, "authorization_epoch", 0) != authorization_epoch
+                or not config.get("familysearch.enable")
+                or lifecycle.generation != generation
+            ):
+                return False
+            try:
+                person = database.get_person_from_handle(gr.handle)
+                return (
+                    person is not None
+                    and person.serialize() == original
+                    and fs_utilities.get_fsftid(person) == fsid
+                )
+            except HandleError:
+                return False
+
+        if not review_valid():
+            WarningDialog(
+                _("The person, account or tree changed. Reopen source review.")
+            )
+            return 0
+
         items = self._collect_fs_sources(fsid)
+        if not review_valid():
+            WarningDialog(
+                _("The person, account or tree changed. Reopen source review.")
+            )
+            return 0
         if not items:
             OkDialog(_("No FamilySearch sources found to import."))
-            return
+            return 0
 
         self._install_sources_css()
 
@@ -125,15 +190,21 @@ class SourcesDialogMixin:
         citation_handles: set[str] = set(gr.get_citation_list())
 
         for er in gr.get_event_ref_list():
+            citation_handles.update(er.get_citation_list())
             ev = deps.dbstate.db.get_event_from_handle(er.ref)
-            citation_handles.update(ev.get_citation_list())
+            if ev:
+                citation_handles.update(ev.get_citation_list())
 
         for fam_h in gr.get_family_handle_list():
             fam = deps.dbstate.db.get_family_from_handle(fam_h)
+            if fam is None:
+                continue
             citation_handles.update(fam.get_citation_list())
             for er in fam.get_event_ref_list():
+                citation_handles.update(er.get_citation_list())
                 ev = deps.dbstate.db.get_event_from_handle(er.ref)
-                citation_handles.update(ev.get_citation_list())
+                if ev:
+                    citation_handles.update(ev.get_citation_list())
 
         for ch in citation_handles:
             c = deps.dbstate.db.get_citation_from_handle(ch)
@@ -188,6 +259,9 @@ class SourcesDialogMixin:
             flags=0,
         )
         dlg.get_style_context().add_class("fs-sources-dialog")
+        dlg.get_style_context().add_class("gramps-managed-window")
+        dlg.set_default_size(1180, 760)
+        dlg.set_destroy_with_parent(True)
         fs_ui.set_headerbar(dlg, _("Import FamilySearch sources"), subtitle=fsid or "")
 
         dlg.add_button(_("Cancel"), Gtk.ResponseType.CANCEL)
@@ -201,20 +275,90 @@ class SourcesDialogMixin:
         box.set_margin_end(10)
 
         images_by_sdid: Dict[str, List[str]] = {}
+        reviewed_files: dict[str, ReviewedFile] = {}
         last_dir = deps.CONFIG.get("preferences.fs_image_download_dir") or ""
+
+        # Retain identities and complete reviewed records, including EventRef order.
+        local_targets: list[tuple[CitationTarget, str]] = []
+        target_descriptions: dict[CitationTarget, str] = {}
+        reviewed_records: dict[tuple[str, AnyHandle], Any] = {}
+        default_target = CitationTarget("Person", gr.handle)
+        local_targets.append((default_target, _("This person")))
+        owners = [("Person", gr)]
+        for family_handle in gr.get_family_handle_list():
+            family = database.get_family_from_handle(family_handle)
+            if family is not None:
+                owners.append(("Family", family))
+        seen_events = set()
+        for owner_kind, owner in owners:
+            reviewed_records[owner_kind, owner.handle] = deepcopy(owner.serialize())
+            if owner_kind == "Family":
+                family_label, _record = navigation_label(database, "Family", owner)
+                local_targets.append(
+                    (CitationTarget("Family", owner.handle), family_label)
+                )
+            for index, reference in enumerate(owner.get_event_ref_list()):
+                event = database.get_event_from_handle(reference.ref)
+                if event is None:
+                    continue
+                reviewed_records["Event", event.handle] = deepcopy(event.serialize())
+                full_label, _record = navigation_label(database, "Event", event)
+                label = " · ".join(
+                    filter(
+                        None,
+                        (
+                            str(event.get_type()),
+                            date_displayer.display(event.get_date_object()),
+                            event.gramps_id,
+                        ),
+                    )
+                )
+                event_target = CitationTarget("Event", event.handle)
+                target_descriptions[event_target] = full_label
+                if event.handle not in seen_events:
+                    seen_events.add(event.handle)
+                    local_targets.append(
+                        (
+                            event_target,
+                            _("Whole event: %(event)s") % {"event": label},
+                        )
+                    )
+                scope = _("This person's participation")
+                if owner_kind == "Family":
+                    scope = _("Family participation: %(family)s") % {
+                        "family": family_label
+                    }
+                participation = CitationTarget(
+                    cast(Any, owner_kind), owner.handle, index, event.handle
+                )
+                target_descriptions[participation] = full_label
+                local_targets.append(
+                    (
+                        participation,
+                        _("%(scope)s · %(event)s · %(role)s · reference %(number)d")
+                        % {
+                            "scope": scope,
+                            "event": label,
+                            "role": str(reference.get_role()),
+                            "number": index + 1,
+                        },
+                    )
+                )
+        attachments = {item[0]: [default_target] for item in items}
 
         # store:
         # 0 import?, 1 bg_color_token, 2 action text, 3 auto_kind, 4 chosen kind,
-        # 5 title, 6 date, 7 url, 8 tags, 9 contributor, 10 sdid, 11 img_count, 12 add_to_person_gallery
+        # 5 title, 6 date, 7 url, 8 tags, 9 contributor, 10 sdid, 11 img_count,
+        # 12 add_to_person_gallery, 13 attachment summary
         store = Gtk.ListStore(
-            bool, str, str, str, str, str, str, str, str, str, str, int, bool
+            bool, str, str, str, str, str, str, str, str, str, str, int, bool, str
         )
 
         for sdid, auto_kind, title, date_s, url, tags, contributor in items:
             color_token = detect_color_for_sdid(sdid)
             store.append(
                 [
-                    True,
+                    False,
                     color_token,
                     "",
                     auto_kind or "",
@@ -226,13 +370,15 @@ class SourcesDialogMixin:
                     contributor or "",
                     sdid,
                     0,
-                    True,
+                    False,
+                    _("This person"),
                 ]
             )
 
         treeview = Gtk.TreeView(model=store)
         treeview.set_activate_on_single_click(True)
         treeview.get_style_context().add_class("fs-sources-treeview")
+        treeview.set_name("familysearch-source-review")
         fs_ui.tune_treeview(treeview)
 
         # import toggle
@@ -342,6 +488,10 @@ class SourcesDialogMixin:
             cell.set_property("text", _("Manage Images…"))
 
         action_col.set_cell_data_func(action_cell, _action_cell_data_func)
+        target_cell = Gtk.CellRendererText()
+        target_cell.set_property("wrap-mode", 2)
+        target_cell.set_property("wrap-width", 180)
+        target_column = Gtk.TreeViewColumn(_("Attach to"), target_cell, text=13)
 
         for col in (
             col0,
@@ -350,6 +500,7 @@ class SourcesDialogMixin:
             col_kind,
             col_title,
             col_date,
+            target_column,
             col_url,
             col_tags,
             col_con,
@@ -358,12 +509,25 @@ class SourcesDialogMixin:
             action_col,
         ):
             treeview.append_column(col)
+            header = Gtk.Label(label=col.get_title())
+            header.show()
+            col.set_widget(header)
 
         try:
             col_title.set_expand(True)
-            col_url.set_expand(True)
         except Exception:
             pass
+        cr_title.set_property("wrap-width", 260)
+        for column in (
+            col_auto,
+            col_kind,
+            col_url,
+            col_tags,
+            col_con,
+            col_person,
+            action_col,
+        ):
+            column.set_visible(False)
 
         # ---------------- Manage images dialog ----------------
 
@@ -464,9 +628,19 @@ class SourcesDialogMixin:
 
             def _refresh_imgs_from_model() -> List[str]:
                 new_list: List[str] = []
-                for d, b, ext, _old in model:
-                    new_list.append(os.path.join(d, b + ext))
+                for _directory, _base, _extension, actual_path in model:
+                    new_list.append(actual_path)
                 return new_list
+
+            def capture_files(paths: list[str]) -> bool:
+                """Capture selected bytes before returning to source acceptance."""
+                try:
+                    snapshots = {path: ReviewedFile.capture(path) for path in paths}
+                except ValidationError as error:
+                    WarningDialog(str(error), parent=dlg2)
+                    return False
+                reviewed_files.update(snapshots)
+                return True
 
             def do_add(_btn):
                 nonlocal last_dir
@@ -486,6 +660,8 @@ class SourcesDialogMixin:
                     )
                     return
                 if not saved:
+                    return
+                if not capture_files(saved):
                     return
                 for p in saved:
                     d, b, ext = _split_path(p)
@@ -545,6 +721,8 @@ class SourcesDialogMixin:
 
                 if not paths:
                     return
+                if not capture_files(paths):
+                    return
 
                 for p in paths:
                     d, b, ext = _split_path(p)
@@ -593,6 +771,7 @@ class SourcesDialogMixin:
                         row[1] = base_new
                         row[2] = ext_new
                         row[3] = target
+                        capture_files([target])
                     except Exception as ex:
                         WarningDialog(
                             _("Rename failed for:\n{p}\n\n{err}").format(
@@ -629,7 +808,7 @@ class SourcesDialogMixin:
         top.get_style_context().add_class("fs-sources-panel")
 
         btn_all = Gtk.CheckButton.new_with_label(_("Select all"))
-        btn_all.set_active(True)
+        btn_all.set_active(False)
 
         def on_all_toggled(btn):
             val = btn.get_active()
@@ -638,6 +817,180 @@ class SourcesDialogMixin:
 
         btn_all.connect("toggled", on_all_toggled)
         top.pack_start(btn_all, False, False, 0)
+
+        selection_summary = Gtk.Label(xalign=1)
+        top.pack_end(selection_summary, False, False, 0)
+
+        def cb_selection_summary(*args: Any) -> None:
+            """Keep selection count and missing attachment decisions visible."""
+            selected = [row for row in store if row[0]]
+            selection_summary.set_text(
+                _("Selected sources: %(count)d · Local tree only")
+                % {"count": len(selected)}
+            )
+            dlg.set_response_sensitive(
+                Gtk.ResponseType.OK,
+                bool(selected) and all(attachments[row[10]] for row in selected),
+            )
+
+        store.connect("row-changed", cb_selection_summary)
+        cb_selection_summary()
+
+        details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        details.get_style_context().add_class("fs-source-details")
+        screening_local = local_record(database, gr)
+        screening_history = review_history(database, session)
+
+        def detail_label(text: str, heading: bool = False) -> Gtk.Label:
+            """Create literal, wrapping evidence text without interpreting markup."""
+            label = Gtk.Label(label=text, xalign=0)
+            label.set_line_wrap(True)
+            label.set_max_width_chars(42)
+            label.set_selectable(True)
+            if heading:
+                label.get_style_context().add_class("fs-source-heading")
+            details.pack_start(label, False, False, 0)
+            return label
+
+        def cb_source_selected(selection: Gtk.TreeSelection) -> None:
+            """Review one source and independently choose its local evidence scopes."""
+            for child in details.get_children():
+                child.destroy()
+            model, selected_iter = selection.get_selected()
+            if selected_iter is None:
+                detail_label(_("Select a source to review its attachments."))
+                details.show_all()
+                return
+            row = model[selected_iter]
+            sdid = row[10]
+            detail_label(row[5] or _("Untitled source"), True)
+            detail_label(_("Record ID: %s") % sdid)
+            details.pack_start(
+                HintReview(screening_local, source_record(sdid), screening_history),
+                False,
+                False,
+                0,
+            )
+            description = deserialize.SourceDescription._index.get(sdid)
+            if description is not None:
+                incoming_source = fs_import.IntermediateSource()
+                incoming_source.from_fs(description, None)
+                citation_text = "\n".join(
+                    getattr(citation, "value", "") or ""
+                    for citation in getattr(description, "citations", ()) or ()
+                )
+                if citation_text:
+                    detail_label(citation_text)
+                if incoming_source.note_text:
+                    transcription = Gtk.Expander(
+                        label=_("Source text and transcription")
+                    )
+                    text = Gtk.Label(label=incoming_source.note_text, xalign=0)
+                    text.set_line_wrap(True)
+                    text.set_max_width_chars(42)
+                    text.set_selectable(True)
+                    transcription.add(text)
+                    details.pack_start(transcription, False, False, 0)
+            for caption, value in (
+                (_("Contributor"), row[9]),
+                (_("Date"), row[6]),
+                (_("Tags"), row[8]),
+            ):
+                if value:
+                    detail_label(
+                        _("%(label)s: %(value)s") % {"label": caption, "value": value}
+                    )
+            if row[7]:
+                link = Gtk.LinkButton.new_with_label(row[7], _("View original source"))
+                details.pack_start(link, False, False, 0)
+            for incoming in fs_utilities.source_attachments(
+                deserialize.Person.index.get(fsid)
+            ):
+                if incoming.reference.descriptionId == sdid:
+                    detail_label(
+                        _("Incoming attachment: %(owner)s · %(type)s · %(id)s")
+                        % {
+                            "owner": incoming.owner_id,
+                            "type": incoming.conclusion_type.rsplit("/", 1)[-1]
+                            or incoming.owner_kind,
+                            "id": incoming.conclusion_id,
+                        }
+                    )
+            detail_label(_("Attach this source to"), True)
+            detail_label(
+                _(
+                    "Whole-event evidence is shared by everyone linked to that event. Participation evidence applies only to the chosen person or family reference."
+                )
+            )
+            for target, label in local_targets:
+                checkbox = Gtk.CheckButton()
+                text = Gtk.Label(label=label, xalign=0)
+                text.set_line_wrap(True)
+                text.set_max_width_chars(40)
+                checkbox.add(text)
+                checkbox.set_active(target in attachments[sdid])
+                checkbox.set_name("source-attachment-target")
+                checkbox.set_tooltip_text(target_descriptions.get(target, label))
+                checkbox.get_accessible().set_name(label)
+
+                def cb_target_changed(
+                    button: Gtk.CheckButton, target: CitationTarget = target
+                ) -> None:
+                    """Change only this source's reviewed local attachments."""
+                    chosen = attachments[sdid]
+                    if button.get_active() and target not in chosen:
+                        chosen.append(target)
+                    elif not button.get_active() and target in chosen:
+                        chosen.remove(target)
+                    row[13] = (
+                        next(
+                            label for item, label in local_targets if item == chosen[0]
+                        )
+                        if len(chosen) == 1
+                        else _("Attachment scopes: %d") % len(chosen)
+                    )
+
+                checkbox.connect("toggled", cb_target_changed)
+                details.pack_start(checkbox, False, False, 0)
+            detail_label(
+                _(
+                    "Existing citation links are retained. Citation details and images are shared wherever the citation is used."
+                )
+            )
+            detail_label(_("Import options"), True)
+            kind = Gtk.ComboBoxText()
+            for value, label in (
+                ("Auto", _("Automatic: %s") % (row[3] or _("Mention"))),
+                ("Direct", _("Direct")),
+                ("Mention", _("Mention")),
+            ):
+                kind.append(value, label)
+            kind.set_active_id(row[4])
+            kind.set_tooltip_text(_("Evidence classification"))
+            kind.get_accessible().set_name(_("Evidence classification"))
+            kind.connect(
+                "changed", lambda combo: row.__setitem__(4, combo.get_active_id())
+            )
+            details.pack_start(kind, False, False, 0)
+            gallery = Gtk.CheckButton.new_with_label(
+                _("Also add images to person gallery")
+            )
+            gallery.set_active(row[12])
+            gallery.connect(
+                "toggled", lambda button: row.__setitem__(12, button.get_active())
+            )
+            details.pack_start(gallery, False, False, 0)
+            media = Gtk.Button.new_with_label(_("Manage Images…"))
+
+            def cb_manage_images(_button: Gtk.Button) -> None:
+                """Keep the original local-file selection and image-management workflow."""
+                row[11] = manage_images_for_sdid(sdid, row[7] or "")
+
+            media.connect("clicked", cb_manage_images)
+            details.pack_start(media, False, False, 0)
+            details.show_all()
+
+        treeview.get_selection().connect("changed", cb_source_selected)
 
         # main layout
         box.pack_start(top, False, False, 0)
@@ -648,26 +1001,73 @@ class SourcesDialogMixin:
                     ("orange", _("Different")),
                     ("yellow3", _("Only in FamilySearch")),
                 ],
-                hint=_(
-                    "Tip: click “Manage Images…” to add/choose/rename files before importing."
-                ),
                 wrap_class="fs-sources-legend",
             ),
             False,
             False,
             0,
         )
-        box.pack_start(fs_ui.wrap_scroller(treeview, min_h=420), True, True, 0)
-
-        dlg.show_all()
-        resp = dlg.run()
-        if resp != Gtk.ResponseType.OK:
-            dlg.destroy()
-            return
+        guidance = Gtk.Label(
+            label=_(
+                "Select sources, then review their local attachments. All selected sources and attachments are saved together in one undo step."
+            ),
+            xalign=0,
+        )
+        guidance.set_line_wrap(True)
+        box.pack_start(guidance, False, False, 0)
+        split = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL)
+        split.pack1(fs_ui.wrap_scroller(treeview, min_h=280), True, False)
+        detail_scroll = fs_ui.wrap_scroller(details, min_h=280)
+        detail_scroll.set_min_content_width(330)
+        split.pack2(detail_scroll, False, False)
+        split.set_position(700)
+        box.pack_start(split, True, True, 0)
+        treeview.get_selection().select_path(Gtk.TreePath.new_first())
 
         source_meta = deps._gather_sr_meta(fsid)
+        reviewed_provider = provider_review_state(deserialize.Person.index.get(fsid))
+        reviewed_sources = {
+            item[0]: deepcopy(
+                deserialize.serialize_json(
+                    deserialize.SourceDescription._index[item[0]]
+                )
+            )
+            for item in items
+            if item[0] in deserialize.SourceDescription._index
+        }
+        if not review_valid():
+            dlg.destroy()
+            WarningDialog(
+                _("The person, account or tree changed. Reopen source review.")
+            )
+            return 0
 
-        selected_items: List[Tuple[str, str, str, str, List[str], bool]] = []
+        def cb_tree_changed(*args: Any) -> None:
+            """Cancel the source dialogue when its owning tree changes."""
+            dlg.response(Gtk.ResponseType.CANCEL)
+
+        connections = [
+            deps.dbstate.connect(signal, cb_tree_changed)
+            for signal in ("database-changed", "no-database")
+        ]
+        dlg.show_all()
+        try:
+            resp = dlg.run()
+        finally:
+            for connection in connections:
+                deps.dbstate.disconnect(connection)
+        if resp != Gtk.ResponseType.OK:
+            dlg.destroy()
+            return 0
+
+        if not review_valid():
+            dlg.destroy()
+            WarningDialog(
+                _("The person, account or tree changed. Reopen source review.")
+            )
+            return 0
+
+        selected_items: list[tuple[str, str, str, str, list[ReviewedFile], bool]] = []
         for row in store:
             if not row[0]:
                 continue
@@ -679,7 +1079,15 @@ class SourcesDialogMixin:
             contributor = row[9] or ""
 
             modified = (source_meta.get(sdid, {}) or {}).get("modified", "")
-            img_list = images_by_sdid.get(sdid, [])[:]
+            try:
+                img_list = [
+                    reviewed_files[path] for path in images_by_sdid.get(sdid, [])
+                ]
+            except KeyError:
+                WarningDialog(
+                    _("Review the source files again before importing."), parent=dlg
+                )
+                return 0
             add_to_person = bool(row[12])
 
             selected_items.append(
@@ -688,10 +1096,35 @@ class SourcesDialogMixin:
 
         dlg.destroy()
         if not selected_items:
-            return
+            return 0
 
-        count = deps._import_fs_sources(gr, selected_items)
-        OkDialog(_("{n} source(s) imported.").format(n=count))
+        for sdid, *_details in selected_items:
+            source = deserialize.SourceDescription._index.get(sdid)
+            if source is None or deserialize.serialize_json(
+                source
+            ) != reviewed_sources.get(sdid):
+                WarningDialog(
+                    _("The incoming source changed. Review it again before importing.")
+                )
+                return 0
+
+        if (
+            provider_review_state(deserialize.Person.index.get(fsid))
+            != reviewed_provider
+        ):
+            WarningDialog(
+                _("The incoming source attachments changed. Review them again.")
+            )
+            return 0
+        count = deps._import_fs_sources(
+            gr,
+            selected_items,
+            attachments=attachments,
+            expected_records=reviewed_records,
+        )
+        if count:
+            OkDialog(_("{n} source(s) imported.").format(n=count))
+        return count
 
     # ------------------
     # Data collection
@@ -709,12 +1142,10 @@ class SourcesDialogMixin:
 
         meta = deps._gather_sr_meta(fsid)
 
-        sdids: set[str] = set()
-        for sr in getattr(fs_person, "sources", []) or []:
-            sdids.add(getattr(sr, "descriptionId", ""))
-        for rel in getattr(fs_person, "_spouses", []) or []:
-            for sr in getattr(rel, "sources", []) or []:
-                sdids.add(getattr(sr, "descriptionId", ""))
+        sdids = {
+            attachment.reference.descriptionId
+            for attachment in fs_utilities.source_attachments(fs_person)
+        }
 
         for sdid in list(sdids):
             if not sdid:

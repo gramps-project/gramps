@@ -21,7 +21,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Iterable, Set
+from typing import Any, Iterable, Set
 import calendar
 import email.utils
 import logging
@@ -38,21 +38,27 @@ from gramps.gen.fs.fs_import.deserializer import (
 )
 
 from .constants import MAX_PERSONS
+from . import lifecycle
 
 LOG = logging.getLogger(__name__)
 
-_fs_session = None
+_fs_session: Any = None
 
 
 class Tree(deserialize.Gedcomx):
     def __init__(self):
+        self.clear_cache()
+        lifecycle.register_cache(self)
+
+    def clear_cache(self) -> None:
+        """Discard provider objects and local handles across account/tree changes."""
         deserialize.init_class(self)
-        self._fam = dict()
-        self._places = dict()
+        self._fam: dict[str, Any] = {}
+        self._places: dict[str, Any] = {}
         self._persons: dict[str, deserialize.Person] = {}
-        self._getsources = True
-        self._sources = dict()
-        self._notes = []
+        self._getsources = getattr(self, "_getsources", True)
+        self._sources: dict[str, Any] = {}
+        self._notes: list[Any] = []
 
     def _fetch_raw(self, fsid: str):
         """
@@ -60,10 +66,14 @@ class Tree(deserialize.Gedcomx):
 
         Returns (fsid, response, data) where data is the parsed JSON or None on failure.
         """
-        if not _fs_session:
+        session = _fs_session
+        generation = lifecycle.generation
+        if not session:
             return fsid, None, None
         url = f"/platform/tree/persons/{fsid}"
-        r = _fs_session.get_url(url)
+        r = session.get_url(url)
+        if session is not _fs_session or generation != lifecycle.generation:
+            return fsid, None, None
         if not r:
             return fsid, None, None
         try:
@@ -71,14 +81,17 @@ class Tree(deserialize.Gedcomx):
         except Exception as exc:
             LOG.warning("Corrupted response from %s: %s", url, exc)
             data = None
+        if session is not _fs_session or generation != lifecycle.generation:
+            return fsid, None, None
         return fsid, r, data
 
     def add_person(self, fsid: str) -> None:
         """
         Fetch and deserialize a single FamilySearch person into this tree.
         """
+        generation = lifecycle.generation
         fsid, r, data = self._fetch_raw(fsid)
-        if not r or not data:
+        if not r or not data or generation != lifecycle.generation:
             return
 
         deserialize.deserialize_json(self, data)
@@ -106,6 +119,7 @@ class Tree(deserialize.Gedcomx):
         and deserializing sequentially to avoid shared-state races.
         """
         requested_fids = list(fids)
+        generation = lifecycle.generation
         to_fetch = [fid for fid in requested_fids if fid not in self._persons]
 
         if to_fetch:
@@ -128,6 +142,8 @@ class Tree(deserialize.Gedcomx):
                         )
 
             for fid in to_fetch:
+                if generation != lifecycle.generation:
+                    return
                 if fid not in raw_results:
                     continue
                 r, data = raw_results[fid]
@@ -146,10 +162,6 @@ class Tree(deserialize.Gedcomx):
                 if "Etag" in r.headers:
                     fs_person._etag = r.headers["Etag"]
                 self._persons[fid] = fs_person
-
-        for fid in requested_fids:
-            if fid not in self._persons and fid in deserialize.Person.index:
-                self._persons[fid] = deserialize.Person.index[fid]
 
     def add_parents(self, fids: Set[str]) -> Set[str]:
         rels: Set[str] = set()

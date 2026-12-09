@@ -188,7 +188,7 @@ class Test3(U.TestCase):
                 err is None, "deltree on %r raises TestError" % (self.home_junk)
             )
         else:
-            self.fail("Skip deltree constraint test, no '$HOME' var")
+            self.skipTest("Skip deltree constraint test, no '$HOME' var")
 
 
 if __name__ == "__main__":

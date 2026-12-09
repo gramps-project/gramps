@@ -77,7 +77,7 @@ class PersistentTreeView(Gtk.TreeView):
         # name = gramps.gui.editors.displaytabs.personeventembedlist
         # The following line return only the last part of the string.
         # personeventembedlist in this case
-        last = name.split(".")[-1]
+        last = name.split(".")[-1].lower()
         _LOG.debug("set persistent name : %s" % last)
         self.config_name = "spacing.%s" % last
         if not config.is_set(self.config_name):

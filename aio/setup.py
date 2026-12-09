@@ -261,7 +261,7 @@ cx_Freeze.setup(
     name="GrampsAIO32" if "32" in BASE_DIR else "GrampsAIO64",
     options={"build_exe": BUILD_EXE_OPTIONS, "bdist_msi": BDIST_MSI_OPTIONS},
     version=VERSION,
-    description="Gramps Genealogy software",
+    description="Gramps genealogy software",
     long_description=VERSION_QUALIFIER,
     executables=EXECUTABLES,
 )

@@ -233,8 +233,8 @@ class GraphReportDialog(ReportDialog, metaclass=ABCMeta):
         a file name, gather the options and create the report."""
 
         # Is there a filename?  This should also test file permissions, etc.
-        if not self.parse_target_frame():
-            self.window.run()
+        if not self.validate_report_submission():
+            return
 
         # Preparation
         self.parse_format_frame()
@@ -256,6 +256,7 @@ class GraphReportDialog(ReportDialog, metaclass=ABCMeta):
         config.set(
             "interface.open-with-default-viewer", self.open_with_app.get_active()
         )
+        self._report_submission_ready = True
 
     def parse_format_frame(self):
         """Parse the format frame of the dialog.  Save the user

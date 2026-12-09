@@ -1,4 +1,9 @@
-**** This is Gramps Frequently Asked Questions ****
+**** Gramps: retained upstream FAQ ****
+
+I retain this historical Gramps FAQ as upstream reference material. Its version,
+dependency and service references describe the original project. This locally
+maintained edition of Gramps uses Research Widgets in place of the visible
+Gramplet terminology. See README.md for current edition and compatibility context.
 
 The questions below frequently come up in mailing list discussions and forums.
 This list is by no means complete. If you would like to add questions/answers

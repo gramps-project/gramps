@@ -77,7 +77,8 @@ class CompleteCheck(unittest.TestCase):
         # Try to set one that doesn't exist:
         self.assertRaises(AttributeError, self.CM.set, "section.setting5", 1)
 
-        self.CM.save()
+        self.assertTrue(self.CM.save_with_result())
+        self.assertIsNone(self.CM.save())
 
         self.CM.reset()  # to defaults
 
@@ -166,6 +167,50 @@ class CompleteCheck(unittest.TestCase):
         self.CM.save(TEST2_INI, comments=["test comment1", "test comment2"])
         self.CM.load(TEST2_INI)
         self.assertEqual(self.CM.get("section.setting3"), "Another String")
+
+
+class DuplicateOptionSafetyTest(unittest.TestCase):
+    """Ensure case-colliding keys and duplicate INI options never wipe settings."""
+
+    def test_save_deduplicates_case_colliding_keys_and_preserves_settings(
+        self,
+    ) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory(prefix="gramps-cfg-dup-") as tmpdir:
+            ini = os.path.join(tmpdir, "gramps.ini")
+            cm = ConfigManager(ini)
+            cm.register("interface.workspace-text-scale", 125)
+            cm.register("spacing.person", [])
+            cm.register("spacing.Person", [])
+            cm.set("interface.workspace-text-scale", 150)
+            cm.set("spacing.person", [11, 22])
+            cm.set("spacing.Person", [33, 44])
+            self.assertTrue(cm.save_with_result())
+
+            cm2 = ConfigManager(ini)
+            cm2.register("interface.workspace-text-scale", 125)
+            cm2.register("spacing.person", [])
+            cm2.load()
+            self.assertEqual(cm2.get("interface.workspace-text-scale"), 150)
+            self.assertEqual(cm2.get("spacing.person"), [11, 22])
+
+    def test_load_recovers_existing_ini_with_duplicate_option(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory(prefix="gramps-cfg-rec-") as tmpdir:
+            ini = os.path.join(tmpdir, "gramps.ini")
+            with open(ini, "w", encoding="utf-8") as handle:
+                handle.write(
+                    "[interface]\nworkspace-text-scale=150\n\n"
+                    "[spacing]\nPerson=[1, 2]\nperson=[3, 4]\n"
+                )
+            cm = ConfigManager(ini)
+            cm.register("interface.workspace-text-scale", 125)
+            cm.register("spacing.person", [])
+            cm.load()
+            self.assertEqual(cm.get("interface.workspace-text-scale"), 150)
+            self.assertEqual(cm.get("spacing.person"), [3, 4])
 
 
 if __name__ == "__main__":

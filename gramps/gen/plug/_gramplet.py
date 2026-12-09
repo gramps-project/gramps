@@ -348,7 +348,7 @@ class Gramplet:
             print("Continuing after gramplet error...")
             self._idle_id = 0
             self.uistate.push_message(
-                self.dbstate, _("Gramplet %s caused an error") % self.gui.title
+                self.dbstate, _("Research Widget %s caused an error") % self.gui.title
             )
             return False
 

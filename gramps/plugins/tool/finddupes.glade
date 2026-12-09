@@ -41,7 +41,7 @@
             </child>
             <child>
               <object class="GtkButton" id="button10">
-                <property name="label" translatable="1">_OK</property>
+                <property name="label" translatable="1">_Find</property>
                 <property name="use-underline">1</property>
                 <property name="visible">True</property>
                 <property name="can-focus">True</property>
@@ -205,6 +205,25 @@
                 <property name="position">1</property>
               </packing>
             </child>
+            <child>
+              <object class="GtkLabel" id="search_status">
+                <property name="visible">True</property>
+                <property name="can-focus">False</property>
+                <property name="halign">start</property>
+                <property name="margin-start">12</property>
+                <property name="margin-end">12</property>
+                <property name="margin-bottom">6</property>
+                <property name="label" translatable="yes">Choose a match threshold and search options, then select Find.</property>
+                <property name="wrap">True</property>
+                <property name="selectable">True</property>
+                <property name="xalign">0</property>
+              </object>
+              <packing>
+                <property name="expand">False</property>
+                <property name="fill">True</property>
+                <property name="position">2</property>
+              </packing>
+            </child>
           </object>
           <packing>
             <property name="expand">False</property>
@@ -255,7 +274,7 @@
             </child>
             <child>
               <object class="GtkButton" id="button7">
-                <property name="label" translatable="yes">Co_mpare</property>
+                <property name="label" translatable="yes">Open _merge review</property>
                 <property name="visible">True</property>
                 <property name="can-focus">True</property>
                 <property name="can-default">True</property>

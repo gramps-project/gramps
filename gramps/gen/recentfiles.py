@@ -28,6 +28,8 @@
 import os
 import time
 import logging
+import stat
+import tempfile
 from xml.parsers.expat import ParserCreate, ExpatError
 
 try:
@@ -150,14 +152,15 @@ class RecentFiles:
         # so simply inserting a new item in the beginning
         self.gramps_recent_files.insert(0, item2add)
 
-    def rename_filename(self, filename, new_filename):
+    def rename_filename(self, filename: str, new_filename: str) -> bool:
         """
-        Rename a file in the recent files list.
+        Rename a file in the recent files list and report whether it existed.
         """
         for recent_file in self.gramps_recent_files:
             if recent_file.get_name() == filename:
                 recent_file.set_name(new_filename)
-                return
+                return True
+        return False
 
     def remove_filename(self, filename):
         """
@@ -177,9 +180,9 @@ class RecentFiles:
             for recent_file in self.gramps_recent_files
         )
 
-    def save(self):
+    def save(self) -> tuple[bool, str]:
         """
-        Attempt saving into XML.
+        Attempt saving into XML and return an error without hiding failure.
         The trick is not to fail under any circumstances.
         """
         fname = os.path.expanduser(GRAMPS_FILENAME)
@@ -191,27 +194,61 @@ class RecentFiles:
                     fname=fname, error=err
                 )
             )
+            return False, str(err)
+        return True, ""
 
-    def do_save(self, fname):
+    def do_save(self, fname: str) -> None:
         """
-        Saves the current Gramps RecentFiles collection to the associated file.
+        Atomically save the recent tree list, preserving the previous XML on error.
         """
-        with open(fname, "w", encoding="utf8") as xml_file:
+        temporary_path = None
+        lock_file = None
+        lock_held = False
+        try:
+            directory = os.path.dirname(os.path.abspath(fname))
+            lock_file = open(fname + ".lock", "a+b")
             if USE_LOCK:
-                fcntl.lockf(xml_file, fcntl.LOCK_EX)
-            xml_file.write('<?xml version="1.0" encoding="utf-8"?>\n')
-            xml_file.write("<RecentFiles>\n")
-            for index, item in enumerate(self.gramps_recent_files):
-                if index > MAX_GRAMPS_ITEMS:
-                    break
-                xml_file.write("  <RecentItem>\n")
-                xml_file.write("    <Path><![CDATA[%s]]></Path>\n" % item.get_path())
-                xml_file.write("    <Name><![CDATA[%s]]></Name>\n" % item.get_name())
-                xml_file.write("    <Timestamp>%d</Timestamp>\n" % item.get_time())
-                xml_file.write("  </RecentItem>\n")
-            xml_file.write("</RecentFiles>\n")
-
-        # all advisory locks on a file are released on close
+                fcntl.lockf(lock_file, fcntl.LOCK_EX)
+                lock_held = True
+            try:
+                original_mode = stat.S_IMODE(os.stat(fname).st_mode)
+            except FileNotFoundError:
+                original_mode = None
+            temporary_fd, temporary_path = tempfile.mkstemp(
+                prefix=f".{os.path.basename(fname)}.", suffix=".tmp", dir=directory
+            )
+            with os.fdopen(temporary_fd, "w", encoding="utf8") as xml_file:
+                xml_file.write('<?xml version="1.0" encoding="utf-8"?>\n')
+                xml_file.write("<RecentFiles>\n")
+                for index, item in enumerate(self.gramps_recent_files):
+                    if index > MAX_GRAMPS_ITEMS:
+                        break
+                    xml_file.write("  <RecentItem>\n")
+                    xml_file.write(
+                        "    <Path><![CDATA[%s]]></Path>\n" % item.get_path()
+                    )
+                    xml_file.write(
+                        "    <Name><![CDATA[%s]]></Name>\n" % item.get_name()
+                    )
+                    xml_file.write("    <Timestamp>%d</Timestamp>\n" % item.get_time())
+                    xml_file.write("  </RecentItem>\n")
+                xml_file.write("</RecentFiles>\n")
+                xml_file.flush()
+                os.fsync(xml_file.fileno())
+            if original_mode is not None:
+                os.chmod(temporary_path, original_mode)
+            os.replace(temporary_path, fname)
+            temporary_path = None
+        finally:
+            if lock_held and lock_file is not None:
+                fcntl.lockf(lock_file, fcntl.LOCK_UN)
+            if lock_file is not None:
+                lock_file.close()
+            if temporary_path is not None:
+                try:
+                    os.unlink(temporary_path)
+                except FileNotFoundError:
+                    pass
 
 
 # -------------------------------------------------------------------------
@@ -322,13 +359,14 @@ def remove_filename(filename):
     gramps_rf.save()
 
 
-def rename_filename(filename, new_filename):
+def rename_filename(filename: str, new_filename: str) -> tuple[bool, str]:
     """
     Rename an entry in the Gramps recent items list.
     """
     gramps_rf = RecentFiles()
-    gramps_rf.rename_filename(filename, new_filename)
-    gramps_rf.save()
+    if not gramps_rf.rename_filename(filename, new_filename):
+        return True, ""
+    return gramps_rf.save()
 
 
 def check_if_recent(filename):

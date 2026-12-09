@@ -381,8 +381,8 @@ class KinshipOptions(MenuReportOptions):
         maxascend.set_help(_("The maximum number of ancestor generations"))
         menu.add_option(category_name, "maxascend", maxascend)
 
-        incids = BooleanOption(_("Show Gramps ID"), False)
-        incids.set_help(_("Whether to show Gramps ID"))
+        incids = BooleanOption(_("Show Record ID"), False)
+        incids.set_help(_("Whether to show Record ID"))
         menu.add_option(category_name, "incids", incids)
 
         incspouses = BooleanOption(_("Include spouses"), True)

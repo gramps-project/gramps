@@ -745,9 +745,13 @@ class GuiPersonOption(Gtk.Box):
         Handle the change made programmatically
         """
         gid = self.__option.get_value()
-        name = _nd.display(self.__db.get_person_from_gramps_id(gid))
-
-        self.__person_label.set_text("%s (%s)" % (name, gid))
+        person = self.__db.get_person_from_gramps_id(gid) if gid else None
+        if person is not None:
+            self.__person_label.set_text("%s (%s)" % (_nd.display(person), gid))
+        else:
+            self.__person_label.set_text(
+                _("Unavailable person (%s)") % gid if gid else ""
+            )
 
     def clean_up(self):
         """
@@ -1855,11 +1859,20 @@ class GuiStyleOption(GuiEnumeratedListOption):  # TODO this is likely dead code
         style_list = StyleSheetList(
             self.__option.get_style_file(), self.__option.get_default_style()
         )
-        StyleListDisplay(style_list, self.uistate, self.track)
+        selected_name = self.__option.get_value()
+        manager = StyleListDisplay(
+            style_list, self.uistate, self.track, selected_name=selected_name
+        )
+        if not manager.accepted:
+            return
 
         new_items = []
-        for style_name in style_list.get_style_names():
-            new_items.append((style_name, style_name))
+        for style_name in sorted(style_list.get_style_names()):
+            label = _("default") if style_name == "default" else style_name
+            new_items.append((style_name, label))
+        if selected_name not in style_list.map:
+            selected_name = "default"
+        self.__option.set_value(selected_name)
         self.__option.set_items(new_items)
 
 
@@ -1947,11 +1960,18 @@ class GuiBooleanListOption(Gtk.Box):
 
         self.__option.disable_signals()
 
-        for button in self.__cbutton:
-            for key in value:
-                if key == button.get_label():
-                    bool_value = value[key] == "True" or value[key] == True
-                    button.set_active(bool_value)
+        values = value.split(",") if isinstance(value, str) else None
+        for index, button in enumerate(self.__cbutton):
+            if values is not None:
+                bool_value = index < len(values) and values[index] == "True"
+            else:
+                bool_value = value.get(button.get_label(), button.get_active())
+                bool_value = bool_value == "True" or bool_value is True
+            button.handler_block_by_func(self.__list_changed)
+            try:
+                button.set_active(bool_value)
+            finally:
+                button.handler_unblock_by_func(self.__list_changed)
 
         # Update __option value so that it's correct
         self.__list_changed(None)

@@ -26,8 +26,10 @@
 # standard python modules
 #
 # -------------------------------------------------------------------------
+import math
 import re
 import time
+from typing import BinaryIO, Callable
 
 # ------------------------------------------------------------------------
 #
@@ -44,6 +46,12 @@ LOG = logging.getLogger(".ImportGeneWeb")
 #
 # -------------------------------------------------------------------------
 from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.plug._importanalysis import (
+    ImportAnalysis,
+    ImportAnalysisCategory,
+    ImportAnalysisLimits,
+    ImportAnalysisStatus,
+)
 from gramps.gen.utils.libformatting import ImportInfo
 
 _ = glocale.translation.gettext
@@ -79,6 +87,130 @@ _date_parse = re.compile(
     r"([kmes~?<>]+)?([0-9/]+)([J|H|F])?(\.\.)?([0-9/]+)?([J|H|F])?"
 )
 _text_parse = re.compile(r"0\((.*)\)")
+
+
+def analyse_import(
+    source: BinaryIO,
+    *,
+    limits: ImportAnalysisLimits,
+    cancelled: Callable[[], bool],
+) -> ImportAnalysis:
+    """Count bounded GeneWeb declaration lines without running its importer."""
+    counts = {"fam": 0, "rel": 0}
+    errors: list[str] = []
+    complete = False
+    format_version: str | None = None
+
+    def result() -> ImportAnalysis:
+        """Describe only the declaration markers inspected by this scan."""
+        status = (
+            ImportAnalysisStatus.COMPLETE
+            if complete
+            else ImportAnalysisStatus.INCOMPLETE
+        )
+        if complete:
+            summary = _(
+                "fam declarations: %(families)d; rel declarations: %(relations)d"
+            ) % {"families": counts["fam"], "relations": counts["rel"]}
+        else:
+            summary = _("GeneWeb declaration counts are incomplete.")
+        reason = errors[-1] if errors else ""
+        return ImportAnalysis(
+            format_version,
+            {
+                "records": ImportAnalysisCategory(
+                    status,
+                    summary,
+                    scope=_(
+                        "Physical lines beginning with the fam or rel marker only; syntax, saved record counts and destination matches were not assessed."
+                    ),
+                    reason=reason,
+                ),
+                "unsupported_content": ImportAnalysisCategory(
+                    ImportAnalysisStatus.NOT_ASSESSED,
+                    _("Unsupported GeneWeb content was not assessed."),
+                ),
+                "duplicate_candidates": ImportAnalysisCategory(
+                    ImportAnalysisStatus.NOT_ASSESSED,
+                    _("Duplicate candidates were not assessed."),
+                ),
+                "media_availability": ImportAnalysisCategory(
+                    ImportAnalysisStatus.NOT_ASSESSED,
+                    _("Referenced media availability was not assessed."),
+                ),
+                "privacy": ImportAnalysisCategory(
+                    ImportAnalysisStatus.NOT_ASSESSED,
+                    _("Privacy and living-person implications were not assessed."),
+                ),
+            },
+        )
+
+    if (
+        min(
+            limits.source_bytes,
+            limits.chunk_bytes,
+            limits.max_records,
+            limits.max_elements,
+        )
+        <= 0
+        or not math.isfinite(limits.deadline_seconds)
+        or limits.deadline_seconds <= 0
+    ):
+        errors.append(_("The analyzer received invalid work limits."))
+        return result()
+
+    try:
+        start = source.tell()
+        source.seek(0, 2)
+        size = source.tell()
+        source.seek(start)
+        if start != 0:
+            errors.append(_("Analysis requires a stream positioned at its start."))
+            return result()
+        if size > limits.source_bytes:
+            errors.append(_("The GeneWeb file exceeds the analysis size limit."))
+            return result()
+
+        deadline = time.monotonic() + limits.deadline_seconds
+        elements = 0
+        records = 0
+        while True:
+            if cancelled():
+                errors.append(_("Analysis was cancelled."))
+                break
+            if time.monotonic() >= deadline:
+                errors.append(_("The GeneWeb analysis time limit was reached."))
+                break
+            line = source.readline(limits.chunk_bytes + 1)
+            if not line:
+                complete = True
+                format_version = format_version or "GeneWeb"
+                break
+            if len(line) > limits.chunk_bytes:
+                errors.append(_("A GeneWeb line exceeds the analysis line limit."))
+                break
+            elements += 1
+            if elements > limits.max_elements:
+                errors.append(_("The GeneWeb line limit was reached."))
+                break
+            marker = line.strip().split(None, 1)
+            if not marker:
+                continue
+            token = marker[0].decode("ascii", errors="ignore")
+            if token == "gwplus":
+                format_version = "GeneWeb+"
+            if token in counts:
+                counts[token] += 1
+                records += 1
+                if records > limits.max_records:
+                    counts[token] -= 1
+                    errors.append(_("The GeneWeb record limit was reached."))
+                    break
+    except (OSError, TypeError, ValueError) as error:
+        errors.append(_("The GeneWeb file could not be scanned: %s") % error)
+
+    return result()
+
 
 _mod_map = {
     ">": Date.MOD_AFTER,

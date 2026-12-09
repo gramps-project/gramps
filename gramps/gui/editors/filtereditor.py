@@ -34,6 +34,9 @@ Custom Filter Editor tool.
 #
 # ------------------------------------------------------------------------
 import logging
+from copy import deepcopy
+from time import monotonic
+from typing import Any
 
 log = logging.getLogger(".filtereditor")
 
@@ -45,6 +48,7 @@ log = logging.getLogger(".filtereditor")
 from gi.repository import Gtk
 from gi.repository import Gdk
 from gi.repository import GObject
+from gi.repository import GLib
 
 # -------------------------------------------------------------------------
 #
@@ -55,7 +59,6 @@ from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.sgettext
 from gramps.gen.filters import GenericFilterFactory, FilterList, reload_custom_filters
-from gramps.gen.filters.rules._matchesfilterbase import MatchesFilterBase
 from ..listmodel import ListModel
 from ..managedwindow import ManagedWindow
 from ..dialog import QuestionDialog, ErrorDialog
@@ -85,6 +88,8 @@ from ..widgets import DateEntry
 from gramps.gen.datehandler import displayer
 from gramps.gen.config import config
 from gramps.gui.widgets.persistenttreeview import PersistentTreeView
+from gramps.gen.types import AnyHandle
+from gramps.gui.utils import edit_object
 
 # -------------------------------------------------------------------------
 #
@@ -95,6 +100,54 @@ WIKI_HELP_PAGE = "%s_-_Filters" % URL_MANUAL_PAGE
 WIKI_HELP_SEC = _("Add_Rule_dialog", "manual")
 WIKI_HELP_SEC2 = _("Define_Filter_dialog", "manual")
 WIKI_HELP_SEC3 = _("Custom_Filters", "manual")
+
+
+def save_draft_copy(owner: ManagedWindow, library: FilterList) -> None:
+    """Keep accepted definitions in an explicitly chosen separate XML library."""
+    chooser = Gtk.FileChooserDialog(
+        title=_("Save filter draft copy"),
+        transient_for=owner.window,
+        action=Gtk.FileChooserAction.SAVE,
+    )
+    chooser.add_buttons(
+        _("Cancel"), Gtk.ResponseType.CANCEL, _("Save copy"), Gtk.ResponseType.OK
+    )
+    chooser.set_do_overwrite_confirmation(True)
+    chooser.set_current_name("custom-filter-drafts.xml")
+    try:
+        if chooser.run() == Gtk.ResponseType.OK:
+            library.save_copy(chooser.get_filename())
+    except Exception as error:
+        ErrorDialog(_("Draft copy could not be saved"), str(error), parent=owner.window)
+    finally:
+        chooser.destroy()
+
+
+def publish_library(library: FilterList, uistate: Any, namespace: str) -> None:
+    """Announce persisted definitions and accepted renames to native consumers."""
+    reload_custom_filters()
+    renames = list(library.pending_renames)
+    library.pending_renames.clear()
+    for space, old_name, new_name in renames:
+        uistate.emit("filter-name-changed", (space, old_name, new_name))
+    spaces = set(library.filter_namespaces) | {namespace}
+    for space in spaces:
+        uistate.emit("filters-changed", (space,))
+
+
+def definition_signature(filt: Any) -> tuple[Any, ...]:
+    """Compare persisted definition fields without runtime preparation caches."""
+    return (
+        filt.get_name(),
+        filt.get_comment(),
+        filt.get_logical_op(),
+        filt.get_invert(),
+        [
+            (type(rule), deepcopy(list(rule.values())), rule.use_regex, rule.use_case)
+            for rule in filt.get_rules()
+        ],
+    )
+
 
 # dictionary mapping FILTER_TYPE of views to Filter window name
 _TITLES = {
@@ -666,7 +719,7 @@ class EditRule(ManagedWindow):
                         )
                     t = MySelect(_name2typeclass[v], additional)
                 elif v == _("Inclusive:"):
-                    t = MyBoolean(_("Include selected Gramps ID"))
+                    t = MyBoolean(_("Include selected Record ID"))
                 elif v == _("Case sensitive:"):
                     t = MyBoolean(_("Use exact case of letters"))
                 elif v == _("Regular-Expression matching:"):
@@ -854,16 +907,15 @@ class EditRule(ManagedWindow):
                 use_case.set_active(False)
                 use_case.set_sensitive(False)
 
-    def select_iter(self, data):
-        """
-        Workaround to get self.selection to move to iter row.
-        self.selection.select_iter(iter) did not work, so we first
-        select the top_node iter, expand it, and then select_iter.
-        """
-        top_node, iter = data
-        self.selection.select_iter(top_node)
-        self.expand_collapse()
-        self.selection.select_iter(iter)
+    def select_iter(self, data: tuple[Gtk.TreeIter, Gtk.TreeIter]) -> None:
+        """Expand and select a stored rule through the visible filter model."""
+        _top_node, child = data
+        path = self.ruletree_filter.convert_child_path_to_path(
+            self.store.get_path(child)
+        )
+        if path is not None:
+            self.rname.expand_to_path(path)
+            self.selection.select_path(path)
 
     def _button_press(self, obj, event):
         if event.type == Gdk.EventType.DOUBLE_BUTTON_PRESS and event.button == 1:
@@ -982,7 +1034,11 @@ class EditFilter(ManagedWindow):
         self.update = update
         self.dbstate = dbstate
         self.db = dbstate.db
-        self.filter = gfilter
+        self.original = gfilter
+        self.original_name = gfilter.get_name()
+        self._original_signature = definition_signature(gfilter)
+        self._was_existing = gfilter in filterdb.filter_namespaces.get(namespace, [])
+        self.filter = FilterList.detached_filter(namespace, gfilter)
         self.filterdb = filterdb
         self.selection_callback = selection_callback
 
@@ -1017,6 +1073,12 @@ class EditFilter(ManagedWindow):
         self.edit_btn = self.get_widget("definition_edit")
         self.del_btn = self.get_widget("definition_delete")
         self.add_btn = self.get_widget("definition_add")
+        self.move_up = Gtk.Button(label=_("Move rule up"))
+        self.move_down = Gtk.Button(label=_("Move rule down"))
+        self.move_up.connect("clicked", self.cb_move_up)
+        self.move_down.connect("clicked", self.cb_move_down)
+        for button in (self.move_up, self.move_down):
+            self.add_btn.get_parent().pack_start(button, False, False, 0)
 
         self.ok_btn.connect("clicked", self.on_ok_clicked)
         self.edit_btn.connect("clicked", self.on_edit_clicked)
@@ -1026,15 +1088,24 @@ class EditFilter(ManagedWindow):
         self.get_widget("definition_help").connect("clicked", self.on_help_clicked)
         self.get_widget("definition_cancel").connect("clicked", self.close_window)
         self.fname.connect("changed", self.filter_name_changed)
+        draft_copy = Gtk.Button(label=_("Save draft copy…"))
+        draft_copy.connect("clicked", self.cb_save_draft_copy)
+        self.window.get_action_area().pack_start(draft_copy, False, False, 0)
 
         op = self.filter.get_logical_op()
         # WARNING: must be listed in this order:
+        if op == "sequence":
+            self.logical.get_model().append(
+                [_("Legacy sequential operator — choose a supported operator")]
+            )
         self.logical.set_active(["and", "or", "one", "sequence"].index(op))
+        self.logical.connect("changed", self.filter_name_changed)
         self.logical_not.set_active(self.filter.get_invert())
         if self.filter.get_name():
             self.fname.set_text(self.filter.get_name())
         self.comment.set_text(self.filter.get_comment())
         self.draw_rules()
+        self.filter_name_changed(self.fname)
 
         self._set_size()
         self.rule_list.restore_column_size()
@@ -1048,60 +1119,162 @@ class EditFilter(ManagedWindow):
         self.close()
 
     def filter_name_changed(self, obj):
-        name = str(self.fname.get_text())
+        name = str(self.fname.get_text()).strip()
         # Make sure that the name is not empty
         # and not in the list of existing filters (excluding this one)
         names = [
-            filt.get_name()
+            filt.get_name().strip()
             for filt in self.filterdb.get_filters(self.namespace)
-            if filt != self.filter
+            if filt is not self.original
+            or self.original
+            not in self.filterdb.filter_namespaces.get(self.namespace, [])
         ]
-        self.ok_btn.set_sensitive((len(name) != 0) and (name not in names))
+        self.ok_btn.set_sensitive(
+            bool(name)
+            and name not in names
+            and self.logical.get_active() in (0, 1, 2)
+            and self.filterdb.load_error is None
+        )
 
     def select_row(self, obj):
         store, node = self.rlist.get_selected()
         if node:
             self.edit_btn.set_sensitive(True)
             self.del_btn.set_sensitive(True)
+            index = self.filter.get_rules().index(self.rlist.get_object(node))
+            self.move_up.set_sensitive(index > 0)
+            self.move_down.set_sensitive(index + 1 < len(self.filter.get_rules()))
         else:
             self.edit_btn.set_sensitive(False)
             self.del_btn.set_sensitive(False)
+            self.move_up.set_sensitive(False)
+            self.move_down.set_sensitive(False)
 
-    def draw_rules(self):
+    def draw_rules(self, selected: Any = None) -> None:
+        """Render the detached rule order and retain an exact selected rule."""
         self.rlist.clear()
         for r in self.filter.get_rules():
-            self.rlist.add([r.name, r.display_values()], r)
+            self.rlist.add([r.name, r.display_values()], r, select=r is selected)
 
     def on_ok_clicked(self, obj):
-        n = str(self.fname.get_text()).strip()
-        if n == "":
+        self.filter_name_changed(self.fname)
+        if not self.ok_btn.get_sensitive():
             return
-        if n != self.filter.get_name():
-            self.uistate.emit(
-                "filter-name-changed", (self.namespace, str(self.filter.get_name()), n)
+        if definition_signature(self.original) != self._original_signature or (
+            self._was_existing
+            and self.original
+            not in self.filterdb.filter_namespaces.get(self.namespace, [])
+        ):
+            ErrorDialog(
+                _("The original definition changed"),
+                _(
+                    "Another accepted edit or dependency rename changed this definition while its draft was open. Save a draft copy to keep your current work, then reopen the current definition before replacing it."
+                ),
+                parent=self.window,
             )
+            return
+        n = str(self.fname.get_text()).strip()
         self.filter.set_name(n)
         self.filter.set_comment(str(self.comment.get_text()).strip())
-        for f in self.filterdb.get_filters(self.namespace)[:]:
-            if n == f.get_name():
-                self.filterdb.get_filters(self.namespace).remove(f)
-                break
         val = self.logical.get_active()
-        # WARNING: must be listed in this order:
-        op = (
-            "and"
-            if val == 0
-            else "or" if val == 1 else "one" if val == 2 else "sequence"
-        )
-        self.logical.set_active(val)
+        op = ["and", "or", "one"][val]
         self.filter.set_logical_op(op)
         self.filter.set_invert(self.logical_not.get_active())
+        filters = self.filterdb.filter_namespaces.setdefault(self.namespace, [])
+        if self.original in filters:
+            filters.remove(self.original)
+        previous_name = self.original.get_name()
         self.filterdb.add(self.namespace, self.filter)
-        if self.update:
-            self.update()
-        if self.selection_callback:
-            self.selection_callback(self.filterdb, self.filter.get_name())
+        self.filterdb.rename_references(self.namespace, previous_name, n)
+        self.original = self.filter
+        self._original_signature = definition_signature(self.original)
+        self._was_existing = True
+        try:
+            self.filterdb.save()
+        except Exception as error:
+            ErrorDialog(
+                _("Filter changes have not been saved"),
+                _(
+                    "Your accepted definition and dependency changes remain in this window. The existing library has been preserved. Correct the destination problem and press OK again, or keep a draft copy from the filter library window."
+                )
+                + "\n\n"
+                + str(error),
+                parent=self.window,
+            )
+            # Further edits must remain detached from the retained accepted draft.
+            self.filter = FilterList.detached_filter(self.namespace, self.original)
+            self.draw_rules()
+            return
+        publish_library(self.filterdb, self.uistate, self.namespace)
+        try:
+            if self.update:
+                self.update()
+            if self.selection_callback:
+                self.selection_callback(self.filterdb, n)
+        except Exception:
+            log.warning("Saved filter definition could not refresh its caller")
+            ErrorDialog(
+                _("Filter saved"),
+                _(
+                    "The definition was saved, but the calling view could not refresh. Reopen that view to use the saved filter."
+                ),
+                parent=self.window,
+            )
         self.close()
+
+    def cb_save_draft_copy(self, button: Gtk.Button) -> None:
+        """Include this current draft in a detached copy of the complete library."""
+        try:
+            if self.filterdb.load_error is not None:
+                raise OSError(_("The original library has not been fully loaded."))
+            snapshot = FilterList(self.filterdb.file)
+            for space, definitions in self.filterdb.filter_namespaces.items():
+                for definition in definitions:
+                    if definition is not self.original:
+                        snapshot.add(
+                            space, FilterList.detached_filter(space, definition)
+                        )
+            draft = FilterList.detached_filter(self.namespace, self.filter)
+            name = self.fname.get_text().strip()
+            if any(
+                f.get_name().strip() == name
+                for f in snapshot.get_filters(self.namespace)
+            ):
+                raise ValueError(_("Choose a unique draft name before saving a copy."))
+            draft.set_name(name)
+            draft.set_comment(self.comment.get_text().strip())
+            val = self.logical.get_active()
+            if val in (0, 1, 2):
+                draft.set_logical_op(["and", "or", "one"][val])
+            draft.set_invert(self.logical_not.get_active())
+            snapshot.add(self.namespace, draft)
+            snapshot.rename_references(self.namespace, self.original.get_name(), name)
+            save_draft_copy(self, snapshot)
+        except Exception as error:
+            ErrorDialog(
+                _("Draft copy could not be prepared"), str(error), parent=self.window
+            )
+
+    def cb_move_up(self, button: Gtk.Button) -> None:
+        """Move the selected rule earlier in its saved definition order."""
+        self.move_rule(-1)
+
+    def cb_move_down(self, button: Gtk.Button) -> None:
+        """Move the selected rule later in its saved definition order."""
+        self.move_rule(1)
+
+    def move_rule(self, offset: int) -> None:
+        """Reorder only the selected detached rule and retain exact selection."""
+        _model, node = self.rlist.get_selected()
+        if node is None:
+            return
+        selected = self.rlist.get_object(node)
+        rules = self.filter.get_rules()
+        index = rules.index(selected)
+        target = index + offset
+        if 0 <= target < len(rules):
+            rules[index], rules[target] = rules[target], rules[index]
+            self.draw_rules(selected)
 
     def on_add_clicked(self, obj):
         try:
@@ -1141,9 +1314,11 @@ class EditFilter(ManagedWindow):
 
     def update_rule(self, old_rule, new_rule):
         if old_rule is not None:
-            self.filter.delete_rule(old_rule)
-        self.filter.add_rule(new_rule)
-        self.draw_rules()
+            index = self.filter.get_rules().index(old_rule)
+            self.filter.get_rules()[index] = new_rule
+        else:
+            self.filter.add_rule(new_rule)
+        self.draw_rules(new_rule)
 
     def on_delete_clicked(self, obj):
         store, node = self.rlist.get_selected()
@@ -1159,12 +1334,24 @@ class EditFilter(ManagedWindow):
 #
 # -------------------------------------------------------------------------
 class ShowResults(ManagedWindow):
-    def __init__(self, db, uistate, track, handle_list, filtname, namespace):
+    def __init__(
+        self, db, uistate, track, handle_list, filtname, namespace, dbstate=None
+    ):
         ManagedWindow.__init__(self, uistate, track, self)
 
         self.db = db
         self.filtname = filtname
         self.namespace = namespace
+        self.dbstate = dbstate
+        self._closed = False
+        self._valid = True
+        self._source = None
+        self._connections = []
+        self._handles = iter(handle_list)
+        self._pending = []
+        self._rows = None
+        self._staged_model = Gtk.ListStore(str, str, str)
+        self._result_count = 0
         self.define_glade(
             "test",
             RULE_GLADE,
@@ -1176,30 +1363,234 @@ class ShowResults(ManagedWindow):
 
         render = Gtk.CellRendererText()
 
-        tree = self.get_widget("list")
-        model = Gtk.ListStore(GObject.TYPE_STRING, GObject.TYPE_STRING)
-        tree.set_model(model)
-
-        column_n = Gtk.TreeViewColumn(_("Name"), render, text=0)
-        tree.append_column(column_n)
-
-        column_n = Gtk.TreeViewColumn(_("ID"), render, text=1)
-        tree.append_column(column_n)
-
-        self.get_widget("test_close").connect("clicked", self.close)
-
-        new_list = sorted(
-            (self.sort_val_from_handle(h) for h in handle_list),
-            key=lambda x: glocale.sort_key(x[0]),
+        self.tree = self.get_widget("list")
+        self.model = Gtk.ListStore(str, str, str)
+        self.tree.set_model(self.model)
+        self.tree.set_search_column(0)
+        self.tree.get_accessible().set_name(
+            _("Exact records matched by the native filter")
         )
 
-        for s_, handle in new_list:
-            name, gid = self.get_name_id(handle)
-            model.append(row=[name, gid])
+        column_n = Gtk.TreeViewColumn(_("Name"), render, text=0)
+        column_n.set_sort_column_id(0)
+        self.tree.append_column(column_n)
 
+        column_n = Gtk.TreeViewColumn(_("ID"), render, text=1)
+        column_n.set_sort_column_id(1)
+        self.tree.append_column(column_n)
+
+        self.get_widget("test_close").connect("clicked", self.close)
+        self.status = Gtk.Label(xalign=0)
+        self.status.set_line_wrap(True)
+        self.status.set_selectable(True)
+        self.status.set_text(
+            _(
+                "Reading exact matched records. Cancel stops this reader without changing the tree."
+            )
+        )
+        self.details = Gtk.Label(xalign=0)
+        self.details.set_line_wrap(True)
+        self.details.set_selectable(True)
+        content = self.window.get_content_area()
+        content.pack_start(self.status, False, False, 6)
+        content.pack_start(self.details, False, False, 6)
+        self.open_button = Gtk.Button(label=_("Open record"))
+        self.open_button.connect("clicked", self.cb_open_record)
+        self.cancel_button = Gtk.Button(label=_("Cancel reading"))
+        self.cancel_button.connect("clicked", self.cb_cancel)
+        self.window.get_action_area().pack_start(self.open_button, False, False, 0)
+        self.window.get_action_area().pack_start(self.cancel_button, False, False, 0)
+        self.tree.get_selection().connect("changed", self.cb_selection)
+        self.tree.connect("row-activated", self.cb_open_record)
+        self.cb_selection(None)
+        if dbstate is not None:
+            self._connections.append(
+                (dbstate, dbstate.connect("database-changed", self.cb_tree_changed))
+            )
+            for kind in _TITLES:
+                for operation in ("add", "update", "delete", "rebuild"):
+                    signal = "%s-%s" % (kind.lower(), operation)
+                    if signal in getattr(db, "__signals__", {}):
+                        self._connections.append(
+                            (db, db.connect(signal, self.cb_records_changed))
+                        )
+        self._connections.append(
+            (uistate, uistate.connect("nameformat-changed", self.cb_records_changed))
+        )
         self.show()
+        if self.same_tree() and self._valid:
+            self._source = GLib.idle_add(self.cb_read_batch)
 
-    def get_name_id(self, handle):
+    def same_tree(self) -> bool:
+        """Require the result's original open tree before reading or opening records."""
+        return (
+            not self._closed
+            and self.db.is_open()
+            and (
+                self.dbstate is None
+                or self.dbstate.db is self.db
+                and self.dbstate.is_open()
+            )
+        )
+
+    def cb_read_batch(self) -> bool:
+        """Build a complete detached record list in short native GTK slices."""
+        if not self.same_tree() or not self._valid:
+            self._source = None
+            return False
+        try:
+            deadline = monotonic() + 0.015
+            for _operation in range(64):
+                if self._rows is not None:
+                    try:
+                        _sortname, name, gid, target = next(self._rows)
+                        self._staged_model.append([name, gid, target])
+                    except StopIteration:
+                        self.model = self._staged_model
+                        self.tree.set_model(self.model)
+                        self.status.set_text(
+                            _(
+                                "Filter: %(filter)s\n%(count)d matched records. This is a captured read-only result; Open record uses the original native editor."
+                            )
+                            % {"filter": self.filtname, "count": self._result_count}
+                        )
+                        self._pending.clear()
+                        self._rows = None
+                        self._source = None
+                        self.cancel_button.set_sensitive(False)
+                        self.cb_selection(None)
+                        return False
+                    if monotonic() >= deadline:
+                        break
+                    continue
+                try:
+                    handle = next(self._handles)
+                except StopIteration:
+                    self._pending.sort(key=lambda row: glocale.sort_key(row[0]))
+                    self._result_count = len(self._pending)
+                    self._rows = iter(self._pending)
+                    continue
+                sortname, _target = self.sort_val_from_handle(handle)
+                name, gid = self.get_name_id(handle)
+                self._pending.append((sortname, name, gid, handle))
+                if monotonic() >= deadline:
+                    break
+            return True
+        except Exception:
+            log.warning("Could not finish the native filter result reader")
+            self._source = None
+            self._pending.clear()
+            self._rows = None
+            self._staged_model = Gtk.ListStore(str, str, str)
+            self._handles = iter(())
+            self.status.set_text(
+                _(
+                    "The matched-record reader could not finish. Run Test again to create a complete result."
+                )
+            )
+            self.cancel_button.set_sensitive(False)
+            return False
+
+    def cb_cancel(self, *args: Any) -> None:
+        """Release unpublished row data without changing complete result windows."""
+        if self._source is not None:
+            GLib.source_remove(self._source)
+            self._source = None
+        self._handles = iter(())
+        self._pending.clear()
+        self._rows = None
+        if self._staged_model is not self.model:
+            self._staged_model.clear()
+        self.cancel_button.set_sensitive(False)
+        self.status.set_text(
+            _("Record reading was cancelled. Run Test again when ready.")
+        )
+
+    def cb_selection(self, *args: Any) -> None:
+        """Expose literal names and identifiers for the exact selected handle."""
+        model, node = self.tree.get_selection().get_selected()
+        available = node is not None and self._valid and self.same_tree()
+        self.open_button.set_sensitive(
+            available and self.dbstate is not None and not self.uistate.busy
+        )
+        self.details.set_text(
+            _("Record type: %(type)s\nName: %(name)s\nRecord ID: %(id)s")
+            % {
+                "type": _TITLES[self.namespace],
+                "name": model[node][0],
+                "id": model[node][1],
+            }
+            if node is not None
+            else _("Select a matched record to inspect its exact identity.")
+        )
+
+    def cb_open_record(self, *args: Any) -> None:
+        """Re-resolve the selected handle through the full native record editor."""
+        model, node = self.tree.get_selection().get_selected()
+        if (
+            node is None
+            or not self._valid
+            or not self.same_tree()
+            or self.dbstate is None
+            or self.uistate.busy
+        ):
+            return
+        handle = model[node][2]
+        try:
+            record = GenericFilterFactory(self.namespace)().get_object(self.db, handle)
+            if record is None:
+                self.status.set_text(
+                    _("The selected record is no longer available. Run Test again.")
+                )
+                return
+            edit_object(self.dbstate, self.uistate, self.namespace, handle)
+        except WindowActiveError:
+            return
+        except Exception:
+            log.warning("Could not open the exact native filter result")
+            self.status.set_text(_("The selected record could not be opened."))
+
+    def cb_records_changed(self, *args: Any) -> None:
+        """Retain completed captured rows while retiring stale saved-record actions."""
+        self.cb_cancel()
+        self._valid = False
+        self.status.set_text(
+            _(
+                "Saved records or their display changed. Captured rows remain readable; run Test again for current results."
+            )
+        )
+        self.cb_selection(None)
+
+    def cb_tree_changed(self, *args: Any) -> None:
+        """Erase private results when their original tree closes or changes."""
+        if not self.same_tree():
+            self.cb_cancel()
+            self.model.clear()
+            self.filtname = ""
+            self._valid = False
+            self.details.set_text("")
+            self.status.set_text(
+                _(
+                    "The original tree is no longer open. Its private filter results have been cleared."
+                )
+            )
+            self.open_button.set_sensitive(False)
+
+    def close(self, *args: Any) -> None:
+        """Release idle work and every result-owned signal before native closure."""
+        if self._closed:
+            return
+        self.cb_cancel()
+        self._closed = True
+        for owner, handler in self._connections:
+            owner.disconnect(handler)
+        self._connections.clear()
+        self.model.clear()
+        self.details.set_text("")
+        ManagedWindow.close(self, *args)
+
+    def get_name_id(self, handle: AnyHandle) -> tuple[str, str]:
+        """Read the original namespace's literal display name and Gramps ID."""
         if self.namespace == "Person":
             person = self.db.get_person_from_handle(handle)
             name = _nd.sorted(person)
@@ -1246,7 +1637,8 @@ class ShowResults(ManagedWindow):
             gid = dnamatch.get_gramps_id()
         return (name, gid)
 
-    def sort_val_from_handle(self, handle):
+    def sort_val_from_handle(self, handle: AnyHandle) -> tuple[str, AnyHandle]:
+        """Retain the original namespace-specific initial result ordering."""
         if self.namespace == "Person":
             name = self.db.get_person_from_handle(handle).get_primary_name()
             sortname = _nd.sort_string(name)
@@ -1322,7 +1714,22 @@ class FilterEditor(ManagedWindow):
         self.connect_button("filter_list_close", self.close)
         self.connect_button("filter_list_add", self.add_new_filter)
 
-        self.uistate.connect("filter-name-changed", self.clean_after_rename)
+        self._closed = False
+        self._testing = False
+        self.status = self.get_widget("label30")
+        self.status.set_line_wrap(True)
+        self.status.set_selectable(True)
+        actions = Gtk.Box(spacing=6)
+        for label, callback in (
+            (_("Save retained changes"), self.cb_save),
+            (_("Save draft copy…"), self.cb_save_draft_copy),
+            (_("Reload library…"), self.cb_reload),
+        ):
+            button = Gtk.Button(label=label)
+            button.connect("clicked", callback)
+            actions.pack_start(button, False, False, 0)
+        self.window.get_content_area().pack_start(actions, False, False, 4)
+        self.add_button = self.get_widget("filter_list_add")
 
         self.clist = ListModel(
             self.filter_list,
@@ -1333,8 +1740,11 @@ class FilterEditor(ManagedWindow):
         self.draw_filters()
         self._set_size()
         self.filter_list.restore_column_size()
-        if not config.get("behavior.immediate-warn"):
-            self.get_window().set_tooltip_text(_("Any changes are saved immediately"))
+        self.get_window().set_tooltip_text(
+            _(
+                "Accepted definitions are saved immediately. Cancel leaves the original definition unchanged."
+            )
+        )
         self.show()
 
     def build_menu_names(self, obj):
@@ -1346,11 +1756,13 @@ class FilterEditor(ManagedWindow):
 
     def filter_select_row(self, obj):
         store, node = self.clist.get_selected()
-        if node:
-            self.edit.set_sensitive(True)
+        if node and not self._testing and self.filterdb.load_error is None:
+            filt = self.clist.get_object(node)
+            writable = filt in self.filterdb.filter_namespaces.get(self.namespace, [])
+            self.edit.set_sensitive(writable)
             self.clone.set_sensitive(True)
-            self.delete.set_sensitive(True)
-            self.test.set_sensitive(True)
+            self.delete.set_sensitive(writable)
+            self.test.set_sensitive(self.dbstate.is_open())
         else:
             self.edit.set_sensitive(False)
             self.clone.set_sensitive(False)
@@ -1358,16 +1770,113 @@ class FilterEditor(ManagedWindow):
             self.test.set_sensitive(False)
 
     def close(self, *obj):
-        self.filterdb.save()
-        reload_custom_filters()
-        # reload_system_filters()
-        self.uistate.emit("filters-changed", (self.namespace,))
+        if self._testing:
+            return True
+        if self.filterdb.dirty and not self.persist_library():
+            return True
+        self._closed = True
         ManagedWindow.close(self, *obj)
+        return False
 
-    def draw_filters(self):
+    def persist_library(self) -> bool:
+        """Publish reload notifications only after the complete library is saved."""
+        try:
+            self.filterdb.save()
+        except Exception as error:
+            self.status.set_text(
+                _(
+                    "Changes remain in this window and have not been saved. Save a separate draft copy before reloading a changed library."
+                )
+                + "\n"
+                + str(error)
+            )
+            return False
+        publish_library(self.filterdb, self.uistate, self.namespace)
+        self.status.set_text(_("The complete filter library has been saved."))
+        return True
+
+    def cb_save(self, button: Gtk.Button) -> None:
+        """Retry retained definitions after an actual destination repair."""
+        if not self._testing:
+            self.persist_library()
+
+    def cb_save_draft_copy(self, button: Gtk.Button) -> None:
+        """Keep every accepted namespace in a separately chosen draft file."""
+        if not self._testing:
+            save_draft_copy(self, self.filterdb)
+
+    def cb_reload(self, button: Gtk.Button) -> None:
+        """Request an explicit reload without silently discarding accepted drafts."""
+        if self._testing:
+            return
+        if self.filterdb.dirty:
+            QuestionDialog(
+                _("Reload the shared filter library?"),
+                _(
+                    "This replaces retained accepted changes in this window with the current saved library. Save a separate draft copy first if you want to keep those changes."
+                ),
+                _("Reload library"),
+                self.reload_library,
+                parent=self.window,
+            )
+        else:
+            self.reload_library()
+
+    def reload_library(self) -> None:
+        """Replace the working library only after a complete successful read."""
+        if any(
+            isinstance(item, EditFilter) and item.filterdb is self.filterdb
+            for item in self.uistate.gwm.id2item.values()
+        ):
+            self.status.set_text(
+                _(
+                    "Close definition drafts before reloading their shared library. Unaccepted edits stay in those definition windows."
+                )
+            )
+            return
+        replacement = FilterList(self.filterdb.file)
+        replacement.load()
+        if replacement.load_error is not None:
+            self.status.set_text(
+                _(
+                    "The library could not be fully loaded. Existing definitions and drafts remain intact."
+                )
+                + "\n"
+                + str(replacement.load_error)
+            )
+            return
+        self.filterdb = replacement
+        self.draw_filters()
+
+    def draw_filters(self, selected_name: str | None = None) -> None:
+        """Retain the exact selected definition through library presentation changes."""
+        _model, node = self.clist.get_selected()
+        if selected_name is None and node is not None:
+            selected_name = self.clist.get_object(node).get_name()
         self.clist.clear()
         for f in self.filterdb.get_filters(self.namespace):
-            self.clist.add([f.get_name(), f.get_comment()], f)
+            self.clist.add(
+                [f.get_name(), f.get_comment()], f, select=f.get_name() == selected_name
+            )
+        self.add_button.set_sensitive(
+            self.filterdb.load_error is None and not self._testing
+        )
+        self.status.set_text(
+            _(
+                "The library could not be fully loaded. Its existing file is protected. Restore missing add-ons or correct the file, then Reload library."
+            )
+            + "\n"
+            + str(self.filterdb.load_error)
+            if self.filterdb.load_error is not None
+            else _(
+                "Accept a definition to save it. Cancelling a definition discards its unaccepted rule edits."
+            )
+        )
+
+    def cb_definition_accepted(self) -> None:
+        """Select the newly accepted or replaced definition after persistence."""
+        definitions = self.filterdb.filter_namespaces.get(self.namespace, [])
+        self.draw_filters(definitions[-1].get_name() if definitions else None)
 
     def add_new_filter(self, obj):
         the_filter = GenericFilterFactory(self.namespace)()
@@ -1378,7 +1887,7 @@ class FilterEditor(ManagedWindow):
             self.track,
             the_filter,
             self.filterdb,
-            self.draw_filters,
+            self.cb_definition_accepted,
         )
 
     def edit_filter(self, obj):
@@ -1392,14 +1901,14 @@ class FilterEditor(ManagedWindow):
                 self.track,
                 gfilter,
                 self.filterdb,
-                self.draw_filters,
+                self.cb_definition_accepted,
             )
 
     def clone_filter(self, obj):
         store, node = self.clist.get_selected()
         if node:
             old_filter = self.clist.get_object(node)
-            the_filter = GenericFilterFactory(self.namespace)(old_filter)
+            the_filter = FilterList.detached_filter(self.namespace, old_filter)
             the_filter.set_name("")
             EditFilter(
                 self.namespace,
@@ -1408,48 +1917,134 @@ class FilterEditor(ManagedWindow):
                 self.track,
                 the_filter,
                 self.filterdb,
-                self.draw_filters,
+                self.cb_definition_accepted,
             )
 
     def test_clicked(self, obj):
+        from gramps.gen import filters as filter_module
+
         store, node = self.clist.get_selected()
-        if node:
-            filt = self.clist.get_object(node)
-            try:
-                handle_list = filt.apply(self.db, self.get_all_handles())
-            except FilterError as msg:
-                msg1, msg2 = msg.messages()
-                ErrorDialog(msg1, msg2, parent=self.window)
+        if not node or self._testing or self.uistate.busy or not self.dbstate.is_open():
+            return
+        if self.filterdb.load_error is not None:
+            return
+        if self.filterdb.dirty and not self.persist_library():
+            return
+        self.db = self.dbstate.db
+        selected = self.clist.get_object(node)
+        filt = FilterList.detached_filter(self.namespace, selected)
+        self._testing = True
+        self.add_button.set_sensitive(False)
+        self.filter_select_row(None)
+        self.status.set_text(
+            _(
+                "Evaluating the native filter. Rule preparation must finish before the result reader opens."
+            )
+        )
+        self.uistate.set_busy_cursor(True)
+        prepared = []
+        seen = set()
+        library = filter_module.CustomFilters
+        completed = False
+        try:
+            definitions = [filt]
+            if library is not None:
+                for space in set(_TITLES) | set(library.filter_namespaces):
+                    definitions.extend(library.get_filters_dict(space).values())
+            for definition in definitions:
+                for rule in definition.get_rules():
+                    if id(rule) not in seen:
+                        prepared.append((rule, rule.nrprepare))
+                        seen.add(id(rule))
+            handle_list = filt.apply(self.db, self.get_all_handles())
+            completed = True
+            if self.dbstate.db is not self.db or not self.dbstate.is_open():
                 return
             ShowResults(
                 self.db,
                 self.uistate,
-                self.track,
+                [],
                 handle_list,
                 filt.get_name(),
                 self.namespace,
+                dbstate=self.dbstate,
             )
+            self.status.set_text(
+                _(
+                    "The native filter completed. Its independent result reader belongs to this tree."
+                )
+            )
+        except FilterError as error:
+            first, second = error.messages()
+            ErrorDialog(first, second, parent=self.window)
+        except Exception:
+            log.warning("Native custom-filter evaluation could not finish")
+            self.status.set_text(
+                _(
+                    "The native filter could not finish. Previous complete result windows remain available."
+                )
+            )
+        finally:
+            if not completed:
+                for rule, original_count in prepared:
+                    try:
+                        while rule.nrprepare > original_count:
+                            rule.requestreset()
+                    except Exception:
+                        log.warning(
+                            "An interrupted native filter rule could not release its preparation state"
+                        )
+            self._testing = False
+            self.uistate.set_busy_cursor(False)
+            self.add_button.set_sensitive(self.filterdb.load_error is None)
+            self.filter_select_row(None)
 
     def delete_filter(self, obj):
         store, node = self.clist.get_selected()
-        if node:
+        if node and not self._testing:
             gfilter = self.clist.get_object(node)
-            name = gfilter.get_name()
-            if self.check_recursive_filters(self.namespace, name):
-                QuestionDialog(
-                    _("Delete Filter?"),
-                    _(
-                        "This filter is currently being used "
-                        "as the base for other filters. Deleting "
-                        "this filter will result in removing all "
-                        "other filters that depend on it."
-                    ),
-                    _("Delete Filter"),
-                    self._do_delete_selected_filter,
-                    parent=self.window,
+            if gfilter not in self.filterdb.filter_namespaces.get(self.namespace, []):
+                return
+            affected = self.filterdb.dependent_filters(self.namespace, gfilter)
+            inventory = "\n".join(
+                "%s: %s" % (_TITLES.get(space, space), filt.get_name())
+                for space, filt in affected
+            )
+            QuestionDialog(
+                _("Delete these filter definitions?"),
+                _(
+                    "This removes the selected definition and all declared dependent filters, including other record types. It does not delete tree records."
                 )
-            else:
-                self._do_delete_selected_filter()
+                + "\n\n"
+                + inventory,
+                _("Delete definitions"),
+                lambda: self.cb_delete_definitions(gfilter, affected),
+                parent=self.window,
+            )
+
+    def cb_delete_definitions(self, filt: Any, affected: list[tuple[str, Any]]) -> None:
+        """Delete the confirmed dependency inventory without following selection changes."""
+        current = self.filterdb.dependent_filters(self.namespace, filt)
+        if self._testing or self._closed or current != affected:
+            self.status.set_text(
+                _("The filter dependencies changed. Review the deletion again.")
+            )
+            return
+        for space, definition in affected:
+            definitions = self.filterdb.filter_namespaces.get(space, [])
+            if definition not in definitions:
+                self.status.set_text(
+                    _(
+                        "A confirmed definition is no longer available. Review the deletion again."
+                    )
+                )
+                return
+        for space, definition in affected:
+            self.filterdb.filter_namespaces[space].remove(definition)
+        self.filterdb._cached.clear()
+        self.filterdb.dirty = True
+        self.draw_filters()
+        self.persist_library()
 
     def _do_delete_selected_filter(self):
         store, node = self.clist.get_selected()
@@ -1459,13 +2054,10 @@ class FilterEditor(ManagedWindow):
             self.draw_filters()
 
     def _do_delete_filter(self, space, gfilter):
-        # Find everything we need to remove
-        filter_set = set()
-        self._find_dependent_filters(space, gfilter, filter_set)
-
-        # Remove what we found
-        filters = self.filterdb.get_filters(space)
-        list(map(filters.remove, filter_set))
+        for owner_space, filt in self.filterdb.dependent_filters(space, gfilter):
+            self.filterdb.filter_namespaces[owner_space].remove(filt)
+        self.filterdb._cached.clear()
+        self.filterdb.dirty = True
 
     def _find_dependent_filters(self, space, gfilter, filter_set):
         """
@@ -1475,60 +2067,15 @@ class FilterEditor(ManagedWindow):
 
         The filter_set is amended with the found filters.
         """
-        filters = self.filterdb.get_filters(space)
-        name = gfilter.get_name()
-        for the_filter in filters:
-            if the_filter.get_name() == name:
-                continue
-            for rule in the_filter.get_rules():
-                values = list(rule.values())
-                if issubclass(rule.__class__, MatchesFilterBase) and (name in values):
-                    self._find_dependent_filters(space, the_filter, filter_set)
-                    break
-        # Add itself to the filter_set
-        filter_set.add(gfilter)
+        filter_set.update(self.filterdb.dependent_filters(space, gfilter))
 
     def get_all_handles(self):
-        # Why use iter for some and get for others?
-        if self.namespace == "Person":
-            return self.db.iter_person_handles()
-        elif self.namespace == "Family":
-            return self.db.iter_family_handles()
-        elif self.namespace == "Event":
-            return self.db.get_event_handles()
-        elif self.namespace == "Source":
-            return self.db.get_source_handles()
-        elif self.namespace == "Citation":
-            return self.db.get_citation_handles()
-        elif self.namespace == "Place":
-            return self.db.iter_place_handles()
-        elif self.namespace == "Media":
-            return self.db.get_media_handles()
-        elif self.namespace == "Repository":
-            return self.db.get_repository_handles()
-        elif self.namespace == "Note":
-            return self.db.get_note_handles()
+        """Use the namespace's native inventory, including DNA Tests and Matches."""
+        return GenericFilterFactory(self.namespace)().get_all_handles(self.db)
 
     def clean_after_rename(self, space, old_name, new_name):
-        if old_name == "":
-            return
-
-        if old_name == new_name:
-            return
-
-        for the_filter in self.filterdb.get_filters(space):
-            for rule in the_filter.get_rules():
-                values = list(rule.values())
-                if issubclass(rule.__class__, MatchesFilterBase) and (
-                    old_name in values
-                ):
-                    ind = values.index(old_name)
-                    values[ind] = new_name
+        """Retain the exact dependency hook for callers with accepted local renames."""
+        self.filterdb.rename_references(space, old_name, new_name)
 
     def check_recursive_filters(self, space, name):
-        for the_filter in self.filterdb.get_filters(space):
-            for rule in the_filter.get_rules():
-                values = list(rule.values())
-                if issubclass(rule.__class__, MatchesFilterBase) and (name in values):
-                    return True
-        return False
+        return bool(self.filterdb.references(space, name))

@@ -20,8 +20,15 @@
 
 # -------------------------------------------------------------------------
 #
-# Python classes
+# Standard Python modules
 #
+# -------------------------------------------------------------------------
+from collections.abc import Callable
+from copy import deepcopy
+from typing import Any
+
+# -------------------------------------------------------------------------
+# GTK/Gnome modules
 # -------------------------------------------------------------------------
 from gi.repository import Gtk
 from gi.repository import GObject
@@ -36,7 +43,7 @@ from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
 from gramps.gen.lib import Event, EventRef, EventRoleType, EventType
-from gramps.gen.errors import WindowActiveError
+from gramps.gen.errors import HandleError, WindowActiveError
 from ...ddtargets import DdTargets
 from .embeddedlist import TEXT_COL, MARKUP_COL, ICON_COL
 from .groupembeddedlist import GroupEmbeddedList
@@ -120,6 +127,8 @@ class EventEmbedList(DbGUIElement, GroupEmbeddedList):
         **kwargs,
     ):
         self.obj = obj
+        self._event_database = dbstate.db
+        self._event_live = True
         self._groups = []
         self._data = []
         DbGUIElement.__init__(self, dbstate.db)
@@ -135,6 +144,48 @@ class EventEmbedList(DbGUIElement, GroupEmbeddedList):
             move_buttons=True,
             **kwargs,
         )
+        self.connect("destroy", self.cb_event_owner_destroy)
+
+    def cb_event_owner_destroy(self, widget: Gtk.Widget) -> None:
+        """Prevent delayed Event attachment after the native owner tab closes."""
+        self._event_live = False
+
+    def event_context_current(self, references: tuple[Any, ...]) -> bool:
+        """Keep Event selection and attachment bound to the original owner list."""
+        if not self._event_live:
+            return False
+        if (
+            self.dbstate.db is self._event_database
+            and self._event_database.is_open()
+            and not self._event_database.readonly
+            and tuple(ref.serialize() for ref in self.obj.get_event_ref_list())
+            == references
+        ):
+            return True
+        from ...dialog import WarningDialog
+
+        WarningDialog(
+            _("Cannot attach this event"),
+            _(
+                "The original tree or participation list changed. Select the Event again. "
+                "Any shared Event already saved remains saved separately."
+            ),
+            parent=self.uistate.window,
+        )
+        return False
+
+    def capture_event_added(self) -> Callable[[EventRef, Event], None]:
+        """Retain owner context while a new participation is edited separately."""
+        references = tuple(
+            deepcopy(ref.serialize()) for ref in self.obj.get_event_ref_list()
+        )
+
+        def cb_added(reference: EventRef, event: Event) -> None:
+            """Attach the saved shared Event only to its unchanged original owner."""
+            if self.event_context_current(references):
+                self.object_added(reference, event)
+
+        return cb_added
 
     def _connect_db_signals(self):
         """
@@ -259,8 +310,12 @@ class EventEmbedList(DbGUIElement, GroupEmbeddedList):
         event = None
         for event_ref in self.get_data()[0]:
             if event_ref.get_role() == self.default_role():
-                event = self.dbstate.db.get_event_from_handle(event_ref.ref)
-                type_list.append(event.get_type())
+                try:
+                    event = self.dbstate.db.get_event_from_handle(event_ref.ref)
+                except HandleError:
+                    event = None
+                if event is not None:
+                    type_list.append(event.get_type())
 
         _std_types = self.default_types()
         for etype in _std_types:
@@ -278,7 +333,12 @@ class EventEmbedList(DbGUIElement, GroupEmbeddedList):
             ref.set_role(self.default_role())
             event.set_type(self.default_type())
             self.get_ref_editor()(
-                self.dbstate, self.uistate, self.track, event, ref, self.object_added
+                self.dbstate,
+                self.uistate,
+                self.track,
+                event,
+                ref,
+                self.capture_event_added(),
             )
         except WindowActiveError:
             pass
@@ -297,10 +357,26 @@ class EventEmbedList(DbGUIElement, GroupEmbeddedList):
 
     def share_button_clicked(self, obj):
         SelectEvent = SelectorFactory("Event")
-
+        references = tuple(
+            deepcopy(ref.serialize()) for ref in self.obj.get_event_ref_list()
+        )
+        callback = self.capture_event_added()
         sel = SelectEvent(self.dbstate, self.uistate, self.track)
         event = sel.run()
-        if event:
+        if event and self.event_context_current(references):
+            try:
+                selected = self._event_database.get_event_from_handle(event.handle)
+            except HandleError:
+                selected = None
+            if selected is None or selected.serialize() != event.serialize():
+                from ...dialog import WarningDialog
+
+                WarningDialog(
+                    _("Cannot attach this event"),
+                    _("The selected Event changed or is unavailable. Select it again."),
+                    parent=self.uistate.window,
+                )
+                return
             try:
                 ref = EventRef()
                 ref.set_role(self.default_role())
@@ -308,9 +384,9 @@ class EventEmbedList(DbGUIElement, GroupEmbeddedList):
                     self.dbstate,
                     self.uistate,
                     self.track,
-                    event,
+                    selected,
                     ref,
-                    self.object_added,
+                    callback,
                 )
             except WindowActiveError:
                 from ...dialog import WarningDialog
@@ -324,7 +400,21 @@ class EventEmbedList(DbGUIElement, GroupEmbeddedList):
     def edit_button_clicked(self, obj):
         ref = self.get_selected()
         if ref and ref[1] is not None and ref[0] == self._WORKGROUP:
-            event = self.dbstate.db.get_event_from_handle(ref[1].ref)
+            try:
+                event = self.dbstate.db.get_event_from_handle(ref[1].ref)
+            except HandleError:
+                event = None
+            if event is None:
+                from ...dialog import WarningDialog
+
+                WarningDialog(
+                    _("Cannot edit this event"),
+                    _(
+                        "The linked Event is unavailable. Its participation and evidence are retained."
+                    ),
+                    parent=self.uistate.window,
+                )
+                return
             try:
                 self.get_ref_editor()(
                     self.dbstate,

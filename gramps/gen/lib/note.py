@@ -110,7 +110,7 @@ class Note(BasicPrimaryObject):
                     "maxLength": 50,
                     "title": _("Handle"),
                 },
-                "gramps_id": {"type": "string", "title": _("Gramps ID")},
+                "gramps_id": {"type": "string", "title": _("Record ID")},
                 "text": StyledText.get_schema(),
                 "format": {"type": "integer", "title": _("Format")},
                 "type": NoteType.get_schema(),

@@ -1,0 +1,1067 @@
+#
+# Gramps - a GTK+/GNOME based genealogy program
+#
+# Copyright (C) 2026  Gramps developers
+#
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 2 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; if not, write to the Free Software
+# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+#
+
+"""Native family focus chart with record cards and shared Gramps navigation."""
+
+# -------------------------------------------------------------------------
+# Standard Python modules
+# -------------------------------------------------------------------------
+from dataclasses import dataclass, field
+from math import cos, pi, sin
+from typing import Any
+
+# -------------------------------------------------------------------------
+# GTK/Gnome modules
+# -------------------------------------------------------------------------
+from gi.repository import GLib, Gtk, Pango
+
+# -------------------------------------------------------------------------
+# Gramps modules
+# -------------------------------------------------------------------------
+from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.config import config
+from gramps.gen.db import DbReadBase
+from gramps.gen.display.name import displayer as name_displayer
+from gramps.gen.display.place import displayer as place_displayer
+from gramps.gen.lib import Person, ChildRefType
+from gramps.gen.fs import lifecycle
+from gramps.gen.types import FamilyHandle, PersonHandle
+from gramps.gui.recordworkspace import (
+    family_union_text,
+    person_avatar,
+    person_evidence,
+    person_lifespan,
+)
+from gramps.plugins.view.personworkspace import PersonWorkspaceView, read_record
+from gramps.gui.views.pageview import scroll_position, restore_scroll_position
+from gramps.gui.workspace import workspace_icon
+from gramps.plugins.view.familyinspector import FamilyInspector
+
+_ = glocale.translation.gettext
+ngettext = glocale.translation.ngettext
+
+
+# -------------------------------------------------------------------------
+# FamilyGraph
+# -------------------------------------------------------------------------
+@dataclass
+class FamilyGraph:
+    """Record references and family-labelled edges; no copies of stored records."""
+
+    rows: dict[int, list[PersonHandle]] = field(default_factory=dict)
+    edges: list[tuple[PersonHandle, PersonHandle, str]] = field(default_factory=list)
+    unions: dict[FamilyHandle, tuple[PersonHandle, PersonHandle]] = field(
+        default_factory=dict
+    )
+    lineages: dict[tuple[FamilyHandle, PersonHandle, str], list[PersonHandle]] = field(
+        default_factory=dict
+    )
+
+
+def family_graph(
+    database: DbReadBase, handle: PersonHandle, levels: int = 1
+) -> FamilyGraph:
+    """Read all close families plus bounded ancestry, tolerating cycles and gaps."""
+    graph = FamilyGraph()
+    focus = read_record(database, "Person", handle)
+    if focus is None:
+        return graph
+    visited = {handle}
+    graph.rows[0] = [handle]
+    frontier = [focus]
+    for depth in range(1, max(1, min(levels, 4)) + 1):
+        parents = []
+        for child in frontier:
+            for family_handle in child.get_parent_family_handle_list():
+                family = read_record(database, "Family", family_handle)
+                if family is None:
+                    continue
+                if family.get_father_handle() and family.get_mother_handle():
+                    graph.unions[family.handle] = (
+                        family.get_father_handle(),
+                        family.get_mother_handle(),
+                    )
+                reference = next(
+                    (
+                        ref
+                        for ref in family.get_child_ref_list()
+                        if ref.ref == child.handle
+                    ),
+                    None,
+                )
+                for parent_handle in (
+                    family.get_father_handle(),
+                    family.get_mother_handle(),
+                ):
+                    parent = read_record(database, "Person", parent_handle)
+                    if parent is None:
+                        continue
+                    relation = (
+                        (
+                            reference.get_father_relation()
+                            if parent_handle == family.get_father_handle()
+                            else reference.get_mother_relation()
+                        )
+                        if reference
+                        else _("Parent relationship not recorded")
+                    )
+                    graph.edges.append((parent_handle, child.handle, str(relation)))
+                    graph.lineages.setdefault(
+                        (family.handle, child.handle, str(relation)), []
+                    ).append(parent_handle)
+                    if parent_handle not in visited:
+                        visited.add(parent_handle)
+                        graph.rows.setdefault(-depth, []).append(parent_handle)
+                        parents.append(parent)
+        frontier = parents
+        if not frontier:
+            break
+    for family_handle in focus.get_family_handle_list():
+        family = read_record(database, "Family", family_handle)
+        if family is None:
+            continue
+        if family.get_father_handle() and family.get_mother_handle():
+            graph.unions[family.handle] = (
+                family.get_father_handle(),
+                family.get_mother_handle(),
+            )
+        partners = [
+            value
+            for value in (family.get_father_handle(), family.get_mother_handle())
+            if value
+        ]
+        for partner_handle in partners:
+            if partner_handle not in visited and read_record(
+                database, "Person", partner_handle
+            ):
+                visited.add(partner_handle)
+                graph.rows[0].append(partner_handle)
+            if partner_handle != handle:
+                graph.edges.append(
+                    (handle, partner_handle, str(family.get_relationship()))
+                )
+        for ref in family.get_child_ref_list():
+            if read_record(database, "Person", ref.ref) is None:
+                continue
+            if ref.ref not in visited:
+                visited.add(ref.ref)
+                graph.rows.setdefault(1, []).append(ref.ref)
+            for parent_handle in partners:
+                relation = (
+                    ref.get_father_relation()
+                    if parent_handle == family.get_father_handle()
+                    else ref.get_mother_relation()
+                )
+                graph.edges.append((parent_handle, ref.ref, str(relation)))
+                graph.lineages.setdefault(
+                    (family.handle, ref.ref, str(relation)), []
+                ).append(parent_handle)
+    return graph
+
+
+# -------------------------------------------------------------------------
+# FamilyWorkspaceView
+# -------------------------------------------------------------------------
+def chart_positions(
+    rows: dict[int, list[PersonHandle]], layout: str, step_x: int, step_y: int
+) -> dict[PersonHandle, tuple[int, int]]:
+    """Place actual relatives in generation lanes or concentric ancestor arcs."""
+    points = {}
+    radius = 0.0
+    for generation in sorted(rows, key=lambda number: (abs(number), number)):
+        row = rows[generation]
+        count = len(row)
+        if layout == "fan" and generation < 0:
+            # Distances in card-sized units: neighbouring cards must differ
+            # by at least one unit on one axis, including across adjacent arcs.
+            arc = pi * 0.76
+            radius = max(radius + 1.5, 1.5 / (2 * sin(arc / (2 * max(1, count - 1)))))
+        for index, handle in enumerate(row):
+            offset = index - (count - 1) / 2
+            x: float
+            y: float
+            if layout == "vertical":
+                x, y = offset, float(generation)
+            elif layout == "fan" and generation < 0:
+                angle = offset * pi * 0.76 / max(1, count - 1)
+                x, y = -radius * cos(angle), radius * sin(angle)
+            elif layout == "fan":
+                x, y = (
+                    (0.0, 0.0)
+                    if generation == 0 and not index
+                    else (float(generation + 1), offset)
+                )
+            else:
+                x, y = float(-generation), offset
+            points[handle] = (round(x * step_x), round(y * step_y))
+    return points
+
+
+class FamilyWorkspaceView(FamilyInspector):
+    """Explore close family around the active person without replacing other charts."""
+
+    def get_stock(self) -> str:
+        """Use the existing family tree icon."""
+        return "gramps-pedigree"
+
+    def get_viewtype_stock(self) -> str:
+        """Identify the family focus layout in the native chart selector."""
+        return self.get_stock()
+
+    def build_widget(self) -> Gtk.Widget:
+        """Build native controls and an accessible, scrollable graph."""
+        self.zoom = 1.0
+        self.fit_to_window = True
+        self.fit_idle = 0
+        self.focus_restore_idle = 0
+        self.focus_restore_handle: PersonHandle | None = None
+        self.focus_restore_database: Any = None
+        self.fit_extent = (1, 1)
+        self.viewport_size = (0, 0)
+        self.levels = 2
+        self.layout_mode = "horizontal"
+        self.selected_handle: PersonHandle | None = None
+        self.anchor: PersonHandle | None = None
+        self.chart_database: Any = None
+        self.name_drafts: dict[Any, Any] = {}
+        self.lead_handles: set[Any] = set()
+        self.review_idle = 0
+        self.centre_idle = 0
+        self.review_observer = lifecycle.observe(self.cb_queue_changed)
+        self.inspector_tab = "details"
+        self.graph = FamilyGraph()
+        self.positions: dict[PersonHandle, tuple[int, int, int, int]] = {}
+        self.list_cards: dict[PersonHandle, Gtk.Button] = {}
+        self.person_cards: dict[PersonHandle, Gtk.Button] = {}
+        self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.content.get_style_context().add_class("gramps-family-workspace")
+        toolbar = Gtk.FlowBox()
+        toolbar.set_selection_mode(Gtk.SelectionMode.NONE)
+        toolbar.set_homogeneous(False)
+        toolbar.set_min_children_per_line(1)
+        toolbar.set_max_children_per_line(5)
+        toolbar.set_column_spacing(8)
+        toolbar.set_row_spacing(6)
+        self.chart_toolbar = toolbar
+        toolbar.connect("size-allocate", self.cb_toolbar_size)
+        toolbar.set_border_width(8)
+        toolbar.get_style_context().add_class("gramps-chart-toolbar")
+        charts = Gtk.MenuButton()
+        chart_label = Gtk.Box(spacing=8)
+        chart_label.pack_start(
+            workspace_icon("view-family-symbolic", 18), False, False, 0
+        )
+        caption = Gtk.Label(label=_("Charts"))
+        caption.set_ellipsize(Pango.EllipsizeMode.END)
+        caption.set_max_width_chars(22)
+        chart_label.pack_start(caption, False, False, 0)
+        chart_label.pack_end(
+            Gtk.Image.new_from_icon_name("pan-down-symbolic", Gtk.IconSize.MENU),
+            False,
+            False,
+            0,
+        )
+        charts.add(chart_label)
+        charts.set_tooltip_text(_("Choose any native or add-on chart"))
+        menu = Gtk.Menu()
+        manager = self.uistate.viewmanager
+        for category, views in enumerate(manager.get_views()):
+            for index, (pdata, _factory) in enumerate(views):
+                if pdata.category[0] == "Ancestry":
+                    item = Gtk.MenuItem(label=pdata.name)
+                    item.connect("activate", self.cb_chart, category, index)
+                    menu.append(item)
+        menu.append(Gtk.SeparatorMenuItem())
+        for title, action in (
+            (_("Open full person record"), self.cb_person_workspace),
+            (_("Configure chart…"), self.cb_configure),
+        ):
+            item = Gtk.MenuItem(label=title)
+            item.connect("activate", action)
+            menu.append(item)
+        menu.show_all()
+        charts.set_popup(menu)
+        toolbar.add(charts)
+        generations = Gtk.ComboBoxText()
+        self.generations = generations
+        for levels in range(1, 5):
+            generations.append(str(levels), _("Ancestor levels: %d") % levels)
+        generations.set_active_id(str(self.levels))
+        self.generations_signal = generations.connect("changed", self.cb_levels)
+        toolbar.add(generations)
+        zoom_controls = Gtk.Box(spacing=6)
+        toolbar.add(zoom_controls)
+        fit = Gtk.Button(label=_("Fit"))
+        fit.set_image(workspace_icon("zoom-fit-best-symbolic", 18))
+        fit.set_always_show_image(True)
+        fit.connect("clicked", self.cb_fit)
+        zoom_controls.pack_start(fit, False, False, 0)
+        self.zoom_choice = Gtk.ComboBoxText.new_with_entry()
+        for percentage in (50, 75, 90, 100, 125, 150, 175):
+            self.zoom_choice.append(str(percentage), "%d%%" % percentage)
+        self.zoom_choice.set_active_id("100")
+        self.zoom_choice.get_child().set_editable(False)
+        self.zoom_choice.get_child().set_width_chars(5)
+        self.zoom_choice.get_accessible().set_name(_("Chart zoom"))
+        self.zoom_choice_signal = self.zoom_choice.connect(
+            "changed", self.cb_zoom_choice
+        )
+        self.zoom_buttons: dict[float, Gtk.Button] = {}
+        for icon, amount in (("zoom-out-symbolic", -0.1), ("zoom-in-symbolic", 0.1)):
+            button = Gtk.Button()
+            button.set_image(workspace_icon(icon, 18))
+            button.set_tooltip_text(_("Zoom out") if amount < 0 else _("Zoom in"))
+            button.get_accessible().set_name(button.get_tooltip_text())
+            button.connect("clicked", self.cb_zoom, amount)
+            self.zoom_buttons[amount] = button
+            zoom_controls.pack_start(button, False, False, 0)
+            if amount < 0:
+                zoom_controls.pack_start(self.zoom_choice, False, False, 0)
+        self.zoom_label = self.zoom_choice.get_child()
+        self.layout_choice = Gtk.ComboBoxText()
+        for key, title in (
+            ("horizontal", _("Horizontal · ancestors right")),
+            ("vertical", _("Vertical · ancestors above")),
+            ("fan", _("Ancestor fan")),
+            ("list", _("Relationship list")),
+        ):
+            self.layout_choice.append(key, title)
+        self.layout_choice.set_active_id(self.layout_mode)
+        self.layout_choice.get_accessible().set_name(_("Family tree layout"))
+        self.layout_signal = self.layout_choice.connect("changed", self.cb_layout)
+        toolbar.insert(self.layout_choice, 0)
+        # Keep less frequent commands in Charts. Person actions belong to
+        # the inspected person, never ambiguously to the branch behind them.
+        for child in toolbar.get_children():
+            child.set_can_focus(False)
+        heading = Gtk.Box(spacing=12)
+        heading.set_border_width(10)
+        heading.get_style_context().add_class("gramps-branch-heading")
+        heading.pack_start(workspace_icon("view-family-symbolic", 28), False, False, 0)
+        titles = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.branch_title = Gtk.Label(label=_("Family tree"), xalign=0)
+        self.branch_title.set_ellipsize(Pango.EllipsizeMode.END)
+        self.branch_title.get_style_context().add_class("gramps-branch-title")
+        self.branch_caption = Gtk.Label(xalign=0)
+        self.branch_caption.set_ellipsize(Pango.EllipsizeMode.END)
+        self.branch_caption.get_style_context().add_class("gramps-caption")
+        titles.pack_start(self.branch_title, False, False, 0)
+        titles.pack_start(self.branch_caption, False, False, 0)
+        heading.pack_start(titles, True, True, 0)
+        choose = Gtk.Button(label=_("Choose person…"))
+        choose.set_valign(Gtk.Align.CENTER)
+        choose.connect("clicked", self.cb_choose_person)
+        heading.pack_end(choose, False, False, 0)
+        self.content.pack_start(heading, False, False, 0)
+        self.content.pack_start(toolbar, False, False, 0)
+        self.scroll = Gtk.ScrolledWindow()
+        self.scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        self.scroll.connect("size-allocate", self.cb_viewport_size)
+        self.content.connect("destroy", self.cb_chart_destroyed)
+        self.canvas = Gtk.Layout()
+        self.canvas.get_style_context().add_class("gramps-family-canvas")
+        self.scroll.add(self.canvas)
+        self.chart_stack = Gtk.Stack()
+        self.chart_stack.set_homogeneous(False)
+        self.chart_stack.add_named(self.scroll, "chart")
+        self.text_body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.text_body.set_border_width(16)
+        text_scroll = Gtk.ScrolledWindow()
+        self.text_scroll = text_scroll
+        text_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        text_scroll.add(self.text_body)
+        self.chart_stack.add_named(text_scroll, "text")
+        self.panes = Gtk.Paned.new(Gtk.Orientation.HORIZONTAL)
+        self.panes.set_wide_handle(True)
+        self.panes.pack1(self.chart_stack, True, True)
+        self.inspector = Gtk.ScrolledWindow()
+        self.inspector.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.inspector.get_style_context().add_class("gramps-branch-inspector")
+        self.inspector.set_no_show_all(True)
+        self.panes.pack2(self.inspector, False, True)
+        self.panes.connect("size-allocate", self.cb_pane_size)
+        self.content.pack_start(self.panes, True, True, 0)
+        self.summary = Gtk.Label(xalign=0)
+        self.summary.set_line_wrap(True)
+        self.summary.set_margin_start(12)
+        self.summary.get_style_context().add_class("gramps-caption")
+        self.summary.set_margin_top(4)
+        self.summary.set_margin_bottom(6)
+        self.content.pack_start(self.summary, False, False, 0)
+        return self.content
+
+    def goto_handle(self, handle: PersonHandle | None = None) -> None:
+        """Refresh from native records after navigation, edits or tree changes."""
+        if self.content is None:
+            return
+        person = read_record(self.dbstate.db, "Person", handle)
+        new_branch = self.chart_database is not self.dbstate.db or self.anchor != handle
+        if self.chart_database is not self.dbstate.db or person is None:
+            self.name_drafts.clear()
+        if new_branch or person is None:
+            self.selected_handle = None
+        self.chart_database = self.dbstate.db
+        self.anchor = person.handle if person else None
+        self.branch_title.set_text(
+            _("Family tree · %s") % name_displayer.display(person)
+            if person
+            else _("Family tree")
+        )
+        self.branch_caption.set_text(
+            _("Select a person to see details, sources and research leads.")
+            if person
+            else _("Choose a starting person to explore a branch.")
+        )
+        self.graph = (
+            family_graph(self.dbstate.db, handle, self.levels)
+            if handle
+            else FamilyGraph()
+        )
+        if not any(self.selected_handle in row for row in self.graph.rows.values()):
+            self.selected_handle = None
+        self.read_chart_leads()
+        self.render_graph()
+        self.queue_fit()
+        if self.layout_mode == "list":
+            self.render_text()
+        else:
+            self.list_cards.clear()
+            for child in self.text_body.get_children():
+                child.destroy()
+        self.render_inspector()
+        if new_branch:
+            self.queue_anchor()
+        self.dirty = False
+
+    def render_text(self) -> None:
+        """Expose every drawn relationship in reading order, including its saved type."""
+        for child in self.text_body.get_children():
+            child.destroy()
+        self.list_cards = {}
+        for generation, handles in sorted(self.graph.rows.items()):
+            title = (
+                _("Ancestors · level %d") % -generation
+                if generation < 0
+                else (_("Focus and partners") if generation == 0 else _("Children"))
+            )
+            group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            group.get_style_context().add_class("gramps-person-card")
+            group.pack_start(self.text(title, "gramps-person-section"), False, False, 0)
+            for handle in handles:
+                person = read_record(self.dbstate.db, "Person", handle)
+                if person is None:
+                    continue
+                link = Gtk.Button(
+                    label=(
+                        _("%s · Research lead") % name_displayer.display(person)
+                        if handle in self.lead_handles
+                        else name_displayer.display(person)
+                    )
+                )
+                self.list_cards[handle] = link
+                if self.selected_handle == handle:
+                    link.get_style_context().add_class("gramps-tree-selected")
+                link.set_halign(Gtk.Align.START)
+                link.connect("clicked", self.cb_person_link, handle)
+                group.pack_start(link, False, False, 0)
+                group.pack_start(
+                    self.text(person_lifespan(self.dbstate.db, person)), False, False, 0
+                )
+                for source, target, relation in self.graph.edges:
+                    if target != handle or source == target:
+                        continue
+                    relative = read_record(self.dbstate.db, "Person", source)
+                    if relative:
+                        group.pack_start(
+                            self.text(
+                                _("%(relative)s → %(person)s · %(relationship)s")
+                                % {
+                                    "relative": name_displayer.display(relative),
+                                    "person": name_displayer.display(person),
+                                    "relationship": relation,
+                                }
+                            ),
+                            False,
+                            False,
+                            0,
+                        )
+                for family_handle, partners in self.graph.unions.items():
+                    if handle not in partners:
+                        continue
+                    family = read_record(self.dbstate.db, "Family", family_handle)
+                    if family:
+                        group.pack_start(
+                            self.text(
+                                " · ".join(
+                                    filter(
+                                        None, family_union_text(self.dbstate.db, family)
+                                    )
+                                )
+                            ),
+                            False,
+                            False,
+                            0,
+                        )
+            self.text_body.pack_start(group, False, False, 0)
+        if not self.graph.rows:
+            self.text_body.pack_start(
+                self.text(_("Choose a person to explore their family.")),
+                False,
+                False,
+                0,
+            )
+        self.text_body.show_all()
+
+    def cb_layout(self, choice: Gtk.ComboBoxText) -> None:
+        """Switch layouts without changing the branch or inspected record."""
+        self.layout_mode = choice.get_active_id() or "horizontal"
+        if self.layout_mode == "list":
+            self.render_text()
+            self.chart_stack.set_visible_child_name("text")
+        else:
+            self.chart_stack.set_visible_child_name("chart")
+            self.render_graph()
+            self.queue_fit()
+            self.queue_anchor()
+
+    def queue_anchor(self) -> None:
+        """Reveal the branch root once after deliberate navigation or reorientation."""
+        if not self.centre_idle:
+            self.centre_idle = GLib.idle_add(self.cb_reveal_anchor)
+
+    def cb_reveal_anchor(self) -> bool:
+        """Scroll to the anchor once GTK has measured the new canvas."""
+        self.centre_idle = 0
+        rect = self.positions.get(self.anchor) if self.anchor is not None else None
+        if rect and self.layout_mode != "list":
+            x, y, w, h = rect
+            for adjustment, start, size in (
+                (self.scroll.get_hadjustment(), x, w),
+                (self.scroll.get_vadjustment(), y, h),
+            ):
+                adjustment.clamp_page(start, start + size)
+        return False
+
+    def render_graph(self) -> None:
+        """Size cards and connection hit areas together at the selected zoom."""
+        self.preserve_card_focus()
+        self.update_zoom_controls()
+        for child in self.canvas.get_children():
+            child.destroy()
+        self.positions.clear()
+        self.person_cards = {}
+        widths = [len(row) for row in self.graph.rows.values()]
+        if not widths:
+            self.summary.set_text(_("Choose a person to explore their family."))
+            self.canvas.set_size(1, 1)
+            self.queue_card_focus_restore()
+            return
+        text_scale = config.get("interface.workspace-text-scale") / 125
+        card_width = int(270 * self.zoom * text_scale)
+        gap = max(40, int(84 * self.zoom * text_scale))
+        row_gap = max(20, int(42 * self.zoom * text_scale))
+        margin = 20
+        zoom_percent = round(self.zoom * 100)
+        card_scale_provider = Gtk.CssProvider()
+        card_scale_provider.load_from_data(
+            ("button { font-size: %d%%; }" % zoom_percent).encode("utf-8")
+        )
+        label_scale_provider = Gtk.CssProvider()
+        label_scale_provider.load_from_data(
+            ("label { font-size: %d%%; }" % zoom_percent).encode("utf-8")
+        )
+        cards = {}
+        heights = {}
+        lines = Gtk.DrawingArea()
+        lines.connect("draw", self.cb_draw_links)
+        self.canvas.put(lines, 0, 0)
+        for generation, row in self.graph.rows.items():
+            for handle in row:
+                person = read_record(self.dbstate.db, "Person", handle)
+                if person:
+                    card = self.person_card(
+                        person,
+                        card_width,
+                        generation,
+                        scale_provider=card_scale_provider,
+                    )
+                    cards[handle] = card
+                    self.canvas.put(card, 0, 0)
+                    card.show_all()
+                    card_width = max(card_width, card.get_preferred_width()[0])
+        if not cards:
+            self.canvas.set_size(1, 1)
+            return
+        for handle, card in cards.items():
+            heights[handle] = card.get_preferred_height_for_width(card_width)[1]
+        row_height = max(heights.values())
+        points = chart_positions(
+            self.graph.rows, self.layout_mode, card_width + gap, row_height + row_gap
+        )
+        xs, ys = zip(*(points[handle] for handle in cards))
+        left, top = min(xs), min(ys)
+        natural_width = max(xs) - left + card_width + 2 * margin
+        natural_height = max(ys) - top + row_height + 2 * margin
+        self.fit_extent = (natural_width, natural_height)
+        width = max(natural_width, self.scroll.get_allocated_width())
+        height = max(natural_height, self.scroll.get_allocated_height())
+        self.canvas.set_size(width, height)
+        lines.set_size_request(width, height)
+        for handle, card in cards.items():
+            x, y = points[handle]
+            x += (width - natural_width) // 2 + margin - left
+            y += (
+                (height - natural_height + row_height - heights[handle]) // 2
+                + margin
+                - top
+            )
+            self.positions[handle] = (x, y, card_width, heights[handle])
+            card.set_size_request(card_width, heights[handle])
+            self.canvas.move(card, x, y)
+        for family_handle, (first, second) in self.graph.unions.items():
+            if first not in self.positions or second not in self.positions:
+                continue
+            left, right = sorted((self.positions[first], self.positions[second]))
+            if self.layout_mode != "vertical" or right[0] - left[0] != card_width + gap:
+                continue
+            family = read_record(self.dbstate.db, "Family", family_handle)
+            if family is None:
+                continue
+            relationship, details = family_union_text(self.dbstate.db, family)
+            x = left[0] + left[2]
+            label_width = max(1, right[0] - x)
+            centre_y = left[1] + left[3] // 2
+            for text, y in ((relationship, centre_y - 23), (details, centre_y + 4)):
+                if not text:
+                    continue
+                label = Gtk.Label(label=text)
+                label.get_style_context().add_class("gramps-union-label")
+                label.get_style_context().add_provider(
+                    label_scale_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1
+                )
+                label.set_width_chars(1)
+                label.set_ellipsize(Pango.EllipsizeMode.END)
+                label.set_size_request(label_width, -1)
+                label.set_tooltip_text("\n".join((relationship, details)))
+                self.canvas.put(label, x, y)
+        self.canvas.show_all()
+        self.person_cards = cards
+        self.queue_card_focus_restore()
+        with self.zoom_choice.handler_block(self.zoom_choice_signal):
+            self.zoom_choice.set_active(-1)
+            self.zoom_label.set_text("%d%%" % round(self.zoom * 100))
+        root = read_record(self.dbstate.db, "Person", self.anchor)
+        if root:
+            self.summary.set_text(
+                _(
+                    "Branch: %(name)s   ·   %(people)s   ·   Dashed lines: other or unspecified parent relationships"
+                )
+                % {
+                    "name": name_displayer.display(root),
+                    "people": ngettext("%d person", "%d people", len(cards))
+                    % len(cards),
+                }
+            )
+
+    def preserve_card_focus(self) -> None:
+        """Remember a focused person card without taking focus from other controls."""
+        if self.focus_restore_handle is not None or self.content is None:
+            return
+        window = self.content.get_toplevel()
+        if not isinstance(window, Gtk.Window):
+            return
+        focused = window.get_focus()
+        if focused is None:
+            return
+        for handle, card in self.person_cards.items():
+            if focused is card or card.is_ancestor(focused):
+                self.focus_restore_handle = handle
+                self.focus_restore_database = self.dbstate.db
+                return
+
+    def queue_card_focus_restore(self) -> None:
+        """Restore the remembered card after its replacement has been allocated."""
+        if self.focus_restore_handle is None:
+            return
+        if self.focus_restore_idle:
+            GLib.source_remove(self.focus_restore_idle)
+        self.focus_restore_idle = GLib.idle_add(self.cb_restore_card_focus)
+
+    def cb_restore_card_focus(self) -> bool:
+        """Focus the same card or a stable chart control without activation."""
+        self.focus_restore_idle = 0
+        handle, database = self.focus_restore_handle, self.focus_restore_database
+        self.focus_restore_handle = None
+        self.focus_restore_database = None
+        if (
+            handle is None
+            or database is not self.dbstate.db
+            or not database.is_open()
+            or self.content is None
+        ):
+            return False
+        card = self.person_cards.get(handle)
+        if card is not None:
+            card.grab_focus()
+        else:
+            self.zoom_choice.grab_focus()
+        return False
+
+    def person_card(
+        self,
+        person: Person,
+        width: int,
+        generation: int = 0,
+        scale_provider: Gtk.CssProvider | None = None,
+    ) -> Gtk.Button:
+        """Create a keyboard-reachable record card using native name/date preferences."""
+        card = Gtk.Button()
+        card.get_style_context().add_class("gramps-tree-card")
+        if person.handle == self.anchor:
+            card.get_style_context().add_class("gramps-tree-root")
+        if scale_provider is None:
+            scale_provider = Gtk.CssProvider()
+            scale_provider.load_from_data(
+                ("button { font-size: %d%%; }" % round(self.zoom * 100)).encode("utf-8")
+            )
+        card.get_style_context().add_provider(
+            scale_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1
+        )
+        if person.handle == self.selected_handle:
+            card.get_style_context().add_class("gramps-tree-selected")
+        body = Gtk.Box(spacing=10)
+        body.pack_start(
+            person_avatar(
+                person,
+                int(
+                    (44 if generation >= -1 else 28)
+                    * self.zoom
+                    * config.get("interface.workspace-text-scale")
+                    / 125
+                ),
+                self.dbstate.db,
+                portrait=True,
+            ),
+            False,
+            False,
+            0,
+        )
+        detail = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        role = (
+            _("Starting person")
+            if person.handle == self.anchor
+            else (
+                _("Parent")
+                if generation == -1
+                else (
+                    _("Grandparent")
+                    if generation == -2
+                    else (
+                        _("Ancestor · %d") % -generation
+                        if generation < 0
+                        else _("Partner") if generation == 0 else _("Child")
+                    )
+                )
+            )
+        )
+        detail.pack_start(self.text(role, "gramps-tree-role"), False, False, 0)
+        name = Gtk.Label(label=name_displayer.display(person), xalign=0)
+        name.set_ellipsize(Pango.EllipsizeMode.END)
+        name.set_max_width_chars(20)
+        name.get_style_context().add_class("gramps-person-section")
+        detail.pack_start(name, False, False, 0)
+        life = self.text(person_lifespan(self.dbstate.db, person, compact=True))
+        life.set_max_width_chars(25)
+        detail.pack_start(life, False, False, 0)
+        for label, ref in (
+            (_("Birth"), person.get_birth_ref()),
+            (_("Death"), person.get_death_ref()),
+        ):
+            event = read_record(self.dbstate.db, "Event", ref.ref) if ref else None
+            if generation >= -1 and event:
+                place = place_displayer.display_event(self.dbstate.db, event)
+                if place:
+                    place_label = self.text("%s · %s" % (label, place))
+                    place_label.get_style_context().add_class("gramps-caption")
+                    place_label.set_max_width_chars(24)
+                    detail.pack_start(place_label, False, False, 0)
+        show_evidence = generation >= -1 or person.handle in self.lead_handles
+        if show_evidence:
+            if person.handle in self.lead_handles:
+                evidence = self.text(_("Research lead to review"))
+                evidence.get_style_context().add_class("gramps-tree-evidence")
+                evidence.get_style_context().add_class("gramps-tree-lead")
+            else:
+                _events, _citations, sources = person_evidence(self.dbstate.db, person)
+                evidence = self.text(
+                    ngettext("%d source", "%d sources", len(sources)) % len(sources)
+                )
+                evidence.get_style_context().add_class("gramps-tree-evidence")
+            evidence.set_halign(Gtk.Align.START)
+            detail.pack_start(evidence, False, False, 0)
+        for child in detail.get_children():
+            child.set_selectable(False)
+            child.set_single_line_mode(True)
+            child.set_ellipsize(Pango.EllipsizeMode.END)
+        body.pack_start(detail, True, True, 0)
+        card.add(body)
+        card.set_tooltip_text(
+            name_displayer.display(person)
+            + "\n"
+            + person_lifespan(self.dbstate.db, person)
+        )
+        card.get_accessible().set_name(
+            " · ".join(child.get_text() for child in detail.get_children())
+        )
+        card.connect("clicked", self.cb_person_link, person.handle)
+        return card
+
+    def cb_draw_links(self, area: Gtk.DrawingArea, context: Any) -> bool:
+        """Draw theme-aware connectors without inventing missing relatives."""
+        colour = self.canvas.get_style_context().get_color(Gtk.StateFlags.NORMAL)
+        context.set_source_rgba(colour.red, colour.green, colour.blue, 0.55)
+        context.set_line_width(1.2)
+        for source, target in self.graph.unions.values():
+            if (
+                source not in self.positions
+                or target not in self.positions
+                or source == target
+            ):
+                continue
+            sx, sy, sw, sh = self.positions[source]
+            tx, ty, tw, th = self.positions[target]
+            context.set_dash([])
+            context.move_to(sx + sw / 2, sy + sh / 2)
+            context.line_to(tx + tw / 2, ty + th / 2)
+            context.stroke()
+        for (_family, child, relation), handles in self.graph.lineages.items():
+            if child not in self.positions:
+                continue
+            cx, cy, cw, ch = self.positions[child]
+            context.set_dash(
+                [] if relation == str(ChildRefType(ChildRefType.BIRTH)) else [4, 3]
+            )
+            for parent in dict.fromkeys(handles):
+                if parent == child or parent not in self.positions:
+                    continue
+                px, py, pw, ph = self.positions[parent]
+                if self.layout_mode == "vertical":
+                    x1, x2 = px + pw / 2, cx + cw / 2
+                    y1, y2 = (py + ph, cy) if cy > py else (py, cy + ch)
+                    mid = (y1 + y2) / 2
+                    context.move_to(x1, y1)
+                    context.curve_to(x1, mid, x2, mid, x2, y2)
+                elif self.layout_mode == "fan":
+                    context.move_to(px + pw / 2, py + ph / 2)
+                    context.line_to(cx + cw / 2, cy + ch / 2)
+                else:
+                    y1, y2 = py + ph / 2, cy + ch / 2
+                    x1, x2 = (px + pw, cx) if cx > px else (px, cx + cw)
+                    mid = (x1 + x2) / 2
+                    context.move_to(x1, y1)
+                    context.curve_to(mid, y1, mid, y2, x2, y2)
+                context.stroke()
+        return False
+
+    def cb_chart(self, item: Gtk.MenuItem, category: int, index: int) -> None:
+        """Open an existing native or add-on chart through its normal lifecycle."""
+        self.uistate.viewmanager.goto_page(category, index)
+
+    def capture_task_state(self) -> dict[str, Any]:
+        """Keep chart depth, zoom, representation and position for this task."""
+        return {
+            "zoom": self.zoom,
+            "fit": self.fit_to_window,
+            "levels": self.levels,
+            "text": self.layout_mode == "list",
+            "layout": self.layout_mode,
+            "selection": self.selected_handle,
+            "inspector_tab": self.inspector_tab,
+            "scroll": scroll_position(self.scroll),
+            "text_scroll": scroll_position(self.text_scroll),
+        }
+
+    def restore_task_state(self, state: dict[str, Any]) -> None:
+        """Rebuild the saved chart once without changing its native person handle."""
+        self.zoom = state["zoom"]
+        self.fit_to_window = state.get("fit", False)
+        self.levels = state["levels"]
+        with self.generations.handler_block(self.generations_signal):
+            self.generations.set_active_id(str(self.levels))
+        mode = state.get("layout", "list" if state.get("text") else "vertical")
+        self.layout_mode = (
+            mode if mode in {"horizontal", "vertical", "fan", "list"} else "horizontal"
+        )
+        with self.layout_choice.handler_block(self.layout_signal):
+            self.layout_choice.set_active_id(self.layout_mode)
+        self.chart_stack.set_visible_child_name(
+            "text" if self.layout_mode == "list" else "chart"
+        )
+        self.goto_handle(self.get_active())
+        self.inspector_tab = state.get("inspector_tab", "details")
+        selected = state.get("selection")
+        if selected is not None and any(
+            selected in row for row in self.graph.rows.values()
+        ):
+            self.cb_person_link(None, selected)
+        else:
+            self.close_inspector()
+
+    def restore_task_position(self, state: dict[str, Any]) -> None:
+        """Restore both chart and text reading positions after their allocation."""
+        if self.centre_idle:
+            GLib.source_remove(self.centre_idle)
+            self.centre_idle = 0
+        restore_scroll_position(self.scroll, state["scroll"])
+        restore_scroll_position(self.text_scroll, state["text_scroll"])
+
+    def cb_levels(self, combo: Gtk.ComboBoxText) -> None:
+        """Change ancestry depth without changing relationship records."""
+        self.levels = int(combo.get_active_id() or "1")
+        self.goto_handle(self.get_active())
+
+    def cb_zoom(self, button: Gtk.Button, amount: float) -> None:
+        """Resize native card allocations and connectors as one graph."""
+        zoom = min(1.75, max(0.5, self.zoom + amount))
+        if zoom == self.zoom:
+            self.update_zoom_controls()
+            return
+        self.fit_to_window = False
+        self.zoom = zoom
+        self.render_graph()
+
+    def update_zoom_controls(self) -> None:
+        """Reflect chart bounds without changing Fit or the selected zoom."""
+        for amount, button in self.zoom_buttons.items():
+            zoom = min(1.75, max(0.5, self.zoom + amount))
+            button.set_sensitive(zoom != self.zoom)
+
+    def cb_zoom_choice(self, combo: Gtk.ComboBoxText) -> None:
+        """Apply a selected chart scale while keeping automatic Fit explicit."""
+        selected = combo.get_active_id()
+        if selected is None:
+            return
+        self.fit_to_window = False
+        self.zoom = min(1.75, max(0.5, int(selected) / 100))
+        self.render_graph()
+
+    def cb_fit(self, button: Gtk.Button) -> None:
+        """Keep the graph within both dimensions while preserving readable cards."""
+        self.fit_to_window = True
+        self.queue_fit()
+
+    def queue_fit(self) -> None:
+        """Coalesce fitting after the dock and chart have finished allocation."""
+        if self.fit_to_window and not self.fit_idle:
+            self.fit_idle = GLib.idle_add(self.cb_fit_allocated)
+
+    def cb_viewport_size(self, widget: Gtk.Widget, allocation: Any) -> None:
+        """Refit after panel or window resizing unless zoom was chosen manually."""
+        size = (allocation.width, allocation.height)
+        if size != self.viewport_size:
+            self.viewport_size = size
+            self.queue_fit()
+
+    def cb_toolbar_size(self, toolbar: Gtk.FlowBox, allocation: Any) -> None:
+        """Wrap whole control groups using their current translated font widths."""
+        children = toolbar.get_children()
+        if not children:
+            return
+        widths = [child.get_preferred_width()[1] for child in children]
+        available = allocation.width - 2 * toolbar.get_border_width()
+        columns = 1
+        for count in range(1, len(widths) + 1):
+            required = sum(max(widths[index::count]) for index in range(count))
+            required += (count - 1) * toolbar.get_column_spacing()
+            if required <= available:
+                columns = count
+        if toolbar.get_max_children_per_line() != columns:
+            toolbar.set_max_children_per_line(columns)
+
+    def cb_fit_allocated(self) -> bool:
+        """Measure native card heights while bounding the amount of resize work."""
+        self.fit_idle = 0
+        if not self.fit_to_window or not self.graph.rows:
+            return False
+        width, height = (
+            self.scroll.get_allocated_width(),
+            self.scroll.get_allocated_height(),
+        )
+        if min(width, height) <= 24:
+            return False
+        rendered = False
+        if self.fit_extent[0] <= 0 or self.fit_extent[1] <= 0 or not self.positions:
+            self.render_graph()
+            rendered = True
+        for _attempt in range(3):
+            if self.fit_extent[0] <= 0 or self.fit_extent[1] <= 0:
+                break
+            factor = min(
+                (width - 12) / self.fit_extent[0], (height - 12) / self.fit_extent[1]
+            )
+            zoom = min(1.0, max(0.70, self.zoom * factor))
+            if abs(zoom - self.zoom) < 0.005:
+                break
+            self.zoom = zoom
+            self.render_graph()
+            rendered = True
+        if not rendered:
+            # A newly shown inspector can change the viewport without changing zoom.
+            # Re-centre the existing graph even when it already fits at this scale.
+            self.render_graph()
+        return False
+
+    def cb_chart_destroyed(self, widget: Gtk.Widget) -> None:
+        """Cancel a deferred fit before chart widgets are released."""
+        lifecycle.unobserve(self.review_observer)
+        for source in (self.review_idle, self.centre_idle):
+            if source:
+                GLib.source_remove(source)
+        self.name_drafts.clear()
+        if self.fit_idle:
+            GLib.source_remove(self.fit_idle)
+            self.fit_idle = 0
+        if self.focus_restore_idle:
+            GLib.source_remove(self.focus_restore_idle)
+            self.focus_restore_idle = 0
+        self.focus_restore_handle = None
+        self.focus_restore_database = None
+
+    def cb_person_workspace(self, button: Gtk.Button) -> None:
+        """Open the selected person with every native detail section."""
+        for category, views in enumerate(self.uistate.viewmanager.get_views()):
+            for index, (pdata, _factory) in enumerate(views):
+                if pdata.id == "personworkspaceview":
+                    selected = self.selected_handle
+                    self.uistate.viewmanager.goto_page(category, index)
+                    if selected:
+                        self.uistate.viewmanager.active_page.change_active(selected)
+                    return
+
+    def cb_family_section(self, button: Gtk.Widget) -> None:
+        """Open the full Person Family page from the chart's relationship menu."""
+        self.cb_person_workspace(button)
+        page = self.uistate.viewmanager.active_page
+        if isinstance(page, PersonWorkspaceView) and page is not self:
+            page.cb_family_section(button)
+
+    def cb_configure(self, button: Gtk.Button) -> None:
+        """Keep native Gramplet layout and view configuration available."""
+        self.configure()

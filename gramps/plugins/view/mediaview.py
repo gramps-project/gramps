@@ -35,6 +35,7 @@ import os
 from urllib.parse import urlparse
 from urllib.request import url2pathname
 import pickle
+from typing import Any
 
 # -------------------------------------------------------------------------
 #
@@ -69,6 +70,7 @@ from gramps.gui.merge import MergeMedia
 from gramps.gui.ddtargets import DdTargets
 from gramps.gui.dialog import ErrorDialog
 from gramps.gen.plug import CATEGORY_QR_MEDIA
+from gramps.gui.medialibrary import MediaLibrary
 
 
 # -------------------------------------------------------------------------
@@ -107,6 +109,7 @@ class MediaView(ListView):
     ]
     # default setting with visible columns, order of the col, and their size
     CONFIGSETTINGS = (
+        ("interface.media-grid", True),
         ("columns.visible", [COL_TITLE, COL_ID, COL_TYPE, COL_PATH, COL_DATE]),
         (
             "columns.rank",
@@ -155,6 +158,29 @@ class MediaView(ListView):
 
         self.additional_uis.append(self.additional_ui)
         self.uistate = uistate
+
+    def build_widget(self) -> Gtk.Widget:
+        """Keep the full native list beside the modern media grid."""
+        widget = super().build_widget()
+        self.media_library = MediaLibrary(self)
+        self.vbox.pack_start(self.media_library, True, True, 0)
+        return widget
+
+    def capture_task_state(self) -> dict[str, Any]:
+        """Preserve the shared list state and each task's media representation."""
+        state = super().capture_task_state()
+        state["media_library"] = self.media_library.capture_task_state()
+        return state
+
+    def restore_task_state(self, state: dict[str, Any]) -> None:
+        """Restore native filters before selecting the grid or full list."""
+        super().restore_task_state(state)
+        self.media_library.restore_task_state(state["media_library"])
+
+    def restore_task_position(self, state: dict[str, Any]) -> None:
+        """Share the same native selection in both media representations."""
+        super().restore_task_position(state)
+        self.media_library.restore_task_position(state["media_library"])
 
     def navigation_type(self):
         return "Media"

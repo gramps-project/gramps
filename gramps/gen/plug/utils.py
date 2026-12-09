@@ -32,6 +32,7 @@ import logging
 import os
 import sys
 from io import BytesIO
+from typing import Any, Callable
 
 # -------------------------------------------------------------------------
 #
@@ -334,9 +335,13 @@ def available_updates():
     return addon_update_list
 
 
-def load_addon_file(path, callback=None):
+def load_addon_file(
+    path: str,
+    callback: Callable[[str], Any] | None = None,
+    installed_directories: list[str] | None = None,
+) -> bool:
     """
-    Load an addon from a particular path (from URL or file system).
+    Load an addon from a URL or file, optionally retaining extracted directories.
     """
     import tarfile
 
@@ -461,6 +466,8 @@ def load_addon_file(path, callback=None):
             if callback:
                 callback("   " + (_("Registered '%s'") % gpr_file) + "\n")
             registered_count += 1
+        if installed_directories is not None:
+            installed_directories.extend(sorted(gpr_files))
     file_obj.close()
     if registered_count:
         return True

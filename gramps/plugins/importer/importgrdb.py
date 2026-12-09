@@ -68,11 +68,11 @@ def importData(database, filename, user):
             "You should use an old copy of Gramps at "
             "version 3.0.x and import your database into "
             "that version. You should then export a copy "
-            "of your data to Gramps XML (Family Tree). "
+            "of your data to native XML (.gramps) (Family Tree). "
             "Then you should upgrade to the latest "
             "version of Gramps (for example this version), "
             "create a new empty database and import the "
-            "Gramps XML into that version. "
+            "native XML (.gramps) into that version. "
             "Please refer to:"
             "%(gramps_wiki_migrate_two_to_three_url)s"
         )

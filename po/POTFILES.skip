@@ -21,6 +21,7 @@ gramps/cli/__init__.py
 # cli.test package
 #
 gramps/cli/test/argparser_test.py
+gramps/cli/test/clidbman_test.py
 gramps/cli/test/cli_test.py
 gramps/cli/test/user_test.py
 #
@@ -237,7 +238,6 @@ gramps/gen/plug/docgen/fontscale.py
 gramps/gen/plug/docgen/fontstyle.py
 gramps/gen/plug/docgen/graphicstyle.py
 gramps/gen/plug/docgen/paragraphstyle.py
-gramps/gen/plug/docgen/stylesheet.py
 gramps/gen/plug/docgen/tablestyle.py
 gramps/gen/plug/docgen/textdoc.py
 #
@@ -280,6 +280,7 @@ gramps/gen/plug/report/_reportbase.py
 #
 gramps/gen/plug/test/__init__.py
 gramps/gen/plug/test/_manager_symlinks_test.py
+gramps/gen/plug/test/registration_test.py
 #
 # gen proxy API
 #
@@ -304,6 +305,7 @@ gramps/gen/simple/_simpledoc.py
 #
 gramps/gen/test/config_test.py
 gramps/gen/test/constfunc_test.py
+gramps/gen/test/recentfiles_test.py
 #
 # gen utils API
 #
@@ -349,7 +351,6 @@ gramps/gui/__init__.py
 gramps/gui/basesidebar.py
 gramps/gui/dbguielement.py
 gramps/gui/ddtargets.py
-gramps/gui/display.py
 gramps/gui/glade.py
 gramps/gui/listmodel.py
 gramps/gui/managedwindow.py
@@ -369,27 +370,20 @@ gramps/gui/editors/editsecondary.py
 gramps/gui/editors/displaytabs/__init__.py
 gramps/gui/editors/displaytabs/addressmodel.py
 gramps/gui/editors/displaytabs/attrmodel.py
-gramps/gui/editors/displaytabs/childmodel.py
 gramps/gui/editors/displaytabs/citationbackreflist.py
-gramps/gui/editors/displaytabs/citationrefmodel.py
 gramps/gui/editors/displaytabs/eventattrembedlist.py
 gramps/gui/editors/displaytabs/eventbackreflist.py
 gramps/gui/editors/displaytabs/familyattrembedlist.py
 gramps/gui/editors/displaytabs/familybackreflist.py
-gramps/gui/editors/displaytabs/grampstab.py
 gramps/gui/editors/displaytabs/groupembeddedlist.py
 gramps/gui/editors/displaytabs/ldsmodel.py
 gramps/gui/editors/displaytabs/locationmodel.py
 gramps/gui/editors/displaytabs/mediaattrembedlist.py
 gramps/gui/editors/displaytabs/mediabackreflist.py
 gramps/gui/editors/displaytabs/notebackreflist.py
-gramps/gui/editors/displaytabs/notemodel.py
 gramps/gui/editors/displaytabs/personbackreflist.py
-gramps/gui/editors/displaytabs/personrefmodel.py
 gramps/gui/editors/displaytabs/placebackreflist.py
 gramps/gui/editors/displaytabs/placenamemodel.py
-gramps/gui/editors/displaytabs/placerefmodel.py
-gramps/gui/editors/displaytabs/reporefmodel.py
 gramps/gui/editors/displaytabs/sourcebackreflist.py
 gramps/gui/editors/displaytabs/srcattrmodel.py
 gramps/gui/editors/displaytabs/surnamemodel.py
@@ -431,6 +425,7 @@ gramps/gui/logger/_rotatehandler.py
 #
 # gui.logger.test package
 #
+gramps/gui/logger/test/errorreportassistant_test.py
 gramps/gui/logger/test/rotate_handler_test.py
 #
 # gui.merge package
@@ -464,7 +459,6 @@ gramps/gui/plug/test/windows_test.py
 # gui/selectors - the GUI selectors package
 #
 gramps/gui/selectors/__init__.py
-gramps/gui/selectors/baseselector.py
 gramps/gui/selectors/selectorexceptions.py
 gramps/gui/selectors/selectorfactory.py
 #
@@ -691,6 +685,13 @@ gramps/plugins/test/reports_test.py
 gramps/plugins/test/schema_validation_test.py
 gramps/plugins/test/tools_test.py
 #
+# plugins/tool/test directory
+#
+gramps/plugins/tool/test/__init__.py
+gramps/plugins/tool/test/finddupes_test.py
+gramps/plugins/tool/test/mediamanager_test.py
+gramps/plugins/tool/test/removeunused_test.py
+#
 # Thumbnailers
 #
 gramps/plugins/thumbnailer/__init__.py
@@ -717,6 +718,30 @@ gramps/plugins/webstuff/__init__.py
 #
 # test
 #
+gramps/gui/test/workspace_test.py
+gramps/gui/test/familyrelationships_test.py
+gramps/gui/taskstate.py
+gramps/gui/test/taskstate_test.py
+gramps/gui/test/reportpresets_test.py
+gramps/gui/test/reportpresets_test.py
+gramps/gui/test/reportpreview_test.py
+gramps/gui/test/bookworkspace_test.py
+gramps/gui/test/recordworkspace_test.py
+gramps/gui/test/tags_test.py
+gramps/gui/test/medialibrary_test.py
+gramps/gui/test/plugincatalogue_test.py
+gramps/gui/test/dbman_test.py
+gramps/gui/test/quickbackup_test.py
+gramps/gui/test/displaystate_test.py
+gramps/gui/logger/test/gtkhandler_test.py
+gramps/gen/fs/lifecycle.py
+gramps/gen/fs/test/lifecycle_test.py
+gramps/gen/fs/test/credentials_test.py
+gramps/gui/fs/test/review_test.py
+gramps/gen/utils/test/research_test.py
+gramps/plugins/view/test/__init__.py
+gramps/plugins/view/test/relview_test.py
+gramps/plugins/view/test/personworkspace_test.py
 gramps/test/__init__.py
 gramps/test/regrtest.py
 gramps/test/test_util.py
@@ -730,3 +755,19 @@ gramps/test/test/test_util_test.py
 gramps/gui/glade/gramps.glade
 gramps/plugins/tool/check.glade
 gramps/plugins/tool/removespaces.glade
+
+gramps/gui/test/notedock_test.py
+# Native merge interaction tests contain only fictional test strings.
+gramps/gui/test/mergeworkspace_test.py
+gramps/gui/test/exportreview_test.py
+gramps/gui/test/bookmarks_test.py
+gramps/gui/test/sidebarfilter_test.py
+gramps/gui/fs/test/sourceinspector_test.py
+gramps/gen/fs/test/policy_test.py
+gramps/gen/utils/test/hints_test.py
+gramps/gen/utils/test/researchplan_test.py
+gramps/gui/test/hintscreening_test.py
+gramps/plugins/export/test/exportgedcom_test.py
+gramps/gen/plug/_importanalysis.py
+scripts/portable_desktop.py
+gramps/plugins/importer/test/importgedcom_family_fact_test.py

@@ -52,9 +52,27 @@ _ = glocale.translation.gettext
 from gramps.gen.errors import WindowActiveError
 from ..dbguielement import DbGUIElement
 from ..widgets.grampletbar import GrampletBar
+from ..widgets.grampletpane import GrampletPane, GuiGramplet
 from ..configure import ConfigureDialog
 from gramps.gen.config import config
 from ..uimanager import ActionGroup
+from ..taskstate import TaskDraftRegistry
+
+
+def scroll_position(widget: Gtk.ScrolledWindow) -> tuple[float, float]:
+    """Read a view's position without retaining GTK objects in task snapshots."""
+    return (
+        widget.get_hadjustment().get_value(),
+        widget.get_vadjustment().get_value(),
+    )
+
+
+def restore_scroll_position(
+    widget: Gtk.ScrolledWindow, position: tuple[float, float]
+) -> None:
+    """Restore a position, clamped by GTK to the current content size."""
+    widget.get_hadjustment().set_value(position[0])
+    widget.get_vadjustment().set_value(position[1])
 
 
 # ------------------------------------------------------------------------------
@@ -99,6 +117,7 @@ class PageView(DbGUIElement, metaclass=ABCMeta):
         self.pdata = pdata
         self.dbstate = dbstate
         self.uistate = uistate
+        self.task_drafts = TaskDraftRegistry(self)
         self.action_list = []
         self.action_toggle_list = []
         self.action_group = None
@@ -170,6 +189,8 @@ class PageView(DbGUIElement, metaclass=ABCMeta):
             Gtk.Orientation.HORIZONTAL,
         )
         hpane = Gtk.Paned()
+        self.sidebar.get_style_context().add_class("gramps-gramplet-bar")
+        self.bottombar.get_style_context().add_class("gramps-gramplet-bar")
         self.vpane = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL)
         hpane.pack1(self.vpane, resize=True, shrink=False)
         hpane.pack2(self.sidebar, resize=False, shrink=False)
@@ -188,6 +209,26 @@ class PageView(DbGUIElement, metaclass=ABCMeta):
         self.hpane_sig = hpane.connect("draw", self.set_page_slider)
 
         return hpane
+
+    def register_task_state(
+        self, owner: Any, component: str, version: int, **methods: Any
+    ) -> object:
+        """Opt a trusted live add-on into memory-only task draft preservation."""
+        return self.task_drafts.register(owner, component, version, **methods)
+
+    def unregister_task_state(self, token: object) -> None:
+        """Erase drafts when an explicitly registered component is removed."""
+        self.task_drafts.unregister(token)
+
+    def capture_task_state(self) -> dict[str, Any]:
+        """Opt in to tree-local task state; existing add-on views remain unchanged."""
+        return {}
+
+    def restore_task_state(self, state: dict[str, Any]) -> None:
+        """Restore a view's controls after its native history has been activated."""
+
+    def restore_task_position(self, state: dict[str, Any]) -> None:
+        """Restore selection and scrolling after the controls have been allocated."""
 
     def set_page_slider(self, widget, dummy):
         """Setup slider.  We have the page realized at this point."""
@@ -304,6 +345,10 @@ class PageView(DbGUIElement, metaclass=ABCMeta):
                     def get_data(self):
                         return self.data
 
+                    def get_target(self):
+                        """Expose the exact atom used by this keyboard copy."""
+                        return drag_type
+
                 class Context:
                     targets = [Gdk.atom_intern(drag_type.name(), False)]
                     action = 1
@@ -316,7 +361,7 @@ class PageView(DbGUIElement, metaclass=ABCMeta):
 
                 # eg: ('person-link', 23767, '27365123671', 0)
                 data = (drag_type.name(), id(self), handle, 0)
-                clipboard.object_list.object_drag_data_received(
+                captured = clipboard.object_list.object_drag_data_received(
                     clipboard.object_list._widget,  # widget
                     Context(),  # drag type and action
                     0,
@@ -325,7 +370,7 @@ class PageView(DbGUIElement, metaclass=ABCMeta):
                     None,  # info (not used)
                     -1,
                 )  # time
-                handled = True
+                handled = bool(captured) or handled
         return handled
 
     def call_paste(self):
@@ -343,8 +388,8 @@ class PageView(DbGUIElement, metaclass=ABCMeta):
                 clipboard = widget
         if clipboard is None:
             clipboard = ClipboardWindow(self.dbstate, self.uistate)
-            return True
-        return False
+        clipboard.window.present()
+        return True
 
     def post(self):
         """
@@ -601,10 +646,53 @@ class PageView(DbGUIElement, metaclass=ABCMeta):
         """
         return []
 
+    def get_gramplet_owners(self) -> list[tuple[object, str, GuiGramplet]]:
+        """Enumerate typed native panes and exact live instances without imports."""
+        owners = []
+        seen_widgets = set()
+        seen_instances = set()
+        pending = [self.widget, self.top, self.sidebar, self.bottombar]
+        while pending:
+            widget = pending.pop()
+            if widget is None or id(widget) in seen_widgets:
+                continue
+            seen_widgets.add(id(widget))
+            if isinstance(widget, (GrampletPane, GrampletBar)):
+                if widget.pageview is not self:
+                    continue
+                if widget is self.sidebar:
+                    title = _("Sidebar")
+                elif widget is self.bottombar:
+                    title = _("Bottom bar")
+                else:
+                    title = _("Research Widget pane")
+                for gramplet in widget.get_live_gramplets():
+                    if id(gramplet) not in seen_instances:
+                        seen_instances.add(id(gramplet))
+                        owners.append((widget, title, gramplet))
+                continue
+            if isinstance(widget, Gtk.Container):
+                pending.extend(widget.get_children())
+        return owners
+
+    def configure_gramplet(self, gramplet: GuiGramplet) -> bool:
+        """Open the native owner settings and focus this exact live instance."""
+        if not any(
+            owner is gramplet for _pane, _title, owner in self.get_gramplet_owners()
+        ):
+            return False
+        self.configure()
+        dialog = self.uistate.gwm.get_item_from_id(id(self))
+        return isinstance(dialog, ConfigureDialog) and dialog.select_gramplet(gramplet)
+
     def configure(self):
         """
         Open the configure dialog for the view.
         """
+        existing = self.uistate.gwm.get_item_from_id(id(self))
+        if existing is not None:
+            existing._present()
+            return
         title = _("Configure %(cat)s - %(view)s") % {
             "cat": self.get_translated_category(),
             "view": self.get_title(),
@@ -660,6 +748,8 @@ class ViewConfigureDialog(ConfigureDialog):
             configmanager,
             dialogtitle=dialogtitle,
             on_close=on_close,
+            persist_on_close=True,
+            persistence_owner=configobj,
         )
         self.setup_configs("interface.viewconfiguredialog", 420, 500)
 

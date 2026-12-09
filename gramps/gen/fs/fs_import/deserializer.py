@@ -24,6 +24,7 @@ from datetime import datetime, timezone, timedelta
 from functools import lru_cache
 import logging
 from typing import Any, ClassVar, Optional, get_args, get_origin
+from gramps.gen.fs import lifecycle
 
 logger = logging.getLogger(__name__)
 
@@ -1098,6 +1099,7 @@ class Coverage(HypermediaEnabledData):
 
 
 class artifactMetadata:
+    artifactType: str
     filename: str
     qualifiers: set[Qualifier]
     width: int
@@ -1272,3 +1274,13 @@ class Gedcomx(HypermediaEnabledData):
 
         data2 = _unwrap_fs_envelope(data)
         deserialize_json(self, data2, required=True)
+
+
+for _indexed_type in (
+    Person,
+    Relationship,
+    ChildAndParentsRelationship,
+    SourceDescription,
+    PlaceDescription,
+):
+    lifecycle.register_mapping(_indexed_type._index)

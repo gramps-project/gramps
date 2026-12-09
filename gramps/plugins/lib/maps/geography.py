@@ -33,6 +33,8 @@ import os
 import re
 import time
 import logging
+from copy import deepcopy
+from functools import wraps
 from typing import Any
 import gi
 
@@ -51,12 +53,14 @@ from gi.repository import OsmGpsMap as osmgpsmap
 #
 # -------------------------------------------------------------------------
 from gramps.gen.db import DbTxn
-from gramps.gen.lib import EventType, Place, PlaceRef, PlaceName
+from gramps.gen.lib import Date, EventType, Place, PlaceRef, PlaceName
+from gramps.gen.types import PlaceHandle
 from gramps.gen.display.name import displayer as _nd
 from gramps.gen.display.place import displayer as _pd
 from gramps.gui.views.navigationview import NavigationView
 from gramps.gen.utils.libformatting import FormattingHelper
-from gramps.gen.errors import WindowActiveError
+from gramps.gen.errors import ValidationError, WindowActiveError
+from gramps.gui.placehistory import PlaceViewingDate, date_from_state
 from gramps.gen.const import USER_HOME
 from gramps.gen.config import config
 from gramps.gui.editors import EditPlace, EditEvent, EditFamily, EditPerson
@@ -96,6 +100,44 @@ PLACE_REGEXP = re.compile('<span background="green">(.*)</span>')
 PLACE_STRING = '<span background="green">%s</span>'
 
 
+def map_name_scope(method: Any) -> Any:
+    """Capture a complete native map build without interrupting its route logic."""
+
+    @wraps(method)
+    def cb_build(view: Any, *args: Any, **kwargs: Any) -> Any:
+        """Keep historical Apply outside synchronous map generation and tree changes."""
+        if view._map_date_building:
+            return None
+        database = view.dbstate.db
+        view._map_date_building = True
+        view._map_date_database = database
+        view._map_date_rows = []
+        completed = False
+        try:
+            result = method(view, *args, **kwargs)
+            completed = True
+            return result
+        except ValidationError:
+            if database is view.dbstate.db:
+                raise
+            return None
+        finally:
+            view._map_date_building = False
+            if (
+                database is not view.dbstate.db
+                and view.active
+                and view.dbstate.is_open()
+            ):
+                view._map_date_rebind_job = GLib.idle_add(
+                    view.cb_map_date_rebind,
+                    view.dbstate.db,
+                )
+            elif completed and not view._map_date_async:
+                view.finish_map_date_scope()
+
+    return cb_build
+
+
 def _get_sign(value):
     """
     return 1 if we have a negative number, 0 in other case
@@ -118,6 +160,7 @@ class GeoGraphyView(OsmGps, NavigationView):
     """
 
     # settings in the config file
+    HISTORICAL_MAP_NAMES = False
     CONFIGSETTINGS: tuple[tuple[str, Any], ...] = (
         ("geography.path", constants.GEOGRAPHY_PATH),
         ("geography.zoom", 10),
@@ -133,6 +176,15 @@ class GeoGraphyView(OsmGps, NavigationView):
     )
 
     def __init__(self, title, pdata, dbstate, uistate, bm_type, nav_group):
+        self._map_viewing_date: Date | None = None
+        self._map_date_controls: PlaceViewingDate | None = None
+        self._map_date_database = dbstate.db
+        self._map_date_rows: list[tuple[list[Any], int, PlaceHandle]] = []
+        self._map_date_building = False
+        self._map_date_async = False
+        self._map_date_rebind_job = 0
+        self._map_date_retired = False
+        self._map_date_pending_state: dict[str, Any] | None = None
         NavigationView.__init__(
             self, title, pdata, dbstate, uistate, bm_type, nav_group
         )
@@ -212,6 +264,167 @@ class GeoGraphyView(OsmGps, NavigationView):
         self.nbmarkers = 0
         self.place_without_coordinates = []
         self.stop = False
+
+    def build_widget(self) -> Gtk.Widget | None:
+        """Reuse native map construction and opt reviewed views into naming controls."""
+        widget = super().build_widget()
+        if (
+            widget is not None
+            and self.HISTORICAL_MAP_NAMES
+            and config.get("interface.modern-workspace")
+        ):
+            self._map_date_controls = PlaceViewingDate(
+                self,
+                self.map_date_available,
+                self.apply_map_viewing_date,
+                default_label=_(
+                    "Map locations use native default names and display settings."
+                ),
+                dated_label=_(
+                    "Map locations with historical names at %s. Native date matching uses "
+                    "the date's start anchor and first applicable enclosure path; inspect "
+                    "Hierarchy for alternatives. Coordinates, event dates and routes are unchanged."
+                ),
+            )
+            self.vbox.pack_start(self._map_date_controls, False, False, 6)
+            self.vbox.reorder_child(self._map_date_controls, 0)
+            self._map_date_controls.show_all()
+        return widget
+
+    def map_date_available(self) -> bool:
+        """Allow naming changes only on the original map outside native generation."""
+        return bool(
+            not self._map_date_retired
+            and self.active
+            and self.dbstate.is_open()
+            and self.dbstate.db is self._map_date_database
+            and self.osm is not None
+            and not self._map_date_building
+            and not self._map_date_async
+        )
+
+    def place_display_name(self, place: Place) -> str:
+        """Use native name/format/language semantics at the committed view-local date."""
+        if self.dbstate.db is not self._map_date_database:
+            raise ValidationError(
+                _("The map's family tree changed while loading places.")
+            )
+        return _pd.display(self._map_date_database, place, date=self._map_viewing_date)
+
+    def apply_map_viewing_date(self, date: Date | None) -> str:
+        """Prepare every bound label before changing text; retain routes and marker scope."""
+        if not self.map_date_available():
+            return _(
+                "Open this map and wait for generation to finish before applying a viewing date."
+            )
+        database = self._map_date_database
+        labels: dict[PlaceHandle, str] = {}
+        updates = []
+        for row, column, handle in self._map_date_rows:
+            if handle not in labels:
+                place = database.get_place_from_handle(handle)
+                if place is None:
+                    return _(
+                        "A displayed place is no longer available. Refresh the map before applying the viewing date."
+                    )
+                labels[handle] = _pd.display(database, place, date=date)
+            updates.append((row, column, labels[handle]))
+        if not self.map_date_available():
+            return _(
+                "The map's family tree changed. Reopen the map before applying a viewing date."
+            )
+        for row, column, label in updates:
+            row[column] = label
+        self._map_viewing_date = deepcopy(date)
+        if self.menu is not None and self.menu.get_mapped():
+            self.menu.popdown()
+        self.osm.queue_draw()
+        return ""
+
+    def capture_task_state(self) -> dict[str, Any]:
+        """Retain applied naming, separate date drafts and native viewport per task."""
+        state = super().capture_task_state()
+        if self.HISTORICAL_MAP_NAMES:
+            if self._map_date_pending_state is not None:
+                return deepcopy(self._map_date_pending_state)
+            state["map_viewing_date"] = (
+                self._map_date_controls.capture_state()
+                if self._map_date_controls
+                else {}
+            )
+            if self.osm is not None:
+                state["geography_viewport"] = (
+                    self.osm.props.latitude,
+                    self.osm.props.longitude,
+                    self.osm.props.zoom,
+                )
+        return state
+
+    def restore_task_state(self, state: dict[str, Any]) -> None:
+        """Apply the pinned date to its native history-restored rows without rebuilding routes."""
+        super().restore_task_state(state)
+        if not self.HISTORICAL_MAP_NAMES:
+            return
+        date_state = state.get("map_viewing_date", {})
+        date = date_from_state(date_state.get("date"))
+        if self._map_date_building or self._map_date_async:
+            self._map_date_pending_state = deepcopy(state)
+            if self._map_date_controls is not None:
+                pending = dict(date_state)
+                pending["date"] = (
+                    self._map_viewing_date.serialize()
+                    if self._map_viewing_date
+                    else None
+                )
+                self._map_date_controls.restore_state(pending)
+                self._map_date_controls.status.set_text(
+                    _(
+                        "The saved viewing date will be applied after map generation finishes. Current names are retained."
+                    )
+                )
+            return
+        error = self.apply_map_viewing_date(date)
+        if self._map_date_controls is not None:
+            restored = dict(date_state)
+            if error:
+                restored["date"] = (
+                    self._map_viewing_date.serialize()
+                    if self._map_viewing_date
+                    else None
+                )
+            self._map_date_controls.restore_state(restored)
+            if error:
+                self._map_date_controls.status.set_text(error)
+        self.restore_task_position(state)
+
+    def finish_map_date_scope(self) -> None:
+        """Apply deferred task context only after all native map rows have been built."""
+        if self._map_date_pending_state is not None and self.map_date_available():
+            state, self._map_date_pending_state = self._map_date_pending_state, None
+            self.restore_task_state(state)
+
+    def restore_task_position(self, state: dict[str, Any]) -> None:
+        """Restore saved geometry while keeping the map provider and route calculations."""
+        super().restore_task_position(state)
+        viewport = state.get("geography_viewport")
+        if (
+            self.HISTORICAL_MAP_NAMES
+            and viewport is not None
+            and self.map_date_available()
+        ):
+            self.osm.set_center_and_zoom(*viewport)
+
+    def cb_map_date_rebind(self, database: Any) -> bool:
+        """Resume a tree-change rebuild after the preceding native calculation exits."""
+        self._map_date_rebind_job = 0
+        if (
+            not self._map_date_retired
+            and self.active
+            and self.dbstate.is_open()
+            and self.dbstate.db is database
+        ):
+            self.goto_handle(None)
+        return False
 
     def font_changed(self):
         """
@@ -293,6 +506,10 @@ class GeoGraphyView(OsmGps, NavigationView):
         """
         Save all modified environment
         """
+        self._map_date_retired = True
+        if self._map_date_rebind_job:
+            GLib.source_remove(self._map_date_rebind_job)
+            self._map_date_rebind_job = 0
         NavigationView.on_delete(self)
         self._config.save()
 
@@ -301,6 +518,15 @@ class GeoGraphyView(OsmGps, NavigationView):
         We have no database.
         Clear the map: places, markers, tracks, messages...
         """
+        self._map_viewing_date = None
+        self._map_date_database = None
+        self._map_date_rows = []
+        self._map_date_pending_state = None
+        if self._map_date_rebind_job:
+            GLib.source_remove(self._map_date_rebind_job)
+            self._map_date_rebind_job = 0
+        if self._map_date_controls is not None:
+            self._map_date_controls.restore_state({})
         if self.osm is not None:
             self.remove_all_markers()
             self.remove_all_gps()
@@ -329,6 +555,8 @@ class GeoGraphyView(OsmGps, NavigationView):
         is no need to store the database, since we will get the value
         from self.state.db
         """
+        if self.HISTORICAL_MAP_NAMES and dbse is not self._map_date_database:
+            self.clear_view()
         if dbse.__class__.__name__ == "DummyDb":
             return
         self.stop = False
@@ -673,10 +901,16 @@ class GeoGraphyView(OsmGps, NavigationView):
         event_id,
         family_id,
         color=None,
+        *,
+        place_handle: PlaceHandle | None = None,
     ):
         """
         Create a list of places with coordinates.
         """
+        if self.HISTORICAL_MAP_NAMES and self.dbstate.db is not self._map_date_database:
+            raise ValidationError(
+                _("The map's family tree changed while loading places.")
+            )
         found = any(p[0] == place for p in self.places_found)
         if not found and (self.nbplaces < self._config.get("geography.max_places")):
             # We only show the first "geography.max_places".
@@ -684,6 +918,8 @@ class GeoGraphyView(OsmGps, NavigationView):
             # In this case, filter the places ...
             self.nbplaces += 1
             self.places_found.append([place, lat, longit])
+            if place_handle is not None:
+                self._map_date_rows.append((self.places_found[-1], 0, place_handle))
         self.place_list.append(
             [
                 place,
@@ -702,6 +938,8 @@ class GeoGraphyView(OsmGps, NavigationView):
             ]
         )
         self.nbmarkers += 1
+        if place_handle is not None:
+            self._map_date_rows.append((self.place_list[-1], 0, place_handle))
         tfa = float(lat)
         tfb = float(longit)
         if year is not None:
@@ -722,12 +960,22 @@ class GeoGraphyView(OsmGps, NavigationView):
         if self.maxlon == 0.0 or tfb > self.maxlon:
             self.maxlon = tfb
 
-    def _append_to_places_without_coord(self, gid, place):
+    def _append_to_places_without_coord(
+        self,
+        gid: str,
+        place: str,
+        *,
+        place_handle: PlaceHandle | None = None,
+    ) -> None:
         """
         Create a list of places without coordinates.
         """
         if [gid, place] not in self.place_without_coordinates:
             self.place_without_coordinates.append([gid, place])
+            if place_handle is not None:
+                self._map_date_rows.append(
+                    (self.place_without_coordinates[-1], 1, place_handle)
+                )
             self.without += 1
 
     def _create_markers(self):

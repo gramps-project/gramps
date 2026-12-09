@@ -47,5 +47,5 @@ class RegExpIdOf(RegExpIdBase):
 
     name = _("Repositories with Id containing <text>")
     description = _(
-        "Matches repositories whose Gramps ID matches " "the regular expression"
+        "Matches repositories whose Record ID matches " "the regular expression"
     )

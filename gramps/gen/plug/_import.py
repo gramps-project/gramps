@@ -21,7 +21,17 @@
 This module provides the :class:`.Plugin` class for import plugins.
 """
 
+# -------------------------------------------------------------------------
+# Standard Python modules
+# -------------------------------------------------------------------------
+from collections.abc import Callable
+from typing import Any
+
+# -------------------------------------------------------------------------
+# Gramps modules
+# -------------------------------------------------------------------------
 from . import Plugin
+from ._importanalysis import ImportAnalyzer
 
 
 class ImportPlugin(Plugin):
@@ -29,7 +39,15 @@ class ImportPlugin(Plugin):
     This class represents a plugin for importing data into Gramps
     """
 
-    def __init__(self, name, description, import_function, extension):
+    def __init__(
+        self,
+        name: str,
+        description: str,
+        import_function: Callable[..., Any],
+        extension: str,
+        import_analyser: ImportAnalyzer | None = None,
+        analysis_unavailable_reason: str | None = None,
+    ) -> None:
         """
         :param name: A friendly name to call this plugin.
             Example: "GEDCOM Import"
@@ -49,19 +67,34 @@ class ImportPlugin(Plugin):
         :param extension: The extension for the files imported by this plugin.
             Example: "ged"
         :type extension: str
+        :param import_analyser: Optional read-only analyzer for import review.
+        :type import_analyser: ImportAnalyzer or None
+        :param analysis_unavailable_reason: Optional importer-specific explanation
+            when no read-only analyzer is available.
+        :type analysis_unavailable_reason: str or None
         :return: nothing
         """
         Plugin.__init__(self, name, description, import_function.__module__)
         self.__import_func = import_function
+        self.__import_analyser = import_analyser
+        self.__analysis_unavailable_reason = analysis_unavailable_reason
         self.__extension = extension
 
-    def get_import_function(self):
+    def get_import_function(self) -> Callable[..., Any]:
         """
         Get the import function for this plugins.
 
         :return: the callable import_function passed into :meth:`__init__`
         """
         return self.__import_func
+
+    def get_import_analyser(self) -> ImportAnalyzer | None:
+        """Return the optional read-only analyzer for this selected importer."""
+        return self.__import_analyser
+
+    def get_analysis_unavailable_reason(self) -> str | None:
+        """Return why this importer cannot provide a read-only assessment."""
+        return self.__analysis_unavailable_reason
 
     def get_extension(self):
         """

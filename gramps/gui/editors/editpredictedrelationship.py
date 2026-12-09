@@ -31,6 +31,7 @@ from gramps.gen.lib import NoteType
 from ..glade import Glade
 from ..widgets import MonitoredEntry
 from .editsecondary import EditSecondary
+from .dnachoices import recorded_dna_choice
 from .displaytabs import CitationEmbedList, NoteTab
 
 _SIDE_LABELS = [
@@ -120,34 +121,49 @@ class EditPredictedRelationship(EditSecondary):
         )
 
         subject_combo = self.top.get_object("subject_side")
-        for label in _SIDE_LABELS:
-            subject_combo.append_text(label)
-        subject_combo.set_active(self.obj.get_subject_side())
+        recorded_dna_choice(
+            subject_combo,
+            [(str(index), label) for index, label in enumerate(_SIDE_LABELS)],
+            str(self.obj.get_subject_side()),
+            self.db.readonly,
+        )
         subject_combo.connect("changed", self._on_subject_side_changed)
         subject_combo.set_sensitive(not self.db.readonly)
 
         match_combo = self.top.get_object("match_side")
-        for label in _SIDE_LABELS:
-            match_combo.append_text(label)
-        match_combo.set_active(self.obj.get_match_side())
+        recorded_dna_choice(
+            match_combo,
+            [(str(index), label) for index, label in enumerate(_SIDE_LABELS)],
+            str(self.obj.get_match_side()),
+            self.db.readonly,
+        )
         match_combo.connect("changed", self._on_match_side_changed)
         match_combo.set_sensitive(not self.db.readonly)
 
         foh_combo = self.top.get_object("full_or_half")
-        for label in _FOH_LABELS:
-            foh_combo.append_text(label)
-        foh_combo.set_active(self.obj.get_full_or_half())
+        recorded_dna_choice(
+            foh_combo,
+            [(str(index), label) for index, label in enumerate(_FOH_LABELS)],
+            str(self.obj.get_full_or_half()),
+            self.db.readonly,
+        )
         foh_combo.connect("changed", self._on_full_or_half_changed)
         foh_combo.set_sensitive(not self.db.readonly)
 
     def _on_subject_side_changed(self, combo):
-        self.obj.set_subject_side(combo.get_active())
+        value = combo.get_active_id()
+        if value is not None:
+            self.obj.set_subject_side(int(value))
 
     def _on_match_side_changed(self, combo):
-        self.obj.set_match_side(combo.get_active())
+        value = combo.get_active_id()
+        if value is not None:
+            self.obj.set_match_side(int(value))
 
     def _on_full_or_half_changed(self, combo):
-        self.obj.set_full_or_half(combo.get_active())
+        value = combo.get_active_id()
+        if value is not None:
+            self.obj.set_full_or_half(int(value))
 
     def _create_tabbed_pages(self):
         notebook = Gtk.Notebook()

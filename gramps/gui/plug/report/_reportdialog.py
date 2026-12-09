@@ -28,6 +28,7 @@
 #
 # -------------------------------------------------------------------------
 import os
+from typing import Any
 
 import logging
 
@@ -51,6 +52,7 @@ from gramps.gen.errors import DatabaseError, FilterError, ReportError, WindowAct
 from ...utils import open_file_with_default_application
 from .. import add_gui_options, make_gui_option
 from ...user import User
+from ...activity import ActivityKind, ActivityOutcome, activity_for
 from ...dialog import ErrorDialog, OptionDialog
 from gramps.gen.plug.report import (
     CATEGORY_TEXT,
@@ -64,9 +66,11 @@ from gramps.gen.plug.report import (
 )
 from gramps.gen.plug.docgen import StyleSheet, StyleSheetList
 from ...managedwindow import ManagedWindow
+from ...workspace import SectionNotebook
 from ._stylecombobox import StyleComboBox
 from ._styleeditor import StyleListDisplay
 from ._fileentry import FileEntry
+from ._presets import ReportPresets
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
@@ -76,6 +80,53 @@ _ = glocale.translation.gettext
 #
 # -------------------------------------------------------------------------
 URL_REPORT_PAGE = URL_MANUAL_PAGE + "_-_Reports"
+
+
+def _show_report_failure(
+    dialog: Any,
+    error: Exception,
+    uistate: Any,
+    incomplete: bool = False,
+    viewer_failure: bool = False,
+) -> None:
+    """Show selectable literal diagnostics for report or viewer failures."""
+    report_name = getattr(dialog, "report_name", "")
+    if viewer_failure:
+        title = _("Report was created but could not be opened")
+    else:
+        title = _("Report could not be created: %s") % report_name
+    details = str(error).strip() or type(error).__name__
+    lines: list[str] = []
+    options = getattr(dialog, "options", None)
+    get_output = getattr(options, "get_output", None)
+    if callable(get_output):
+        try:
+            destination = get_output()
+        except Exception:
+            destination = None
+        if destination:
+            lines.append(_("Destination: %s") % destination)
+    if incomplete:
+        lines.append(
+            _("The report may be incomplete because output generation had started.")
+        )
+    lines.append("%s: %s" % (type(error).__name__, details))
+
+    message = Gtk.MessageDialog(
+        transient_for=uistate.window,
+        modal=True,
+        message_type=Gtk.MessageType.ERROR,
+        buttons=Gtk.ButtonsType.CLOSE,
+        text=title,
+    )
+    details_label = Gtk.Label(label="\n".join(lines))
+    details_label.set_selectable(True)
+    details_label.set_line_wrap(True)
+    details_label.set_halign(Gtk.Align.START)
+    message.get_message_area().pack_start(details_label, False, False, 0)
+    details_label.show()
+    message.run()
+    message.destroy()
 
 
 # -------------------------------------------------------------------------
@@ -104,6 +155,7 @@ class ReportDialog(ManagedWindow):
         self.uistate = uistate
         self.db = dbstate.db
         self.report_name = trans_name
+        self._report_submission_ready = False
 
         ManagedWindow.__init__(self, uistate, track, self)
 
@@ -181,6 +233,8 @@ class ReportDialog(ManagedWindow):
 
         self.setup_title()
         self.setup_header()
+        self.presets = ReportPresets(self)
+        self.window.vbox.pack_start(self.presets, False, False, 6)
         self.grid = Gtk.Grid()
         self.grid.set_column_spacing(12)
         self.grid.set_row_spacing(6)
@@ -198,6 +252,7 @@ class ReportDialog(ManagedWindow):
 
         self.notebook = Gtk.Notebook()
         self.notebook.set_scrollable(True)
+        SectionNotebook(self.notebook)
         self.notebook.set_border_width(6)
         try:
             # assume a vbox or hbox
@@ -351,6 +406,17 @@ class ReportDialog(ManagedWindow):
         # Now build the actual menu.
         style = self.options.handler.get_default_stylesheet_name()
         self.build_style_menu(style)
+        error = self.style_sheet_list.get_load_error()
+        if error is not None:
+            ErrorDialog(
+                _("Saved document styles could not be read"),
+                _(
+                    "The default style remains available. The saved file has been preserved; use Style Editor to retry after repairing or restoring it."
+                )
+                + "\n\n"
+                + error,
+                parent=self.window,
+            )
 
     def setup_report_options_frame(self):
         """Set up the report options frame of the dialog.  This
@@ -534,7 +600,7 @@ class ReportDialog(ManagedWindow):
                     parent=self.window,
                 )
 
-                if aaa.get_response() == Gtk.ResponseType.YES:
+                if aaa.get_response() != Gtk.ResponseType.NO:
                     return None
 
         # selected path does not exist yet
@@ -588,14 +654,19 @@ class ReportDialog(ManagedWindow):
     # Callback functions from the dialog
     #
     # ------------------------------------------------------------------------
+    def validate_report_submission(self) -> bool:
+        """Validate the destination without marking report preparation complete."""
+        self._report_submission_ready = False
+        return bool(self.parse_target_frame())
+
     def on_ok_clicked(self, obj):
         """The user is satisfied with the dialog choices.  Validate
         the output file name before doing anything else.  If there is
         a file name, gather the options and create the report."""
 
         # Is there a filename?  This should also test file permissions, etc.
-        if not self.parse_target_frame():
-            self.window.run()
+        if not self.validate_report_submission():
+            return
 
         # Preparation
         self.parse_style_frame()
@@ -603,6 +674,7 @@ class ReportDialog(ManagedWindow):
 
         # Save options
         self.options.handler.save_options()
+        self._report_submission_ready = True
 
     def on_cancel(self, *obj):
         pass
@@ -620,11 +692,14 @@ class ReportDialog(ManagedWindow):
         style sheet editor object and let them play.  When they are
         done, the previous routine will be called to update the dialog
         menu for selecting a style."""
+        selected = self.style_menu.get_value()
+        selected_name = selected[0] if selected is not None else "default"
         StyleListDisplay(
             self.style_sheet_list,
             self.uistate,
             self.track,
-            callback=self.build_style_menu,
+            callback=lambda: self.build_style_menu(selected_name),
+            selected_name=selected_name,
         )
 
     # ----------------------------------------------------------------------
@@ -746,29 +821,42 @@ def report(
         dialog_class = ReportDialog
 
     dialog = dialog_class(dbstate, uistate, options_class, name, trans_name)
+    if config.get("interface.modern-workspace") and category in (
+        CATEGORY_TEXT,
+        CATEGORY_DRAW,
+    ):
+        try:
+            from ._preview import attach_preview
+        except ImportError:
+            preview_notice = Gtk.Label(
+                label=_(
+                    "Page preview requires Cairo and Pango. All report options remain available."
+                )
+            )
+            preview_notice.set_line_wrap(True)
+            dialog.window.vbox.pack_start(preview_notice, False, False, 6)
+            preview_notice.show()
+            LOG.debug("Native report preview dependencies unavailable", exc_info=True)
+        else:
+            dialog.preview = attach_preview(dialog, report_class)
 
     while True:
         response = dialog.window.run()
         if response == Gtk.ResponseType.OK:
+            if not dialog._report_submission_ready:
+                continue
             dialog.close()
+            generation_started = False
+            operation = activity_for(dbstate).start(ActivityKind.REPORT)
+            outcome = ActivityOutcome.REPORT_FAILED
             try:
-                user = User(uistate=uistate)
+                user = User(uistate=uistate, activity=operation)
                 my_report = report_class(dialog.db, dialog.options, user)
+                generation_started = True
                 my_report.doc.init()
                 my_report.begin_report()
                 my_report.write_report()
                 my_report.end_report()
-
-                # Web reports do not have a target frame
-                # The GtkPrint generator can not be "opened"
-                if (
-                    hasattr(dialog, "open_with_app")
-                    and dialog.open_with_app.get_property("sensitive") == True
-                    and dialog.open_with_app.get_active()
-                ):
-                    out_file = dialog.options.get_output()
-                    open_file_with_default_application(out_file, uistate)
-
             except FilterError as msg:
                 msg1, msg2 = msg.messages()
                 ErrorDialog(msg1, msg2, parent=uistate.window)
@@ -796,8 +884,31 @@ def report(
                 #                else:
                 #                    raise
                 raise
-            except:
-                LOG.error("Failed to run report.", exc_info=True)
+            except Exception as error:
+                LOG.exception("Failed to run report.")
+                _show_report_failure(
+                    dialog, error, uistate, incomplete=generation_started
+                )
+            else:
+                outcome = ActivityOutcome.REPORT_SUCCESS
+                # Web reports do not have a target frame. The GtkPrint
+                # generator can not be opened.
+                if (
+                    hasattr(dialog, "open_with_app")
+                    and dialog.open_with_app.get_property("sensitive") is True
+                    and dialog.open_with_app.get_active()
+                ):
+                    try:
+                        out_file = dialog.options.get_output()
+                        open_file_with_default_application(out_file, uistate)
+                    except Exception as error:
+                        outcome = ActivityOutcome.VIEWER_FAILED
+                        LOG.exception("Report was created but could not be opened.")
+                        _show_report_failure(
+                            dialog, error, uistate, viewer_failure=True
+                        )
+            finally:
+                operation.finish(outcome)
             break
         elif response == Gtk.ResponseType.CANCEL:
             dialog.close()

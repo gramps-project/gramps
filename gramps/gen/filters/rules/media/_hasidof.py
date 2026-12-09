@@ -44,7 +44,7 @@ class HasIdOf(HasGrampsId):
     """Rule that checks for a media object with a specific Gramps ID"""
 
     name = _("Media object with <Id>")
-    description = _("Matches a media object with a specified Gramps ID")
+    description = _("Matches a media object with a specified Record ID")
 
     def prepare(self, db: Database, user):
         data = db._get_raw_media_from_id_data(self.list[0])

@@ -41,6 +41,8 @@ from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
 from ...widgets import SimpleButton
+from ...workspace import ActionLabel
+from ...fieldhelp import ControlShortcut, set_control_shortcuts
 from .grampstab import GrampsTab
 from gramps.gen.errors import WindowActiveError
 from ...utils import match_primary_mask
@@ -118,6 +120,38 @@ class ButtonTab(GrampsTab):
         self.dirty_selection = False
         GrampsTab.__init__(self, dbstate, uistate, track, name)
         self._create_buttons(share_button, move_buttons, jump_button, top_label)
+        tree = getattr(self, "tree", None)
+        if isinstance(tree, Gtk.Widget):
+            set_control_shortcuts(tree, self.get_list_shortcuts)
+
+    def get_list_shortcuts(self) -> tuple[ControlShortcut, ...]:
+        """Describe existing list keys using only declared buttons and edit state."""
+        editable = not self.dirty_selection and not self.dbstate.db.readonly
+        edit = getattr(self, "edit_btn", None)
+        result = [
+            ControlShortcut(
+                "Return",
+                _("Edit the selected detail"),
+                bool(edit and edit.is_sensitive()),
+            ),
+            ControlShortcut(
+                "KP_Enter",
+                _("Edit the selected detail"),
+                bool(edit and edit.is_sensitive()),
+            ),
+        ]
+        for button_name, accelerator, description in (
+            ("del_btn", "Delete", _("Remove the selected detail")),
+            ("add_btn", "Insert", _("Add a detail")),
+            ("share_btn", "<Primary>o", _("Select an existing record")),
+        ):
+            button = getattr(self, button_name, None)
+            if button is not None:
+                available = button.is_sensitive()
+                if button_name in ("del_btn", "add_btn"):
+                    available = available and editable
+                result.append(ControlShortcut(accelerator, description, available))
+        return tuple(result)
 
     def _create_buttons(self, share_button, move_buttons, jump_button, top_label):
         """
@@ -175,6 +209,12 @@ class ButtonTab(GrampsTab):
             self.jump_btn.set_tooltip_text(self._MSG["jump"])
         else:
             self.jump_btn = None
+
+        ActionLabel(self.edit_btn, _("Edit"))
+        ActionLabel(self.add_btn, _("Add"))
+        ActionLabel(self.del_btn, _("Remove"))
+        if self.share_btn:
+            ActionLabel(self.share_btn, _("Select"))
 
         hbox = Gtk.Box()
         hbox.set_spacing(6)

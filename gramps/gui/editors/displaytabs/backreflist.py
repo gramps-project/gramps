@@ -41,6 +41,7 @@ from gi.repository import Gtk
 #
 # -------------------------------------------------------------------------
 from ...widgets import SimpleButton
+from ...workspace import ActionLabel
 from .embeddedlist import EmbeddedList, TEXT_COL, MARKUP_COL, ICON_COL
 from ...utils import edit_object
 
@@ -120,6 +121,8 @@ class BackRefList(EmbeddedList):
         """
         self.edit_btn = SimpleButton("gtk-edit", self.edit_button_clicked)
         self.edit_btn.set_tooltip_text(_("Edit reference"))
+
+        ActionLabel(self.edit_btn, _("Edit"))
 
         hbox = Gtk.Box()
         hbox.set_spacing(6)

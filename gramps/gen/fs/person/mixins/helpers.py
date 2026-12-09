@@ -20,7 +20,7 @@
 
 from __future__ import annotations
 
-import time
+from datetime import datetime, timezone
 from typing import Any, TYPE_CHECKING
 
 from gramps.gen.const import GRAMPS_LOCALE as glocale
@@ -41,6 +41,51 @@ FS_DIRECT_TAGS = {
 }
 
 FS_MENTION_ONLY = {"http://gedcomx.org/Name", "http://gedcomx.org/Gender"}
+
+
+def source_reference_metadata(person: Any) -> dict[str, dict[str, Any]]:
+    """Collect cached reference metadata without fetching or mutating provider data."""
+    metadata: dict[str, dict[str, Any]] = {}
+    latest: dict[str, float] = {}
+    for attachment in fs_utilities.source_attachments(person):
+        reference = attachment.reference
+        identifier = reference.descriptionId
+        if not identifier:
+            continue
+        entry = metadata.setdefault(
+            identifier,
+            {"tags": set(), "kind": "Mention", "contributor": "", "modified": ""},
+        )
+        for tag in reference.tags or ():
+            if tag.resource:
+                entry["tags"].add(tag.resource)
+        attribution = reference.attribution
+        modified = getattr(attribution, "modified", None)
+        contributor = (
+            getattr(getattr(attribution, "contributor", None), "resourceId", "") or ""
+        )
+        if (
+            isinstance(modified, (int, float))
+            and not isinstance(modified, bool)
+            and modified > 0
+        ):
+            try:
+                formatted = datetime.fromtimestamp(
+                    modified / 1000, timezone.utc
+                ).strftime("%Y-%m-%dT%H:%M:%SZ")
+            except (ValueError, OverflowError, OSError):
+                continue
+            if modified >= latest.get(identifier, 0):
+                latest[identifier] = modified
+                entry["modified"] = formatted
+                entry["contributor"] = contributor
+        elif contributor and not entry["contributor"] and identifier not in latest:
+            entry["contributor"] = contributor
+    for entry in metadata.values():
+        tags = entry["tags"]
+        entry["kind"] = "Direct" if tags - FS_MENTION_ONLY else "Mention"
+        entry["tags"] = sorted(tags)
+    return metadata
 
 
 class HelpersMixin:
@@ -103,67 +148,8 @@ class HelpersMixin:
 
     def _gather_sr_meta(self, fsid: str) -> dict[str, dict[str, Any]]:
         self._ensure_sources_cached(fsid)
-        fs_person = deserialize.Person.index.get(fsid) or deserialize.Person()
-
-        meta: dict[str, dict[str, Any]] = {}
-
-        def add(sr: Any) -> None:
-            sdid = getattr(sr, "descriptionId", None)
-            if not sdid:
-                return
-
-            entry = meta.setdefault(
-                sdid,
-                {"tags": set(), "kind": "Mention", "contributor": "", "modified": ""},
-            )
-
-            try:
-                for t in getattr(sr, "tags", []) or []:
-                    val = getattr(t, "resource", None) or str(t)
-                    if val:
-                        entry["tags"].add(val)
-            except Exception:
-                pass
-
-            try:
-                attr = getattr(sr, "attribution", None)
-                rid = (
-                    getattr(getattr(attr, "contributor", None), "resourceId", "")
-                    if attr
-                    else ""
-                )
-                mod_ms = getattr(attr, "modified", None)
-                mod_iso = ""
-                if isinstance(mod_ms, (int, float)):
-                    mod_iso = time.strftime(
-                        "%Y-%m-%dT%H:%M:%SZ", time.gmtime(mod_ms / 1000.0)
-                    )
-
-                def _to_ts(s: str) -> float:
-                    try:
-                        return time.mktime(time.strptime(s, "%Y-%m-%dT%H:%M:%SZ"))
-                    except Exception:
-                        return 0
-
-                if _to_ts(mod_iso) >= _to_ts(str(entry["modified"])):
-                    entry["contributor"] = rid or str(entry["contributor"])
-                    entry["modified"] = mod_iso or str(entry["modified"])
-            except Exception:
-                pass
-
-        for sr in getattr(fs_person, "sources", []) or []:
-            add(sr)
-
-        for rel in getattr(fs_person, "_spouses", []) or []:
-            for sr in getattr(rel, "sources", []) or []:
-                add(sr)
-
-        for sdid, entry in meta.items():
-            tags = list(entry["tags"])
-            entry["kind"] = self._classify_simple(tags)
-            entry["tags"] = tags
-
-        return meta
+        person = deserialize.Person.index.get(fsid)
+        return source_reference_metadata(person) if person is not None else {}
 
     def _label_for_person_id(self, pid: str) -> str:
         try:

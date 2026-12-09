@@ -19,7 +19,6 @@
 
 from __future__ import annotations
 
-import os
 import logging
 import email.utils
 import time
@@ -33,12 +32,12 @@ from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.db import DbTxn
 
 from gramps.gen.fs import tree
+from gramps.gen.fs import lifecycle
 import gramps.gui.fs.person.fsg_sync as FSG_Sync
 from gramps.gen.fs import db_familysearch
 from gramps.gen.fs.compare import compare_fs_to_gramps
 from gramps.gen.fs import utils as fs_utilities
-import gramps.gen.fs.person.mixins.cache as cache_mod
-from gramps.gen.fs.person.mixins.cache import CacheMixin, _FsCache
+from gramps.gen.fs.person.mixins.cache import CacheMixin
 from gramps.gen.fs.person.mixins.helpers import HelpersMixin
 from gramps.gui.fs.manager import get_session
 from gramps.gui.fs.person.mixins.compare_gtk import CompareGtkMixin
@@ -91,20 +90,18 @@ class CompareWindow:
             WarningDialog(_("FamilySearch is not configured (no session)."))
             return
 
+        lifecycle.watch_database(self.dbstate)
+        lifecycle.bind_context(sess, self.dbstate.db)
+
         try:
             tree._fs_session = sess
         except Exception:
             pass
 
-        try:
-            if self.fsid:
-                try:
-                    db = self.dbstate.db
-                except Exception:
-                    db = self.dbstate.get_database()
-                fs_utilities.link_gramps_fs_id(db, self.person, self.fsid)
-        except Exception:
-            pass
+        # Comparison is a preview. Linking belongs to an explicit editing action.
+        if self.fsid and fs_utilities.get_fsftid(self.person) != self.fsid:
+            WarningDialog(_("Link this profile explicitly before comparing it."))
+            return
 
         # parent window
         parent_win = self.parent or getattr(self.uistate, "window", None)
@@ -191,11 +188,6 @@ class CompareWindow:
             FSG_Sync.FSG_Sync.fs_Tree._getsources = False
 
         _Shim.fs_Tree = FSG_Sync.FSG_Sync.fs_Tree
-
-        # Ensure cache exists (CacheMixin uses self.__class__._cache)
-        if not getattr(_Shim, "_cache", None):
-            base_dir = os.path.dirname(cache_mod.__file__)
-            _Shim._cache = _FsCache(base_dir)
 
         shim = _Shim(self.dbstate, self.uistate, person_handle, parent_win)
         try:

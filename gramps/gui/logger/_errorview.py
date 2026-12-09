@@ -33,7 +33,7 @@ from gramps.gen.const import URL_MANUAL_PAGE
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.sgettext
-from ._errorreportassistant import ErrorReportAssistant
+from ._errorreportassistant import ErrorDetailSnapshot, ErrorReportAssistant
 from ..display import display_help
 from ..utils import get_display_size
 from ..managedwindow import ManagedWindow
@@ -60,7 +60,7 @@ class ErrorView(ManagedWindow):
         # the self.top.run() below makes Gtk make it modal, so any change to
         # the previous line's "modal" would require that line to be changed
 
-        self._error_detail = error_detail
+        self._error_detail = ErrorDetailSnapshot(error_detail)
         self._rotate_handler = rotate_handler
         self.p_width = None  # may or may not be changed in draw_window
         self.p_height = None
@@ -110,7 +110,7 @@ class ErrorView(ManagedWindow):
     def help_clicked(self):
         """Display the relevant portion of Gramps manual"""
 
-        display_help(WIKI_HELP_PAGE, WIKI_HELP_SEC)
+        display_help(WIKI_HELP_PAGE, WIKI_HELP_SEC, parent=self.top)
 
     def draw_window(self):
         title = "%s - Gramps" % _("Error Report")

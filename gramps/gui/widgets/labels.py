@@ -140,6 +140,17 @@ class LinkLabel(Gtk.EventBox):
             self.connect("enter-notify-event", self.enter_text, handle)
             self.connect("leave-notify-event", self.leave_text, handle)
             self.connect("realize", realize_cb)
+        self.connect("style-updated", self.cb_link_style_updated)
+
+    def cb_link_style_updated(self, widget: Gtk.Widget) -> None:
+        """Keep generated link markup readable when the desktop palette changes."""
+        colour = get_link_color(self.get_style_context())
+        if colour != self.color:
+            self.decoration = self.decoration.replace(self.color, colour)
+            self.color = colour
+            self.label.set_markup(
+                "<span %s>%s</span>" % (self.decoration, self.orig_text)
+            )
 
     def set_padding(self, x, y):
         self.label.set_margin_start(x)

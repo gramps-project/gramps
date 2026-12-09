@@ -124,18 +124,22 @@ class SrcAttrEmbedList(EmbeddedList):
         # self.curr_cellr = cellr
         # self.curr_celle = celle
 
-    def on_value_edited(self, cell, path, new_text, colnr):
-        """
-        Edit happened. The model is updated and the attr objects updated.
-        colnr must be the column in the model.
-        """
-        node = self.model.get_iter(path)
-        self.model.set_value(node, colnr, new_text)
-        ## Now we need to update the data in the object driving the editor.
-        # path appears to be a string
-        path = int(path)
-        attr = self.data[path]
+    def on_value_edited(
+        self, cell: object, path: str, new_text: str, colnr: int
+    ) -> None:
+        """Update the displayed payload, retaining stored order under sorting."""
+        if self.dbstate.db.readonly:
+            return
+        try:
+            node = self.model.get_iter(path)
+        except (TypeError, ValueError):
+            return
+        attr = self.model.get_value(node, self._HANDLE_COL)
+        if not any(item is attr for item in self.data):
+            return
         attr.set_value(new_text)
+        self.changed = True
+        self.model.set_value(node, colnr, new_text)
 
     def add_button_clicked(self, obj):
         pname = ""

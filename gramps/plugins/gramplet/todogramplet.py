@@ -17,203 +17,229 @@
 # with this program; if not, see <https://www.gnu.org/licenses/>.
 #
 
+"""Read every whole-tree To Do Note, including shared and unattached Notes."""
+
 # -------------------------------------------------------------------------
-#
-# Gtk modules
-#
+# Standard Python modules
+# -------------------------------------------------------------------------
+from collections.abc import Iterator
+from typing import Any
+
+# -------------------------------------------------------------------------
+# GTK/Gnome modules
 # -------------------------------------------------------------------------
 from gi.repository import Gtk
 
 # -------------------------------------------------------------------------
-#
 # Gramps modules
-#
 # -------------------------------------------------------------------------
-from gramps.gen.plug import Gramplet
-from gramps.gui.widgets.styledtexteditor import StyledTextEditor
-from gramps.gui.widgets import SimpleButton
-from gramps.gen.lib import StyledText, Note, NoteType
-from gramps.gen.filters import GenericFilterFactory, rules
-from gramps.gen.utils.db import navigation_label
 from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.errors import WindowActiveError
+from gramps.gen.lib import Note, NoteType
+from gramps.gui.editors import EditNote
+from gramps.gui.researchquestions import attach_question_to_record
+from gramps.plugins.gramplet.notes import Notes
 
 _ = glocale.translation.gettext
 
 
-class ToDoGramplet(Gramplet):
-    """
-    Displays all the To Do notes in the database.
-    """
+# -------------------------------------------------------------------------
+# ToDoGramplet
+# -------------------------------------------------------------------------
+class ToDoGramplet(Notes):
+    """Retain whole-tree scope and complete linked-owner contexts for each Note."""
 
-    def init(self):
-        self.gui.WIDGET = self.build_gui()
-        self.gui.get_container_widget().remove(self.gui.textview)
-        self.gui.get_container_widget().add(self.gui.WIDGET)
-        self.gui.WIDGET.show()
+    root_kind = "Note"
+    note_type = NoteType.TODO
+    edit_label = _("Edit shared To Do Note")
+    observed_kinds = Notes.observed_kinds + ("dnatest", "dnamatch")
 
-    def build_gui(self):
-        """
-        Build the GUI interface.
-        """
-        top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-
-        hbox = Gtk.Box()
-        self.left = SimpleButton("go-previous", self.left_clicked)
-        self.left.set_tooltip_text(_("Previous To Do note"))
-        self.left.set_sensitive(False)
-        hbox.pack_start(self.left, False, False, 0)
-        self.right = SimpleButton("go-next", self.right_clicked)
-        self.right.set_tooltip_text(_("Next To Do note"))
-        self.right.set_sensitive(False)
-        hbox.pack_start(self.right, False, False, 0)
-        self.edit = SimpleButton("gtk-edit", self.edit_clicked)
-        self.edit.set_tooltip_text(_("Edit the selected To Do note"))
-        self.edit.set_sensitive(False)
-        hbox.pack_start(self.edit, False, False, 0)
-        self.new = SimpleButton("document-new", self.new_clicked)
-        self.new.set_tooltip_text(_("Add a new To Do note"))
-        hbox.pack_start(self.new, False, False, 0)
-        self.page = Gtk.Label()
-        hbox.pack_end(self.page, False, False, 10)
-
-        self.title = Gtk.Label(halign=Gtk.Align.START)
-        self.title.set_line_wrap(True)
-
-        scrolledwindow = Gtk.ScrolledWindow()
-        scrolledwindow.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        self.texteditor = StyledTextEditor()
-        self.texteditor.set_editable(False)
-        self.texteditor.set_wrap_mode(Gtk.WrapMode.WORD)
-        scrolledwindow.add(self.texteditor)
-
-        top.pack_start(hbox, False, False, 0)
-        top.pack_start(self.title, False, False, 4)
-        top.pack_start(scrolledwindow, True, True, 0)
-        top.show_all()
-        return top
-
-    def main(self):
-        self.get_notes()
-
-    def get_note_list(self):
-        """
-        Get a list of all To Do notes.
-        """
-        all_notes = self.dbstate.db.get_note_handles()
-        FilterClass = GenericFilterFactory("Note")
-        filter = FilterClass()
-        filter.add_rule(rules.note.HasType(["To Do"]))
-        note_list = filter.apply(self.dbstate.db, all_notes)
-        return note_list
-
-    def get_notes(self):
-        """
-        Display all the To Do notes.
-        """
-        self.left.set_sensitive(False)
-        self.right.set_sensitive(False)
-        self.edit.set_sensitive(False)
-        self.texteditor.set_text(StyledText())
-        self.note_list = self.get_note_list()
-        self.page.set_text("")
-        self.title.set_text("")
-        if len(self.note_list) > 0:
-            self.set_has_data(True)
-            self.edit.set_sensitive(True)
-            if len(self.note_list) > 1:
-                self.right.set_sensitive(True)
-            self.current = 0
-            self.display_note()
-        else:
-            self.set_has_data(False)
-
-    def clear_text(self):
-        self.left.set_sensitive(False)
-        self.right.set_sensitive(False)
-        self.edit.set_sensitive(False)
-        self.texteditor.set_text(StyledText())
-        self.page.set_text("")
-        self.title.set_text("")
-        self.current = 0
-
-    def display_note(self):
-        """
-        Display the current note.
-        """
-        note_handle = self.note_list[self.current]
-        note = self.dbstate.db.get_note_from_handle(note_handle)
-        obj = [x for x in self.dbstate.db.find_backlink_handles(note_handle)]
-        if obj:
-            name, obj = navigation_label(self.dbstate.db, obj[0][0], obj[0][1])
-            self.title.set_text(name)
-        else:
-            self.title.set_text(_("Unattached"))
-        self.texteditor.set_text(note.get_styledtext())
-        self.page.set_text(
-            _("%(current)d of %(total)d")
-            % {"current": self.current + 1, "total": len(self.note_list)}
+    def current(self, snapshot: dict[str, Any] | None) -> bool:
+        """Whole-tree readings do not depend on any view's active record."""
+        return bool(
+            snapshot is not None
+            and not self._closed
+            and self.dbstate.is_open()
+            and snapshot["db"] is self.dbstate.db
+            and snapshot["db"].is_open()
+            and snapshot["revision"] == self._revision
         )
 
-    def left_clicked(self, button):
-        """
-        Display the previous note.
-        """
-        if self.current > 0:
-            self.current -= 1
-            self.right.set_sensitive(True)
-            if self.current == 0:
-                self.left.set_sensitive(False)
-            self.display_note()
+    def read_rows(self, run: dict[str, Any], root: Any) -> Iterator[None]:
+        """Capture all native To Do Notes and every returned backlink owner."""
+        run["ordered"] = []
+        run["root_label"] = _("Whole-tree To Do Notes")
+        for index, handle in enumerate(self.db.get_note_handles()):
+            note = self.record(self.db, "Note", handle)
+            if note is None or note.get_type() != NoteType.TODO:
+                yield None
+                continue
+            owner = self.capture_owner(run, "Note", note, None)
+            self.append_note(run, note, handle, owner, index, (handle,))
+            entry = run["ordered"][-1]
+            entry["contexts"] = []
+            context_lines = []
+            try:
+                for occurrence, (kind, owner_handle) in enumerate(
+                    self.db.find_backlink_handles(handle)
+                ):
+                    linked = self.record(self.db, kind, owner_handle)
+                    if linked is None:
+                        context_lines.append(
+                            _("Linked owner unavailable: %(type)s %(handle)s")
+                            % {"type": _(kind), "handle": owner_handle}
+                        )
+                    else:
+                        target = self.capture_owner(run, kind, linked, occurrence)
+                        entry["contexts"].append(target)
+                        count = getattr(linked, "get_note_list", lambda: [])().count(
+                            handle
+                        )
+                        label = self.identity(self.db, kind, linked)
+                        context_lines.append(
+                            _("%(owner)s: %(context)s")
+                            % {
+                                "owner": label,
+                                "context": (
+                                    glocale.translation.ngettext(
+                                        "%d direct Note attachment",
+                                        "%d direct Note attachments",
+                                        count,
+                                    )
+                                    % count
+                                    if count
+                                    else _(
+                                        "Reference inside this record or its details"
+                                    )
+                                ),
+                            }
+                        )
+                    yield None
+            except NotImplementedError:
+                context_lines.append(
+                    _("Linked owners are unavailable for this database view.")
+                )
+            entry["detail"] += "\n" + "\n".join(context_lines or [_("Unattached")])
+            yield None
 
-    def right_clicked(self, button):
-        """
-        Display the next note.
-        """
-        if self.current < len(self.note_list) - 1:
-            self.current += 1
-            self.left.set_sensitive(True)
-            if self.current == len(self.note_list) - 1:
-                self.right.set_sensitive(False)
-            self.display_note()
+    def fresh_owner(self, snapshot: dict[str, Any], target: dict[str, Any]) -> Any:
+        """Recheck the original tree and typed saved owner without an active-root test."""
+        if not self.current(snapshot):
+            self.status.set_text(
+                _(
+                    "This whole-tree reading is out of date. Refresh before opening records."
+                )
+            )
+            return None
+        if target["handle"] is None:
+            return target
+        record = self.record(snapshot["db"], target["kind"], target["handle"])
+        if record is None or record.serialize() != target["signature"]:
+            self.status.set_text(
+                _(
+                    "The captured record changed or is unavailable. Refresh the complete reading."
+                )
+            )
+            return None
+        return record
 
-    def get_has_data(self):
-        """
-        Return True if the gramplet has data, else return False.
-        """
-        if self.get_note_list():
-            return True
-        return False
+    def add_menu_actions(
+        self, menu: Gtk.Menu, snapshot: dict[str, Any], entry: dict[str, Any] | None
+    ) -> None:
+        """Expose all linked owners and keep standalone creation independent of them."""
+        manager = self.uistate.viewmanager
+        readable = bool(
+            self.current(snapshot)
+            and manager is not None
+            and manager.hpane.get_sensitive()
+        )
+        writable = readable and not snapshot["db"].readonly
+        if entry is not None:
+            for target in entry["contexts"]:
+                self.menu_item(
+                    menu,
+                    _("Open linked owner: %s") % target["label"],
+                    snapshot,
+                    entry,
+                    "owner",
+                    readable,
+                    target,
+                )
+            for kind in (
+                "Person",
+                "Family",
+                "Event",
+                "Place",
+                "Source",
+                "Citation",
+                "Repository",
+                "Media",
+            ):
+                self.menu_item(
+                    menu,
+                    _("Attach this To Do Note to %s") % _(kind),
+                    snapshot,
+                    entry,
+                    "attach:" + kind,
+                    writable,
+                    entry["owner"],
+                )
+        target = {"kind": "Note", "handle": None, "signature": None}
+        self.menu_item(
+            menu,
+            _("Create unattached To Do Note"),
+            snapshot,
+            None,
+            "standalone",
+            writable,
+            target,
+        )
 
-    def edit_clicked(self, obj):
-        """
-        Edit current To Do note.
-        """
-        from gramps.gui.editors import EditNote
+    def dispatch(
+        self,
+        manager: Any,
+        snapshot: dict[str, Any],
+        entry: dict[str, Any] | None,
+        operation: str,
+        target: dict[str, Any],
+    ) -> str:
+        """Keep shared Note editing, exact linked owners and explicit attachment separate."""
+        if operation == "standalone":
+            note = Note()
+            note.set_type(NoteType.TODO)
+            try:
+                EditNote(
+                    self.dbstate, self.uistate, [], note, extratype=[NoteType.TODO]
+                )
+            except WindowActiveError:
+                return _("Finish the open Note editor before creating a To Do Note.")
+            return _(
+                "Save the native Note to keep it; it remains unattached until explicitly reused on an owner."
+            )
+        if operation.startswith("attach:") and entry is not None:
+            return attach_question_to_record(
+                manager,
+                snapshot["db"],
+                entry["handle"],
+                entry["record_signature"],
+                operation.split(":", 1)[1],
+            )
+        if operation == "owner" and entry is not None:
+            note = self.record(snapshot["db"], "Note", entry["handle"])
+            if note is None or note.serialize() != entry["record_signature"]:
+                return _(
+                    "The To Do Note changed or is unavailable. Refresh the reading."
+                )
+        return super().dispatch(manager, snapshot, entry, operation, target)
 
-        note_handle = self.note_list[self.current]
-        note = self.dbstate.db.get_note_from_handle(note_handle)
-        try:
-            EditNote(self.gui.dbstate, self.gui.uistate, [], note)
-        except AttributeError:
-            pass
-
-    def new_clicked(self, obj):
-        """
-        Create a new To Do note.
-        """
-        from gramps.gui.editors import EditNote
-
-        note = Note()
-        note.set_type(NoteType.TODO)
-        try:
-            EditNote(self.gui.dbstate, self.gui.uistate, [], note)
-        except AttributeError:
-            pass
-
-    def update_has_data(self):
-        self.set_has_data(self.get_has_data())
-
-    def db_changed(self):
-        self.connect(self.dbstate.db, "note-add", self.update)
-        self.connect(self.dbstate.db, "note-delete", self.update)
-        self.connect(self.dbstate.db, "note-update", self.update)
+    def update_has_data(self) -> None:
+        """Keep native dashboard visibility for unattached and shared whole-tree Notes."""
+        if not self.dbstate.is_open():
+            self.set_has_data(False)
+            return
+        for handle in self.dbstate.db.get_note_handles():
+            note = self.record(self.dbstate.db, "Note", handle)
+            if note is not None and note.get_type() == NoteType.TODO:
+                self.set_has_data(True)
+                return
+        self.set_has_data(False)

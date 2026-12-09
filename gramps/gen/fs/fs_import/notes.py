@@ -18,21 +18,31 @@
 #
 
 from __future__ import annotations
+from typing import Any
 
 from gramps.gen.lib import Note, NoteType, StyledText, StyledTextTag, StyledTextTagType
+from gramps.gen.types import NoteHandle
 
-from . import _
 
-
-def add_note(db, txn, fs_note, existing_note_handles):
+def add_note(
+    db: Any, txn: Any, fs_note: Any, existing_note_handles: list[NoteHandle]
+) -> Note:
+    """Reuse an exact note within its owner, retaining anonymous note text."""
     for nh in existing_note_handles:
         n = db.get_note_from_handle(nh)
-        title = _(n.type.xml_str())
-        if title == fs_note.subject:
+        if (
+            not fs_note.id
+            and n.get_type() == NoteType(fs_note.subject)
+            and n.get() == (fs_note.text or "")
+        ):
+            return n
+        if n.get_type() == NoteType(fs_note.subject):
             for tag in n.text.get_tags():
                 if tag.name == StyledTextTagType.LINK:
                     fs_id = tag.value
-                    if title == fs_note.subject and fs_id == "_fsftid=" + fs_note.id:
+                    if fs_id == "_fsftid=" + (
+                        fs_note.id or ""
+                    ) and n.get() == "\ufeff" + (fs_note.text or ""):
                         return n
 
     gr_note = Note()
@@ -48,6 +58,8 @@ def add_note(db, txn, fs_note, existing_note_handles):
             )
         ]
         gr_note.set_styledtext(StyledText("\ufeff" + (fs_note.text or ""), tags))
+    else:
+        gr_note.set_styledtext(StyledText(fs_note.text or ""))
 
     db.add_note(gr_note, txn)
     db.commit_note(gr_note, txn)

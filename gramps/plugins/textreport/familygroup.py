@@ -619,7 +619,13 @@ class FamilyGroup(Report):
                     else:
                         self.dump_child_event("FGR-TextChild1", ev_name, mrg)
 
-    def dump_family(self, family_handle, generation):
+    def dump_family(self, family_handle, generation, ancestors=()):
+        if family_handle in ancestors:
+            raise ReportError(
+                _("Recursive family cycle"),
+                _("A family was reached again on the same descendant path."),
+            )
+        ancestors = (*ancestors, family_handle)
         family = self.db.get_family_from_handle(family_handle)
         family_toc_name = family_name(family, self.db)
 
@@ -669,14 +675,20 @@ class FamilyGroup(Report):
                 for child_family_handle in child.get_family_handle_list():
                     if child_family_handle != family_handle:
                         self.doc.page_break()
-                        self.dump_family(child_family_handle, (generation + 1))
+                        self.dump_family(child_family_handle, generation + 1, ancestors)
 
-    def write_report(self):
+    def selected_family_handles(self):
+        """Return the exact sorted family set selected by the report filter."""
         flist = self.db.get_family_handles(sort_handles=True, locale=self._locale)
         if not self.filter:
-            fam_list = flist
-        else:
-            fam_list = self.filter.apply(self.db, flist, user=self._user)
+            return flist
+        return self.filter.apply(self.db, flist, user=self._user)
+
+    def write_report(self):
+        """Write selected family reports using one filter evaluation."""
+        fam_list = getattr(self, "_preview_family_handles", None)
+        if fam_list is None:
+            fam_list = self.selected_family_handles()
         if fam_list:
             with self._user.progress(
                 _("Family Group Report"), _("Writing families"), len(fam_list)

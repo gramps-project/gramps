@@ -23,7 +23,7 @@ _ = glocale.translation.sgettext
 
 from gi.repository import GLib, Gtk
 
-from gramps.gen.errors import WindowActiveError
+from gramps.gen.errors import HandleError, WindowActiveError
 from gramps.gen.lib import SharedAncestor
 from gramps.gen.display.name import displayer as name_displayer
 from gramps.gui.ddtargets import DdTargets
@@ -50,8 +50,15 @@ class SharedAncestorModel(Gtk.ListStore):
         for anc in ancestor_list:
             handle = anc.get_person_handle()
             if handle:
-                person = db.get_person_from_handle(handle)
-                person_name = name_displayer.display(person) if person else _("Unknown")
+                try:
+                    person = db.get_person_from_handle(handle)
+                except HandleError:
+                    person = None
+                person_name = (
+                    name_displayer.display(person)
+                    if person
+                    else _("Unavailable person (%s)") % handle
+                )
             else:
                 person_name = _("(unidentified)")
             conf = anc.get_confidence()

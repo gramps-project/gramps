@@ -16,477 +16,253 @@
 # with this program; if not, see <https://www.gnu.org/licenses/>.
 #
 
+"""Read owner To Do Notes and safely retain native immediate attachment saves."""
+
 # -------------------------------------------------------------------------
-#
-# Gtk modules
-#
+# Standard Python modules
+# -------------------------------------------------------------------------
+from copy import deepcopy
+from typing import Any
+
+# -------------------------------------------------------------------------
+# GTK/Gnome modules
 # -------------------------------------------------------------------------
 from gi.repository import Gtk
 
 # -------------------------------------------------------------------------
-#
 # Gramps modules
-#
 # -------------------------------------------------------------------------
-from gramps.gen.plug import Gramplet
-from gramps.gui.widgets.styledtexteditor import StyledTextEditor
-from gramps.gui.widgets import SimpleButton
-from gramps.gui.dialog import WarningDialog
-from gramps.gen.lib import StyledText, Note, NoteType
+from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.db import DbTxn
 from gramps.gen.errors import WindowActiveError
-from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.lib import Note, NoteType
+from gramps.gui.dialog import WarningDialog
+from gramps.gui.editors import EDITORS, EditNote
+from gramps.gui.evidenceinspector import EVIDENCE_TABS
+from gramps.gui.mediaattachments import attachment_edit_error
+from gramps.gui.selectors import SelectorFactory
+from gramps.plugins.gramplet.notes import NotesOf
 
 _ = glocale.translation.gettext
 
 
-class ToDo(Gramplet):
-    """
-    Displays the To Do notes for an object.
-    """
+# -------------------------------------------------------------------------
+# ToDo
+# -------------------------------------------------------------------------
+class ToDo(NotesOf):
+    """Keep original Note Save then immediate Attach Note as separate transactions."""
 
-    def init(self):
-        self.gui.WIDGET = self.build_gui()
-        self.gui.get_container_widget().remove(self.gui.textview)
-        self.gui.get_container_widget().add(self.gui.WIDGET)
-        self.gui.WIDGET.show()
+    note_type = NoteType.TODO
+    edit_label = _("Edit shared To Do Note")
 
-    def build_gui(self):
-        """
-        Build the GUI interface.
-        """
-        top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-
-        hbox = Gtk.Box()
-        self.left = SimpleButton("go-previous", self.left_clicked)
-        self.left.set_tooltip_text(_("Previous To Do note"))
-        self.left.set_sensitive(False)
-        hbox.pack_start(self.left, False, False, 0)
-        self.right = SimpleButton("go-next", self.right_clicked)
-        self.right.set_tooltip_text(_("Next To Do note"))
-        self.right.set_sensitive(False)
-        hbox.pack_start(self.right, False, False, 0)
-        self.edit = SimpleButton("gtk-edit", self.edit_clicked)
-        self.edit.set_tooltip_text(_("Edit the selected To Do note"))
-        self.edit.set_sensitive(False)
-        hbox.pack_start(self.edit, False, False, 0)
-        self.new = SimpleButton("document-new", self.new_clicked)
-        self.new.set_tooltip_text(_("Add a new To Do note"))
-        hbox.pack_start(self.new, False, False, 0)
-        self.page = Gtk.Label()
-        hbox.pack_end(self.page, False, False, 10)
-
-        scrolledwindow = Gtk.ScrolledWindow()
-        scrolledwindow.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        self.texteditor = StyledTextEditor()
-        self.texteditor.set_editable(False)
-        self.texteditor.set_wrap_mode(Gtk.WrapMode.WORD)
-        scrolledwindow.add(self.texteditor)
-
-        top.pack_start(hbox, False, False, 0)
-        top.pack_start(scrolledwindow, True, True, 0)
-        top.show_all()
-        return top
-
-    def get_note_list(self, obj):
-        """
-        Get a list of To Do notes for the current object.
-        """
-        note_list = []
-        for note_handle in obj.get_note_list():
-            note = self.dbstate.db.get_note_from_handle(note_handle)
-            if int(note.get_type()) == NoteType.TODO:
-                note_list.append(note.get_handle())
-        return note_list
-
-    def get_notes(self, obj):
-        """
-        Display the To Do notes for the current object.
-        """
-        self.obj = obj
-        self.left.set_sensitive(False)
-        self.right.set_sensitive(False)
-        self.edit.set_sensitive(False)
-        self.texteditor.set_text(StyledText())
-        self.note_list = self.get_note_list(obj)
-        self.page.set_text("")
-        if len(self.note_list) > 0:
-            self.set_has_data(True)
-            self.edit.set_sensitive(True)
-            if len(self.note_list) > 1:
-                self.right.set_sensitive(True)
-            self.current = 0
-            self.display_note()
-        else:
-            self.set_has_data(False)
-
-    def clear_text(self):
-        self.left.set_sensitive(False)
-        self.right.set_sensitive(False)
-        self.edit.set_sensitive(False)
-        self.texteditor.set_text(StyledText())
-        self.page.set_text("")
-        self.current = 0
-
-    def display_note(self):
-        """
-        Display the current note.
-        """
-        note_handle = self.note_list[self.current]
-        note = self.dbstate.db.get_note_from_handle(note_handle)
-        self.texteditor.set_text(note.get_styledtext())
-        self.page.set_text(
-            _("%(current)d of %(total)d")
-            % {"current": self.current + 1, "total": len(self.note_list)}
+    def add_menu_actions(
+        self, menu: Gtk.Menu, snapshot: dict[str, Any], entry: dict[str, Any] | None
+    ) -> None:
+        """Capture the fixed registration owner rather than the active view's type."""
+        if not snapshot["owners"]:
+            return
+        manager = self.uistate.viewmanager
+        writable = bool(
+            self.current(snapshot)
+            and manager is not None
+            and manager.hpane.get_sensitive()
+            and not snapshot["db"].readonly
+        )
+        owner = snapshot["owners"][0]
+        self.menu_item(
+            menu,
+            _("Create To Do Note for owner"),
+            snapshot,
+            None,
+            "create",
+            writable,
+            owner,
+        )
+        self.menu_item(
+            menu,
+            _("Reuse existing To Do Note for owner"),
+            snapshot,
+            None,
+            "reuse",
+            writable,
+            owner,
         )
 
-    def left_clicked(self, button):
-        """
-        Display the previous note.
-        """
-        if self.current > 0:
-            self.current -= 1
-            self.right.set_sensitive(True)
-            if self.current == 0:
-                self.left.set_sensitive(False)
-            self.display_note()
+    def dispatch(
+        self,
+        manager: Any,
+        snapshot: dict[str, Any],
+        entry: dict[str, Any] | None,
+        operation: str,
+        target: dict[str, Any],
+    ) -> str:
+        """Create with captured immediate persistence; stage new reuse in native owner."""
+        if operation == "create":
+            return self.create_for_owner(manager, snapshot, target)
+        if operation == "reuse":
+            return self.reuse_for_owner(manager, snapshot, target)
+        return super().dispatch(manager, snapshot, entry, operation, target)
 
-    def right_clicked(self, button):
-        """
-        Display the next note.
-        """
-        if self.current < len(self.note_list) - 1:
-            self.current += 1
-            self.left.set_sensitive(True)
-            if self.current == len(self.note_list) - 1:
-                self.right.set_sensitive(False)
-            self.display_note()
+    def create_for_owner(
+        self, manager: Any, snapshot: dict[str, Any], target: dict[str, Any]
+    ) -> str:
+        """Attach a separately saved Note only to its original freshly read owner."""
+        database = snapshot["db"]
+        owner = self.fresh_owner(snapshot, target)
+        if owner is None:
+            return _("The original owner changed. Refresh before creating a Note.")
+        kind, handle = target["kind"], target["handle"]
+        handles = tuple(owner.get_note_list())
+        note = Note()
+        note.set_type(NoteType.TODO)
+        uistate = self.uistate
 
-    def get_has_data(self, obj):
-        """
-        Return True if the gramplet has data, else return False.
-        """
-        if obj is None:
-            return False
-        if self.get_note_list(obj):
-            return True
-        return False
+        def cb_created(saved: Note) -> None:
+            """Never commit the mutable displayed owner or a replacement tree."""
+            error = attachment_edit_error(manager, database)
+            if not error:
+                fresh = self.record(database, kind, handle)
+                linked = self.record(database, "Note", saved.handle)
+                if fresh is None:
+                    error = _("The original owner is unavailable.")
+                elif tuple(fresh.get_note_list()) != handles:
+                    error = _(
+                        "The original owner's Note list changed while the Note was being edited."
+                    )
+                elif linked is None or linked.serialize() != saved.serialize():
+                    error = _("The separately saved Note changed or is unavailable.")
+                else:
+                    try:
+                        with DbTxn(_("Attach Note"), database) as transaction:
+                            fresh = self.record(database, kind, handle)
+                            if fresh is None or tuple(fresh.get_note_list()) != handles:
+                                error = _(
+                                    "The original owner's Note list changed before attachment."
+                                )
+                            else:
+                                fresh.add_note(saved.handle)
+                                database.method("commit_%s", kind)(fresh, transaction)
+                    except Exception:
+                        error = _(
+                            "The attachment save could not finish. Inspect the original owner before retrying."
+                        )
+            if error:
+                WarningDialog(
+                    _("Note attachment not completed"),
+                    error
+                    + "\n"
+                    + _(
+                        "The Note was saved separately. Reuse it from the original tree after reviewing the owner."
+                    ),
+                    parent=uistate.window,
+                )
+            elif not self._closed:
+                self.update()
 
-    def edit_clicked(self, obj):
-        """
-        Edit current To Do note.
-        """
-        from gramps.gui.editors import EditNote
-
-        note_handle = self.note_list[self.current]
-        note = self.dbstate.db.get_note_from_handle(note_handle)
         try:
-            EditNote(self.gui.dbstate, self.gui.uistate, [], note)
-        except WindowActiveError:
-            pass
-
-    def new_clicked(self, obj):
-        """
-        Create a new To Do note.
-        """
-        nav_type = self.uistate.viewmanager.active_page.navigation_type()
-        active_handle = self.get_active(nav_type)
-        if active_handle:
-            from gramps.gui.editors import EditNote
-
-            note = Note()
-            note.set_type(NoteType.TODO)
-            try:
-                EditNote(self.gui.dbstate, self.gui.uistate, [], note, self.created)
-            except WindowActiveError:
-                pass
-        else:
-            WarningDialog(
-                _("No active object"),
-                _("First select the object to which you want to attach a note")
-                + _(":")
-                + _(nav_type),
-                parent=self.uistate.window,
+            EditNote(
+                self.dbstate, uistate, [], note, cb_created, extratype=[NoteType.TODO]
             )
+        except WindowActiveError:
+            return _("Finish the open Note editor before creating a To Do Note.")
+        return _(
+            "Saving the Note attaches it immediately to the captured owner in a separate native transaction. "
+            "If the owner or tree becomes unavailable, the separately saved Note remains unattached."
+        )
+
+    def reuse_for_owner(
+        self, manager: Any, snapshot: dict[str, Any], target: dict[str, Any]
+    ) -> str:
+        """Select an exact saved To Do Note and stage reuse with explicit owner Save."""
+        database = snapshot["db"]
+        selected = SelectorFactory("Note")(self.dbstate, self.uistate).run()
+        if selected is None:
+            return ""
+        signature = deepcopy(selected.serialize())
+        error = attachment_edit_error(manager, database)
+        if error:
+            return error
+        owner = self.fresh_owner(snapshot, target)
+        note = self.record(database, "Note", selected.handle)
+        if owner is None:
+            return _(
+                "The captured owner changed during selection. Refresh the reading."
+            )
+        if (
+            note is None
+            or note.serialize() != signature
+            or note.get_type() != NoteType.TODO
+        ):
+            return _(
+                "Select a saved native To Do Note; the selected Note changed or has another type."
+            )
+        handles = tuple(owner.get_note_list())
+        try:
+            editor = EDITORS[target["kind"]](self.dbstate, self.uistate, [], owner)
+        except WindowActiveError:
+            return _("Finish the open owner editor before reusing a To Do Note.")
+        section = getattr(editor, EVIDENCE_TABS[target["kind"]]["Note"])
+        notebook = section.parent_notebook
+        notebook.set_current_page(notebook.page_num(section))
+        error = attachment_edit_error(manager, database)
+        if error:
+            return error
+        if tuple(section.get_data()) != handles:
+            return _(
+                "The owner's Note list changed. Continue in the open native owner editor."
+            )
+        section.capture_append(section.add_callback)(note)
+        return _(
+            "Review the exact reused Note in the owner editor, then save the owner to keep its attachment."
+        )
 
 
+# -------------------------------------------------------------------------
+# Typed native To Do registrations
+# -------------------------------------------------------------------------
 class PersonToDo(ToDo):
-    """
-    Displays the To Do notes for a person.
-    """
+    """Display direct Person To Do Notes."""
 
-    def db_changed(self):
-        self.connect(self.dbstate.db, "person-update", self.update)
-
-    def active_changed(self, handle):
-        self.update()
-
-    def update_has_data(self):
-        active_handle = self.get_active("Person")
-        if active_handle:
-            active = self.dbstate.db.get_person_from_handle(active_handle)
-            self.set_has_data(self.get_has_data(active))
-        else:
-            self.set_has_data(False)
-
-    def main(self):
-        self.clear_text()
-        active_handle = self.get_active("Person")
-        if active_handle:
-            active = self.dbstate.db.get_person_from_handle(active_handle)
-            if active:
-                self.get_notes(active)
-            else:
-                self.set_has_data(False)
-        else:
-            self.set_has_data(False)
-
-    def created(self, note):
-        with DbTxn("Attach Note", self.dbstate.db) as trans:
-            self.obj.add_note(note.handle)
-            self.dbstate.db.commit_person(self.obj, trans)
+    root_kind = "Person"
 
 
 class EventToDo(ToDo):
-    """
-    Displays the To Do notes for an event.
-    """
+    """Display direct Event To Do Notes."""
 
-    def db_changed(self):
-        self.connect(self.dbstate.db, "event-update", self.update)
-        self.connect_signal("Event", self.update)
-
-    def update_has_data(self):
-        active_handle = self.get_active("Event")
-        if active_handle:
-            active = self.dbstate.db.get_event_from_handle(active_handle)
-            self.set_has_data(self.get_has_data(active))
-        else:
-            self.set_has_data(False)
-
-    def main(self):
-        self.clear_text()
-        active_handle = self.get_active("Event")
-        if active_handle:
-            active = self.dbstate.db.get_event_from_handle(active_handle)
-            if active:
-                self.get_notes(active)
-            else:
-                self.set_has_data(False)
-        else:
-            self.set_has_data(False)
-
-    def created(self, note):
-        with DbTxn("Attach Note", self.dbstate.db) as trans:
-            self.obj.add_note(note.handle)
-            self.dbstate.db.commit_event(self.obj, trans)
+    root_kind = "Event"
 
 
 class FamilyToDo(ToDo):
-    """
-    Displays the To Do notes for a family.
-    """
+    """Display direct Family To Do Notes."""
 
-    def db_changed(self):
-        self.connect(self.dbstate.db, "family-update", self.update)
-        self.connect_signal("Family", self.update)
-
-    def update_has_data(self):
-        active_handle = self.get_active("Family")
-        if active_handle:
-            active = self.dbstate.db.get_family_from_handle(active_handle)
-            self.set_has_data(self.get_has_data(active))
-        else:
-            self.set_has_data(False)
-
-    def main(self):
-        self.clear_text()
-        active_handle = self.get_active("Family")
-        if active_handle:
-            active = self.dbstate.db.get_family_from_handle(active_handle)
-            if active:
-                self.get_notes(active)
-            else:
-                self.set_has_data(False)
-        else:
-            self.set_has_data(False)
-
-    def created(self, note):
-        with DbTxn("Attach Note", self.dbstate.db) as trans:
-            self.obj.add_note(note.handle)
-            self.dbstate.db.commit_family(self.obj, trans)
+    root_kind = "Family"
 
 
 class PlaceToDo(ToDo):
-    """
-    Displays the To Do notes for a place.
-    """
+    """Display direct Place To Do Notes."""
 
-    def db_changed(self):
-        self.connect(self.dbstate.db, "place-update", self.update)
-        self.connect_signal("Place", self.update)
-
-    def update_has_data(self):
-        active_handle = self.get_active("Place")
-        if active_handle:
-            active = self.dbstate.db.get_place_from_handle(active_handle)
-            self.set_has_data(self.get_has_data(active))
-        else:
-            self.set_has_data(False)
-
-    def main(self):
-        self.clear_text()
-        active_handle = self.get_active("Place")
-        if active_handle:
-            active = self.dbstate.db.get_place_from_handle(active_handle)
-            if active:
-                self.get_notes(active)
-            else:
-                self.set_has_data(False)
-        else:
-            self.set_has_data(False)
-
-    def created(self, note):
-        with DbTxn("Attach Note", self.dbstate.db) as trans:
-            self.obj.add_note(note.handle)
-            self.dbstate.db.commit_place(self.obj, trans)
+    root_kind = "Place"
 
 
 class SourceToDo(ToDo):
-    """
-    Displays the To Do notes for a source.
-    """
+    """Display direct Source To Do Notes."""
 
-    def db_changed(self):
-        self.connect(self.dbstate.db, "source-update", self.update)
-        self.connect_signal("Source", self.update)
-
-    def update_has_data(self):
-        active_handle = self.get_active("Source")
-        if active_handle:
-            active = self.dbstate.db.get_source_from_handle(active_handle)
-            self.set_has_data(self.get_has_data(active))
-        else:
-            self.set_has_data(False)
-
-    def main(self):
-        self.clear_text()
-        active_handle = self.get_active("Source")
-        if active_handle:
-            active = self.dbstate.db.get_source_from_handle(active_handle)
-            if active:
-                self.get_notes(active)
-            else:
-                self.set_has_data(False)
-        else:
-            self.set_has_data(False)
-
-    def created(self, note):
-        with DbTxn("Attach Note", self.dbstate.db) as trans:
-            self.obj.add_note(note.handle)
-            self.dbstate.db.commit_source(self.obj, trans)
+    root_kind = "Source"
 
 
 class CitationToDo(ToDo):
-    """
-    Displays the To Do notes for a Citation.
-    """
+    """Display direct Citation To Do Notes."""
 
-    def db_changed(self):
-        self.connect(self.dbstate.db, "citation-update", self.update)
-        self.connect_signal("Citation", self.update)
-
-    def update_has_data(self):
-        active_handle = self.get_active("Citation")
-        if active_handle:
-            active = self.dbstate.db.get_citation_from_handle(active_handle)
-            self.set_has_data(self.get_has_data(active))
-        else:
-            self.set_has_data(False)
-
-    def main(self):
-        self.clear_text()
-        active_handle = self.get_active("Citation")
-        if active_handle:
-            active = self.dbstate.db.get_citation_from_handle(active_handle)
-            if active:
-                self.get_notes(active)
-            else:
-                self.set_has_data(False)
-        else:
-            self.set_has_data(False)
-
-    def created(self, note):
-        with DbTxn("Attach Note", self.dbstate.db) as trans:
-            self.obj.add_note(note.handle)
-            self.dbstate.db.commit_citation(self.obj, trans)
+    root_kind = "Citation"
 
 
 class RepositoryToDo(ToDo):
-    """
-    Displays the To Do notes for a repository.
-    """
+    """Display direct Repository To Do Notes."""
 
-    def db_changed(self):
-        self.connect(self.dbstate.db, "repository-update", self.update)
-        self.connect_signal("Repository", self.update)
-
-    def update_has_data(self):
-        active_handle = self.get_active("Repository")
-        if active_handle:
-            active = self.dbstate.db.get_repository_from_handle(active_handle)
-            self.set_has_data(self.get_has_data(active))
-        else:
-            self.set_has_data(False)
-
-    def main(self):
-        self.clear_text()
-        active_handle = self.get_active("Repository")
-        if active_handle:
-            active = self.dbstate.db.get_repository_from_handle(active_handle)
-            if active:
-                self.get_notes(active)
-            else:
-                self.set_has_data(False)
-        else:
-            self.set_has_data(False)
-
-    def created(self, note):
-        with DbTxn("Attach Note", self.dbstate.db) as trans:
-            self.obj.add_note(note.handle)
-            self.dbstate.db.commit_repository(self.obj, trans)
+    root_kind = "Repository"
 
 
 class MediaToDo(ToDo):
-    """
-    Displays the To Do notes for a media object.
-    """
+    """Display direct Media To Do Notes."""
 
-    def db_changed(self):
-        self.connect(self.dbstate.db, "media-update", self.update)
-        self.connect_signal("Media", self.update)
-
-    def update_has_data(self):
-        active_handle = self.get_active("Media")
-        if active_handle:
-            active = self.dbstate.db.get_media_from_handle(active_handle)
-            self.set_has_data(self.get_has_data(active))
-        else:
-            self.set_has_data(False)
-
-    def main(self):
-        self.clear_text()
-        active_handle = self.get_active("Media")
-        if active_handle:
-            active = self.dbstate.db.get_media_from_handle(active_handle)
-            if active:
-                self.get_notes(active)
-            else:
-                self.set_has_data(False)
-        else:
-            self.set_has_data(False)
-
-    def created(self, note):
-        with DbTxn("Attach Note", self.dbstate.db) as trans:
-            self.obj.add_note(note.handle)
-            self.dbstate.db.commit_media(self.obj, trans)
+    root_kind = "Media"

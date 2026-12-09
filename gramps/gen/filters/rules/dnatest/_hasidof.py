@@ -24,7 +24,7 @@ class HasIdOf(HasGrampsId):
     """Rule that checks for a DNA test with a specific Gramps ID"""
 
     name = _("DNA test with <Id>")
-    description = _("Matches a DNA test with a specified Gramps ID")
+    description = _("Matches a DNA test with a specified Record ID")
 
     def prepare(self, db: Database, user):
         data = db._get_raw_dnatest_from_id_data(self.list[0])

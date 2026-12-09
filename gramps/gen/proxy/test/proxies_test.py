@@ -160,7 +160,7 @@ class LivingProxyTest(unittest.TestCase):
 
     def test_person_count(self):
         count = self.db.get_number_of_people()
-        self.assertEqual(count, 1245)
+        self.assertEqual(count, 1255)
 
     def test_live_person_data(self):
         handle = "004KQCGYT27EEPQHK"
@@ -218,7 +218,7 @@ class LivingPrivateProxyTest(unittest.TestCase):
 
     def test_person_count(self):
         count = self.db.get_number_of_people()
-        self.assertEqual(count, 1244)
+        self.assertEqual(count, 1254)
 
     def test_private_person(self):
         # A private person:

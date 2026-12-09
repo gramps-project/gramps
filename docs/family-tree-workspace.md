@@ -1,0 +1,37 @@
+# Explore a family in Gramps
+
+Open **Family tree** and choose a starting person. The horizontal view puts
+parents to the right of the starting person and grandparents farther right.
+Partners occupy the starting generation and
+children the following generation. Change the layout to see ancestors above
+the starting person, open an ancestor fan, or read the relationships in a list.
+The list includes the recorded relationship types. Dashed parent links indicate
+a relationship other than recorded birth, including an unspecified relationship.
+
+Select a person with the pointer or focus their card and press Space. The
+details panel follows your selection; the starting person stays in place.
+**Explore this branch** makes the selection the new starting person. **Charts**
+opens the other installed charts and chart settings. **Fit** adjusts the scale
+when space changes; use the zoom controls for a fixed scale.
+
+In **Details**, edit given names and choose **Save name**. Switching cards keeps
+an unsaved name draft for that person while this tree is open. **Discard** loads
+the current saved name. A conflicting name edit must be reviewed before saving.
+Use **Edit all person details** for surnames, alternative names, attributes,
+events and other details. **Sources** opens the sources and citations already
+attached to the person, family or recorded events.
+
+**Leads** separates local research planning from FamilySearch discovery.
+Sign in and enable the FamilySearch integration to search. Enter the search
+terms you choose to send, or enter a known provider ID. Select a candidate for
+native evidence review. For a linked profile, choose possible parents, partners
+or children to review the provider's relationships against the local tree.
+Reviewing a candidate or dismissing a lead does not add a person or family.
+The native review shows the changes before you apply them.
+
+The optional local review queue belongs to the open tree and signed-in account.
+Its filters let you revisit deferred, rejected and dismissed items. The chart
+marks visible relatives with pending leads in the most recent 100 journal items
+for the displayed people; the person's Leads tab can page through older reviews.
+Opening the chart does not search an external service. A blank badge does not
+mean a provider has searched and found nothing.

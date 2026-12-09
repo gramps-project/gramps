@@ -70,6 +70,7 @@ class SQLite(DBAPI):
         return summary
 
     def _initialize(self, directory, username, password):
+        self.set_feature("storage-kind", "file")
         if directory == ":memory:":
             path_to_db = ":memory:"
         else:

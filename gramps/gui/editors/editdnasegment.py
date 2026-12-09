@@ -28,6 +28,7 @@ _ = glocale.translation.sgettext
 from ..glade import Glade
 from ..widgets import MonitoredDataType, MonitoredEntry
 from .editsecondary import EditSecondary
+from .dnachoices import recorded_dna_choice
 
 _CHROMOSOMES = [str(i) for i in range(1, 23)] + ["X", "Y", "MT"]
 
@@ -90,15 +91,13 @@ class EditDNASegment(EditSecondary):
 
     def _setup_fields(self):
         combo = self.top.get_object("chromosome")
-        for chrom in _CHROMOSOMES:
-            combo.append_text(chrom)
+        recorded_dna_choice(
+            combo,
+            [(chrom, chrom) for chrom in _CHROMOSOMES],
+            self.obj.get_chromosome(),
+            self.db.readonly,
+        )
         combo.connect("changed", self._on_chromosome_changed)
-        chrom_val = self.obj.get_chromosome()
-        if chrom_val in _CHROMOSOMES:
-            combo.set_active(_CHROMOSOMES.index(chrom_val))
-        else:
-            combo.set_active(0)
-        combo.set_sensitive(not self.db.readonly)
 
         self.start_bp_field = MonitoredEntry(
             self.top.get_object("start_bp"),
@@ -157,29 +156,37 @@ class EditDNASegment(EditSecondary):
         )
 
         origin_combo = self.top.get_object("origin")
-        for label in _ORIGIN_LABELS:
-            origin_combo.append_text(label)
+        recorded_dna_choice(
+            origin_combo,
+            [(str(index), label) for index, label in enumerate(_ORIGIN_LABELS)],
+            str(self.obj.get_origin()),
+            self.db.readonly,
+        )
         origin_combo.connect("changed", self._on_origin_changed)
-        origin_combo.set_active(self.obj.get_origin())
-        origin_combo.set_sensitive(not self.db.readonly)
 
         ibd_combo = self.top.get_object("ibd_state")
-        for label in _IBD_STATE_LABELS:
-            ibd_combo.append_text(label)
+        recorded_dna_choice(
+            ibd_combo,
+            [(str(index), label) for index, label in enumerate(_IBD_STATE_LABELS)],
+            str(self.obj.get_ibd_state()),
+            self.db.readonly,
+        )
         ibd_combo.connect("changed", self._on_ibd_state_changed)
-        ibd_combo.set_active(self.obj.get_ibd_state())
-        ibd_combo.set_sensitive(not self.db.readonly)
 
     def _on_chromosome_changed(self, combo):
-        idx = combo.get_active()
-        if 0 <= idx < len(_CHROMOSOMES):
-            self.obj.set_chromosome(_CHROMOSOMES[idx])
+        value = combo.get_active_id()
+        if value is not None:
+            self.obj.set_chromosome(value)
 
     def _on_origin_changed(self, combo):
-        self.obj.set_origin(combo.get_active())
+        value = combo.get_active_id()
+        if value is not None:
+            self.obj.set_origin(int(value))
 
     def _on_ibd_state_changed(self, combo):
-        self.obj.set_ibd_state(combo.get_active())
+        value = combo.get_active_id()
+        if value is not None:
+            self.obj.set_ibd_state(int(value))
 
     def _connect_signals(self):
         self.define_cancel_button(self.top.get_object("cancel"))

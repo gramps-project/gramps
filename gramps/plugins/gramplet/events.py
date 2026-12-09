@@ -16,88 +16,79 @@
 # with this program; if not, see <https://www.gnu.org/licenses/>.
 #
 
+"""Read shared Events and author their exact Person/Family participations."""
+
 # -------------------------------------------------------------------------
-#
-# Gtk modules
-#
+# Standard Python modules
+# -------------------------------------------------------------------------
+from collections.abc import Iterator
+from copy import deepcopy
+from typing import Any
+
+# -------------------------------------------------------------------------
+# GTK/Gnome modules
 # -------------------------------------------------------------------------
 from gi.repository import Gtk
 
 # -------------------------------------------------------------------------
-#
 # Gramps modules
-#
 # -------------------------------------------------------------------------
-from gramps.gui.editors import EditEvent
-from gramps.gui.listmodel import ListModel, NOSORT
-from gramps.gen.plug import Gramplet
-from gramps.gen.lib import EventType, Date
-from gramps.gen.plug.report.utils import find_spouse
-from gramps.gui.dbguielement import DbGUIElement
-from gramps.gen.display.place import displayer as place_displayer
+from gramps.gen.config import config
+from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.datehandler import get_date
+from gramps.gen.display.place import displayer as place_displayer
+from gramps.gen.errors import HandleError
+from gramps.gen.lib import Date, Event, EventRef, EventType, Family, Person
 from gramps.gen.utils.db import (
     get_participant_from_event,
     get_birth_or_fallback,
     get_marriage_or_fallback,
 )
-from gramps.gen.errors import WindowActiveError
-from gramps.gen.config import config
-from gramps.gen.proxy.cache import CacheProxyDb
-from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gui.dbguielement import DbGUIElement
+from gramps.gui.eventinspector import (
+    EventParticipation,
+    add_owner_event,
+    edit_participation,
+)
+from gramps.gui.listmodel import ListModel, NOSORT
 from gramps.gui.widgets.persistenttreeview import PersistentTreeView
+from gramps.plugins.gramplet.referencegramplet import ReferenceGramplet
 
 _ = glocale.translation.gettext
-
 age_precision = config.get("preferences.age-display-precision")
 
 
-class Events(Gramplet, DbGUIElement):
-    def __init__(self, gui, nav_group=0):
-        Gramplet.__init__(self, gui, nav_group)
+# -------------------------------------------------------------------------
+# Events
+# -------------------------------------------------------------------------
+class Events(ReferenceGramplet, DbGUIElement):
+    """Keep original Event columns and expose each native participation owner."""
+
+    record_kind = "Event"
+    edit_label = _("Edit Event")
+
+    def __init__(self, gui: Any, nav_group: int = 0) -> None:
+        """Retain the native Gramplet and database-element entry contract."""
+        ReferenceGramplet.__init__(self, gui, nav_group)
         DbGUIElement.__init__(self, self.dbstate.db)
-        self.db = None
 
-    """
-    Displays the events for a person or family.
-    """
+    def _connect_db_signals(self) -> None:
+        """Retain the callback manager while the native scheduler observes saves."""
 
-    def init(self):
-        self.gui.WIDGET = self.build_gui()
-        self.gui.get_container_widget().remove(self.gui.textview)
-        self.gui.get_container_widget().add(self.gui.WIDGET)
-        self.gui.WIDGET.show()
-        self.gui.WIDGET.restore_column_size()
+    def changed(self, handle: Any) -> None:
+        """Refresh after an add-on explicitly reports an Event change."""
+        self.cb_saved_records(handle)
 
-    def on_save(self):
-        self.gui.WIDGET.save_column_info()
-
-    def _connect_db_signals(self):
-        """
-        called on init of DbGUIElement, connect to db as required.
-        """
-        self.callman.register_callbacks({"event-update": self.changed})
-        self.callman.connect_all(keys=["event"])
-
-    def changed(self, handle):
-        """
-        Called when a registered event is updated.
-        """
-        self.update()
-
-    def build_gui(self):
-        """
-        Build the GUI interface.
-        """
-        tip = _("Double-click on a row to edit the selected event.")
-        self.set_tooltip(tip)
+    def build_gui(self) -> PersistentTreeView:
+        """Keep every native column and sort key under its original preference key."""
+        self.set_tooltip(
+            _(
+                "Double-click an Event to edit its shared facts. Reference actions edit the exact participation."
+            )
+        )
         top = PersistentTreeView(self.uistate, __name__)
         titles = [
-            (
-                "",
-                NOSORT,
-                50,
-            ),
+            ("", NOSORT, 50),
             (_("Type"), 1, 100),
             (_("Description"), 2, 150),
             (_("Date"), 4, 100),
@@ -108,223 +99,273 @@ class Events(Gramplet, DbGUIElement):
             (_("Main Participants"), 8, 200),
             (_("Role"), 9, 100),
         ]
-        self.model = ListModel(top, titles, event_func=self.edit_event)
+        self.model = ListModel(top, titles, right_click=self.cb_right_click)
         return top
 
-    def add_event_ref(self, event_ref, spouse=None):
-        """
-        Add an event to the model.
-        """
-        self.callman.register_handles({"event": [event_ref.ref]})
-        event = self.db.get_event_from_handle(event_ref.ref)
-        event_date = get_date(event)
-        event_sort = "%012d" % event.get_date_object().get_sort_value()
-        person_age = self.column_age(event)
-        person_age_sort = self.column_sort_age(event)
-        place = place_displayer.display_event(self.db, event)
+    def read_rows(
+        self, run: dict[str, Any], root: Person | Family | None
+    ) -> Iterator[None]:
+        """Keep direct Person Events before each recorded partner Family occurrence."""
+        if root is None:
+            return
+        self._age_precision = config.get("preferences.age-display-precision")
+        self.cached_start_date = self.get_start_date()
+        owner = self.capture_owner(run, self.root_kind, root, None)
+        yield from self.read_owner(run, root, owner)
+        if self.root_kind == "Person":
+            for occurrence, handle in enumerate(root.get_family_handle_list()):
+                family = self.record(self.db, "Family", handle)
+                if family is not None:
+                    owner = self.capture_owner(run, "Family", family, occurrence)
+                    yield from self.read_owner(run, family, owner)
+                else:
+                    run["missing_owners"].append(
+                        _("Family occurrence %(position)d: unavailable %(handle)s")
+                        % {"position": occurrence + 1, "handle": handle}
+                    )
+                yield None
 
-        participants = get_participant_from_event(self.db, event_ref.ref)
+    def read_owner(
+        self, run: dict[str, Any], owner: Person | Family, owner_target: dict[str, Any]
+    ) -> Iterator[None]:
+        """Detach every ordered reference before preparing repeated participation rows."""
+        references = []
+        for reference in owner.get_event_ref_list():
+            references.append(deepcopy(reference.serialize()))
+            yield None
+        references = tuple(references)
+        for index, reference in enumerate(owner.get_event_ref_list()):
+            target = EventParticipation.capture(owner, index, references)
+            event = self.record(self.db, "Event", reference.ref)
+            entry = {
+                "target": target,
+                "owner": owner_target,
+                "handle": reference.ref,
+                "record_signature": deepcopy(event.serialize()) if event else None,
+                "key": (
+                    owner_target["kind"],
+                    owner.handle,
+                    owner_target["occurrence"],
+                    index,
+                ),
+            }
+            entry["detail"] = self.participation_detail(run, entry, event)
+            self.append_row(run, self.event_values(reference, event), entry)
+            yield None
 
-        self.model.add(
-            (
-                event.get_handle(),
-                str(event.get_type()),
-                event.get_description(),
-                event_date,
-                event_sort,
-                person_age,
-                person_age_sort,
-                place,
-                participants,
-                str(event_ref.get_role()),
+    def participation_detail(
+        self, run: dict[str, Any], entry: dict[str, Any], event: Event | None
+    ) -> str:
+        """Show literal role, privacy and evidence under the precise reference owner."""
+        owner = entry["owner"]
+        target = entry["target"]
+        reference = target.reference
+        lines = [
+            _("Root: %s") % run["root_label"],
+            _("Participation owner: %s") % owner["label"],
+            _("Owner handle: %s") % owner["handle"],
+            _("Recorded reference position: %d") % (target.index + 1),
+        ]
+        if owner["occurrence"] is not None:
+            lines.append(
+                _("Root's recorded Family-list occurrence: %d")
+                % (owner["occurrence"] + 1)
+            )
+        lines.extend(
+            [
+                _("Event: %s")
+                % (
+                    self.identity(self.db, "Event", event)
+                    if event
+                    else _("Unavailable Event")
+                ),
+                _("Event handle: %s") % (reference.ref or _("Not recorded")),
+                _("Role: %s") % str(reference.get_role()),
+                _("Participation privacy: %s")
+                % (_("Private") if reference.get_privacy() else _("Public")),
+                _("Participation citation handles: %s")
+                % repr(reference.get_citation_list()),
+                _("Participation note handles: %s") % repr(reference.get_note_list()),
+            ]
+        )
+        for index, attribute in enumerate(reference.get_attribute_list()):
+            lines.append(
+                _("Attribute %(position)d: %(type)s = %(value)r; %(privacy)s")
+                % {
+                    "position": index + 1,
+                    "type": str(attribute.get_type()),
+                    "value": attribute.get_value(),
+                    "privacy": _("Private") if attribute.get_privacy() else _("Public"),
+                }
+            )
+        lines.append(
+            _(
+                "Shared Event facts and this owner's role, privacy, attributes and evidence are separate. Save participation changes in the native owner editor."
             )
         )
+        return "\n".join(lines)
 
-    def column_age(self, event):
-        """
-        Returns a string representation of age in years.  Change
-        precision=2 for "year, month", or precision=3 for "year,
-        month, days"
-        """
+    def event_values(self, reference: EventRef, event: Event | None) -> list[str]:
+        """Keep native date, participant and age arithmetic; retain unavailable Events."""
+        if event is None:
+            return [
+                reference.ref or "",
+                _("Unavailable Event"),
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                str(reference.get_role()),
+            ]
+        return [
+            event.get_handle(),
+            str(event.get_type()),
+            event.get_description(),
+            get_date(event),
+            "%012d" % event.get_date_object().get_sort_value(),
+            self.column_age(event),
+            self.column_sort_age(event),
+            place_displayer.display_event(self.db, event),
+            get_participant_from_event(self.db, reference.ref),
+            str(reference.get_role()),
+        ]
+
+    def column_age(self, event: Event) -> str:
+        """Retain native interval precision and the same-date non-death exception."""
         date = event.get_date_object()
         start_date = self.cached_start_date
         if date and start_date:
             if (
                 date == start_date
                 and date.modifier == Date.MOD_NONE
-                and not (
-                    event.get_type().is_death_fallback()
-                    or event.get_type() == EventType.DEATH
-                )
+                and not event.get_type().is_death_fallback()
+                and event.get_type() != EventType.DEATH
             ):
                 return ""
-            else:
-                return (date - start_date).format(precision=age_precision)
-        else:
-            return ""
+            return (date - start_date).format(precision=self._age_precision)
+        return ""
 
-    def column_sort_age(self, event):
-        """
-        Returns a string version of number of days of age.
-        """
+    def column_sort_age(self, event: Event) -> str:
+        """Keep the original native interval-day sort key."""
         date = event.get_date_object()
-        start_date = self.cached_start_date
-        if date and start_date:
-            return "%09d" % int(date - start_date)
-        else:
-            return ""
+        if date and self.cached_start_date:
+            return "%09d" % int(date - self.cached_start_date)
+        return ""
 
-    def edit_event(self, treeview):
-        """
-        Edit the selected event.
-        """
-        model, iter_ = treeview.get_selection().get_selected()
-        if iter_:
-            handle = model.get_value(iter_, 0)
-            try:
-                event = self.dbstate.db.get_event_from_handle(handle)
-                EditEvent(self.dbstate, self.uistate, [], event)
-            except WindowActiveError:
-                pass
+    def get_start_date(self) -> Date | None:
+        """Retain Person birth fallback or Family marriage fallback as the age origin."""
+        active = self.record(self.db, self.root_kind, self.get_active(self.root_kind))
+        if active is None:
+            return None
+        getter = (
+            get_birth_or_fallback
+            if self.root_kind == "Person"
+            else get_marriage_or_fallback
+        )
+        try:
+            event = getter(self.db, active)
+        except HandleError:
+            event = None
+        return event.get_date_object() if event else None
+
+    def get_has_data(self, active: Person | Family | None) -> bool:
+        """Keep saved-reference visibility, including repeated and unavailable links."""
+        if active is None:
+            return False
+        if active.get_event_ref_list():
+            return True
+        if self.root_kind == "Person":
+            for handle in active.get_family_handle_list():
+                family = self.record(self.dbstate.db, "Family", handle)
+                if family is not None and family.get_event_ref_list():
+                    return True
+        return False
+
+    def edit_event(self, treeview: Gtk.TreeView) -> None:
+        """Keep the original native Event-edit callback with captured ownership."""
+        self.cb_edit()
+
+    def menu_actions(self, entry: dict[str, Any]) -> list[tuple[str, str, bool]]:
+        """Offer participation maintenance separately from shared Event editing."""
+        target = entry["target"]
+        return [
+            (_("Edit participation"), "edit", entry["record_signature"] is not None),
+            (_("Remove participation"), "remove", True),
+            (_("Move participation up"), "up", target.index > 0),
+            (
+                _("Move participation down"),
+                "down",
+                target.index + 1 < len(target.references),
+            ),
+        ]
+
+    def add_menu_actions(
+        self, menu: Gtk.Menu, snapshot: dict[str, Any], entry: dict[str, Any] | None
+    ) -> None:
+        """Expose Create/Reuse for the root and every recorded Family occurrence."""
+        manager = self.uistate.viewmanager
+        writable = bool(
+            self.current(snapshot)
+            and manager is not None
+            and not self.dbstate.db.readonly
+            and manager.hpane.get_sensitive()
+        )
+        for owner in snapshot["owners"]:
+            label = owner["label"]
+            if owner["occurrence"] is not None:
+                label += " · " + _("Family occurrence %d") % (owner["occurrence"] + 1)
+            for operation, action in (
+                ("create", _("Create Event")),
+                ("reuse", _("Reuse Event")),
+            ):
+                self.menu_item(
+                    menu,
+                    _("%(action)s for %(owner)s") % {"action": action, "owner": label},
+                    snapshot,
+                    None,
+                    operation,
+                    writable,
+                    owner,
+                )
+
+    def dispatch(
+        self,
+        manager: Any,
+        snapshot: dict[str, Any],
+        entry: dict[str, Any] | None,
+        operation: str,
+        target: dict[str, Any],
+    ) -> str:
+        """Stage exact native participation edits; owner Save remains the write boundary."""
+        if operation in ("create", "reuse"):
+            return add_owner_event(
+                manager,
+                snapshot["db"],
+                target["kind"],
+                target["handle"],
+                operation == "reuse",
+            )
+        if entry is not None and operation in ("edit", "remove", "up", "down"):
+            return edit_participation(
+                manager, snapshot["db"], entry["target"], operation
+            )
+        return super().dispatch(manager, snapshot, entry, operation, target)
 
 
+# -------------------------------------------------------------------------
+# PersonEvents
+# -------------------------------------------------------------------------
 class PersonEvents(Events):
-    """
-    Displays the events for a person.
-    """
-
-    def db_changed(self):
-        self.connect(self.dbstate.db, "person-update", self.update)
-
-    def active_changed(self, handle):
-        self.update()
-
-    def update_has_data(self):
-        active_handle = self.get_active("Person")
-        active = None
-        if active_handle:
-            active = self.dbstate.db.get_person_from_handle(active_handle)
-        self.set_has_data(self.get_has_data(active))
-
-    def get_has_data(self, active_person):
-        """
-        Return True if the gramplet has data, else return False.
-        """
-        if active_person:
-            if active_person.get_event_ref_list():
-                return True
-            for family_handle in active_person.get_family_handle_list():
-                family = self.dbstate.db.get_family_from_handle(family_handle)
-                if family:
-                    for event_ref in family.get_event_ref_list():
-                        return True
-        return False
-
-    def main(self):  # return false finishes
-        active_handle = self.get_active("Person")
-
-        self.db = CacheProxyDb(self.dbstate.db)
-        self.model.clear()
-        self.callman.unregister_all()
-        if active_handle:
-            self.display_person(active_handle)
-        else:
-            self.set_has_data(False)
-        self.db = None
-
-    def display_person(self, active_handle):
-        """
-        Display the events for the active person.
-        """
-        active_person = self.db.get_person_from_handle(active_handle)
-        if active_person:
-            self.cached_start_date = self.get_start_date()
-            for event_ref in active_person.get_event_ref_list():
-                self.add_event_ref(event_ref)
-            for family_handle in active_person.get_family_handle_list():
-                family = self.db.get_family_from_handle(family_handle)
-                self.display_family(family, active_person)
-        else:
-            self.cached_start_date = None
-        self.set_has_data(self.model.count > 0)
-
-    def display_family(self, family, active_person):
-        """
-        Display the events for the given family.
-        """
-        spouse_handle = find_spouse(active_person, family)
-        if spouse_handle:
-            spouse = self.db.get_person_from_handle(spouse_handle)
-        else:
-            spouse = None
-        if family:
-            for event_ref in family.get_event_ref_list():
-                self.add_event_ref(event_ref, spouse)
-
-    def get_start_date(self):
-        """
-        Get the start date for a person, usually a birth date, or
-        something close to birth.
-        """
-        active_handle = self.get_active("Person")
-        active = self.db.get_person_from_handle(active_handle)
-        event = get_birth_or_fallback(self.db, active)
-        return event.get_date_object() if event else None
+    """Retain direct Person Events followed by every partner Family's Events."""
 
 
+# -------------------------------------------------------------------------
+# FamilyEvents
+# -------------------------------------------------------------------------
 class FamilyEvents(Events):
-    """
-    Displays the events for a family.
-    """
+    """Retain only the active Family's recorded Event participations."""
 
-    def db_changed(self):
-        self.connect(self.dbstate.db, "family-update", self.update)
-        self.connect_signal("Family", self.update)
-
-    def update_has_data(self):
-        active_handle = self.get_active("Family")
-        active = None
-        if active_handle:
-            active = self.dbstate.db.get_family_from_handle(active_handle)
-        self.set_has_data(self.get_has_data(active))
-
-    def get_has_data(self, active_family):
-        """
-        Return True if the gramplet has data, else return False.
-        """
-        if active_family:
-            for event_ref in active_family.get_event_ref_list():
-                return True
-        return False
-
-    def main(self):  # return false finishes
-        active_handle = self.get_active("Family")
-
-        self.db = CacheProxyDb(self.dbstate.db)
-        self.model.clear()
-        self.callman.unregister_all()
-        if active_handle:
-            self.display_family(active_handle)
-        else:
-            self.set_has_data(False)
-        self.db = None
-
-    def display_family(self, active_handle):
-        """
-        Display the events for the active family.
-        """
-        active_family = self.db.get_family_from_handle(active_handle)
-        self.cached_start_date = self.get_start_date()
-        for event_ref in active_family.get_event_ref_list():
-            self.add_event_ref(event_ref)
-        self.set_has_data(self.model.count > 0)
-
-    def get_start_date(self):
-        """
-        Get the start date for a family, usually a marriage date, or
-        something close to marriage.
-        """
-        active_handle = self.get_active("Family")
-        active = self.db.get_family_from_handle(active_handle)
-        event = get_marriage_or_fallback(self.db, active)
-        return event.get_date_object() if event else None
+    root_kind = "Family"

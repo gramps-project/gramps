@@ -23,11 +23,13 @@
 #
 # -------------------------------------------------------------------------
 import os
+import logging
 import tempfile
 import zipfile
 from ...const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
+LOG = logging.getLogger(__name__)
 
 # -------------------------------------------------------------------------
 #
@@ -324,6 +326,12 @@ class ODSTab(TabbedDoc):
         self.level = 0
         self.time = "0000-00-00T00:00:00"
 
+    def _open_temp_text(self, attribute: str) -> None:
+        """Open a uniquely created temporary text member for the ODS package."""
+        stream = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", delete=False)
+        setattr(self, attribute, stream.name)
+        self.f = stream
+
     def open(self, filename):
         import time
 
@@ -335,14 +343,9 @@ class ODSTab(TabbedDoc):
             self.filename += ".ods"
 
         try:
-            self.content_xml = tempfile.mktemp()
-            self.f = open(self.content_xml, "wb")
-        except IOError as msg:
-            raise ReportError(_("Could not create %s") % self.content_xml, msg)
-        except:
-            raise ReportError(_("Could not create %s") % self.content_xml)
-
-        self.f = open(self.content_xml, "w", encoding="utf-8")
+            self._open_temp_text("content_xml")
+        except OSError as msg:
+            raise ReportError(_("Could not create %s") % self.filename, msg) from msg
         self.f.write(
             '<?xml version="1.0" encoding="UTF-8"?>\n'
             + "<office:document-content "
@@ -365,6 +368,30 @@ class ODSTab(TabbedDoc):
         self._write_meta_file()
         self._write_mimetype_file()
         self._write_zip()
+
+    def abort(self):
+        """Close open temporary streams and remove package parts, not output."""
+        stream = self.f
+        if stream is not None and not stream.closed:
+            try:
+                stream.close()
+            except OSError:
+                LOG.exception("Could not close an incomplete ODS package part")
+        for attribute in (
+            "content_xml",
+            "styles_xml",
+            "manifest_xml",
+            "meta_xml",
+            "mimetype",
+        ):
+            filename = getattr(self, attribute, None)
+            if filename:
+                try:
+                    os.unlink(filename)
+                except FileNotFoundError:
+                    pass
+                except OSError:
+                    LOG.exception("Could not remove temporary ODS package part")
 
     def start_row(self):
         self.f.write('<table:table-row table:style-name="')
@@ -395,37 +422,23 @@ class ODSTab(TabbedDoc):
 
     def _write_zip(self):
         try:
-            file = zipfile.ZipFile(self.filename, "w", zipfile.ZIP_DEFLATED)
+            with zipfile.ZipFile(self.filename, "w", zipfile.ZIP_DEFLATED) as file:
+                file.write(self.manifest_xml, str("META-INF/manifest.xml"))
+                file.write(self.content_xml, str("content.xml"))
+                file.write(self.meta_xml, str("meta.xml"))
+                file.write(self.styles_xml, str("styles.xml"))
+                file.write(self.mimetype, str("mimetype"))
         except IOError as msg:
             errmsg = "%s\n%s" % (_("Could not create %s") % self.filename, msg)
-            raise ReportError(errmsg)
-        except:
-            raise ReportError(_("Could not create %s") % self.filename)
-
-        file.write(self.manifest_xml, str("META-INF/manifest.xml"))
-        file.write(self.content_xml, str("content.xml"))
-        file.write(self.meta_xml, str("meta.xml"))
-        file.write(self.styles_xml, str("styles.xml"))
-        file.write(self.mimetype, str("mimetype"))
-        file.close()
-
-        os.unlink(self.manifest_xml)
-        os.unlink(self.content_xml)
-        os.unlink(self.meta_xml)
-        os.unlink(self.styles_xml)
+            raise ReportError(errmsg) from msg
+        self.abort()
 
     def _write_styles_file(self):
-        self.styles_xml = tempfile.mktemp()
-
         try:
-            self.f = open(self.styles_xml, "wb")
-        except IOError as msg:
-            errmsg = "%s\n%s" % (_("Could not create %s") % self.styles_xml, msg)
-            raise ReportError(errmsg)
-        except:
-            raise ReportError(_("Could not create %s") % self.styles_xml)
-
-        self.f = open(self.styles_xml, "w")
+            self._open_temp_text("styles_xml")
+        except OSError as msg:
+            errmsg = "%s\n%s" % (_("Could not create %s") % self.filename, msg)
+            raise ReportError(errmsg) from msg
         self.f.write('<?xml version="1.0" encoding="UTF-8"?>\n')
         self.f.write("<office:document-styles " + _XMLNS + 'office:version="1.0"> ')
         self.f.write(_STYLES_FONTS)
@@ -445,32 +458,20 @@ class ODSTab(TabbedDoc):
         self.f.write("</table:table>\n")
 
     def _write_manifest(self):
-        self.manifest_xml = tempfile.mktemp()
-
         try:
-            self.f = open(self.manifest_xml, "wb")
-        except IOError as msg:
-            errmsg = "%s\n%s" % (_("Could not create %s") % self.manifest_xml, msg)
-            raise ReportError(errmsg)
-        except:
-            raise ReportError(_("Could not create %s") % self.manifest_xml)
-
-        self.f = open(self.manifest_xml, "w")
+            self._open_temp_text("manifest_xml")
+        except OSError as msg:
+            errmsg = "%s\n%s" % (_("Could not create %s") % self.filename, msg)
+            raise ReportError(errmsg) from msg
         self.f.write(_MANIFEST)
         self.f.close()
 
     def _write_meta_file(self):
-        self.meta_xml = tempfile.mktemp()
-
         try:
-            self.f = open(self.meta_xml, "wb")
-        except IOError as msg:
-            errmsg = "%s\n%s" % (_("Could not create %s") % self.meta_xml, msg)
-            raise ReportError(errmsg)
-        except:
-            raise ReportError(_("Could not create %s") % self.meta_xml)
-
-        self.f = open(self.meta_xml, "w")
+            self._open_temp_text("meta_xml")
+        except OSError as msg:
+            errmsg = "%s\n%s" % (_("Could not create %s") % self.filename, msg)
+            raise ReportError(errmsg) from msg
 
         self.f.write(
             _META
@@ -484,17 +485,11 @@ class ODSTab(TabbedDoc):
         self.f.close()
 
     def _write_mimetype_file(self):
-        self.mimetype = tempfile.mktemp()
-
         try:
-            self.f = open(self.mimetype, "wb")
-        except IOError as msg:
-            errmsg = "%s\n%s" % (_("Could not create %s") % self.mimetype, msg)
-            raise ReportError(errmsg)
-        except:
-            raise ReportError(_("Could not create %s") % self.mimetype)
-
-        self.f = open(self.mimetype, "w")
+            self._open_temp_text("mimetype")
+        except OSError as msg:
+            errmsg = "%s\n%s" % (_("Could not create %s") % self.filename, msg)
+            raise ReportError(errmsg) from msg
         self.f.write("application/vnd.oasis.opendocument.spreadsheet")
         self.f.close()
 

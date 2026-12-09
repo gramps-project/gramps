@@ -37,7 +37,7 @@ from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
 from gramps.gen.const import URL_HOMEPAGE
-from gramps.gen.errors import ReportError
+from gramps.gen.errors import ReportError, ValidationError
 from gramps.gen.config import config
 from gramps.gen.lib import NameType, EventType, Name, Date, Person, Surname
 from gramps.gen.lib.date import gregorian, Today
@@ -72,6 +72,8 @@ import gramps.plugins.lib.libholiday as libholiday
 # localization for BirthdayOptions only!!
 from gramps.gen.datehandler import displayer as date_displayer
 
+MAX_BIRTHDAY_PREVIEW_WORK = 20000
+
 
 # _T_ is a gramps-defined keyword -- see po/update_po.py and po/genpot.sh
 def _T_(value, context=""):  # enable deferred translations
@@ -100,6 +102,8 @@ class BirthdayReport(Report):
     def __init__(self, database, options, user):
         Report.__init__(self, database, options, user)
         self._user = user
+        self._preview = bool(getattr(options, "is_preview", False))
+        self._preview_work = 0
         menu = options.menu
         mgobn = lambda name: options.menu.get_option_by_name(name).get_value()
 
@@ -289,8 +293,23 @@ class BirthdayReport(Report):
         This method runs through the data, and collects the relevant dates
         and text.
         """
+
+        def count_preview_work(amount=1):
+            if not self._preview:
+                return
+            self._preview_work += amount
+            if self._preview_work > MAX_BIRTHDAY_PREVIEW_WORK:
+                raise ValidationError(
+                    _(
+                        "The selected birthday details exceed the preview "
+                        "limit. Narrow the filter and generate a new preview; "
+                        "no partial preview was produced."
+                    )
+                )
+
         people = self.database.iter_person_handles()
         people = self.filter.apply(self.database, people, user=self._user)
+        count_preview_work(len(people))
 
         ngettext = self._locale.translation.ngettext  # to see "nearby" comments
         rel_calc = get_relationship_calculator(reinit=True, clocale=self._locale)
@@ -299,12 +318,14 @@ class BirthdayReport(Report):
             _("Birthday and Anniversary Report"), _("Reading database..."), len(people)
         ) as step:
             for person_handle in people:
+                count_preview_work()
                 step()
                 person = self.database.get_person_from_handle(person_handle)
                 short_name = self.get_name(person)
                 birth_ref = person.get_birth_ref()
                 birth_date = None
                 if birth_ref:
+                    count_preview_work()
                     birth_event = self.database.get_event_from_handle(birth_ref.ref)
                     birth_date = birth_event.get_date_object()
 
@@ -326,6 +347,7 @@ class BirthdayReport(Report):
                     ]:  # get husband's last name:
                         if person.get_gender() == Person.FEMALE:
                             family_list = person.get_family_handle_list()
+                            count_preview_work(len(family_list))
                             if len(family_list) > 0:
                                 if self.maiden_name == "spouse_first":
                                     fhandle = family_list[0]
@@ -352,6 +374,7 @@ class BirthdayReport(Report):
                     if (self.alive and alive) or not self.alive:
                         comment = ""
                         if self.relationships:
+                            count_preview_work()
                             relation = rel_calc.get_one_relationship(
                                 self.database,
                                 self.center_person,
@@ -389,7 +412,9 @@ class BirthdayReport(Report):
                         self.add_day_item(text, month, day, person)
                 if self.anniversaries:
                     family_list = person.get_family_handle_list()
+                    count_preview_work(len(family_list))
                     for fhandle in family_list:
+                        count_preview_work()
                         fam = self.database.get_family_from_handle(fhandle)
                         father_handle = fam.get_father_handle()
                         mother_handle = fam.get_mother_handle()
@@ -407,6 +432,7 @@ class BirthdayReport(Report):
                                 # Gramps 3.0 will have a new mechanism for start/stop events
                                 are_married = None
                                 for event_ref in fam.get_event_ref_list():
+                                    count_preview_work()
                                     event = self.database.get_event_from_handle(
                                         event_ref.ref
                                     )
@@ -423,6 +449,7 @@ class BirthdayReport(Report):
                                         are_married = None
                                 if are_married is not None:
                                     for event_ref in fam.get_event_ref_list():
+                                        count_preview_work()
                                         event = self.database.get_event_from_handle(
                                             event_ref.ref
                                         )
@@ -487,6 +514,7 @@ class BirthdayReport(Report):
                 death_ref = person.get_death_ref()
                 death_date = None
                 if death_ref:
+                    count_preview_work()
                     death_event = self.database.get_event_from_handle(death_ref.ref)
                     death_date = death_event.get_date_object()
 
@@ -505,6 +533,7 @@ class BirthdayReport(Report):
 
                     comment = ""
                     if self.relationships:
+                        count_preview_work()
                         relation = rel_calc.get_one_relationship(
                             self.database,
                             self.center_person,

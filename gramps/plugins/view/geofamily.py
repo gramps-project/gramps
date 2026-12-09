@@ -52,7 +52,7 @@ from gramps.gen.display.name import displayer as _nd
 from gramps.gen.display.place import displayer as _pd
 from gramps.gen.utils.place import conv_lat_lon
 from gramps.gui.views.bookmarks import FamilyBookmarks
-from gramps.plugins.lib.maps.geography import GeoGraphyView
+from gramps.plugins.lib.maps.geography import GeoGraphyView, map_name_scope
 
 # -------------------------------------------------------------------------
 #
@@ -162,6 +162,8 @@ class GeoFamily(GeoGraphyView):
     The view used to render family map.
     """
 
+    HISTORICAL_MAP_NAMES = True
+
     def __init__(self, pdata, dbstate, uistate, nav_group=0):
         GeoGraphyView.__init__(
             self,
@@ -258,7 +260,7 @@ class GeoFamily(GeoGraphyView):
                         longitude = place.get_longitude()
                         latitude = place.get_latitude()
                         latitude, longitude = conv_lat_lon(latitude, longitude, "D.D8")
-                        descr = _pd.display(dbstate.db, place)
+                        descr = self.place_display_name(place)
                         evt = EventType(event.get_type())
                         descr1 = _("%(eventtype)s : %(name)s") % {
                             "eventtype": evt,
@@ -284,9 +286,12 @@ class GeoFamily(GeoGraphyView):
                                     place.gramps_id,
                                     event.gramps_id,
                                     fam_id,
+                                    place_handle=place.handle,
                                 )
                         else:
-                            self._append_to_places_without_coord(place.gramps_id, descr)
+                            self._append_to_places_without_coord(
+                                place.gramps_id, descr, place_handle=place.handle
+                            )
             family_list = person.get_family_handle_list()
             for family_hdl in family_list:
                 family = self.dbstate.db.get_family_from_handle(family_hdl)
@@ -307,7 +312,7 @@ class GeoFamily(GeoGraphyView):
                                         latitude, longitude = conv_lat_lon(
                                             latitude, longitude, "D.D8"
                                         )
-                                        descr = _pd.display(dbstate.db, place)
+                                        descr = self.place_display_name(place)
                                         evt = EventType(event.get_type())
                                         (
                                             father_name,
@@ -337,10 +342,13 @@ class GeoFamily(GeoGraphyView):
                                                     place.gramps_id,
                                                     event.gramps_id,
                                                     family.gramps_id,
+                                                    place_handle=place.handle,
                                                 )
                                         else:
                                             self._append_to_places_without_coord(
-                                                place.gramps_id, descr
+                                                place.gramps_id,
+                                                descr,
+                                                place_handle=place.handle,
                                             )
 
     def family_label(self, family):
@@ -449,6 +457,7 @@ class GeoFamily(GeoGraphyView):
                 }
                 self._createpersonmarkers(dbstate, person, comment, family_id)
 
+    @map_name_scope
     def _createmap(self, handle):
         """
         Create all markers for each people's event in the database which has

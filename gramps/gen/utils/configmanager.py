@@ -35,8 +35,11 @@ import copy
 import errno
 import logging
 import os
+import stat
 import sys
+import tempfile
 import time
+from io import StringIO
 
 # ---------------------------------------------------------------
 #
@@ -274,6 +277,25 @@ class ConfigManager:
             parser = configparser.RawConfigParser()
             try:  # see bugs 5356, 5490, 5591, 5651, 5718, etc.
                 parser.read(filename, encoding="utf8")
+            except (
+                configparser.DuplicateOptionError,
+                configparser.DuplicateSectionError,
+            ) as err:
+                logging.warning(
+                    "WARNING: duplicate entry in %s (%s) -- recovering settings",
+                    filename,
+                    str(err),
+                )
+                parser = configparser.RawConfigParser(strict=False)
+                try:
+                    parser.read(filename, encoding="utf8")
+                except Exception as retry_err:
+                    msg1 = _(
+                        "WARNING: could not parse file:\n%(file)s\n"
+                        "because %(error)s -- recreating it\n"
+                    ) % {"file": filename, "error": str(retry_err)}
+                    logging.warning(msg1)
+                    return
             except Exception as err:
                 msg1 = _(
                     "WARNING: could not parse file:\n%(file)s\n"
@@ -369,39 +391,93 @@ class ConfigManager:
         Saves the current section/settings to an .ini file. Optional filename
         will override the default filename to save to, if given.
         """
+        self._save(filename, comments)
+
+    def save_with_result(self, filename=None, comments=None) -> bool:
+        """Save settings and report whether they were written successfully."""
+        try:
+            return self._save(filename, comments)
+        except OSError as err:
+            target = self.filename if filename is None else filename
+            logging.warning("Failed to save %s because %s", target, str(err))
+            return False
+
+    def _save(self, filename=None, comments=None) -> bool:
+        """Stage complete native settings and preserve the previous file on failure."""
         if filename is None:
             filename = self.filename
-        if filename:
-            try:
-                head = os.path.split(filename)[0]
-                os.makedirs(head)
-            except OSError as exp:
-                if exp.errno != errno.EEXIST:
-                    raise
-            try:
-                with open(filename, "w", encoding="utf-8") as key_file:
-                    key_file.write(";; Gramps key file\n")
-                    key_file.write(
-                        ";; Automatically created at "
-                        f"{time.strftime('%Y/%m/%d %H:%M:%S')}\n\n"
+        if not filename:
+            return False
+        temporary = None
+        try:
+            # Resolve an existing symlink so saving does not replace the link.
+            target = os.path.realpath(os.path.abspath(filename))
+            directory = os.path.dirname(target)
+            values = copy.deepcopy(self.data)
+            defaults = copy.deepcopy(self.default)
+            output = StringIO()
+            output.write(";; Gramps key file\n")
+            output.write(
+                ";; Automatically created at "
+                f"{time.strftime('%Y/%m/%d %H:%M:%S')}\n\n"
+            )
+            write_comments(output, comments)
+            for section in sorted(values):
+                output.write(f"[{section}]\n")
+                section_defaults = defaults.get(section, {})
+                deduped: dict[str, tuple[str, object, bool]] = {}
+                for key in sorted(values[section]):
+                    value = values[section][key]
+                    is_default = (
+                        key in section_defaults and value == section_defaults[key]
                     )
-                    write_comments(key_file, comments)
-                    for section in sorted(self.data):
-                        key_file.write(f"[{section}]\n")
-                        for key in sorted(self.data[section]):
-                            value = self.data[section][key]
-                            default = ""  # might be a third-party setting
-                            if self.has_default(f"{section}.{key}"):
-                                if value == self.get_default(f"{section}.{key}"):
-                                    default = ";;"
-                            if isinstance(value, int):
-                                value = int(value)  # TODO why is this needed?
-                            key_file.write(f"{default}{key}={repr(value)}\n")
-                        key_file.write("\n")
-                # else, no filename given; nothing to save so do nothing quietly
-            except IOError as err:
-                logging.warning("Failed to open %s because %s", filename, str(err))
-                return
+                    lower = key.lower()
+                    existing = deduped.get(lower)
+                    if (
+                        existing is None
+                        or (existing[2] and not is_default)
+                        or (existing[2] == is_default and key == lower)
+                    ):
+                        deduped[lower] = (lower, value, is_default)
+                for lower_key in sorted(deduped):
+                    _key, value, is_default = deduped[lower_key]
+                    prefix = ";;" if is_default else ""
+                    # Preserve the native integer representation, including bools.
+                    if isinstance(value, int):
+                        value = int(value)
+                    output.write(f"{prefix}{lower_key}={repr(value)}\n")
+                output.write("\n")
+            os.makedirs(directory, exist_ok=True)
+            descriptor, temporary = tempfile.mkstemp(
+                prefix=".gramps-config-",
+                suffix=".tmp",
+                dir=directory,
+            )
+            with os.fdopen(descriptor, "w", encoding="utf-8") as staged:
+                preserve_config_permissions(temporary, target)
+                staged.write(output.getvalue())
+                staged.flush()
+                os.fsync(staged.fileno())
+            replace_config_file(temporary, target)
+            temporary = None
+            return True
+        except (AttributeError, TypeError):
+            # Invalid caller-supplied comments or values are programming
+            # errors, not save failures; preserve the historical contract.
+            raise
+        except Exception as error:
+            # Configuration may contain credentials; do not log serialised values
+            # or exception messages containing a failed value's representation.
+            logging.warning("Failed to save %s (%s)", filename, type(error).__name__)
+            return False
+        finally:
+            if temporary is not None:
+                try:
+                    os.unlink(temporary)
+                except OSError:
+                    logging.warning(
+                        "Could not remove staged configuration %s", temporary
+                    )
 
     def get(self, key):
         """
@@ -560,7 +636,7 @@ class ConfigManager:
             section, setting = key.split(".", 1)
         except ValueError as error:
             raise AttributeError(
-                "Invalid config section.setting name: '{key}'"
+                f"Invalid config section.setting name: '{key}'"
             ) from error
 
         self._validate_section_and_setting(section, setting)
@@ -596,6 +672,77 @@ class ConfigManager:
         if type1 in [int, float] and type2 in [int, float]:
             return True
         return False
+
+
+def preserve_config_permissions(staged: str, target: str) -> None:
+    """Protect staged settings before writing using the existing file's permissions."""
+    if not os.path.exists(target):
+        return
+    if os.name != "nt":
+        os.chmod(staged, stat.S_IMODE(os.stat(target).st_mode))
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    security = ctypes.WinDLL("advapi32", use_last_error=True)
+    read_security = security.GetFileSecurityW
+    read_security.argtypes = (
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    )
+    read_security.restype = wintypes.BOOL
+    write_security = security.SetFileSecurityW
+    write_security.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.LPVOID)
+    write_security.restype = wintypes.BOOL
+    dacl_information = 0x00000004
+    protected_dacl_information = 0x80000000
+    size = wintypes.DWORD()
+    if not read_security(target, dacl_information, None, 0, ctypes.byref(size)):
+        if ctypes.get_last_error() != 122:  # ERROR_INSUFFICIENT_BUFFER
+            raise ctypes.WinError(ctypes.get_last_error())
+    descriptor = ctypes.create_string_buffer(size.value)
+    if not read_security(
+        target,
+        dacl_information,
+        descriptor,
+        size.value,
+        ctypes.byref(size),
+    ):
+        raise ctypes.WinError(ctypes.get_last_error())
+    # Stop a broader inherited directory ACL from widening the staged file.
+    # The destination's original security metadata is retained by ReplaceFileW.
+    if not write_security(
+        staged,
+        dacl_information | protected_dacl_information,
+        descriptor,
+    ):
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
+def replace_config_file(staged: str, target: str) -> None:
+    """Replace a complete file while retaining an existing Windows file's ACL."""
+    if os.name == "nt" and os.path.exists(target):
+        import ctypes
+        from ctypes import wintypes
+
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        replace = kernel.ReplaceFileW
+        replace.argtypes = (
+            wintypes.LPCWSTR,
+            wintypes.LPCWSTR,
+            wintypes.LPCWSTR,
+            wintypes.DWORD,
+            wintypes.LPVOID,
+            wintypes.LPVOID,
+        )
+        replace.restype = wintypes.BOOL
+        if not replace(target, staged, None, 0, None, None):
+            raise ctypes.WinError(ctypes.get_last_error())
+    else:
+        os.replace(staged, target)
 
 
 def get_raw_value(parser, section, option):

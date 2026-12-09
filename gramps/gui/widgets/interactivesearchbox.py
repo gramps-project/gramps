@@ -28,6 +28,7 @@ GtkWidget showing a box for interactive-search in Gtk.TreeView
 #
 # -------------------------------------------------------------------------
 import logging
+import unicodedata
 
 _LOG = logging.getLogger(".widgets.interactivesearch")
 
@@ -36,7 +37,7 @@ _LOG = logging.getLogger(".widgets.interactivesearch")
 # GTK modules
 #
 # -------------------------------------------------------------------------
-from gi.repository import Gtk, Gdk, GLib
+from gi.repository import Gtk, Gdk, GLib, Pango
 
 # -------------------------------------------------------------------------
 #
@@ -60,8 +61,9 @@ class InteractiveSearchBox:
     _SEARCH_DIALOG_TIMEOUT = 5000
     _SEARCH_DIALOG_LAUNCH_TIMEOUT = 150
 
-    def __init__(self, treeview):
+    def __init__(self, treeview, markup_columns=()):
         self._treeview = treeview
+        self._markup_columns = frozenset(markup_columns)
         self._search_window = None
         self._search_entry = None
         self._search_entry_changed_id = 0
@@ -69,6 +71,21 @@ class InteractiveSearchBox:
         self._entry_flush_timeout = None
         self._entry_launchsearch_timeout = None
         self.__selected_search_result = 0
+        self._search_cache_model = None
+        self._search_cache_query = None
+        self._search_cache_column = None
+        self._search_cache_matches = []
+        self._search_cache_next_path = None
+        self._search_cache_exhausted = False
+        self._search_cache_handlers = []
+        self._treeview_handlers = []
+        connect = getattr(treeview, "connect", None)
+        if callable(connect):
+            self._treeview_handlers = [
+                connect("notify::model", self.cb_treeview_search_state_changed),
+                connect("notify::search-column", self.cb_treeview_search_state_changed),
+                connect("destroy", self.cb_treeview_destroy),
+            ]
         # Disable builtin interactive search by intercepting CTRL-F instead.
         # self._treeview.connect('start-interactive-search',
         #                       self.start_interactive_search)
@@ -232,13 +249,15 @@ class InteractiveSearchBox:
         This is the function performing the search
         """
         self._entry_launchsearch_timeout = 0
+        self._clear_search_cache()
+        self.__selected_search_result = 0
         text = self._search_entry.get_text()
         if not text:
-            return
+            return False
 
         model = self._treeview.get_model()
         if not model:
-            return
+            return False
         selection = self._treeview.get_selection()
         # disable flush timeout while searching
         if self._entry_flush_timeout:
@@ -247,11 +266,15 @@ class InteractiveSearchBox:
         # search
         # cursor_path = self._treeview.get_cursor()[0]
         # model.get_iter(cursor_path)
-        start_iter = model.get_iter_first()
-        self.search_iter(selection, start_iter, text, 0, 1)
-        self.__selected_search_result = 1
+        found = self._search_cached_match(model, selection, text, 0)
+        if found is None:
+            start_iter = model.get_iter_first()
+            found = self.search_iter(selection, start_iter, text, 0, 1)
+        if found:
+            self.__selected_search_result = 1
         # renew flush timeout
         self._renew_flush_timeout()
+        return found
 
     def _renew_flush_timeout(self):
         if self._entry_flush_timeout:
@@ -261,9 +284,14 @@ class InteractiveSearchBox:
         )
 
     def _move(self, up=False):
+        if self._entry_launchsearch_timeout:
+            GLib.source_remove(self._entry_launchsearch_timeout)
+            self._entry_launchsearch_timeout = 0
+            return self.search_init()
+
         text = self._search_entry.get_text()
         if not text:
-            return
+            return False
 
         if up and self.__selected_search_result == 1:
             return False
@@ -276,17 +304,159 @@ class InteractiveSearchBox:
             self._entry_flush_timeout = 0
         # search
         start_count = self.__selected_search_result + (-1 if up else 1)
-        start_iter = model.get_iter_first()
-        found_iter = self.search_iter(selection, start_iter, text, 0, start_count)
-        if found_iter:
-            self.__selected_search_result += -1 if up else 1
-            return True
-        else:
-            # Return to old iter
-            self.search_iter(
-                selection, start_iter, text, 0, self.__selected_search_result
-            )
+        requested_index = start_count - 1
+        cached_match = self._search_cached_match(
+            model, selection, text, requested_index
+        )
+        if cached_match is None:
+            start_iter = model.get_iter_first()
+            if not self.search_iter(selection, start_iter, text, 0, start_count):
+                if self.__selected_search_result:
+                    self.search_iter(
+                        selection,
+                        start_iter,
+                        text,
+                        0,
+                        self.__selected_search_result,
+                    )
+                return False
+        elif not cached_match:
             return False
+        self.__selected_search_result += -1 if up else 1
+        return True
+
+    def _clear_search_cache(self):
+        """Disconnect mutation signals and discard cached paths."""
+        model = self._search_cache_model
+        if model is not None:
+            for handler_id in self._search_cache_handlers:
+                try:
+                    model.disconnect(handler_id)
+                except (AttributeError, RuntimeError, TypeError):
+                    pass
+        self._search_cache_model = None
+        self._search_cache_query = None
+        self._search_cache_column = None
+        self._search_cache_matches = []
+        self._search_cache_next_path = None
+        self._search_cache_exhausted = False
+        self._search_cache_handlers = []
+
+    def cb_invalidate_search_cache(self, *_args):
+        """Drop paths after any row or ordering mutation."""
+        self.invalidate_search_cache()
+
+    def invalidate_search_cache(self) -> None:
+        """Discard cached matches after the model or its ordering changes."""
+        self._clear_search_cache()
+        self.__selected_search_result = 0
+
+    def cb_treeview_search_state_changed(self, *_args):
+        """Reset cached paths when GTK changes the model or search column."""
+        self.invalidate_search_cache()
+
+    def cb_treeview_destroy(self, treeview):
+        """Release cache and view signal handlers before tree teardown."""
+        self.invalidate_search_cache()
+        for handler_id in self._treeview_handlers:
+            try:
+                treeview.disconnect(handler_id)
+            except (AttributeError, RuntimeError, TypeError):
+                pass
+        self._treeview_handlers = []
+
+    @staticmethod
+    def _next_model_iter(model, iter_):
+        """Return the next depth-first row in a list or tree model."""
+        if model.iter_has_child(iter_):
+            return model.iter_children(iter_)
+        while iter_:
+            next_iter = model.iter_next(iter_)
+            if next_iter:
+                return next_iter
+            iter_ = model.iter_parent(iter_)
+        return None
+
+    def _start_search_cache(self, model, text, search_column):
+        """Enable lazy path caching only for models with GTK mutation signals."""
+        self._clear_search_cache()
+        signal_names = (
+            "row-changed",
+            "row-inserted",
+            "row-deleted",
+            "rows-reordered",
+            "row-has-child-toggled",
+        )
+        handlers = []
+        try:
+            for signal_name in signal_names:
+                handlers.append(
+                    model.connect(signal_name, self.cb_invalidate_search_cache)
+                )
+            first_iter = model.get_iter_first()
+            self._search_cache_model = model
+            self._search_cache_query = self.normalize_search_text(text)
+            self._search_cache_column = search_column
+            self._search_cache_handlers = handlers
+            if first_iter:
+                self._search_cache_next_path = model.get_path(first_iter).copy()
+            else:
+                self._search_cache_exhausted = True
+            return True
+        except (AttributeError, RuntimeError, TypeError):
+            for handler_id in handlers:
+                try:
+                    model.disconnect(handler_id)
+                except (AttributeError, RuntimeError, TypeError):
+                    pass
+            self._clear_search_cache()
+            return False
+
+    def _search_cached_match(self, model, selection, text, match_index):
+        """Find a requested match while retaining only rows already visited."""
+        search_column = self._treeview.get_search_column()
+        query = self.normalize_search_text(text)
+        if (
+            self._search_cache_model is not model
+            or self._search_cache_query != query
+            or self._search_cache_column != search_column
+        ):
+            if not self._start_search_cache(model, text, search_column):
+                return None
+
+        while (
+            len(self._search_cache_matches) <= match_index
+            and not self._search_cache_exhausted
+        ):
+            path = self._search_cache_next_path
+            if path is None:
+                self._search_cache_exhausted = True
+                break
+            iter_ = model.get_iter(path)
+            if iter_ is None:
+                self.cb_invalidate_search_cache()
+                return None
+            next_iter = self._next_model_iter(model, iter_)
+            self._search_cache_next_path = (
+                model.get_path(next_iter).copy() if next_iter else None
+            )
+            if self.search_equal_func(
+                model,
+                search_column,
+                text,
+                iter_,
+                search_column in self._markup_columns,
+            ):
+                self._search_cache_matches.append(path.copy())
+
+        if not 0 <= match_index < len(self._search_cache_matches):
+            return False
+        found_path = self._search_cache_matches[match_index]
+        self._treeview.expand_to_path(found_path)
+        self._treeview.scroll_to_cell(found_path, None, 1, 0.5, 0)
+        selection.select_path(found_path)
+        self._treeview.set_cursor(found_path)
+        return True
         # renew flush timeout
         self._renew_flush_timeout()
         return
@@ -413,6 +583,7 @@ class InteractiveSearchBox:
             self._search_entry.set_text("")
             self._treeview.emit("focus-in-event", event)
         self.__selected_search_result = 0
+        self._clear_search_cache()
 
     def _position_func(self, userdata=None):
         tree_window = self._treeview.get_window()
@@ -452,7 +623,13 @@ class InteractiveSearchBox:
         while True:
             if not cur_iter:  # can happen on empty list
                 return False
-            if self.search_equal_func(model, search_column, text, cur_iter):
+            if self.search_equal_func(
+                model,
+                search_column,
+                text,
+                cur_iter,
+                search_column in self._markup_columns,
+            ):
                 count += 1
                 if count == n:
                     found_path = model.get_path(cur_iter)
@@ -481,16 +658,38 @@ class InteractiveSearchBox:
         return False
 
     @staticmethod
-    def search_equal_func(model, search_column, text, cur_iter):
+    def search_equal_func(model, search_column, text, cur_iter, is_markup=False):
         value = model.get_value(cur_iter, search_column)
-        key1 = value.lower()
-        key2 = text.lower()
+        if is_markup:
+            try:
+                value = Pango.parse_markup(value, -1, "\x00")[2]
+            except (GLib.Error, TypeError):
+                return False
+        key1 = InteractiveSearchBox.normalize_search_text(value)
+        key2 = InteractiveSearchBox.normalize_search_text(text)
         return key1.startswith(key2)
+
+    @staticmethod
+    def normalize_search_text(text):
+        """Normalize canonically equivalent text for case-insensitive search."""
+        return unicodedata.normalize("NFC", text).casefold()
 
     def search_iter(self, selection, cur_iter, text, count, n):
         model = self._treeview.get_model()
         is_listonly = model.get_flags() & Gtk.TreeModelFlags.LIST_ONLY
-        if is_listonly and hasattr(model, "node_map"):
+        compatible = getattr(model, "search_sort_compatible", None)
+        normalized_compatible = getattr(
+            model, "search_normalized_sort_compatible", None
+        )
+        if (
+            is_listonly
+            and hasattr(model, "node_map")
+            and self._treeview.get_search_column() not in self._markup_columns
+            and callable(compatible)
+            and compatible(self._treeview.get_search_column())
+            and callable(normalized_compatible)
+            and normalized_compatible(self._treeview.get_search_column())
+        ):
             return self.search_iter_sorted_column_flat(
                 selection, cur_iter, text, count, n
             )
@@ -513,24 +712,37 @@ class InteractiveSearchBox:
         if not is_tree and hasattr(model, "node_map"):
             import bisect
 
-            index2hndl = model.node_map._index2hndl
+            node_map = model.node_map
+            index2hndl = node_map._index2hndl
 
             # create lookup key from the appropriate sort_func
             # TODO: explicitely announce the data->sortkey func in models
             # sort_key = model.sort_func(text)
-            sort_key = glocale.sort_key(text.lower())
+            sort_key = glocale.sort_key(self.normalize_search_text(text))
             srtkey_hndl = (sort_key, "")
-            lo_bound = 0  # model.get_path(cur_iter)
-            found_index = bisect.bisect_left(index2hndl, srtkey_hndl, lo=lo_bound)
-            # if insert position is at tail, no match
-            if found_index == len(index2hndl):
+            first_index = bisect.bisect_left(index2hndl, srtkey_hndl)
+            # If the insertion point is at the tail, no match is possible.
+            if first_index == len(index2hndl):
                 return False
-            srt_key, hndl = index2hndl[found_index]
-            # Check if insert position match for real
-            # (as insert position might not start with the text)
-            if not model[found_index][search_column].lower().startswith(text.lower()):
+
+            # Matching sort keys are contiguous. Convert each internal index
+            # to its displayed path so reverse sorting follows visible order.
+            matches = []
+            for index in range(first_index, len(index2hndl)):
+                display_path = node_map.real_path(index)
+                if not self.normalize_search_text(
+                    model[display_path][search_column]
+                ).startswith(self.normalize_search_text(text)):
+                    break
+                matches.append(display_path)
+
+            match_index = n - count - 1
+            if not 0 <= match_index < len(matches):
                 return False
-            found_path = Gtk.TreePath((model.node_map.real_path(found_index),))
+
+            matches.sort()
+            display_path = matches[match_index]
+            found_path = Gtk.TreePath((display_path,))
             self._treeview.scroll_to_cell(found_path, None, 1, 0.5, 0)
             selection.select_path(found_path)
             self._treeview.set_cursor(found_path)

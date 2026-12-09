@@ -132,7 +132,12 @@ def get_place_by_id(db, fs_place):
         )
         if handle:
             try:
-                return db.get_place_from_handle(handle)
+                candidate = db.get_place_from_handle(handle)
+                if candidate is not None and any(
+                    url.path in (api_url, human_url) for url in candidate.urls
+                ):
+                    return candidate
+                fs_utilities.FS_INDEX_PLACES.clear()
             except Exception:
                 pass
         else:
@@ -141,7 +146,7 @@ def get_place_by_id(db, fs_place):
     # build FSID map on first use
     if not fs_utilities.FS_INDEX_PLACES:
         logger.debug("%s", _("Building FSID list for places"))
-        fs_utilities.FS_INDEX_PLACES = {}
+        fs_utilities.FS_INDEX_PLACES.clear()
         for handle in db.get_place_handles():
             place = db.get_place_from_handle(handle)
             for url in place.urls:
@@ -155,12 +160,6 @@ def get_place_by_id(db, fs_place):
 def add_place(db, txn, fs_place):
     if not hasattr(fs_place, "_handle"):
         fs_place._handle = None
-
-    if fs_place._handle:
-        try:
-            return db.get_place_from_handle(fs_place._handle)
-        except Exception:
-            pass
 
     gr_place = get_place_by_id(db, fs_place)
     if gr_place:

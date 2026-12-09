@@ -48,6 +48,7 @@ from html import escape
 # -------------------------------------------------------------------------
 from ...widgets.undoablebuffer import UndoableBuffer
 from gramps.gen.lib import EventRoleType, EventType, Date
+from gramps.gen.errors import HandleError
 from gramps.gen.datehandler import get_date, get_date_valid
 from gramps.gen.config import config
 from gramps.gen.utils.db import get_participant_from_event
@@ -125,7 +126,10 @@ class EventRefModel(Gtk.TreeStore):
         for index, group in enumerate(event_list):
             parentiter = self.append(None, row=self.row_group(index, group))
             for eventref in group:
-                event = db.get_event_from_handle(eventref.ref)
+                try:
+                    event = db.get_event_from_handle(eventref.ref)
+                except HandleError:
+                    event = None
                 self.append(parentiter, row=self.row(index, eventref, event))
 
     def row_group(self, index, group):
@@ -155,6 +159,23 @@ class EventRefModel(Gtk.TreeStore):
         }
 
     def row(self, index, eventref, event):
+        if event is None:
+            return [
+                _("Unavailable event"),
+                "",
+                eventref.ref,
+                "",
+                "",
+                self.column_role(eventref),
+                "",
+                "",
+                (index, eventref),
+                self.colweight(index),
+                "",
+                "",
+                eventref.get_privacy(),
+                eventref.has_citations(),
+            ]
         return [
             event.get_description(),
             str(event.get_type()),

@@ -72,8 +72,22 @@ class EditTagList(ManagedWindow):
         self.set_window(top, None, _("Tag selection"))
         self.setup_configs("interface.edittaglist", 360, 400)
 
-        for tag in full_list:
-            self.namemodel.add([tag[0], tag in tag_list, tag[1]])
+        self.original_tags = list(tag_list)
+        assigned = {handle for handle, name in tag_list}
+        catalogue = dict(full_list)
+        for handle, name in tag_list:
+            catalogue.setdefault(handle, name)
+        counts = {}
+        for handle, name in tag_list:
+            counts[handle] = counts.get(handle, 0) + 1
+        for handle, name in catalogue.items():
+            label = (
+                _("%(tag)s (%(count)d recorded assignments)")
+                % {"tag": name, "count": counts[handle]}
+                if counts.get(handle, 0) > 1
+                else name
+            )
+            self.namemodel.add([handle, handle in assigned, label])
         self.namemodel.connect_model()
 
         # The dialog is modal.  We don't want to have several open dialogs of
@@ -88,12 +102,21 @@ class EditTagList(ManagedWindow):
             if response == Gtk.ResponseType.HELP:
                 display_help(webpage=WIKI_HELP_PAGE, section=WIKI_HELP_SEC)
             elif response == Gtk.ResponseType.DELETE_EVENT:
+                self.close()
                 break
             else:
                 if response == Gtk.ResponseType.OK:
+                    selected = {row[0] for row in self.namemodel.model if row[1]}
                     self.return_list = [
-                        (row[0], row[2]) for row in self.namemodel.model if row[1]
+                        (handle, name)
+                        for handle, name in self.original_tags
+                        if handle in selected
                     ]
+                    self.return_list.extend(
+                        (handle, name)
+                        for handle, name in catalogue.items()
+                        if handle in selected and handle not in assigned
+                    )
                 self.close()
                 break
 
@@ -101,7 +124,6 @@ class EditTagList(ManagedWindow):
         """
         Create a dialog box to select tags.
         """
-        # pylint: disable-msg=E1101
         top = Gtk.Dialog(transient_for=self.uistate.window)
         top.vbox.set_spacing(5)
 

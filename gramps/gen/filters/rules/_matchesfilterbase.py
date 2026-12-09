@@ -69,6 +69,10 @@ class MatchesFilterBase(Rule):
     category = _("General filters")
     namespace: Union[str, None] = None
 
+    def filter_references(self) -> tuple[tuple[str, int], ...]:
+        """Expose the exact named-filter argument for authoring dependencies."""
+        return ((self.namespace, 0),) if self.namespace else ()
+
     def prepare(self, db: Database, user):
         if gramps.gen.filters.CustomFilters:
             filters = gramps.gen.filters.CustomFilters.get_filters_dict(self.namespace)

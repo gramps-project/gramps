@@ -30,6 +30,10 @@ from gi.repository import Gtk
 #
 # -------------------------------------------------------------------------
 from gramps.gen.display.name import displayer as name_displayer
+from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.errors import HandleError
+
+_ = glocale.translation.gettext
 
 
 # -------------------------------------------------------------------------
@@ -42,7 +46,10 @@ class PersonRefModel(Gtk.ListStore):
         Gtk.ListStore.__init__(self, str, str, str, bool, bool, object)
         self.db = db
         for obj in obj_list:
-            p = self.db.get_person_from_handle(obj.ref)
+            try:
+                p = self.db.get_person_from_handle(obj.ref)
+            except HandleError:
+                p = None
             if p:
                 data = [
                     name_displayer.display(p),
@@ -53,5 +60,12 @@ class PersonRefModel(Gtk.ListStore):
                     obj,
                 ]
             else:
-                data = ["unknown", "unknown", obj.rel, obj.get_privacy(), obj]
+                data = [
+                    _("Unavailable person"),
+                    obj.ref,
+                    obj.rel,
+                    obj.has_citations(),
+                    obj.get_privacy(),
+                    obj,
+                ]
             self.append(row=data)

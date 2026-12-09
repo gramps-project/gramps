@@ -21,6 +21,17 @@ Place Tree View
 """
 
 # -------------------------------------------------------------------------
+# Standard Python modules
+# -------------------------------------------------------------------------
+from copy import deepcopy
+from typing import Any
+
+# -------------------------------------------------------------------------
+# GTK/Gnome modules
+# -------------------------------------------------------------------------
+from gi.repository import Gtk
+
+# -------------------------------------------------------------------------
 #
 # Gramps modules
 #
@@ -28,9 +39,11 @@ Place Tree View
 from gramps.gui.views.listview import ListView, TEXT, ICON
 from gramps.plugins.lib.libplaceview import PlaceBaseView
 from gramps.gui.views.treemodels.placemodel import PlaceTreeModel
-from gramps.gen.lib import Place, PlaceRef
+from gramps.gen.lib import Date, Place, PlaceRef
 from gramps.gen.errors import WindowActiveError
 from gramps.gui.editors import EditPlace
+from gramps.gui.placehistory import PlaceViewingDate, date_from_state
+from gramps.gen.types import PlaceHandle
 
 # -------------------------------------------------------------------------
 #
@@ -53,15 +66,103 @@ class PlaceTreeView(PlaceBaseView):
     """
 
     def __init__(self, pdata, dbstate, uistate):
+        self.place_context_date: Date | None = None
+        self.date_controls: PlaceViewingDate | None = None
         PlaceBaseView.__init__(
             self,
             pdata,
             dbstate,
             uistate,
             _("Place Tree View"),
-            PlaceTreeModel,
+            self.make_place_model,
             nav_group=0,
         )
+
+    def make_place_model(self, *args: Any, **kwargs: Any) -> PlaceTreeModel:
+        """Use the normal stored hierarchy with copied historical display context."""
+        kwargs.setdefault("context_date", self.place_context_date)
+        return PlaceTreeModel(*args, **kwargs)
+
+    def build_widget(self) -> Gtk.Widget:
+        """Keep the full native list and add explicit historical naming controls."""
+        widget = super().build_widget()
+        self.date_controls = PlaceViewingDate(
+            self,
+            lambda: self.dbstate.is_open() and self.active,
+            self.apply_viewing_date,
+        )
+        self.vbox.pack_start(self.date_controls, False, False, 0)
+        self.vbox.reorder_child(self.date_controls, 1)
+        return widget
+
+    def apply_viewing_date(self, date: Date | None) -> str:
+        """Rebuild display names while retaining native structural handles and position."""
+        if not self.dbstate.is_open() or not self.active:
+            return _("Open a family tree and this view before applying a viewing date.")
+        snapshot = super().capture_task_state()
+        expanded = self.expanded_handles()
+        previous = self.place_context_date
+        self.place_context_date = deepcopy(date)
+        self.dirty = True
+        try:
+            self.build_tree()
+        except Exception:
+            self.place_context_date = previous
+            self.dirty = True
+            raise
+        self.restore_expanded_handles(expanded)
+        super().restore_task_position(snapshot)
+        return ""
+
+    def expanded_handles(self) -> list[PlaceHandle]:
+        """Identify expanded native rows by handle independently of translated names."""
+        handles = []
+
+        def cb_expanded(tree: Gtk.TreeView, path: Gtk.TreePath, data: Any) -> None:
+            """Record each expanded surviving Place row."""
+            node = self.model.get_iter(path)
+            handle = self.model.get_handle_from_iter(node)
+            if handle:
+                handles.append(handle)
+
+        if self.model is not None:
+            self.list.map_expanded_rows(cb_expanded, None)
+        return handles
+
+    def restore_expanded_handles(self, handles: list[PlaceHandle]) -> None:
+        """Restore surviving branch expansion without assigning saved enclosures."""
+        if self.model is None:
+            return
+        for handle in handles:
+            node = self.model.get_iter_from_handle(handle)
+            if node is not None:
+                self.list.expand_to_path(self.model.get_path(node))
+                self.list.expand_row(self.model.get_path(node), False)
+
+    def capture_task_state(self) -> dict[str, Any]:
+        """Retain historical naming controls alongside native query and selection state."""
+        state = super().capture_task_state()
+        state["place_viewing_date"] = (
+            self.date_controls.capture_state() if self.date_controls else {}
+        )
+        state["place_expanded"] = self.expanded_handles()
+        return state
+
+    def restore_task_state(self, state: dict[str, Any]) -> None:
+        """Restore the applied date before rebuilding saved native list results."""
+        date_state = state.get("place_viewing_date", {})
+        self.place_context_date = date_from_state(date_state.get("date"))
+        super().restore_task_state(state)
+        if self.date_controls is not None:
+            self.date_controls.restore_state(date_state)
+        self.restore_expanded_handles(state.get("place_expanded", []))
+
+    def _change_db(self, database: Any) -> None:
+        """Clear viewing dates when the native view binds a different tree."""
+        self.place_context_date = None
+        if self.date_controls is not None:
+            self.date_controls.restore_state({})
+        super()._change_db(database)
 
     def get_viewtype_stock(self):
         """
