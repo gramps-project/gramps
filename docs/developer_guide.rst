@@ -100,6 +100,20 @@ locale count, and SHA-256 hashes. Uninstallation verifies shortcut target
 ownership before removing Start Menu or Desktop links.
 Current GTK/platform/translation behaviour requires separate runtime evidence.
 
+Application-level database lock removal
+---------------------------------------
+
+``DbGeneric.load`` no longer creates a ``DBLOCKFN`` (``lock``) marker file and
+clears any legacy ``lock`` file when opening a writable tree. ``write_lock_file``
+remains as a compatibility no-op, ``lookup_family_tree`` and
+``CLIDbManager.is_locked`` always report unlocked, and ``open_database``,
+``ArgHandler.check_db``, ``CLIManager._read_recent_file``, and
+``DbManager.run`` open trees without lock refusal or "Break the lock?" dialogs.
+The ``-u`` / ``--force-unlock`` CLI option remains accepted for script
+compatibility. ``gramps/plugins/db/dbapi/sqlite.py`` configures a 30-second
+``PRAGMA busy_timeout`` and uses ``BEGIN IMMEDIATE`` for writable transactions
+(retaining ``BEGIN TRANSACTION`` when opened read-only).
+
 Native owner Address authoring boundary
 --------------------------------------
 

@@ -1,3 +1,14 @@
+Release 6.1.0-desktop.20261210
+* Remove Gramps's application-level database `lock` file protection so opening
+  a Family Tree in the desktop GUI, recent-tree menu, autoload, or CLI no
+  longer creates `lock` marker files or blocks access with "Database is
+  locked" / "Break the lock?" prompts; legacy `lock` files are cleared on
+  writable open while `-u`/`--force-unlock` remains accepted for script
+  compatibility.
+* Configure SQLite database connections with a 30-second `busy_timeout` and
+  `BEGIN IMMEDIATE` for writable transactions so brief overlapping database
+  access waits cleanly at the SQLite transaction layer.
+
 Release 6.1.0-desktop.20261209
 * Expand local Research Assistant chronology checks to flag recorded lifespans
   exceeding 115 years and non-post-mortem events dated before birth or after

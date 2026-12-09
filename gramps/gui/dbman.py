@@ -141,46 +141,6 @@ BACKEND_COL = 7
 RCS_BUTTON = {True: _("_Extract"), False: _("_Archive")}
 
 
-def _show_lock_action_failure(
-    tree_name: str,
-    tree_path: str,
-    error: Exception,
-    parent: Gtk.Window,
-    lock_removed: bool = False,
-) -> None:
-    """Show copyable details for lock removal or subsequent refresh failure."""
-    if lock_removed:
-        title = _("The lock was removed, but the tree status could not be refreshed")
-        guidance = _("Refresh the Family Tree list before opening this tree.")
-    else:
-        title = _("Could not remove the Family Tree lock")
-        guidance = _(
-            "Resolve the reported problem, then choose Break lock again to retry."
-        )
-    details = str(error).strip() or type(error).__name__
-    lines = [
-        _("Family Tree: %s") % tree_name,
-        _("Location: %s") % tree_path,
-        _("Error: %s: %s") % (type(error).__name__, details),
-        guidance,
-    ]
-    message = Gtk.MessageDialog(
-        transient_for=parent,
-        modal=True,
-        message_type=Gtk.MessageType.ERROR,
-        buttons=Gtk.ButtonsType.CLOSE,
-        text=title,
-    )
-    details_label = Gtk.Label(label="\n".join(lines))
-    details_label.set_selectable(True)
-    details_label.set_line_wrap(True)
-    details_label.set_halign(Gtk.Align.START)
-    message.get_message_area().pack_start(details_label, False, False, 0)
-    details_label.show()
-    message.run()
-    message.destroy()
-
-
 def _tree_removal_key(path: str) -> str:
     """Normalize a tree folder path for the manager's in-memory recovery map."""
     return os.path.normcase(os.path.abspath(path))
@@ -496,7 +456,6 @@ class DbManager(CLIDbManager, ManagedWindow):
 
         self.model = None
         self.column = None
-        self.lock_file = None
         self.data_to_delete = None
         self.incomplete_tree_removals: dict[str, tuple[str, str, str]] = {}
 
@@ -1054,7 +1013,6 @@ class DbManager(CLIDbManager, ManagedWindow):
                     if removal
                     else {
                         "document-open": _("Open in this window"),
-                        "gramps-lock": _("Locked"),
                         "dialog-error": _("Recovery required"),
                     }.get(icon, _("Closed"))
                 )
@@ -1097,17 +1055,6 @@ class DbManager(CLIDbManager, ManagedWindow):
                         )
                         if removal
                         else self.tree_backup_status(store.get_value(node, PATH_COL))
-                    ),
-                    False,
-                    False,
-                    0,
-                )
-            if not archived_revision and icon == "gramps-lock":
-                self.tree_summary.pack_start(
-                    text_label(
-                        _(
-                            "Another process may be using this tree. Opening it will show the existing lock details before any decision to unlock."
-                        )
                     ),
                     False,
                     False,
@@ -1532,10 +1479,6 @@ class DbManager(CLIDbManager, ManagedWindow):
                     self, "incomplete_tree_removals", {}
                 ):
                     continue
-                # don't open a locked file
-                if store.get_value(node, ICON_COL) == "gramps-lock":
-                    self.__ask_to_break_lock(store, node)
-                    continue
                 # don't open a version
                 if len(store.get_path(node).get_indices()) > 1:
                     continue
@@ -1551,58 +1494,6 @@ class DbManager(CLIDbManager, ManagedWindow):
                 if value != Gtk.ResponseType.DELETE_EVENT:
                     self.close()
                 return None
-
-    def __ask_to_break_lock(self, store, node):
-        """
-        Prompts the user for permission to break the lock file that another
-        process has set on the file.
-        """
-        path = store.get_path(node)
-        self.lock_file = store[path][PATH_COL]
-
-        QuestionDialog(
-            _("Break the lock on the '%s' database?") % store[path][0],
-            _(
-                "Gramps believes that someone else is actively editing "
-                "this database. You cannot edit this database while it "
-                "is locked. If no one is editing the database you may "
-                "safely break the lock. However, if someone else is editing "
-                "the database and you break the lock, you may corrupt the "
-                "database."
-            ),
-            _("Break lock"),
-            self.__really_break_lock,
-            parent=self.top,
-        )
-
-    def __really_break_lock(self):
-        """
-        Deletes the lock file associated with the selected database,
-        then updates the display appropriately.
-        """
-        store, node = self.selection.get_selected()
-        if node is None:
-            return
-        dbpath = store.get_value(node, PATH_COL)
-        tree_name = store.get_value(node, NAME_COL)
-        try:
-            self.break_lock(self.lock_file)
-        except OSError as error:
-            LOG.exception("Could not remove Family Tree lock")
-            _show_lock_action_failure(tree_name, dbpath, error, self.top)
-            return
-
-        try:
-            tval, last = time_val(dbpath)
-            store.set_value(node, OPEN_COL, 0)
-            store.set_value(node, ICON_COL, "")  # see bug_fix
-            store.set_value(node, DATE_COL, last)
-            store.set_value(node, DSORT_COL, tval)
-        except Exception as error:
-            LOG.exception("Family Tree lock was removed but the list did not refresh")
-            _show_lock_action_failure(
-                tree_name, dbpath, error, self.top, lock_removed=True
-            )
 
     def __stop_edit(self, *args):
         self.name_renderer.set_property("editable", False)

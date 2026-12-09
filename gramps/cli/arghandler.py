@@ -44,7 +44,7 @@ import re
 # -------------------------------------------------------------------------
 from gramps.gen.recentfiles import recent_files
 from gramps.gen.utils.file import rm_tempdir, get_empty_tempdir
-from .clidbman import CLIDbManager, NAME_FILE, find_locker_name
+from .clidbman import CLIDbManager, NAME_FILE
 from gramps.gen.db.utils import make_database
 from gramps.gen.db.dbconst import DBBACKEND
 from gramps.gen.plug import BasePluginManager
@@ -567,15 +567,8 @@ class ArgHandler:
         """
         Test a given family tree path if it can be opened.
         """
-        # Test if not locked or problematic
         if force_unlock:
             self.dbman.break_lock(dbpath)
-        if self.dbman.is_locked(dbpath):
-            self.__error(
-                (_("Database is locked, cannot open it!") + "\n" + _("  Info: %s"))
-                % find_locker_name(dbpath)
-            )
-            return False
         if self.dbman.needs_recovery(dbpath):
             self.__error(_("Database needs recovery, cannot open it!"))
             return False

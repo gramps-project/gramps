@@ -44,6 +44,7 @@ from gramps.plugins.db.dbapi.dbapi import DBAPI
 _ = glocale.translation.gettext
 
 sqlite3.paramstyle = "qmark"  # type: ignore[misc]
+DEFAULT_BUSY_TIMEOUT = 30.0
 
 
 # -------------------------------------------------------------------------
@@ -75,7 +76,7 @@ class SQLite(DBAPI):
             path_to_db = ":memory:"
         else:
             path_to_db = os.path.join(directory, "sqlite.db")
-        self.dbapi = Connection(path_to_db)
+        self.dbapi = Connection(path_to_db, readonly=self.readonly)
 
 
 # -------------------------------------------------------------------------
@@ -102,9 +103,13 @@ class Connection:
                        creation.
         :type kwargs: list
         """
+        self._readonly = bool(kwargs.pop("readonly", False))
+        timeout = kwargs.setdefault("timeout", DEFAULT_BUSY_TIMEOUT)
         self.log = logging.getLogger(".sqlite")
         self.__connection = sqlite3.connect(*args, **kwargs)
         self.__cursor = self.__connection.cursor()
+        busy_timeout_ms = max(0, int(float(timeout) * 1000))
+        self.__cursor.execute(f"PRAGMA busy_timeout = {busy_timeout_ms};")
         self.__connection.create_function("regexp", 2, regexp)
         self.__collations = []
         self.__tmap = str.maketrans("-.@=;", "_____")
@@ -157,8 +162,9 @@ class Connection:
         Start a transaction manually. This transactions usually persist until
         the next COMMIT or ROLLBACK command.
         """
-        self.log.debug("BEGIN TRANSACTION;")
-        self.execute("BEGIN TRANSACTION;")
+        statement = "BEGIN TRANSACTION;" if self._readonly else "BEGIN IMMEDIATE;"
+        self.log.debug(statement)
+        self.execute(statement)
 
     def commit(self):
         """

@@ -85,7 +85,7 @@ Application options
   -l [FAMILY_TREE_PATTERN...]            List Family Trees
   -L [FAMILY_TREE_PATTERN...]            List Family Trees in Detail
   -t [FAMILY_TREE_PATTERN...]            List Family Trees, tab delimited
-  -u, --force-unlock                     Force unlock of Family Tree
+  -u, --force-unlock                     Remove any legacy Family Tree lock file
   -s, --show                             Show config settings
   -c, --config=[config.setting[:value]]  Set config setting(s) and start Gramps
   -y, --yes                              Don't ask to confirm dangerous actions (non-GUI mode only)
@@ -172,7 +172,7 @@ class ArgParser:
     -l [FAMILY_TREE...]             List Family Trees
     -L [FAMILY_TREE...]             List Family Trees in Detail
     -t [FAMILY_TREE...]             List Family Trees, tab delimited
-    -u, --force-unlock              Force unlock of Family Tree
+    -u, --force-unlock              Remove any legacy Family Tree lock file
     -s, --show                      Show config settings
     -c, --config=SETTINGS           Set config setting(s) and start Gramps
     -y, --yes                       Don't ask to confirm dangerous actions

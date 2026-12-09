@@ -124,7 +124,7 @@ from . import (
 )
 from .bookmarks import DbBookmarks
 from .exceptions import DbUpgradeRequiredError, DbVersionError
-from .utils import clear_lock_file, write_lock_file
+from .utils import clear_lock_file
 
 _ = glocale.translation.gettext
 
@@ -780,7 +780,7 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
         self.readonly = mode == DBMODE_R
 
         if not self.readonly and directory != ":memory:":
-            write_lock_file(directory)
+            clear_lock_file(directory)
 
         # run backend-specific code:
         self._initialize(directory, username, password)

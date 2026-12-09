@@ -162,23 +162,20 @@ class CLIDbManager:
         _("Schema version")
         """
         dbid = get_dbid_from_path(dirpath)
-        if not self.is_locked(dirpath):
-            try:
-                database = make_database(dbid)
-                database.load(dirpath, None, update=False)
-                retval = database.get_summary()
-                database.close(update=False)
-            except Exception as msg:
-                retval = {_("Unavailable"): str(msg)[:74] + "..."}
-        else:
-            retval = {_("Unavailable"): "locked"}
+        try:
+            database = make_database(dbid)
+            database.load(dirpath, None, update=False)
+            retval = database.get_summary()
+            database.close(update=False)
+        except Exception as msg:
+            retval = {_("Unavailable"): str(msg)[:74] + "..."}
         retval.update(
             {
                 _("Family Tree"): name,
                 _("Path"): dirpath,
                 _("Database"): self.get_backend_name_from_dbid(dbid),
                 _("Last accessed"): time_val(dirpath)[1],
-                _("Locked?"): self.is_locked(dirpath),
+                _("Locked?"): False,
             }
         )
         return retval
@@ -272,9 +269,6 @@ class CLIDbManager:
                     enable, stock_id = self.icon_values(
                         dirpath, self.active, self.dbstate.is_open()
                     )
-
-                    if stock_id == "gramps-lock":
-                        last = find_locker_name(dirpath)
 
                     self.current_names.append(
                         (
@@ -420,10 +414,8 @@ class CLIDbManager:
 
     def is_locked(self, dbpath):
         """
-        Returns True if there is a lock file in the dirpath
+        Application-level database locking is disabled; always returns False.
         """
-        if os.path.isfile(os.path.join(dbpath, "lock")):
-            return True
         return False
 
     def needs_recovery(self, dbpath):
@@ -537,8 +529,6 @@ class CLIDbManager:
             return (True, self.ICON_MAP[self.ICON_RECOVERY])
         elif dirpath == active and is_open:
             return (True, self.ICON_MAP[self.ICON_OPEN])
-        elif os.path.isfile(os.path.join(dirpath, "lock")):
-            return (True, self.ICON_MAP[self.ICON_LOCK])
         else:
             return (False, self.ICON_MAP[self.ICON_NONE])
 

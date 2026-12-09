@@ -38,9 +38,7 @@ from typing import TYPE_CHECKING
 #
 # ------------------------------------------------------------------------
 from ..config import config
-from ..const import GRAMPS_LOCALE as glocale
 from ..const import PLUGINS_DIR, USER_PLUGINS
-from ..constfunc import get_env_var, win
 from ..lib import NameOriginType
 from ..plug import BasePluginManager
 from ..user import User
@@ -48,8 +46,6 @@ from .dbconst import DBBACKEND, DBLOCKFN, DBLOGNAME
 
 if TYPE_CHECKING:
     from .generic import DbGeneric
-
-_ = glocale.translation.gettext
 
 _LOG = logging.getLogger(DBLOGNAME)
 
@@ -96,14 +92,16 @@ def make_database(plugin_id):
 def open_database(dbname, force_unlock=False, callback=None):
     """
     Open a database by name and return the database.
+
+    ``force_unlock`` is retained for compatibility; application-level database
+    locking is disabled so databases always open directly.
     """
     data = lookup_family_tree(dbname)
     database = None
     if data:
-        dbpath, locked, _, backend = data
-        if (not locked) or (locked and force_unlock):
-            database = make_database(backend)
-            database.load(dbpath, callback=callback)
+        dbpath, _, _, backend = data
+        database = make_database(backend)
+        database.load(dbpath, callback=callback)
     return database
 
 
@@ -119,17 +117,8 @@ def lookup_family_tree(dbname):
             with open(path_name, "r", encoding="utf8") as file:
                 name = file.readline().strip()
             if dbname == name:
-                locked = False
-                locked_by = None
                 backend = get_dbid_from_path(dirpath)
-                try:
-                    fname = os.path.join(dirpath, "lock")
-                    with open(fname, "r", encoding="utf8") as ifile:
-                        locked_by = ifile.read().strip()
-                        locked = True
-                except (OSError, IOError):
-                    pass
-                return (dirpath, locked, locked_by, backend)
+                return (dirpath, False, None, backend)
     return None
 
 
@@ -304,29 +293,10 @@ def clear_lock_file(name):
 
 def write_lock_file(name):
     """
-    Write the lock file.
+    Compatibility no-op: application-level database lock files are disabled.
+
+    Retains directory creation when ``name`` does not yet exist so legacy
+    callers keep working without creating a ``lock`` marker file.
     """
-    if not os.path.isdir(name):
+    if name and name != ":memory:" and not os.path.isdir(name):
         os.mkdir(name)
-    with open(os.path.join(name, DBLOCKFN), "w", encoding="utf8") as lock_file:
-        if win():
-            user = get_env_var("USERNAME")
-            host = get_env_var("USERDOMAIN")
-            if not user:
-                user = _("Unknown")
-        else:
-            host = os.uname()[1]
-            # An ugly workaround for os.getlogin() issue with Konsole
-            try:
-                user = os.getlogin()
-            except:
-                # not win, so don't need get_env_var.
-                # under cron getlogin() throws and there is no USER.
-                user = os.environ.get("USER", "noUSER")
-        if host:
-            text = f"{user}@{host}"
-        else:
-            text = user
-        # Save only the username and host, so the massage can be
-        # printed with correct locale in DbManager.py when a lock is found
-        lock_file.write(text)

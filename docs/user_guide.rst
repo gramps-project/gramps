@@ -65,6 +65,15 @@ tree's session. It identifies missing or changed files and does not infer backup
 ownership from filenames. I use **Restore backup** to choose an earlier copy;
 an unchanged saved file is not proof of complete recovery.
 
+Family trees no longer create or enforce Gramps's application-level ``lock``
+marker file when opened. Opening a tree from Family Tree Manager, recent trees,
+autoload, or the command line succeeds directly without "Database is locked" or
+"Break the lock?" prompts, and any legacy ``lock`` file left by an earlier
+version is cleared when the tree is opened writable. SQLite coordinates brief
+overlapping transactions using a 30-second busy timeout; if I open the same
+tree in two desktop windows at once, each window still keeps its own in-memory
+view and undo queue until reloaded.
+
 On the **Research desk**, the local **Research assistant** inspects only the
 open tree to surface uncited claims, missing vital/parent records, chronology
 conflicts (death before birth, recorded lifespans over 115 years, or

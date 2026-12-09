@@ -49,7 +49,6 @@ from gramps.gui.dbman import (
     PATH_COL,
     DbManager,
     UNAVAILABLE,
-    _show_lock_action_failure,
     _show_repair_result,
     _show_tree_deletion_result,
 )
@@ -887,10 +886,10 @@ class TreeSummaryTest(unittest.TestCase):
         self.manager.selection.select_iter(row)
 
     def test_statuses_and_names_are_metadata_only(self) -> None:
-        """Locked/unavailable/recovery trees display without being opened."""
+        """Open/closed/unavailable/recovery trees display without being opened."""
         for icon, backend, expected in (
             ("document-open", "SQLite", "Open in this window"),
-            ("gramps-lock", "SQLite", "Locked"),
+            ("", "SQLite", "Closed"),
             ("dialog-error", "SQLite", "Recovery required"),
             ("", UNAVAILABLE, "Database backend unavailable"),
         ):
@@ -1229,112 +1228,67 @@ class TreeSummaryTest(unittest.TestCase):
 
 
 # -------------------------------------------------------------------------
-# TreeLockFailureTest
+# DatabaseLockDisabledTest
 # -------------------------------------------------------------------------
 @unittest.skipUnless(Gtk.init_check()[0], "A GTK display is required")
-class TreeLockFailureTest(unittest.TestCase):
-    """Keep failed lock operations visible without losing selection."""
+class DatabaseLockDisabledTest(unittest.TestCase):
+    """Legacy database lock files never mark trees locked or block opening."""
 
     def setUp(self) -> None:
-        """Create a fictional selected locked tree."""
+        """Create an isolated fictional tree containing a legacy lock file."""
+        self.temporary = TemporaryDirectory()
+        self.tree_path = Path(self.temporary.name, "fictional-tree")
+        self.tree_path.mkdir()
+        (self.tree_path / "name.txt").write_text(
+            "José & North <Tree>\n", encoding="utf-8"
+        )
+        (self.tree_path / "lock").write_text("legacy-user@host", encoding="utf-8")
+
         self.manager = DbManager.__new__(DbManager)
         self.model = Gtk.TreeStore(str, str, str, str, int, bool, str, str)
         self.node = self.model.append(
             None,
             [
                 "José & North <Tree>",
-                "fictional/trees/jose",
-                "",
-                "",
+                str(self.tree_path),
+                str(self.tree_path / "name.txt"),
+                "Yesterday",
                 0,
                 False,
-                "gramps-lock",
+                "",
                 "SQLite",
             ],
         )
         self.view = Gtk.TreeView(model=self.model)
         self.manager.selection = self.view.get_selection()
         self.manager.selection.select_iter(self.node)
-        self.manager.lock_file = "fictional/trees/jose"
+        self.manager.name_renderer = Mock()
         self.manager.top = Mock()
-        self.manager.break_lock = Mock(
-            side_effect=PermissionError("Access <denied> & locked")
-        )
+        self.manager.top.run.return_value = Gtk.ResponseType.OK
+        self.manager.show = Mock()
+        self.manager.close = Mock()
+        self.manager._DbManager__update_buttons = Mock()
 
     def tearDown(self) -> None:
-        """Release GTK widgets created for the fictional tree."""
+        """Release GTK widgets and temporary fictional tree files."""
         self.view.destroy()
+        self.temporary.cleanup()
 
-    def test_failed_removal_keeps_locked_selection_and_explicit_retry(self) -> None:
-        """Dismissal leaves the selected lock untouched until retry."""
-        with (
-            patch("gramps.gui.dbman.time_val") as time_value,
-            patch("gramps.gui.dbman._show_lock_action_failure") as show_failure,
-        ):
-            self.manager._DbManager__really_break_lock()
-
-            self.manager.break_lock.assert_called_once_with("fictional/trees/jose")
-            time_value.assert_not_called()
-            show_failure.assert_called_once_with(
-                "José & North <Tree>",
-                "fictional/trees/jose",
-                self.manager.break_lock.side_effect,
-                self.manager.top,
-            )
-            self.assertEqual(self.model.get_value(self.node, ICON_COL), "gramps-lock")
-            self.assertEqual(
-                self.model.get_path(self.manager.selection.get_selected()[1]),
-                self.model.get_path(self.node),
-            )
-
-            self.manager.break_lock.reset_mock(side_effect=True)
-            with patch("gramps.gui.dbman.time_val", return_value=(42, "Now")):
-                self.manager._DbManager__really_break_lock()
-
-        self.manager.break_lock.assert_called_once_with("fictional/trees/jose")
-        self.assertEqual(self.model.get_value(self.node, ICON_COL), "")
-        self.assertEqual(self.model.get_value(self.node, DATE_COL), "Now")
-        self.assertEqual(self.model.get_value(self.node, DSORT_COL), 42)
-
-    def test_lock_failure_details_are_literal_and_selectable(self) -> None:
-        """Names, paths and OS errors stay copyable plain text."""
-        message = Mock()
-        label = Mock()
-        with (
-            patch("gramps.gui.dbman.Gtk.MessageDialog", return_value=message) as dialog,
-            patch("gramps.gui.dbman.Gtk.Label", return_value=label) as gtk_label,
-        ):
-            _show_lock_action_failure(
-                "José & North <Tree>",
-                "fictional/trees/jose",
-                PermissionError("Access <denied> & locked"),
-                self.manager.top,
-            )
-
+    def test_legacy_lock_file_is_ignored_by_manager_status(self) -> None:
+        """Legacy lock files do not report the tree as locked or emit a lock icon."""
+        self.assertFalse(self.manager.is_locked(str(self.tree_path)))
         self.assertEqual(
-            gtk_label.call_args.kwargs["label"],
-            "Family Tree: José & North <Tree>\n"
-            "Location: fictional/trees/jose\n"
-            "Error: PermissionError: Access <denied> & locked\n"
-            "Resolve the reported problem, then choose Break lock again to retry.",
+            self.manager.icon_values(str(self.tree_path), None, False),
+            (False, None),
         )
-        label.set_selectable.assert_called_once_with(True)
-        dialog.assert_called_once()
-        message.run.assert_called_once_with()
-        message.destroy.assert_called_once_with()
 
-    def test_refresh_failure_is_not_reported_as_lock_removal_failure(self) -> None:
-        """Successful removal and failed list refresh have distinct guidance."""
-        with (
-            patch("gramps.gui.dbman.time_val", side_effect=OSError("Refresh failed")),
-            patch("gramps.gui.dbman._show_lock_action_failure") as show_failure,
-        ):
-            self.manager.break_lock.side_effect = None
-            self.manager._DbManager__really_break_lock()
+    def test_run_opens_selected_tree_without_break_lock_prompt(self) -> None:
+        """Selecting a tree with a legacy lock file opens directly with no prompt."""
+        with patch("gramps.gui.dbman.QuestionDialog") as question_dialog:
+            selected = self.manager.run()
 
-        self.manager.break_lock.assert_called_once_with("fictional/trees/jose")
-        show_failure.assert_called_once()
-        self.assertTrue(show_failure.call_args.kwargs["lock_removed"])
+        self.assertEqual(selected, (str(self.tree_path), "José & North <Tree>"))
+        question_dialog.assert_not_called()
 
 
 # -------------------------------------------------------------------------
