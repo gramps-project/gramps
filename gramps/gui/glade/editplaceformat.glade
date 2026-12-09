@@ -221,6 +221,8 @@
                     <property name="visible">True</property>
                     <property name="can-focus">True</property>
                     <property name="hexpand">True</property>
+                    <property name="placeholder-text">0:-1, p,p+1, 0:p</property>
+                    <property name="tooltip-text" translatable="yes">Comma-separated list of levels to display. Each level is an integer (0 is the top of the place hierarchy) or 'p' for the populated place, with an optional offset (e.g. p-1, p+1). A range is defined with ':', e.g. 0:-1 (from the top of the hierarchy to the last level), p,p+1 (the populated place and the level below) or 0:p (from the top of the hierarchy to the populated place).</property>
                   </object>
                   <packing>
                     <property name="left-attach">1</property>

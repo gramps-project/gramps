@@ -100,7 +100,7 @@ class PlaceDisplay:
             index = _find_populated_place(all_places)
             places = []
             for slice in pf.levels.split(","):
-                parts = slice.split(":")
+                parts = [part.strip() for part in slice.split(":")]
                 if len(parts) == 1:
                     offset = _get_offset(parts[0], index)
                     if offset is not None:

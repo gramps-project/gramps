@@ -19422,6 +19422,10 @@ msgstr "调用地点名称编辑器"
 #: ../gramps/gui/glade/editplaceformat.glade:125
 msgid "Levels:"
 msgstr "级别："
+#: ../gramps/gui/glade/editplaceformat.glade:225
+#, fuzzy
+msgid "Comma-separated list of levels to display. Each level is an integer (0 is the top of the place hierarchy) or 'p' for the populated place, with an optional offset (e.g. p-1, p+1). A range is defined with ':', e.g. 0:-1 (from the top of the hierarchy to the last level), p,p+1 (the populated place and the level below) or 0:p (from the top of the hierarchy to the populated place)."
+msgstr "以逗号分隔的要显示层级列表。每个层级是一个整数（0 为地名层级的顶层）或表示有人居住地点的 'p'，可带可选偏移量（例如 p-1、p+1）。范围用 ':' 定义，例如 0:-1（从层级顶部到最后一级）、p,p+1（有人居住的地点及其下一级）或 0:p（从层级顶部到有人居住的地点）。"
 
 #: ../gramps/gui/glade/editplaceformat.glade:137
 msgid "Street format:"

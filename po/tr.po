@@ -19707,6 +19707,10 @@ msgstr "Yer adı düzenleyicisini çağırın."
 #: ../gramps/gui/glade/editplaceformat.glade:125
 msgid "Levels:"
 msgstr "Seviyeler:"
+#: ../gramps/gui/glade/editplaceformat.glade:225
+#, fuzzy
+msgid "Comma-separated list of levels to display. Each level is an integer (0 is the top of the place hierarchy) or 'p' for the populated place, with an optional offset (e.g. p-1, p+1). A range is defined with ':', e.g. 0:-1 (from the top of the hierarchy to the last level), p,p+1 (the populated place and the level below) or 0:p (from the top of the hierarchy to the populated place)."
+msgstr "Gösterilecek düzeylerin virgülle ayrılmış listesi. Her düzey bir tamsayıdır (0, yer hiyerarşisinin tepesidir) veya isteğe bağlı bir kaydırmayla yerleşim yeri için 'p' (ör. p-1, p+1). Bir aralık ':' ile tanımlanır, ör. 0:-1 (hiyerarşinin tepesinden son düzeye), p,p+1 (yerleşim yeri ve altındaki düzey) veya 0:p (hiyerarşinin tepesinden yerleşim yerine)."
 
 #: ../gramps/gui/glade/editplaceformat.glade:137
 msgid "Street format:"

@@ -19534,6 +19534,10 @@ msgstr "場所名エディタを起動。"
 #: ../gramps/gui/glade/editplaceformat.glade:125
 msgid "Levels:"
 msgstr "レベル:"
+#: ../gramps/gui/glade/editplaceformat.glade:225
+#, fuzzy
+msgid "Comma-separated list of levels to display. Each level is an integer (0 is the top of the place hierarchy) or 'p' for the populated place, with an optional offset (e.g. p-1, p+1). A range is defined with ':', e.g. 0:-1 (from the top of the hierarchy to the last level), p,p+1 (the populated place and the level below) or 0:p (from the top of the hierarchy to the populated place)."
+msgstr "表示する階層のコンマ区切りリスト。各階層は整数（0 は場所階層の最上位）または定住地を表す 'p' で、任意のオフセットを付けられます（例: p-1、p+1）。範囲は ':' で定義します。例: 0:-1（階層の最上位から最下位まで）、p,p+1（定住地とその下の階層）、0:p（階層の最上位から定住地まで）。"
 
 #: ../gramps/gui/glade/editplaceformat.glade:137
 msgid "Street format:"

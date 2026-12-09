@@ -19693,6 +19693,10 @@ msgstr "Otvori uređivač imena mjesta."
 #: ../gramps/gui/glade/editplaceformat.glade:125
 msgid "Levels:"
 msgstr "Razine:"
+#: ../gramps/gui/glade/editplaceformat.glade:225
+#, fuzzy
+msgid "Comma-separated list of levels to display. Each level is an integer (0 is the top of the place hierarchy) or 'p' for the populated place, with an optional offset (e.g. p-1, p+1). A range is defined with ':', e.g. 0:-1 (from the top of the hierarchy to the last level), p,p+1 (the populated place and the level below) or 0:p (from the top of the hierarchy to the populated place)."
+msgstr "Zarezima odvojeni popis razina za prikaz. Svaka razina je cijeli broj (0 je vrh hijerarhije mjesta) ili 'p' za naseljeno mjesto, s neobaveznim pomakom (npr. p-1, p+1). Raspon se definira s ':', npr. 0:-1 (od vrha hijerarhije do posljednje razine), p,p+1 (naseljeno mjesto i razina ispod) ili 0:p (od vrha hijerarhije do naseljenog mjesta)."
 
 #: ../gramps/gui/glade/editplaceformat.glade:137
 msgid "Street format:"

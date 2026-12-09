@@ -20176,6 +20176,10 @@ msgstr "A helynév szerkesztő segítségül hívása."
 #: ../gramps/gui/glade/editplaceformat.glade:125
 msgid "Levels:"
 msgstr "Szintek:"
+#: ../gramps/gui/glade/editplaceformat.glade:225
+#, fuzzy
+msgid "Comma-separated list of levels to display. Each level is an integer (0 is the top of the place hierarchy) or 'p' for the populated place, with an optional offset (e.g. p-1, p+1). A range is defined with ':', e.g. 0:-1 (from the top of the hierarchy to the last level), p,p+1 (the populated place and the level below) or 0:p (from the top of the hierarchy to the populated place)."
+msgstr "Megjelenítendő szintek vesszővel elválasztott listája. Minden szint egész szám (0 a helyhierarchia teteje) vagy 'p' a lakott helyre, opcionális eltolással (pl. p-1, p+1). Egy tartomány ':'-tal adható meg, pl. 0:-1 (a hierarchia tetejétől az utolsó szintig), p,p+1 (a lakott hely és az alatta lévő szint) vagy 0:p (a hierarchia tetejétől a lakott helyig)."
 
 #: ../gramps/gui/glade/editplaceformat.glade:137
 msgid "Street format:"

@@ -19738,6 +19738,10 @@ msgstr "Vyvolať editor názvu miesta."
 #: ../gramps/gui/glade/editplaceformat.glade:125
 msgid "Levels:"
 msgstr "Úrovne:"
+#: ../gramps/gui/glade/editplaceformat.glade:225
+#, fuzzy
+msgid "Comma-separated list of levels to display. Each level is an integer (0 is the top of the place hierarchy) or 'p' for the populated place, with an optional offset (e.g. p-1, p+1). A range is defined with ':', e.g. 0:-1 (from the top of the hierarchy to the last level), p,p+1 (the populated place and the level below) or 0:p (from the top of the hierarchy to the populated place)."
+msgstr "Čiarkami oddelený zoznam úrovní na zobrazenie. Každá úroveň je celé číslo (0 je vrchol hierarchie miest) alebo 'p' pre osídlené miesto, s voliteľným posunom (napr. p-1, p+1). Rozsah sa definuje pomocou ':', napr. 0:-1 (od vrcholu hierarchie po poslednú úroveň), p,p+1 (osídlené miesto a úroveň pod ním) alebo 0:p (od vrcholu hierarchie po osídlené miesto)."
 
 #: ../gramps/gui/glade/editplaceformat.glade:137
 msgid "Street format:"

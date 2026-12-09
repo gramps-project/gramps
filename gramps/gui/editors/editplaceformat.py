@@ -113,7 +113,7 @@ class EditPlaceFormat(ManagedWindow):
             if len(parts) > 2:
                 return ValidationError("Invalid slice")
             for part in parts:
-                integer_str = part.replace("p", "")
+                integer_str = part.strip().replace("p", "")
                 if integer_str != "":
                     try:
                         integer = int(integer_str)

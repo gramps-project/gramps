@@ -20694,6 +20694,10 @@ msgstr "Start handsamaren for stadnamn."
 #, fuzzy
 msgid "Levels:"
 msgstr "Øverste nivå"
+#: ../gramps/gui/glade/editplaceformat.glade:225
+#, fuzzy
+msgid "Comma-separated list of levels to display. Each level is an integer (0 is the top of the place hierarchy) or 'p' for the populated place, with an optional offset (e.g. p-1, p+1). A range is defined with ':', e.g. 0:-1 (from the top of the hierarchy to the last level), p,p+1 (the populated place and the level below) or 0:p (from the top of the hierarchy to the populated place)."
+msgstr "Kommaseparert liste over nivå som skal visast. Kvart nivå er eit heiltal (0 er toppen av stadshierarkiet) eller 'p' for den folkesette staden, med valfri forskoving (t.d. p-1, p+1). Eit område blir definert med ':', t.d. 0:-1 (frå toppen av hierarkiet til siste nivå), p,p+1 (den folkesette staden og nivået under) eller 0:p (frå toppen av hierarkiet til den folkesette staden)."
 
 #: ../gramps/gui/glade/editplaceformat.glade:137
 #, fuzzy
