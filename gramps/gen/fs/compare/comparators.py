@@ -413,15 +413,22 @@ def compare_fact(
     )
 
 
-def compare_names(gr_person: Person, fs_person) -> List[Tuple]:
-    res: List[Tuple] = []
+def compare_names(gr_person: Person, fs_person: deserialize.Person) -> list[CompareRow]:
+    """Compare names using the supplied forms of each FamilySearch name.
+
+    :param gr_person: The local person whose names are compared.
+    :param fs_person: The downloaded FamilySearch person.
+    :returns: Comparison rows for primary and alternate names.
+    """
+    res: list[CompareRow] = []
     gr_primary = gr_person.primary_name
     fs_name = fs_person.preferred_name()
+    fs_given, fs_surname = fs_name.name_parts(
+        gr_primary.first_name, gr_primary.get_surname()
+    )
 
     color = "red"
-    if (gr_primary.get_surname() == fs_name.akSurname()) and (
-        gr_primary.first_name == fs_name.akGiven()
-    ):
+    if gr_primary.get_surname() == fs_surname and gr_primary.first_name == fs_given:
         color = "green"
 
     res.append(
@@ -431,7 +438,7 @@ def compare_names(gr_person: Person, fs_person) -> List[Tuple]:
             gr_date="",
             gr_value=gr_primary.get_surname() + ", " + gr_primary.first_name,
             fs_date="",
-            fs_value=fs_name.akSurname() + ", " + fs_name.akGiven(),
+            fs_value=fs_surname + ", " + fs_given,
             kind="primary_name",
             gr_handle=str(gr_primary),
             fs_id=fs_name.id,
@@ -446,14 +453,18 @@ def compare_names(gr_person: Person, fs_person) -> List[Tuple]:
 
     for gr_alt in gr_person.alternate_names:
         candidate = deserialize.Name()
+        candidate_parts = ("", "")
         color = "yellow"
-        for x in fs_names:
-            if (gr_alt.get_surname() == x.akSurname()) and (
-                gr_alt.first_name == x.akGiven()
-            ):
+        for x in (fs_name, *fs_names):
+            if not x.nameForms:
+                continue
+            parts = x.name_parts(gr_alt.first_name, gr_alt.get_surname())
+            if parts == (gr_alt.first_name, gr_alt.get_surname()):
                 candidate = x
+                candidate_parts = parts
                 color = "green"
-                fs_names.remove(x)
+                if x in fs_names:
+                    fs_names.remove(x)
                 break
         res.append(
             CompareRow(
@@ -462,7 +473,7 @@ def compare_names(gr_person: Person, fs_person) -> List[Tuple]:
                 gr_date="",
                 gr_value=gr_alt.get_surname() + ", " + gr_alt.first_name,
                 fs_date="",
-                fs_value=candidate.akSurname() + ", " + candidate.akGiven(),
+                fs_value=candidate_parts[1] + ", " + candidate_parts[0],
                 kind="name",
                 gr_handle=str(gr_alt),
                 fs_id=candidate.id,
