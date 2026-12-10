@@ -54,13 +54,14 @@
 # Florian <geckoflume@outlook.com>, 2026.
 # leclercj <leclercj@users.noreply.hosted.weblate.org>, 2026.
 # L'étoile <aymensalhi4eme@users.noreply.hosted.weblate.org>, 2026.
+# tokipulan <rmlrnd@users.noreply.hosted.weblate.org>, 2026.
 msgid ""
 msgstr ""
 "Project-Id-Version: 5.0.0\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-09-13 00:06+0100\n"
-"PO-Revision-Date: 2026-11-17 06:53+0000\n"
-"Last-Translator: leclercj <leclercj@users.noreply.hosted.weblate.org>\n"
+"PO-Revision-Date: 2026-12-10 10:02+0000\n"
+"Last-Translator: tokipulan <rmlrnd@users.noreply.hosted.weblate.org>\n"
 "Language-Team: French <https://hosted.weblate.org/projects/gramps-project/"
 "gramps/fr/>\n"
 "Language: fr\n"
@@ -68,7 +69,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n!=1);\n"
-"X-Generator: Weblate 2026.12.dev0\n"
+"X-Generator: Weblate 2026.12.2.dev0\n"
 
 #: ../data/holidays.xml:3
 msgid "Bulgaria"
@@ -2623,7 +2624,7 @@ msgstr ""
 #: ../gramps/gen/datehandler/_datedisplay.py:509
 msgctxt "before-date"
 msgid ""
-msgstr ""
+msgstr "avant"
 
 # trunk
 #. Translators: If there is no special inflection for
