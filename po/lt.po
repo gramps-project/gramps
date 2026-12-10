@@ -9,14 +9,15 @@
 # openSUSE Lietuviškai <opensuse.lietuviu.kalba@gmail.com>, 2026.
 # Rokas <370rokas@users.noreply.hosted.weblate.org>, 2026.
 # Tadas Masiulionis <tadasmasiulionis@users.noreply.hosted.weblate.org>, 2026.
+# openSUSE Lietuviškai <opensuse.lietuviu.kalba@users.noreply.hosted.weblate.org>, 2026.
 msgid ""
 msgstr ""
 "Project-Id-Version: lt\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-09-13 00:06+0100\n"
 "PO-Revision-Date: 2026-12-04 23:12+0000\n"
-"Last-Translator: Tadas Masiulionis "
-"<tadasmasiulionis@users.noreply.hosted.weblate.org>\n"
+"Last-Translator: openSUSE Lietuviškai "
+"<opensuse.lietuviu.kalba@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Lithuanian <https://hosted.weblate.org/projects/gramps-"
 "project/gramps/lt/>\n"
 "Language: lt\n"
@@ -7512,7 +7513,7 @@ msgstr "Adresas"
 #: ../gramps/plugins/view/noteview.py:85 ../gramps/plugins/view/repoview.py:97
 #: ../gramps/plugins/view/sourceview.py:88
 msgid "Private"
-msgstr "Asmeniškas"
+msgstr "Asmeninis"
 
 #: ../gramps/gen/lib/address.py:111 ../gramps/gen/lib/attribute.py:248
 #: ../gramps/gen/lib/childref.py:112 ../gramps/gen/lib/event.py:195
