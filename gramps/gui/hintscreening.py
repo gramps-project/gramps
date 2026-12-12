@@ -21,16 +21,18 @@
 # -------------------------------------------------------------------------
 # Standard Python modules
 # -------------------------------------------------------------------------
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from dataclasses import fields
 import logging
 from threading import Event, Thread
-from weakref import ref
+from weakref import WeakMethod, ref
 
 # -------------------------------------------------------------------------
 # GTK/Gnome modules
 # -------------------------------------------------------------------------
-from gi.repository import GLib, Gtk
+from gi.repository import Atk, GLib, Gtk, Pango
 
 # -------------------------------------------------------------------------
 # Gramps modules
@@ -60,6 +62,9 @@ from gramps.gui.fs.session import get_active_session
 
 _ = glocale.translation.gettext
 LOG = logging.getLogger(__name__)
+_JOURNAL_READERS = ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="review-history"
+)
 
 REVIEW_ACTIONS = {
     "pending": _("Pending review"),
@@ -265,6 +270,72 @@ def queue_state(entry: dict[str, Any], settings: HintSettings) -> tuple[str, boo
 
 
 # -------------------------------------------------------------------------
+# ReviewPage
+# -------------------------------------------------------------------------
+class ReviewPage:
+    """Read a cancellable local page without moving GTK or a tree to a worker."""
+
+    def __init__(
+        self,
+        history: HintHistory,
+        limit: int,
+        people: set[str] | None,
+        notify: Callable[["ReviewPage"], None],
+    ) -> None:
+        """Bind delivery weakly to one queue or chart generation."""
+        self.cancelled = Event()
+        self.scope = history.scope
+        self.notify = WeakMethod(notify)
+        self.entries: list[dict[str, Any]] | None = None
+        self.more = False
+        self.future = _JOURNAL_READERS.submit(self.read, history, limit, people)
+
+    def cancel(self) -> None:
+        """Skip queued work and suppress delivery even after a read completes."""
+        self.cancelled.set()
+        self.future.cancel()
+
+    def read(self, history: HintHistory, limit: int, people: set[str] | None) -> None:
+        """Read only local receipts, never tree objects or session credentials."""
+        try:
+            self.entries, self.more = history.entries(
+                limit, people=people, cancelled=self.cancelled
+            )
+        except Exception:
+            LOG.warning("Could not load local review history")
+        if not self.cancelled.is_set():
+            GLib.idle_add(self.cb_ready)
+
+    def cb_ready(self) -> bool:
+        """Resolve the owner on GTK, not on the file worker."""
+        notify = self.notify()
+        if notify is not None and not self.cancelled.is_set():
+            notify(self)
+        return False
+
+
+def _queue_actions() -> Gtk.FlowBox:
+    """Stack local review actions rather than clipping them at narrow widths."""
+    actions = Gtk.FlowBox()
+    actions.set_selection_mode(Gtk.SelectionMode.NONE)
+    actions.set_min_children_per_line(1)
+    actions.set_max_children_per_line(4)
+    actions.set_row_spacing(6)
+    actions.set_column_spacing(6)
+    return actions
+
+
+def _queue_button(title: str) -> Gtk.Button:
+    """Make the full action name readable at high text scales."""
+    button = Gtk.Button(label=title)
+    button.set_size_request(-1, 44)
+    caption = button.get_child()
+    caption.set_line_wrap(True)
+    caption.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+    return button
+
+
+# -------------------------------------------------------------------------
 # HintQueue
 # -------------------------------------------------------------------------
 class HintQueue(Gtk.Box):
@@ -291,6 +362,8 @@ class HintQueue(Gtk.Box):
         self.scope_idle = 0
         self.closed = False
         self.feedback = ""
+        self.pending: ReviewPage | None = None
+        self.page: ReviewPage | None = None
         self.scope_observer = lifecycle.observe(self.cb_scope_changed)
         self.tree_signals = [
             dbstate.connect(signal, self.cb_tree_changed)
@@ -319,12 +392,19 @@ class HintQueue(Gtk.Box):
     def cb_destroy_queue(self, widget: Gtk.Widget) -> None:
         """Retire pending callbacks and subscriptions with their rendered queue."""
         self.closed = True
+        self.retire_page()
         lifecycle.unobserve(self.scope_observer)
         for signal in self.tree_signals:
             self.dbstate.disconnect(signal)
         if self.scope_idle:
             GLib.source_remove(self.scope_idle)
             self.scope_idle = 0
+
+    def retire_page(self) -> None:
+        """Drop the previous account's local entries before rebuilding controls."""
+        if self.pending is not None:
+            self.pending.cancel()
+        self.pending = self.page = None
 
     def current(self) -> bool:
         """Reject controls retained across a tree or account switch."""
@@ -342,6 +422,9 @@ class HintQueue(Gtk.Box):
 
     def refresh(self) -> None:
         """Read only this account's local journal; display failures explicitly."""
+        self.retire_page()
+        if self.closed:
+            return
         for child in self.get_children():
             child.destroy()
         self.pack_start(
@@ -375,6 +458,9 @@ class HintQueue(Gtk.Box):
             enabled = history.enabled()
             self.connection_allowed = history.connected()
             control = Gtk.CheckButton(label=_("Show reviews for this tree and account"))
+            control.set_size_request(-1, 44)
+            control.get_child().set_line_wrap(True)
+            control.get_child().set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
             control.set_active(enabled)
             control.connect("toggled", self.cb_enable)
             self.pack_start(control, False, False, 0)
@@ -393,11 +479,11 @@ class HintQueue(Gtk.Box):
             if not enabled:
                 self.show_all()
                 return
-            orientation = (
-                Gtk.Orientation.VERTICAL if self.person else Gtk.Orientation.HORIZONTAL
-            )
-            controls = Gtk.Box(orientation=orientation, spacing=8)
+            controls = _queue_actions()
             choice = Gtk.ComboBoxText()
+            choice.set_size_request(-1, 44)
+            for renderer in choice.get_cells():
+                renderer.set_property("ellipsize", Pango.EllipsizeMode.END)
             for key, title in (
                 ("pending", _("Pending and deferred")),
                 ("all", _("All reviews")),
@@ -410,19 +496,80 @@ class HintQueue(Gtk.Box):
             choice.set_active_id(self.filter)
             choice.get_accessible().set_name(_("Filter local integration reviews"))
             choice.connect("changed", self.cb_filter)
-            controls.pack_start(choice, True, True, 0)
-            refresh = Gtk.Button(label=_("Refresh local history"))
+            controls.add(choice)
+            refresh = _queue_button(_("Refresh local history"))
             refresh.connect("clicked", self.cb_refresh)
-            controls.pack_start(refresh, False, False, 0)
+            controls.add(refresh)
             self.pack_start(controls, False, False, 0)
-            entries, more = (
-                history.entries(self.limit, people={self.person})
-                if self.person
-                else history.entries(self.limit)
+            self.results = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            self.pack_start(self.results, False, False, 0)
+            loading = label(_("Reading local review history…"))
+            loading.get_accessible().set_role(Atk.Role.STATUSBAR)
+            self.results.pack_start(loading, False, False, 0)
+            self.pending = ReviewPage(
+                history,
+                self.limit,
+                {self.person} if self.person else None,
+                self.cb_loaded,
             )
+        except (OSError, ValueError, TypeError, KeyError, RuntimeError):
+            self.retire_page()
+            self.show_error()
+        self.show_all()
+
+    def show_error(self) -> None:
+        """Provide a local retry without treating a storage failure as zero leads."""
+        self.pack_start(
+            label(
+                _(
+                    "Local review history could not be read. Existing files were retained."
+                )
+            ),
+            False,
+            False,
+            0,
+        )
+        retry = _queue_button(_("Retry local history"))
+        retry.connect("clicked", self.cb_refresh)
+        self.pack_start(retry, False, False, 0)
+
+    def cb_loaded(self, page: ReviewPage) -> None:
+        """Only display entries for the current account, tree and enabled queue."""
+        if self.pending is not page or self.closed:
+            return
+        self.pending = None
+        if not self.current():
+            self.refresh()
+            return
+        try:
+            history = review_history(self.database, self.session)
+            if history.scope != page.scope or not history.enabled():
+                self.refresh()
+                return
+            self.connection_allowed = history.connected()
+            if page.entries is None:
+                raise ValueError
+        except (OSError, ValueError, TypeError, KeyError):
+            for child in self.results.get_children():
+                child.destroy()
+            self.show_error()
+            self.show_all()
+            return
+        self.page = page
+        self.render_page()
+
+    def render_page(self) -> None:
+        """Filter a delivered snapshot without rescanning files or moving focus."""
+        page = self.page
+        if page is None or page.entries is None:
+            return
+        for child in self.results.get_children():
+            child.destroy()
+        try:
+            settings = HintSettings.current()
             shown = 0
-            for entry in entries:
-                action, hidden = queue_state(entry, HintSettings.current())
+            for entry in page.entries:
+                action, hidden = queue_state(entry, settings)
                 if (
                     self.filter == "pending"
                     and (action not in {"pending", "deferred", "reopened"} or hidden)
@@ -433,9 +580,11 @@ class HintQueue(Gtk.Box):
                 ):
                     continue
                 shown += 1
-                self.pack_start(self.entry_widget(entry, action), False, False, 0)
+                self.results.pack_start(
+                    self.entry_widget(entry, action), False, False, 0
+                )
             if not shown:
-                self.pack_start(
+                self.results.pack_start(
                     label(
                         _(
                             "No recorded reviews in this view. An unavailable provider "
@@ -446,23 +595,15 @@ class HintQueue(Gtk.Box):
                     False,
                     0,
                 )
-            if more:
-                load = Gtk.Button(label=_("Show more recorded reviews"))
+            if page.more:
+                load = _queue_button(_("Show more recorded reviews"))
                 load.connect("clicked", self.cb_more)
-                self.pack_start(load, False, False, 0)
+                self.results.pack_start(load, False, False, 0)
         except (OSError, ValueError, TypeError, KeyError):
-            LOG.warning("Local integration journal could not be read", exc_info=True)
-            self.pack_start(
-                label(
-                    _(
-                        "Local review history could not be read. Existing files were "
-                        "retained. Reopen this workspace to retry."
-                    )
-                ),
-                False,
-                False,
-                0,
-            )
+            self.retire_page()
+            for child in self.results.get_children():
+                child.destroy()
+            self.show_error()
         self.show_all()
 
     def entry_widget(self, entry: dict[str, Any], action: str) -> Gtk.Widget:
@@ -505,26 +646,21 @@ class HintQueue(Gtk.Box):
                 False,
                 0,
             )
-        actions = Gtk.Box(
-            orientation=(
-                Gtk.Orientation.VERTICAL if self.person else Gtk.Orientation.HORIZONTAL
-            ),
-            spacing=6,
-        )
-        review = Gtk.Button(label=_("Reopen native review"))
+        actions = _queue_actions()
+        review = _queue_button(_("Reopen native review"))
         review.set_sensitive(
             entry["provider"] == "FamilySearch" and self.connection_allowed
         )
         review.connect("clicked", self.cb_review, entry)
-        actions.pack_start(review, False, False, 0)
+        actions.add(review)
         for state in ("deferred", "rejected", "reopened"):
-            button = Gtk.Button(label=REVIEW_ACTIONS[state])
+            button = _queue_button(REVIEW_ACTIONS[state])
             button.connect("clicked", self.cb_action, entry, state)
-            actions.pack_start(button, False, False, 0)
+            actions.add(button)
         box.pack_start(actions, False, False, 0)
         if entry["dismissed"] or self.person:
-            restore = Gtk.Button(
-                label=(
+            restore = _queue_button(
+                (
                     _("Restore screening dismissal")
                     if entry["dismissed"]
                     else _("Dismiss lead")
@@ -568,8 +704,10 @@ class HintQueue(Gtk.Box):
 
     def cb_filter(self, choice: Gtk.ComboBoxText) -> None:
         """Filter existing history without modifying evidence or provider status."""
+        if not self.current() or not choice.is_ancestor(self):
+            return
         self.filter = choice.get_active_id() or "all"
-        self.refresh()
+        self.render_page()
 
     def cb_refresh(self, button: Gtk.Button) -> None:
         """Refresh the rendered scope without reconnecting or fetching."""
@@ -584,7 +722,7 @@ class HintQueue(Gtk.Box):
 
     def cb_action(self, button: Gtk.Button, entry: dict[str, Any], action: str) -> None:
         """Record local identity feedback separately from screening dismissal."""
-        if self.current():
+        if self.current() and button.is_ancestor(self):
             try:
                 review_history(self.database, self.session).record_action(
                     entry["provider"], entry["identifier"], entry["person"], action
@@ -602,7 +740,7 @@ class HintQueue(Gtk.Box):
         self, button: Gtk.Button, entry: dict[str, Any], dismissed: bool = False
     ) -> None:
         """Hide or restore a local lead without changing the tree or a provider."""
-        if self.current():
+        if self.current() and button.is_ancestor(self):
             try:
                 review_history(self.database, self.session).dismiss(
                     entry["key"], dismissed
@@ -623,7 +761,7 @@ class HintQueue(Gtk.Box):
             open_familysearch_comparison,
         )
 
-        if not self.current():
+        if not self.current() or not button.is_ancestor(self):
             self.refresh()
             return
         identifier = entry["identifier"]
@@ -665,6 +803,7 @@ def label(text: str) -> Gtk.Label:
     """Keep explanations readable and selectable at narrow window widths."""
     widget = Gtk.Label(label=text, xalign=0)
     widget.set_line_wrap(True)
+    widget.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
     widget.set_max_width_chars(80)
     widget.set_selectable(True)
     return widget
@@ -803,7 +942,8 @@ class HintReview(Gtk.Expander):
 
     def cb_changed(self, *args: Any) -> None:
         """Apply changed settings without fetching or resetting checked imports."""
-        self.refresh()
+        if not self.closed:
+            self.refresh()
 
     def cb_lifetime_changed(self) -> None:
         """Retire captured provider assertions on the GTK thread."""

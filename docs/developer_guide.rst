@@ -312,6 +312,11 @@ shared children contribute once per path, but cycles are not followed.
 Removing references snapshots the requested handles before mutating lists.
 Media regions and repository call numbers remain distinct when relinking.
 
+``Bibliography.add_reference`` indexes source handles until an add-on asks
+for the live citation list. Later lookups honour changes to that list.
+Reference keys use integer division to count a through z, aa through zz,
+then aaa, aab and so on. These are report labels, not database handles.
+
 ``PrivateProxyDb`` projects records before returning them to callers. A
 citation needs a visible source. Backlinks must survive in the projected
 owner; source ID filters compare source handles, not citation handles.
@@ -355,8 +360,22 @@ queries. Never send restricted or private records to a public catalogue.
   transcription and invalid archive responses were exercised anonymously.
 * ``wiki``: `WikiTree searchPerson <https://github.com/wikitree/wikitree-api/blob/main/searchPerson.md>`__.
   Given name and surname are required; optional dates use YYYY-MM-DD.
-  A hidden profile is not reconstructed from the query. This is a profile
-  search, not a WikiTree suggestions feed.
+  ``wiki_id``: `getProfile <https://github.com/wikitree/wikitree-api/blob/main/getProfile.md>`__
+  takes a single WikiTree ID as ``terms`` at offset zero. Require the
+  returned page and profile names to match the request. On every route,
+  require a positive numeric ID, a public or open privacy level (50 or 60)
+  and an explicit non-living flag. Omit redirected or suppressed rows.
+  Never reconstruct withheld values or treat approximate dates as exact.
+* ``WikiRelatives(key, identifier, group).load(cancelled)`` uses
+  `getRelatives <https://github.com/wikitree/wikitree-api/blob/main/getRelatives.md>`__
+  only after a separate action. ``key`` is the displayed WikiTree ID;
+  the numeric ``identifier`` stays local to verify the anchor. Send one
+  group (``Parents``, ``Siblings``, ``Spouses`` or ``Children``). Require
+  exactly one matching anchor and at most 50 group members. Verify each
+  member against its map key and apply the same visibility checks. No
+  biography, marriage details or recursive fetch. Review decisions and
+  citations refer to the relative's own profile, not to the anchor or a
+  claim of kinship. These operations are not a suggestions feed.
 * ``discovery``: `Discovery search <https://discovery.nationalarchives.gov.uk/API/Help/Api/GET-search-v1-records>`__.
   ``archive``: `Internet Archive advanced search <https://archive.org/advancedsearch.php>`__.
   ``library``: `Library of Congress catalogue <https://www.loc.gov/apis/json-and-yaml/requests/parameters/>`__.
@@ -415,6 +434,16 @@ screening and database operations remain
 on the GTK thread. The review journal uses a separate namespace with hashed
 person and versioned record references. These are pseudonymous, not anonymous.
 Do not include the journal in public support bundles.
+
+``HintHistory.entries`` selects the newest matching references with a
+bounded heap before loading assessments and receipts. Selection still
+examines each reference. ``ReviewPage`` runs this work on at most two
+file workers. Filtering reuses the delivered page. A new scope, refresh
+or destruction cancels the previous generation. Only GTK may resolve
+person handles and render queue entries or chart indicators. Missing
+preferences use the existing defaults; unreadable directories, duplicate
+JSON fields and invalid policy values must not grant access or reopen a
+rejected identity. These records remain separate from the tree's undo log.
 
 ``SearchReview.cite`` rechecks the database instance, current handle, revision,
 comparison snapshot, permissions and attached locators. It writes a private

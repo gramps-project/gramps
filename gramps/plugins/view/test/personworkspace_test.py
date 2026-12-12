@@ -429,6 +429,55 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
         finally:
             names.tree.destroy()
 
+    def test_chart_rejects_stale_review_badges(self) -> None:
+        """Only a current page can add leads to the visible graph."""
+        chart = object.__new__(FamilyWorkspaceView)
+        chart.dbstate = self.view.dbstate
+        chart.chart_database = chart.dbstate.db
+        chart.layout_mode = "list"
+        chart.lead_handles = set()
+        chart.graph = FamilyGraph()
+        chart.graph.rows[0] = [self.person.handle]
+        session = Mock(logged=True, authorization_epoch=8)
+        page = Mock(
+            scope="fictional",
+            entries=[
+                {
+                    "person": self.person.handle,
+                    "actions": [],
+                    "versions": [],
+                    "dismissed": False,
+                }
+            ],
+        )
+        owner = "gramps.plugins.view.familyinspector."
+        with (
+            patch(owner + "get_active_session", return_value=session),
+            patch(owner + "config") as settings,
+            patch(owner + "review_history", return_value=Mock(scope="fictional")),
+            patch(owner + "ReviewPage", side_effect=[Mock(), page, Mock()]),
+            patch.object(chart, "render_graph") as graph,
+            patch.object(chart, "render_text") as text,
+        ):
+            settings.get.return_value = True
+            chart.read_chart_leads()
+            previous = chart.lead_page
+            assert previous is not None
+            chart.read_chart_leads()
+            chart.cb_chart_leads(previous)
+            self.assertFalse(chart.lead_handles)
+            chart.cb_chart_leads(page)
+            self.assertEqual(chart.lead_handles, {self.person.handle})
+            graph.assert_called_once()
+            text.assert_called_once()
+            chart.read_chart_leads()
+            session.authorization_epoch += 1
+            pending = chart.lead_page
+            assert pending is not None
+            chart.cb_chart_leads(pending)
+            self.assertFalse(chart.lead_handles)
+            graph.assert_called_once()
+
     def test_family_chart_zoom_and_empty_state_use_native_handles(self) -> None:
         """Chart zoom retains record targets and closing the tree clears its cards."""
         chart = object.__new__(FamilyWorkspaceView)

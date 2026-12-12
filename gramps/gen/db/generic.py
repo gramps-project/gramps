@@ -2290,22 +2290,32 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
             self.commit_repository,
         )
 
-    def add_source(self, source: Source, transaction, set_gid=True):
-        return self._add_base(
-            source,
-            transaction,
-            set_gid,
-            self.find_next_source_gramps_id,
-            self.commit_source,
+    def add_source(
+        self, source: Source, transaction: DbTxn, set_gid: bool = True
+    ) -> SourceHandle:
+        """Add a source and return its assigned handle."""
+        return SourceHandle(
+            self._add_base(
+                source,
+                transaction,
+                set_gid,
+                self.find_next_source_gramps_id,
+                self.commit_source,
+            )
         )
 
-    def add_citation(self, citation: Citation, transaction, set_gid=True):
-        return self._add_base(
-            citation,
-            transaction,
-            set_gid,
-            self.find_next_citation_gramps_id,
-            self.commit_citation,
+    def add_citation(
+        self, citation: Citation, transaction: DbTxn, set_gid: bool = True
+    ) -> CitationHandle:
+        """Add a citation and return its assigned handle."""
+        return CitationHandle(
+            self._add_base(
+                citation,
+                transaction,
+                set_gid,
+                self.find_next_citation_gramps_id,
+                self.commit_citation,
+            )
         )
 
     def add_media(self, media: Media, transaction, set_gid=True):
@@ -2359,7 +2369,9 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
         """
         raise NotImplementedError
 
-    def commit_person(self, person, transaction, change_time=None):
+    def commit_person(
+        self, person: Person, transaction: DbTxn, change_time: int | None = None
+    ) -> None:
         """
         Commit the specified Person to the database, storing the changes as
         part of the transaction.
@@ -2411,7 +2423,6 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
         self.origin_types.update(
             [str(surn.origintype) for surn in all_surn if surn.origintype.is_custom()]
         )
-        all_surn = None
         self.url_types.update(
             [str(url.type) for url in person.urls if url.type.is_custom()]
         )

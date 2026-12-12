@@ -16,6 +16,17 @@ on:
       - 'gramps/gen/lib/test/merge_test.py'
       - 'gramps/gen/utils/recordsearch.py'
       - 'gramps/gen/utils/research.py'
+      - 'gramps/gen/utils/hints.py'
+      - 'gramps/gen/utils/test/hints_test.py'
+      - 'gramps/gen/plug/report/_bibliography.py'
+      - 'gramps/gen/utils/test/research_test.py'
+      - 'gramps/gui/hintscreening.py'
+      - 'gramps/gui/test/hintscreening_test.py'
+      - 'gramps/plugins/tool/check.py'
+      - 'gramps/plugins/test/tools_test.py'
+      - 'gramps/plugins/view/familyinspector.py'
+      - 'gramps/plugins/view/familyworkspace.py'
+      - 'gramps/plugins/view/test/personworkspace_test.py'
       - 'gramps/gen/utils/test/recordsearch_test.py'
       - 'gramps/gui/recordsearch.py'
       - 'gramps/gui/test/recordsearch_test.py'
@@ -74,6 +85,19 @@ jobs:
               'gramps.gen.lib.test.merge_test.CitationBaseCheck',
               'gramps.gen.lib.test.merge_test.MediaBaseCheck',
               'gramps.gen.lib.test.merge_test.SourceCheck',
+              'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_wiki_visibility_is_not_inferred_from_a_name',
+              'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_wiki_id_disallows_redirects_and_hidden_fields',
+              'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_wiki_relative_request_and_privacy',
+              'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_wiki_relatives_require_the_same_public_anchor',
+              'gramps.gui.test.recordsearch_test.CatalogueTest.test_wiki_id_and_family_review',
+              'gramps.gui.test.recordsearch_test.CatalogueTest.test_wiki_relatives_cancel_and_withdrawal',
+              'gramps.gen.utils.test.hints_test.HintScreeningTest.test_unreadable_policy_is_not_a_new_connection',
+              'gramps.gen.utils.test.hints_test.HintScreeningTest.test_failed_receipt_enumeration_cannot_reopen_rejection',
+              'gramps.gen.utils.test.hints_test.HintScreeningTest.test_queue_limit_is_applied_after_person_scope',
+              'gramps.gui.test.hintscreening_test.HintScreeningWidgetsTest',
+              'gramps.plugins.view.test.personworkspace_test.PersonWorkspaceWidgetsTest.test_chart_rejects_stale_review_badges',
+              'gramps.plugins.test.tools_test.SourceMediaRepairTest',
+              'gramps.gen.utils.test.research_test.EvidenceAttachmentTest',
               'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_index_downloads_only_compare_mapped_names',
               'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_index_versions_follow_column_meaning_not_column_position',
               'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_index_file_limits_and_ambiguous_rows',

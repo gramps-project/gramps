@@ -1,4 +1,15 @@
 Desktop edition 7.0.0 — development update, 13 December 2026
+* feat(research): Find a WikiTree profile by ID and request one group of
+  public relatives. Compare or privately cite an individual listing without
+  importing relationships. Exclude living, restricted and suppressed entries.
+* fix(privacy): Refuse unreadable connection policies and review decisions.
+  Discard stale review pages when the account, chart or tree changes.
+* perf(research): Read local queue pages off the GTK thread, bound the
+  selected references and filter without rescanning stored reviews.
+* fix(repair): Retain inaccessible media, escape filenames and check for
+  restored files or changed paths before replacing or removing references.
+* perf(reports): Index sources during bibliography construction and keep
+  multi-letter references in sequence, including aaz followed by aba.
 * feat(research): Review one downloaded FreeBMD CSV or TSV locally. Select
   the name columns, compare the listing and optionally attach the displayed
   reference as private evidence. Registration details do not change facts.

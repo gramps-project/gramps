@@ -29,7 +29,6 @@ Contain and organize bibliographic information.
 #
 # -------------------------------------------------------------------------
 import string
-import math
 
 # -------------------------------------------------------------------------
 #
@@ -37,6 +36,7 @@ import math
 #
 # -------------------------------------------------------------------------
 from ...lib.citation import Citation as lib_Citation
+from ...types import SourceHandle
 
 
 class Citation:
@@ -44,14 +44,14 @@ class Citation:
     Store information about a citation and all of its references.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         """
         Initialize members.
         """
-        self.__src_handle = None
-        self.__ref_list = []
+        self.__src_handle: SourceHandle | None = None
+        self.__ref_list: list[tuple[str, lib_Citation]] = []
 
-    def get_source_handle(self):
+    def get_source_handle(self) -> SourceHandle | None:
         """
         Provide the handle to the source that this citation is for.
 
@@ -60,7 +60,7 @@ class Citation:
         """
         return self.__src_handle
 
-    def set_source_handle(self, handle):
+    def set_source_handle(self, handle: SourceHandle | None) -> None:
         """
         Set the handle for the source that this citation is for.
 
@@ -69,7 +69,7 @@ class Citation:
         """
         self.__src_handle = handle
 
-    def get_ref_list(self):
+    def get_ref_list(self) -> list[tuple[str, lib_Citation]]:
         """
         List all the references to this citation.
 
@@ -78,7 +78,7 @@ class Citation:
         """
         return self.__ref_list
 
-    def add_reference(self, source_ref):
+    def add_reference(self, source_ref: lib_Citation) -> str:
         """
         Add a reference to this citation. If a similar reference exists, don't
         add another one.
@@ -88,29 +88,13 @@ class Citation:
         :return: The key of the added reference among all the references.
         :rtype: char
         """
-        letters = string.ascii_lowercase  # or (e.g.) "abcdef" for testing
-        letter_count = len(letters)
-        ref_count = len(self.__ref_list)
-        x_ref_count = ref_count
-        # Return "a" for ref_count = 0, otherwise log(0) does not work
-        if ref_count == 0:
-            self.__ref_list.append((letters[0], source_ref))
-            return letters[0]
-        last_letter = letters[ref_count % letter_count]
-        key = ""
-        # Calculate prek number of digits.
-        number_of_letters = 1 + int(math.log(float(ref_count), float(letter_count)))
-        # Exclude index for number_of_letters-1
-        for n in range(1, number_of_letters - 1):
-            ref_count -= pow(letter_count, n)
-        # Adjust number_of_letters for new index
-        number_of_letters = 1 + int(math.log(float(ref_count), float(letter_count)))
-        for n in range(1, number_of_letters):
-            x_ref_count -= pow(letter_count, n)
-        for letter in range(1, number_of_letters):
-            index = x_ref_count // pow(letter_count, letter) % letter_count
-            key += letters[index]
-        key = key + last_letter
+        letters = string.ascii_lowercase
+        position = len(self.__ref_list) + 1
+        digits = []
+        while position:
+            position, index = divmod(position - 1, len(letters))
+            digits.append(letters[index])
+        key = "".join(reversed(digits))
         self.__ref_list.append((key, source_ref))
         return key
 
@@ -127,7 +111,7 @@ class Bibliography:
     MODE_MEDIA = 2**4
     MODE_ALL = MODE_DATE | MODE_PAGE | MODE_CONF | MODE_NOTE | MODE_MEDIA
 
-    def __init__(self, mode=MODE_ALL):
+    def __init__(self, mode: int = MODE_ALL) -> None:
         """
         A bibliography will store citations (sources) and references to those
         citations (citations). Duplicate entries will not be added. To change
@@ -147,22 +131,21 @@ class Bibliography:
         If you only care about dates and pages, set "mode=MODE_DATE|MODE_PAGE".
         If you care about everything, set "mode=MODE_ALL".
         """
-        self.__citation_list = []
+        self.__citation_list: list[Citation] = []
+        self.__source_index: dict[SourceHandle | None, int] | None = {}
         self.mode = mode
 
-    def add_reference(self, lib_citation):
+    def add_reference(self, lib_citation: lib_Citation) -> tuple[int, str]:
         """
         Add a reference to a source to this bibliography. If the source already
         exists, don't add it again. If a similar reference exists, don't
         add another one.
 
-        :param citation: Citation object
-        :type citation: :class:`~.citation.Citation`
+        :param lib_citation: Citation object
         :return: A tuple containing the index of the source among all the
                  sources and the key of the reference among all the references.
                  If there is no reference information, the second element will
-                 be None.
-        :rtype: (int,char) or (int,None)
+                 be an empty string.
 
         .. note::
             Within this file, the name 'citation' is used both for
@@ -174,22 +157,28 @@ class Bibliography:
             source_ref is used for gen.lib.Citation instances.
         """
         source_handle = lib_citation.get_reference_handle()
-        cindex = 0
-        rkey = ""
-        citation = None
-        citation_found = False
-        for citation in self.__citation_list:
-            if citation.get_source_handle() == source_handle:
-                citation_found = True
-                break
-            cindex += 1
-
-        if not citation_found:
+        if self.__source_index is not None:
+            cindex = self.__source_index.get(source_handle)
+        else:
+            cindex = next(
+                (
+                    index
+                    for index, item in enumerate(self.__citation_list)
+                    if item.get_source_handle() == source_handle
+                ),
+                None,
+            )
+        if cindex is None:
             citation = Citation()
             citation.set_source_handle(source_handle)
             cindex = len(self.__citation_list)
             self.__citation_list.append(citation)
+            if self.__source_index is not None:
+                self.__source_index[source_handle] = cindex
+        else:
+            citation = self.__citation_list[cindex]
 
+        rkey = ""
         if self.__sref_has_info(lib_citation):
             for key, ref in citation.get_ref_list():
                 if self.__srefs_are_equal(ref, lib_citation):
@@ -200,7 +189,7 @@ class Bibliography:
 
         return (cindex, rkey)
 
-    def get_citation_count(self):
+    def get_citation_count(self) -> int:
         """
         Report the number of citations in this bibliography.
 
@@ -209,16 +198,17 @@ class Bibliography:
         """
         return len(self.__citation_list)
 
-    def get_citation_list(self):
+    def get_citation_list(self) -> list[Citation]:
         """
-        Return a list containing all the citations in this bibliography.
+        Return the live list; stop indexing once an add-on can reorder it.
 
         :return: citation list
         :rtype: list of :class:`Citation` objects
         """
+        self.__source_index = None
         return self.__citation_list
 
-    def __sref_has_info(self, source_ref):
+    def __sref_has_info(self, source_ref: lib_Citation) -> bool:
         """
         Determine if this source_ref has any useful information based on the
         current mode.
@@ -243,7 +233,9 @@ class Bibliography:
         # Can't find anything interesting.
         return False
 
-    def __srefs_are_equal(self, source_ref1, source_ref2):
+    def __srefs_are_equal(
+        self, source_ref1: lib_Citation, source_ref2: lib_Citation
+    ) -> bool:
         """
         Determine if two source references are equal based on the
         current mode.
@@ -258,7 +250,7 @@ class Bibliography:
         # reflects the intent of Citation objects, which can be merged if they
         # are intended to represent the same citation.
         if self.mode == self.MODE_ALL:
-            return source_ref1.handle == source_ref2.handle
+            return bool(source_ref1.handle == source_ref2.handle)
         if (self.mode & self.MODE_PAGE) == self.MODE_PAGE:
             if source_ref1.get_page() != source_ref2.get_page():
                 return False
@@ -281,12 +273,12 @@ class Bibliography:
                 if notehandle not in nl2:
                     return False
         if (self.mode & self.MODE_MEDIA) == self.MODE_MEDIA:
-            nl1 = source_ref1.get_media_list()
-            nl2 = source_ref2.get_media_list()
-            if len(nl1) != len(nl2):
+            first_media = source_ref1.get_media_list()
+            second_media = source_ref2.get_media_list()
+            if len(first_media) != len(second_media):
                 return False
-            for mediahandle in nl1:
-                if mediahandle not in nl2:
+            for mediahandle in first_media:
+                if mediahandle not in second_media:
                     return False
         # Can't find anything different. They must be equal.
         return True

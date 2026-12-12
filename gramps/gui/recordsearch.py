@@ -65,6 +65,7 @@ from gramps.gen.utils.recordsearch import (
     SearchHit,
     SearchPage,
     SearchQuery,
+    WikiRelatives,
     load_participants,
     search_records,
 )
@@ -81,6 +82,7 @@ _METHODS = {
     "match": _("Open Archives · record matches"),
     "transcriptions": _("Open Archives · transcriptions"),
     "wiki": _("WikiTree · public profiles"),
+    "wiki_id": _("WikiTree · profile by ID"),
     "library": _("Library of Congress · catalogue"),
     "discovery": _("UK National Archives · Discovery"),
     "archive": _("Internet Archive · catalogue"),
@@ -91,6 +93,12 @@ _METHODS = {
     "trove": _("Trove · newspapers and gazettes"),
     "europeana": _("Europeana · collections"),
     "nara": _("US National Archives · catalogue"),
+}
+_RELATIVES = {
+    "Parents": _("Parents"),
+    "Siblings": _("Siblings"),
+    "Spouses": _("Spouses"),
+    "Children": _("Children"),
 }
 _ACCESS_LINKS = {
     "trove": "https://trove.nla.gov.au/about/create-something/using-api",
@@ -173,7 +181,7 @@ def _clear(container: Gtk.Container) -> None:
 def _fetch(
     target: ReferenceType[RecordSearch],
     token: Event,
-    query: SearchQuery | str | Path,
+    query: SearchQuery | WikiRelatives | str | Path,
     offset: int,
     access: CatalogueKey | None = None,
 ) -> None:
@@ -185,6 +193,8 @@ def _fetch(
             return
         if isinstance(query, Path):
             page = FreeBMDIndex.load(query)
+        elif isinstance(query, WikiRelatives):
+            page = query.load(token)
         elif isinstance(query, str):
             page = load_participants(query, token)
         elif access is None:
@@ -234,7 +244,7 @@ class RecordSearch(Gtk.Box):
         self.review: SearchReview | None = None
         self.context: tuple[Any, PersonHandle | None] | None = None
         self.page: SearchPage | None = None
-        self.listing: tuple[SearchPage, str] | None = None
+        self.listing: tuple[SearchPage, str, WikiRelatives | None] | None = None
         self.selection = ""
         self.offset = 0
         self.cursors: dict[int, str] = {}
@@ -322,6 +332,7 @@ class RecordSearch(Gtk.Box):
         for signal in self.tree_signals:
             self.dbstate.disconnect(signal)
         self.review = self.context = self.page = None
+        self.listing = None
         self.rows.clear()
 
     def cb_unmap(self, widget: Gtk.Widget) -> None:
@@ -425,6 +436,8 @@ class RecordSearch(Gtk.Box):
         }
         if method == "match":
             names["birth"] = _("Birth year")
+        elif method == "wiki_id":
+            names = {"terms": _("WikiTree ID")}
         elif method == "wiki":
             names = {
                 "terms": _("Given name"),
@@ -439,7 +452,9 @@ class RecordSearch(Gtk.Box):
             entry.set_size_request(-1, 44)
             entry.set_max_length(150)
             entry.get_accessible().set_name(title)
-            if key in ("birth", "death"):
+            if method == "wiki_id":
+                entry.set_placeholder_text(_("Fictionalzz-91"))
+            elif key in ("birth", "death"):
                 entry.set_placeholder_text(
                     _("YYYY") if method == "match" else _("YYYY-MM-DD")
                 )
@@ -697,27 +712,35 @@ class RecordSearch(Gtk.Box):
         self.offset = offset
         self.start_loading(query, access)
 
-    def cb_people(self, button: Gtk.Button, hit: SearchHit) -> None:
-        """Send only a record key, with a separate action for each listing."""
+    def cb_people(self, button: Gtk.Button, hit: SearchHit, group: str = "") -> None:
+        """Limit each follow-up request to a visible result and one explicit action."""
         if (
             self.token is not None
             or self.page is None
             or self.listing is not None
             or not self.consent.get_active()
-            or not button.get_parent()
+            or not button.is_ancestor(self.detail)
             or self.selection != hit.record.identifier
-            or not hit.archive_key
+            or not any(
+                row is hit and state not in ("rejected", "ignored", "unavailable")
+                for row, _result, state in self.rows
+            )
             or not self.current()
         ):
+            return
+        request = None
+        if group in _RELATIVES and hit.record.provider == "WikiTree":
+            request = WikiRelatives(hit.title, hit.record.identifier, group)
+        elif group or not hit.archive_key:
             return
         if not _WORKERS.acquire(blocking=False):
             self.status.set_text(
                 _("A previous search is still finishing. Try again shortly.")
             )
             return
-        self.listing = self.page, self.selection
+        self.listing = self.page, self.selection, request
         self.selection = ""
-        self.start_loading(hit.archive_key)
+        self.start_loading(request or hit.archive_key)
 
     def cb_back(self, button: Gtk.Button) -> None:
         """Return to the original listing and row without repeating the search."""
@@ -728,12 +751,14 @@ class RecordSearch(Gtk.Box):
             self.token = None
         self.cancel.set_sensitive(False)
         self.search.set_sensitive(True)
-        self.page, self.selection = self.listing
+        self.page, self.selection, _request = self.listing
         self.listing = None
         self.render()
 
     def start_loading(
-        self, query: SearchQuery | str | Path, access: CatalogueKey | None = None
+        self,
+        query: SearchQuery | WikiRelatives | str | Path,
+        access: CatalogueKey | None = None,
     ) -> None:
         """Use a reserved worker for one request, never an automatic follow-up."""
         self.token, self.page = Event(), None
@@ -745,6 +770,8 @@ class RecordSearch(Gtk.Box):
         self.cancel.set_sensitive(True)
         if isinstance(query, Path):
             self.status.set_text(_("Reading index locally…"))
+        elif isinstance(query, WikiRelatives):
+            self.status.set_text(_("Loading public relatives…"))
         else:
             self.status.set_text(
                 _("Loading participants…") if self.listing else _("Searching…")
@@ -862,25 +889,33 @@ class RecordSearch(Gtk.Box):
             message += " " + _(
                 "More records may exist. Narrow the search to see other results."
             )
+        choice_title = _("Search results")
         if self.listing:
             self.results.pack_start(
                 _button(_("Back to listings"), self.cb_back), False, False, 0
             )
-            self.results.pack_start(
-                _label(_("People in this record"), True), False, False, 0
-            )
-            self.results.pack_start(
-                _label(
-                    _(
-                        "Choose a participant to compare. The event describes the record, not necessarily this person's birth or death."
-                    )
-                ),
-                False,
-                False,
-                0,
-            )
-            if not page.total:
-                message = _("The record lists no participants.")
+            relatives = self.listing[2]
+            if relatives:
+                choice_title = _("WikiTree relatives")
+                heading = _("%(group)s · WikiTree profile %(key)s") % {
+                    "group": _RELATIVES[relatives.group],
+                    "key": relatives.key,
+                }
+                guidance = _(
+                    "Compare a relative with the selected person in your tree. The relationship is a lead only. Adding a citation will not link the two people."
+                )
+                if not page.total:
+                    message = _("WikiTree returned no profiles for this group.")
+            else:
+                choice_title = _("Record participants")
+                heading = _("People in this record")
+                guidance = _(
+                    "Choose a participant to compare. The event describes the record, not necessarily this person's birth or death."
+                )
+                if not page.total:
+                    message = _("The record lists no participants.")
+            self.results.pack_start(_label(heading, True), False, False, 0)
+            self.results.pack_start(_label(guidance), False, False, 0)
         if errors:
             message += " " + _(
                 "Some decisions could not be read. Those results are view-only."
@@ -888,9 +923,7 @@ class RecordSearch(Gtk.Box):
         self.status.set_text(message)
         self.all_results.set_visible(bool(local and page.hits))
         if self.rows:
-            choice = _combo(
-                _("Record participants") if self.listing else _("Search results")
-            )
+            choice = _combo(choice_title)
             selected = 0
             for index, (hit, result, state) in enumerate(self.rows):
                 name = " · ".join((*hit.record.names, hit.title))
@@ -933,11 +966,31 @@ class RecordSearch(Gtk.Box):
                 excerpt = _label(fragment)
                 excerpt.set_selectable(True)
                 self.detail.pack_start(excerpt, False, False, 0)
-        if (
-            not self.listing
-            and hit.archive_key
-            and state not in ("ignored", "rejected")
-        ):
+        can_expand = not self.listing and state not in (
+            "ignored",
+            "rejected",
+            "unavailable",
+        )
+        if can_expand and hit.record.provider == "WikiTree":
+            self.detail.pack_start(
+                _label(_("Find public relatives"), True), False, False, 0
+            )
+            self.detail.pack_start(
+                _label(
+                    _(
+                        "Choose a group to send only this profile ID and the group to WikiTree: %s"
+                    )
+                    % hit.title
+                ),
+                False,
+                False,
+                0,
+            )
+            groups = _actions()
+            for group, caption in _RELATIVES.items():
+                groups.add(_button(caption, self.cb_people, hit, group))
+            self.detail.pack_start(groups, False, False, 0)
+        elif can_expand and hit.archive_key:
             self.detail.pack_start(
                 _label(
                     _(
@@ -1420,6 +1473,8 @@ class ServiceDirectory(Gtk.Box):
             actions.add(_button(_("Review CSV or TSV"), self.cb_search, "freebmd"))
         if service.search:
             actions.add(_button(_("Search records"), self.cb_search, service.search))
+            if service.search == "wiki":
+                actions.add(_button(_("Find profile by ID"), self.cb_search, "wiki_id"))
             if service.search == "archives":
                 actions.add(_button(_("Find matches"), self.cb_search, "match"))
                 actions.add(

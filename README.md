@@ -150,6 +150,15 @@ contributing institution. For the US National Archives, follow the archival
 description to check availability. If no further page is available, narrow
 the search rather than treating the visible page as the whole collection.
 
+For **WikiTree**, search by name or choose **Find profile by ID** and enter
+the ID, not the full web address. Gramps shows only public or open profiles
+marked as not living. Choose **Parents**, **Siblings**, **Spouses** or
+**Children** to request one group for the displayed profile. No one in
+your tree is sent. Compare a relative with the person currently selected
+in Gramps. Check that selection before adding a citation. A listing is a
+lead, not proof of a relationship. **Back to listings** restores the
+original results without sending another request.
+
 For **Open Archives**, choose name search or record matches. **Load
 participants** sends the displayed archive and record identifiers, not the
 selected person. Choose a participant before comparing names, occupations
@@ -164,6 +173,15 @@ citation attached to the selected person. It does not edit names or dates,
 merge people or accept a website hint. Undo removes the addition. Local
 feedback is separate from tree history. The **Hints** tab keeps approved
 FamilySearch lookups separate; review and decide on FamilySearch itself.
+
+The **Hint review queue** reads saved reviews locally. Filtering the loaded
+page does not repeat the disk scan. **Refresh local history** reads it again.
+If the journal is unavailable, retry after restoring access. Gramps will
+not treat an unreadable rejection as permission to apply a match.
+
+**Check and Repair** retains references when media availability cannot be
+checked. If a missing file reappears while the dialog is open, the earlier
+removal or replacement choice no longer applies.
 
 When exporting without private records, Gramps also filters bookmarks and
 internal note links to hidden records. It cannot determine whether public
@@ -188,12 +206,18 @@ flowchart TD
         Current -->|Yes| Compare[Compare on the desktop]
         Compare -->|Load participants| Key[Archive and record identifiers only]
         Key --> Worker
+        Compare -->|Choose one group| Wiki[WikiTree ID and relationship group]
+        Wiki --> Worker
         Compare -->|Back to listings| Prior[Restore the local page]
         Compare --> Feedback[Local hashed review reference]
         Compare --> Cite{User reviewed the listing?}
         Cite -->|Add private citation| J
         Linked[Approved FamilySearch session and linked ID] --> Metadata[Pending match metadata]
         Metadata --> Site[Review on FamilySearch]
+        Receipts[Local review journal] --> Queue[Read a bounded page off the GTK thread]
+        Queue --> Scope{Same tree and account?}
+        Scope -->|Yes| Local[Queue and chart badges]
+        Scope -->|No| Discard
     end
     A[Selected SQLite tree] --> B[Check storage]
     A --> C[Open read-only]

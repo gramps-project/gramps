@@ -34,6 +34,7 @@
 #
 # -------------------------------------------------------------------------
 import os
+import stat
 from io import StringIO
 from collections import defaultdict
 import time
@@ -52,7 +53,7 @@ import logging
 # gtk modules
 #
 # -------------------------------------------------------------------------
-from gi.repository import Gtk
+from gi.repository import GLib, Gtk
 
 # -------------------------------------------------------------------------
 #
@@ -87,7 +88,7 @@ from gramps.gen.config import config
 from gramps.gen.utils.id import create_id
 from gramps.gen.utils.db import family_name
 from gramps.gen.utils.unknown import make_unknown
-from gramps.gen.utils.file import media_path_full, find_file
+from gramps.gen.utils.file import media_path_full
 from gramps.gui.managedwindow import ManagedWindow
 from gramps.gen.utils.file import create_checksum
 from gramps.gui.plug import tool
@@ -631,6 +632,7 @@ class CheckIntegrity:
         self._require_owner = require_owner
         self.reference_maps_rebuilt = False
         self.bad_photo: list[MediaHandle] = []
+        self.unverified_photo: list[MediaHandle] = []
         self.replaced_photo: list[MediaHandle] = []
         self.removed_photo: list[MediaHandle] = []
         self.empty_family: list[FamilyGrampsID] = []
@@ -686,6 +688,7 @@ class CheckIntegrity:
         """Describe retained counters without reading records or claiming fixes."""
         groups = (
             (_("Missing media retained"), len(self.bad_photo)),
+            (_("Media unavailable for checking"), len(self.unverified_photo)),
             (_("Media replacements attempted"), len(self.replaced_photo)),
             (_("Media removals attempted"), len(self.removed_photo)),
             (_("Empty families"), len(self.empty_family)),
@@ -1145,7 +1148,21 @@ class CheckIntegrity:
         if previous_errors == len(self.broken_parent_links + self.broken_links):
             logging.info("    OK: no broken family links found")
 
-    def cleanup_missing_photos(self, cli=0):
+    def _media_missing(self, handle: MediaHandle, path: str) -> bool:
+        """Never propose removing files on a permission or storage error."""
+        try:
+            if stat.S_ISREG(os.stat(path).st_mode):
+                return False
+        except FileNotFoundError:
+            return True
+        except (OSError, ValueError):
+            pass
+        self.unverified_photo.append(handle)
+        logging.warning("Could not verify media availability; reference retained")
+        return False
+
+    def cleanup_missing_photos(self, cli: bool = False) -> None:
+        """Offer repair for missing media and recheck each modal decision."""
         self.progress.set_pass(
             _("Looking for unused objects"), len(self.db.get_media_handles())
         )
@@ -1153,10 +1170,24 @@ class CheckIntegrity:
 
         missmedia_action = 0
 
+        def confirmed_missing() -> Media | None:
+            """Retire a stale choice if the original path changed or reappeared."""
+            self.require_owner()
+            current = self.db.get_media_from_handle(objectid)
+            if current is None:
+                raise HandleError(objectid)
+            if media_path_full(
+                self.db, current.get_path()
+            ) != photo_name or not self._media_missing(objectid, photo_name):
+                logging.warning("Media availability changed; repair skipped")
+                return None
+            return current
+
         # ---------------------------------------------------------------------
         def cb_remove_clicked() -> None:
             """Apply the native missing-media removal only to the original tree."""
-            self.require_owner()
+            if confirmed_missing() is None:
+                return
             # File is lost => remove all references and the object itself
 
             for handle in self.db.get_person_handles(sort_handles=False):
@@ -1185,24 +1216,30 @@ class CheckIntegrity:
 
             for handle in self.db.get_source_handles():
                 source = self.db.get_source_from_handle(handle)
+                if source is None:
+                    raise HandleError(handle)
                 if source.has_media_reference(objectid):
                     source.remove_media_references([objectid])
                     self.db.commit_source(source, self.trans)
 
             for handle in self.db.get_citation_handles():
                 citation = self.db.get_citation_from_handle(handle)
+                if citation is None:
+                    raise HandleError(handle)
                 if citation.has_media_reference(objectid):
                     citation.remove_media_references([objectid])
                     self.db.commit_citation(citation, self.trans)
 
             for handle in self.db.get_place_handles():
                 place = self.db.get_place_from_handle(handle)
+                if place is None:
+                    raise HandleError(handle)
                 if place.has_media_reference(objectid):
                     place.remove_media_references([objectid])
                     self.db.commit_place(place, self.trans)
 
-            self.removed_photo.append(objectid)
             self.db.remove_media(objectid, self.trans)
+            self.removed_photo.append(objectid)
             logging.warning(
                 "        FAIL: media object and all references to " "it removed"
             )
@@ -1228,8 +1265,10 @@ class CheckIntegrity:
                 """Recheck the original owner after the native chooser returns."""
                 self.require_owner()
                 name = fs_top.get_filename()
-                if os.path.isfile(name):
-                    obj = self.db.get_media_from_handle(objectid)
+                if name and os.path.isfile(name):
+                    obj = confirmed_missing()
+                    if obj is None:
+                        return
                     obj.set_path(name)
                     self.db.commit_media(obj, self.trans)
                     self.replaced_photo.append(objectid)
@@ -1253,7 +1292,7 @@ class CheckIntegrity:
                 self.require_owner()
                 if response == Gtk.ResponseType.OK:
                     cb_fs_ok_clicked(fs_top)
-                elif response == Gtk.ResponseType.CANCEL:
+                else:
                     cb_fs_close_window(fs_top)
             finally:
                 fs_top.destroy()
@@ -1262,13 +1301,15 @@ class CheckIntegrity:
 
         for objectid in self.db.get_media_handles():
             obj = self.db.get_media_from_handle(objectid)
+            if obj is None:
+                raise HandleError(objectid)
             photo_name = media_path_full(self.db, obj.get_path())
             photo_desc = obj.get_description()
             if (
                 photo_name is not None
                 and photo_name != ""
                 and not photo_name.startswith(("http://", "https://"))
-                and not find_file(photo_name)
+                and self._media_missing(objectid, photo_name)
             ):
                 if cli:
                     logging.warning(
@@ -1295,7 +1336,10 @@ class CheckIntegrity:
                                 "keep the reference to the missing file, "
                                 "or select a new file."
                             )
-                            % {"file_name": "<b>%s</b>" % photo_name},
+                            % {
+                                "file_name": "<b>%s</b>"
+                                % GLib.markup_escape_text(photo_name)
+                            },
                             cb_remove_clicked,
                             cb_leave_clicked,
                             cb_select_clicked,
@@ -1328,7 +1372,12 @@ class CheckIntegrity:
                         )
                         cb_select_clicked()
             self.progress.step()
-        if len(self.bad_photo + self.removed_photo) == 0:
+        if not (
+            self.bad_photo
+            or self.removed_photo
+            or self.unverified_photo
+            or self.replaced_photo
+        ):
             logging.info("    OK: no missing photos found")
 
     def cleanup_empty_objects(self):
@@ -3155,6 +3204,7 @@ class CheckIntegrity:
         """Build native detail, distinguishing completed reference maintenance."""
         self.progress.close()
         bad_photos = len(self.bad_photo)
+        unverified_photos = len(self.unverified_photo)
         replaced_photos = len(self.replaced_photo)
         removed_photos = len(self.removed_photo)
         photos = bad_photos + replaced_photos + removed_photos
@@ -3184,6 +3234,7 @@ class CheckIntegrity:
 
         errors = (
             photos
+            + unverified_photos
             + efam
             + blink
             + plink
@@ -3380,6 +3431,15 @@ class CheckIntegrity:
                     "{quantity} media objects were " "referenced, but not found\n",
                     photos,
                 ).format(quantity=photos)
+            )
+
+        if unverified_photos:
+            self.text.write(
+                ngettext(
+                    "{quantity} media file could not be checked. Its reference was kept.\n",
+                    "{quantity} media files could not be checked. Their references were kept.\n",
+                    unverified_photos,
+                ).format(quantity=unverified_photos)
             )
 
         if bad_photos:

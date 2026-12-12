@@ -64,10 +64,8 @@ class NoteBase:
         """
         self.note_list: list[NoteHandle] = list(source.note_list) if source else []
 
-    def serialize(self) -> list[NoteHandle]:
-        """
-        Convert the object to a serialized tuple of data.
-        """
+    def serialize(self) -> list[NoteHandle] | tuple[object, ...]:
+        """Return direct links here; composite records serialise to a tuple."""
         return self.note_list
 
     def unserialize(self, data: Iterable[NoteHandle]) -> None:

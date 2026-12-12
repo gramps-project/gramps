@@ -33,6 +33,8 @@ from gramps.gen.db import DbTxn
 from gramps.gen.db.utils import make_database
 from gramps.gen.errors import HandleError, ValidationError
 from gramps.gen.lib import Citation, Event, EventRef, EventRoleType, Family, Person
+from gramps.gen.plug.report import Bibliography
+from gramps.gen.types import CitationHandle, SourceHandle
 from gramps.gen.utils.research import (
     CitationTarget,
     attach_citation_to_targets,
@@ -181,6 +183,41 @@ class EvidenceAttachmentTest(unittest.TestCase):
                 "<Source & author>\nPage 12",
             )
         self.assertEqual(self.citation.serialize(), original)
+
+    def test_bibliography_reference_keys_remain_unique(self) -> None:
+        """Multi-letter anchors must identify exactly one reference in long reports."""
+        bibliography = Bibliography()
+        labels = []
+        for index in range(730):
+            citation = Citation()
+            citation.handle = CitationHandle("citation-%d" % index)
+            citation.set_reference_handle(SourceHandle("source-1"))
+            citation.set_page(str(index))
+            source, label = bibliography.add_reference(citation)
+            self.assertEqual(source, 0)
+            labels.append(label)
+        self.assertEqual(len(set(labels)), 730)
+        self.assertEqual(labels[25:28], ["z", "aa", "ab"])
+        self.assertEqual(labels[701:704], ["zz", "aaa", "aab"])
+        self.assertEqual(labels[727:730], ["aaz", "aba", "abb"])
+        self.assertEqual(bibliography.add_reference(citation), (0, "abb"))
+
+    def test_existing_bibliography_order_and_modes(self) -> None:
+        """Keep page-only deduplication, live add-on lists and source-only links."""
+        bibliography = Bibliography(Bibliography.MODE_PAGE)
+        for index in range(4):
+            citation = Citation()
+            citation.set_reference_handle(SourceHandle("source-%d" % index))
+            self.assertEqual(bibliography.add_reference(citation), (index, ""))
+        citation.set_page("007")
+        self.assertEqual(bibliography.add_reference(citation), (3, "a"))
+        duplicate = Citation()
+        duplicate.set_reference_handle(SourceHandle("source-3"))
+        duplicate.set_page("007")
+        self.assertEqual(bibliography.add_reference(duplicate), (3, "a"))
+        bibliography.get_citation_list().reverse()
+        self.assertEqual(bibliography.add_reference(duplicate), (0, "a"))
+        self.assertEqual(bibliography.get_citation_count(), 4)
 
     def test_unavailable_or_failed_formatter_keeps_evidence_readable(self) -> None:
         """A formatter failure returns no preview without changing stored evidence."""

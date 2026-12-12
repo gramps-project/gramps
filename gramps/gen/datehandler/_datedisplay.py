@@ -329,7 +329,9 @@ class DateDisplay:
     def set_format(self, format):
         self.format = format
 
-    def format_extras(self, cal, newyear):
+    def format_extras(
+        self, cal: int, newyear: int | tuple[int, int] | list[int]
+    ) -> str:
         """
         Formats the extra items (calendar, newyear) for a date.
         """
@@ -351,7 +353,7 @@ class DateDisplay:
             return " (%s)" % retval
         return ""
 
-    def display(self, date):
+    def display(self, date: Date) -> str:
         """
         Return a text string representing the date.
 
@@ -384,7 +386,8 @@ class DateDisplay:
             scal = self.format_extras(cal, newyear)
             return "%s%s%s%s" % (qual_str, self._mod_str[mod], text, scal)
 
-    def _slash_year(self, val, slash):
+    def _slash_year(self, val: int, slash: int) -> str:
+        """Format the absolute year, retaining dual-year notation when set."""
         if val < 0:
             val = -val
 
@@ -400,7 +403,8 @@ class DateDisplay:
 
         return year
 
-    def display_iso(self, date_val):
+    def display_iso(self, date_val: tuple[int, ...]) -> str:
+        """Render a full or partial date without inferring missing fields."""
         # YYYY-MM-DD (ISO)
         year = self._slash_year(date_val[2], date_val[3])
         # This produces 1789, 1789-00-11 and 1789-11-00 for incomplete dates.

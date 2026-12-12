@@ -53,11 +53,19 @@ MAX_RESPONSE = 1024 * 1024
 MAX_OFFSET = 990
 MAX_INDEX_BYTES = 256 * 1024
 MAX_INDEX_ROWS = 50
+_WIKI_API = "https://api.wikitree.com/api.php"
+_WIKI_FIELDS = (
+    "Id,Name,Privacy,IsLiving,IsRedirect,FirstName,LastNameAtBirth,"
+    "BirthDate,BirthLocation,DeathDate,DeathLocation,DataStatus"
+)
+_WIKI_ID = re.compile(r"[\w.'’\-]{1,128}-[1-9][0-9]{0,18}")
+_WIKI_GROUPS = ("Parents", "Siblings", "Spouses", "Children")
 _ENDPOINTS = {
     "match": "https://api.openarchieven.nl/1.0/records/match.json",
     "archives": "https://api.openarchieven.nl/1.1/records/search.json",
     "transcriptions": "https://api.openarchieven.nl/1.1/transcriptions/search.json",
-    "wiki": "https://api.wikitree.com/api.php",
+    "wiki": _WIKI_API,
+    "wiki_id": _WIKI_API,
     "library": "https://www.loc.gov/search/",
     "discovery": "https://discovery.nationalarchives.gov.uk/API/search/v1/records",
     "archive": "https://archive.org/advancedsearch.php",
@@ -213,6 +221,17 @@ class SearchQuery:
                 "c": str(PAGE_SIZE),
                 "sp": page,
             }
+        if self.method == "wiki_id":
+            if offset or not _WIKI_ID.fullmatch(self.terms):
+                raise ValidationError(
+                    _("Enter one WikiTree ID, such as Fictionalzz-91, not a URL.")
+                )
+            return {
+                "action": "getProfile",
+                "appId": "GrampsDesktopResearch",
+                "key": self.terms,
+                "fields": _WIKI_FIELDS,
+            }
         if not self.surname.strip():
             raise ValidationError(_("Enter a given name and surname."))
         params = {
@@ -220,10 +239,7 @@ class SearchQuery:
             "appId": "GrampsDesktopResearch",
             "FirstName": self.terms,
             "LastName": self.surname,
-            "fields": (
-                "Id,Name,FirstName,LastNameAtBirth,BirthDate,BirthLocation,"
-                "DeathDate,DeathLocation,DataStatus"
-            ),
+            "fields": _WIKI_FIELDS,
             "limit": str(PAGE_SIZE),
             "start": str(offset),
         }
@@ -686,11 +702,34 @@ def load_participants(key: str, cancelled: Event) -> SearchPage:
     return parse_participants(key, payload)
 
 
+def _wiki_response(payload: Any) -> dict[str, Any]:
+    """Accept one successful action and never expose provider error text."""
+    if not isinstance(payload, list) or len(payload) != 1:
+        raise ValueError
+    result = payload[0]
+    if (
+        not isinstance(result, dict)
+        or _number(result.get("status"))
+        or "error" in result
+    ):
+        raise ValueError
+    return result
+
+
 def _wiki_hit(row: dict[str, Any]) -> SearchHit:
     """Never reconstruct withheld profiles or turn approximate dates into facts."""
-    profile = _text(row.get("Name"))
+    if not isinstance(row, dict) or _number(row.get("Privacy")) not in (50, 60):
+        raise ValueError
+    for flag in (
+        row.get("IsLiving"),
+        row.get("IsRedirect", 0),
+        row.get("do_not_display", 0),
+    ):
+        if flag != "0" and (type(flag) is not int or flag != 0):
+            raise ValueError
+    profile = _text(row.get("Name"), 148)
     identifier = _number(row["Id"])
-    if not identifier or not re.fullmatch(r"[\w.'’ -]+-[1-9][0-9]*", profile):
+    if not identifier or profile != row["Name"] or not _WIKI_ID.fullmatch(profile):
         raise ValueError
     url = "https://www.wikitree.com/wiki/" + quote(profile, safe="")
     first, last = _text(row.get("FirstName")), _text(row.get("LastNameAtBirth"))
@@ -718,6 +757,96 @@ def _wiki_hit(row: dict[str, Any]) -> SearchHit:
         if place:
             facts.append(HintFact(event.lower() + ":place", place))
     return _hit("WikiTree", str(identifier), url, profile, names, tuple(facts))
+
+
+def _wiki_profile(key: str, payload: Any) -> SearchPage:
+    """Bind an exact lookup to both returned names, without following merges."""
+    try:
+        result = _wiki_response(payload)
+        hit = _wiki_hit(result["profile"])
+        if result.get("page_name") != key or hit.title != key:
+            raise ValueError
+        return SearchPage((hit,), 1, 0, None)
+    except (ValueError, TypeError, KeyError):
+        raise ValidationError(
+            _("No matching public, non-living profile could be verified for this ID.")
+        ) from None
+
+
+# -------------------------------------------------------------------------
+# WikiRelatives
+# -------------------------------------------------------------------------
+@dataclass(frozen=True)
+class WikiRelatives:
+    """Request one relationship group, retaining the numeric identity locally."""
+
+    key: str
+    identifier: str
+    group: str
+
+    def load(self, cancelled: Event) -> SearchPage:
+        """Send a public WikiTree ID only, never a local person or earlier query."""
+        if (
+            not _WIKI_ID.fullmatch(self.key)
+            or not re.fullmatch(r"[1-9][0-9]{0,18}", self.identifier)
+            or self.group not in _WIKI_GROUPS
+        ):
+            raise ValidationError(_INVALID)
+        payload = _request_json(
+            _WIKI_API,
+            [
+                ("action", "getRelatives"),
+                ("appId", "GrampsDesktopResearch"),
+                ("keys", self.key),
+                ("fields", _WIKI_FIELDS),
+                ("get" + self.group, "1"),
+            ],
+            cancelled,
+        )
+        return self.parse(payload)
+
+    def parse(self, payload: Any) -> SearchPage:
+        """Reject a changed anchor; review each public relative independently."""
+        try:
+            items = _wiki_response(payload)["items"]
+            if not isinstance(items, list) or len(items) != 1:
+                raise ValueError
+            item = items[0]
+            if not isinstance(item, dict) or self.group not in _WIKI_GROUPS:
+                raise ValueError
+            person = item["person"]
+            anchor = _wiki_hit(person)
+            if (
+                item["key"] != self.key
+                or item["user_name"] != self.key
+                or str(_number(item["user_id"])) != self.identifier
+                or anchor.title != self.key
+                or anchor.record.identifier != self.identifier
+            ):
+                raise ValueError
+            rows = person[self.group]
+            if rows == []:
+                rows = {}
+            if not isinstance(rows, dict) or len(rows) > 50:
+                raise ValueError
+        except (ValueError, TypeError, KeyError):
+            raise ValidationError(_INVALID) from None
+        hits = []
+        names = {self.key}
+        for identifier, row in rows.items():
+            try:
+                hit = _wiki_hit(row)
+            except (ValueError, TypeError, KeyError):
+                continue
+            if (
+                identifier != hit.record.identifier
+                or identifier == self.identifier
+                or hit.title in names
+            ):
+                continue
+            names.add(hit.title)
+            hits.append(hit)
+        return SearchPage(tuple(hits), len(rows), len(rows) - len(hits), None)
 
 
 def _library_hit(row: dict[str, Any]) -> SearchHit:
@@ -967,10 +1096,8 @@ def parse_page(
             if _number(payload["itemsCount"]) != len(rows):
                 raise ValueError
         elif method == "wiki":
-            if not isinstance(payload, list) or len(payload) != 1:
-                raise ValueError
-            data = payload[0]
-            if _number(data["status"]) or _number(data["start"]) != offset:
+            data = _wiki_response(payload)
+            if _number(data["start"]) != offset:
                 raise ValueError
             rows, total = data["matches"], _number(data["total"])
         elif method in ("archives", "match", "transcriptions"):
@@ -1142,6 +1269,8 @@ def search_records(
             for field in (value.split(",") if key in ("fl[]", "field[]") else [value])
         ]
     payload = _request_json(endpoint, pairs, cancelled, access=access)
+    if query.method == "wiki_id":
+        return _wiki_profile(query.terms, payload)
     return parse_page(query.method, payload, offset, cursor=query.cursor)
 
 

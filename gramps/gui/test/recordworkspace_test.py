@@ -471,8 +471,8 @@ class RecordWorkspaceTest(unittest.TestCase):
         """No fallback may silently edit a different reference after a record change."""
         target = self.event_reference_fixture()[1]
         owner = resolve_participation(self.database, target)
-        self.assertIsNotNone(owner)
-        assert owner is not None
+        if not isinstance(owner, lib.Person):
+            self.fail("Expected a person to own the selected participation")
         original = deepcopy(owner.serialize())
         variants = [
             list(reversed(owner.get_event_ref_list())),

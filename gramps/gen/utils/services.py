@@ -143,7 +143,7 @@ SERVICES = (
         "www.wikitree.com",
         _BOTH,
         _(
-            "Read-only public profiles. Restricted results are omitted. This is not a feed of automatic suggestions."
+            "Search by name or WikiTree ID, then choose one group of relatives. Only public or open profiles marked non-living are shown. No automatic suggestions or tree updates."
         ),
         "wiki",
     ),

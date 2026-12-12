@@ -314,6 +314,125 @@ class CatalogueTest(unittest.TestCase):
             search.assert_called_once()
             load.assert_called_once()
 
+    def test_wiki_id_and_family_review(self) -> None:
+        """Choose one group, return locally and cite only the selected public lead."""
+        anchor = {
+            "Id": 72,
+            "Name": "Fictionalzz-91",
+            "Privacy": 60,
+            "IsLiving": 0,
+            "FirstName": "Imaginary",
+            "LastNameAtBirth": "Fictionalzz",
+        }
+        parent = dict(anchor, Id=73, Name="Fictionalzz-92", FirstName="Parent")
+        profile = [{"page_name": anchor["Name"], "profile": anchor, "status": 0}]
+        item = {
+            "key": anchor["Name"],
+            "user_name": anchor["Name"],
+            "user_id": anchor["Id"],
+            "person": dict(anchor, Parents={"73": parent}),
+        }
+        family = [{"items": [item], "status": 0}]
+        directory = ServiceDirectory(
+            self.state, self.ui, self.panel.method.set_active_id
+        )
+        self.addCleanup(directory.destroy)
+        with patch(
+            "gramps.gen.utils.recordsearch._request_json",
+            side_effect=[profile, family, family],
+        ) as request:
+            directory.filter.set_text("WikiTree")
+            action(directory, "Find profile by ID").clicked()
+            self.assertEqual(set(self.panel.entries), {"terms"})
+            entry = self.panel.entries["terms"]
+            self.assertEqual(entry.get_accessible().get_name(), "WikiTree ID")
+            entry.set_text("Fictionalzz-91")
+            self.panel.search.clicked()
+            request.assert_not_called()
+            self.panel.consent.set_active(True)
+            entry.emit("activate")
+            self.wait()
+            request.assert_called_once()
+            self.assertEqual(self.panel.selection, "72")
+            for label in ("Parents", "Spouses", "Siblings", "Children"):
+                button = action(self.panel, label)
+                self.assertTrue(button.get_can_focus())
+                self.assertGreaterEqual(button.get_preferred_height()[0], 44)
+            self.assertLessEqual(self.panel.get_preferred_width()[0], 360)
+            action(self.panel, "Parents").clicked()
+            self.wait()
+            self.assertEqual(self.panel.selection, "73")
+            self.assertEqual(request.call_count, 2)
+            self.assertNotIn("Local-only", str(request.call_args_list))
+            self.assertNotIn("Imaginary", str(request.call_args_list))
+            self.assertIn(("getParents", "1"), request.call_args.args[1])
+            self.assertFalse(
+                any(
+                    isinstance(child, Gtk.Button) and child.get_label() == "Parents"
+                    for child in descendants(self.panel)
+                )
+            )
+            action(self.panel, "Defer").clicked()
+            action(self.panel, "Back to listings").clicked()
+            self.assertEqual(self.panel.selection, "72")
+            self.assertEqual(request.call_count, 2)
+            self.assertEqual(self.panel.rows[0][2], "")
+            action(self.panel, "Parents").clicked()
+            self.wait()
+            self.assertEqual(self.panel.rows[0][2], "deferred")
+            action(self.panel, "I reviewed this source").clicked()
+            action(self.panel, "Add private citation").clicked()
+            self.assertFalse(self.panel.consent.get_active())
+            person = self.state.db.get_person_from_handle(self.person.handle)
+            citation = self.state.db.get_citation_from_handle(
+                person.get_citation_list()[0]
+            )
+            self.assertTrue(citation.get_privacy())
+            self.assertEqual(
+                citation.get_page(), "https://www.wikitree.com/wiki/Fictionalzz-92"
+            )
+            self.assertEqual(self.state.db.get_number_of_families(), 0)
+            self.assertEqual(self.state.db.get_number_of_people(), 1)
+            self.state.db.undo()
+            self.assertEqual(self.state.db.get_number_of_citations(), 0)
+            self.assertEqual(request.call_count, 3)
+
+    def test_wiki_relatives_cancel_and_withdrawal(self) -> None:
+        """Reject late replies after cancellation or consent withdrawal."""
+        anchor = {"Id": 73, "Name": "Fictionalzz-3", "IsLiving": 0, "Privacy": 50}
+        page = parse_page(
+            "wiki", [{"status": 0, "start": 0, "total": 1, "matches": [anchor]}]
+        )
+        with patch("gramps.gui.recordsearch.search_records", return_value=page):
+            self.panel.method.set_active_id("wiki")
+            self.panel.entries["terms"].set_text("Fictional")
+            self.panel.entries["surname"].set_text("Examplezz")
+            self.panel.consent.set_active(True)
+            self.panel.search.clicked()
+            self.wait()
+        with (
+            patch("gramps.gui.recordsearch.Thread"),
+            patch("gramps.gui.recordsearch._WORKERS"),
+        ):
+            action(self.panel, "Spouses").clicked()
+            pending = self.panel.token
+            if pending is None:
+                self.fail("Expected a pending spouse request")
+            self.panel.cancel.clicked()
+            self.panel.finish(pending, self.page, "")
+            self.assertIs(self.panel.page, page)
+            self.assertTrue(pending.is_set())
+            action(self.panel, "Siblings").clicked()
+            stale = self.panel.token
+            if stale is None:
+                self.fail("Expected a pending sibling request")
+            self.panel.consent.set_active(False)
+            self.panel.finish(stale, self.page, "")
+            self.assertTrue(stale.is_set())
+            self.assertIsNone(self.panel.listing)
+            self.assertFalse(self.panel.rows)
+            self.assertIsNone(self.panel.page)
+
     def test_transcription_excerpts_are_selectable_plain_text(self) -> None:
         """A provider fragment must not become clickable or executable markup."""
         listing = parse_page(

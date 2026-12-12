@@ -24,20 +24,26 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from collections.abc import Iterator
+from threading import Event, get_ident
+from time import monotonic, sleep
+from typing import Any
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 # -------------------------------------------------------------------------
 # GTK/Gnome modules
 # -------------------------------------------------------------------------
-from gi.repository import Gtk
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import GLib, Gtk
 
 # -------------------------------------------------------------------------
 # Gramps modules
 # -------------------------------------------------------------------------
 from gramps.gen.config import config
 from gramps.gen.utils.hints import HintFact, HintHistory, HintRecord, HintSettings
-from gramps.gui.hintscreening import HintReview, screening_settings
+from gramps.gui.hintscreening import HintQueue, HintReview, screening_settings
 
 
 def descendants(widget: Gtk.Widget) -> Iterator[Gtk.Widget]:
@@ -60,6 +66,7 @@ class HintScreeningWidgetsTest(unittest.TestCase):
             key: config.get("hints." + key) for key in HintSettings.__dataclass_fields__
         }
         self.directory = TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
         self.history = HintHistory(
             "fictional-settings-fixture", Path(self.directory.name)
         )
@@ -73,7 +80,123 @@ class HintScreeningWidgetsTest(unittest.TestCase):
         self.review.destroy()
         for key, value in self.saved.items():
             config.set("hints." + key, value)
-        self.directory.cleanup()
+
+    def open_queue(self) -> HintQueue:
+        """Open an isolated account scope without logging in or contacting a service."""
+        self.history.set_enabled(True)
+        self.history.offer("FamilySearch", "SYNTHETIC-123", "local")
+        self.session = Mock(logged=True, authorization_epoch=4)
+        state = Mock()
+        state.is_open.return_value = True
+        state.db.get_person_from_handle.return_value = None
+        for name, value in (
+            ("get_active_session", self.session),
+            ("review_history", self.history),
+        ):
+            replacement = patch("gramps.gui.hintscreening." + name, return_value=value)
+            replacement.start()
+            self.addCleanup(replacement.stop)
+        settings = patch("gramps.gui.hintscreening.config", wraps=config)
+        settings.start().get.return_value = True
+        self.addCleanup(settings.stop)
+        queue = HintQueue(state, Mock(), person="local")
+        self.addCleanup(queue.destroy)
+        return queue
+
+    def wait_queue(self, queue: HintQueue) -> None:
+        """Wait for the real GTK-thread handoff with a bounded deadline."""
+        deadline = monotonic() + 5
+        while queue.pending is not None and monotonic() < deadline:
+            GLib.MainContext.default().iteration(False)
+            sleep(0.002)
+        self.assertIsNone(queue.pending)
+
+    def test_journal_worker_and_local_filter(self) -> None:
+        """A slow journal read does not block GTK or repeat when filtering."""
+        started, release = Event(), Event()
+        threads = []
+        read = self.history.entries
+
+        def delayed(*args: Any, **kwargs: Any) -> tuple[list[dict[str, Any]], bool]:
+            """Wait until the loading state has been inspected on the main thread."""
+            threads.append(get_ident())
+            started.set()
+            release.wait(5)
+            return read(*args, **kwargs)
+
+        with patch.object(self.history, "entries", side_effect=delayed) as scan:
+            try:
+                queue = self.open_queue()
+                self.assertTrue(started.wait(2))
+                self.assertNotIn(get_ident(), threads)
+                self.assertIsNotNone(queue.pending)
+                self.assertFalse(queue.dbstate.db.get_person_from_handle.called)
+            finally:
+                release.set()
+            self.wait_queue(queue)
+            self.assertIsNotNone(queue.page)
+            queue.dbstate.db.get_person_from_handle.assert_called_once_with("local")
+            filters = next(
+                widget
+                for widget in descendants(queue)
+                if isinstance(widget, Gtk.ComboBoxText)
+            )
+            filters.set_active_id("rejected")
+            self.assertFalse(
+                any(
+                    isinstance(widget, Gtk.Label)
+                    and "SYNTHETIC-123" in widget.get_text()
+                    for widget in descendants(queue)
+                )
+            )
+            filters.set_active_id("all")
+            self.assertTrue(
+                any(
+                    isinstance(widget, Gtk.Label)
+                    and "SYNTHETIC-123" in widget.get_text()
+                    for widget in descendants(queue)
+                )
+            )
+            self.assertLessEqual(queue.get_preferred_width()[0], 320)
+            scan.assert_called_once()
+
+    def test_late_journal_page_is_not_shared_across_accounts(self) -> None:
+        """Refresh, authorisation expiry and destruction all retire pending pages."""
+        queue = self.open_queue()
+        retired = queue.pending
+        assert retired is not None
+        queue.refresh()
+        self.assertTrue(retired.cancelled.is_set())
+        queue.cb_loaded(retired)
+        self.session.authorization_epoch += 1
+        self.wait_queue(queue)
+        self.assertIsNone(queue.page)
+        queue.dbstate.db.get_person_from_handle.assert_not_called()
+        other = self.open_queue()
+        final = other.pending
+        assert final is not None
+        other.destroy()
+        self.assertTrue(final.cancelled.is_set())
+        if not final.future.cancelled():
+            final.future.result(timeout=5)
+        other.cb_loaded(final)
+        self.assertIsNone(other.page)
+
+    def test_journal_read_failure_offers_local_retry(self) -> None:
+        """A failed scan is not an empty review queue."""
+        with patch.object(self.history, "entries", side_effect=PermissionError):
+            with self.assertLogs("gramps.gui.hintscreening", level="WARNING"):
+                queue = self.open_queue()
+                self.wait_queue(queue)
+        retry = next(
+            widget
+            for widget in descendants(queue)
+            if isinstance(widget, Gtk.Button)
+            and widget.get_label() == "Retry local history"
+        )
+        retry.clicked()
+        self.wait_queue(queue)
+        self.assertIsNotNone(queue.page)
 
     def test_mode_and_display_changes_refresh_the_open_review(self) -> None:
         """Off is visibly unscreened; presentation changes preserve assessment basis."""
@@ -98,6 +221,13 @@ class HintScreeningWidgetsTest(unittest.TestCase):
         self.assertEqual(self.review.assessment["version"], before)
         self.assertIn("Hidden hint", self.review.get_label())
         self.assertIsNotNone(self.review.get_child())
+
+    def test_retired_review_does_not_rebuild_from_a_queued_change(self) -> None:
+        """A queued notification after destroy must not touch native child widgets."""
+        self.review.destroy()
+        with patch.object(self.review, "refresh") as refresh:
+            self.review.cb_changed()
+            refresh.assert_not_called()
 
     def test_dismissal_can_be_restored_in_the_same_review(self) -> None:
         """Feedback never changes the recommendation or requires another workflow."""

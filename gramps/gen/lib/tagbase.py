@@ -59,10 +59,8 @@ class TagBase:
         """
         self.tag_list: list[TagHandle] = list(source.tag_list) if source else []
 
-    def serialize(self) -> list[TagHandle]:
-        """
-        Convert the object to a serialized tuple of data.
-        """
+    def serialize(self) -> list[TagHandle] | tuple[object, ...]:
+        """Return direct links here; composite records serialise to a tuple."""
         return self.tag_list
 
     def unserialize(self, data: list[TagHandle]) -> TagBase:

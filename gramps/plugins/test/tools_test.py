@@ -27,7 +27,7 @@ import sys
 import codecs
 import unittest
 import random
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from gramps.test.test_util import Gramps
 from gramps.gen.const import GRAMPS_LOCALE as glocale, TEST_DIR, TEST_RANDOM
@@ -148,6 +148,86 @@ class VerificationMarkTest(unittest.TestCase):
 
 
 class SourceMediaRepairTest(unittest.TestCase):
+    def test_unavailable_media_is_not_offered_for_removal(self) -> None:
+        """Distinguish permission failures from a missing file in the report."""
+        from gramps.plugins.tool.check import CheckIntegrity
+
+        transaction = Mock()
+        database = transaction.db
+        database.get_media_handles.return_value = ["media"]
+        repair = CheckIntegrity(Mock(), Mock(), transaction, Mock())
+        with (
+            patch(
+                "gramps.plugins.tool.check.media_path_full",
+                return_value="fictional.png",
+            ),
+            patch("gramps.plugins.tool.check.MissingMediaDialog") as dialog,
+            patch("gramps.plugins.tool.check.os.stat", side_effect=PermissionError),
+            self.assertLogs(level="WARNING"),
+        ):
+            repair.cleanup_missing_photos()
+        dialog.assert_not_called()
+        database.remove_media.assert_not_called()
+        self.assertEqual(repair.build_report(announce_success=False), 1)
+        self.assertIn("could not be checked", repair.text.getvalue())
+        self.assertFalse(repair.bad_photo)
+
+    def test_missing_media_is_rechecked_before_removal(self) -> None:
+        """A reappearing file cannot be removed by a stale repair dialog."""
+        from gramps.plugins.tool.check import CheckIntegrity
+
+        transaction = Mock()
+        database = transaction.db
+        database.get_media_handles.return_value = ["media"]
+        repair = CheckIntegrity(Mock(), Mock(), transaction, Mock())
+        with (
+            TemporaryDirectory() as directory,
+            patch("gramps.plugins.tool.check.MissingMediaDialog") as dialog,
+            self.assertLogs(level="WARNING"),
+        ):
+            path = Path(directory) / "Fictional & restored.png"
+            database.get_media_from_handle.return_value.get_path.return_value = str(
+                path
+            )
+            repair.cleanup_missing_photos()
+            self.assertIn("Fictional &amp; restored.png", dialog.call_args.args[1])
+            path.touch()
+            dialog.call_args.args[2]()
+        database.remove_media.assert_not_called()
+        database.get_person_handles.assert_not_called()
+        self.assertFalse(repair.removed_photo)
+
+    def test_missing_media_requires_readable_owners(self) -> None:
+        """An inaccessible citation must stop removal in the repair transaction."""
+        from gramps.gen.errors import HandleError
+        from gramps.plugins.tool.check import CheckIntegrity
+
+        transaction = Mock()
+        database = transaction.db
+        database.get_media_handles.return_value = ["media"]
+        database.get_person_handles.return_value = []
+        database.get_family_handles.return_value = []
+        database.get_event_handles.return_value = []
+        database.get_source_handles.return_value = []
+        database.get_citation_handles.return_value = ["unavailable"]
+        database.get_citation_from_handle.return_value = None
+        repair = CheckIntegrity(Mock(), Mock(), transaction, Mock())
+        with (
+            TemporaryDirectory() as directory,
+            patch("gramps.plugins.tool.check.MissingMediaDialog") as dialog,
+            self.assertLogs(level="WARNING"),
+        ):
+            path = Path(directory) / "Fictional.png"
+            database.get_media_from_handle.return_value.get_path.return_value = str(
+                path
+            )
+            repair.cleanup_missing_photos()
+            with self.assertRaises(HandleError):
+                dialog.call_args.args[2]()
+        database.remove_media.assert_not_called()
+        database.commit_citation.assert_not_called()
+        self.assertFalse(repair.removed_photo)
+
     def test_duplicate_relationship_count(self) -> None:
         """Count actual duplicate links without reordering distinct families."""
         from gramps.gen.lib import Person

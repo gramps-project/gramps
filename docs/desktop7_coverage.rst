@@ -78,6 +78,8 @@ Workflow contracts
 10. **Media.** ``medialibrary_test``, ``gallerytab_test`` and
     ``mediamanager_test`` exercise grid and list selection, gallery links and
     media maintenance. A failed refresh must not delete a committed copy.
+    ``SourceMediaRepairTest`` distinguishes unavailable files from missing
+    ones and checks restored files, escaped paths and filtered citations.
 11. **Notes, attributes, links and tags.** ``notedock_test``, ``tags_test``
     and ``styledtext_test`` cover draft formatting, metadata, links, undo and
     tag behaviour. Integration-origin restrictions are separate from tags.
@@ -97,6 +99,8 @@ Workflow contracts
 15. **Reports, books and publishing.** ``reportpreview_test``, ``bookworkspace_test``
     and ``reports_test`` cover output options, native report identity and
     calendar selectors. Check rendered pages separately from return codes.
+    ``EvidenceAttachmentTest`` covers long bibliography labels, duplicate
+    references, live add-on reordering and page-only comparison.
     ``HtmlReportTest`` covers 1,500 nested elements, reused fragments,
     cycles, indentation and editable HTML and XHTML headers. The chooser
     cases in ``reportpresets_test`` exercise real GTK entries and buttons
@@ -124,6 +128,12 @@ Workflow contracts
     They also check separate participant requests, cancellation, return to
     a listing without retransmission, witness roles, duplicate translated
     locators, mismatched records and untrusted transcription fragments.
+    WikiTree fixtures cover exact profile IDs, consent, privacy and living
+    flags, a single relative group, cancellation, mismatched anchors and
+    private citation undo. No live relative was requested. ``hints_test``
+    and ``hintscreening_test`` cover unreadable policies, retained rejections,
+    bounded queue pages, worker delivery, local filters and account changes.
+    ``personworkspace_test`` checks that stale pages cannot add chart badges.
     Trove, Europeana and National Archives cases exercise masked key entry,
     service changes, header isolation, rejection and echo handling, cursor
     loops, provenance and private citation undo. They use fictional replies

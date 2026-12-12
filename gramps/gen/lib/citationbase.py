@@ -108,10 +108,8 @@ class CitationBase:
             list(source.citation_list) if source else []
         )
 
-    def serialize(self) -> list[CitationHandle]:
-        """
-        Convert the object to a serialized tuple of data.
-        """
+    def serialize(self) -> list[CitationHandle] | tuple[object, ...]:
+        """Return direct links here; composite records serialise to a tuple."""
         return self.citation_list
 
     def unserialize(self, data: Iterable[CitationHandle]) -> None:

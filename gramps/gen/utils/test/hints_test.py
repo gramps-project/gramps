@@ -41,7 +41,14 @@ from gramps.gen.utils.hints import (
     assess_hint,
     screen_hints,
 )
-from gramps.gen.fs.hints import incoming_record, local_record, year_interval
+from gramps.gen.errors import ValidationError
+from gramps.gen.fs.hints import (
+    incoming_record,
+    local_record,
+    require_review_open,
+    year_interval,
+)
+from gramps.gen.fs.policy import require_tree_connection
 from gramps.gen.lib import Date, Event, EventRef, EventRoleType, EventType, Person
 from gramps.gen.types import CitationHandle, EventHandle
 
@@ -387,6 +394,62 @@ class HintScreeningTest(unittest.TestCase):
                 )
             self.assertEqual(len(results), 2)
             self.assertTrue(all(item["history_error"] for item in results))
+
+    def test_unreadable_policy_is_not_a_new_connection(self) -> None:
+        """Missing settings retain legacy defaults; unreadable settings block access."""
+        with TemporaryDirectory() as directory:
+            history = HintHistory("fictional-scope", Path(directory))
+            self.assertTrue(history.connected())
+            self.assertFalse(history.enabled())
+            history.set_connected(False)
+            history.set_enabled(True)
+            with (
+                patch("gramps.gen.fs.hints.review_history", return_value=history),
+                patch.object(Path, "stat", side_effect=PermissionError("unavailable")),
+                self.assertRaises(ValidationError),
+            ):
+                require_tree_connection(None, None)
+            self.assertTrue(history.enabled())
+            self.assertFalse(history.connected())
+            for path in history.directory.glob("*/settings.json"):
+                if "connected" in path.read_text(encoding="utf-8"):
+                    path.write_text(
+                        '{"connected":false,"connected":true}', encoding="utf-8"
+                    )
+                    break
+            with self.assertRaises(ValueError):
+                history.connected()
+
+    def test_failed_receipt_enumeration_cannot_reopen_rejection(self) -> None:
+        """An unreadable identity decision is not permission to apply a match."""
+        with TemporaryDirectory() as directory:
+            history = HintHistory("fictional-scope", Path(directory))
+            history.record_action("FamilySearch", "lead", "person", "rejected")
+            with patch("gramps.gen.fs.hints.review_history", return_value=history):
+                with self.assertRaises(ValidationError):
+                    require_review_open(None, None, "lead", "person")
+                with patch("os.scandir", side_effect=PermissionError("unavailable")):
+                    with self.assertRaises(ValidationError):
+                        require_review_open(None, None, "lead", "person")
+                    with self.assertRaises(OSError):
+                        history.entries()
+                history.record_action("FamilySearch", "lead", "person", "reopened")
+                require_review_open(None, None, "lead", "person")
+
+    def test_queue_limit_is_applied_after_person_scope(self) -> None:
+        """Return only the newest matching entries, with an accurate overflow flag."""
+        with TemporaryDirectory() as directory:
+            history = HintHistory("fictional-scope", Path(directory))
+            for index in range(16):
+                history.offer("Fictional", str(index), str(index % 2))
+            result, more = history.entries(3, people={"0"})
+            self.assertTrue(more)
+            self.assertEqual(
+                [item["identifier"] for item in result], ["14", "12", "10"]
+            )
+            self.assertEqual(history.entries(0, people={"1"}), ([], True))
+            self.assertEqual(history.entries(3, people={"missing"}), ([], False))
+            self.assertFalse(history.entries(8, people={"1"})[1])
 
     def test_history_supports_long_profile_paths(self) -> None:
         """Native Windows hosts can persist journals beyond the Win32 path limit."""

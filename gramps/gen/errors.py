@@ -128,13 +128,14 @@ class PluginError(Exception):
 class HandleError(Exception):
     """Error used to report wrong database handle errors"""
 
-    def __init__(self, value):
+    def __init__(self, value: object) -> None:
+        """Preserve the offending value even when the handle is absent."""
         Exception.__init__(self)
         self.value = value
 
-    def __str__(self):
+    def __str__(self) -> str:
         "Return string representation"
-        return self.value
+        return str(self.value)
 
 
 class WindowActiveError(Exception):

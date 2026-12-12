@@ -21,15 +21,19 @@
 # -------------------------------------------------------------------------
 # Standard Python modules
 # -------------------------------------------------------------------------
+from collections.abc import Iterator
 from copy import deepcopy
 from dataclasses import asdict, dataclass, fields
 from datetime import datetime, timezone
 from hashlib import sha256
+from heapq import nlargest
 import json
 import logging
 import os
 from pathlib import Path
+import stat
 from tempfile import NamedTemporaryFile
+from threading import Event
 import unicodedata
 from typing import Any
 from uuid import uuid4
@@ -620,11 +624,73 @@ class HintHistory:
         """Separate identical provider IDs across local people, trees and accounts."""
         return fingerprint([self.scope, provider, identifier, person])
 
+    @staticmethod
+    def _present(path: Path, *, folder: bool = False) -> bool:
+        """Distinguish a new journal from inaccessible or redirected state."""
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            return False
+        expected = stat.S_ISDIR if folder else stat.S_ISREG
+        if not expected(info.st_mode) or (
+            getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        ):
+            raise ValueError("Unexpected review history location")
+        return True
+
+    def _folder(self, key: str) -> Path:
+        """Check the account and receipt directories before reading or writing."""
+        directory = self.directory / fingerprint(key)
+        self._present(self.directory, folder=True)
+        self._present(directory, folder=True)
+        return directory
+
+    @staticmethod
+    def _fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        """Reject ambiguous policy, decision and assessment values."""
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError("Duplicate review field")
+        return result
+
+    @classmethod
+    def _read(cls, path: Path) -> dict[str, Any]:
+        """Read one existing journal document, propagating all storage errors."""
+        if not cls._present(path):
+            raise FileNotFoundError(path)
+        try:
+            value = json.loads(
+                path.read_text(encoding="utf-8"), object_pairs_hook=cls._fields
+            )
+        except RecursionError:
+            raise ValueError("Invalid nested review history") from None
+        if not isinstance(value, dict):
+            raise ValueError("Invalid review history")
+        return value
+
+    def _flag(self, key: str, filename: str, field: str, default: bool) -> bool:
+        """Use the compatibility default only when the setting is absent."""
+        path = self._folder(key) / filename
+        if not self._present(path):
+            return default
+        value = self._read(path).get(field)
+        if not isinstance(value, bool):
+            raise ValueError("Invalid review preference")
+        return value
+
+    def _documents(self, key: str, prefix: str) -> Iterator[dict[str, Any]]:
+        """Enumerate without glob's suppression of directory access errors."""
+        directory = self._folder(key)
+        if self._present(directory, folder=True):
+            for path in sorted(directory.iterdir()):
+                if path.match(prefix + "-*.json"):
+                    yield self._read(path)
+
     def offer(self, provider: str, identifier: str, person: str) -> str:
         """Remember an explicitly retrieved lead without copying provider content."""
         key = self.key(provider, identifier, person)
-        path = self.directory / fingerprint(key) / "item.json"
-        if not path.exists():
+        path = self._folder(key) / "item.json"
+        if not self._present(path):
             self._save(
                 key,
                 "item.json",
@@ -640,13 +706,7 @@ class HintHistory:
 
     def enabled(self) -> bool:
         """Keep the review queue off until enabled for this tree and account."""
-        path = self.directory / fingerprint("queue-settings") / "settings.json"
-        if not path.exists():
-            return False
-        value = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(value, dict) or not isinstance(value.get("enabled"), bool):
-            raise ValueError("Invalid review queue preference")
-        return value["enabled"]
+        return self._flag("queue-settings", "settings.json", "enabled", False)
 
     def set_enabled(self, enabled: bool) -> None:
         """Pause presentation without deleting history or contacting a provider."""
@@ -654,13 +714,7 @@ class HintHistory:
 
     def connected(self) -> bool:
         """Preserve existing connections until deliberately disconnected."""
-        path = self.directory / fingerprint("tree-connection") / "settings.json"
-        if not path.exists():
-            return True
-        value = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(value, dict) or not isinstance(value.get("connected"), bool):
-            raise ValueError("Invalid tree connection preference")
-        return value["connected"]
+        return self._flag("tree-connection", "settings.json", "connected", True)
 
     def set_connected(self, connected: bool) -> None:
         """Keep the account/tree request policy separate from record mappings."""
@@ -696,11 +750,9 @@ class HintHistory:
     def actions(self, key: str) -> list[dict[str, Any]]:
         """Read append-only receipts without treating them as current tree state."""
         values = []
-        for path in sorted((self.directory / fingerprint(key)).glob("action-*.json")):
-            value = json.loads(path.read_text(encoding="utf-8"))
+        for value in self._documents(key, "action"):
             if (
-                not isinstance(value, dict)
-                or value.get("action") not in REVIEW_ACTIONS
+                value.get("action") not in REVIEW_ACTIONS
                 or not isinstance(value.get("recorded_at"), str)
                 or not isinstance(value.get("items"), list)
                 or any(
@@ -713,38 +765,64 @@ class HintHistory:
             values.append(value)
         return values
 
-    def entries(
-        self, limit: int = 50, *, people: set[str] | None = None
-    ) -> tuple[list[dict[str, Any]], bool]:
-        """Read a bounded queue of exact references in this tree/account scope."""
-        values: list[dict[str, Any]] = []
-        if not self.directory.exists():
-            return values, False
-        for path in self.directory.glob("*/item.json"):
-            value = json.loads(path.read_text(encoding="utf-8"))
-            if (
-                not isinstance(value, dict)
-                or any(
-                    not isinstance(value.get(field), str)
-                    for field in (
-                        "key",
-                        "provider",
-                        "identifier",
-                        "person",
-                        "recorded_at",
+    def _references(
+        self, people: set[str] | None, cancelled: Event | None
+    ) -> Iterator[dict[str, Any]]:
+        """Validate each scoped reference before it can affect queue ordering."""
+        if not self._present(self.directory, folder=True):
+            return
+        with os.scandir(self.directory) as records:
+            for record in records:
+                if cancelled is not None and cancelled.is_set():
+                    return
+                if not record.is_dir(follow_symlinks=False) and not record.is_symlink():
+                    continue
+                directory = Path(record.path)
+                if not self._present(directory, folder=True):
+                    raise FileNotFoundError(directory)
+                path = directory / "item.json"
+                if not self._present(path):
+                    continue
+                value = self._read(path)
+                if (
+                    any(
+                        not isinstance(value.get(field), str)
+                        for field in (
+                            "key",
+                            "provider",
+                            "identifier",
+                            "person",
+                            "recorded_at",
+                        )
                     )
-                )
-                or value["key"]
-                != self.key(value["provider"], value["identifier"], value["person"])
-                or path.parent.name != fingerprint(value["key"])
-            ):
-                raise ValueError("Invalid review queue reference")
-            if people is None or value["person"] in people:
-                values.append(value)
-        values.sort(key=lambda item: item["recorded_at"], reverse=True)
+                    or value["key"]
+                    != self.key(value["provider"], value["identifier"], value["person"])
+                    or directory.name != fingerprint(value["key"])
+                ):
+                    raise ValueError("Invalid review queue reference")
+                if people is None or value["person"] in people:
+                    yield value
+
+    def entries(
+        self,
+        limit: int = 50,
+        *,
+        people: set[str] | None = None,
+        cancelled: Event | None = None,
+    ) -> tuple[list[dict[str, Any]], bool]:
+        """Keep only the newest requested entries and one overflow marker."""
+        if type(limit) is not int or limit < 0:
+            raise ValueError("Invalid review queue limit")
+        values = nlargest(
+            limit + 1,
+            self._references(people, cancelled),
+            key=lambda item: item["recorded_at"],
+        )
         truncated = len(values) > limit
         result = []
         for value in values[:limit]:
+            if cancelled is not None and cancelled.is_set():
+                return [], False
             value.update(self.get(value["key"]))
             value["actions"] = self.actions(value["key"])
             result.append(value)
@@ -752,11 +830,7 @@ class HintHistory:
 
     def get(self, key: str) -> dict[str, Any]:
         """Return a detached history so callers cannot rewrite prior decisions."""
-        path = self.directory / fingerprint(key)
-        versions = [
-            json.loads(item.read_text(encoding="utf-8"))
-            for item in sorted(path.glob("assessment-*.json"))
-        ]
+        versions = list(self._documents(key, "assessment"))
         if any(
             not isinstance(item, dict)
             or not isinstance(item.get("version"), str)
@@ -768,15 +842,7 @@ class HintHistory:
         ):
             raise ValueError("Invalid hint assessment history")
         versions.sort(key=lambda item: item.get("recorded_at", ""))
-        feedback = path / "feedback.json"
-        value = (
-            json.loads(feedback.read_text(encoding="utf-8"))
-            if feedback.exists()
-            else {"dismissed": False}
-        )
-        if not isinstance(value, dict) or not isinstance(value.get("dismissed"), bool):
-            raise ValueError("Invalid hint feedback history")
-        dismissed = value["dismissed"]
+        dismissed = self._flag(key, "feedback.json", "dismissed", False)
         return {"versions": versions, "dismissed": dismissed}
 
     def remember(self, key: str, assessment: dict[str, Any]) -> dict[str, Any]:
@@ -800,8 +866,9 @@ class HintHistory:
 
     def _save(self, key: str, filename: str, value: dict[str, Any]) -> None:
         """Atomically save review metadata and propagate storage failures."""
-        directory = self.directory / fingerprint(key)
+        directory = self._folder(key)
         directory.mkdir(parents=True, exist_ok=True)
+        self._present(directory / filename)
         temporary: str | None = None
         try:
             with NamedTemporaryFile(

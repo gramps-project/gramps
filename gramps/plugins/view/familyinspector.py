@@ -49,7 +49,7 @@ from gramps.gen.types import CitationHandle, PersonHandle, SourceHandle
 from gramps.gen.utils.hints import HintSettings
 from gramps.gui.dialog import WarningDialog
 from gramps.gui.fs.session import get_active_session
-from gramps.gui.hintscreening import HintQueue, queue_state
+from gramps.gui.hintscreening import HintQueue, ReviewPage, queue_state
 from gramps.gui.integrationstatus import linked_familysearch_id
 from gramps.gui.recordworkspace import person_avatar, person_evidence, person_lifespan
 from gramps.plugins.view.personworkspace import PersonWorkspaceView, read_record
@@ -75,6 +75,8 @@ class FamilyInspector(PersonWorkspaceView):
     name_drafts: dict[PersonHandle, tuple[tuple, str, str]]
     lead_handles: set[PersonHandle]
     review_idle: int
+    lead_page: ReviewPage | None = None
+    lead_epoch: int | None = None
     graph: "FamilyGraph"
     positions: dict[PersonHandle, tuple[int, int, int, int]]
     list_cards: dict[PersonHandle, Gtk.Button]
@@ -529,6 +531,7 @@ class FamilyInspector(PersonWorkspaceView):
 
     def read_chart_leads(self) -> None:
         """Read a bounded local journal page for visible relatives without fetching."""
+        self.cancel_chart_leads()
         self.lead_handles.clear()
         session = get_active_session()
         if not (
@@ -545,14 +548,53 @@ class FamilyInspector(PersonWorkspaceView):
                 people: set[str] = {
                     handle for row in self.graph.rows.values() for handle in row
                 }
-                entries, _more = history.entries(100, people=people)
-                settings = HintSettings.current()
-                for entry in entries:
-                    action, hidden = queue_state(entry, settings)
-                    if not hidden and action in {"pending", "deferred", "reopened"}:
-                        self.lead_handles.add(entry["person"])
+                self.lead_epoch = session.authorization_epoch
+                self.lead_page = ReviewPage(history, 100, people, self.cb_chart_leads)
+        except (KeyError, OSError, RuntimeError, TypeError, ValueError):
+            LOG.warning("Could not read chart review indicators")
+
+    def cancel_chart_leads(self) -> None:
+        """Retire the current journal read before replacing or destroying the graph."""
+        if self.lead_page is not None:
+            self.lead_page.cancel()
+            self.lead_page = None
+        self.lead_epoch = None
+
+    def cb_chart_leads(self, page: ReviewPage) -> None:
+        """Apply badges only to the same branch, tree and authorisation epoch."""
+        if page is not self.lead_page:
+            return
+        self.lead_page = None
+        session = get_active_session()
+        if (
+            not page.entries
+            or self.chart_database is None
+            or self.chart_database is not self.dbstate.db
+            or not self.chart_database.is_open()
+            or not session
+            or not session.logged
+            or session.authorization_epoch != self.lead_epoch
+            or not config.get("familysearch.enable")
+        ):
+            return
+        try:
+            history = review_history(self.chart_database, session)
+            if history.scope != page.scope or not history.enabled():
+                return
+            settings = HintSettings.current()
+            leads = set()
+            for entry in page.entries:
+                action, hidden = queue_state(entry, settings)
+                if not hidden and action in {"pending", "deferred", "reopened"}:
+                    leads.add(PersonHandle(entry["person"]))
         except (KeyError, OSError, TypeError, ValueError):
-            LOG.warning("Could not read chart review indicators", exc_info=True)
+            LOG.warning("Could not display chart review indicators")
+            return
+        if leads:
+            self.lead_handles = leads
+            self.render_graph()
+            if self.layout_mode == "list":
+                self.render_text()
 
     def cb_local_review_changed(self) -> None:
         """Update the chart's review badges after explicit local feedback."""

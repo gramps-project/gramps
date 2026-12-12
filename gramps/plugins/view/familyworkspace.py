@@ -1030,6 +1030,7 @@ class FamilyWorkspaceView(FamilyInspector):
 
     def cb_chart_destroyed(self, widget: Gtk.Widget) -> None:
         """Cancel a deferred fit before chart widgets are released."""
+        self.cancel_chart_leads()
         lifecycle.unobserve(self.review_observer)
         for source in (self.review_idle, self.centre_idle):
             if source:

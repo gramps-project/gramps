@@ -140,7 +140,7 @@ class Person(
     def __ne__(self, other):
         return not self == other
 
-    def serialize(self):
+    def serialize(self) -> tuple[object, ...]:
         """
         Convert the data held in the Person to a Python tuple that
         represents all the data elements.

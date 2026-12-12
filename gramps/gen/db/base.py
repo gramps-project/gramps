@@ -47,8 +47,14 @@ from .txn import DbTxn
 from .undoredo import DbUndo
 
 if TYPE_CHECKING:
-    from ..lib import Event, Family, Person
-    from ..types import EventHandle, FamilyHandle, PersonHandle
+    from ..lib import Citation, Event, Family, Person, Source
+    from ..types import (
+        CitationHandle,
+        EventHandle,
+        FamilyHandle,
+        PersonHandle,
+        SourceHandle,
+    )
 
 _ = glocale.translation.gettext
 
@@ -548,7 +554,7 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def get_citation_from_handle(self, handle):
+    def get_citation_from_handle(self, handle: "CitationHandle") -> "Citation | None":
         """
         Return a Citation in the database from the passed handle.
 
@@ -1721,9 +1727,11 @@ class DbWriteBase(DbReadBase):
         """
         DbReadBase.__init__(self)
 
-    def add_citation(self, citation, transaction, set_gid=True):
+    def add_citation(
+        self, citation: "Citation", transaction: DbTxn, set_gid: bool = True
+    ) -> "CitationHandle":
         """
-        Add an Citation to the database, assigning internal IDs if they have
+        Add a Citation to the database, assigning internal IDs if they have
         not already been defined.
 
         If not set_gid, then gramps_id is not set.
@@ -1793,7 +1801,9 @@ class DbWriteBase(DbReadBase):
         """
         raise NotImplementedError
 
-    def add_source(self, source, transaction, set_gid=True):
+    def add_source(
+        self, source: "Source", transaction: DbTxn, set_gid: bool = True
+    ) -> "SourceHandle":
         """
         Add a Source to the database, assigning internal IDs if they have
         not already been defined.
@@ -1868,7 +1878,9 @@ class DbWriteBase(DbReadBase):
         """
         raise NotImplementedError
 
-    def commit_person(self, person, transaction, change_time=None):
+    def commit_person(
+        self, person: "Person", transaction: DbTxn, change_time: int | None = None
+    ) -> None:
         """
         Commit the specified Person to the database, storing the changes as
         part of the transaction.

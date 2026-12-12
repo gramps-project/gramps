@@ -55,6 +55,7 @@ from gramps.gen.utils.recordsearch import (
     CatalogueKey,
     FreeBMDIndex,
     SearchQuery,
+    WikiRelatives,
     load_participants,
     parse_page,
     parse_participants,
@@ -68,6 +69,9 @@ def profile() -> dict[str, Any]:
     return {
         "Id": 900001,
         "Name": "Fictionalzz-91",
+        "Privacy": 60,
+        "IsLiving": 0,
+        "IsRedirect": 0,
         "FirstName": "Quintus",
         "LastNameAtBirth": "Fictionalzz",
         "BirthDate": "1818-00-00",
@@ -80,6 +84,19 @@ def profile() -> dict[str, Any]:
 def wiki(*records: dict[str, Any]) -> list[dict[str, Any]]:
     """Wrap fictional records in the public search response envelope."""
     return [{"matches": list(records), "status": 0, "start": 0, "total": len(records)}]
+
+
+def relatives(group: str, members: object) -> list[dict[str, Any]]:
+    """Wrap a single fictional profile in the nested getRelatives envelope."""
+    person = profile()
+    person[group] = members
+    item = {
+        "key": person["Name"],
+        "user_name": person["Name"],
+        "user_id": person["Id"],
+        "person": person,
+    }
+    return [{"items": [item], "status": 0}]
 
 
 def newspaper_page(count: int = 1) -> dict[str, Any]:
@@ -414,6 +431,142 @@ class RecordContractTest(unittest.TestCase):
         self.assertIn("before", entry.record.facts[0].value)
         self.assertEqual(entry.record.facts[-1].years, (1892, 1892))
         self.assertEqual(entry.locator, "https://www.wikitree.com/wiki/Fictionalzz-91")
+
+    def test_wiki_visibility_is_not_inferred_from_a_name(self) -> None:
+        """Withhold restricted, redirected and living profiles, even with names."""
+        for field, value in (
+            ("Privacy", 40),
+            ("Privacy", 70),
+            ("Privacy", None),
+            ("IsLiving", 1),
+            ("IsLiving", False),
+            ("IsLiving", None),
+            ("IsRedirect", 1),
+            ("do_not_display", "1"),
+        ):
+            row = profile()
+            if value is None:
+                del row[field]
+            else:
+                row[field] = value
+            with self.subTest(field=field, value=value):
+                page = parse_page("wiki", wiki(row))
+                self.assertEqual((page.hits, page.omitted), ((), 1))
+        fields = SearchQuery("wiki", "Example", "Fictionalzz").parameters()["fields"]
+        self.assertTrue({"Privacy", "IsLiving", "IsRedirect"} <= set(fields.split(",")))
+
+    def test_wiki_id_disallows_redirects_and_hidden_fields(self) -> None:
+        """An exact lookup is not a URL, a list, a name search or a merged ID."""
+        query = SearchQuery("wiki_id", "Fictionalzz-91")
+        row = profile()
+        result = {"page_name": query.terms, "profile": row, "status": 0}
+        with patch.object(recordsearch, "_request_json") as request:
+            for invalid in (
+                replace(query, terms="Fictionalzz-91,Secondzz-1"),
+                replace(query, terms="https://example.invalid/Example-1"),
+                replace(query, terms="Example-0"),
+                replace(query, terms="Example-1\n"),
+                replace(query, terms="Space:Example-1"),
+                replace(query, surname="Secret"),
+                replace(query, birth="1890-01-01"),
+            ):
+                with self.assertRaises(ValidationError):
+                    search_records(invalid, 0, Event())
+            with self.assertRaises(ValidationError):
+                search_records(query, 10, Event())
+            request.assert_not_called()
+            request.return_value = [result]
+            hit = search_records(query, 0, Event()).hits[0]
+            self.assertEqual(hit.record, parse_page("wiki", wiki(row)).hits[0].record)
+            endpoint, pairs, _token = request.call_args.args
+            self.assertEqual(endpoint, "https://api.wikitree.com/api.php")
+            self.assertEqual(set(dict(pairs)), {"key", "action", "appId", "fields"})
+            self.assertEqual(dict(pairs)["key"], query.terms)
+            self.assertEqual(dict(pairs)["action"], "getProfile")
+            malformed: object
+            for malformed in (
+                [dict(result, page_name="Otherzz-1")],
+                [dict(result, profile=dict(row, Name="Otherzz-1"))],
+                [dict(result, profile=dict(row, IsLiving=1))],
+                [dict(result, status="private record")],
+                [dict(result, profile=None)],
+                [result, result],
+                {},
+            ):
+                request.return_value = malformed
+                with self.assertRaises(ValidationError) as error:
+                    search_records(query, 0, Event())
+                self.assertNotIn("private record", str(error.exception))
+
+    def test_wiki_relative_request_and_privacy(self) -> None:
+        """One explicit relationship, not biography, marriage or further links."""
+        member = dict(profile(), Id=42, Privacy=50, Name="Otherzz-2")
+        rows = {
+            "42": dict(member, marriage_date="1801-02-03", do_not_display="0"),
+            "43": dict(member, Id=43, Name="Hiddenzz-3", Privacy=20),
+            "44": dict(member, Id=44, Name="Livingzz-4", IsLiving="1"),
+            "45": dict(member, Id=45, Name="Secretzz-5", do_not_display="1"),
+            "46": dict(member, Id=99, Name="Wrongzz-6"),
+            "47": None,
+            "900001": profile(),
+        }
+        for group in ("Parents", "Children", "Siblings", "Spouses"):
+            query = WikiRelatives("Fictionalzz-91", "900001", group)
+            with patch.object(recordsearch, "_request_json") as request:
+                request.return_value = relatives(group, rows)
+                page = query.load(Event())
+                request.assert_called_once()
+                endpoint, pairs, _token = request.call_args.args
+                self.assertEqual(endpoint, "https://api.wikitree.com/api.php")
+                params = dict(pairs)
+                self.assertEqual(params["action"], "getRelatives")
+                self.assertEqual(params["keys"], query.key)
+                self.assertEqual(params["get" + group], "1")
+                self.assertEqual(len(params), 5)
+                self.assertNotIn(query.identifier, str(params))
+                self.assertNotIn("bio", params["fields"].lower())
+                self.assertEqual(
+                    (page.total, page.omitted, page.next_offset), (7, 6, None)
+                )
+                expected = parse_page("wiki", wiki(member)).hits[0]
+                self.assertEqual(page.hits[0].record, expected.record)
+                self.assertEqual(query.parse(relatives(group, [])).hits, ())
+                self.assertEqual(query.parse(relatives(group, {})).hits, ())
+
+    def test_wiki_relatives_require_the_same_public_anchor(self) -> None:
+        """A parallel, renamed, malformed or newly hidden anchor retires the result."""
+        query = WikiRelatives("Fictionalzz-91", "900001", "Parents")
+        with patch.object(recordsearch, "_request_json") as request:
+            for invalid in (
+                replace(query, key="../Fictionalzz-91"),
+                replace(query, identifier="42&key=1"),
+                replace(query, group="Biography"),
+            ):
+                with self.assertRaises(ValidationError):
+                    invalid.load(Event())
+            request.assert_not_called()
+        item = relatives("Parents", {})[0]["items"][0]
+        for invalid_item in (
+            dict(item, user_id=5),
+            dict(item, key="Otherzz-1"),
+            dict(item, user_name="Otherzz-1"),
+            dict(item, person=dict(item["person"], Id=44)),
+            dict(item, person=dict(item["person"], IsLiving=1)),
+            dict(item, person=dict(item["person"], Privacy=40)),
+            dict(item, person=dict(item["person"], Name="Otherzz-1")),
+            dict(item, person=profile()),
+        ):
+            with self.assertRaises(ValidationError):
+                query.parse([{"items": [invalid_item], "status": 0}])
+        for malformed in (
+            [{"status": 0, "items": [item, item]}],
+            [{"items": [item], "status": False}],
+            relatives("Parents", [profile()]),
+            relatives("Parents", {str(index): {} for index in range(51)}),
+            [],
+        ):
+            with self.assertRaises(ValidationError):
+                query.parse(malformed)
 
     def test_match_does_not_copy_submitted_fields(self) -> None:
         """Only returned claims can contribute to comparison."""

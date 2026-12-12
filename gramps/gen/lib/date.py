@@ -669,7 +669,7 @@ class Date(BaseObject):
     calendar: int
     quality: int
     text: str
-    newyear: int
+    newyear: int | tuple[int, int] | list[int]
 
     @overload
     def __init__(
@@ -906,7 +906,7 @@ class Date(BaseObject):
         """
         return self.match(other, comparison=">")
 
-    def is_equal(self, other):
+    def is_equal(self, other: "Date") -> bool:
         """
         Return 1 if the given Date instance is the same as the present
         instance IN ALL REGARDS.
@@ -1362,7 +1362,7 @@ class Date(BaseObject):
             raise DateError("Invalid calendar")
         self.calendar = val
 
-    def get_start_date(self):
+    def get_start_date(self) -> tuple[int, ...]:
         """
         Return a tuple representing the start date.
 
@@ -1375,7 +1375,7 @@ class Date(BaseObject):
             return Date.EMPTY
         return self.dateval[0:4]
 
-    def get_stop_date(self):
+    def get_stop_date(self) -> tuple[int, ...]:
         """
         Return a tuple representing the second half of a compound date.
 
@@ -1439,13 +1439,13 @@ class Date(BaseObject):
         retval.convert_calendar(cal)
         return retval.get_year()
 
-    def get_new_year(self):
+    def get_new_year(self) -> int | tuple[int, int] | list[int]:
         """
         Return the new year code associated with the date.
         """
         return self.newyear
 
-    def set_new_year(self, value):
+    def set_new_year(self, value: int | tuple[int, int] | list[int]) -> None:
         """
         Set the new year code associated with the date.
         """
@@ -1676,7 +1676,7 @@ class Date(BaseObject):
         else:
             return self.get_year()
 
-    def get_text(self):
+    def get_text(self) -> str:
         """
         Return the text value associated with an invalid date.
         """
@@ -1945,7 +1945,7 @@ class Date(BaseObject):
         """
         self.text = text
 
-    def is_empty(self):
+    def is_empty(self) -> bool:
         """
         Return True if the date contains no information (empty text).
         """
