@@ -30,10 +30,10 @@ from .linkbox import *
 from .photo import *
 from .placeentry import *
 from .monitoredwidgets import *
-from .selectionwidget import SelectionWidget, Region
+from .selectionwidget import SelectionWidget as SelectionWidget, Region as Region
 from .shadebox import *
 from .shortlistcomboentry import *
-from .statusbar import Statusbar
+from .statusbar import Statusbar as Statusbar
 from .styledtextbuffer import *
 from .styledtexteditor import *
 from .undoablebuffer import *

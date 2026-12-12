@@ -33,6 +33,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 from uuid import uuid4
 from unittest.mock import MagicMock, Mock, call, patch
+from xml.etree import ElementTree
 
 # -------------------------------------------------------------------------
 #
@@ -69,6 +70,7 @@ from gramps.gui.integrationstatus import (
     show_stale_comparison,
 )
 from gramps.gui.navigator import Navigator
+from gramps.gui.uimanager import UIManager, ActionGroup
 from gramps.gui.filters import SearchBar
 from gramps.gui.widgets.interactivesearchbox import InteractiveSearchBox
 from gramps.gui.views.listview import ListView
@@ -1123,6 +1125,87 @@ class ConnectionsControlsTest(unittest.TestCase):
 class MenuCommandsTest(unittest.TestCase):
     """Exercise menu traversal without requiring a display or database."""
 
+    def test_second_visible_group_preserves_commands(self) -> None:
+        """A command belongs to every listed group, not just the first."""
+        application = MagicMock()
+        manager = UIManager(
+            application,
+            (
+                '<interface><menu id="menubar"><section id="menubar-update">'
+                '<placeholder id="items"><item groups="Editor   People">'
+                '<attribute name="label">_Search</attribute>'
+                '<attribute name="action">win.Search</attribute>'
+                "</item></placeholder></section></menu></interface>"
+            ),
+        )
+        manager.show_groups = ["People"]
+        manager.update_menu(init=True)
+        self.assertEqual(
+            [item.label for item in menu_commands(application.menubar)], ["Search"]
+        )
+        manager.show_groups = []
+        manager.update_menu(init=True)
+        self.assertEqual(menu_commands(application.menubar), [])
+
+    def test_failed_menu_batch_is_reversible(self) -> None:
+        """A malformed add-on must not half-replace or half-remove a view menu."""
+        manager = UIManager(
+            MagicMock(),
+            '<interface><placeholder id="slot"><item/></placeholder></interface>',
+        )
+        before = ElementTree.tostring(manager.et_xml)
+        for operation in (manager.add_ui_from_string, manager.remove_ui):
+            with (
+                self.subTest(operation=operation),
+                self.assertRaises(ElementTree.ParseError),
+            ):
+                operation(
+                    [
+                        '<placeholder id="slot"><section/></placeholder>',
+                        '<!DOCTYPE item><item id="late"/>',
+                    ]
+                )
+            self.assertEqual(ElementTree.tostring(manager.et_xml), before)
+
+    def test_menu_fragment_identifiers_are_literal(self) -> None:
+        """Punctuation in a generated ID is not an XPath expression."""
+        manager = UIManager(
+            MagicMock(), '<interface><placeholder id="O\'Brien"/></interface>'
+        )
+        changes = ['<placeholder id="O\'Brien"><item/></placeholder>']
+        self.assertIs(manager.add_ui_from_string(changes), changes)
+        self.assertEqual(len(manager.et_xml), 1)
+        self.assertEqual(len(manager.et_xml[0]), 1)
+        manager.remove_ui(changes)
+        self.assertEqual(len(manager.et_xml[0]), 0)
+
+    def test_empty_action_group_keeps_sensitivity(self) -> None:
+        """Loading and filtered groups have a state before any actions exist."""
+        manager = UIManager(MagicMock(), "<interface/>")
+        group = ActionGroup("Empty")
+        manager.set_actions_sensitive(group, False)
+        self.assertFalse(manager.get_actions_sensitive(group))
+
+    def test_reentrant_config_callbacks_are_dispatched_once(self) -> None:
+        """Closing one native control during a setting change must not skip the next."""
+        with TemporaryDirectory() as folder:
+            settings = ConfigManager(str(Path(folder) / "fictional.ini"))
+            settings.register("window.visible", False)
+            calls: list[str] = []
+
+            def cb_close(*args: object) -> None:
+                """Retire one observer and attach its replacement during notification."""
+                calls.append("closed")
+                settings.disconnect(first)
+                settings.connect("window.visible", lambda *_: calls.append("new"))
+
+            first = settings.connect("window.visible", cb_close)
+            settings.connect("window.visible", lambda *_: calls.append("other"))
+            settings.set("window.visible", True)
+            self.assertEqual(calls, ["closed", "other"])
+            settings.set("window.visible", False)
+            self.assertEqual(calls, ["closed", "other", "other", "new"])
+
     def test_nested_addon_target_and_search(self) -> None:
         """Preserve typed plug-in targets and search their full menu path."""
         submenu = Gio.Menu()
@@ -1250,6 +1333,49 @@ class WorkspaceWidgetsTest(unittest.TestCase):
     def cb_record(self, action: Gio.SimpleAction, parameter: GLib.Variant) -> None:
         """Record the value dispatched to the real action."""
         self.calls.append(parameter.get_string())
+
+    def test_native_toolbar_rebuild_keeps_focus_and_accessible_name(self) -> None:
+        """Actual main-window XML keeps the same keyboard target after a menu change."""
+        from gramps.gui.grampsgui import UIDEFAULT
+
+        self.window.add_action(Gio.SimpleAction.new("Open", None))
+        manager = UIManager(self.app, UIDEFAULT)
+        manager.update_menu(init=True)
+        holder = Gtk.Box()
+        self.window.add(holder)
+        toolbar = manager.get_widget("ToolBar")
+        if toolbar is None:
+            self.fail("No main toolbar was built")
+        holder.add(toolbar)
+        self.window.show_all()
+        control = manager._toolbar_controls(toolbar)["win.Open"]
+        control.grab_focus()
+        self.assertIs(self.window.get_focus(), control)
+        self.assertTrue(control.get_accessible().get_name())
+        manager.update_menu()
+        rebuilt = manager.get_widget("ToolBar")
+        self.assertIsNot(toolbar, rebuilt)
+        self.assertIs(
+            self.window.get_focus(), manager._toolbar_controls(rebuilt)["win.Open"]
+        )
+        self.assertEqual(len(holder.get_children()), 1)
+
+    def test_invalid_shortcut_overrides_do_not_replace_working_map(self) -> None:
+        """An invalid file must not stop startup or partially remap actions."""
+        manager = UIManager(self.app, "<interface/>")
+        with TemporaryDirectory() as folder:
+            filename = Path(folder) / "gramps.accel"
+            filename.write_text("{'win.Open':'<Primary>o'}", encoding="utf-8")
+            manager.load_accels(str(filename))
+            for invalid in (
+                "{} bad",
+                "[]",
+                "{'win.Open':7}",
+                "{'win.Open':'not a key'}",
+            ):
+                filename.write_text(invalid, encoding="utf-8")
+                manager.load_accels(str(filename))
+                self.assertEqual(manager.accel_dict, {"win.Open": "<Primary>o"})
 
     def test_target_activation(self) -> None:
         """Activating a result dispatches its original typed target exactly once."""

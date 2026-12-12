@@ -41,6 +41,7 @@ import sys
 import tempfile
 import time
 from io import StringIO
+from typing import Any, Callable, Literal, overload
 
 # ---------------------------------------------------------------
 #
@@ -116,6 +117,7 @@ class ConfigManager:
 
         """
         self._cb_id = 0  # callback id counter
+        self._callback_keys: dict[int, tuple[str, str]] = {}
         self.config_path, dummy_config_filename = os.path.split(
             os.path.abspath(filename)
         )
@@ -479,7 +481,25 @@ class ConfigManager:
                         "Could not remove staged configuration %s", temporary
                     )
 
-    def get(self, key):
+    @overload
+    def get(self, key: Literal["interface.toolbar-style"]) -> int:
+        """Return the selected native toolbar style."""
+        ...
+
+    @overload
+    def get(
+        self,
+        key: Literal["behavior.addons-allow-install", "interface.modern-workspace"],
+    ) -> bool:
+        """Return a desktop preference switch."""
+        ...
+
+    @overload
+    def get(self, key: str) -> Any:
+        """Use the type registered at runtime for arbitrary extension keys."""
+        ...
+
+    def get(self, key: str) -> Any:
         """
         Get the setting's value. raise an error if an invalid section.setting.
         Key is a string in the "section.setting" format.
@@ -494,7 +514,7 @@ class ConfigManager:
         self._validate_section_and_setting(section, setting)
         return self.data[section][setting]
 
-    def _validate_section_and_setting(self, section, setting):
+    def _validate_section_and_setting(self, section: str, setting: str) -> None:
         """
         Validate section and setting present in the loaded data.
         """
@@ -519,7 +539,7 @@ class ConfigManager:
             return False
         return True
 
-    def has_default(self, key):
+    def has_default(self, key: str) -> bool:
         """
         Does the setting have a default value? Returns True if it does,
         False otherwise. Key is a string in the "section.setting" format.
@@ -535,7 +555,7 @@ class ConfigManager:
             return False
         return True
 
-    def get_default(self, key):
+    def get_default(self, key: str) -> Any:
         """
         Get the setting's default value. Raises an error if invalid key is
         give. Key is a string in the "section.setting" format.
@@ -553,7 +573,7 @@ class ConfigManager:
             raise AttributeError(f"No such config setting name: '{section}.{setting}'")
         return self.default[section][setting]
 
-    def register(self, key, default):
+    def register(self, key: str, default: object) -> None:
         """
         Register a section.setting, and set the default.
         Will overwrite any previously set default, and set setting if not one.
@@ -580,7 +600,9 @@ class ConfigManager:
         # Set the default, regardless:
         self.default[section][setting] = copy.deepcopy(default)
 
-    def connect(self, key, func):
+    def connect(
+        self, key: str, func: Callable[[ConfigManager, int, str, None], object]
+    ) -> int:
         """
         Connect a callback func that gets called when key is changed.
         """
@@ -594,20 +616,24 @@ class ConfigManager:
         self._validate_section_and_setting(section, setting)
         self._cb_id += 1
         self.callbacks[section][setting].append((self._cb_id, func))
+        self._callback_keys[self._cb_id] = (section, setting)
         return self._cb_id
 
-    def disconnect(self, callback_id):
+    def disconnect(self, callback_id: int) -> None:
         """
         Removes a callback given its callback ID. The ID is generated and
         returned when the function is connected to the key (section.setting).
         """
-        for dummy_section, settings in self.callbacks.items():
-            for dummy_setting, callbacks in settings.items():
-                for cbid, func in callbacks:
-                    if callback_id == cbid:
-                        callbacks.remove((cbid, func))
+        key = self._callback_keys.pop(callback_id, None)
+        if key is not None:
+            section, setting = key
+            callbacks = self.callbacks[section][setting]
+            for index, (identifier, _) in enumerate(callbacks):
+                if callback_id == identifier:
+                    del callbacks[index]
+                    return
 
-    def emit(self, key):
+    def emit(self, key: str) -> None:
         """
         Emits the signal "key" which will call the callbacks associated
         with that setting.
@@ -623,10 +649,12 @@ class ConfigManager:
             raise AttributeError(f"No such config section name: '{section}'")
         if setting not in self.callbacks[section]:
             raise AttributeError(f"No such config setting name: '{section}.{setting}'")
-        for dummy_cbid, func in self.callbacks[section][setting]:
-            func(self, 0, str(self.data[section][setting]), None)
+        callbacks = self.callbacks[section][setting]
+        for identifier, func in tuple(callbacks):
+            if identifier in self._callback_keys:
+                func(self, 0, str(self.data[section][setting]), None)
 
-    def set(self, key, value):
+    def set(self, key: str, value: object) -> None:
         """
         Set the setting's value. There are only two ways to get into
         the data dictionary: via the :meth:`load` method that reads a file,
@@ -659,7 +687,7 @@ class ConfigManager:
             if section in self.callbacks and setting in self.callbacks[section]:
                 self.emit(key)
 
-    def check_type(self, value1, value2):
+    def check_type(self, value1: object, value2: object) -> bool:
         """
         Check if value1 and value2 are different types.
         """

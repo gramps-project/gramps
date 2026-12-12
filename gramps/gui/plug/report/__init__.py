@@ -25,7 +25,7 @@
 
 "Report Generation Framework"
 
-from ._reportdialog import report
+from ._reportdialog import report as report
 from ._drawreportdialog import DrawReportDialog
 from ._textreportdialog import TextReportDialog
-from ._bookdialog import BookSelector
+from ._bookdialog import BookSelector as BookSelector

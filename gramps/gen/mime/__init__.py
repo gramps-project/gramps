@@ -19,9 +19,17 @@
 # gen/mime/__init__.py
 
 try:
-    from ._winmime import get_description, get_type, mime_type_is_defined
+    from ._winmime import (
+        get_description as get_description,
+        get_type as get_type,
+        mime_type_is_defined as mime_type_is_defined,
+    )
 except:
-    from ._pythonmime import get_description, get_type, mime_type_is_defined
+    from ._pythonmime import (
+        get_description as get_description,
+        get_type as get_type,
+        mime_type_is_defined as mime_type_is_defined,
+    )
 
 
 def base_type(val):

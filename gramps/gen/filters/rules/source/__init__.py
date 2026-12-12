@@ -23,26 +23,26 @@
 Package providing filter rules for Gramps.
 """
 
-from ._allsources import AllSources
+from ._allsources import AllSources as AllSources
 from ._hasattribute import HasAttribute
 from ._hasgallery import HasGallery
 from ._hasidof import HasIdOf
-from ._regexpidof import RegExpIdOf
+from ._regexpidof import RegExpIdOf as RegExpIdOf
 from ._hasnote import HasNote
-from ._hasnoteregexp import HasNoteRegexp
+from ._hasnoteregexp import HasNoteRegexp as HasNoteRegexp
 from ._hasnotematchingsubstringof import HasNoteMatchingSubstringOf
 from ._hasnotetag import HasNoteTag
 from ._hasnotetype import HasNoteType
 from ._hasreferencecountof import HasReferenceCountOf
-from ._hassource import HasSource
+from ._hassource import HasSource as HasSource
 from ._sourceprivate import SourcePrivate
-from ._matchesfilter import MatchesFilter
+from ._matchesfilter import MatchesFilter as MatchesFilter
 from ._changedsince import ChangedSince
 from ._hasrepository import HasRepository
 from ._matchestitlesubstringof import MatchesTitleSubstringOf
 from ._hasrepositorycallnumberref import HasRepositoryCallNumberRef
 from ._matchesrepositoryfilter import MatchesRepositoryFilter
-from ._hastag import HasTag
+from ._hastag import HasTag as HasTag
 
 editor_rule_list = [
     AllSources,

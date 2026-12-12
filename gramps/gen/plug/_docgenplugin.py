@@ -22,8 +22,13 @@
 This module provides the Plugin class for document generator plugins.
 """
 
+from typing import TYPE_CHECKING
+
 from . import Plugin
-from .docgen import TextDoc, DrawDoc
+from .docgen import BaseDoc, TextDoc, DrawDoc
+
+if TYPE_CHECKING:
+    from .report._options import DocOptions
 
 
 class DocGenPlugin(Plugin):
@@ -33,15 +38,15 @@ class DocGenPlugin(Plugin):
 
     def __init__(
         self,
-        name,
-        description,
-        basedoc,
-        paper,
-        style,
-        extension,
-        docoptclass,
-        basedocname,
-    ):
+        name: str,
+        description: str | None,
+        basedoc: type[BaseDoc],
+        paper: bool,
+        style: bool,
+        extension: str,
+        docoptclass: "type[DocOptions] | None",
+        basedocname: str,
+    ) -> None:
         """
         :param name: A friendly name to call this plugin.
             Example: "Plain Text"
@@ -76,7 +81,7 @@ class DocGenPlugin(Plugin):
         self.__docoptclass = docoptclass
         self.__basedocname = basedocname
 
-    def get_basedoc(self):
+    def get_basedoc(self) -> type[BaseDoc]:
         """
         Get the :class:`.BaseDoc` class for this plugin.
 
@@ -84,7 +89,7 @@ class DocGenPlugin(Plugin):
         """
         return self.__basedoc
 
-    def get_paper_used(self):
+    def get_paper_used(self) -> bool:
         """
         Get the paper flag for this plugin.
 
@@ -92,7 +97,7 @@ class DocGenPlugin(Plugin):
         """
         return self.__paper
 
-    def get_style_support(self):
+    def get_style_support(self) -> bool:
         """
         Get the style flag for this plugin.
 
@@ -100,7 +105,7 @@ class DocGenPlugin(Plugin):
         """
         return self.__style
 
-    def get_extension(self):
+    def get_extension(self) -> str:
         """
         Get the file extension for the output file.
 
@@ -108,7 +113,7 @@ class DocGenPlugin(Plugin):
         """
         return self.__extension
 
-    def get_doc_option_class(self):
+    def get_doc_option_class(self) -> "type[DocOptions] | None":
         """
         Get the :class:`.DocOptions` subclass for this plugin, if any
 
@@ -116,7 +121,7 @@ class DocGenPlugin(Plugin):
         """
         return self.__docoptclass
 
-    def get_basedocname(self):
+    def get_basedocname(self) -> str:
         """
         Get the :class:`.BaseDoc` name for this plugin.
 
@@ -124,7 +129,7 @@ class DocGenPlugin(Plugin):
         """
         return self.__basedocname
 
-    def get_text_support(self):
+    def get_text_support(self) -> bool:
         """
         Check if the plugin supports the :class:`.TextDoc` interface.
 
@@ -133,7 +138,7 @@ class DocGenPlugin(Plugin):
         """
         return bool(issubclass(self.__basedoc, TextDoc))
 
-    def get_draw_support(self):
+    def get_draw_support(self) -> bool:
         """
         Check if the plugin supports the :class:`.DrawDoc` interface.
 

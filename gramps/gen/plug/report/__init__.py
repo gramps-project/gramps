@@ -26,10 +26,19 @@
 "Report Generation Framework"
 
 from ._constants import *
-from ._reportbase import Report
+from ._reportbase import Report as Report
 
-from ._bibliography import Bibliography, Citation
+from ._bibliography import Bibliography as Bibliography, Citation
 
-from ._options import MenuReportOptions, ReportOptions, DocOptions
+from ._options import (
+    MenuReportOptions as MenuReportOptions,
+    ReportOptions as ReportOptions,
+    DocOptions as DocOptions,
+)
 
-from ._book import BookList, Book, BookItem, append_styles
+from ._book import (
+    BookList as BookList,
+    Book as Book,
+    BookItem as BookItem,
+    append_styles as append_styles,
+)

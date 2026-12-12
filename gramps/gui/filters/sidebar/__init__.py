@@ -22,15 +22,15 @@
 Package providing sidebar filters for Gramps.
 """
 
-from ._sidebarfilter import SidebarFilter
-from ._personsidebarfilter import PersonSidebarFilter
-from ._familysidebarfilter import FamilySidebarFilter
-from ._eventsidebarfilter import EventSidebarFilter
-from ._sourcesidebarfilter import SourceSidebarFilter
-from ._citationsidebarfilter import CitationSidebarFilter
-from ._placesidebarfilter import PlaceSidebarFilter
-from ._mediasidebarfilter import MediaSidebarFilter
-from ._reposidebarfilter import RepoSidebarFilter
-from ._notesidebarfilter import NoteSidebarFilter
-from ._dnatestsidebarfilter import DNATestSidebarFilter
-from ._dnamatchsidebarfilter import DNAMatchSidebarFilter
+from ._sidebarfilter import SidebarFilter as SidebarFilter
+from ._personsidebarfilter import PersonSidebarFilter as PersonSidebarFilter
+from ._familysidebarfilter import FamilySidebarFilter as FamilySidebarFilter
+from ._eventsidebarfilter import EventSidebarFilter as EventSidebarFilter
+from ._sourcesidebarfilter import SourceSidebarFilter as SourceSidebarFilter
+from ._citationsidebarfilter import CitationSidebarFilter as CitationSidebarFilter
+from ._placesidebarfilter import PlaceSidebarFilter as PlaceSidebarFilter
+from ._mediasidebarfilter import MediaSidebarFilter as MediaSidebarFilter
+from ._reposidebarfilter import RepoSidebarFilter as RepoSidebarFilter
+from ._notesidebarfilter import NoteSidebarFilter as NoteSidebarFilter
+from ._dnatestsidebarfilter import DNATestSidebarFilter as DNATestSidebarFilter
+from ._dnamatchsidebarfilter import DNAMatchSidebarFilter as DNAMatchSidebarFilter

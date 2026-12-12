@@ -22,6 +22,6 @@ Package providing filtering framework for Gramps.
 """
 
 from ._filtercombobox import FilterComboBox
-from ._filtermenu import build_filter_model
+from ._filtermenu import build_filter_model as build_filter_model
 from ._filterstore import FilterStore
-from ._searchbar import SearchBar
+from ._searchbar import SearchBar as SearchBar

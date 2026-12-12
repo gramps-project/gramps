@@ -40,7 +40,7 @@ import time
 from .baseobj import BaseObject
 from ..config import config
 from ..const import GRAMPS_LOCALE as glocale
-from ..errors import DateError
+from ..errors import DateError as DateError
 from .gcalendar import (
     french_sdn,
     french_ymd,

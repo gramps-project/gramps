@@ -21,10 +21,10 @@
 Package providing filter rules for DNA tests.
 """
 
-from ._alldnatests import AllDNATests
+from ._alldnatests import AllDNATests as AllDNATests
 from ._hasidof import HasIdOf
-from ._regexpidof import RegExpIdOf
-from ._hastag import HasTag
+from ._regexpidof import RegExpIdOf as RegExpIdOf
+from ._hastag import HasTag as HasTag
 from ._dnatestprivate import DNATestPrivate
 from ._changedsince import ChangedSince
 from ._hasnote import HasNote
@@ -33,15 +33,15 @@ from ._hasnotetag import HasNoteTag
 from ._hasgallery import HasGallery
 from ._hasreferencecountof import HasReferenceCountOf
 from ._hasattribute import HasAttribute
-from ._matchesfilter import MatchesFilter
+from ._matchesfilter import MatchesFilter as MatchesFilter
 from ._matchespersonfilter import MatchesPersonFilter
-from ._hasdnatest import HasDNATest
+from ._hasdnatest import HasDNATest as HasDNATest
 from ._hasperson import HasPerson
-from ._hasprovider import HasProvider
-from ._hastesttype import HasTestType
+from ._hasprovider import HasProvider as HasProvider
+from ._hastesttype import HasTestType as HasTestType
 from ._hasyhaplogroup import HasYHaplogroup
 from ._hasmthaplogroup import HasMtHaplogroup
-from ._isunidentified import IsUnidentified
+from ._isunidentified import IsUnidentified as IsUnidentified
 from ._matchesbothtestsof import MatchesBothTestsOf
 
 editor_rule_list: list[type] = [

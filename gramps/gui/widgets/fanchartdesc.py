@@ -43,20 +43,20 @@ import cairo
 from gramps.gen.plug.report.utils import find_spouse
 from ..utils import hex_to_rgb
 from .fanchart import (
-    FanChartBaseWidget,
-    FanChartGrampsGUI,
+    FanChartBaseWidget as FanChartBaseWidget,
+    FanChartGrampsGUI as FanChartGrampsGUI,
     PAD_PX,
-    TRANSLATE_PX,
-    FORM_CIRCLE,
+    TRANSLATE_PX as TRANSLATE_PX,
+    FORM_CIRCLE as FORM_CIRCLE,
     FORM_HALFCIRCLE,
     FORM_QUADRANT,
-    NORMAL,
-    EXPANDED,
-    COLLAPSED,
-    BACKGROUND_GRAD_GEN,
-    BACKGROUND_GRAD_AGE,
-    BACKGROUND_GRAD_PERIOD,
-    CHILDRING_WIDTH,
+    NORMAL as NORMAL,
+    EXPANDED as EXPANDED,
+    COLLAPSED as COLLAPSED,
+    BACKGROUND_GRAD_GEN as BACKGROUND_GRAD_GEN,
+    BACKGROUND_GRAD_AGE as BACKGROUND_GRAD_AGE,
+    BACKGROUND_GRAD_PERIOD as BACKGROUND_GRAD_PERIOD,
+    CHILDRING_WIDTH as CHILDRING_WIDTH,
 )
 
 # -------------------------------------------------------------------------

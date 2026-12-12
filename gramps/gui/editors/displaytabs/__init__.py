@@ -29,44 +29,49 @@ import logging
 log = logging.getLogger("gui.editors.displaytabs")
 
 # first import models
-from .childmodel import ChildModel
+from .childmodel import ChildModel as ChildModel
 
 # Then import tab classes
-from .grampstab import GrampsTab
-from .embeddedlist import EmbeddedList, TEXT_COL, MARKUP_COL, ICON_COL
-from .addrembedlist import AddrEmbedList
-from .attrembedlist import AttrEmbedList
+from .grampstab import GrampsTab as GrampsTab
+from .embeddedlist import (
+    EmbeddedList as EmbeddedList,
+    TEXT_COL as TEXT_COL,
+    MARKUP_COL as MARKUP_COL,
+    ICON_COL as ICON_COL,
+)
+from .addrembedlist import AddrEmbedList as AddrEmbedList
+from .attrembedlist import AttrEmbedList as AttrEmbedList
 from .backreflist import BackRefList
-from .eventattrembedlist import EventAttrEmbedList
-from .eventbackreflist import EventBackRefList
-from .eventembedlist import EventEmbedList
-from .familyattrembedlist import FamilyAttrEmbedList
-from .familybackreflist import FamilyBackRefList
-from .familyldsembedlist import FamilyLdsEmbedList
-from .gallerytab import GalleryTab
-from .ldsembedlist import LdsEmbedList
-from .locationembedlist import LocationEmbedList
-from .mediaattrembedlist import MediaAttrEmbedList
-from .mediabackreflist import MediaBackRefList
-from .nameembedlist import NameEmbedList
-from .notebackreflist import NoteBackRefList
-from .notetab import NoteTab
-from .citationbackreflist import CitationBackRefList
-from .citationembedlist import CitationEmbedList
-from .personeventembedlist import PersonEventEmbedList
-from .personrefembedlist import PersonRefEmbedList
-from .personbackreflist import PersonBackRefList
-from .placebackreflist import PlaceBackRefList
-from .placenameembedlist import PlaceNameEmbedList
-from .placerefembedlist import PlaceRefEmbedList
-from .repoembedlist import RepoEmbedList
-from .surnametab import SurnameTab
-from .sourcebackreflist import SourceBackRefList
-from .srcattrembedlist import SrcAttrEmbedList
-from .webembedlist import WebEmbedList
+from .eventattrembedlist import EventAttrEmbedList as EventAttrEmbedList
+from .eventbackreflist import EventBackRefList as EventBackRefList
+from .eventembedlist import EventEmbedList as EventEmbedList
+from .familyattrembedlist import FamilyAttrEmbedList as FamilyAttrEmbedList
+from .familybackreflist import FamilyBackRefList as FamilyBackRefList
+from .familyldsembedlist import FamilyLdsEmbedList as FamilyLdsEmbedList
+from .gallerytab import GalleryTab as GalleryTab
+from .ldsembedlist import LdsEmbedList as LdsEmbedList
+from .locationembedlist import LocationEmbedList as LocationEmbedList
+from .mediaattrembedlist import MediaAttrEmbedList as MediaAttrEmbedList
+from .mediabackreflist import MediaBackRefList as MediaBackRefList
+from .nameembedlist import NameEmbedList as NameEmbedList
+from .notebackreflist import NoteBackRefList as NoteBackRefList
+from .notetab import NoteTab as NoteTab
+from .citationbackreflist import CitationBackRefList as CitationBackRefList
+from .citationembedlist import CitationEmbedList as CitationEmbedList
+from .personeventembedlist import PersonEventEmbedList as PersonEventEmbedList
+from .personrefembedlist import PersonRefEmbedList as PersonRefEmbedList
+from .personbackreflist import PersonBackRefList as PersonBackRefList
+from .placebackreflist import PlaceBackRefList as PlaceBackRefList
+from .placenameembedlist import PlaceNameEmbedList as PlaceNameEmbedList
+from .placerefembedlist import PlaceRefEmbedList as PlaceRefEmbedList
+from .repoembedlist import RepoEmbedList as RepoEmbedList
+from .surnametab import SurnameTab as SurnameTab
+from .sourcebackreflist import SourceBackRefList as SourceBackRefList
+from .srcattrembedlist import SrcAttrEmbedList as SrcAttrEmbedList
+from .webembedlist import WebEmbedList as WebEmbedList
 from .dnatestbackreflist import DNATestBackRefList
 from .predictedrelationshipembedlist import PredictedRelationshipEmbedList
 from .sharedancestorembedlist import SharedAncestorEmbedList
 from .dnasegmentembedlist import DNASegmentEmbedList
-from .dnatestattr import DNATestAttrEmbedList
-from .dnamatchattr import DNAMatchAttrEmbedList
+from .dnatestattr import DNATestAttrEmbedList as DNATestAttrEmbedList
+from .dnamatchattr import DNAMatchAttrEmbedList as DNAMatchAttrEmbedList

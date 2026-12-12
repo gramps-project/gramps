@@ -68,7 +68,7 @@ from ..display import display_url
 from ..utils import SystemFonts, match_primary_mask, get_link_color
 from gramps.gen.config import config
 from gramps.gen.constfunc import has_display, mac
-from ..uimanager import ActionGroup
+from ..uimanager import ActionGroup, ActionSpec
 
 # -------------------------------------------------------------------------
 #
@@ -723,7 +723,7 @@ class StyledTextEditor(Gtk.TextView):
         builder.add_from_string(FORMAT_TOOLBAR.replace("ste.", action_prefix + "."))
 
         # define the actions...
-        _actions = [
+        _actions: list[ActionSpec] = [
             ("ITALIC", self._on_toggle_action_activate, "<PRIMARY>i", False),
             ("BOLD", self._on_toggle_action_activate, "<PRIMARY>b", False),
             ("UNDERLINE", self._on_toggle_action_activate, "<PRIMARY>u", False),
@@ -776,7 +776,11 @@ class StyledTextEditor(Gtk.TextView):
             # Embedded editors own their buttons locally, without replacing
             # application shortcuts used by native windows or other drafts.
             _actions = [
-                tuple(list(item[:2]) + ([""] + list(item[3:]) if len(item) > 2 else []))
+                (
+                    (item[0], item[1], "", item[3])
+                    if len(item) == 4
+                    else (item[0], item[1])
+                )
                 for item in _actions
             ]
         self.action_group = ActionGroup("Format", _actions, action_prefix)

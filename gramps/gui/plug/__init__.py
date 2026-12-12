@@ -27,8 +27,14 @@ __date__ = "$Apr 20, 2010 3:13:24 PM$"
 from . import tool
 
 try:
-    from ._guioptions import make_gui_option, add_gui_options
-    from ._dialogs import ReportPluginDialog, ToolPluginDialog
+    from ._guioptions import (
+        make_gui_option as make_gui_option,
+        add_gui_options as add_gui_options,
+    )
+    from ._dialogs import (
+        ReportPluginDialog as ReportPluginDialog,
+        ToolPluginDialog as ToolPluginDialog,
+    )
     from . import _windows as PluginWindows
 except TypeError:  # No GUI
     pass

@@ -122,6 +122,20 @@ class GraphdocRenderingTest(unittest.TestCase):
         self.assertEqual(self.output.read_bytes(), b"previous")
         self.assertEqual(list(self.output.parent.iterdir()), [self.output])
 
+    def test_diagnostic_identifies_renderer_without_retaining_graph_data(self) -> None:
+        """Identify failed conversion without recording the tree, path or raw stderr."""
+        failure = CompletedProcess(["gs"], 2, b"", b"Private fictional content")
+        with (
+            patch.object(graphdoc.subprocess, "run", return_value=failure),
+            self.assertLogs(graphdoc.LOG, level="WARNING") as logs,
+            self.assertRaises(ReportError),
+        ):
+            graphdoc._run_renderer(["gs"], str(self.output))
+        self.assertIn("Ghostscript", logs.output[0])
+        self.assertIn("2", logs.output[0])
+        self.assertNotIn("fictional", logs.output[0])
+        self.assertNotIn(self.output.name, logs.output[0])
+
     def test_bundled_renderer_uses_local_plugins_and_output_stream(self) -> None:
         """A non-ASCII installation and output path need no ANSI conversion."""
         root = self.output.parent / "Łódź 家族"

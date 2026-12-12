@@ -41,6 +41,7 @@ from typing import Any
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.db.dbconst import ARRAYSIZE
 from gramps.gen.db.utils import sqlite_readonly_uri
+from gramps.gen.utils.grampslocale import GrampsLocale
 from gramps.plugins.db.dbapi.dbapi import DBAPI
 
 _ = glocale.translation.gettext
@@ -120,11 +121,11 @@ class Connection:
         if self._readonly:
             self.__cursor.execute("PRAGMA query_only = ON")
         self.__connection.create_function("regexp", 2, regexp)
-        self.__collations: list[str] = []
+        self.__collations: set[str] = set()
         self.__tmap = str.maketrans("-.@=;", "_____")
         self.check_collation(glocale)
 
-    def check_collation(self, locale):
+    def check_collation(self, locale: GrampsLocale) -> str:
         """
         Checks that a collation exists and if not creates it.
 
@@ -137,7 +138,7 @@ class Connection:
         collation = locale.get_collation().translate(self.__tmap)
         if collation not in self.__collations:
             self.__connection.create_collation(collation, locale.strcoll)
-            self.__collations.append(collation)
+            self.__collations.add(collation)
         return collation
 
     def execute(self, *args, **kwargs):

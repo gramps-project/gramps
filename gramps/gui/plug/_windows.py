@@ -28,6 +28,7 @@
 import traceback
 import os
 from html import escape
+from pathlib import Path
 import subprocess
 import threading
 import sys
@@ -51,7 +52,7 @@ LOG = logging.getLogger(".gui.plug")
 # GTK modules
 #
 # -------------------------------------------------------------------------
-from gi.repository import Gtk
+from gi.repository import Atk, Gtk
 from gi.repository import Gdk
 from gi.repository import GLib
 from gi.repository import Pango
@@ -87,18 +88,14 @@ from ..dialog import InfoDialog, OkDialog, QuestionDialog2
 from ..editors import EditPerson
 from ..glade import Glade
 from ..listmodel import ListModel, NOSORT, TOGGLE
-from gramps.gen.const import (
-    URL_WIKISTRING,
-    URL_MANUAL_PAGE,
-    USER_HOME,
-    WIKI_EXTRAPLUGINS_RAWDATA,
-    COLON,
-)
+from gramps.gen.const import URL_MANUAL_PAGE, COLON
 from gramps.gen.config import config
 from ..widgets.progressdialog import LongOpStatus, ProgressMonitor, GtkProgressDialog
 
 from gramps.gen.plug.utils import (
+    AddonArchiveReview,
     get_all_addons,
+    inspect_addon_archive,
     available_updates,
     version_str_to_tup,
 )
@@ -181,11 +178,19 @@ def _create_addon_error_dialog(
     return dialog
 
 
-def display_message(message):
-    """
-    A default callback for displaying messages.
-    """
-    print(message)
+def _flow_controls(controls: list[Gtk.Widget]) -> Gtk.FlowBox:
+    """Wrap controls at their natural width without adding extra keyboard stops."""
+    flow = Gtk.FlowBox()
+    flow.set_selection_mode(Gtk.SelectionMode.NONE)
+    flow.set_min_children_per_line(1)
+    flow.set_max_children_per_line(len(controls))
+    flow.set_column_spacing(6)
+    flow.set_row_spacing(6)
+    flow.set_activate_on_single_click(False)
+    for control in controls:
+        flow.add(control)
+        control.get_parent().set_can_focus(False)
+    return flow
 
 
 RELOAD = 777  # A custom Gtk response_type for the Reload button
@@ -303,6 +308,15 @@ class AddonPreparation:
     _addon_window_open: bool
     _addon_operation: object | None
     _addon_completed: dict[tuple[str | None, str], tuple[Any, ...]]
+
+    def _registration_matches(self, addon_id: str, completed: tuple[Any, ...]) -> bool:
+        """Never reuse a completed step after removal or re-registration."""
+        current = self._addon_preg.get_plugin(addon_id)
+        return (
+            current is not None
+            and current is completed[3]
+            and plugin_identity(current) == completed[4]
+        )
 
     def _current_operation(self, token: object) -> None:
         """Stop further side effects when the native operation owner retires."""
@@ -461,6 +475,7 @@ class AddonPreparation:
                         "install",
                         "--target",
                         LIB_PATH,
+                        "--",
                         pypi_name,
                     ],
                     stderr=subprocess.STDOUT,
@@ -696,10 +711,7 @@ class AddonPreparation:
                     completed[0].get(field) == current.get(field)
                     for field in ("v", "z")
                 )
-                and (
-                    self._addon_preg.get_plugin(current["i"]) is completed[3]
-                    and plugin_identity(completed[3]) == completed[4]
-                )
+                and self._registration_matches(current["i"], completed)
             ):
                 report.append(
                     _("Completed dependency step retained: %s") % current["n"]
@@ -770,12 +782,17 @@ class AddonPreparation:
                 raise ValueError(_("This add-on has not become available."))
             if outcome.restart:
                 restart_ids.add(current["i"])
+            registered = self._addon_preg.get_plugin(current["i"])
+            if registered is None:
+                raise ValueError(
+                    _("The add-on registration changed during installation.")
+                )
             self._addon_completed[_addon_source_identity(current)] = (
                 deepcopy(current),
                 outcome,
                 "\n\n".join(report[node_start:]),
-                self._addon_preg.get_plugin(current["i"]),
-                plugin_identity(self._addon_preg.get_plugin(current["i"])),
+                registered,
+                plugin_identity(registered),
             )
         report.append(
             _("Operation finished; restart required.")
@@ -817,30 +834,27 @@ class AddonRow(Gtk.ListBoxRow):
         for child in vbox.get_children():
             vbox.remove(child)
 
-        text = escape(addon["n"])
+        self.get_accessible().set_name(addon["n"])
         title = Gtk.Label()
-        title.set_text('<span size="larger" weight="bold">%s</span>' % text)
-        title.set_use_markup(True)
-        title.set_halign(Gtk.Align.CENTER)
+        title.set_markup(
+            '<span size="larger" weight="bold">%s</span>' % escape(addon["n"])
+        )
+        title.set_line_wrap(True)
+        title.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        title.set_xalign(0)
         vbox.pack_start(title, False, False, 0)
 
-        hbox = Gtk.Box()
-        hbox.set_spacing(6)
-        lozenge = self.__create_lozenge(_("Project"), addon["_p"])
-        hbox.pack_start(lozenge, False, False, 0)
-        lozenge = self.__create_lozenge(_("Type"), PTYPE_STR[addon["t"]])
-        hbox.pack_start(lozenge, False, False, 0)
-        lozenge = self.__create_lozenge(_("Audience"), AUDIENCETEXT[addon["a"]])
-        hbox.pack_start(lozenge, False, False, 0)
-        lozenge = self.__create_lozenge(_("Status"), STATUSTEXT[addon["s"]])
-        hbox.pack_start(lozenge, False, False, 0)
-        lozenge = self.__create_lozenge(_("Version"), addon["v"])
-        hbox.pack_start(lozenge, False, False, 0)
+        fields = [
+            (_("Project"), addon["_p"]),
+            (_("Type"), PTYPE_STR[addon["t"]]),
+            (_("Audience"), AUDIENCETEXT[addon["a"]]),
+            (_("Status"), STATUSTEXT[addon["s"]]),
+            (_("Version"), addon["v"]),
+        ]
         if "_v" in addon:
-            lozenge = self.__create_lozenge(_("Installed version"), addon["_v"])
-            hbox.pack_end(lozenge, False, False, 0)
-
-        vbox.pack_start(hbox, False, False, 0)
+            fields.append((_("Installed version"), addon["_v"]))
+        badges = [self.__create_lozenge(key, value) for key, value in fields]
+        vbox.pack_start(_flow_controls(badges), False, False, 0)
 
         text = addon["d"]
         descr = Gtk.Label()
@@ -848,7 +862,7 @@ class AddonRow(Gtk.ListBoxRow):
         descr.set_halign(Gtk.Align.START)
         descr.set_hexpand(False)
         descr.set_line_wrap(True)
-        descr.set_line_wrap_mode(Pango.WrapMode.WORD)
+        descr.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
         vbox.pack_start(descr, False, False, 0)
 
         bb = Gtk.Box()
@@ -856,7 +870,6 @@ class AddonRow(Gtk.ListBoxRow):
 
         if "_v" not in addon and req.check_addon(addon, install=True):
             b1 = Gtk.Button(label=_("Install"))
-            b1.set_label(_("Install"))
             b1.connect("clicked", self.cb_install, addon)
             bb.pack_end(b1, False, False, 0)
 
@@ -880,6 +893,10 @@ class AddonRow(Gtk.ListBoxRow):
         self.retry.connect("clicked", self.cb_retry, addon)
         bb.pack_end(self.retry, False, False, 0)
         self.update_recovery()
+        for button in bb.get_children():
+            button.get_accessible().set_name(
+                _("%s: %s") % (button.get_label(), addon["n"])
+            )
 
         vbox.pack_start(bb, False, False, 0)
         vbox.show_all()
@@ -920,12 +937,16 @@ class AddonRow(Gtk.ListBoxRow):
         """Prepare all requirements before the selected update's archive changes."""
         self.manager.run_addon_operation(addon, update=True)
 
-    def __create_lozenge(self, description, text):
+    def __create_lozenge(self, description: str, text: str) -> Gtk.Label:
         """
         Create a lozenge shaped label to display addon information.
         """
         label = Gtk.Label()
         label.set_tooltip_text(description)
+        label.get_accessible().set_name(_("%s: %s") % (description, text))
+        label.set_line_wrap(True)
+        label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        label.set_max_width_chars(24)
         context = label.get_style_context()
         context.add_class("lozenge")
         label.set_text(text)
@@ -1017,16 +1038,15 @@ class AddonManager(ManagedWindow, AddonPreparation):
         self.catalogue_status.set_halign(Gtk.Align.START)
         self.catalogue_status.set_selectable(True)
         self.catalogue_status.set_line_wrap(True)
+        self.catalogue_status.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        self.catalogue_status.get_accessible().set_role(Atk.Role.STATUSBAR)
         vbox.pack_start(self.catalogue_status, False, False, 0)
 
-        hbox = Gtk.Box()
-        hbox.set_spacing(6)
         self.lb = Gtk.ListBox()
         self.lb.set_activate_on_single_click(False)
 
         label = Gtk.Label(label=_("Filters") + COLON)
         label.set_margin_end(12)
-        hbox.pack_start(label, False, False, 0)
 
         self.addon_combo = Gtk.ComboBoxText()
         self.addon_combo.set_entry_text_column(0)
@@ -1036,13 +1056,11 @@ class AddonManager(ManagedWindow, AddonPreparation):
         self.addon_combo.append_text(_("Updates"))
         self.addon_combo.set_active(0)
         self.addon_combo.connect("changed", self.__combo_changed)
-        hbox.pack_start(self.addon_combo, False, False, 0)
 
         self.projects = config.get("behavior.addons-projects")
         self.project_combo = Gtk.ComboBoxText()
         self.project_combo.set_entry_text_column(0)
         self.project_combo.connect("changed", self.__combo_changed)
-        hbox.pack_start(self.project_combo, False, False, 0)
 
         type_store = Gtk.ListStore(int, str)
         type_store.append([-1, _("All types")])
@@ -1050,14 +1068,12 @@ class AddonManager(ManagedWindow, AddonPreparation):
         for entry in sorted(entries, key=lambda item: item[1]):
             type_store.append(entry)
         self.type_combo = self.__create_filter_combo(type_store, 0)
-        hbox.pack_start(self.type_combo, False, False, 0)
 
         audience_store = Gtk.ListStore(int, str)
         audience_store.append([-1, _("All audiences")])
         for key, value in AUDIENCETEXT.items():
             audience_store.append([key, value])
         self.audience_combo = self.__create_filter_combo(audience_store, 1)
-        hbox.pack_start(self.audience_combo, False, False, 0)
 
         status_store = Gtk.ListStore(int, str)
         status_store.append([-1, _("All statuses")])
@@ -1065,15 +1081,25 @@ class AddonManager(ManagedWindow, AddonPreparation):
         for entry in sorted(entries, reverse=True):
             status_store.append(entry)
         self.status_combo = self.__create_filter_combo(status_store, 1)
-        hbox.pack_start(self.status_combo, False, False, 0)
         self._set_filter_accessible_names()
 
         clear = Gtk.Button.new_from_icon_name("edit-clear", Gtk.IconSize.BUTTON)
         clear.set_tooltip_text(_("Reset addon filters to defaults"))
         clear.connect("clicked", self.__clear_filters)
-        hbox.pack_start(clear, False, False, 0)
 
-        vbox.pack_start(hbox, False, False, 0)
+        clear.get_accessible().set_name(_("Reset add-on filters"))
+        filters = _flow_controls(
+            [
+                label,
+                self.addon_combo,
+                self.project_combo,
+                self.type_combo,
+                self.audience_combo,
+                self.status_combo,
+                clear,
+            ]
+        )
+        vbox.pack_start(filters, False, False, 0)
 
         sw = Gtk.ScrolledWindow()
         sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -1789,10 +1815,11 @@ class AddonManager(ManagedWindow, AddonPreparation):
         """
         self.edit_project(row)
 
-    def check_for_updates(self, button):
+    def check_for_updates(self, button: Gtk.Button) -> None:
+        """Distinguish an unavailable repository from a successful empty result."""
         try:
             addon_update_list = available_updates()
-        except:
+        except (ValueError, OSError):
             OkDialog(
                 _("Checking Addons Failed"),
                 _(
@@ -1873,7 +1900,6 @@ class PluginStatus(ManagedWindow):
     ) -> None:
         """Read native registration/load metadata without importing extension code."""
         self.dbstate = dbstate
-        self.__uistate = uistate
         self.title = _("Plugin Manager")
         ManagedWindow.__init__(self, uistate, track or [], self.__class__)
 
@@ -2042,69 +2068,7 @@ class PluginStatus(ManagedWindow):
             issues, tab_label=Gtk.Label(label=_("Registration decisions"))
         )
 
-        # third page with method to install plugin
-        install_page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        scrolled_window = Gtk.ScrolledWindow()
-        self.addon_list = Gtk.TreeView()
-        # model: help_name, name, ptype, image, desc, use, rating, contact, download, url
-        self.addon_model = Gtk.ListStore(
-            GObject.TYPE_STRING,
-            GObject.TYPE_STRING,
-            GObject.TYPE_STRING,
-            GObject.TYPE_STRING,
-            GObject.TYPE_STRING,
-            GObject.TYPE_STRING,
-            GObject.TYPE_STRING,
-            GObject.TYPE_STRING,
-            GObject.TYPE_STRING,
-            GObject.TYPE_STRING,
-        )
-        self.addon_list.set_model(self.addon_model)
-        # self.addon_list.connect('button-press-event', self.button_press)
-        col = Gtk.TreeViewColumn(_("Addon Name"), Gtk.CellRendererText(), text=1)
-        col.set_sort_column_id(1)
-        self.addon_list.append_column(col)
-        col = Gtk.TreeViewColumn(_("Type"), Gtk.CellRendererText(), text=2)
-        col.set_sort_column_id(2)
-        self.addon_list.append_column(col)
-        col = Gtk.TreeViewColumn(_("Description"), Gtk.CellRendererText(), text=4)
-        col.set_sort_column_id(4)
-        self.addon_list.append_column(col)
-        self.addon_list.connect("cursor-changed", self.button_press_addon)
-
-        install_row = Gtk.Box()
-        install_row.pack_start(Gtk.Label(label=_("Path to Addon:")), False, True, 0)
-        self.install_addon_path = Gtk.Entry()
-
-        button = Gtk.Button()
-        img = Gtk.Image()
-        img.set_from_icon_name("document-open", Gtk.IconSize.BUTTON)
-        button.add(img)
-        button.connect("clicked", self.__select_file)
-        install_row.pack_start(self.install_addon_path, True, True, 0)
-        install_row.pack_start(button, False, False, 0)
-
-        scrolled_window.add(self.addon_list)
-        install_page.pack_start(scrolled_window, True, True, 0)
-        # add some spce under the scrollbar
-        install_page.pack_start(Gtk.Label(label=""), False, False, 0)
-        # path to addon path line
-        install_page.pack_start(install_row, False, False, 0)
-
-        hbutbox = Gtk.ButtonBox()
-        hbutbox.set_layout(Gtk.ButtonBoxStyle.SPREAD)
-        self.__add_btn = Gtk.Button(label=_("Install Addon"))
-        hbutbox.add(self.__add_btn)
-        self.__add_btn.connect("clicked", self.__get_addon_top)
-        self.__add_all_btn = Gtk.Button(label=_("Install All Addons"))
-        hbutbox.add(self.__add_all_btn)
-        self.__add_all_btn.connect("clicked", self.__get_all_addons)
-        self.__refresh_btn = Gtk.Button(label=_("Refresh Addon List"))
-        hbutbox.add(self.__refresh_btn)
-        self.__refresh_btn.connect("clicked", self.__refresh_addon_list)
-        install_page.pack_start(hbutbox, False, True, 5)
-        # notebook.append_page(install_page,
-        #                      tab_label=Gtk.Label(label=_('Install Addons')))
+        notebook.append_page(self._archive_page(), Gtk.Label(label=_("Review archive")))
 
         # add the notebook to the window
         self.window.get_content_area().pack_start(notebook, True, True, 0)
@@ -2129,7 +2093,6 @@ class PluginStatus(ManagedWindow):
         self.opened = True
         self.window.show_all()
         self.cb_refresh_metadata()
-        self.__populate_addon_list()
         self._metadata_connections.append(
             (
                 self.__pmgr,
@@ -2313,240 +2276,118 @@ class PluginStatus(ManagedWindow):
         self._retire_status()
         ManagedWindow.close(self, *args)
 
-    def __refresh_addon_list(self, obj):
-        """
-        Reloads the addons from the wiki into the list.
-        """
-        from urllib.request import urlopen
-        from ..utils import ProgressMeter
+    def _archive_page(self) -> Gtk.Box:
+        """Offer a local inventory without registering, activating or installing code."""
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, border_width=12)
+        instructions = Gtk.Label(
+            xalign=0,
+            label=_(
+                "Inspect an add-on before you decide whether to trust it. "
+                "This review does not install or run code. Compare the SHA-256 with "
+                "a value from a trusted source; a matching digest does not prove an add-on is safe."
+            ),
+        )
+        instructions.set_line_wrap(True)
+        instructions.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        page.pack_start(instructions, False, False, 0)
+        chooser = Gtk.FileChooserButton.new(
+            _("Choose a local add-on archive"), Gtk.FileChooserAction.OPEN
+        )
+        chooser.set_local_only(True)
+        chooser.set_width_chars(12)
+        file_filter = Gtk.FileFilter()
+        file_filter.set_name(_("Add-on archives"))
+        for pattern in ("*.[zZ][iI][pP]", "*.[tT][gG][zZ]", "*.[tT][aA][rR].[gG][zZ]"):
+            file_filter.add_pattern(pattern)
+        chooser.add_filter(file_filter)
+        chooser.get_accessible().set_name(_("Choose a local add-on archive"))
+        chooser.connect("file-set", self.cb_review_archive)
+        self._archive_chooser = chooser
+        page.pack_start(chooser, False, False, 0)
+        self._archive_status = Gtk.Label(
+            xalign=0, label=_("Choose a ZIP, TGZ or TAR.GZ file.")
+        )
+        self._archive_status.set_line_wrap(True)
+        self._archive_status.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        self._archive_status.get_accessible().set_role(Atk.Role.STATUSBAR)
+        page.pack_start(self._archive_status, False, False, 0)
+        self._archive_text = Gtk.TextView(
+            editable=False, cursor_visible=True, wrap_mode=Gtk.WrapMode.WORD_CHAR
+        )
+        self._archive_text.get_accessible().set_name(
+            _("Archive inventory and checksum")
+        )
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroller.add(self._archive_text)
+        page.pack_start(scroller, True, True, 0)
+        self._archive_request: object | None = None
+        return page
 
-        URL = "%s%s" % (URL_WIKISTRING, WIKI_EXTRAPLUGINS_RAWDATA)
-        try:
-            fp = urlopen(URL)
-        except:
-            print("Error: cannot open %s" % URL)
+    def cb_review_archive(self, chooser: Gtk.FileChooserButton) -> None:
+        """Read only the selected archive outside the GTK event loop."""
+        filename = chooser.get_filename()
+        if not filename or self._archive_request is not None:
             return
-        pm = ProgressMeter(_("Refreshing Addon List"), parent=self.uistate.window)
-        pm.set_pass(header=_("Reading gramps-project.org..."))
-        state = "read"
-        rows = []
-        row = []
-        lines = fp.readlines()
-        pm.set_pass(total=len(lines), header=_("Reading gramps-project.org..."))
-        for line in lines:
-            pm.step()
-            if line.startswith(("|-", "|}")):
-                if row != []:
-                    rows.append(row)
-                state = "row"
-                row = []
-            elif state == "row":
-                if line.startswith("|"):
-                    row.append(line[1:].strip())
-            else:
-                state = "read"
-        fp.close()
-        rows.sort(key=lambda row: (row[1], row[0]))
-        self.addon_model.clear()
-        # clear the config list:
-        config.get("plugin.addonplugins")[:] = []
-        pm.set_pass(total=len(rows), header=_("Checking addon..."))
-        for row in rows:
-            pm.step()
+        request = self._archive_request = object()
+        chooser.set_sensitive(False)
+        self._archive_text.get_buffer().set_text("")
+        self._archive_status.set_text(_("Reading archive…"))
+
+        def read_archive() -> None:
+            """Send only the immutable inventory back to the original window."""
             try:
-                # from wiki:
-                help_name, ptype, image, desc, use, rating, contact, download = row
-            except:
-                continue
-            help_url = _("Unknown Help URL")
-            if help_name.startswith("[[") and help_name.endswith("]]"):
-                name = help_name[2:-2]
-                if "|" in name:
-                    help_url, name = name.split("|", 1)
-            elif help_name.startswith("[") and help_name.endswith("]"):
-                name = help_name[1:-1]
-                if " " in name:
-                    help_url, name = name.split(" ", 1)
-            else:
-                name = help_name
-            url = _("Unknown URL")
-            if download.startswith("[[") and download.endswith("]]"):
-                # Not directly possible to get the URL:
-                url = download[2:-2]
-                if "|" in url:
-                    url, text = url.split("|", 1)
-                # need to get a page that says where it is:
-                fp = urlopen(
-                    "%s%s%s"
-                    % (URL_WIKISTRING, url, "&action=edit&externaledit=true&mode=file")
+                reading = inspect_addon_archive(Path(filename))
+            except Exception:
+                reading = None
+            GLib.idle_add(self.cb_archive_read, request, reading)
+
+        try:
+            threading.Thread(target=read_archive, daemon=True).start()
+        except RuntimeError:
+            self.cb_archive_read(request, None)
+
+    def cb_archive_read(
+        self, request: object, reading: AddonArchiveReview | None
+    ) -> bool:
+        """Retire stale results and show literal, selectable file names and checksum."""
+        if (
+            getattr(self, "_status_retired", False)
+            or self._archive_request is not request
+        ):
+            return False
+        self._archive_request = None
+        self._archive_chooser.set_sensitive(True)
+        self._archive_chooser.unselect_all()
+        if reading is None:
+            self._archive_status.set_text(
+                _(
+                    "Cannot read this archive. Check its format, size and file names, then choose it again."
                 )
-                for line in fp:
-                    if line.startswith("URL="):
-                        junk, url = line.split("=", 1)
-                        break
-                fp.close()
-            elif download.startswith("[") and download.endswith("]"):
-                url = download[1:-1]
-                if " " in url:
-                    url, text = url.split(" ", 1)
-            if url.endswith((".zip", ".ZIP", ".tar.gz", ".tgz")):
-                # Then this is ok:
-                self.addon_model.append(
-                    row=[
-                        help_name,
-                        name,
-                        ptype,
-                        image,
-                        desc,
-                        use,
-                        rating,
-                        contact,
-                        download,
-                        url,
-                    ]
-                )
-                config.get("plugin.addonplugins").append(
-                    [
-                        help_name,
-                        name,
-                        ptype,
-                        image,
-                        desc,
-                        use,
-                        rating,
-                        contact,
-                        download,
-                        url,
-                    ]
-                )
-        pm.close()
-        config.save()
-
-    def __get_all_addons(self, obj):
-        """
-        Get all addons from the wiki and install them.
-        """
-        from ..utils import ProgressMeter
-
-        pm = ProgressMeter(
-            _("Install all Addons"),
-            _("Installing..."),
-            message_area=True,
-            parent=self.uistate.window,
-        )
-        pm.set_pass(total=len(self.addon_model))
-        errors = []
-        for row in self.addon_model:
-            pm.step()
-            (
-                help_name,
-                name,
-                ptype,
-                image,
-                desc,
-                use,
-                rating,
-                contact,
-                download,
-                url,
-            ) = row
-            load_addon_file(url, callback=pm.append_message)
-        self.uistate.viewmanager.do_reg_plugins(self.dbstate, self.uistate)
-        pm.message_area_ok.set_sensitive(True)
-        self.cb_refresh_metadata()
-
-    def __get_addon_top(self, obj):
-        """
-        Toplevel method to get an addon.
-        """
-        from ..utils import ProgressMeter
-
-        pm = ProgressMeter(
-            _("Installing Addon"), message_area=True, parent=self.uistate.window
-        )
-        pm.set_pass(total=2, header=_("Reading gramps-project.org..."))
-        pm.step()
-        self.__get_addon(obj, callback=pm.append_message)
-        pm.step()
-        pm.message_area_ok.set_sensitive(True)
-
-    def __get_addon(self, obj, callback=display_message):
-        """
-        Get an addon from the wiki or file system and install it.
-        """
-        path = self.install_addon_path.get_text()
-        load_addon_file(path, callback)
-        self.uistate.viewmanager.do_reg_plugins(self.dbstate, self.uistate)
-        self.cb_refresh_metadata()
-
-    def __select_file(self, obj):
-        """
-        Select a file from the file system.
-        """
-        fcd = Gtk.FileChooserDialog(
-            title=_("Load Addon"), transient_for=self.__uistate.window
-        )
-        fcd.add_buttons(
-            _("_Cancel"), Gtk.ResponseType.CANCEL, _("_Open"), Gtk.ResponseType.OK
-        )
-        name = self.install_addon_path.get_text()
-        dir = os.path.dirname(name)
-        if not os.path.isdir(dir):
-            dir = USER_HOME
-            name = ""
-        elif not os.path.isfile(name):
-            name = ""
-        fcd.set_current_folder(dir)
-        if name:
-            fcd.set_filename(name)
-
-        status = fcd.run()
-        if status == Gtk.ResponseType.OK:
-            path = fcd.get_filename()
-            if path:
-                self.install_addon_path.set_text(path)
-        fcd.destroy()
-
-    def __populate_lists(self):
-        """Build the lists of plugins"""
-        self.cb_refresh_metadata()
-        self.__populate_addon_list()
-
-    def __populate_addon_list(self):
-        """
-        Build the list of addons from the config setting.
-        """
-        self.addon_model.clear()
-        for row in config.get("plugin.addonplugins"):
-            try:
-                (
-                    help_name,
-                    name,
-                    ptype,
-                    image,
-                    desc,
-                    use,
-                    rating,
-                    contact,
-                    download,
-                    url,
-                ) = row
-            except:
-                continue
-            self.addon_model.append(
-                row=[
-                    help_name,
-                    name,
-                    ptype,
-                    image,
-                    desc,
-                    use,
-                    rating,
-                    contact,
-                    download,
-                    url,
-                ]
             )
+            self._archive_chooser.grab_focus()
+            return False
+        status = (
+            _("Review complete. No code was run or installed.")
+            if reading.registrations
+            else _("No add-on registration found. Nothing was installed.")
+        )
+        self._archive_status.set_text(status)
+        lines = [
+            _("Archive: %s") % repr(reading.filename),
+            _("SHA-256: %s") % reading.sha256,
+            _("Expanded size in bytes: %d") % reading.size,
+            _("Registration files: %d") % len(reading.registrations),
+            *(repr(name) for name in reading.registrations),
+            "",
+            _("All files: %d") % len(reading.members),
+            *(repr(name) for name in reading.members),
+        ]
+        buffer = self._archive_text.get_buffer()
+        buffer.set_text("\n".join(lines))
+        buffer.place_cursor(buffer.get_start_iter())
+        self._archive_text.grab_focus()
+        return False
 
     def __populate_load_list(self, target: Gtk.ListStore | None = None) -> None:
         """Build list of loaded plugins"""
@@ -2675,15 +2516,6 @@ class PluginStatus(ManagedWindow):
         """Callback function from the user clicking on a line in reg plugin"""
         if event.type == Gdk.EventType.DOUBLE_BUTTON_PRESS and event.button == 1:
             self.__info(obj, self.list_reg, 4)
-
-    def button_press_addon(self, obj):
-        """Callback function from the user clicking on a line in reg plugin"""
-        selection = self.addon_list.get_selection()
-        if selection:
-            model, node = selection.get_selected()
-            if node:
-                url = model.get_value(node, 9)
-                self.install_addon_path.set_text(url)
 
     def build_menu_names(self, obj):
         return (self.title, "")
@@ -3535,10 +3367,7 @@ class UpdateAddons(ManagedWindow, AddonPreparation):
                     completed[0].get(field) == entry["addon"].get(field)
                     for field in ("v", "z")
                 )
-                and (
-                    self._addon_preg.get_plugin(entry["addon"]["i"]) is completed[3]
-                    and plugin_identity(completed[3]) == completed[4]
-                )
+                and self._registration_matches(entry["addon"]["i"], completed)
             ):
                 self._set_entry(
                     entry,

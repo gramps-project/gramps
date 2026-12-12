@@ -84,9 +84,10 @@ Workflow contracts
 19. **Integrations.** ``lifecycle_test``, ``viewmanager_fs_test`` and the
     separate ``test_familysearch_sync_schema`` suite exercise session changes,
     transactional linkage and schema compatibility without live credentials.
-20. **Add-ons.** ``registration_test`` and ``plugincatalogue_test`` cover
-    compatibility, archive preflight, local-only entries and search without
-    execution. Plug-in code remains a trust decision.
+20. **Add-ons.** ``registration_test``, ``plugincatalogue_test``, ``windows_test``,
+    ``requirements_test`` and ``pypi_test`` cover local review without execution,
+    catalogue validation, linked requirements, update rollback, shared module
+    reloads and recovery. Installation is a separate trust decision.
 21. **Preferences and view configuration.** ``config_test``, ``name_test`` and
     ``workspace_test`` cover literal settings, duplicate options, format
     preview, keyboard assignments, colour choices, text scale and reflow.
@@ -100,6 +101,20 @@ Workflow contracts
 
 Additional compatibility checks
 -------------------------------
+
+``HistoryIsolationTest`` uses a registered collation with a quoted name
+for all seven sorted handle queries. It also compares sole-parent families
+with matching surnames under a reverse ordering. The selected collation
+must apply to both surname and given name without changing stored names.
+
+The add-on fixtures distinguish failed downloads from an empty catalogue,
+check that review does not call the registrar and reject stale replies after
+closing the page. They interrupt a late file replacement and check the prior
+registration and newly added files. A separate fixture checks the effect of
+an unavailable dependency before publication and one with an importable but
+outdated alias. These checks do not simulate a power failure or run third-party
+installers. Report fixtures cover absent citation formatters and the contents
+of renderer diagnostics as well as failed output replacement.
 
 ``HistoryIsolationTest`` covers branches, aborted and committed batches,
 invalid journal entries, snapshot release, two classes sharing handles,

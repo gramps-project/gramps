@@ -79,19 +79,58 @@ catalogue. A 7.0.0 desktop uses ``gramps61`` and accepts registration targets
 registration use ``valid_plugin_version``. Do not derive the storage schema
 from either product version. ``DbGeneric.VERSION`` remains authoritative.
 
-``load_addon_file`` accepts ZIP and gzip-compressed tar packages. It limits
-the archive to 64 MiB, the expanded files to 256 MiB and the member count
-to 10,000. It checks member types, names and registration versions before
-replacing files. Each replacement is atomic, not the entire installation.
-Failed installations can require inspection of the affected add-on folder.
-Registration scripts still execute Python. Only install trusted add-ons;
-these checks do not sandbox code or certify its origin.
+``gramps.gen.plug.utils.inspect_addon_archive(path: Path)`` returns an
+immutable ``AddonArchiveReview`` with ``filename``, ``sha256``, expanded
+``size``, ``registrations`` and ``members``. The local GTK review reads on
+a worker, streams expanded data in chunks of at most 128 KiB, and publishes
+only the current request's result on the GTK loop. It never creates a
+registration environment. An unreadable or rejected package raises
+``ValueError``; a readable file with no registration is not an add-on.
+
+Both review and ``load_addon_file`` accept ZIP and gzip-compressed tar
+archives up to 64 MiB, 256 MiB of regular files and 10,000 entries. They
+reject conflicting file paths, links and unsupported member types. These
+are file-content limits, not limits on total process memory. Installation
+also runs Python registration scripts to check version compatibility.
+Only install trusted code; checksums do not authenticate the publisher.
+
+``gramps.gen.utils.packages.package_install`` stages files on the destination
+volume, checks the destination and retains copies of existing files during
+replacement. A late error triggers best-effort reverse-order restoration.
+A failed restore leaves its saved original for recovery. Close other writers
+before installing. This does not provide crash-atomic installation or undo
+registration side effects, earlier add-on operations or later activation.
+
+The built-in pip-less installer accepts PyPI metadata up to 32 MiB and
+wheel downloads up to 256 MiB. It restricts each HTTPS request and redirect
+to the appropriate metadata or file host, checks the supplied SHA-256 and
+limits each wheel to 50,000 entries and 512 MiB of expanded files. It stages
+the dependency group for one ``install_package`` call before publishing.
+This is not a general dependency solver: initial constraints come from
+current project metadata, and older wheels can declare other requirements.
+Installations delegated to pip follow pip's own file management instead.
+
+``get_addons`` tries distinct language preferences and English without
+mutating the locale. A complete listing may be empty. Retrieval failures
+raise ``OSError``; malformed entries, duplicate IDs or a listing beyond
+16 MiB or 10,000 entries raise ``ValueError``. Installed versions come from
+the local registry, not the listing. A failed check does not advance the
+date of the last successful background check.
 
 ``WorkspaceHeader`` measures available space after GTK window decorations
 and accounts for the configured text scale. Layout changes retain the same
 Gio actions, focusable controls and keyboard assignments. Desktop high
 contrast overrides the selected palette. Reduced motion applies to workspace
 CSS transitions, not global GTK settings or third-party widgets.
+The menu manager parses every supplied fragment before changing the live
+menu. Toolbar rebuilds restore focus by action or widget ID when possible.
+Add-on filters keep their accessible purpose separate from their current
+selection as controls wrap into additional rows.
+
+``get_cite`` returns the configured formatter or ``None``. A report with
+citations raises ``ReportError`` before writing the endnote heading when
+there is no formatter. Renderer diagnostics record the failed stage and
+exit status or OS error number, not graph contents or raw renderer output.
 
 Data-only desktop formats
 -------------------------
@@ -798,7 +837,7 @@ registration directories. I rescan only those directories, confirm the requested
 ID/type/version, and keep registration failure separate from activation.
 ``reg_plugins(load_ids=...)`` limits startup hooks and rule integration to the
 requested IDs and propagates scoped activation failures; omitted ``load_ids``
-retains the original loading contract. ID, filename and Python module caches
+retains the original loading contract. ID and Python module caches
 prevent an updated module from being described as active. A dependency needing
 restart propagates that result to dependants. Existing hidden settings, GUI icon
 loading, native hooks/rules and explicit manual restart remain in place.
@@ -806,6 +845,9 @@ I retain pending restart IDs in the native manager for the process lifetime,
 including new Views and failed hooks after module loading. Closing a catalogue
 window or explicitly reloading modules does not prove those native workflows
 were reconstructed; their restart requirement is not silently cleared.
+An explicit ``reload_plugins`` groups previous successes and failures by
+directory and file. Each group shares the refreshed module or a failure
+record for each identity. A rescan clears the registry's two indexes together.
 
 Update rows preserve original columns 0–6 and append Project/Outcome at 7/8;
 ``ListModel``'s trailing object column retains the complete offered snapshot and

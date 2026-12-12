@@ -51,7 +51,7 @@ WINDOWS = ["Windows", "win32"]
 # -------------------------------------------------------------------------
 
 
-def lin():
+def lin() -> bool:
     """
     Return True if a linux system
     Note: Normally do as linux in else statement of a check !
@@ -61,7 +61,7 @@ def lin():
     return False
 
 
-def mac():
+def mac() -> bool:
     """
     Return True if a Macintosh system
     """
@@ -70,7 +70,7 @@ def mac():
     return False
 
 
-def win():
+def win() -> bool:
     """
     Return True if a windows system
     """

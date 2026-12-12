@@ -27,20 +27,34 @@ General utility functions useful for the generic plugin system
 #
 # -------------------------------------------------------------------------
 import datetime
+from dataclasses import dataclass
+import hashlib
 import json
 import logging
 import os
-import stat
+import re
 import sys
 import tarfile
 import zipfile
 import zlib
-from contextlib import closing
-from http.client import HTTPException
+from contextlib import closing, contextmanager
+from collections.abc import Iterable, Iterator
+from http.client import HTTPException, HTTPResponse
 from io import BytesIO
-from pathlib import Path, PureWindowsPath
-from tempfile import NamedTemporaryFile
-from typing import IO, Any, Callable
+from pathlib import Path
+from types import TracebackType
+from typing import (
+    IO,
+    TYPE_CHECKING,
+    Any,
+    Callable,
+    Literal,
+    Protocol,
+    TextIO,
+    runtime_checkable,
+)
+from urllib.parse import urlsplit
+from urllib.response import addinfourl
 
 # -------------------------------------------------------------------------
 #
@@ -50,8 +64,15 @@ from typing import IO, Any, Callable
 from ..config import config
 from ..const import GRAMPS_LOCALE as glocale
 from ..const import USER_PLUGINS
+from ..utils.file import open_resource, read_limited
+from ..utils.packages import archive_files, archive_sizes, member_path, package_install
 from . import BasePluginManager
-from ._pluginreg import make_environment, valid_plugin_version
+from ._pluginreg import AUDIENCE, PTYPE, STATUS, make_environment, valid_plugin_version
+
+if TYPE_CHECKING:
+    from ..db.base import DbReadBase
+    from ..utils.grampslocale import GrampsLocale
+    from .report import Bibliography
 
 LOG = logging.getLogger(".gen.plug")
 
@@ -63,7 +84,7 @@ _ = glocale.translation.sgettext
 # Local utility functions for gen.plug
 #
 # -------------------------------------------------------------------------
-def version_str_to_tup(sversion, positions):
+def version_str_to_tup(sversion: str, positions: int) -> tuple[int, ...]:
     """
     Given a string version and positions count, returns a tuple of
     integers.
@@ -74,7 +95,7 @@ def version_str_to_tup(sversion, positions):
     try:
         tup = tuple(map(int, sversion.split(".")))
         tup += (0,) * (positions - len(tup))
-    except:
+    except (AttributeError, TypeError, ValueError):
         tup = (0,) * positions
     return tup[:positions]
 
@@ -84,29 +105,36 @@ class FakeRegistrar:
     Fakes ``register`` and ``newplugin``.
     """
 
-    def __init__(self):
-        self.results = []
+    def __init__(self) -> None:
+        """Collect metadata separately for every registration."""
+        self.results: list[dict[str, object]] = []
 
     @property
-    def newplugin(self):
+    def newplugin(self) -> type[object]:
+        """Support legacy attribute assignment in addition to register()."""
+
         class _newplugin:
             """
             Fake newplugin.
             """
 
-            def __init__(inner_self):
-                self.results.append({})
+            def __init__(inner_self) -> None:
+                """Retain this instance's attributes even after another is created."""
+                values: dict[str, object] = {}
+                object.__setattr__(inner_self, "_values", values)
+                self.results.append(values)
 
-            def __setattr__(inner_self, attr, value):
-                self.results[-1][attr] = value
+            def __setattr__(inner_self, attr: str, value: object) -> None:
+                """Capture an attribute without mutating the active registry."""
+                object.__getattribute__(inner_self, "_values")[attr] = value
 
         return _newplugin
 
-    def register(self, ptype, **kwargs):
+    def register(self, ptype: int, **kwargs: object) -> None:
         """
         Fake registration. Side-effect sets results to kwargs.
         """
-        retval = {"ptype": ptype}
+        retval: dict[str, object] = {"ptype": ptype}
         retval.update(kwargs)
         # Get the results back to calling function
         self.results.append(retval)
@@ -117,140 +145,153 @@ class Zipfile:
     Class to duplicate the methods of tarfile.TarFile, for Python 2.5.
     """
 
-    def __init__(self, buffer):
-        import zipfile
-
+    def __init__(self, buffer: IO[bytes] | str | Path) -> None:
+        """Open a local package for the historical ZIP adapter."""
         self.buffer = buffer
         self.zip_obj = zipfile.ZipFile(buffer)
 
     def extractall(self, path: str, members: list[str] | None = None) -> None:
         """Keep the legacy adapter on the same guarded installation path."""
-        files = _addon_files(self.zip_obj)
+        files = archive_files(self.zip_obj)
         if members is not None:
             files = {Path(name): files[Path(name)] for name in members}
-        _install_files(Path(path), files)
+        with package_install(Path(path)) as stage:
+            stage(files)
 
-    def extractfile(self, name):
-        """
-        Extract a name from the zip file.
+    def extractfile(self, name: str) -> BytesIO:
+        """Return a detached, bounded stream for one file."""
+        with self.zip_obj.open(name) as source:
+            return BytesIO(read_limited(source, 256 * 1024 * 1024))
 
-        >>> Zipfile(buffer).extractfile("Dir/dile.py").read()
-        <Contents>
-        """
-
-        class ExtractFile:
-            """
-            Simple class to extract a file
-            """
-
-            def __init__(self, zip_obj, name):
-                self.zip_obj = zip_obj
-                self.name = name
-
-            def read(self):
-                data = self.zip_obj.read(self.name)
-                del self.zip_obj
-                return data
-
-        return ExtractFile(self.zip_obj, name)
-
-    def close(self):
+    def close(self) -> None:
         """
         Close the zip object.
         """
         self.zip_obj.close()
 
-    def getnames(self):
+    def getnames(self) -> list[str]:
         """
         Get the files and directories of the zipfile.
         """
         return self.zip_obj.namelist()
 
-    def get_paths(self, items):
+    def get_paths(self, items: Iterable[str]) -> Iterator[str]:
         """
         Get the directories from the items.
         """
         return (name for name in items if self.is_path(name) and not self.is_file(name))
 
-    def get_files(self, items):
+    def get_files(self, items: Iterable[str]) -> Iterator[str]:
         """
         Get the files from the items.
         """
         return (name for name in items if self.is_file(name))
 
-    def is_path(self, name):
+    def is_path(self, name: str) -> str:
         """
         Is the name a path?
         """
         return os.path.split(name)[0]
 
-    def is_file(self, name):
+    def is_file(self, name: str) -> str:
         """
         Is the name a directory?
         """
         return os.path.split(name)[1]
 
 
-def urlopen_maybe_no_check_cert(url: str) -> Any:
+def urlopen_maybe_no_check_cert(url: str) -> HTTPResponse | addinfourl:
     """Keep the legacy entry point, using default TLS verification everywhere."""
-    from urllib.request import urlopen
-
-    return urlopen(url, timeout=10)
+    return open_resource(url, timeout=10)
 
 
-def get_addons(project, url):
-    """
-    Get addons
-    """
-    LOG.debug("Checking for updated addons...")
-    if not url.startswith(("http://", "https://", "file://")):
-        return []
-    langs = glocale.get_language_list()
-    langs.append("en")
-    # now we have a list of languages to try:
-    fptr = None
-    for lang in langs:
-        addon_url = f"{url}/listings/addons-{lang}.json"
-        LOG.debug("   trying: %s", addon_url)
+def _catalogue(project: str, url: str) -> bytes:
+    """Fetch a single complete listing, trying each localised name at most once."""
+    languages: dict[str, None] = {}
+    for language in (*glocale.get_language_list(), "en"):
+        if re.fullmatch(r"[a-zA-Z][\w.@-]*", language):
+            languages[language] = None
+            languages[re.split(r"[_@.-]", language, maxsplit=1)[0]] = None
+    for language in languages:
+        address = f"{url}/listings/addons-{language}.json"
         try:
-            fptr = urlopen_maybe_no_check_cert(addon_url)
-        except:
-            try:
-                addon_url = f"{url}/listings/addons-{lang[:2]}.json"
-                fptr = urlopen_maybe_no_check_cert(addon_url)
-            except Exception as err:  # some error
-                LOG.warning(
-                    "Failed to open addon metadata for %s %s: %s", lang, addon_url, err
-                )
-                fptr = None
-        if fptr and (fptr.getcode() == 200 or fptr.file):
-            break
-
-    addon_list = []
-    if fptr and (fptr.getcode() == 200 or fptr.file):
-        with closing(fptr):
-            addon_list = json.load(fptr)
-        for plugin_dict in addon_list:
-            if "a" not in plugin_dict:
-                plugin_dict["a"] = 0
-            if "s" not in plugin_dict:
-                plugin_dict["s"] = 0
-            if "h" not in plugin_dict:
-                plugin_dict["h"] = ""
-            plugin_dict["_p"] = project
-            plugin_dict["_u"] = url
-            pmgr = BasePluginManager.get_instance()
-            plugin = pmgr.get_plugin(plugin_dict["i"])
-            if plugin:
-                plugin_dict["_v"] = plugin.version
-    else:
-        LOG.debug("Checking Addons Failed")
-    LOG.debug("Done checking!")
-
-    return addon_list
+            with closing(urlopen_maybe_no_check_cert(address)) as response:
+                return read_limited(response, 16 * 1024 * 1024)
+        except (OSError, HTTPException):
+            continue
+    raise OSError(_("Could not read the add-on catalogue for %s.") % project)
 
 
-def get_all_addons():
+def _validate_entry(entry: object) -> dict[str, Any]:
+    """Separate catalogue fields from installation state owned by this profile."""
+    if not isinstance(entry, dict):
+        raise ValueError
+    row = {key: value for key, value in entry.items() if not key.startswith("_")}
+    row.setdefault("a", 0)
+    row.setdefault("s", 0)
+    row.setdefault("h", "")
+    row.setdefault("d", "")
+    for key in ("i", "n", "d", "v", "z", "h"):
+        if not isinstance(row.get(key), str) or "\x00" in row[key]:
+            raise ValueError
+    for key, choices in (("t", PTYPE), ("a", AUDIENCE), ("s", STATUS)):
+        if type(row.get(key)) is not int or row[key] not in choices:
+            raise ValueError
+    for key in ("do", "rm", "re", "rg"):
+        requirements = row.get(key, [])
+        if not isinstance(requirements, list):
+            raise ValueError
+        for requirement in requirements:
+            if key == "rg":
+                if not isinstance(requirement, list) or len(requirement) != 2:
+                    raise ValueError
+                parts = requirement
+            else:
+                parts = [requirement]
+            if not all(
+                isinstance(part, str) and part.strip() and "\x00" not in part
+                for part in parts
+            ):
+                raise ValueError
+            if key == "rm" and not all(
+                part.isidentifier() for part in requirement.split(".")
+            ):
+                raise ValueError
+    archive = row["z"]
+    if (
+        not all(row[key].strip() for key in ("i", "n", "v"))
+        or member_path(archive).name != archive
+        or not archive.lower().endswith((".zip", ".tar.gz", ".tgz"))
+        or any(character in archive for character in "%?#\r\n\t")
+    ):
+        raise ValueError
+    return row
+
+
+def get_addons(project: str, url: str) -> list[dict[str, Any]]:
+    """Return a complete catalogue or fail without publishing a partial reading."""
+    if urlsplit(url).scheme not in ("http", "https", "file"):
+        raise ValueError(_("Unsupported add-on catalogue for %s.") % project)
+    try:
+        entries = json.loads(_catalogue(project, url.rstrip("/")))
+        if not isinstance(entries, list) or len(entries) > 10000:
+            raise ValueError
+        rows = [_validate_entry(entry) for entry in entries]
+        if len({row["i"] for row in rows}) != len(rows):
+            raise ValueError
+    except (ValueError, RecursionError) as error:
+        raise ValueError(_("Invalid add-on catalogue for %s.") % project) from error
+    manager = BasePluginManager.get_instance()
+    for row in rows:
+        row["_p"] = project
+        row["_u"] = url
+        plugin = manager.get_plugin(row["i"])
+        if plugin:
+            row["_v"] = plugin.version
+    return rows
+
+
+def get_all_addons() -> list[dict[str, Any]]:
     """
     Get addons for all projects
     """
@@ -263,7 +304,7 @@ def get_all_addons():
     return all_addons
 
 
-def available_updates():
+def available_updates() -> list[tuple[str, str, dict[str, Any]]]:
     """
     Check for available updates
     """
@@ -319,89 +360,66 @@ def available_updates():
     return addon_update_list
 
 
-def _addon_files(archive: tarfile.TarFile | zipfile.ZipFile) -> dict[Path, bytes]:
-    """Preflight regular members and read a bounded payload before installation."""
-    files: dict[Path, bytes] = {}
-    remaining = 256 * 1024 * 1024
-    entries = archive.infolist() if isinstance(archive, zipfile.ZipFile) else archive
-    for index, entry in enumerate(entries):
-        if index >= 10000:
-            raise ValueError
-        if isinstance(entry, zipfile.ZipInfo):
-            if entry.is_dir():
-                continue
-            if stat.S_IFMT(entry.external_attr >> 16) not in (0, stat.S_IFREG):
-                raise ValueError
-            name, size = entry.filename, entry.file_size
-        elif isinstance(entry, tarfile.TarInfo):
-            if entry.isdir():
-                continue
-            if not entry.isfile():
-                raise ValueError
-            name, size = entry.name, entry.size
-        else:
-            raise ValueError
-        path = Path(name)
-        if (
-            not path.parts
-            or path.anchor
-            or PureWindowsPath(name).anchor
-            or ".." in path.parts
-            or "\\" in name
-            or ":" in name
-            or any(part.endswith((".", " ")) for part in path.parts)
-            or path in files
-            or not 0 <= size <= remaining
-        ):
-            raise ValueError
-        stream: IO[bytes] | None
-        if isinstance(archive, zipfile.ZipFile) and isinstance(entry, zipfile.ZipInfo):
-            stream = archive.open(entry)
-        elif isinstance(archive, tarfile.TarFile) and isinstance(
-            entry, tarfile.TarInfo
-        ):
-            stream = archive.extractfile(entry)
-        else:
-            raise ValueError
-        if stream is None:
-            raise ValueError
-        with stream:
-            files[path] = stream.read(size + 1)
-        if len(files[path]) != size:
-            raise ValueError
-        remaining -= size
-    return files
+# -------------------------------------------------------------------------
+# AddonArchiveReview
+# -------------------------------------------------------------------------
+@dataclass(frozen=True)
+class AddonArchiveReview:
+    """Read-only inventory with no executable code, paths to install or trust flag."""
+
+    filename: str
+    sha256: str
+    size: int
+    registrations: tuple[str, ...]
+    members: tuple[str, ...]
 
 
-def _install_files(root: Path, files: dict[Path, bytes]) -> None:
-    """Check all destinations before replacing any file in the add-on directory."""
-    root = root.resolve()
-    for path in files:
-        for part in (path, *path.parents):
-            target = root / part
-            if part != path and part in files:
-                raise ValueError
-            if not os.path.lexists(target):
-                continue
-            info = target.lstat()
-            required = stat.S_ISREG if part == path else stat.S_ISDIR
-            if not required(info.st_mode) or (
-                getattr(info, "st_file_attributes", 0)
-                & stat.FILE_ATTRIBUTE_REPARSE_POINT
-            ):
-                raise ValueError
-    for path, data in files.items():
-        target = root / path
-        target.parent.mkdir(exist_ok=True, parents=True)
-        temporary = NamedTemporaryFile(dir=target.parent, delete=False)
-        staged = Path(temporary.name)
-        try:
-            with temporary:
-                temporary.write(data)
-            staged.replace(target)
-        except BaseException:
-            staged.unlink(missing_ok=True)
-            raise
+@contextmanager
+def _open_addon(
+    path: str, content: bytes
+) -> Iterator[zipfile.ZipFile | tarfile.TarFile]:
+    """Open one recognised package type for inspection or installation."""
+    with BytesIO(content) as buffer:
+        filename = urlsplit(path).path if "://" in path else path
+        if filename.lower().endswith(".zip"):
+            with zipfile.ZipFile(buffer) as zipped:
+                yield zipped
+        elif filename.lower().endswith((".tar.gz", ".tgz")):
+            with tarfile.open(fileobj=buffer, mode="r:gz") as tarred:
+                yield tarred
+        else:
+            raise ValueError
+
+
+def inspect_addon_archive(path: Path) -> AddonArchiveReview:
+    """Inventory a selected local file without importing or executing registrations."""
+    try:
+        if not path.is_file():
+            raise ValueError
+        with path.open("rb") as source:
+            content = read_limited(source, 64 * 1024 * 1024)
+        with _open_addon(path.name, content) as archive:
+            files = archive_sizes(archive)
+    except (
+        OSError,
+        EOFError,
+        RuntimeError,
+        ValueError,
+        tarfile.TarError,
+        zipfile.BadZipFile,
+        zlib.error,
+    ) as error:
+        raise ValueError(
+            _("Cannot read the add-on archive or its contents are unsafe.")
+        ) from error
+    members = tuple(sorted(member.as_posix() for member in files))
+    return AddonArchiveReview(
+        path.name,
+        hashlib.sha256(content).hexdigest(),
+        sum(files.values()),
+        tuple(name for name in members if name.endswith(".gpr.py")),
+        members,
+    )
 
 
 def load_addon_file(
@@ -412,25 +430,16 @@ def load_addon_file(
     """
     Load an addon from a URL or file, optionally retaining extracted directories.
     """
+    stream: HTTPResponse | addinfourl | IO[bytes]
     try:
         if path.startswith(("http://", "https://", "ftp://", "file://")):
             stream = urlopen_maybe_no_check_cert(path)
         else:
             stream = open(path, "rb")
-        limit = 64 * 1024 * 1024
         with closing(stream):
-            content = stream.read(limit + 1)
-        if len(content) > limit:
-            raise ValueError
-        with BytesIO(content) as buffer:
-            if path.lower().endswith(".zip"):
-                with zipfile.ZipFile(buffer) as zipped:
-                    files = _addon_files(zipped)
-            elif path.lower().endswith((".tar.gz", ".tgz")):
-                with tarfile.open(fileobj=buffer) as tarred:
-                    files = _addon_files(tarred)
-            else:
-                raise ValueError
+            content = read_limited(stream, 64 * 1024 * 1024)
+        with _open_addon(path, content) as archive:
+            files = archive_files(archive)
     except (
         OSError,
         EOFError,
@@ -476,7 +485,8 @@ def load_addon_file(
             callback(_("No add-on registration was found."))
         return False
     try:
-        _install_files(Path(USER_PLUGINS), files)
+        with package_install(Path(USER_PLUGINS)) as stage:
+            stage(files)
     except (OSError, ValueError):
         if callback:
             callback(_("The add-on installation did not complete. Check its files."))
@@ -497,14 +507,22 @@ def load_addon_file(
 class OpenFileOrStdout:
     """Context manager to open a file or stdout for writing."""
 
-    def __init__(self, filename, encoding=None, errors=None, newline=None):
+    def __init__(
+        self,
+        filename: str | Path,
+        encoding: str | None = None,
+        errors: str | None = None,
+        newline: str | None = None,
+    ) -> None:
+        """Store text output settings until the context opens."""
         self.filename = filename
-        self.filehandle = None
+        self.filehandle: TextIO | None = None
         self.encoding = encoding
         self.errors = errors
         self.newline = newline
 
-    def __enter__(self):
+    def __enter__(self) -> TextIO:
+        """Take ownership of named files, never of standard output."""
         if self.filename == "-":
             self.filehandle = sys.stdout
         else:
@@ -517,7 +535,13 @@ class OpenFileOrStdout:
             )
         return self.filehandle
 
-    def __exit__(self, exc_type, exc_value, traceback):
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> Literal[False]:
+        """Close the file and propagate any exception."""
         if self.filehandle and self.filename != "-":
             self.filehandle.close()
         return False
@@ -531,13 +555,17 @@ class OpenFileOrStdout:
 class OpenFileOrStdin:
     """Context manager to open a file or stdin for reading."""
 
-    def __init__(self, filename, add_mode="", encoding=None):
+    def __init__(
+        self, filename: str | Path, add_mode: str = "", encoding: str | None = None
+    ) -> None:
+        """Store the selected input mode without opening the file yet."""
         self.filename = filename
         self.mode = f"r{add_mode}"
-        self.filehandle = None
+        self.filehandle: IO[str] | IO[bytes] | None = None
         self.encoding = encoding
 
-    def __enter__(self):
+    def __enter__(self) -> IO[str] | IO[bytes]:
+        """Open the selected stream for reading."""
         if self.filename == "-":
             self.filehandle = sys.stdin
         elif self.encoding:
@@ -546,8 +574,14 @@ class OpenFileOrStdin:
             self.filehandle = open(self.filename, self.mode)
         return self.filehandle
 
-    def __exit__(self, exc_type, exc_value, traceback):
-        if self.filename != "-":
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> Literal[False]:
+        """Close only streams created by this context."""
+        if self.filehandle is not None and self.filename != "-":
             self.filehandle.close()
         return False
 
@@ -557,17 +591,35 @@ class OpenFileOrStdin:
 # get_cite function
 #
 # -------------------------------------------------------------------------
-def get_cite():
-    """
-    Function that returns the active cite plugin.
-    """
+@runtime_checkable
+class CitationFormatter(Protocol):
+    """A citation plug-in supplies source text and its labelled references."""
+
+    def format(
+        self, bibliography: "Bibliography", db: "DbReadBase", elocale: "GrampsLocale", /
+    ) -> Iterable[tuple[tuple[object, str], Iterable[tuple[object, str, str]]]]:
+        """Return one source and its references per bibliography entry."""
+        ...
+
+
+def get_cite() -> CitationFormatter | None:
+    """Return a usable configured citation formatter without silently substituting one."""
     plugman = BasePluginManager.get_instance()
+    selected = config.get("preferences.cite-plugin")
     for pdata in plugman.get_reg_cite():
-        if pdata.id != config.get("preferences.cite-plugin"):
+        if pdata.id != selected:
             continue
         module = plugman.load_plugin(pdata)
-        if not module:
-            print(f"Error loading formatter '{pdata.name}': skipping content")
-            continue
-        cite = getattr(module, "Formatter")()
-        return cite
+        try:
+            factory = getattr(module, "Formatter", None)
+            formatter: object = factory() if callable(factory) else None
+            if isinstance(formatter, CitationFormatter) and callable(formatter.format):
+                return formatter
+        except Exception as error:
+            LOG.warning(
+                "Cannot initialise citation formatter: %s", type(error).__name__
+            )
+            return None
+        LOG.warning("The selected plug-in does not provide a citation formatter")
+        return None
+    return None

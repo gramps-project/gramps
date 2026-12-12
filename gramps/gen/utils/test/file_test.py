@@ -30,10 +30,13 @@ File tests.
 #
 # -------------------------------------------------------------------------
 import os
+from http.client import HTTPMessage
 from io import BytesIO
 from pathlib import Path
 import tempfile
 import unittest
+from urllib.request import Request
+from urllib.response import addinfo
 from xml.etree.ElementTree import ParseError
 from xml.sax import SAXException
 
@@ -43,7 +46,14 @@ from xml.sax import SAXException
 #
 # -------------------------------------------------------------------------
 from ...const import USER_HOME, USER_PICTURES, USER_PLUGINS, VERSION
-from ...utils.file import media_path, read_data_tree, settings_parser
+from ...utils.file import (
+    _ResourceRedirects,
+    media_path,
+    open_resource,
+    read_data_tree,
+    read_limited,
+    settings_parser,
+)
 from ...db.utils import make_database
 
 
@@ -79,6 +89,46 @@ class FileTest(unittest.TestCase):
                     filename.write_bytes(declaration)
                     with self.assertRaises(ParseError):
                         read_data_tree(str(filename))
+
+    def test_transfers_reject_short_and_oversized_bodies(self) -> None:
+        """A partial response cannot be used as a complete catalogue or package."""
+        self.assertEqual(read_limited(BytesIO(b"data"), 4), b"data")
+        with self.assertRaises(ValueError):
+            read_limited(BytesIO(b"extra"), 4)
+        headers = HTTPMessage()
+        headers["Content-Length"] = "5"
+        with addinfo(BytesIO(b"data"), headers) as stream, self.assertRaises(OSError):
+            read_limited(stream, 5)
+
+    def test_redirect_policy_keeps_secure_package_sources(self) -> None:
+        """Reject source changes before any network or local file read."""
+        origin = Request("https://fictional.invalid/package")
+        hosts = frozenset({"fictional.invalid"})
+        redirects = _ResourceRedirects(hosts)
+        for target in (
+            "http://fictional.invalid/file",
+            "https://other.invalid/file",
+            "file:///file",
+        ):
+            with self.subTest(target=target):
+                with self.assertRaises(ValueError):
+                    open_resource(target, 1, hosts=hosts)
+                stream = BytesIO()
+                with self.assertRaises(ValueError):
+                    redirects.redirect_request(
+                        origin, stream, 302, "", HTTPMessage(), target
+                    )
+                self.assertTrue(stream.closed)
+        with BytesIO() as stream:
+            result = redirects.redirect_request(
+                origin,
+                stream,
+                302,
+                "",
+                HTTPMessage(),
+                "https://fictional.invalid/archive",
+            )
+            self.assertIsNotNone(result)
 
     def test_mediapath(self):
         """

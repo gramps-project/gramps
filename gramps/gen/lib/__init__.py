@@ -21,76 +21,76 @@
 """The core library of Gramps objects"""
 
 # Dates
-from .date import Date, DateError, Span
+from .date import Date as Date, DateError as DateError, Span as Span
 
 # Secondary objects
 from .secondaryobj import SecondaryObject
-from .address import Address
-from .location import Location
-from .attribute import Attribute
-from .srcattribute import SrcAttribute
-from .dnaattr import DNAAttribute
-from .eventref import EventRef
-from .ldsord import LdsOrd
-from .mediaref import MediaRef
-from .name import Name
-from .placename import PlaceName
-from .placeref import PlaceRef
-from .reporef import RepoRef
-from .surname import Surname
-from .url import Url
-from .childref import ChildRef
+from .address import Address as Address
+from .location import Location as Location
+from .attribute import Attribute as Attribute
+from .srcattribute import SrcAttribute as SrcAttribute
+from .dnaattr import DNAAttribute as DNAAttribute
+from .eventref import EventRef as EventRef
+from .ldsord import LdsOrd as LdsOrd
+from .mediaref import MediaRef as MediaRef
+from .name import Name as Name
+from .placename import PlaceName as PlaceName
+from .placeref import PlaceRef as PlaceRef
+from .reporef import RepoRef as RepoRef
+from .surname import Surname as Surname
+from .url import Url as Url
+from .childref import ChildRef as ChildRef
 
 # Primary objects
-from .primaryobj import PrimaryObject
-from .person import Person
-from .personref import PersonRef
-from .family import Family
-from .event import Event
-from .place import Place
-from .src import Source
-from .media import Media
-from .repo import Repository
-from .note import Note
-from .citation import Citation
+from .primaryobj import PrimaryObject as PrimaryObject
+from .person import Person as Person
+from .personref import PersonRef as PersonRef
+from .family import Family as Family
+from .event import Event as Event
+from .place import Place as Place
+from .src import Source as Source
+from .media import Media as Media
+from .repo import Repository as Repository
+from .note import Note as Note
+from .citation import Citation as Citation
 
 # Table objects
-from .tag import Tag
+from .tag import Tag as Tag
 
 # These are actually metadata
 from .genderstats import GenderStats
-from .researcher import Researcher
+from .researcher import Researcher as Researcher
 
 # Type classes
-from .grampstype import GrampsType
-from .nametype import NameType
-from .attrtype import AttributeType
-from .srcattrtype import SrcAttributeType
-from .dnaattrtype import DNAAttributeType
-from .urltype import UrlType
-from .childreftype import ChildRefType
-from .repotype import RepositoryType
-from .eventtype import EventType
-from .familyreltype import FamilyRelType
-from .srcmediatype import SourceMediaType
-from .eventroletype import EventRoleType
-from .markertype import MarkerType
-from .nameorigintype import NameOriginType
-from .notetype import NoteType
-from .styledtexttagtype import StyledTextTagType
-from .placetype import PlaceType
-from .dnaprovidertype import DNAProviderType
-from .dnatesttype import DNATestType
-from .dnagenomebuildtype import DNAGenomeBuildType
-from .dnatest import DNATest
-from .dnasegment import DNASegment
-from .sharedancestor import SharedAncestor
-from .predictedrelationship import PredictedRelationship
-from .dnamatch import DNAMatch
+from .grampstype import GrampsType as GrampsType
+from .nametype import NameType as NameType
+from .attrtype import AttributeType as AttributeType
+from .srcattrtype import SrcAttributeType as SrcAttributeType
+from .dnaattrtype import DNAAttributeType as DNAAttributeType
+from .urltype import UrlType as UrlType
+from .childreftype import ChildRefType as ChildRefType
+from .repotype import RepositoryType as RepositoryType
+from .eventtype import EventType as EventType
+from .familyreltype import FamilyRelType as FamilyRelType
+from .srcmediatype import SourceMediaType as SourceMediaType
+from .eventroletype import EventRoleType as EventRoleType
+from .markertype import MarkerType as MarkerType
+from .nameorigintype import NameOriginType as NameOriginType
+from .notetype import NoteType as NoteType
+from .styledtexttagtype import StyledTextTagType as StyledTextTagType
+from .placetype import PlaceType as PlaceType
+from .dnaprovidertype import DNAProviderType as DNAProviderType
+from .dnatesttype import DNATestType as DNATestType
+from .dnagenomebuildtype import DNAGenomeBuildType as DNAGenomeBuildType
+from .dnatest import DNATest as DNATest
+from .dnasegment import DNASegment as DNASegment
+from .sharedancestor import SharedAncestor as SharedAncestor
+from .predictedrelationship import PredictedRelationship as PredictedRelationship
+from .dnamatch import DNAMatch as DNAMatch
 
 # Text
-from .styledtexttag import StyledTextTag
-from .styledtext import StyledText
+from .styledtexttag import StyledTextTag as StyledTextTag
+from .styledtext import StyledText as StyledText
 
 # Familysearch
-from .fs.familysearchsync import FamilySearchSync
+from .fs.familysearchsync import FamilySearchSync as FamilySearchSync

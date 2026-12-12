@@ -22,18 +22,18 @@
 Package providing filter rules for Gramps.
 """
 
-from ._allnotes import AllNotes
-from ._hasidof import HasIdOf
-from ._regexpidof import RegExpIdOf
-from ._matchesregexpof import MatchesRegexpOf
+from ._allnotes import AllNotes as AllNotes
+from ._hasidof import HasIdOf as HasIdOf
+from ._regexpidof import RegExpIdOf as RegExpIdOf
+from ._matchesregexpof import MatchesRegexpOf as MatchesRegexpOf
 from ._matchessubstringof import MatchesSubstringOf
-from ._hasreferencecountof import HasReferenceCountOf
-from ._noteprivate import NotePrivate
-from ._matchesfilter import MatchesFilter
-from ._hasnote import HasNote
-from ._changedsince import ChangedSince
-from ._hastag import HasTag
-from ._hastype import HasType
+from ._hasreferencecountof import HasReferenceCountOf as HasReferenceCountOf
+from ._noteprivate import NotePrivate as NotePrivate
+from ._matchesfilter import MatchesFilter as MatchesFilter
+from ._hasnote import HasNote as HasNote
+from ._changedsince import ChangedSince as ChangedSince
+from ._hastag import HasTag as HasTag
+from ._hastype import HasType as HasType
 
 editor_rule_list = [
     AllNotes,

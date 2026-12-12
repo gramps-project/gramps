@@ -21,21 +21,21 @@
 Package providing filter rules for Gramps.
 """
 
-from ._allrepos import AllRepos
-from ._hasidof import HasIdOf
-from ._regexpidof import RegExpIdOf
+from ._allrepos import AllRepos as AllRepos
+from ._hasidof import HasIdOf as HasIdOf
+from ._regexpidof import RegExpIdOf as RegExpIdOf
 from ._hasattribute import HasAttribute
-from ._hasnoteregexp import HasNoteRegexp
+from ._hasnoteregexp import HasNoteRegexp as HasNoteRegexp
 from ._hasnotematchingsubstringof import HasNoteMatchingSubstringOf
 from ._hasnotetype import HasNoteType
 from ._hasnotetag import HasNoteTag
-from ._hasreferencecountof import HasReferenceCountOf
-from ._repoprivate import RepoPrivate
-from ._matchesfilter import MatchesFilter
-from ._hasrepo import HasRepo
-from ._changedsince import ChangedSince
-from ._matchesnamesubstringof import MatchesNameSubstringOf
-from ._hastag import HasTag
+from ._hasreferencecountof import HasReferenceCountOf as HasReferenceCountOf
+from ._repoprivate import RepoPrivate as RepoPrivate
+from ._matchesfilter import MatchesFilter as MatchesFilter
+from ._hasrepo import HasRepo as HasRepo
+from ._changedsince import ChangedSince as ChangedSince
+from ._matchesnamesubstringof import MatchesNameSubstringOf as MatchesNameSubstringOf
+from ._hastag import HasTag as HasTag
 
 editor_rule_list = [
     AllRepos,

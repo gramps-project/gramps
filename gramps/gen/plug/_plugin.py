@@ -29,7 +29,7 @@ class Plugin:
     with the plugin manager
     """
 
-    def __init__(self, name, description, module_name):
+    def __init__(self, name: str, description: str | None, module_name: str) -> None:
         """
         :param name: A friendly name to call this plugin.
             Example: "GEDCOM Import"
@@ -46,7 +46,7 @@ class Plugin:
         self.__desc = description
         self.__mod_name = module_name
 
-    def get_name(self):
+    def get_name(self) -> str:
         """
         Get the name of this plugin.
 
@@ -54,7 +54,7 @@ class Plugin:
         """
         return self.__name
 
-    def get_description(self):
+    def get_description(self) -> str | None:
         """
         Get the description of this plugin.
 
@@ -62,7 +62,7 @@ class Plugin:
         """
         return self.__desc
 
-    def get_module_name(self):
+    def get_module_name(self) -> str:
         """
         Get the name of the module that this plugin lives in.
 

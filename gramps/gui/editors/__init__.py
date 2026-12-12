@@ -19,37 +19,42 @@
 #
 # gui/editors/__init__.py
 
-from .editaddress import EditAddress
-from .editattribute import EditAttribute, EditSrcAttribute
+from .editaddress import EditAddress as EditAddress
+from .editattribute import (
+    EditAttribute as EditAttribute,
+    EditSrcAttribute as EditSrcAttribute,
+)
 from .editchildref import EditChildRef
-from .editcitation import EditCitation
-from .editdate import EditDate
-from .editevent import EditEvent
-from .editeventref import EditEventRef
-from .editfamily import EditFamily
-from .editldsord import EditLdsOrd, EditFamilyLdsOrd
-from .editlocation import EditLocation
-from .editmedia import EditMedia
-from .editmediaref import EditMediaRef
-from .editname import EditName
-from .editnote import EditNote
-from .editperson import EditPerson
-from .editpersonref import EditPersonRef
-from .editplace import EditPlace
-from .editplacename import EditPlaceName
-from .editplaceref import EditPlaceRef
-from .editrepository import EditRepository
-from .editreporef import EditRepoRef
-from .editsource import EditSource
-from .edittaglist import EditTagList
-from .editurl import EditUrl
+from .editcitation import EditCitation as EditCitation
+from .editdate import EditDate as EditDate
+from .editevent import EditEvent as EditEvent
+from .editeventref import EditEventRef as EditEventRef
+from .editfamily import EditFamily as EditFamily
+from .editldsord import EditLdsOrd as EditLdsOrd, EditFamilyLdsOrd as EditFamilyLdsOrd
+from .editlocation import EditLocation as EditLocation
+from .editmedia import EditMedia as EditMedia
+from .editmediaref import EditMediaRef as EditMediaRef
+from .editname import EditName as EditName
+from .editnote import EditNote as EditNote
+from .editperson import EditPerson as EditPerson
+from .editpersonref import EditPersonRef as EditPersonRef
+from .editplace import EditPlace as EditPlace
+from .editplacename import EditPlaceName as EditPlaceName
+from .editplaceref import EditPlaceRef as EditPlaceRef
+from .editrepository import EditRepository as EditRepository
+from .editreporef import EditRepoRef as EditRepoRef
+from .editsource import EditSource as EditSource
+from .edittaglist import EditTagList as EditTagList
+from .editurl import EditUrl as EditUrl
 from .editlink import EditLink
-from .filtereditor import FilterEditor, EditFilter
-from .editdnatest import EditDNATest
-from .editdnamatch import EditDNAMatch
-from .editdnasegment import EditDNASegment
-from .editsharedancestor import EditSharedAncestor
-from .editpredictedrelationship import EditPredictedRelationship
+from .filtereditor import FilterEditor as FilterEditor, EditFilter as EditFilter
+from .editdnatest import EditDNATest as EditDNATest
+from .editdnamatch import EditDNAMatch as EditDNAMatch
+from .editdnasegment import EditDNASegment as EditDNASegment
+from .editsharedancestor import EditSharedAncestor as EditSharedAncestor
+from .editpredictedrelationship import (
+    EditPredictedRelationship as EditPredictedRelationship,
+)
 from gramps.gen.lib import (
     Person,
     Family,

@@ -17,4 +17,4 @@
 # with this program; if not, see <https://www.gnu.org/licenses/>.
 #
 
-from .conversion_21 import convert_21
+from .conversion_21 import convert_21 as convert_21

@@ -19,6 +19,8 @@
 
 "Export Plugin Framework"
 
-from ._exportassistant import ExportAssistant
-from ._exportoptions import WriterOptionBox
-from ._exportoptions import WriterOptionBoxWithCompression
+from ._exportassistant import ExportAssistant as ExportAssistant
+from ._exportoptions import WriterOptionBox as WriterOptionBox
+from ._exportoptions import (
+    WriterOptionBoxWithCompression as WriterOptionBoxWithCompression,
+)

@@ -40,7 +40,7 @@ import sys
 import tempfile
 import time
 from urllib.parse import urlparse
-from urllib.request import urlopen, url2pathname
+from urllib.request import url2pathname
 
 # -------------------------------------------------------------------------
 #
@@ -50,6 +50,7 @@ from urllib.request import urlopen, url2pathname
 from gramps.gen.plug import BasePluginManager
 from gramps.gen.plug._import import ImportPlugin
 from gramps.gen.user import User
+from gramps.gen.utils.file import open_resource
 from gramps.gen.config import config
 from gramps.gen.constfunc import win
 from gramps.gen.db.dbconst import DBLOGNAME, DBBACKEND, DBMODE_R, NAME_FILE
@@ -399,7 +400,7 @@ class CLIDbManager:
                 staged = os.path.join(folder, "input" + extension)
                 try:
                     with (
-                        urlopen(remote, timeout=30) as source,
+                        open_resource(remote, timeout=30) as source,
                         open(staged, "xb") as output,
                     ):
                         length = source.headers.get("Content-Length")

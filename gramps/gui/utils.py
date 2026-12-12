@@ -883,8 +883,12 @@ class AvailableUpdates(threading.Thread):
     def emit_update_available(self):
         self.uistate.emit("update-available", (self.addon_update_list,))
 
-    def run(self):
-        self.addon_update_list = available_updates()
+    def run(self) -> None:
+        """Leave the last successful check unchanged when a catalogue is unavailable."""
+        try:
+            self.addon_update_list = available_updates()
+        except (OSError, ValueError):
+            return
         if len(self.addon_update_list) > 0:
             GLib.idle_add(self.emit_update_available)
 

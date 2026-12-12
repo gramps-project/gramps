@@ -63,13 +63,16 @@ import io
 import json
 import logging
 import os
+from pathlib import Path
 import platform
 import re
 import ssl
 import subprocess
 import sys
-import urllib.request
+from typing import TypeGuard, TypedDict
+from urllib.parse import urlsplit
 import zipfile
+import zlib
 
 # -------------------------------------------------------------------------
 #
@@ -77,6 +80,8 @@ import zipfile
 #
 # -------------------------------------------------------------------------
 from ..const import GRAMPS_LOCALE as glocale
+from .file import open_resource, read_limited
+from .packages import StageFiles, archive_files, package_install
 
 _ = glocale.translation.sgettext
 
@@ -186,6 +191,74 @@ def is_frozen() -> bool:
 # -------------------------------------------------------------------------
 class PyPIInstallError(Exception):
     """Raised when a package cannot be installed from PyPI."""
+
+
+# -------------------------------------------------------------------------
+# _ReleaseFile
+# -------------------------------------------------------------------------
+class _ReleaseFile(TypedDict, total=False):
+    """Fields used for selecting and verifying a distribution."""
+
+    filename: str
+    url: str
+    digests: dict[str, str]
+    yanked: bool
+    requires_python: str | None
+
+
+# -------------------------------------------------------------------------
+# _ProjectInfo
+# -------------------------------------------------------------------------
+class _ProjectInfo(TypedDict, total=False):
+    """Requirements reported by the project index."""
+
+    name: str
+    requires_dist: list[str] | None
+
+
+# -------------------------------------------------------------------------
+# _Project
+# -------------------------------------------------------------------------
+class _Project(TypedDict, total=False):
+    """Metadata consumed by the three installation passes."""
+
+    info: _ProjectInfo
+    urls: list[_ReleaseFile]
+    releases: dict[str, list[_ReleaseFile]]
+
+
+def _valid_project(data: object) -> TypeGuard[_Project]:
+    """Check the structure once before caching any response from the index."""
+    if not isinstance(data, dict) or not isinstance(data.get("info"), dict):
+        return False
+    if not isinstance(data["info"].get("name"), str):
+        return False
+    requirements = data["info"].get("requires_dist")
+    if requirements is not None and (
+        not isinstance(requirements, list)
+        or not all(isinstance(item, str) for item in requirements)
+    ):
+        return False
+    releases = data.get("releases", {})
+    if not isinstance(releases, dict):
+        return False
+    for files in (data.get("urls"), *releases.values()):
+        if not isinstance(files, list):
+            return False
+        for item in files:
+            if not isinstance(item, dict) or not all(
+                isinstance(item.get(key), str) for key in ("filename", "url")
+            ):
+                return False
+            digests = item.get("digests", {})
+            if (
+                not isinstance(digests, dict)
+                or not all(isinstance(value, str) for value in digests.values())
+                or not isinstance(item.get("yanked", False), bool)
+                or not isinstance(item.get("requires_python"), (str, type(None)))
+            ):
+                return False
+    return True
 
 
 # -------------------------------------------------------------------------
@@ -415,7 +488,7 @@ def _compatible_tags() -> tuple[set[str], set[str], set[str]]:
     return _COMPAT_TAGS
 
 
-def _is_compatible_wheel(file_info: dict) -> bool:
+def _is_compatible_wheel(file_info: _ReleaseFile) -> bool:
     """
     Return True if *file_info* describes a wheel compatible with the current
     Python interpreter and platform.
@@ -449,18 +522,23 @@ def _fetch_url(url: str) -> bytes:
     ``TimeoutError`` if the server does not respond within ``_FETCH_TIMEOUT``
     seconds.
     """
-    ctx = _ssl_context()
-    with urllib.request.urlopen(url, context=ctx, timeout=_FETCH_TIMEOUT) as resp:
-        return resp.read()
+    metadata = urlsplit(url).path.endswith("/json")
+    host = "pypi.org" if metadata else "files.pythonhosted.org"
+    with open_resource(
+        url, timeout=_FETCH_TIMEOUT, context=_ssl_context(), hosts=frozenset({host})
+    ) as response:
+        return read_limited(response, (32 if metadata else 256) * 1024 * 1024)
 
 
-@functools.cache
-def _pypi_metadata(package: str) -> dict:
+@functools.lru_cache(maxsize=32)
+def _pypi_metadata(package: str) -> _Project:
     """Return the PyPI JSON metadata dict for *package*.
 
     Results are cached per package name so that the gather pass and the
     install pass share the same response without a second network round-trip.
     """
+    if not re.fullmatch(r"[a-zA-Z0-9](?:[a-zA-Z0-9._-]*[a-zA-Z0-9])?", package):
+        raise PyPIInstallError(_("Invalid Python package name."))
     url = _PYPI_JSON_URL.format(package=package)
     LOG.debug("Fetching PyPI metadata: %s", url)
     try:
@@ -470,7 +548,13 @@ def _pypi_metadata(package: str) -> dict:
             _("Cannot reach PyPI for package '%s': %s") % (package, exc)
             + _ssl_cert_hint(exc)
         ) from exc
-    return json.loads(data)
+    try:
+        project: object = json.loads(data)
+        if not _valid_project(project):
+            raise ValueError
+        return project
+    except (ValueError, RecursionError) as error:
+        raise PyPIInstallError(_("Invalid metadata for '%s'.") % package) from error
 
 
 def _version_sort_key(version: str) -> tuple[int, ...]:
@@ -509,12 +593,12 @@ def _is_prerelease(version: str) -> bool:
     return bool(_PRERELEASE_RE.search(version))
 
 
-def _is_yanked(file_info: dict) -> bool:
+def _is_yanked(file_info: _ReleaseFile) -> bool:
     """Return True if the PyPI file entry is marked as yanked."""
     return bool(file_info.get("yanked", False))
 
 
-def _requires_python_ok(file_info: dict) -> bool:
+def _requires_python_ok(file_info: _ReleaseFile) -> bool:
     """Return True if the wheel's ``requires_python`` is satisfied by the
     running interpreter, or if no ``requires_python`` field is present.
 
@@ -527,7 +611,9 @@ def _requires_python_ok(file_info: dict) -> bool:
     return _satisfies_spec(current, spec)
 
 
-def _pick_wheel(meta: dict, package: str, version: str | None = None) -> dict:
+def _pick_wheel(
+    meta: _Project, package: str, version: str | None = None
+) -> _ReleaseFile:
     """
     Return the file entry for the best wheel in *meta* for the current platform.
 
@@ -592,7 +678,7 @@ def _pick_wheel(meta: dict, package: str, version: str | None = None) -> dict:
     )
 
 
-def _is_pure_wheel(file_info: dict) -> bool:
+def _is_pure_wheel(file_info: _ReleaseFile) -> bool:
     """Return True if *file_info* describes a pure-Python wheel."""
     filename = file_info.get("filename", "")
     if not filename.endswith(".whl"):
@@ -966,11 +1052,10 @@ def _gather_requirements(
     if canonical in seen:
         return
     seen.add(canonical)
-    # If already importable, skip: the install pass will also skip it, so its
-    # transitive constraints do not affect the resolution outcome.
     try:
         importlib.import_module(canonical)
-        return
+        if _version_satisfies(canonical, ",".join(specs.get(canonical, []))):
+            return
     except ImportError:
         pass
     try:
@@ -1218,18 +1303,41 @@ def install_package(
 
     # Pass 3: install with pinned versions from the resolver.
     installed: list[str] = []
-    _install_one(package, target, installed, set(), extras=extras, resolved=resolved)
+    try:
+        with package_install(Path(target)) as stage:
+            _install_one(
+                package,
+                stage,
+                installed,
+                set(),
+                extras=extras,
+                resolved=resolved,
+                constraints=specs,
+            )
+    except (
+        OSError,
+        EOFError,
+        ValueError,
+        RuntimeError,
+        zipfile.BadZipFile,
+        zlib.error,
+    ) as error:
+        raise PyPIInstallError(
+            _("Could not safely install the files for '%s'.") % package
+        ) from error
+    importlib.invalidate_caches()
     return installed
 
 
 def _install_one(
     package: str,
-    target: str,
+    stage: StageFiles,
     installed: list[str],
     seen: set[str],
     version_spec: str = "",
     extras: frozenset[str] = frozenset(),
     resolved: dict[str, str] | None = None,
+    constraints: dict[str, list[str]] | None = None,
 ) -> None:
     """
     Recursively install *package* and its applicable dependencies.
@@ -1250,6 +1358,8 @@ def _install_one(
     seen.add(canonical)
 
     resolved_ver: str | None = resolved.get(canonical) if resolved is not None else None
+    if constraints and canonical in constraints:
+        version_spec = ",".join([*constraints[canonical], version_spec]).strip(",")
 
     # Skip if already importable and the installed version satisfies the spec.
     try:
@@ -1269,13 +1379,15 @@ def _install_one(
     except ImportError:
         pass
 
-    LOG.info("Installing '%s' from PyPI into %s", package, target)
+    LOG.info("Preparing '%s' from PyPI", package)
     meta = _pypi_metadata(package)
     file_info = _pick_wheel(meta, package, version=resolved_ver)
 
     url = file_info["url"]
     filename = file_info["filename"]
     expected_sha256 = file_info.get("digests", {}).get("sha256", "")
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", expected_sha256):
+        raise PyPIInstallError(_("Missing or invalid SHA-256 for '%s'.") % filename)
 
     LOG.debug("Downloading %s", url)
     try:
@@ -1285,28 +1397,45 @@ def _install_one(
             _("Failed to download '%s': %s") % (filename, exc) + _ssl_cert_hint(exc)
         ) from exc
 
-    if expected_sha256:
-        _verify_sha256(data, expected_sha256, filename)
+    _verify_sha256(data, expected_sha256.lower(), filename)
 
     with zipfile.ZipFile(io.BytesIO(data)) as whl:
-        # Some packages have a PyPI name that differs from their importable
-        # name (e.g. "Pillow" imports as "PIL").  top_level.txt lists the
-        # actual importable names; if any are already present, skip extraction.
+        files = archive_files(whl, limit=512 * 1024 * 1024, max_entries=50000)
+        if not files:
+            raise PyPIInstallError(_("The wheel '%s' is empty.") % filename)
         for top_name in _top_level_names(whl):
             try:
                 importlib.import_module(top_name)
+            except ImportError:
+                continue
+            if _version_satisfies(canonical, version_spec):
                 LOG.debug(
                     "'%s' already importable as '%s', skipping.", package, top_name
                 )
                 return
-            except ImportError:
-                pass
         wheel_meta = _wheel_metadata(whl)
-        whl.extractall(target)
+        if version_spec and (
+            not wheel_meta.get("version")
+            or not _satisfies_spec(wheel_meta["version"], version_spec)
+        ):
+            raise PyPIInstallError(
+                _("The wheel '%s' does not satisfy %s.") % (filename, version_spec)
+            )
+        stage(files)
+    del files, data, whl
 
     installed.append(package)
-    LOG.info("Installed '%s'.", package)
+    LOG.info("Staged '%s'.", package)
 
     # Install applicable direct dependencies (platform-conditional and extras-aware)
     for dep_name, dep_spec, dep_extras in _direct_dependencies(wheel_meta, extras):
-        _install_one(dep_name, target, installed, seen, dep_spec, dep_extras, resolved)
+        _install_one(
+            dep_name,
+            stage,
+            installed,
+            seen,
+            dep_spec,
+            dep_extras,
+            resolved,
+            constraints,
+        )

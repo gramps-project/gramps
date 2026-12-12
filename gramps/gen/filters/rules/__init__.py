@@ -67,20 +67,22 @@ _Everything                  Match every object in the database
 
 # Need to expose this to be available for filter plugins:
 # the plugins should say: from .. import Rule
-from ._rule import Rule
+from ._rule import Rule as Rule
 
 from ._everything import Everything
-from ._hasgrampsid import HasGrampsId
-from ._regexpidbase import RegExpIdBase
+from ._hasgrampsid import HasGrampsId as HasGrampsId
+from ._regexpidbase import RegExpIdBase as RegExpIdBase
 from ._isprivate import IsPrivate
 from ._ispublic import IsPublic
-from ._hastextmatchingsubstringof import HasTextMatchingSubstringOf
+from ._hastextmatchingsubstringof import (
+    HasTextMatchingSubstringOf as HasTextMatchingSubstringOf,
+)
 from ._hastextmatchingregexpof import HasTextMatchingRegexpOf
-from ._matchesfilterbase import MatchesFilterBase
+from ._matchesfilterbase import MatchesFilterBase as MatchesFilterBase
 from ._matchescitationfilterbase import MatchesCitationFilterBase
-from ._matcheseventfilterbase import MatchesEventFilterBase
+from ._matcheseventfilterbase import MatchesEventFilterBase as MatchesEventFilterBase
 from ._matchessourceconfidencebase import MatchesSourceConfidenceBase
-from ._matchessourcefilterbase import MatchesSourceFilterBase
+from ._matchessourcefilterbase import MatchesSourceFilterBase as MatchesSourceFilterBase
 from ._changedsincebase import ChangedSinceBase
 
 # object filters

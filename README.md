@@ -35,6 +35,13 @@ from the first available result to return to search, or **Enter** in the search
 field to run the first enabled match. Long labels wrap and shortcut hints move
 below commands when the window is narrow or text is large.
 
+In **Help → Plugin Manager → Review archive**, choose a local `.zip`, `.tgz`
+or `.tar.gz` add-on. The inventory shows registration files, expanded size
+and a SHA-256 digest. Copy the digest to compare it with a trusted publisher's
+value. The review neither installs nor runs the add-on. A matching digest
+does not prove the code is safe. Use **Addon Manager** separately to install
+only add-ons you trust. Installation can run Python registration code.
+
 Please read [**COPYING**](COPYING) first.
 
 Please read [**INSTALL**](INSTALL) if you intend to build from source.
@@ -93,6 +100,17 @@ flowchart TD
     S --> A
     O -->|No| T[Keep original tree]
     R -->|No| T
+    subgraph Add-ons
+        Archive[Local archive] --> Review[Worker verifies and counts members]
+        Review --> Inventory[Read-only inventory and digest]
+        Catalogue[Enabled catalogues] --> Choice[Explicit install or update]
+        Choice --> Requirements[Check requirements and installation preference]
+        Requirements --> Register[Run trusted registration code and check compatibility]
+        Register --> Stage[Stage add-on files on the destination volume]
+        Stage --> Publish{All replacements successful?}
+        Publish -->|No| Restore[Attempt to restore prior files and report failure]
+        Publish -->|Yes| Activate[Rescan and activate or request restart]
+    end
 ```
 
 The [developer guide](docs/developer_guide.rst) covers the storage API,
@@ -103,6 +121,9 @@ using a fresh absolute `GRAMPSHOME` for fictional test trees.
 
 For automated reports, check the process exit status before using the result.
 A failed report or an explicit import or export failure stops later actions.
+If endnotes cannot be formatted, check the selected citation formatter in
+Preferences. When reporting a rendering problem, include the renderer and
+status or stage rather than sharing the family graph or your file paths.
 If Undo reports a newer edit, reopen the tree and review the current record.
 Undo is local to an editing session, not a substitute for a backup.
 

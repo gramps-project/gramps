@@ -452,7 +452,7 @@ class PluginCatalogue(Gtk.Box):
                 (
                     plugin.name,
                     plugin.id,
-                    plugin.description,
+                    plugin.description or "",
                     category,
                     " ".join(plugin.authors),
                 )
@@ -464,7 +464,7 @@ class PluginCatalogue(Gtk.Box):
                     plugin.name,
                     category,
                     search + " " + state.casefold(),
-                    plugin.description,
+                    plugin.description or "",
                     state,
                 )
             )
@@ -485,9 +485,9 @@ class PluginCatalogue(Gtk.Box):
                     )
                 )
         for issue in issues:
-            plugin = issue.plugin
-            name = plugin.name if plugin else Path(issue.path).name
-            category = plugin_category(plugin) if plugin else _("Registration file")
+            affected = issue.plugin
+            name = affected.name if affected else Path(issue.path).name
+            category = plugin_category(affected) if affected else _("Registration file")
             state = self.entry_state(issue)
             search = " ".join(
                 (
@@ -496,7 +496,7 @@ class PluginCatalogue(Gtk.Box):
                     state,
                     issue.message,
                     issue.path,
-                    plugin.id if plugin else "",
+                    affected.id if affected else "",
                 )
             ).casefold()
             self.store.append((issue, name, category, search, issue.message, state))

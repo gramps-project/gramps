@@ -33,7 +33,9 @@ importers, exporters, quick reports, and document generators.
 #
 # -------------------------------------------------------------------------
 import os
-from gi.repository import Gtk, GdkPixbuf, Gdk
+from threading import RLock
+from types import ModuleType
+from gi.repository import Gtk
 
 # -------------------------------------------------------------------------
 #
@@ -41,10 +43,8 @@ from gi.repository import Gtk, GdkPixbuf, Gdk
 #
 # -------------------------------------------------------------------------
 from gramps.gen.utils.callback import Callback
-from gramps.gen.plug import BasePluginManager, PluginRegister
-from gramps.gen.constfunc import win
+from gramps.gen.plug import BasePluginManager, PluginData
 from gramps.gen.config import config
-from gramps.gen.const import ICON
 
 
 # -------------------------------------------------------------------------
@@ -59,18 +59,26 @@ class GuiPluginManager(Callback):
     setting
     """
 
-    __instance = None
+    __instance: "GuiPluginManager | int | None" = None
+    __lock = RLock()
     __signals__ = {"plugins-reloaded": None}
 
     @staticmethod
-    def get_instance():
+    def get_instance() -> "GuiPluginManager":
         """Use this function to get the instance of the PluginManager"""
-        if GuiPluginManager.__instance is None:
-            GuiPluginManager.__instance = 1  # Set to 1 for __init__()
-            GuiPluginManager.__instance = GuiPluginManager()
-        return GuiPluginManager.__instance
+        with GuiPluginManager.__lock:
+            if GuiPluginManager.__instance is None:
+                GuiPluginManager.__instance = 1
+                try:
+                    GuiPluginManager.__instance = GuiPluginManager()
+                except BaseException:
+                    GuiPluginManager.__instance = None
+                    raise
+            if isinstance(GuiPluginManager.__instance, int):
+                raise RuntimeError("Recursive GUI plug-in manager initialisation")
+            return GuiPluginManager.__instance
 
-    def __init__(self):
+    def __init__(self) -> None:
         """This function should only be run once by get_instance()"""
         if GuiPluginManager.__instance != 1:
             raise Exception(
@@ -79,11 +87,11 @@ class GuiPluginManager(Callback):
 
         Callback.__init__(self)
         self.basemgr = BasePluginManager.get_instance()
-        self.__hidden_plugins = set(config.get("plugin.hiddenplugins"))
-        # self.__hidden_changed() # See bug 9561
+        self.__hidden_plugins: set[str] = set(config.get("plugin.hiddenplugins"))
 
-    def load_plugin(self, pdata):
-        if not self.is_loaded(pdata.id):
+    def load_plugin(self, pdata: PluginData) -> ModuleType | None:
+        """Make plug-in icons available before loading the implementation."""
+        if not self.basemgr.is_loaded(pdata.id):
             # load stock icons before import, only gui needs this
             if pdata.icons:
                 if pdata.icondir and os.path.isdir(pdata.icondir):
@@ -96,29 +104,31 @@ class GuiPluginManager(Callback):
                 theme.append_search_path(dir)
         return self.basemgr.load_plugin(pdata)
 
-    def reload_plugins(self):
+    def reload_plugins(self) -> None:
+        """Notify views only after the refreshed registrations are available."""
         self.basemgr.reload_plugins()
         self.emit("plugins-reloaded")
 
     def __getattr__(self, name):
         return getattr(self.basemgr, name)
 
-    def __hidden_changed(self, *args):
+    def __hidden_changed(self, *args: object) -> None:
+        """Rebuild managed choices and refresh subscribers after a visibility change."""
         # if hidden changed, stored data must be emptied as it could contain
         # something that now must be hidden
-        self.empty_managed_plugins()
+        self.basemgr.empty_managed_plugins()
         # objects that need to know if the plugins available changed, are
         # listening to this signal to update themselves. If a plugin becomes
         # (un)hidden, this should happen, so we emit.
         self.emit("plugins-reloaded")
 
-    def get_hidden_plugin_ids(self):
+    def get_hidden_plugin_ids(self) -> set[str]:
         """
         Returns copy of the set hidden plugin ids
         """
         return self.__hidden_plugins.copy()
 
-    def hide_plugin(self, id):
+    def hide_plugin(self, id: str) -> None:
         """Hide plugin with given id. This will hide the plugin so queries do
         not return it anymore, and write this change to the config.
         Note that config will then emit a signal
@@ -128,120 +138,67 @@ class GuiPluginManager(Callback):
         config.save()
         self.__hidden_changed()
 
-    def unhide_plugin(self, id):
+    def unhide_plugin(self, id: str) -> None:
         """Unhide plugin with given id. This will unhide the plugin so queries
         return it again, and write this change to the config
         """
-        self.__hidden_plugins.remove(id)
+        self.__hidden_plugins.discard(id)
         config.set("plugin.hiddenplugins", list(self.__hidden_plugins))
         config.save()
         self.__hidden_changed()
 
-    def get_reg_reports(self, gui=True):
-        """Return list of non hidden registered reports
-        :Param gui: bool indicating if GUI reports or CLI reports must be
-        returned
-        """
-        return [
-            plg
-            for plg in self.basemgr.get_reg_reports(gui)
-            if plg.id not in self.__hidden_plugins
-        ]
+    def _visible(self, registrations: list[PluginData]) -> list[PluginData]:
+        """Keep registry order while applying the current desktop visibility set."""
+        return [item for item in registrations if item.id not in self.__hidden_plugins]
 
-    def get_reg_tools(self, gui=True):
-        """Return list of non hidden  registered tools
-        :Param gui: bool indicating if GUI reports or CLI reports must be
-        returned
-        """
-        return [
-            plg
-            for plg in self.basemgr.get_reg_tools(gui)
-            if plg.id not in self.__hidden_plugins
-        ]
+    def get_reg_reports(self, gui: bool = True) -> list[PluginData]:
+        """Return visible reports."""
+        return self._visible(self.basemgr.get_reg_reports(gui))
 
-    def get_reg_views(self):
-        """Return list of non hidden registered views"""
-        return [
-            plg
-            for plg in self.basemgr.get_reg_views()
-            if plg.id not in self.__hidden_plugins
-        ]
+    def get_reg_tools(self, gui: bool = True) -> list[PluginData]:
+        """Return visible tools."""
+        return self._visible(self.basemgr.get_reg_tools(gui))
 
-    def get_reg_quick_reports(self):
-        """Return list of non hidden  registered quick reports"""
-        return [
-            plg
-            for plg in self.basemgr.get_reg_quick_reports()
-            if plg.id not in self.__hidden_plugins
-        ]
+    def get_reg_views(self) -> list[PluginData]:
+        """Return visible views."""
+        return self._visible(self.basemgr.get_reg_views())
 
-    def get_reg_mapservices(self):
-        """Return list of non hidden  registered mapservices"""
-        return [
-            plg
-            for plg in self.basemgr.get_reg_mapservices()
-            if plg.id not in self.__hidden_plugins
-        ]
+    def get_reg_quick_reports(self) -> list[PluginData]:
+        """Return visible quick reports."""
+        return self._visible(self.basemgr.get_reg_quick_reports())
 
-    def get_reg_bookitems(self):
-        """Return list of non hidden  reports registered as bookitem"""
-        return [
-            plg
-            for plg in self.basemgr.get_reg_bookitems()
-            if plg.id not in self.__hidden_plugins
-        ]
+    def get_reg_mapservices(self) -> list[PluginData]:
+        """Return visible map services."""
+        return self._visible(self.basemgr.get_reg_mapservices())
 
-    def get_reg_gramplets(self):
-        """Return list of non hidden  reports registered as bookitem"""
-        return [
-            plg
-            for plg in self.basemgr.get_reg_gramplets()
-            if plg.id not in self.__hidden_plugins
-        ]
+    def get_reg_bookitems(self) -> list[PluginData]:
+        """Return visible book items."""
+        return self._visible(self.basemgr.get_reg_bookitems())
 
-    def get_reg_sidebars(self):
-        """Return list of non hidden registered sidebars"""
-        return [
-            plg
-            for plg in self.basemgr.get_reg_sidebars()
-            if plg.id not in self.__hidden_plugins
-        ]
+    def get_reg_gramplets(self) -> list[PluginData]:
+        """Return visible research widgets."""
+        return self._visible(self.basemgr.get_reg_gramplets())
 
-    def get_reg_importers(self):
-        """Return list of registered importers"""
-        return [
-            plg
-            for plg in self.basemgr.get_reg_importers()
-            if plg.id not in self.__hidden_plugins
-        ]
+    def get_reg_sidebars(self) -> list[PluginData]:
+        """Return visible sidebars."""
+        return self._visible(self.basemgr.get_reg_sidebars())
 
-    def get_reg_exporters(self):
-        """Return list of registered exporters"""
-        return [
-            plg
-            for plg in self.basemgr.get_reg_exporters()
-            if plg.id not in self.__hidden_plugins
-        ]
+    def get_reg_importers(self) -> list[PluginData]:
+        """Return visible importers."""
+        return self._visible(self.basemgr.get_reg_importers())
 
-    def get_reg_docgens(self):
-        """Return list of registered docgen"""
-        return [
-            plg
-            for plg in self.basemgr.get_reg_docgens()
-            if plg.id not in self.__hidden_plugins
-        ]
+    def get_reg_exporters(self) -> list[PluginData]:
+        """Return visible exporters."""
+        return self._visible(self.basemgr.get_reg_exporters())
 
-    def get_reg_databases(self):
-        """Return list of non hidden registered database backends"""
-        return [
-            plg
-            for plg in self.basemgr.get_reg_databases()
-            if plg.id not in self.__hidden_plugins
-        ]
+    def get_reg_docgens(self) -> list[PluginData]:
+        """Return visible document generators."""
+        return self._visible(self.basemgr.get_reg_docgens())
 
-    def get_reg_general(self, category=None):
-        return [
-            plg
-            for plg in self.basemgr.get_reg_general(category)
-            if plg.id not in self.__hidden_plugins
-        ]
+    def get_reg_databases(self) -> list[PluginData]:
+        """Return visible databases."""
+        return self._visible(self.basemgr.get_reg_databases())
+
+    def get_reg_general(self, category: str | None = None) -> list[PluginData]:
+        """Return visible general plug-ins in the requested category."""
+        return self._visible(self.basemgr.get_reg_general(category))

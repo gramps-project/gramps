@@ -42,6 +42,24 @@ from ..requirements import Requirements, tool_version
 
 
 class ToolVersionTest(unittest.TestCase):
+    def test_unavailable_submodule_is_retryable(self) -> None:
+        """An absent parent or native library should not stop the catalogue."""
+        requirements = Requirements()
+        with (
+            patch(
+                "gramps.gen.utils.requirements.find_spec",
+                side_effect=[ModuleNotFoundError, object(), object()],
+            ),
+            patch(
+                "gramps.gen.utils.requirements.import_module",
+                side_effect=[OSError, object()],
+            ),
+        ):
+            self.assertFalse(requirements.check_mod("fictional.submodule"))
+            self.assertFalse(requirements.check_mod("fictional.submodule"))
+            self.assertTrue(requirements.check_mod("fictional.submodule"))
+        self.assertFalse(requirements.check_gi(["Gtk"]))
+
     def test_no_console_and_full_version(self) -> None:
         """Version detection does not use the terminal encoding or fixed slices."""
         with patch.object(sys, "stdin", None), patch.object(subprocess, "run") as run:

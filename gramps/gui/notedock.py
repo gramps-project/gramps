@@ -353,7 +353,9 @@ class NoteDraft(Gtk.Box):
             Gdk.KEY_u: "UNDERLINE",
             Gdk.KEY_z: "STRedo" if shift else "STUndo",
         }.get(key)
-        action = self.actions.act_group.lookup_action(name) if name else None
+        if not name or self.actions.act_group is None:
+            return False
+        action = self.actions.act_group.lookup_action(name)
         if action is None:
             return False
         if not self.editor.get_editable() or not action.get_enabled():

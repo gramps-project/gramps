@@ -96,7 +96,7 @@ class ImportPlugin(Plugin):
         """Return why this importer cannot provide a read-only assessment."""
         return self.__analysis_unavailable_reason
 
-    def get_extension(self):
+    def get_extension(self) -> str:
         """
         Get the extension for the files imported by this plugin.
 

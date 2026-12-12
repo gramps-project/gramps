@@ -31,9 +31,18 @@ File and folder related utility functions
 import os
 import sys
 import shutil
+import stat
 import tempfile
 import hashlib
 import logging
+from http.client import HTTPMessage, HTTPResponse
+from io import BytesIO
+from ssl import SSLContext
+from typing import IO, Protocol
+from urllib.error import HTTPError
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
+from urllib.response import addinfourl
 from xml.etree import ElementTree
 from xml.sax import SAXException, handler, make_parser
 from xml.sax.xmlreader import XMLReader
@@ -45,7 +54,7 @@ LOG = logging.getLogger(".gen.utils.file")
 # Gramps modules
 #
 # -------------------------------------------------------------------------
-from ..constfunc import win, mac, get_env_var
+from ..constfunc import win
 from ..const import USER_HOME, USER_PICTURES, ENV, GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
@@ -100,7 +109,99 @@ def read_data_tree(filename: str) -> "ElementTree.ElementTree[ElementTree.Elemen
         return ElementTree.parse(source, parser=parser)
 
 
-def find_file(filename):
+def parse_data_fragment(xml: str | bytes) -> ElementTree.Element:
+    """Read a menu or toolbar fragment using the same local-data policy."""
+    parser = ElementTree.XMLParser(target=_DataTreeBuilder())
+    parser.feed(xml)
+    return parser.close()
+
+
+# -------------------------------------------------------------------------
+# _ResourceRedirects
+# -------------------------------------------------------------------------
+class _ResourceRedirects(HTTPRedirectHandler):
+    """Keep redirects on the web and never downgrade a secure transfer."""
+
+    def __init__(self, hosts: frozenset[str] | None) -> None:
+        """Optionally limit all hops to a particular package service."""
+        self.hosts = hosts
+
+    def redirect_request(
+        self,
+        req: Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: HTTPMessage,
+        newurl: str,
+    ) -> Request | None:
+        """Check the next address before the opener issues a second request."""
+        try:
+            schemes = ("https",) if req.type == "https" else ("http", "https")
+            _check_address(newurl, schemes, self.hosts)
+        except ValueError:
+            fp.close()
+            raise
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _check_address(
+    url: str, schemes: tuple[str, ...], hosts: frozenset[str] | None
+) -> None:
+    """Keep an explicit local file distinct from a network download."""
+    address = urlsplit(url)
+    if address.scheme == "file" and "file" in schemes and hosts is None:
+        if address.netloc in ("", "localhost") and not address.path.startswith("//"):
+            return
+    elif address.scheme in schemes and address.hostname:
+        if hosts is None or (
+            address.scheme == "https"
+            and address.hostname in hosts
+            and address.username is None
+            and address.port in (None, 443)
+        ):
+            return
+    raise ValueError(_("The download address is not permitted."))
+
+
+def open_resource(
+    url: str,
+    timeout: float,
+    *,
+    context: SSLContext | None = None,
+    hosts: frozenset[str] | None = None,
+) -> HTTPResponse | addinfourl:
+    """Open an explicitly requested import, catalogue or package with verified TLS."""
+    _check_address(url, ("https", "http", "ftp", "file"), hosts)
+    opener = build_opener(_ResourceRedirects(hosts), HTTPSHandler(context=context))
+    try:
+        response: HTTPResponse | addinfourl = opener.open(url, timeout=timeout)
+    except HTTPError as error:
+        error.close()
+        raise
+    if response.getcode() not in (None, 200):
+        response.close()
+        raise OSError(_("The server did not return a complete file."))
+    return response
+
+
+def read_limited(source: IO[bytes] | HTTPResponse | addinfourl, limit: int) -> bytes:
+    """Read a bounded body even when no length was supplied by the server."""
+    length = getattr(source, "headers", {}).get("Content-Length")
+    if length is not None and not 0 <= int(length) <= limit:
+        raise ValueError(_("The file exceeds the download limit."))
+    with BytesIO() as output:
+        while chunk := source.read(min(1024 * 1024, limit + 1 - output.tell())):
+            output.write(chunk)
+            if output.tell() > limit:
+                raise ValueError(_("The file exceeds the download limit."))
+        if length is not None and output.tell() != int(length):
+            raise OSError(_("The downloaded file is incomplete."))
+        return output.getvalue()
+
+
+def find_file(filename: str) -> str:
+    """Return the supplied name only for an existing file."""
     # try the filename we got
     try:
         if os.path.isfile(filename):
@@ -112,7 +213,8 @@ def find_file(filename):
     return ""
 
 
-def find_folder(filename):
+def find_folder(filename: str) -> str:
+    """Return the supplied name only for an existing directory."""
     # try the filename we got
     try:
         if os.path.isdir(filename):
@@ -124,7 +226,8 @@ def find_folder(filename):
     return ""
 
 
-def get_new_filename(ext, folder="~/"):
+def get_new_filename(ext: str, folder: str = "~/") -> str:
+    """Find the first available numbered filename in the selected folder."""
     ix = 1
     while os.path.isfile(
         os.path.expanduser(_NEW_NAME_PATTERN % (folder, os.path.sep, ix, ext))
@@ -133,7 +236,7 @@ def get_new_filename(ext, folder="~/"):
     return os.path.expanduser(_NEW_NAME_PATTERN % (folder, os.path.sep, ix, ext))
 
 
-def get_empty_tempdir(dirname):
+def get_empty_tempdir(dirname: str) -> str:
     """Return path to TEMP_DIR/dirname, a guaranteed empty directory
 
     makes intervening directories if required
@@ -145,13 +248,21 @@ def get_empty_tempdir(dirname):
     return dirpath
 
 
-def rm_tempdir(path):
+def rm_tempdir(path: str) -> None:
     """Remove a tempdir created with get_empty_tempdir"""
-    if path.startswith(tempfile.gettempdir()) and os.path.isdir(path):
+    parent, name = os.path.split(os.path.abspath(path))
+    if (
+        name.startswith("gramps-")
+        and os.path.normcase(parent) == os.path.normcase(tempfile.gettempdir())
+        and os.path.isdir(path)
+        and not os.path.islink(path)
+        and not getattr(os.lstat(path), "st_file_attributes", 0)
+        & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    ):
         shutil.rmtree(path)
 
 
-def relative_path(original, base):
+def relative_path(original: str, base: str) -> str:
     """
     Calculate the relative path from base to original, with base a directory,
     and original an absolute path
@@ -199,7 +310,7 @@ def relative_path(original, base):
     return os.path.join(*rel_list)
 
 
-def expand_path(path, normalize=True):
+def expand_path(path: str, normalize: bool = True) -> str:
     """
     Expand environment variables in a path
     Uses both the environment variables and the Gramps environment
@@ -217,7 +328,22 @@ def expand_path(path, normalize=True):
     return path
 
 
-def media_path(db):
+# -------------------------------------------------------------------------
+# _MediaLocation
+# -------------------------------------------------------------------------
+class _MediaLocation(Protocol):
+    """The small database interface needed to resolve a media filename."""
+
+    def get_mediapath(self) -> str | None:
+        """Return the configured media directory, if present."""
+        ...
+
+    def get_save_path(self) -> str | None:
+        """Return the tree directory for relative media paths."""
+        ...
+
+
+def media_path(db: _MediaLocation) -> str:
     """
     Given a database, return the mediapath to use as basedir for media
     """
@@ -225,7 +351,7 @@ def media_path(db):
     return expand_media_path(mpath, db)
 
 
-def expand_media_path(mpath, db):
+def expand_media_path(mpath: str | None, db: _MediaLocation) -> str:
     """
     Normalize a mediapath:
      - Relative mediapath are considered as relative to the database
@@ -249,7 +375,7 @@ def expand_media_path(mpath, db):
     return mpath
 
 
-def media_path_full(db, filename):
+def media_path_full(db: _MediaLocation, filename: str) -> str:
     """
     Given a database and a filename of a media, return the media filename
     is full form, eg 'graves/tomb.png' becomes '/home/me/genea/graves/tomb.png
@@ -262,14 +388,15 @@ def media_path_full(db, filename):
     return os.path.join(mpath, filename)
 
 
-def search_for(name):
+def search_for(name: str) -> int:
+    """Look for a command in the current executable search path."""
     if name.startswith('"'):
         name = name.split('"')[1]
     else:
         name = name.split()[0]
     if win():
-        for i in get_env_var("PATH").split(";"):
-            fname = os.path.join(i, name)
+        for directory in os.get_exec_path():
+            fname = os.path.join(directory, name)
             if os.access(fname, os.X_OK) and not os.path.isdir(fname):
                 return 1
         if os.access(name, os.X_OK) and not os.path.isdir(name):
@@ -282,25 +409,30 @@ def search_for(name):
     return 0
 
 
-def where_is(name):
+def where_is(name: str) -> str:
     """This command is similar to the Linux "whereis -b file" command.
     It looks for an executable file (name) in the PATH python is using, as
     well as several likely other paths.  It returns the first file found,
     or an empty string if not found.
     """
-    paths = set(os.environ["PATH"].split(os.pathsep))
+    paths = dict.fromkeys(os.get_exec_path())
     if not win():
-        paths.update(
-            ("/bin", "/usr/bin", "/usr/local/bin", "/opt/local/bin", "/opt/bin")
-        )
-    for i in paths:
-        fname = os.path.join(i, name)
+        for directory in (
+            "/bin",
+            "/usr/bin",
+            "/usr/local/bin",
+            "/opt/local/bin",
+            "/opt/bin",
+        ):
+            paths.setdefault(directory, None)
+    for directory in paths:
+        fname = os.path.join(directory, name)
         if os.access(fname, os.X_OK) and not os.path.isdir(fname):
             return fname
     return ""
 
 
-def create_checksum(full_path):
+def create_checksum(full_path: str) -> str:
     """
     Create a md5 hash for the given file.
     """

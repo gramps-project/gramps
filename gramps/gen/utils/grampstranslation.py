@@ -217,7 +217,7 @@ class GrampsTranslations(gettext.GNUTranslations):
         """
         return gettext.GNUTranslations.ngettext(self, singular, plural, num)
 
-    def sgettext(self, msgid, context=""):
+    def sgettext(self, msgid: str, context: str = "") -> str:
         """
         Strip the context used for resolving translation ambiguities.
 
@@ -300,7 +300,7 @@ class GrampsNullTranslations(gettext.NullTranslations):
             return self.pgettext(context, msgid)
         return gettext.NullTranslations.gettext(self, msgid)
 
-    def sgettext(self, msgid, context=""):
+    def sgettext(self, msgid: str, context: str = "") -> str:
         """
         An old workaround to not having proper context msgids: The msgid
         is a single string with an ASCII Message Separator character

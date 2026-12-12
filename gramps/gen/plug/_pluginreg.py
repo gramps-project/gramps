@@ -35,6 +35,7 @@ import os
 import re
 import sys
 import traceback
+from threading import RLock
 
 # -------------------------------------------------------------------------
 #
@@ -497,6 +498,7 @@ class PluginData:
         self._toolclass = None
         self._tool_modes = [TOOL_MODE_GUI]
         # DOCGEN attr
+        self.docclass: str = ""
         self._paper = True
         self._style = True
         self._extension = ""
@@ -1304,11 +1306,11 @@ def register(ptype, **kwargs):
     return plg
 
 
-def make_environment(**kwargs):
+def make_environment(**kwargs: object) -> dict[str, object]:
     """
     Prepare environment.
     """
-    env = {
+    env: dict[str, object] = {
         "newplugin": newplugin,
         "register": register,
         "UNSTABLE": UNSTABLE,
@@ -1406,31 +1408,45 @@ class PluginRegister:
         Bool, include stable plugins only or not. Default True
     """
 
-    __instance = None
+    __instance: "PluginRegister | int | None" = None
+    __lock = RLock()
 
     @staticmethod
-    def get_instance():
+    def get_instance() -> "PluginRegister":
         """Use this function to get the instance of the PluginRegister"""
-        if PluginRegister.__instance is None:
-            PluginRegister.__instance = 1  # Set to 1 for __init__()
-            PluginRegister.__instance = PluginRegister()
-        return PluginRegister.__instance
+        with PluginRegister.__lock:
+            if PluginRegister.__instance is None:
+                PluginRegister.__instance = 1
+                try:
+                    PluginRegister.__instance = PluginRegister()
+                except BaseException:
+                    PluginRegister.__instance = None
+                    raise
+            if isinstance(PluginRegister.__instance, int):
+                raise RuntimeError("Recursive plug-in registry initialisation")
+            return PluginRegister.__instance
 
-    def __init__(self):
+    def __init__(self) -> None:
         """This function should only be run once by get_instance()"""
         if PluginRegister.__instance != 1:
             raise Exception("This class is a singleton. Use the get_instance() method")
         self.stable_only = True
         if DEBUG:
             self.stable_only = False
-        self.__plugindata = []
-        self.__id_to_pdata = {}
+        self.__plugindata: list[PluginData] = []
+        self.__id_to_pdata: dict[str, PluginData] = {}
         self.__req = Requirements()
         self.__registration_issues: list[PluginRegistrationIssue] = []
 
     def get_registration_issues(self) -> tuple[PluginRegistrationIssue, ...]:
         """Return the last scanner decisions without rescanning or importing code."""
         return tuple(self.__registration_issues)
+
+    def clear_registrations(self) -> None:
+        """Clear both registration indexes and diagnostic history for a full rescan."""
+        self.__plugindata.clear()
+        self.__id_to_pdata.clear()
+        self.clear_registration_issues()
 
     def clear_registration_issues(self) -> None:
         """Clear obsolete decisions when the manager begins a full rescan."""
@@ -1444,18 +1460,20 @@ class PluginRegister:
             PluginRegistrationIssue(os.path.abspath(path), code, message, plugin)
         )
 
-    def add_plugindata(self, plugindata):
+    def add_plugindata(self, plugindata: PluginData) -> None:
         """This is used to add an entry to the registration list.  The way it
         is used, this entry is not yet filled in, so we cannot use the id to
         add to the __id_to_pdata dict at this time."""
         self.__plugindata.append(plugindata)
 
-    def scan_dir(self, directory, filenames, uistate=None):
+    def scan_dir(
+        self, directory: str, filenames: list[str], uistate: object = None
+    ) -> list[PluginData] | None:
         """
         The dir name will be scanned for plugin registration code, which will
         be loaded in :class:`PluginData` objects if they satisfy some checks.
 
-        :returns: A list with :class:`PluginData` objects
+        :returns: An empty list for a missing directory, otherwise ``None``.
         """
         # if the directory does not exist, do nothing
         if not (os.path.isdir(directory) or os.path.islink(directory)):
@@ -1647,8 +1665,9 @@ class PluginRegister:
             for ind in rmlist:
                 del self.__id_to_pdata[self.__plugindata[ind].id]
                 del self.__plugindata[ind]
+        return None
 
-    def get_plugin(self, plugin_id):
+    def get_plugin(self, plugin_id: str) -> PluginData | None:
         """
         Return the :class:`PluginData` for the plugin with id
         """
@@ -1657,13 +1676,13 @@ class PluginRegister:
         #     print(len(self.__id_to_pdata), len(self.__plugindata))
         return self.__id_to_pdata.get(plugin_id, None)
 
-    def type_plugins(self, ptype):
+    def type_plugins(self, ptype: int) -> list[PluginData]:
         """
         Return a list of :class:`PluginData` that are of type ptype
         """
         return [x for x in self.__plugindata if x.ptype == ptype]
 
-    def report_plugins(self, gui=True):
+    def report_plugins(self, gui: bool = True) -> list[PluginData]:
         """
         Return a list of gui or cli :class:`PluginData` that are of type REPORT
 
@@ -1679,7 +1698,7 @@ class PluginRegister:
             x for x in self.type_plugins(REPORT) if REPORT_MODE_CLI in x.report_modes
         ]
 
-    def tool_plugins(self, gui=True):
+    def tool_plugins(self, gui: bool = True) -> list[PluginData]:
         """
         Return a list of :class:`PluginData` that are of type TOOL
         """
@@ -1687,7 +1706,7 @@ class PluginRegister:
             return [x for x in self.type_plugins(TOOL) if TOOL_MODE_GUI in x.tool_modes]
         return [x for x in self.type_plugins(TOOL) if TOOL_MODE_CLI in x.tool_modes]
 
-    def bookitem_plugins(self):
+    def bookitem_plugins(self) -> list[PluginData]:
         """
         Return a list of REPORT :class:`PluginData` that are can be used as
         bookitem
@@ -1696,31 +1715,31 @@ class PluginRegister:
             x for x in self.type_plugins(REPORT) if REPORT_MODE_BKI in x.report_modes
         ]
 
-    def quickreport_plugins(self):
+    def quickreport_plugins(self) -> list[PluginData]:
         """
         Return a list of :class:`PluginData` that are of type QUICKREPORT
         """
         return self.type_plugins(QUICKREPORT)
 
-    def import_plugins(self):
+    def import_plugins(self) -> list[PluginData]:
         """
         Return a list of :class:`PluginData` that are of type IMPORT
         """
         return self.type_plugins(IMPORT)
 
-    def export_plugins(self):
+    def export_plugins(self) -> list[PluginData]:
         """
         Return a list of :class:`PluginData` that are of type EXPORT
         """
         return self.type_plugins(EXPORT)
 
-    def docgen_plugins(self):
+    def docgen_plugins(self) -> list[PluginData]:
         """
         Return a list of :class:`PluginData` that are of type DOCGEN
         """
         return self.type_plugins(DOCGEN)
 
-    def general_plugins(self, category=None):
+    def general_plugins(self, category: str | None = None) -> list[PluginData]:
         """
         Return a list of :class:`PluginData` that are of type GENERAL
         """
@@ -1729,61 +1748,61 @@ class PluginRegister:
             return [plugin for plugin in plugins if plugin.category == category]
         return plugins
 
-    def mapservice_plugins(self):
+    def mapservice_plugins(self) -> list[PluginData]:
         """
         Return a list of :class:`PluginData` that are of type MAPSERVICE
         """
         return self.type_plugins(MAPSERVICE)
 
-    def view_plugins(self):
+    def view_plugins(self) -> list[PluginData]:
         """
         Return a list of :class:`PluginData` that are of type VIEW
         """
         return self.type_plugins(VIEW)
 
-    def relcalc_plugins(self):
+    def relcalc_plugins(self) -> list[PluginData]:
         """
         Return a list of :class:`PluginData` that are of type RELCALC
         """
         return self.type_plugins(RELCALC)
 
-    def gramplet_plugins(self):
+    def gramplet_plugins(self) -> list[PluginData]:
         """
         Return a list of :class:`PluginData` that are of type GRAMPLET
         """
         return self.type_plugins(GRAMPLET)
 
-    def sidebar_plugins(self):
+    def sidebar_plugins(self) -> list[PluginData]:
         """
         Return a list of :class:`PluginData` that are of type SIDEBAR
         """
         return self.type_plugins(SIDEBAR)
 
-    def database_plugins(self):
+    def database_plugins(self) -> list[PluginData]:
         """
         Return a list of :class:`PluginData` that are of type DATABASE
         """
         return self.type_plugins(DATABASE)
 
-    def rule_plugins(self):
+    def rule_plugins(self) -> list[PluginData]:
         """
         Return a list of :class:`PluginData` that are of type RULE
         """
         return self.type_plugins(RULE)
 
-    def thumbnailer_plugins(self):
+    def thumbnailer_plugins(self) -> list[PluginData]:
         """
         Return a list of :class:`PluginData` that are of type THUMBNAILER
         """
         return self.type_plugins(THUMBNAILER)
 
-    def cite_plugins(self):
+    def cite_plugins(self) -> list[PluginData]:
         """
         Return a list of :class:`PluginData` that are of type CITE
         """
         return self.type_plugins(CITE)
 
-    def filter_load_on_reg(self):
+    def filter_load_on_reg(self) -> list[PluginData]:
         """
         Return a list of :class:`PluginData` that have load_on_reg == True
         """

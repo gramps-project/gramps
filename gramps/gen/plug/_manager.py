@@ -39,6 +39,8 @@ import logging
 import os
 import sys
 from heapq import heappop, heappush
+from threading import RLock
+from types import ModuleType, TracebackType
 from typing import Any
 
 # -------------------------------------------------------------------------
@@ -48,7 +50,6 @@ from typing import Any
 # -------------------------------------------------------------------------
 from ..config import config
 from ..const import GRAMPS_LOCALE as glocale
-from ..constfunc import win
 from . import PluginData, PluginRegister, ImportPlugin, ExportPlugin, DocGenPlugin
 
 LOG = logging.getLogger("._manager")
@@ -63,6 +64,10 @@ _ = glocale.translation.gettext
 #
 # -------------------------------------------------------------------------
 _UNAVAILABLE = _("No description was provided")
+PluginFailure = tuple[
+    str, tuple[type[BaseException], BaseException, TracebackType | None], PluginData
+]
+LoadedPlugin = tuple[str, ModuleType, PluginData]
 
 
 # -------------------------------------------------------------------------
@@ -73,39 +78,43 @@ _UNAVAILABLE = _("No description was provided")
 class BasePluginManager:
     """unique singleton storage class for a :class:`.PluginManager`."""
 
-    __instance = None
+    __instance: "BasePluginManager | int | None" = None
+    __lock = RLock()
 
     @staticmethod
-    def get_instance():
+    def get_instance() -> "BasePluginManager":
         """
         Use this function to get the instance of the :class:`.PluginManager`
         """
-        if BasePluginManager.__instance is None:
-            BasePluginManager.__instance = 1  # Set to 1 for __init__()
-            BasePluginManager.__instance = BasePluginManager()
-        return BasePluginManager.__instance
+        with BasePluginManager.__lock:
+            if BasePluginManager.__instance is None:
+                BasePluginManager.__instance = 1
+                try:
+                    BasePluginManager.__instance = BasePluginManager()
+                except BaseException:
+                    BasePluginManager.__instance = None
+                    raise
+            if isinstance(BasePluginManager.__instance, int):
+                raise RuntimeError("Recursive plug-in manager initialisation")
+            return BasePluginManager.__instance
 
-    def __init__(self):
+    def __init__(self) -> None:
         """This function should only be run once by get_instance()"""
         if BasePluginManager.__instance != 1:
             raise Exception("This class is a singleton. Use the get_instance() method")
 
-        self.__import_plugins = []
-        self.__export_plugins = []
-        self.__docgen_plugins = []
-
-        self.__attempt_list = []
-        self.__failmsg_list = []
-        self.__external_opt_dict = {}
-        self.__success_list = []
-        self.__docgen_names = []
-
-        self.__mod2text = {}
-        self.__modules = {}
+        self.__import_plugins: list[ImportPlugin] = []
+        self.__export_plugins: list[ExportPlugin] = []
+        self.__docgen_plugins: list[DocGenPlugin] = []
+        self.__docgen_names: list[str] = []
+        self.__failmsg_list: list[PluginFailure] = []
+        self.__success_list: list[LoadedPlugin] = []
+        self.__external_opt_dict: dict[type[object], type[object]] = {}
+        self.__mod2text: dict[str, str] = {}
         self.__restart_required: set[str] = set()
-
         self.__pgr = PluginRegister.get_instance()
-        self.__loaded_plugins = {}
+        self.__loaded_plugins: dict[str, ModuleType] = {}
+        self.__load_lock = RLock()
         self.__scanned_dirs: set[str] = set()
 
     def _startup_order(self, load_ids: set[str] | None) -> list[PluginData]:
@@ -187,14 +196,9 @@ class BasePluginManager:
         IDs; failures in that scoped activation propagate to its caller.
         """
         if rescan:
-            self.__import_plugins = []
-            self.__export_plugins = []
-            self.__docgen_plugins = []
-            self.__docgen_names = []
+            self.empty_managed_plugins()
             self.__scanned_dirs.clear()
-            self.__pgr._PluginRegister__plugindata = []
-            self.__pgr._PluginRegister__id_to_pdata = {}
-            self.__pgr.clear_registration_issues()
+            self.__pgr.clear_registrations()
 
         if os.path.isdir(direct):
             # Follow symlinks so users can organize plugins by symlinking
@@ -228,8 +232,10 @@ class BasePluginManager:
                 # of times during Travis test; so avoid multiple copies
                 plugin.data = []
                 mod = self.load_plugin(plugin)
-                if mod is None and load_ids is not None:
-                    raise ImportError(_("Could not load add-on: %s") % plugin.id)
+                if mod is None:
+                    if load_ids is not None:
+                        raise ImportError(_("Could not load add-on: %s") % plugin.id)
+                    continue
                 if hasattr(mod, "load_on_reg"):
                     # LOG.warning("\nRun %s at registration", plugin.id)
                     try:
@@ -265,13 +271,9 @@ class BasePluginManager:
             if r_class not in obj_rules.editor_rule_list:
                 obj_rules.editor_rule_list.append(r_class)
 
-    def is_loaded(self, pdata_id):
-        """
-        return True if plugin is already loaded
-        """
-        if pdata_id in self.__loaded_plugins:
-            return True
-        return False
+    def is_loaded(self, pdata_id: str) -> bool:
+        """Return whether this registration has an active implementation."""
+        return pdata_id in self.__loaded_plugins
 
     def mark_restart_required(self, plugin_id: str) -> None:
         """Retain update or native-view restart requirements for this process."""
@@ -281,263 +283,203 @@ class BasePluginManager:
         """Return detached pending restart identities without changing loaded code."""
         return frozenset(self.__restart_required)
 
-    def load_plugin(self, pdata):
-        """
-        Load a :class:`.PluginData` object. This means import of the python
-        module. Plugin directories are added to sys path, so files are found
-        """
-        if pdata.id in self.__loaded_plugins:
-            return self.__loaded_plugins[pdata.id]
-        need_reload = False
-        filename = pdata.fname
-        if filename in self.__modules:
-            # filename is loaded already, a different plugin in this module
-            _module = self.__modules[filename]
-            self.__success_list.append((filename, _module, pdata))
-            self.__loaded_plugins[pdata.id] = _module
-            self.__mod2text[_module.__name__] += " - " + pdata.description
-            return _module
-        if filename in self.__attempt_list:
-            # new load attempt after a fail, a reload needed
-            need_reload = True
-            # remove previous fail of the plugins in this file
-            dellist = []
-            for index, data in enumerate(self.__failmsg_list):
-                if data[0] == filename:
-                    dellist.append(index)
-            dellist.reverse()
-            for index in dellist:
-                del self.__failmsg_list[index]
-        else:
-            self.__attempt_list.append(filename)
+    def load_plugin(self, pdata: PluginData) -> ModuleType | None:
+        """Load once per ID and replace any previous failure for that ID."""
+        with self.__load_lock:
+            if pdata.id in self.__loaded_plugins:
+                return self.__loaded_plugins[pdata.id]
+            if self.__failmsg_list:
+                self.__failmsg_list[:] = [
+                    entry for entry in self.__failmsg_list if entry[2].id != pdata.id
+                ]
+            return self._load_registrations([pdata])
+
+    def _load_registrations(
+        self, registrations: list[PluginData], previous: ModuleType | None = None
+    ) -> ModuleType | None:
+        """Publish the same module or failure for every ID sharing its file."""
+        first = registrations[0]
         try:
-            _module = self.import_plugin(pdata)
-            if need_reload:
-                # For some strange reason second importing of a failed plugin
-                # results in success. Then reload reveals the actual error.
-                # Looks like a bug in Python.
-                _module = self.reload(_module, pdata)
-            if _module:
-                self.__success_list.append((filename, _module, pdata))
-                self.__modules[filename] = _module
-                self.__loaded_plugins[pdata.id] = _module
-                self.__mod2text[_module.__name__] = pdata.description
-            return _module
-        except:
-            import traceback
-
-            traceback.print_exc()
-            self.__failmsg_list.append((filename, sys.exc_info(), pdata))
-
-        return None
-
-    def import_plugin(self, pdata):
-        """
-        Rather than just __import__(id), this will add the pdata.fpath
-        to sys.path first (if needed), import, and then reset path.
-        """
-        module = None
-        if isinstance(pdata, str):
-            pdata = self.get_plugin(pdata)
-        if not pdata:
+            module = (
+                self.reload(previous, first)
+                if previous is not None
+                else self.import_plugin(first)
+            )
+            if module is None:
+                raise ImportError(_("Could not load add-on: %s") % first.id)
+        except (Exception, SystemExit) as error:
+            LOG.warning("Could not load plug-in %s: %s", first.id, type(error).__name__)
+            for plugin in registrations:
+                self.__failmsg_list.append(
+                    (plugin.fname, (type(error), error, error.__traceback__), plugin)
+                )
             return None
-        if pdata.fpath not in sys.path:
-            if pdata.mod_name:
-                sys.path.insert(0, pdata.fpath)
-                try:
-                    module = __import__(pdata.mod_name)
-                except ValueError as err:
-                    # Python3 on Windows  work with unicode in sys.path
-                    # but they are mbcs encode for checking validity
-                    if win():
-                        # we don't want to load Gramps core plugin like this
-                        # only 3rd party plugins
-                        if "gramps" in pdata.fpath:
-                            try:
-                                sys.path.insert(0, ".")
-                                oldwd = os.getcwd()
-                                os.chdir(pdata.fpath)
-                                module = __import__(pdata.mod_name)
-                                os.chdir(oldwd)
-                                sys.path.pop(0)
-                            except ValueError as error:
-                                LOG.warning(
-                                    "Plugin error (from '%s'): %s",
-                                    pdata.mod_name,
-                                    error,
-                                )
-                    else:
-                        LOG.warning("Plugin error (from '%s'): %s", pdata.mod_name, err)
-                except ImportError as err:
-                    LOG.warning("Plugin error (from '%s'): %s", pdata.mod_name, err)
-                sys.path.pop(0)
+        for plugin in registrations:
+            self.__success_list.append((plugin.fname, module, plugin))
+            self.__loaded_plugins[plugin.id] = module
+            description = plugin.description or _UNAVAILABLE
+            name = module.__name__
+            if name in self.__mod2text:
+                self.__mod2text[name] += " - " + description
             else:
-                print("WARNING: module cannot be loaded")
-        else:
-            module = __import__(pdata.mod_name)
+                self.__mod2text[name] = description
         return module
 
-    def empty_managed_plugins(self):
+    def import_plugin(self, pdata: PluginData | str) -> ModuleType | None:
+        """Import once, without changing the process directory or leaking search paths."""
+        plugin = self.get_plugin(pdata) if isinstance(pdata, str) else pdata
+        if plugin is None or not plugin.mod_name:
+            return None
+        directory = plugin.fpath
+        if directory in sys.path:
+            return __import__(plugin.mod_name)
+        sys.path.insert(0, directory)
+        try:
+            return __import__(plugin.mod_name)
+        except (ImportError, ValueError) as error:
+            LOG.warning("Plugin error (from '%s'): %s", plugin.mod_name, error)
+            return None
+        finally:
+            for index, entry in enumerate(sys.path):
+                if entry is directory:
+                    del sys.path[index]
+                    break
+
+    def empty_managed_plugins(self) -> None:
         """For some plugins, managed Plugin are used. These are only
         reobtained from the registry if this method is called
         """
-        # TODO: do other lists need to be reset here, too?
         self.__import_plugins = []
         self.__export_plugins = []
         self.__docgen_plugins = []
         self.__docgen_names = []
 
-    def reload_plugins(self):
-        """Reload previously loaded plugins"""
-        oldfailmsg = self.__failmsg_list[:]
-        self.__failmsg_list = []
+    def reload_plugins(self) -> None:
+        """Rebuild managed lists from one import attempt per registered file."""
+        with self.__load_lock:
+            groups: dict[tuple[str, str], list[PluginData]] = {}
+            previous: dict[tuple[str, str], ModuleType] = {}
+            for filename, module, plugin in self.__success_list:
+                key = (plugin.fpath, filename)
+                previous[key] = module
+                groups.setdefault(key, []).append(plugin)
+            for filename, _, plugin in self.__failmsg_list:
+                groups.setdefault((plugin.fpath, filename), []).append(plugin)
+            self.empty_managed_plugins()
+            self.__loaded_plugins.clear()
+            self.__success_list.clear()
+            self.__failmsg_list.clear()
+            self.__mod2text.clear()
+            importlib.invalidate_caches()
+            for key, registrations in groups.items():
+                self._load_registrations(registrations, previous.get(key))
 
-        # attempt to reload all plugins that have succeeded in the past
-        self.empty_managed_plugins()
-        self.__loaded_plugins = {}
+    def reload(self, module: ModuleType, pdata: PluginData) -> ModuleType | None:
+        """Import a fresh module without removing an unrelated cache entry."""
+        if not pdata.mod_name or sys.modules.get(pdata.mod_name) is not module:
+            raise ImportError(
+                _("The loaded add-on has changed. Restart Gramps to reload it.")
+            )
+        del sys.modules[pdata.mod_name]
+        return self.import_plugin(pdata)
 
-        self.__modules = {}
-        dellist = []
-        # reload first modules that loaded successfully previously
-        for index, plugin in enumerate(self.__success_list):
-            filename = plugin[0]
-            pdata = plugin[2]
-            filename = filename.replace("pyc", "py")
-            filename = filename.replace("pyo", "py")
-            if filename in self.__modules:
-                # module already reloaded, a second plugin in same module
-                continue
-            try:
-                self.reload(plugin[1], pdata)
-                self.__modules[filename] = plugin[1]
-                self.__loaded_plugins[pdata.id] = plugin[1]
-            except:
-                dellist.append(index)
-                self.__failmsg_list.append((filename, sys.exc_info(), pdata))
-
-        dellist.reverse()
-        for index in dellist:
-            del self.__success_list[index]
-
-        # Remove previously good plugins that are now bad
-        # from the registered lists
-        self.__purge_failed()
-
-        # attempt to load the plugins that have failed in the past
-        for filename, _, pdata in oldfailmsg:
-            self.load_plugin(pdata)
-
-    def reload(self, module, pdata):
-        """
-        Reloads modules that might not be in the path.
-        """
-        try:
-            spec = importlib.util.find_spec(pdata.mod_name, [pdata.fpath])
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-        except:
-            if pdata.mod_name in sys.modules:
-                del sys.modules[pdata.mod_name]
-            module = self.import_plugin(pdata)
-        return module
-
-    def get_fail_list(self):
+    def get_fail_list(self) -> list[PluginFailure]:
         """Return the list of failed plugins."""
         return self.__failmsg_list
 
-    def get_success_list(self):
+    def get_success_list(self) -> list[LoadedPlugin]:
         """Return the list of succeeded plugins."""
         return self.__success_list
 
-    def get_plugin(self, plugin_id):
+    def get_plugin(self, plugin_id: str) -> PluginData | None:
         """
         Returns a plugin object from :class:`.PluginRegister` by id.
         """
         return self.__pgr.get_plugin(plugin_id)
 
-    def get_reg_reports(self, gui=True):
+    def get_reg_reports(self, gui: bool = True) -> list[PluginData]:
         """Return list of registered reports
         :param gui: bool indicating if GUI reports or CLI reports must be
         returned
         """
         return self.__pgr.report_plugins(gui)
 
-    def get_reg_tools(self, gui=True):
+    def get_reg_tools(self, gui: bool = True) -> list[PluginData]:
         """Return list of registered tools
         :aram gui: bool indicating if GUI reports or CLI reports must be
         returned
         """
         return self.__pgr.tool_plugins(gui)
 
-    def get_reg_quick_reports(self):
+    def get_reg_quick_reports(self) -> list[PluginData]:
         """Return list of registered quick reports"""
         return self.__pgr.quickreport_plugins()
 
-    def get_reg_views(self):
+    def get_reg_views(self) -> list[PluginData]:
         """Return list of registered views"""
         return self.__pgr.view_plugins()
 
-    def get_reg_mapservices(self):
+    def get_reg_mapservices(self) -> list[PluginData]:
         """Return list of registered mapservices"""
         return self.__pgr.mapservice_plugins()
 
-    def get_reg_bookitems(self):
+    def get_reg_bookitems(self) -> list[PluginData]:
         """Return list of reports registered as bookitem"""
         return self.__pgr.bookitem_plugins()
 
-    def get_reg_gramplets(self):
+    def get_reg_gramplets(self) -> list[PluginData]:
         """Return list of non hidden gramplets."""
         return self.__pgr.gramplet_plugins()
 
-    def get_reg_sidebars(self):
+    def get_reg_sidebars(self) -> list[PluginData]:
         """Return list of registered sidebars."""
         return self.__pgr.sidebar_plugins()
 
-    def get_reg_databases(self):
+    def get_reg_databases(self) -> list[PluginData]:
         """Return list of registered database backends"""
         return self.__pgr.database_plugins()
 
-    def get_reg_thumbnailers(self):
+    def get_reg_thumbnailers(self) -> list[PluginData]:
         """Return list of registered thumbnailers."""
         return self.__pgr.thumbnailer_plugins()
 
-    def get_reg_cite(self):
+    def get_reg_cite(self) -> list[PluginData]:
         """Return list of registered cite plugins."""
         return self.__pgr.cite_plugins()
 
-    def get_external_opt_dict(self):
+    def get_external_opt_dict(self) -> dict[type[object], type[object]]:
         """Return the dictionary of external options."""
         return self.__external_opt_dict
 
-    def get_module_description(self, module):
+    def get_module_description(self, module: str) -> str:
         """Given a module name, return the module description."""
         return self.__mod2text.get(module, "")
 
-    def get_reg_importers(self):
+    def get_reg_importers(self) -> list[PluginData]:
         """Return list of registered importers"""
         return self.__pgr.import_plugins()
 
-    def get_reg_exporters(self):
+    def get_reg_exporters(self) -> list[PluginData]:
         """Return list of registered exporters"""
         return self.__pgr.export_plugins()
 
-    def get_reg_docgens(self):
+    def get_reg_docgens(self) -> list[PluginData]:
         """Return list of registered docgen"""
         return self.__pgr.docgen_plugins()
 
-    def get_reg_general(self, category=None):
+    def get_reg_general(self, category: str | None = None) -> list[PluginData]:
         """Return list of registered general libs"""
         return self.__pgr.general_plugins(category)
 
-    def load_plugin_category(self, category):
+    def load_plugin_category(self, category: str) -> None:
         """
         Make sure all plugins of a type are loaded.
         """
         for plugin in self.__pgr.general_plugins(category):
-            if not self.is_loaded(plugin):
+            if not self.is_loaded(plugin.id):
                 self.load_plugin(plugin)
 
-    def get_plugin_data(self, category):
+    def get_plugin_data(self, category: str) -> list[object]:
         """
         Gets all of the data from general plugins of type category.
         plugin.data may be a single item, an iterable, or a callable.
@@ -545,18 +487,18 @@ class BasePluginManager:
         >>> PLUGMAN.get_plugin_data('CSS')
         <a list of raw data items>
         """
-        retval = []
-        data = None
+        retval: list[object] = []
         for plugin in self.__pgr.general_plugins(category):
             data = plugin.data
             try:
-                iter(data)
-                retval.extend(data)
-            except:
+                items = iter(data)
+            except TypeError:
                 retval.append(data)
+            else:
+                retval.extend(items)
         return retval
 
-    def process_plugin_data(self, category):
+    def process_plugin_data(self, category: str) -> object:
         """
         Gathers all of the data from general plugins of type category,
         and pass it to a single process function from one of those
@@ -565,39 +507,36 @@ class BasePluginManager:
         >>> PLUGMAN.process_plugin_data('CSS')
         <a list of processed data items>
         """
-        retval = []
-        data = None
+        retval: list[object] = []
         process = None
         for plugin in self.__pgr.general_plugins(category):
             if plugin.process is not None:
                 mod = self.load_plugin(plugin)
-                if hasattr(mod, plugin.process):
+                if mod is not None and hasattr(mod, plugin.process):
                     process = getattr(mod, plugin.process)
             data = plugin.data
             if data:
                 try:
-                    iter(data)
-                    retval.extend(data)
-                except:
+                    items = iter(data)
+                except TypeError:
                     retval.append(data)
-        # LOG.warning("Process plugin data=%s, %s, items=%s",
-        #             process is not None, category, len(retval))
+                else:
+                    retval.extend(items)
         if process:
             return process(retval)
         return retval
 
-    def get_import_plugins(self):
+    def get_import_plugins(self) -> list[ImportPlugin]:
         """
         Get the list of import plugins.
 
         :return: :class:`.ImportPlugin` (a list of ImportPlugin instances)
         """
-        ## TODO: would it not be better to remove ImportPlugin and use
-        ## only PluginData, loading from module when importfunction needed?
         if not self.__import_plugins:
             # The module still needs to be imported
+            hidden = set(config.get("plugin.hiddenplugins"))
             for pdata in self.get_reg_importers():
-                if pdata.id in config.get("plugin.hiddenplugins"):
+                if pdata.id in hidden:
                     continue
                 mod = self.load_plugin(pdata)
                 if mod:
@@ -619,18 +558,17 @@ class BasePluginManager:
 
         return self.__import_plugins
 
-    def get_export_plugins(self):
+    def get_export_plugins(self) -> list[ExportPlugin]:
         """
         Get the list of export plugins.
 
         :return: :class:`.ExportPlugin` (a list of ExportPlugin instances)
         """
-        ## TODO: would it not be better to remove ExportPlugin and use
-        ## only PluginData, loading from module when export/options needed?
         if not self.__export_plugins:
             # The modules still need to be imported
+            hidden = set(config.get("plugin.hiddenplugins"))
             for pdata in self.get_reg_exporters():
-                if pdata.id in config.get("plugin.hiddenplugins"):
+                if pdata.id in hidden:
                     continue
                 mod = self.load_plugin(pdata)
                 if mod:
@@ -648,18 +586,15 @@ class BasePluginManager:
 
         return self.__export_plugins
 
-    def get_docgen_plugins(self):
+    def get_docgen_plugins(self) -> list[DocGenPlugin]:
         """
         Get the list of docgen plugins.
 
         :return: :class:`.DocGenPlugin` (a list of DocGenPlugin instances)
         """
-        ## TODO: would it not be better to return list of plugindata, and only
-        ##       import those docgen that will then actuallly be needed?
-        ##       So, only do import when docgen.get_basedoc() is requested
         if not self.__docgen_plugins:
             # The modules still need to be imported
-            hiddenplugins = config.get("plugin.hiddenplugins")
+            hiddenplugins = set(config.get("plugin.hiddenplugins"))
             for pdata in self.get_reg_docgens():
                 if pdata.id in hiddenplugins:
                     continue
@@ -682,20 +617,20 @@ class BasePluginManager:
 
         return self.__docgen_plugins
 
-    def get_docgen_names(self):
+    def get_docgen_names(self) -> list[str]:
         """
         Get the list of docgen plugin names.
 
         :return: a list of :class:`.DocGenPlugin` names
         """
         if not self.__docgen_names:
-            hiddenplugins = config.get("plugin.hiddenplugins")
+            hiddenplugins = set(config.get("plugin.hiddenplugins"))
             for pdata in self.get_reg_docgens():
                 if pdata.id not in hiddenplugins:
                     self.__docgen_names.append(pdata.docclass)
         return self.__docgen_names
 
-    def register_option(self, option, guioption):
+    def register_option(self, option: type[object], guioption: type[object]) -> None:
         """
         Register an external option.
 
@@ -710,28 +645,3 @@ class BasePluginManager:
         :type guioption:    class that inherits from Gtk.Widget.
         """
         self.__external_opt_dict[option] = guioption
-
-    def __purge_failed(self):
-        """
-        Purge the failed plugins from the corresponding lists.
-        """
-        failed_module_names = [
-            os.path.splitext(os.path.basename(filename))[0]
-            for filename, msg, pdata in self.__failmsg_list
-        ]
-
-        self.__export_plugins[:] = [
-            item
-            for item in self.__export_plugins
-            if item.get_module_name() not in failed_module_names
-        ][:]
-        self.__import_plugins[:] = [
-            item
-            for item in self.__import_plugins
-            if item.get_module_name() not in failed_module_names
-        ][:]
-        self.__docgen_plugins[:] = [
-            item
-            for item in self.__docgen_plugins
-            if item.get_module_name() not in failed_module_names
-        ][:]

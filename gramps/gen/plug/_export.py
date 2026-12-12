@@ -21,7 +21,11 @@
 This module provides the :class:`.Plugin` class for export plugins.
 """
 
+from collections.abc import Callable
+
 from . import Plugin
+
+ExportOptions = tuple[str, type[object] | None]
 
 
 class ExportPlugin(Plugin):
@@ -29,7 +33,14 @@ class ExportPlugin(Plugin):
     This class represents a plugin for exporting data from Gramps
     """
 
-    def __init__(self, name, description, export_function, extension, config=None):
+    def __init__(
+        self,
+        name: str,
+        description: str | None,
+        export_function: Callable[..., object],
+        extension: str,
+        config: ExportOptions | None = None,
+    ) -> None:
         """
         :param name: A friendly name to call this plugin.
             Example: "GEDCOM Export"
@@ -49,7 +60,7 @@ class ExportPlugin(Plugin):
             Example: "ged"
         :type extension: str
         :param config: Options for the exporter
-        :type config: tuple (??,??)
+        :type config: title and optional options class
         :return: nothing
         """
         Plugin.__init__(self, name, description, export_function.__module__)
@@ -57,7 +68,7 @@ class ExportPlugin(Plugin):
         self.__extension = extension
         self.__config = config
 
-    def get_export_function(self):
+    def get_export_function(self) -> Callable[..., object]:
         """
         Get the export function for this plugin.
 
@@ -65,7 +76,7 @@ class ExportPlugin(Plugin):
         """
         return self.__export_func
 
-    def get_extension(self):
+    def get_extension(self) -> str:
         """
         Get the file extension for the export file.
 
@@ -73,10 +84,10 @@ class ExportPlugin(Plugin):
         """
         return self.__extension
 
-    def get_config(self):
+    def get_config(self) -> ExportOptions | None:
         """
         Get the config.
 
-        :return: (??,??)
+        :return: The options title and class, or None for a legacy exporter.
         """
         return self.__config

@@ -18,5 +18,5 @@
 #
 
 from .tabbeddoc import TabbedDoc
-from .odstab import ODSTab
-from .csvtab import CSVTab
+from .odstab import ODSTab as ODSTab
+from .csvtab import CSVTab as CSVTab

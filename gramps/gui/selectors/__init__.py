@@ -17,4 +17,4 @@
 # with this program; if not, see <https://www.gnu.org/licenses/>.
 #
 
-from .selectorfactory import SelectorFactory
+from .selectorfactory import SelectorFactory as SelectorFactory

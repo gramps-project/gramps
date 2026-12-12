@@ -24,7 +24,7 @@
 # -------------------------------------------------------------------------
 import pickle
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 # -------------------------------------------------------------------------
 #
@@ -63,6 +63,34 @@ class HistoryIsolationTest(unittest.TestCase):
         self.tree = make_database("sqlite")
         self.tree.load(":memory:")
         self.addCleanup(self.tree.close)
+
+    def test_sorted_handles_keep_the_registered_collation_name(self) -> None:
+        """A quoted locale identifier must refer to exactly one registered name."""
+        locale = Mock()
+        locale.get_collation.return_value = 'Fictional "region"'
+        for kind in ("person", "family", "place", "source", "citation", "media", "tag"):
+            with self.subTest(kind=kind):
+                handles = getattr(self.tree, f"get_{kind}_handles")
+                self.assertEqual(handles(sort_handles=True, locale=locale), [])
+
+    def test_family_order_uses_the_present_parent_for_both_names(self) -> None:
+        """Apply the requested order to surname and given name for lone parents."""
+        locale = Mock()
+        locale.get_collation.return_value = "FictionalReverse"
+        locale.strcoll.side_effect = lambda left, right: (right > left) - (right < left)
+        families = []
+        with DbTxn("Fictional families", self.tree) as transaction:
+            for surname, given in (("Aster", "Ari"), ("Aster", "Zoe"), ("Blue", "Bo")):
+                person = Person()
+                name = person.get_primary_name()
+                name.set_first_name(given)
+                part = Surname()
+                part.set_surname(surname)
+                name.add_surname(part)
+                family = Family()
+                family.set_mother_handle(self.tree.add_person(person, transaction))
+                families.append(self.tree.add_family(family, transaction))
+        self.assertEqual(self.tree.get_family_handles(True, locale), families[::-1])
 
     def test_new_edit_retires_only_the_unreachable_redo_branch(self) -> None:
         """Discard obsolete data without losing older undo or failed edits."""

@@ -24,15 +24,18 @@ Package providing filtering framework for Gramps.
 CustomFilters = None
 
 from ..const import CUSTOM_FILTERS
-from ._filterlist import FilterList
+from ._filterlist import FilterList as FilterList
 from ._genericfilter import (
-    GenericFilter,
-    GenericFilterFactory,
-    DeferredFilter,
-    DeferredFamilyFilter,
+    GenericFilter as GenericFilter,
+    GenericFilterFactory as GenericFilterFactory,
+    DeferredFilter as DeferredFilter,
+    DeferredFamilyFilter as DeferredFamilyFilter,
 )
 from ._paramfilter import ParamFilter
-from ._searchfilter import SearchFilter, ExactSearchFilter
+from ._searchfilter import (
+    SearchFilter as SearchFilter,
+    ExactSearchFilter as ExactSearchFilter,
+)
 
 
 def reload_custom_filters():

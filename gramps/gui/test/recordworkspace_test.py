@@ -3334,9 +3334,8 @@ class RecordWorkspaceTest(unittest.TestCase):
         """A temporary panel remains visible without changing the saved dock choice."""
         keys = ("interface.modern-workspace", "interface.workspace-inspector")
         saved = {key: config.get(key) for key in keys}
-        self.addCleanup(
-            lambda: [config.set(key, value) for key, value in saved.items()]
-        )
+        for key, value in saved.items():
+            self.addCleanup(config.set, key, value)
         config.set(keys[0], True)
         config.set(keys[1], False)
         self.manager.workspace_split = Gtk.Paned()

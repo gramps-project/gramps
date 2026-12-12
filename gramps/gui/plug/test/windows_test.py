@@ -162,6 +162,30 @@ class AddonManagerInstallAddonFailureDialogTest(unittest.TestCase):
 class AddonManagerAccessibilityTest(unittest.TestCase):
     """Filter controls keep distinct accessible purposes and values."""
 
+    def test_local_preview_is_selectable_and_owned_by_its_request(self) -> None:
+        """A delayed review may not overwrite a newer one or update a closed window."""
+        status = plug_windows.PluginStatus.__new__(plug_windows.PluginStatus)
+        page = status._archive_page()
+        self.addCleanup(page.destroy)
+        token = status._archive_request = object()
+        reading = plug_windows.AddonArchiveReview(
+            "Fictional.zip", "a" * 64, 3, (), ("<example>\n.txt",)
+        )
+        self.assertFalse(status.cb_archive_read(object(), reading))
+        buffer = status._archive_text.get_buffer()
+        self.assertEqual(buffer.get_char_count(), 0)
+        self.assertFalse(status.cb_archive_read(token, reading))
+        result = buffer.get_text(*buffer.get_bounds(), True)
+        self.assertIn("a" * 64, result)
+        self.assertIn("<example>\\n.txt", result)
+        self.assertFalse(status._archive_text.get_editable())
+        self.assertTrue(status._archive_text.get_cursor_visible())
+        self.assertIn("No add-on registration", status._archive_status.get_text())
+        status._archive_request = token
+        status._status_retired = True
+        self.assertFalse(status.cb_archive_read(token, None))
+        self.assertIn("No add-on registration", status._archive_status.get_text())
+
     def test_search_mnemonic_and_filter_names_preserve_selected_values(self) -> None:
         """Search mnemonic focuses its entry without resetting any filter."""
         manager = AddonManager.__new__(AddonManager)

@@ -76,6 +76,7 @@ from gramps.gen.db import DbTxn
 from gramps.gen.errors import HandleError
 from gramps.gen.db.exceptions import DbWriteFailure
 from gramps.gen.types import AnyHandle
+from gramps.gen.utils.grampslocale import GrampsLocale
 
 if TYPE_CHECKING:
     from .sqlite import Connection
@@ -351,15 +352,12 @@ class DBAPI(DbGeneric):
         if self.transaction is None:
             self.dbapi.rollback()
 
-    def _collation(self, locale):
-        """
-        Get the adjusted collation if there is one, falling back on
-        the locale.collation.
-        """
+    def _collation(self, locale: GrampsLocale) -> str:
+        """Quote the registered collation as a single SQL identifier."""
         collation = self.dbapi.check_collation(locale)
         if collation is None:
-            return locale.get_collation()
-        return collation
+            collation = locale.get_collation()
+        return '"' + collation.replace('"', '""') + '"'
 
     def transaction_begin(self, transaction: DbTxn) -> DbTxn:
         """
@@ -551,7 +549,7 @@ class DBAPI(DbGeneric):
             self.dbapi.execute(
                 "SELECT handle FROM person "
                 "ORDER BY surname "
-                f'COLLATE "{self._collation(locale)}"'
+                f"COLLATE {self._collation(locale)}"
             )
         else:
             self.dbapi.execute("SELECT handle FROM person")
@@ -568,6 +566,7 @@ class DBAPI(DbGeneric):
         :type locale: A GrampsLocale object.
         """
         if sort_handles:
+            collation = self._collation(locale)
             self.dbapi.execute(
                 "SELECT family.handle "
                 "FROM family "
@@ -578,12 +577,12 @@ class DBAPI(DbGeneric):
                 "ORDER BY (CASE WHEN father.handle IS NULL "
                 "THEN mother.surname "
                 "ELSE father.surname "
-                "END), "
-                "(CASE WHEN family.handle IS NULL "
+                f"END) COLLATE {collation}, "
+                "(CASE WHEN father.handle IS NULL "
                 "THEN mother.given_name "
                 "ELSE father.given_name "
                 "END) "
-                f'COLLATE "{self._collation(locale)}"'
+                f"COLLATE {collation}"
             )
         else:
             self.dbapi.execute("SELECT handle FROM family")
@@ -611,7 +610,7 @@ class DBAPI(DbGeneric):
             self.dbapi.execute(
                 "SELECT handle FROM citation "
                 "ORDER BY page "
-                f'COLLATE "{self._collation(locale)}"'
+                f"COLLATE {self._collation(locale)}"
             )
         else:
             self.dbapi.execute("SELECT handle FROM citation")
@@ -631,7 +630,7 @@ class DBAPI(DbGeneric):
             self.dbapi.execute(
                 "SELECT handle FROM source "
                 "ORDER BY title "
-                f'COLLATE "{self._collation(locale)}"'
+                f"COLLATE {self._collation(locale)}"
             )
         else:
             self.dbapi.execute("SELECT handle from source")
@@ -651,7 +650,7 @@ class DBAPI(DbGeneric):
             self.dbapi.execute(
                 "SELECT handle FROM place "
                 "ORDER BY title "
-                f'COLLATE "{self._collation(locale)}"'
+                f"COLLATE {self._collation(locale)}"
             )
         else:
             self.dbapi.execute("SELECT handle FROM place")
@@ -679,7 +678,7 @@ class DBAPI(DbGeneric):
             self.dbapi.execute(
                 "SELECT handle FROM media "
                 "ORDER BY desc "
-                f'COLLATE "{self._collation(locale)}"'
+                f"COLLATE {self._collation(locale)}"
             )
         else:
             self.dbapi.execute("SELECT handle FROM media")
@@ -707,7 +706,7 @@ class DBAPI(DbGeneric):
             self.dbapi.execute(
                 "SELECT handle FROM tag "
                 "ORDER BY name "
-                f'COLLATE "{self._collation(locale)}"'
+                f"COLLATE {self._collation(locale)}"
             )
         else:
             self.dbapi.execute("SELECT handle FROM tag")

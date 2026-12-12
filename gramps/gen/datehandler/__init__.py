@@ -34,18 +34,18 @@ import logging
 # Gramps modules
 #
 # -------------------------------------------------------------------------
-from ..utils.grampslocale import GrampsLocale
+from ..utils.grampslocale import GrampsLocale as GrampsLocale
 from ..const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.sgettext
 # import prerequisites for localized handlers
 from ._datehandler import (
-    LANG,
+    LANG as LANG,
     LANG_SHORT,
-    LANG_TO_PARSER,
-    LANG_TO_DISPLAY,
+    LANG_TO_PARSER as LANG_TO_PARSER,
+    LANG_TO_DISPLAY as LANG_TO_DISPLAY,
     locale_tformat,
-    main_locale,
+    main_locale as main_locale,
 )
 from . import _datestrings
 

@@ -22,12 +22,15 @@
 # Standard Python modules
 # -------------------------------------------------------------------------
 from contextlib import redirect_stdout
+import hashlib
 from io import BytesIO, StringIO
+import json
 from pathlib import Path
 import runpy
+import sys
 import tarfile
 from tempfile import TemporaryDirectory
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 import zipfile
@@ -36,6 +39,8 @@ import zipfile
 # Gramps modules
 # -------------------------------------------------------------------------
 from gramps.gen.const import VERSION_DIR_NAME
+from gramps.gen.errors import ReportError
+from gramps.gen.plug.report import endnotes
 from gramps.gen.plug._pluginreg import (
     IMPORT,
     PluginRegister,
@@ -45,7 +50,8 @@ from gramps.gen.plug._pluginreg import (
 from gramps.gen.plug._import import ImportPlugin
 from gramps.gen.plug._importanalysis import ImportAnalysis
 from gramps.gen.plug._manager import BasePluginManager
-from gramps.gen.plug.utils import load_addon_file
+from gramps.gen.plug import utils
+from gramps.gen.plug.utils import get_addons, load_addon_file
 
 
 # -------------------------------------------------------------------------
@@ -95,6 +101,78 @@ class RegistrationIssueTest(unittest.TestCase):
         with redirect_stdout(StringIO()):
             self.registry.scan_dir(str(self.root), [self.path.name])
 
+    def test_failed_import_restores_module_search_path(self) -> None:
+        """A failing module cannot leave its directory ahead of built-in modules."""
+        with patch.object(BasePluginManager, "_BasePluginManager__instance", 1):
+            manager = BasePluginManager()
+        directory = self.root / "Fictional Łódź"
+        directory.mkdir()
+        module = directory / "fictional_failed_import.py"
+        module.write_text("raise RuntimeError('Fictional failure')\n", encoding="utf-8")
+        plugin = Mock(fpath=str(directory), mod_name=module.stem)
+        before = sys.path.copy()
+        with patch.object(sys, "path", before.copy()):
+            with self.assertRaisesRegex(RuntimeError, "Fictional failure"):
+                manager.import_plugin(plugin)
+            self.assertEqual(sys.path, before)
+
+    def test_reload_refreshes_every_identity_sharing_one_module(self) -> None:
+        """Import a replacement once and publish it for all registered IDs."""
+        filename = "fictional_shared_addon.py"
+        path = self.root / filename
+        path.write_text("VERSION = 'original'\n", encoding="utf-8")
+        self.scan(
+            self.registration(fname=filename)
+            + self.registration(id="Second", fname=filename)
+        )
+        plugins = self.registry.gramplet_plugins()
+        self.assertEqual(len(plugins), 2)
+        self.addCleanup(sys.modules.pop, path.stem, None)
+        with patch.object(BasePluginManager, "_BasePluginManager__instance", 1):
+            manager = BasePluginManager()
+        original = manager.load_plugin(plugins[0])
+        self.assertIsInstance(original, ModuleType)
+        self.assertIs(manager.load_plugin(plugins[1]), original)
+        path.write_text("VERSION = 'new'\n", encoding="utf-8")
+        manager.reload_plugins()
+        self.assertTrue(all(manager.is_loaded(plugin.id) for plugin in plugins))
+        refreshed = manager.load_plugin(plugins[0])
+        self.assertIsNotNone(refreshed)
+        self.assertEqual(getattr(refreshed, "VERSION"), "new")
+        self.assertIs(manager.load_plugin(plugins[1]), refreshed)
+        self.assertIs(sys.modules[path.stem], refreshed)
+        self.assertEqual(
+            [item[1] for item in manager.get_success_list()], [refreshed] * 2
+        )
+        path.write_text(
+            "raise ValueError('Fictional replacement failed')\n", encoding="utf-8"
+        )
+        manager.reload_plugins()
+        self.assertEqual(manager.get_success_list(), [])
+        self.assertFalse(any(manager.is_loaded(plugin.id) for plugin in plugins))
+        self.assertEqual(
+            {item[2].id for item in manager.get_fail_list()}, {"Fixture", "Second"}
+        )
+        path.write_text("VERSION = 'recovered'\n", encoding="utf-8")
+        manager.reload_plugins()
+        self.assertEqual(manager.get_fail_list(), [])
+        self.assertTrue(all(manager.is_loaded(plugin.id) for plugin in plugins))
+        self.assertEqual(
+            getattr(manager.load_plugin(plugins[1]), "VERSION"), "recovered"
+        )
+
+    def test_manager_initialisation_can_recover(self) -> None:
+        """A failed constructor must never leave the singleton's integer sentinel."""
+        with patch.object(BasePluginManager, "_BasePluginManager__instance", None):
+            with (
+                patch.object(BasePluginManager, "__init__", side_effect=RuntimeError),
+                self.assertRaises(RuntimeError),
+            ):
+                BasePluginManager.get_instance()
+            first = BasePluginManager.get_instance()
+            self.assertIsInstance(first, BasePluginManager)
+            self.assertIs(first, BasePluginManager.get_instance())
+
     def test_desktop_compatibility(self) -> None:
         """Retain the existing profile and check both add-on API lines."""
         self.assertEqual(VERSION_DIR_NAME, "gramps61")
@@ -137,6 +215,158 @@ class RegistrationIssueTest(unittest.TestCase):
             with self.assertRaisesRegex(ImportError, "Last, Middle, First, After"):
                 manager.reg_plugins(str(self.root), load_on_reg=True, load_ids=selected)
             load.assert_not_called()
+
+    def test_catalogue_fallback_preserves_preferences_and_local_versions(self) -> None:
+        """Fallback once per language without trusting remote installation state."""
+        languages = ["fr_CA", "fr"]
+        listing = self.root / "listings"
+        listing.mkdir()
+        item = {
+            "i": "fictional",
+            "n": "Fictional",
+            "d": "Example",
+            "t": IMPORT,
+            "v": "1.0",
+            "z": "fictional.zip",
+            "_v": "1.0",
+        }
+        (listing / "addons-en.json").write_text(json.dumps([item]), encoding="utf-8")
+        with (
+            patch.object(utils.glocale, "get_language_list", return_value=languages),
+            patch.object(BasePluginManager, "get_instance") as manager,
+        ):
+            manager.return_value.get_plugin.return_value = None
+            rows = get_addons("Local", self.root.as_uri())
+        self.assertEqual(languages, ["fr_CA", "fr"])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["_p"], "Local")
+        self.assertNotIn("_v", rows[0])
+
+    def test_catalogue_failure_is_not_an_empty_catalogue(self) -> None:
+        """A failed read must not replace an earlier complete catalogue."""
+        with (
+            patch.object(utils.glocale, "get_language_list", return_value=["en"]),
+            patch.object(
+                utils, "urlopen_maybe_no_check_cert", side_effect=OSError
+            ) as read,
+            self.assertRaises(OSError),
+        ):
+            get_addons("Local", self.root.as_uri())
+        read.assert_called_once()
+
+    def test_catalogue_rejects_ambiguous_ids_and_malformed_requirements(self) -> None:
+        """A broken release may not displace a previously usable listing."""
+        row = dict(i="fixture", n="Fixture", t=IMPORT, v="1", z="addon.zip")
+        for listing in (
+            [row, row],
+            [dict(row, rg=[["Gtk"]])],
+            [dict(row, rm="PIL")],
+            [dict(row, rm=["not a module"])],
+            [dict(row, re=[False])],
+            [dict(row, do=[None])],
+        ):
+            with (
+                self.subTest(listing=listing),
+                patch.object(
+                    utils, "_catalogue", return_value=json.dumps(listing).encode()
+                ),
+                self.assertRaises(ValueError),
+            ):
+                get_addons("Local", self.root.as_uri())
+
+    def test_catalogue_rejects_invalid_download_names(self) -> None:
+        """Only archive basenames belong to a configured project's download area."""
+        listing = self.root / "listings"
+        listing.mkdir()
+        filename = listing / "addons-en.json"
+        with (
+            patch.object(utils.glocale, "get_language_list", return_value=["en"]),
+            patch.object(BasePluginManager, "get_instance"),
+        ):
+            filename.write_text("[]", encoding="utf-8")
+            self.assertEqual(get_addons("Local", self.root.as_uri()), [])
+            for name in ("sub/other.zip", "wrong.txt", "missing.zip#old"):
+                row = dict(i="fixture", n="Fixture", d="", t=IMPORT, v="1", z=name)
+                filename.write_text(json.dumps([row]), encoding="utf-8")
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    get_addons("Local", self.root.as_uri())
+
+    def test_archive_preview_never_executes_code(self) -> None:
+        """A review is a digest and inventory, not a registration or install."""
+        package = self.root / "Fictional & Łódź.zip"
+        registration = b"raise RuntimeError('must not execute')"
+        with zipfile.ZipFile(package, "w") as archive:
+            archive.writestr("Example/fixture.py", b"body")
+            archive.writestr("Example/fixture.gpr.py", registration)
+        with (
+            patch.object(utils, "make_environment") as environment,
+            patch.object(utils, "package_install") as publish,
+            patch.object(utils, "open_resource") as network,
+        ):
+            review = utils.inspect_addon_archive(package)
+        environment.assert_not_called()
+        publish.assert_not_called()
+        network.assert_not_called()
+        self.assertEqual(
+            review.sha256, hashlib.sha256(package.read_bytes()).hexdigest()
+        )
+        self.assertEqual(review.size, len(registration) + 4)
+        self.assertEqual(review.registrations, ("Example/fixture.gpr.py",))
+        self.assertEqual(len(review.members), 2)
+        package.write_bytes(b"incomplete")
+        with self.assertRaises(ValueError):
+            utils.inspect_addon_archive(package)
+
+    def test_review_rejects_a_file_used_as_a_folder(self) -> None:
+        """Reject contradictory inventories before reading a registration."""
+        archive = self.root / "fictional.zip"
+        for entries in (("sample", "sample/data"), ("sample/data", "sample")):
+            with zipfile.ZipFile(archive, "w") as package:
+                for entry in entries:
+                    package.writestr(entry, b"file")
+                package.writestr("sample.gpr.py", self.registration())
+            with self.assertRaises(ValueError):
+                utils.inspect_addon_archive(archive)
+            with patch.object(utils, "make_environment") as registration:
+                self.assertFalse(load_addon_file(str(archive)))
+            registration.assert_not_called()
+
+    def test_missing_formatter_does_not_write_partial_endnotes(self) -> None:
+        """Report a missing formatter before emitting any heading or citation."""
+        document = Mock()
+        bibliography = Mock()
+        bibliography.get_citation_count.return_value = 1
+        with patch.object(endnotes, "get_cite", return_value=None):
+            with self.assertRaises(ReportError):
+                endnotes.write_endnotes(bibliography, Mock(), document)
+        document.start_paragraph.assert_not_called()
+
+    def test_interrupted_update_rolls_back_the_whole_archive(self) -> None:
+        """A late file lock must not leave mixed registration and program versions."""
+        target = self.root / "installed"
+        target.mkdir()
+        registration = target / "fixture.gpr.py"
+        registration.write_bytes(b"previous")
+        package = self.root / "fixture.zip"
+        with zipfile.ZipFile(package, "w") as archive:
+            archive.writestr("fixture.gpr.py", self.registration())
+            archive.writestr("new.py", b"new")
+            archive.writestr("locked.py", b"locked")
+        replace = Path.replace
+
+        def publish(staged: Path, destination: Path) -> Path:
+            """Let the first writes succeed before the final replacement fails."""
+            if destination == target / "locked.py":
+                raise PermissionError
+            return replace(staged, destination)
+
+        with (
+            patch.object(utils, "USER_PLUGINS", str(target)),
+            patch.object(Path, "replace", publish),
+        ):
+            self.assertFalse(load_addon_file(str(package)))
+        self.assertEqual(registration.read_bytes(), b"previous")
+        self.assertEqual(list(target.iterdir()), [registration])
 
     def test_install_supported_archive_formats(self) -> None:
         """Install valid base and desktop registrations into a temporary profile."""
@@ -229,7 +459,8 @@ class RegistrationIssueTest(unittest.TestCase):
         ).replace("register(GRAMPLET,", "register(IMPORT,", 1)
         self.scan(content)
         plugin = self.registry.get_plugin("Fixture")
-        self.assertIsNotNone(plugin)
+        if plugin is None:
+            self.fail("The fictional importer was not registered")
         self.assertEqual(plugin.ptype, IMPORT)
         self.assertEqual(plugin.import_function, "read_data")
         self.assertEqual(plugin.import_analyser, "analyse_data")

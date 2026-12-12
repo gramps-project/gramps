@@ -21,16 +21,20 @@
 Package init for the treemodels package.
 """
 
-from .peoplemodel import PeopleBaseModel, PersonListModel, PersonTreeModel
-from .familymodel import FamilyModel
-from .eventmodel import EventModel
-from .sourcemodel import SourceModel
+from .peoplemodel import (
+    PeopleBaseModel as PeopleBaseModel,
+    PersonListModel,
+    PersonTreeModel as PersonTreeModel,
+)
+from .familymodel import FamilyModel as FamilyModel
+from .eventmodel import EventModel as EventModel
+from .sourcemodel import SourceModel as SourceModel
 from .placemodel import PlaceBaseModel, PlaceListModel, PlaceTreeModel
-from .mediamodel import MediaModel
-from .repomodel import RepositoryModel
-from .notemodel import NoteModel
+from .mediamodel import MediaModel as MediaModel
+from .repomodel import RepositoryModel as RepositoryModel
+from .notemodel import NoteModel as NoteModel
 from .citationbasemodel import CitationBaseModel
 from .citationlistmodel import CitationListModel
-from .citationtreemodel import CitationTreeModel
-from .dnatestmodel import DNATestModel
-from .dnamatchmodel import DNAMatchModel
+from .citationtreemodel import CitationTreeModel as CitationTreeModel
+from .dnatestmodel import DNATestModel as DNATestModel
+from .dnamatchmodel import DNAMatchModel as DNAMatchModel

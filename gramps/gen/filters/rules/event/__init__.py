@@ -23,31 +23,31 @@
 Package providing filter rules for Gramps.
 """
 
-from ._hastype import HasType
-from ._allevents import AllEvents
-from ._hasgallery import HasGallery
-from ._hasidof import HasIdOf
-from ._regexpidof import RegExpIdOf
-from ._hascitation import HasCitation
-from ._hasevent import HasEvent
-from ._hasnote import HasNote
-from ._hasnoteregexp import HasNoteRegexp
+from ._hastype import HasType as HasType
+from ._allevents import AllEvents as AllEvents
+from ._hasgallery import HasGallery as HasGallery
+from ._hasidof import HasIdOf as HasIdOf
+from ._regexpidof import RegExpIdOf as RegExpIdOf
+from ._hascitation import HasCitation as HasCitation
+from ._hasevent import HasEvent as HasEvent
+from ._hasnote import HasNote as HasNote
+from ._hasnoteregexp import HasNoteRegexp as HasNoteRegexp
 from ._hasnotematchingsubstringof import HasNoteMatchingSubstringOf
 from ._hasnotetag import HasNoteTag
 from ._hasnotetype import HasNoteType
-from ._hasreferencecountof import HasReferenceCountOf
-from ._hassourcecount import HasSourceCount
-from ._eventprivate import EventPrivate
-from ._matchesfilter import MatchesFilter
+from ._hasreferencecountof import HasReferenceCountOf as HasReferenceCountOf
+from ._hassourcecount import HasSourceCount as HasSourceCount
+from ._eventprivate import EventPrivate as EventPrivate
+from ._matchesfilter import MatchesFilter as MatchesFilter
 from ._matchespersonfilter import MatchesPersonFilter
-from ._matchessourceconfidence import MatchesSourceConfidence
+from ._matchessourceconfidence import MatchesSourceConfidence as MatchesSourceConfidence
 from ._matchessourcefilter import MatchesSourceFilter
-from ._hasattribute import HasAttribute
-from ._hasdata import HasData
-from ._changedsince import ChangedSince
-from ._hastag import HasTag
+from ._hasattribute import HasAttribute as HasAttribute
+from ._hasdata import HasData as HasData
+from ._changedsince import ChangedSince as ChangedSince
+from ._hastag import HasTag as HasTag
 from ._matchesplacefilter import MatchesPlaceFilter
-from ._hasdayofweek import HasDayOfWeek
+from ._hasdayofweek import HasDayOfWeek as HasDayOfWeek
 
 editor_rule_list = [
     AllEvents,

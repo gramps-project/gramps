@@ -38,6 +38,7 @@ Provide utilities for printing endnotes in text reports.
 #
 # -------------------------------------------------------------------------
 from ...const import GRAMPS_LOCALE as glocale
+from ...errors import ReportError
 
 _ = glocale.translation.gettext
 from ..docgen import FontStyle, ParagraphStyle, FONT_SANS_SERIF
@@ -158,12 +159,19 @@ def write_endnotes(
     trans_text = elocale.translation.gettext
     # trans_text is a defined keyword (see po/update_po.py, po/genpot.sh)
 
+    cite = get_cite()
+    if cite is None:
+        raise ReportError(
+            trans_text("The selected citation formatter is unavailable."),
+            trans_text(
+                "Choose an installed citation formatter in Preferences and try again."
+            ),
+        )
     doc.start_paragraph("Endnotes-Header")
     doc.write_text(trans_text("Endnotes"))
     doc.end_paragraph()
 
     cindex = 0
-    cite = get_cite()
     for citation in cite.format(bibliography, database, elocale):
         cindex += 1
 

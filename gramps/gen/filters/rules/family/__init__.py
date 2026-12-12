@@ -26,42 +26,42 @@ Package providing filter rules for Gramps.
 from ._searchfathername import SearchFatherName
 from ._searchmothername import SearchMotherName
 from ._searchchildname import SearchChildName
-from ._regexpfathername import RegExpFatherName
-from ._regexpmothername import RegExpMotherName
-from ._regexpchildname import RegExpChildName
+from ._regexpfathername import RegExpFatherName as RegExpFatherName
+from ._regexpmothername import RegExpMotherName as RegExpMotherName
+from ._regexpchildname import RegExpChildName as RegExpChildName
 
-from ._hasreltype import HasRelType
-from ._allfamilies import AllFamilies
-from ._hasgallery import HasGallery
-from ._hasidof import HasIdOf
-from ._haslds import HasLDS
-from ._regexpidof import RegExpIdOf
-from ._hasnote import HasNote
-from ._hasnoteregexp import HasNoteRegexp
+from ._hasreltype import HasRelType as HasRelType
+from ._allfamilies import AllFamilies as AllFamilies
+from ._hasgallery import HasGallery as HasGallery
+from ._hasidof import HasIdOf as HasIdOf
+from ._haslds import HasLDS as HasLDS
+from ._regexpidof import RegExpIdOf as RegExpIdOf
+from ._hasnote import HasNote as HasNote
+from ._hasnoteregexp import HasNoteRegexp as HasNoteRegexp
 from ._hasnotematchingsubstringof import HasNoteMatchingSubstringOf
 from ._hasnotetag import HasNoteTag
 from ._hasnotetype import HasNoteType
-from ._hassourcecount import HasSourceCount
-from ._hassourceof import HasSourceOf
-from ._hasreferencecountof import HasReferenceCountOf
-from ._hascitation import HasCitation
-from ._familyprivate import FamilyPrivate
-from ._hasattribute import HasAttribute
-from ._hasevent import HasEvent
-from ._isbookmarked import IsBookmarked
-from ._matchesfilter import MatchesFilter
-from ._matchessourceconfidence import MatchesSourceConfidence
-from ._fatherhasnameof import FatherHasNameOf
-from ._fatherhasidof import FatherHasIdOf
-from ._motherhasnameof import MotherHasNameOf
-from ._motherhasidof import MotherHasIdOf
-from ._childhasnameof import ChildHasNameOf
-from ._childhasidof import ChildHasIdOf
-from ._changedsince import ChangedSince
-from ._hastag import HasTag
-from ._hastwins import HasTwins
-from ._isancestorof import IsAncestorOf
-from ._isdescendantof import IsDescendantOf
+from ._hassourcecount import HasSourceCount as HasSourceCount
+from ._hassourceof import HasSourceOf as HasSourceOf
+from ._hasreferencecountof import HasReferenceCountOf as HasReferenceCountOf
+from ._hascitation import HasCitation as HasCitation
+from ._familyprivate import FamilyPrivate as FamilyPrivate
+from ._hasattribute import HasAttribute as HasAttribute
+from ._hasevent import HasEvent as HasEvent
+from ._isbookmarked import IsBookmarked as IsBookmarked
+from ._matchesfilter import MatchesFilter as MatchesFilter
+from ._matchessourceconfidence import MatchesSourceConfidence as MatchesSourceConfidence
+from ._fatherhasnameof import FatherHasNameOf as FatherHasNameOf
+from ._fatherhasidof import FatherHasIdOf as FatherHasIdOf
+from ._motherhasnameof import MotherHasNameOf as MotherHasNameOf
+from ._motherhasidof import MotherHasIdOf as MotherHasIdOf
+from ._childhasnameof import ChildHasNameOf as ChildHasNameOf
+from ._childhasidof import ChildHasIdOf as ChildHasIdOf
+from ._changedsince import ChangedSince as ChangedSince
+from ._hastag import HasTag as HasTag
+from ._hastwins import HasTwins as HasTwins
+from ._isancestorof import IsAncestorOf as IsAncestorOf
+from ._isdescendantof import IsDescendantOf as IsDescendantOf
 
 editor_rule_list = [
     AllFamilies,

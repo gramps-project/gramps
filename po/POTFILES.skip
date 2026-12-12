@@ -757,6 +757,7 @@ gramps/gui/fs/test/sourceinspector_test.py
 gramps/gen/fs/test/policy_test.py
 gramps/gen/utils/test/hints_test.py
 gramps/gen/utils/test/researchplan_test.py
+gramps/gen/utils/packages.py
 gramps/gui/test/hintscreening_test.py
 gramps/plugins/export/test/exportgedcom_test.py
 gramps/gen/plug/_importanalysis.py

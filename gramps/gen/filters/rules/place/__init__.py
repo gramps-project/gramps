@@ -23,32 +23,32 @@
 Package providing filter rules for Gramps.
 """
 
-from ._allplaces import AllPlaces
-from ._hascitation import HasCitation
-from ._hasgallery import HasGallery
-from ._hasidof import HasIdOf
-from ._regexpidof import RegExpIdOf
-from ._hasnote import HasNote
-from ._hasnoteregexp import HasNoteRegexp
+from ._allplaces import AllPlaces as AllPlaces
+from ._hascitation import HasCitation as HasCitation
+from ._hasgallery import HasGallery as HasGallery
+from ._hasidof import HasIdOf as HasIdOf
+from ._regexpidof import RegExpIdOf as RegExpIdOf
+from ._hasnote import HasNote as HasNote
+from ._hasnoteregexp import HasNoteRegexp as HasNoteRegexp
 from ._hasnotematchingsubstringof import HasNoteMatchingSubstringOf
 from ._hasnotetag import HasNoteTag
 from ._hasnotetype import HasNoteType
-from ._hasreferencecountof import HasReferenceCountOf
-from ._hassourcecount import HasSourceCount
-from ._hassourceof import HasSourceOf
-from ._placeprivate import PlacePrivate
-from ._matchesfilter import MatchesFilter
-from ._hasplace import HasPlace
-from ._hasdata import HasData
-from ._hasnolatorlon import HasNoLatOrLon
-from ._inlatlonneighborhood import InLatLonNeighborhood
-from ._isenclosedby import IsEnclosedBy
+from ._hasreferencecountof import HasReferenceCountOf as HasReferenceCountOf
+from ._hassourcecount import HasSourceCount as HasSourceCount
+from ._hassourceof import HasSourceOf as HasSourceOf
+from ._placeprivate import PlacePrivate as PlacePrivate
+from ._matchesfilter import MatchesFilter as MatchesFilter
+from ._hasplace import HasPlace as HasPlace
+from ._hasdata import HasData as HasData
+from ._hasnolatorlon import HasNoLatOrLon as HasNoLatOrLon
+from ._inlatlonneighborhood import InLatLonNeighborhood as InLatLonNeighborhood
+from ._isenclosedby import IsEnclosedBy as IsEnclosedBy
 from ._matcheseventfilter import MatchesEventFilter
-from ._matchessourceconfidence import MatchesSourceConfidence
-from ._changedsince import ChangedSince
-from ._hastag import HasTag
-from ._hastitle import HasTitle
-from ._withinarea import WithinArea
+from ._matchessourceconfidence import MatchesSourceConfidence as MatchesSourceConfidence
+from ._changedsince import ChangedSince as ChangedSince
+from ._hastag import HasTag as HasTag
+from ._hastitle import HasTitle as HasTitle
+from ._withinarea import WithinArea as WithinArea
 
 editor_rule_list = [
     AllPlaces,

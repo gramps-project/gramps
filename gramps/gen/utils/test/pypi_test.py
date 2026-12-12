@@ -27,7 +27,9 @@
 # -------------------------------------------------------------------------
 import hashlib
 import io
+from email.parser import HeaderParser
 import os
+from pathlib import Path
 import sys
 import tempfile
 import unittest
@@ -77,12 +79,15 @@ def _make_wheel_zip(metadata_text: str = "", extra_files: dict | None = None) ->
     """
     Build a minimal in-memory wheel zip with the given METADATA content.
 
-    :param metadata_text: Content for the ``pkg-1.0.dist-info/METADATA`` entry.
+    :param metadata_text: Content for the distribution's METADATA entry.
     :param extra_files: Additional ``{name: bytes}`` entries to add.
     """
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:
-        zf.writestr("pkg-1.0.dist-info/METADATA", metadata_text)
+        headers = HeaderParser().parsestr(metadata_text)
+        name = headers.get("Name", "pkg").replace("-", "_")
+        version = headers.get("Version", "1.0")
+        zf.writestr(f"{name}-{version}.dist-info/METADATA", metadata_text)
         for name, data in (extra_files or {}).items():
             zf.writestr(name, data)
     return buf.getvalue()
@@ -1071,6 +1076,101 @@ class TestInstallPackage(unittest.TestCase):
 
     def _make_wheel_bytes(self, metadata_text: str = "") -> bytes:
         return _make_wheel_zip(metadata_text, {"fakepkg/__init__.py": b""})
+
+    def test_missing_digest_prevents_download(self) -> None:
+        """Require an expected digest before fetching installable code."""
+        metadata = _fake_pypi_meta("fakepkg-1.0-py3-none-any.whl")
+        with (
+            patch("gramps.gen.utils.pypi._pypi_metadata", return_value=metadata),
+            patch(
+                "gramps.gen.utils.pypi._fetch_url",
+                return_value=self._make_wheel_bytes(),
+            ) as fetch,
+            self.assertRaises(PyPIInstallError),
+        ):
+            install_package("fakepkg", self.target)
+        fetch.assert_not_called()
+        self.assertEqual(os.listdir(self.target), [])
+
+    def test_unavailable_dependency_prevents_parent_publication(self) -> None:
+        """The first wheel must remain staged until the last dependency is ready."""
+        data = self._make_wheel_bytes(
+            "Name: fakepkg\nVersion: 1.0\nRequires-Dist: fakepkg_dep\n"
+        )
+        metadata = _fake_pypi_meta("fakepkg-1.0-py3-none-any.whl", sha256=_sha256(data))
+
+        def project(package: str) -> dict[str, object]:
+            """Serve only the parent wheel in this fictional package index."""
+            if package == "fakepkg":
+                return metadata
+            raise PyPIInstallError("Fictional missing dependency")
+
+        with (
+            patch("gramps.gen.utils.pypi._pypi_metadata", side_effect=project),
+            patch("gramps.gen.utils.pypi._fetch_url", return_value=data),
+            self.assertRaisesRegex(PyPIInstallError, "missing dependency"),
+        ):
+            install_package("fakepkg", self.target)
+        self.assertEqual(os.listdir(self.target), [])
+
+    def test_import_alias_cannot_hide_an_outdated_dependency(self) -> None:
+        """An importable alias is not proof the distribution meets the constraint."""
+        parent = self._make_wheel_bytes(
+            "Name: fakepkg\nVersion: 1.0\nRequires-Dist: fakepkg_dep>=2\n"
+        )
+        dependency = _make_wheel_zip(
+            "Name: fakepkg_dep\nVersion: 2.0\n",
+            {
+                "fakepkg_dep-2.0.dist-info/top_level.txt": b"fakepkg_alt\n",
+                "fakepkg_alt/__init__.py": b"updated",
+            },
+        )
+        projects = {
+            "fakepkg": _fake_pypi_meta(
+                "fakepkg-1.0-py3-none-any.whl", "parent", _sha256(parent)
+            ),
+            "fakepkg_dep": _fake_pypi_meta(
+                "fakepkg_dep-2.0-py3-none-any.whl", "dep", _sha256(dependency)
+            ),
+        }
+        projects["fakepkg"]["info"] = {"requires_dist": ["fakepkg_dep>=2"]}
+        projects["fakepkg_dep"]["releases"] = {"2.0": projects["fakepkg_dep"]["urls"]}
+        wheels = {"parent": parent, "dep": dependency}
+        with (
+            patch.dict(sys.modules, fakepkg_alt=MagicMock()),
+            patch("importlib.metadata.version", return_value="1.0"),
+            patch(
+                "gramps.gen.utils.pypi._pypi_metadata", side_effect=projects.__getitem__
+            ),
+            patch("gramps.gen.utils.pypi._fetch_url", side_effect=wheels.__getitem__),
+        ):
+            self.assertEqual(
+                install_package("fakepkg", self.target), ["fakepkg", "fakepkg_dep"]
+            )
+        self.assertEqual(
+            (Path(self.target) / "fakepkg_alt/__init__.py").read_bytes(), b"updated"
+        )
+
+    def test_unusable_wheel_preserves_previous_installation(self) -> None:
+        """A conflicting directory must be reported before any modules change."""
+        package = Path(self.target) / "fakepkg"
+        package.mkdir()
+        previous = package / "__init__.py"
+        previous.write_bytes(b"installed")
+        (package / "conflict.py").mkdir()
+        data = _make_wheel_zip(
+            "Name: fakepkg\nVersion: 2.0\n",
+            {"fakepkg/__init__.py": b"replacement", "fakepkg/conflict.py": b""},
+        )
+        metadata = _fake_pypi_meta("fakepkg-2.0-py3-none-any.whl", sha256=_sha256(data))
+        with (
+            patch("gramps.gen.utils.pypi._pypi_metadata", return_value=metadata),
+            patch("gramps.gen.utils.pypi._fetch_url", return_value=data),
+            self.assertRaises(PyPIInstallError),
+        ):
+            install_package("fakepkg", self.target)
+        self.assertEqual(previous.read_bytes(), b"installed")
+        self.assertEqual(list(Path(self.target).iterdir()), [package])
 
     @patch("gramps.gen.utils.pypi._fetch_url")
     @patch("gramps.gen.utils.pypi._pypi_metadata")

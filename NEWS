@@ -1,4 +1,19 @@
 Desktop edition 7.0.0 — 12 December 2026
+* feat(addons): Review a local archive without loading its registrations.
+  Copy the SHA-256, registration names, size and file list from Plugin Manager.
+* fix(addons): Keep the previous catalogue on errors and reject conflicting
+  entries. Stage packages, verify downloaded wheel hashes and attempt to
+  restore the previous files when an update fails partway through.
+* fix(plugins): Refresh every ID sharing a module, clear stale failures after
+  recovery and keep required restart notices separate from reload results.
+* fix(accessibility): Wrap add-on controls at narrow widths, label toolbar
+  actions and restore keyboard focus after rebuilding the toolbar.
+* fix(database): Use the selected collation for both family sort keys and
+  the present parent's given name when the father record is absent.
+* fix(reports): Stop before writing endnotes if the citation formatter is
+  unavailable. Record renderer failure stages without logging graph data.
+* refactor(api): Type plug-in, configuration and command interfaces and make
+  public package re-exports explicit for static analysis.
 * feat(workspace): Adapt the native header and toolbar drawer to window width
   and text size, keep read-only status accessible, add high-contrast light
   and dark palettes, and let users reduce workspace motion.

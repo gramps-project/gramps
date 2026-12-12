@@ -23,8 +23,8 @@
 Package providing filter rules for Gramps.
 """
 
-from ._hascitation import HasCitation
-from ._allcitations import AllCitations
+from ._hascitation import HasCitation as HasCitation
+from ._allcitations import AllCitations as AllCitations
 from ._changedsince import ChangedSince
 from ._citationprivate import CitationPrivate
 from ._hasattribute import HasAttribute
@@ -32,20 +32,20 @@ from ._hasgallery import HasGallery
 from ._hasidof import HasIdOf
 from ._hasnote import HasNote
 from ._hasnotematchingsubstringof import HasNoteMatchingSubstringOf
-from ._hasnoteregexp import HasNoteRegexp
+from ._hasnoteregexp import HasNoteRegexp as HasNoteRegexp
 from ._hasnotetag import HasNoteTag
 from ._hasnotetype import HasNoteType
 from ._hasreferencecountof import HasReferenceCountOf
-from ._hassource import HasSource
+from ._hassource import HasSource as HasSource
 from ._hassourceidof import HasSourceIdOf
-from ._hassourcenoteregexp import HasSourceNoteRegexp
-from ._matchesfilter import MatchesFilter
+from ._hassourcenoteregexp import HasSourceNoteRegexp as HasSourceNoteRegexp
+from ._matchesfilter import MatchesFilter as MatchesFilter
 from ._matchespagesubstringof import MatchesPageSubstringOf
 from ._matchesrepositoryfilter import MatchesRepositoryFilter
 from ._matchessourcefilter import MatchesSourceFilter
-from ._regexpidof import RegExpIdOf
-from ._regexpsourceidof import RegExpSourceIdOf
-from ._hastag import HasTag
+from ._regexpidof import RegExpIdOf as RegExpIdOf
+from ._regexpsourceidof import RegExpSourceIdOf as RegExpSourceIdOf
+from ._hastag import HasTag as HasTag
 
 editor_rule_list = [
     HasCitation,

@@ -21,22 +21,22 @@
 The menu package for allowing plugins to specify options in a generic way.
 """
 
-from ._menu import Menu
-from ._option import Option
-from ._string import StringOption
-from ._color import ColorOption
-from ._number import NumberOption
-from ._text import TextOption
-from ._boolean import BooleanOption
-from ._enumeratedlist import EnumeratedListOption
-from ._filter import FilterOption
-from ._person import PersonOption
-from ._family import FamilyOption
-from ._note import NoteOption
-from ._media import MediaOption
-from ._personlist import PersonListOption
-from ._placelist import PlaceListOption
-from ._surnamecolor import SurnameColorOption
-from ._destination import DestinationOption
-from ._style import StyleOption
-from ._booleanlist import BooleanListOption
+from ._menu import Menu as Menu
+from ._option import Option as Option
+from ._string import StringOption as StringOption
+from ._color import ColorOption as ColorOption
+from ._number import NumberOption as NumberOption
+from ._text import TextOption as TextOption
+from ._boolean import BooleanOption as BooleanOption
+from ._enumeratedlist import EnumeratedListOption as EnumeratedListOption
+from ._filter import FilterOption as FilterOption
+from ._person import PersonOption as PersonOption
+from ._family import FamilyOption as FamilyOption
+from ._note import NoteOption as NoteOption
+from ._media import MediaOption as MediaOption
+from ._personlist import PersonListOption as PersonListOption
+from ._placelist import PlaceListOption as PlaceListOption
+from ._surnamecolor import SurnameColorOption as SurnameColorOption
+from ._destination import DestinationOption as DestinationOption
+from ._style import StyleOption as StyleOption
+from ._booleanlist import BooleanListOption as BooleanListOption

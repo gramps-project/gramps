@@ -134,7 +134,7 @@ def esc(id_txt: str) -> str:
     return id_txt.replace('"', '\\"')
 
 
-def _check_rc(rc: int, target: str) -> None:
+def _check_rc(rc: int, target: str, renderer: str = "") -> None:
     """
     Raise :class:`ReportError` if *rc* (the return code from
     a Graphviz or Ghostscript invocation) is
@@ -147,7 +147,11 @@ def _check_rc(rc: int, target: str) -> None:
     binary, or a malformed temporary DOT file.
     """
     if rc != 0:
-        raise ReportError(_("Could not create %s") % target)
+        details = ""
+        if renderer:
+            LOG.warning("%s exited with status %d", renderer, rc)
+            details = _("%s exited with status %d.") % (renderer, rc)
+        raise ReportError(_("Could not create %s") % target, details)
 
 
 def _run_renderer(
@@ -159,6 +163,7 @@ def _run_renderer(
     directory: Path | None = None,
 ) -> None:
     """Keep Unicode paths out of legacy renderers' narrow filename interfaces."""
+    renderer = "Graphviz" if arguments[0] == "dot" else "Ghostscript"
     environment = None
     root = os.environ.get("GRAMPS_PORTABLE_ROOT")
     if root and Path(__file__).is_relative_to(Path(root) / "app"):
@@ -183,8 +188,11 @@ def _run_renderer(
                 check=False,
             )
     except OSError as error:
+        LOG.warning(
+            "%s could not start or open its output (errno %s)", renderer, error.errno
+        )
         raise ReportError(_("Could not create %s") % target) from error
-    _check_rc(process.returncode, target)
+    _check_rc(process.returncode, target, renderer)
 
 
 # ------------------------------------------------------------------------------
@@ -669,8 +677,10 @@ class GVDocBase(BaseDoc, GVDoc):
         if not self._filename.lower().endswith(extension):
             self._filename += extension
         destination = Path(self._filename)
+        stage = "creating the staging directory"
         try:
             with tempfile.TemporaryDirectory(dir=destination.parent) as directory:
+                stage = "generating the graph"
                 output = Path(directory) / ("report" + extension)
                 graph = output if convert is None else output.with_suffix(".ps")
                 if renderer is None:
@@ -683,13 +693,19 @@ class GVDocBase(BaseDoc, GVDoc):
                         output=graph,
                     )
                     if not graph.stat().st_size:
+                        LOG.warning("Graphviz returned an empty graph")
                         raise ReportError(_("Could not create %s") % self._filename)
                 if convert is not None:
+                    stage = "converting the graph"
                     convert(graph, output)
                 if not output.stat().st_size:
+                    LOG.warning("Empty report while %s", stage)
                     raise ReportError(_("Could not create %s") % self._filename)
+                stage = "publishing the report"
                 output.replace(destination)
+                stage = "removing temporary files"
         except OSError as error:
+            LOG.warning("Graph report failed while %s (errno %s)", stage, error.errno)
             raise ReportError(_("Could not create %s") % self._filename) from error
 
     def add_node(

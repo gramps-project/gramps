@@ -357,9 +357,10 @@ class NoteDockTest(unittest.TestCase):
         """Applying a native format enables explicit saving without changing words."""
         buffer = self.draft.editor.get_buffer()
         buffer.select_range(buffer.get_start_iter(), buffer.get_end_iter())
-        self.draft.actions.act_group.lookup_action("BOLD").change_state(
-            GLib.Variant.new_boolean(True)
-        )
+        actions = self.draft.actions.act_group
+        if actions is None:
+            self.fail("No formatting actions attached to the note")
+        actions.lookup_action("BOLD").change_state(GLib.Variant.new_boolean(True))
         self.assertTrue(self.draft.dirty())
         self.assertTrue(self.draft.save_button.get_sensitive())
 

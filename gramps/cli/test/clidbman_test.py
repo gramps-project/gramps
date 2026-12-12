@@ -480,7 +480,7 @@ class DatabaseLockRemovalTest(unittest.TestCase):
             patch.object(manager, "_CLIDbManager__end_cursor") as end_cursor,
             patch("gramps.cli.clidbman.BasePluginManager.get_instance") as plugins,
             patch("gramps.cli.clidbman.make_database", return_value=database),
-            patch("gramps.cli.clidbman.urlopen", return_value=response),
+            patch("gramps.cli.clidbman.open_resource", return_value=response),
         ):
             plugins.return_value.get_import_plugins.return_value = [plugin]
             with self.assertRaisesRegex(OSError, "Fictional import failure"):
@@ -503,7 +503,7 @@ class DatabaseLockRemovalTest(unittest.TestCase):
         with (
             patch.object(manager, "_create_new_db") as create,
             patch("gramps.cli.clidbman.BasePluginManager.get_instance") as plugins,
-            patch("gramps.cli.clidbman.urlopen", return_value=response) as fetch,
+            patch("gramps.cli.clidbman.open_resource", return_value=response) as fetch,
         ):
             plugins.return_value.get_import_plugins.return_value = [plugin]
             for suffix in ("unknown", "ged"):

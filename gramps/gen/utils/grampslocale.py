@@ -154,6 +154,7 @@ class GrampsLocale:
     """
 
     DEFAULT_TRANSLATION_STR = "default"
+    translation: GrampsTranslations | GrampsNullTranslations
     __first_instance = None
     encoding = None
 
@@ -640,14 +641,14 @@ class GrampsLocale:
     #
     # -------------------------------------------------------------------------
 
-    def get_localedomain(self):
+    def get_localedomain(self) -> str:
         """
         Get the LOCALEDOMAIN used for the Gramps application.
         Required by gui/glade.py to pass to Gtk.Builder
         """
         return self.localedomain
 
-    def get_language_list(self):
+    def get_language_list(self) -> list[str]:
         """
         Return the list of configured languages.  Used by
         ViewManager.check_for_updates to select the language for the
@@ -821,7 +822,7 @@ class GrampsLocale:
             return string
         return key
 
-    def get_collation(self):
+    def get_collation(self) -> str:
         """
         Return the collation without any character encoding.
         """
@@ -829,7 +830,7 @@ class GrampsLocale:
             return self.collation.split(".")[0]
         return "C"
 
-    def strcoll(self, string1, string2):
+    def strcoll(self, string1: str, string2: str) -> int:
         """
         Given two localized strings, compare them and return -1 if
         string1 would sort first, 1 if string2 would, and 0 if
