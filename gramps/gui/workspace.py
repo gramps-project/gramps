@@ -900,7 +900,12 @@ class CommandPalette(Gtk.Dialog):
 
     def __init__(self, window: Gtk.ApplicationWindow) -> None:
         """Build the palette from the current menus and action permissions."""
-        super().__init__(title=_("Find a command"), transient_for=window, modal=True)
+        super().__init__(
+            title=_("Find a command"),
+            transient_for=window,
+            modal=True,
+            destroy_with_parent=True,
+        )
         self.owner = window
         self.set_default_size(560, 480)
         self.get_style_context().add_class("gramps-command-palette")
@@ -912,18 +917,36 @@ class CommandPalette(Gtk.Dialog):
         self.search = Gtk.SearchEntry()
         self.search.set_placeholder_text(_("Search commands, tools and views…"))
         self.search.get_accessible().set_name(_("Search commands"))
+        self.search.get_accessible().set_description(
+            _(
+                "Press Down to browse matches or Enter to run the first available command."
+            )
+        )
         self.search.connect("search-changed", self.cb_search_changed)
         self.search.connect("activate", self.cb_activate_selected)
         self.search.connect("key-press-event", self.cb_search_key)
         content.pack_start(self.search, False, False, 0)
+        self.status = Gtk.Label(xalign=0)
+        self.status.set_line_wrap(True)
+        self.status.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        self.status.set_max_width_chars(40)
+        self.status.get_accessible().set_role(Atk.Role.STATUSBAR)
+        content.pack_start(self.status, False, False, 0)
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         self.results = Gtk.ListBox()
+        self.results.get_accessible().set_name(_("Matching commands"))
+        self.results.connect("key-press-event", self.cb_results_key)
         self.results.set_selection_mode(Gtk.SelectionMode.SINGLE)
         self.results.set_activate_on_single_click(True)
         self.results.connect("row-activated", self.cb_activate_row)
         self.commands: dict[Gtk.ListBoxRow, WorkspaceCommand] = {}
         self.shortcuts: dict[Gtk.ListBoxRow, str] = {}
+        self.search_text: dict[Gtk.ListBoxRow, str] = {}
+        self.query: list[str] = []
+        self.headings: list[Gtk.Box] = []
+        self.stacked = False
+        scroll.connect("size-allocate", self.cb_results_size)
         self.results.set_filter_func(self.cb_filter)
         empty = Gtk.Label(label=_("No matching commands"))
         empty.set_margin_top(24)
@@ -935,7 +958,10 @@ class CommandPalette(Gtk.Dialog):
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
             box.set_border_width(8)
             label = Gtk.Label(label=command.label, xalign=0)
-            label.set_ellipsize(Pango.EllipsizeMode.END)
+            label.set_line_wrap(True)
+            label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            label.set_max_width_chars(32)
+            label.get_style_context().add_class("gramps-command-label")
             heading = Gtk.Box(spacing=12)
             heading.pack_start(label, True, True, 0)
             shortcut = " / ".join(
@@ -943,19 +969,32 @@ class CommandPalette(Gtk.Dialog):
             )
             if shortcut:
                 keys = Gtk.Label(label=shortcut, xalign=1)
+                keys.set_line_wrap(True)
+                keys.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+                keys.set_max_width_chars(16)
                 keys.get_style_context().add_class("gramps-keycap")
                 heading.pack_end(keys, False, False, 0)
+                self.headings.append(heading)
             box.pack_start(heading, False, False, 0)
-            path = Gtk.Label(label=command.path, xalign=0)
-            path.get_style_context().add_class("dim-label")
-            path.set_ellipsize(Pango.EllipsizeMode.END)
-            box.pack_start(path, False, False, 0)
+            if command.path:
+                path = Gtk.Label(label=command.path, xalign=0)
+                path.get_style_context().add_class("dim-label")
+                path.set_line_wrap(True)
+                path.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+                path.set_max_width_chars(40)
+                box.pack_start(path, False, False, 0)
             row.add(box)
-            row.set_tooltip_text(command.path + " › " + command.label)
+            display = " › ".join(filter(None, (command.path, command.label)))
+            row.set_tooltip_text(display)
+            row.get_accessible().set_name(command.label)
+            row.get_accessible().set_description(
+                "; ".join(filter(None, (command.path, shortcut)))
+            )
             action = resolve_action(window, command.action)
             row.set_sensitive(bool(action and action.get_enabled()))
             self.commands[row] = command
             self.shortcuts[row] = shortcut
+            self.search_text[row] = (display + " " + shortcut).casefold()
             self.results.add(row)
         scroll.add(self.results)
         content.pack_start(scroll, True, True, 0)
@@ -963,29 +1002,70 @@ class CommandPalette(Gtk.Dialog):
         self.cb_search_changed(self.search)
         self.search.grab_focus()
 
+    def cb_results_size(
+        self, scroll: Gtk.ScrolledWindow, allocation: Gdk.Rectangle
+    ) -> None:
+        """Move shortcut labels below commands when text has little room."""
+        line = self.search.create_pango_layout("M").get_pixel_size()[1]
+        stacked = allocation.width < 28 * max(1, line)
+        if stacked == self.stacked:
+            return
+        self.stacked = stacked
+        for heading in self.headings:
+            heading.set_orientation(
+                Gtk.Orientation.VERTICAL if stacked else Gtk.Orientation.HORIZONTAL
+            )
+            heading.set_spacing(4 if stacked else 12)
+
     def cb_filter(self, row: Gtk.ListBoxRow) -> bool:
-        """Show commands matching the current query."""
-        command = self.commands[row]
-        text = (
-            command.label + " " + command.path + " " + self.shortcuts[row]
-        ).casefold()
-        return all(word in text for word in self.search.get_text().casefold().split())
+        """Match cached display text without exposing private action targets."""
+        return all(word in self.search_text[row] for word in self.query)
 
     def cb_search_changed(self, entry: Gtk.SearchEntry) -> None:
         """Refresh action availability before filtering and selecting results."""
+        self.query = entry.get_text().casefold().split()
         for row in self.results.get_children():
             action = resolve_action(self.owner, self.commands[row].action)
             row.set_sensitive(bool(action and action.get_enabled()))
         self.results.invalidate_filter()
         self.results.unselect_all()
-        for row in self.results.get_children():
-            if row.get_child_visible() and row.get_sensitive():
-                self.results.select_row(row)
-                break
+        matching = [row for row in self.commands if row.get_child_visible()]
+        enabled = [row for row in matching if row.get_sensitive()]
+        if enabled:
+            self.results.select_row(enabled[0])
+        summary = glocale.translation.ngettext(
+            "%(count)d matching command", "%(count)d matching commands", len(matching)
+        ) % {"count": len(matching)}
+        if matching and not enabled:
+            summary = _("No matching command is available in this view.")
+        elif len(matching) != len(enabled):
+            summary = _("%(matches)s; %(available)d available") % {
+                "matches": summary,
+                "available": len(enabled),
+            }
+        self.status.set_text(summary)
+        self.status.get_accessible().set_name(summary)
+
+    def cb_results_key(self, results: Gtk.ListBox, event: Gdk.EventKey) -> bool:
+        """Return to search from the first enabled result without dispatching."""
+        if event.keyval not in (Gdk.KEY_Up, Gdk.KEY_KP_Up):
+            return False
+        first = next(
+            (
+                row
+                for row in self.commands
+                if row.get_child_visible() and row.get_sensitive()
+            ),
+            None,
+        )
+        if first is not None and results.get_selected_row() == first:
+            self.search.grab_focus()
+            return True
+        return False
 
     def cb_search_key(self, entry: Gtk.SearchEntry, event: Gdk.EventKey) -> bool:
         """Move from the search field into results with the down arrow."""
-        if event.keyval == Gdk.KEY_Down:
+        if event.keyval in (Gdk.KEY_Down, Gdk.KEY_KP_Down):
             # SearchEntry debounces search-changed, so use the current query.
             self.cb_search_changed(entry)
             selected = self.results.get_selected_row()
@@ -1004,6 +1084,10 @@ class CommandPalette(Gtk.Dialog):
 
     def cb_activate_row(self, results: Gtk.ListBox, row: Gtk.ListBoxRow) -> None:
         """Recheck action availability, close the palette and use native dispatch."""
+        if self.query != self.search.get_text().casefold().split():
+            self.cb_search_changed(self.search)
+        if row not in self.commands or not row.get_child_visible():
+            return
         command = self.commands[row]
         action = resolve_action(self.owner, command.action)
         if action and action.get_enabled():

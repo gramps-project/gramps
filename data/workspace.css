@@ -166,7 +166,8 @@ treeview.view header button { padding: 7px 8px; font-weight: bold; }
 .gramps-managed-window button { border-radius: 5px; }
 .gramps-gramplet-bar > header tab { padding: 5px 10px; }
 .gramps-command-palette list { background-color: @workspace_surface; }
-.gramps-command-palette row { border-radius: 6px; margin: 2px; }
+.gramps-command-palette row { border-radius: 6px; margin: 2px; min-height: 44px; }
+.gramps-command-palette .gramps-command-label { font-weight: bold; }
 .gramps-command-palette row:selected {
   background-color: @workspace_accent;
   color: @workspace_selected_text;

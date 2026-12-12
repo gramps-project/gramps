@@ -1257,6 +1257,49 @@ class WorkspaceWidgetsTest(unittest.TestCase):
         self.palette.cb_activate_selected(self.palette.search)
         self.assertEqual(self.calls, ["target"])
 
+    def test_accessible_command_search_and_keyboard_return(self) -> None:
+        """Expose labels, paths and availability without revealing typed targets."""
+        self.palette = CommandPalette(self.window)
+        palette = self.palette
+        selected = palette.results.get_selected_row()
+        self.assertEqual(selected.get_accessible().get_name(), "Run command")
+        self.assertNotIn("target", selected.get_accessible().get_description() or "")
+        self.assertEqual(palette.status.get_accessible().get_role(), Atk.Role.STATUSBAR)
+        self.assertIn("2", palette.status.get_text())
+        self.assertIn("1", palette.status.get_text())
+        selected.grab_focus()
+        self.assertTrue(
+            palette.cb_results_key(palette.results, SimpleNamespace(keyval=Gdk.KEY_Up))
+        )
+        self.assertIs(palette.get_focus(), palette.search)
+        palette.search.set_text("Unavailable")
+        palette.cb_activate_row(palette.results, selected)
+        self.assertEqual(self.calls, [])
+        self.assertIsNone(palette.results.get_selected_row())
+        self.assertEqual(
+            palette.status.get_accessible().get_name(), palette.status.get_text()
+        )
+        self.assertTrue(palette.get_visible())
+
+    def test_command_shortcuts_stack_and_recover(self) -> None:
+        """Resize without losing the full command label, shortcut or selection."""
+        self.app.set_accels_for_action("win.Enabled::target", ["<Primary>r"])
+        self.palette = CommandPalette(self.window)
+        palette = self.palette
+        selected = palette.results.get_selected_row()
+        self.assertTrue(palette.headings)
+        for width, orientation in (
+            (180, Gtk.Orientation.VERTICAL),
+            (2000, Gtk.Orientation.HORIZONTAL),
+        ):
+            palette.cb_results_size(
+                palette.results.get_parent(), SimpleNamespace(width=width)
+            )
+            self.assertEqual(palette.headings[0].get_orientation(), orientation)
+            self.assertTrue(palette.headings[0].get_children()[0].get_line_wrap())
+            self.assertIs(palette.results.get_selected_row(), selected)
+        self.assertEqual(self.calls, [])
+
     def test_disabled_and_stale_actions(self) -> None:
         """A stale activation disables its row without closing the palette."""
         self.palette = CommandPalette(self.window)

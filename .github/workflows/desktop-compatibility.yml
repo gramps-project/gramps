@@ -7,6 +7,10 @@ on:
       - 'gramps/gen/plug/_manager.py'
       - 'gramps/gen/plug/test/_manager_symlinks_test.py'
       - 'gramps/gen/db/**'
+      - 'gramps/gen/lib/serialize.py'
+      - 'gramps/gen/lib/json_utils.py'
+      - 'gramps/gui/workspace.py'
+      - 'data/workspace.css'
       - 'gramps/plugins/db/**'
       - 'gramps/plugins/test/imports_test.py'
       - 'data/tests/imp_*.zip'
@@ -25,7 +29,7 @@ jobs:
       - name: Prepare the native Python and Berkeley DB libraries
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libdb-dev python3-dev python3-venv python3-gi python3-gi-cairo python3-icu python3-lxml gir1.2-gtk-3.0 xvfb xauth
+          sudo apt-get install -y --no-install-recommends libdb-dev python3-dev python3-venv python3-gi python3-gi-cairo python3-icu python3-lxml gir1.2-gtk-3.0 xvfb xauth dbus-x11 at-spi2-core gir1.2-atspi-2.0
           /usr/bin/python3 -m venv --system-site-packages "$RUNNER_TEMP/desktop"
           "$RUNNER_TEMP/desktop/bin/python" -m pip install berkeleydb orjson requests 'keyring>=25.7'
       - name: Exercise plug-in directory links and all five legacy databases
@@ -36,7 +40,7 @@ jobs:
         run: |
           mkdir -p "$GRAMPSHOME" "$GRAMPS_RESOURCES"
           ln -s "$GITHUB_WORKSPACE/data" "$GRAMPS_RESOURCES/gramps"
-          xvfb-run -a "$RUNNER_TEMP/desktop/bin/python" - <<'PY'
+          dbus-run-session -- xvfb-run -a "$RUNNER_TEMP/desktop/bin/python" - <<'PY'
           import unittest
 
           cases = ['gramps.gen.plug.test._manager_symlinks_test.RegPluginsSymlinkTest']
@@ -48,4 +52,76 @@ jobs:
           result = unittest.TextTestRunner(verbosity=2).run(suite)
           if not result.wasSuccessful() or result.skipped or result.testsRun < 7:
               raise SystemExit('The platform compatibility cases must run without skips.')
+          PY
+      - name: Read command search through the native accessibility bus
+        env:
+          GRAMPSHOME: ${{ runner.temp }}/command-profile
+          GRAMPS_RESOURCES: ${{ runner.temp }}/resources
+          GDK_BACKEND: x11
+          LANG: C.UTF-8
+          LANGUAGE: en
+        run: |
+          mkdir -p "$GRAMPSHOME"
+          dbus-run-session -- xvfb-run -a "$RUNNER_TEMP/desktop/bin/python" - <<'PY'
+          import subprocess
+          import sys
+          import time
+          import gi
+          gi.require_version('Atspi', '2.0')
+          from gi.repository import Atspi, GLib
+
+          Atspi.init()
+          desktop = Atspi.get_desktop(0)
+          fixture = '''
+          import gi
+          gi.require_version('Gtk', '3.0')
+          from gi.repository import Gio, GLib, Gtk
+          from gramps.gui.workspace import CommandPalette
+          application = Gtk.Application(application_id="org.gramps_project.CommandFixture")
+          application.register(None)
+          window = Gtk.ApplicationWindow(application=application)
+          menu = Gio.Menu()
+          for action_name in ("First", "Second"):
+              window.add_action(Gio.SimpleAction.new(action_name, None))
+              menu.append(action_name + " fictional command", "win." + action_name)
+          application.set_menubar(menu)
+          palette = CommandPalette(window)
+          GLib.timeout_add_seconds(30, Gtk.main_quit)
+          Gtk.main()
+          '''
+          child = subprocess.Popen([sys.executable, '-c', fixture])
+
+          def snapshot():
+              pending = [desktop.get_child_at_index(index) for index in range(desktop.get_child_count())]
+              pending = [node for node in pending if node and node.get_process_id() == child.pid]
+              observed = {}
+              while pending:
+                  node = pending.pop()
+                  if node is not None:
+                      observed[node.get_name()] = node
+                      pending.extend(node.get_child_at_index(index) for index in range(node.get_child_count()))
+              return observed
+
+          try:
+              edited = False
+              deadline = time.monotonic() + 25
+              while time.monotonic() < deadline and child.poll() is None:
+                  while GLib.MainContext.default().iteration(False):
+                      pass
+                  nodes = snapshot()
+                  if not edited and {'Search commands', 'First fictional command', 'Second fictional command', '2 matching commands'} <= nodes.keys():
+                      entry = nodes['Search commands']
+                      if not entry.get_description() or not Atspi.EditableText.set_text_contents(entry, 'Second'):
+                          raise SystemExit('The command search field is not described and editable.')
+                      edited = True
+                  if edited and '1 matching command' in nodes:
+                      print('AT-SPI read both command labels and observed a filtered count after editing search.')
+                      break
+                  time.sleep(0.1)
+              else:
+                  raise SystemExit('Command search was not accessible: ' + repr(list(nodes)))
+          finally:
+              child.terminate()
+              child.wait(timeout=5)
+              Atspi.exit()
           PY
