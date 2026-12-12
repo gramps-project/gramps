@@ -83,6 +83,7 @@ from gramps.plugins.view.connections import ConnectionsView
 from gramps.plugins.view.personworkspace import PersonWorkspaceView
 from gramps.gui.recordworkspace import RecordInspector
 from gramps.gui.workspace import (
+    PALETTES,
     ActionLabel,
     CommandPalette,
     KeyboardShortcuts,
@@ -1040,6 +1041,34 @@ class MenuCommandsTest(unittest.TestCase):
         self.assertEqual(palette_css(0), b"")
         self.assertEqual(palette_css(42), b"")
 
+    def test_workspace_colour_pairs_meet_enhanced_contrast(self) -> None:
+        """Keep the base text, link and selection colours legible on every palette."""
+
+        def luminance(colour: str) -> float:
+            """Convert an sRGB triplet to relative luminance."""
+            channels = [int(colour[start : start + 2], 16) / 255 for start in (1, 3, 5)]
+            return sum(
+                weight
+                * (
+                    channel / 12.92
+                    if channel <= 0.04045
+                    else ((channel + 0.055) / 1.055) ** 2.4
+                )
+                for channel, weight in zip(channels, (0.2126, 0.7152, 0.0722))
+            )
+
+        for background, surface, text, accent, selected in PALETTES.values():
+            for foreground, base in (
+                (text, background),
+                (text, surface),
+                (accent, background),
+                (accent, surface),
+                (selected, accent),
+            ):
+                with self.subTest(foreground=foreground, base=base):
+                    dark, light = sorted(map(luminance, (foreground, base)))
+                    self.assertGreaterEqual((light + 0.05) / (dark + 0.05), 7.0)
+
     def test_text_scale_uses_desktop_font_and_units(self) -> None:
         """Respect desktop point/pixel sizes and reject out-of-range settings."""
         self.assertEqual(text_scale_css(100, "Sans 10"), b"")
@@ -1067,6 +1096,7 @@ class WorkspaceWidgetsTest(unittest.TestCase):
                 "interface.workspace-palette",
                 "interface.workspace-text-scale",
                 "interface.workspace-reduce-motion",
+                "interface.workspace-large-controls",
             )
         }
         config.set("interface.modern-workspace", True)
@@ -1256,6 +1286,82 @@ class WorkspaceWidgetsTest(unittest.TestCase):
         header.cb_header_size(header, SimpleNamespace(width=2400))
         self.assertTrue(header.view_context.get_visible())
         self.assertEqual(header.title.get_text(), "People")
+
+    def test_large_controls_override_compact_in_narrow_workspace(self) -> None:
+        """Measure real button requests, including the icon-only header."""
+        config.set("interface.compact-workspace", True)
+        config.set("interface.workspace-large-controls", True)
+        header = WorkspaceHeader(self.window)
+        self.window.add(header)
+        self.window.show_all()
+        header.cb_header_size(header, SimpleNamespace(width=340))
+        self.assertIsNotNone(header.provider)
+        for button in (
+            header.tree_button,
+            header.search_button,
+            header.inspector_button,
+        ):
+            with self.subTest(button=button.get_accessible().get_name()):
+                minimum, _natural = button.get_preferred_size()
+                self.assertGreaterEqual(minimum.width, 44)
+                self.assertGreaterEqual(minimum.height, 44)
+        config.set("interface.workspace-large-controls", False)
+        self.assertIsNotNone(header.provider)
+
+    def test_region_shortcuts_follow_visible_controls_without_activation(self) -> None:
+        """Skip the hidden page, collapsed panels and disabled task strip."""
+        container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.window.add(container)
+        header = WorkspaceHeader(self.window)
+        navigation = Gtk.Button(label="Navigation")
+        tasks = Gtk.Button(label="Tasks", sensitive=False)
+        notebook = Gtk.Notebook(show_tabs=False)
+        notebook.append_page(Gtk.Entry(), None)
+        active = Gtk.Entry()
+        notebook.append_page(active, None)
+        inspector = Gtk.Button(label="Inspect")
+        for region in (header, navigation, tasks, notebook, inspector):
+            container.add(region)
+        header.manager = SimpleNamespace(
+            notebook=notebook,
+            ebox=navigation,
+            workspace_tasks=tasks,
+            workspace_inspector=inspector,
+        )
+        navigation.connect("clicked", lambda *_args: self.calls.append("navigation"))
+        self.window.show_all()
+        notebook.set_current_page(1)
+        inspector.hide()
+        header.search_button.grab_focus()
+        forward = self.window.lookup_action("WorkspaceNextRegion")
+        backward = self.window.lookup_action("WorkspacePreviousRegion")
+        forward.activate(None)
+        self.assertIs(self.window.get_focus(), navigation)
+        forward.activate(None)
+        self.assertIs(self.window.get_focus(), active)
+        forward.activate(None)
+        self.assertTrue(self.window.get_focus().is_ancestor(header))
+        inspector.show()
+        backward.activate(None)
+        self.assertIs(self.window.get_focus(), inspector)
+        backward.activate(None)
+        self.assertIs(self.window.get_focus(), active)
+        self.assertEqual(notebook.get_current_page(), 1)
+        self.assertEqual(self.calls, [])
+
+    def test_region_shortcuts_do_not_replace_custom_bindings(self) -> None:
+        """Keep existing add-on keys and the user's previous-region binding."""
+        self.app.set_accels_for_action("win.Existing", ["<Primary>F6"])
+        self.app.set_accels_for_action("win.WorkspacePreviousRegion", ["<Shift>F8"])
+        self.window.add(WorkspaceHeader(self.window))
+        self.assertFalse(self.app.get_accels_for_action("win.WorkspaceNextRegion"))
+        self.assertEqual(
+            self.app.get_actions_for_accel("<Shift>F8"), ["win.WorkspacePreviousRegion"]
+        )
+        self.assertIn(
+            "Move to the previous workspace region",
+            [command.label for command in shortcut_commands(self.window)],
+        )
 
     def test_titlebar_preserves_classic_title_and_fullscreen_commands(self) -> None:
         """Keep one native window while moving only its workspace controls."""

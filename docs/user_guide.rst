@@ -18,6 +18,13 @@ use Tab to reach the controls, and use the search shortcut shown in the
 tooltip. A lock beside the tree identifies a read-only review, not a privacy
 filter. The tree selector's accessible name also identifies read-only mode.
 
+I can turn on **Use larger controls** for larger buttons, entries and tabs.
+This takes priority over compact spacing without changing my saved spacing
+choice. **Ctrl+F6** moves between the main controls, navigation, research
+tasks, current view and inspector. **Ctrl+Shift+F6** moves backwards. Hidden
+panels are skipped. I use **Keyboard shortcuts** to check the actual keys if
+another command already uses one of these combinations.
+
 If a media copy is saved but the display cannot refresh, I reopen the record
 instead of making another copy. If a graph renderer fails, I check the error
 before using an existing output file: it may still be my earlier report.

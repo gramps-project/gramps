@@ -2,6 +2,8 @@ Desktop edition 7.0.0 — 12 December 2026
 * feat(workspace): Adapt the native header and toolbar drawer to window width
   and text size, keep read-only status accessible, add high-contrast light
   and dark palettes, and let users reduce workspace motion.
+* feat(accessibility): Move between visible workspace regions with the
+  keyboard, enlarge control targets and improve focus and caption contrast.
 * feat(compatibility): Separate the desktop edition number from the existing
   gramps61 profile, manual and add-on catalogue. Retain the 6.1 API and
   recognise 7.0 desktop registrations. No schema change for this release.

@@ -415,6 +415,7 @@ class ViewManager(CLIManager):
         self.window.add(vbox)
         self.hpane = Gtk.Paned()
         self.ebox = Gtk.EventBox()
+        self.ebox.get_accessible().set_name(_("Workspace navigation"))
 
         self.navigator = Navigator(self)
         self.ebox.add(self.navigator.get_top())
@@ -484,11 +485,13 @@ class ViewManager(CLIManager):
         self.workspace_header.bind_manager(self)
         self.statusbar.bind_workspace(self)
         self.workspace_tasks = WorkspaceTasks(self)
+        self.workspace_tasks.get_accessible().set_name(_("Open research tasks"))
         self.workspace_host.pack_start(self.workspace_tasks, False, False, 0)
         self.workspace_host.reorder_child(self.workspace_tasks, 0)
         from gramps.gui.recordworkspace import RecordInspector
 
         self.workspace_inspector = RecordInspector(self)
+        self.workspace_inspector.get_accessible().set_name(_("Record inspector"))
         self.workspace_split.pack2(self.workspace_inspector, False, False)
 
         self.tags = Tags(self.uistate, self.dbstate)

@@ -1182,6 +1182,18 @@ class GrampsPreferences(ConfigureDialog):
                 "Turn off workspace style transitions without changing GTK settings."
             ),
         )
+        self.add_checkbox(
+            grid,
+            _("Use larger controls"),
+            8,
+            "interface.workspace-large-controls",
+            start=0,
+            stop=3,
+            tooltip=_(
+                "Give buttons, entries and tabs more room for touch or reduced "
+                "dexterity. This takes priority over compact spacing."
+            ),
+        )
         return _("Appearance"), grid
 
     def cb_text_scale(self, control: Gtk.ComboBox, setting: str) -> None:

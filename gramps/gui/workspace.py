@@ -142,6 +142,30 @@ def text_scale_css(scale: int, font_name: str) -> bytes:
     ).encode("utf-8")
 
 
+def large_control_css() -> bytes:
+    """Increase pointer targets only inside the modern Gramps workspace."""
+    scopes = (".gramps-workspace", ".gramps-managed-window", ".gramps-command-palette")
+    controls = (
+        "button",
+        "checkbutton",
+        "radiobutton",
+        "entry",
+        "notebook > header tab",
+    )
+    selectors = [f"{scope} {control}" for scope in scopes for control in controls]
+    selectors.extend(
+        (
+            ".gramps-workspace-header.gramps-narrow button",
+            ".gramps-workspace .gramps-navigation .gramps-view-chooser",
+            ".gramps-workspace headerbar.gramps-window-chrome button.titlebutton",
+            ".gramps-workspace .gramps-person-workspace .gramps-person-link",
+        )
+    )
+    return (",\n".join(selectors) + " { min-width: 44px; min-height: 44px; }").encode(
+        "utf-8"
+    )
+
+
 # -------------------------------------------------------------------------
 #
 # WorkspaceCommand
@@ -224,6 +248,8 @@ def shortcut_commands(window: Gtk.ApplicationWindow) -> list[WorkspaceCommand]:
     workspace_labels = {
         "win.WorkspaceSearch": _("Search people, records and commands"),
         "win.WorkspaceCommands": _("Find a command"),
+        "win.WorkspaceNextRegion": _("Move to the next workspace region"),
+        "win.WorkspacePreviousRegion": _("Move to the previous workspace region"),
     }
     result = []
     for detailed in application.list_action_descriptions():
@@ -1020,6 +1046,7 @@ class WorkspaceHeader(Gtk.Box):
         self.header_density = ""
         window.get_style_context().add_class("gramps-workspace")
         self.get_style_context().add_class("gramps-workspace-header")
+        self.get_accessible().set_name(_("Workspace controls"))
         self.set_no_show_all(True)
         self.category = Gtk.Label(label=_("Research workspace"), xalign=0)
         self.title = Gtk.Label(label=_("Gramps"), xalign=0)
@@ -1136,6 +1163,18 @@ class WorkspaceHeader(Gtk.Box):
         app = window.get_application()
         if not app.get_actions_for_accel("<Primary>k"):
             app.set_accels_for_action("win.WorkspaceSearch", ["<Primary>k"])
+        for name, key, reverse in (
+            ("WorkspaceNextRegion", "<Primary>F6", False),
+            ("WorkspacePreviousRegion", "<Primary><Shift>F6", True),
+        ):
+            region_action = Gio.SimpleAction.new(name, None)
+            region_action.connect("activate", self.cb_move_focus, reverse)
+            window.add_action(region_action)
+            detailed = "win." + name
+            if not app.get_actions_for_accel(key) and not app.get_accels_for_action(
+                detailed
+            ):
+                app.set_accels_for_action(detailed, [key])
         window.connect("keys-changed", self.cb_shortcuts_changed)
         self.cb_shortcuts_changed()
         self.callbacks = [
@@ -1146,6 +1185,7 @@ class WorkspaceHeader(Gtk.Box):
                 "interface.workspace-palette",
                 "interface.workspace-text-scale",
                 "interface.workspace-reduce-motion",
+                "interface.workspace-large-controls",
                 "interface.toolbar-on",
             )
         ]
@@ -1169,6 +1209,43 @@ class WorkspaceHeader(Gtk.Box):
         """Measure the header itself, excluding native window controls."""
         self.header_width = allocation.width
         self.reflow_header()
+
+    def cb_move_focus(
+        self, action: Gio.SimpleAction, parameter: GLib.Variant | None, reverse: bool
+    ) -> None:
+        """Cycle through live regions without selecting a record or changing views."""
+        if self.manager is None or Gtk.grab_get_current() is not None:
+            return
+        notebook = self.manager.notebook
+        page = notebook.get_nth_page(notebook.get_current_page())
+        candidates = (
+            self if self.get_visible() else self.toolbar_holder,
+            self.manager.ebox,
+            getattr(self.manager, "workspace_tasks", None),
+            page,
+            getattr(self.manager, "workspace_inspector", None),
+        )
+        regions = [
+            region
+            for region in candidates
+            if region is not None
+            and region.get_mapped()
+            and region.is_sensitive()
+            and region.get_toplevel() is self.owner
+        ]
+        direction = Gtk.DirectionType.TAB_FORWARD
+        if reverse:
+            regions.reverse()
+            direction = Gtk.DirectionType.TAB_BACKWARD
+        focus = self.owner.get_focus()
+        if focus is not None:
+            for index, region in enumerate(regions):
+                if focus is region or focus.is_ancestor(region):
+                    regions = regions[index + 1 :] + regions[:index]
+                    break
+        for region in regions:
+            if region.child_focus(direction):
+                return
 
     def reflow_header(self) -> None:
         """Keep primary actions reachable at narrow widths and large text sizes."""
@@ -1419,7 +1496,9 @@ class WorkspaceHeader(Gtk.Box):
                     b"\n.gramps-workspace *, .gramps-managed-window *, "
                     b".gramps-command-palette * { transition: none; }"
                 )
-            if config.get("interface.compact-workspace"):
+            if config.get("interface.workspace-large-controls"):
+                css += b"\n" + large_control_css()
+            elif config.get("interface.compact-workspace"):
                 css += b"\n.gramps-workspace-header { padding: 8px 14px; } "
                 css += b".gramps-navigation button { padding: 3px 8px; } "
                 css += b"treeview.view { -GtkTreeView-vertical-separator: 2; }"
