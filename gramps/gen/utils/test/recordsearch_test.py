@@ -29,7 +29,7 @@ from tempfile import TemporaryDirectory
 from threading import Event
 from typing import Any
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import DEFAULT, MagicMock, patch
 from urllib.parse import parse_qs, urlsplit
 
 # -------------------------------------------------------------------------
@@ -97,6 +97,16 @@ def relatives(group: str, members: object) -> list[dict[str, Any]]:
         "person": person,
     }
     return [{"items": [item], "status": 0}]
+
+
+def dpla_page() -> dict[str, Any]:
+    """Build a fictional projected DPLA item, not a personal assertion."""
+    row = {
+        "id": "0123456789abcdef" * 2,
+        "sourceResource.title": ["Fictionalzz · School register"],
+        "dataProvider": {"name": "Imaginary Library"},
+    }
+    return {"count": 1, "start": 1, "limit": 10, "docs": [row]}
 
 
 def newspaper_page(count: int = 1) -> dict[str, Any]:
@@ -257,8 +267,9 @@ class RecordContractTest(unittest.TestCase):
 
     def test_catalogue_key_is_scoped_to_one_unredirected_header(self) -> None:
         """A provider key cannot appear in the URL, query, result or error message."""
-        value = "not-a-real-credential"
+        value = "fictional-key-00" * 2
         for method, host, body in (
+            ("dpla", "api.dp.la", dpla_page()),
             ("trove", "api.trove.nla.gov.au", newspaper_page()),
             (
                 "europeana",
@@ -286,8 +297,20 @@ class RecordContractTest(unittest.TestCase):
                 page = search_records(query, 0, Event(), access=access)
                 request = transport.call_args.args[0]
                 self.assertEqual(urlsplit(request.full_url).hostname, host)
-                self.assertEqual(request.get_header("X-api-key"), value)
-                self.assertNotIn("X-api-key", request.headers)
+                header = "Authorization" if method == "dpla" else "X-api-key"
+                self.assertEqual(request.unredirected_hdrs, {header: value})
+                self.assertNotIn(value, request.headers.values())
+                if method == "dpla":
+                    self.assertEqual(urlsplit(request.full_url).path, "/v2/items")
+                    self.assertEqual(
+                        parse_qs(urlsplit(request.full_url).query),
+                        {
+                            "q": [query.terms],
+                            "page": ["1"],
+                            "page_size": ["10"],
+                            "fields": ["id,sourceResource.title,dataProvider"],
+                        },
+                    )
                 self.assertNotIn(value, request.full_url)
                 self.assertNotIn(value, repr((page, query, access)))
                 self.assertNotIn("never-follow", repr(page))
@@ -299,6 +322,9 @@ class RecordContractTest(unittest.TestCase):
             access = CatalogueKey("trove", "fictional-key")
             for method, key in (
                 ("trove", None),
+                ("dpla", None),
+                ("dpla", access),
+                ("nara", CatalogueKey("dpla", "f" * 32)),
                 ("europeana", access),
                 ("archive", access),
             ):
@@ -307,6 +333,9 @@ class RecordContractTest(unittest.TestCase):
             for value in ("", "key with spaces", "field\r\nName", "x" * 257):
                 with self.assertRaises(ValidationError):
                     CatalogueKey("trove", value)
+            for invalid in ("a" * 31, "a" * 33, "a" * 31 + "/", "x" * 31 + "\n"):
+                with self.assertRaises(ValidationError):
+                    CatalogueKey("dpla", invalid)
             with self.assertRaises(ValidationError):
                 CatalogueKey("archives", "fictional-key")
             with self.assertRaises(ValidationError):
@@ -317,9 +346,18 @@ class RecordContractTest(unittest.TestCase):
 
     def test_key_rejection_and_echo_are_redacted(self) -> None:
         """Never retain returned secrets, even when embedded in listing text."""
-        access = CatalogueKey("trove", "fictional-key")
-        payload = newspaper_page()
-        payload["category"][0]["records"]["article"][0]["heading"] = access.value
+        trove = CatalogueKey("trove", "fictional-key")
+        newspaper = newspaper_page()
+        newspaper["category"][0]["records"]["article"][0]["heading"] = trove.value
+        dpla = CatalogueKey("dpla", "fictional-key-00" * 2)
+        library = dpla_page()
+        library["docs"][0]["dataProvider"]["name"] = dpla.value
+        for access, payload in ((trove, newspaper), (dpla, library)):
+            with self.subTest(method=access.method):
+                self.check_refusal(access, payload)
+
+    def check_refusal(self, access: CatalogueKey, payload: dict[str, Any]) -> None:
+        """Reject echoed data and unauthorised or redirected responses."""
         for status in (200, 301, 401, 403, 429):
             with (
                 self.subTest(status=status),
@@ -332,10 +370,60 @@ class RecordContractTest(unittest.TestCase):
                 response.read1.side_effect = [json.dumps(payload).encode(), b""]
                 with self.assertRaises(ValidationError) as failure:
                     search_records(
-                        SearchQuery("trove", "Gazette"), 0, Event(), access=access
+                        SearchQuery(access.method, "Gazette"), 0, Event(), access=access
                     )
                 self.assertNotIn(access.value, str(failure.exception))
                 builder.return_value.open.assert_called_once()
+
+    def test_dpla_attribution_and_paging(self) -> None:
+        """Use only projected catalogue fields and the verified DPLA item host."""
+        payload = dpla_page()
+        row = payload["docs"][0]
+        row["isShownAt"] = "https://example.invalid/never-follow"
+        page = parse_page("dpla", payload)
+        (hit,) = page.hits
+        self.assertEqual(hit.locator, "https://dp.la/item/" + row["id"])
+        self.assertEqual(hit.title, "Imaginary Library · Fictionalzz · School register")
+        self.assertFalse(hit.record.names or hit.record.facts)
+        self.assertNotIn("never-follow", repr(page))
+        self.assertEqual(SearchQuery("dpla", "Gazette").parameters(990)["page"], "100")
+        payload.update(start=11, count=23)
+        payload["docs"] = [
+            {
+                "id": f"{index:032x}",
+                "sourceResource.title": "Roll",
+                "dataProvider": "Library",
+            }
+            for index in range(10)
+        ]
+        page = parse_page("dpla", payload, 10)
+        self.assertEqual((len(page.hits), page.next_offset), (10, 20))
+        for change in (
+            {"start": 10},
+            {"limit": 11},
+            {"count": True},
+            {"error": "refused"},
+        ):
+            with self.assertRaises(ValidationError):
+                parse_page("dpla", {**payload, **change}, 10)
+
+    def test_dpla_skips_unattributed_or_unusable_rows(self) -> None:
+        """Keep omitted records distinct from an empty catalogue response."""
+        payload = dpla_page()
+        row = payload["docs"][0]
+        rows = [
+            dict(row, id="../" + row["id"]),
+            dict(row, id="z" * 32),
+            dict(row, dataProvider={}),
+            dict(row, dataProvider={"name": "\u202e"}),
+            {**row, "sourceResource.title": []},
+            {**row, "sourceResource.title": {"title": "Unknown"}},
+        ]
+        payload.update(count=len(rows), docs=rows)
+        result = parse_page("dpla", payload)
+        self.assertEqual((result.hits, result.omitted), ((), len(rows)))
+        payload.update(count=0, docs=[])
+        self.assertEqual(parse_page("dpla", payload).omitted, 0)
 
     def test_trove_paging_and_issue_context(self) -> None:
         """Request only a returned cursor, never the returned next URL."""
@@ -1071,6 +1159,22 @@ class SearchReviewTest(unittest.TestCase):
         self.database.redo()
         self.assertEqual(self.database.get_number_of_citations(), 1)
 
+    def test_dpla_credit_and_private_citation(self) -> None:
+        """Retain DPLA provenance without copying the catalogue into a person."""
+        hit = parse_page("dpla", dpla_page()).hits[0]
+        handle = self.review.cite(self.database, self.active, hit)
+        citation = self.database.get_citation_from_handle(handle)
+        source = self.database.get_source_from_handle(
+            citation.require_reference_handle()
+        )
+        self.assertEqual(source.get_title(), "DPLA · " + hit.title)
+        self.assertTrue(citation.get_privacy() and source.get_privacy())
+        self.assertEqual(citation.get_page(), hit.locator)
+        self.database.undo()
+        self.assertEqual(self.database.get_number_of_sources(), 0)
+        self.database.redo()
+        self.assertEqual(self.database.get_number_of_citations(), 1)
+
     def test_trove_citation_keeps_locator_without_caching_heading(self) -> None:
         """Link the issue without persisting Trove catalogue text in the source."""
         article = parse_page("trove", newspaper_page()).hits[0]
@@ -1226,6 +1330,103 @@ class SearchReviewTest(unittest.TestCase):
         database.redo()
         self.assertEqual(
             database.get_person_from_handle(self.active).get_citation_list(), [handle]
+        )
+
+    def test_reviewed_group_is_one_private_undo_step(self) -> None:
+        """Retain each source and its locator, never a new person or event."""
+        database = self.database
+        before = database.get_person_from_handle(self.active).serialize()
+        rows = FreeBMDIndex.parse(b"Name,Page\nFictionalzz,09\nFictionalzz,11")
+        hits = rows.compare(0).hits
+        handles = self.review.cite_many(database, self.active, hits)
+        self.assertEqual(len(handles), 2)
+        person = database.get_person_from_handle(self.active)
+        self.assertEqual(person.get_citation_list(), list(handles))
+        for handle, hit in zip(handles, hits):
+            citation = database.get_citation_from_handle(handle)
+            self.assertTrue(citation.get_privacy())
+            self.assertEqual(citation.get_page(), hit.locator)
+            source = database.get_source_from_handle(
+                citation.require_reference_handle()
+            )
+            self.assertTrue(source.get_privacy())
+        self.assertFalse(person.get_event_ref_list())
+        database.undo()
+        self.assertEqual(
+            database.get_person_from_handle(self.active).serialize(), before
+        )
+        self.assertEqual(database.get_number_of_sources(), 0)
+        self.assertEqual(database.get_number_of_citations(), 0)
+        database.redo()
+        self.assertEqual(
+            database.get_person_from_handle(self.active).get_citation_list(),
+            list(handles),
+        )
+
+    def test_group_rechecks_every_destination_before_writing(self) -> None:
+        """Repeated, rejected and stale items must not partially save the group."""
+        database = self.database
+        rows = FreeBMDIndex.parse(b"Name,Page\nOne,1\nTwo,2\nThree,3\nFour,4")
+        hits = rows.compare(0).hits
+        archive = parse_page(
+            "match",
+            {
+                "response": {
+                    "number_found": 1,
+                    "docs": [
+                        {
+                            "uri": "https://www.openarchieven.nl/zz:test",
+                            "archive": "Fictional",
+                        }
+                    ],
+                }
+            },
+        ).hits[0]
+        translated = replace(
+            archive,
+            record=replace(
+                archive.record,
+                sources=(
+                    replace(
+                        archive.record.sources[0],
+                        locator=archive.locator.removesuffix("/en") + "/en",
+                    ),
+                ),
+            ),
+        )
+        self.review.decide(database, self.active, hits[1], "rejected")
+        with patch.object(database, "add_source", wraps=database.add_source) as add:
+            for group in (
+                (),
+                hits,
+                (hits[0], hits[0]),
+                hits[:2],
+                (archive, translated),
+            ):
+                with self.assertRaises(ValidationError):
+                    self.review.cite_many(database, self.active, group)
+            add.assert_not_called()
+        self.review.cite(database, self.active, hits[2])
+        current = SearchReview.capture(database, self.active)
+        with self.assertRaises(ValidationError):
+            current.cite_many(database, self.active, (hits[0], hits[2]))
+        self.assertEqual(database.get_number_of_sources(), 1)
+        self.assertEqual(database.get_number_of_citations(), 1)
+
+    def test_group_failure_rolls_back_earlier_sources(self) -> None:
+        """An unavailable second write must leave no links or orphaned evidence."""
+        database = self.database
+        add = database.add_citation
+        hits = (self.hit, parse_page("dpla", dpla_page()).hits[0])
+        with patch.object(database, "add_citation", wraps=add) as save:
+            save.side_effect = [DEFAULT, OSError("Fictional write failure")]
+            with self.assertRaises(OSError):
+                self.review.cite_many(database, self.active, hits)
+            self.assertEqual(save.call_count, 2)
+        self.assertEqual(database.get_number_of_sources(), 0)
+        self.assertEqual(database.get_number_of_citations(), 0)
+        self.assertFalse(
+            database.get_person_from_handle(self.active).get_citation_list()
         )
 
     def test_stale_or_readonly_target_cannot_change_tree(self) -> None:

@@ -27,6 +27,7 @@ A thumbnailer for images and sub-sections of images.
 # Standard python modules
 #
 # -------------------------------------------------------------------------
+from collections.abc import Sequence
 import logging
 
 # -------------------------------------------------------------------------
@@ -53,15 +54,21 @@ LOG = logging.getLogger(".thumbnail")
 
 
 class ImageThumb(Thumbnailer):
-    def is_supported(self, mime_type):
-        if mime_type:
-            return mime_type.startswith("image")
-        else:
-            return False
+    """Render local image previews with the native pixel buffer."""
 
-    def run(self, mime_type, src_file, dest_file, size, rectangle):
-        # build a thumbnail by scaling the image using GTK's built in
-        # routines.
+    def is_supported(self, mime_type: str | None) -> bool:
+        """Match the image MIME family."""
+        return bool(mime_type and mime_type.startswith("image"))
+
+    def run(
+        self,
+        mime_type: str | None,
+        src_file: str,
+        dest_file: str,
+        size: int,
+        rectangle: Sequence[float] | None,
+    ) -> bool:
+        """Scale the requested region without rounding a dimension to zero."""
         try:
             pixbuf = GdkPixbuf.Pixbuf.new_from_file(src_file)
             width = pixbuf.get_width()
@@ -87,8 +94,8 @@ class ImageThumb(Thumbnailer):
                 thumbscale = THUMBSCALE
             scale = thumbscale / (float(max(width, height)))
 
-            scaled_width = int(width * scale)
-            scaled_height = int(height * scale)
+            scaled_width = max(1, int(width * scale))
+            scaled_height = max(1, int(height * scale))
 
             pixbuf = pixbuf.scale_simple(
                 scaled_width, scaled_height, GdkPixbuf.InterpType.BILINEAR
@@ -96,5 +103,5 @@ class ImageThumb(Thumbnailer):
             pixbuf.savev(dest_file, "png", [], [])
             return True
         except Exception as err:
-            LOG.warning("Error scaling image down: %s", str(err))
+            LOG.warning("Error scaling image down: %s", type(err).__name__)
             return False

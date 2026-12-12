@@ -704,6 +704,20 @@ class PortableGedcomTest(unittest.TestCase):
                 self.assertEqual(list(self.destination.iterdir()), [self.filename])
         self.assertIn("DNA", self.messages.getvalue())
 
+    def test_filtered_export_requires_an_attached_database(self) -> None:
+        """A detached projection cannot establish whether the full tree holds DNA."""
+        self.filename.write_bytes(b"previous export")
+        options = Mock()
+        projection = PrivateProxyDb(self.database)
+        projection.basedb = None
+        options.get_filtered_database.return_value = projection
+        self.assertFalse(
+            exportgedcom.export_data(
+                self.database, str(self.filename), self.user, options
+            )
+        )
+        self.assertEqual(self.filename.read_bytes(), b"previous export")
+
     def test_filtered_non_dna_bookmarks_still_export(self) -> None:
         """The companion keeps public bookmarks without exposing private targets."""
         person = Person()

@@ -134,7 +134,7 @@ request. Search without a person to inspect results, or select a person first
 to compare the provider's listing with the local record. An empty result,
 a withheld listing and a service refusing access are different outcomes.
 
-**Trove**, **Europeana** and the **US National Archives** each need a
+**Trove**, **Europeana**, **DPLA** and the **US National Archives** each need a
 separate API key. Select **API access and terms** to check the provider's
 requirements. Use your own approved key in the masked field, never a password
 or a key in the search box. Each page you request may use your quota. Gramps
@@ -146,7 +146,10 @@ download scans or change a remote record.
 Trove shows newspaper and gazette listings. An issue date is not a birth,
 marriage or death date. A private Trove citation records the article reference
 and link rather than copying the listing text. Europeana identifies the
-contributing institution. For the US National Archives, follow the archival
+contributing institution. DPLA lists item titles and holding institutions.
+Follow the DPLA item link to check the original and its rights. A name in
+the title is not treated as a person's name for matching.
+For the US National Archives, follow the archival
 description to check availability. If no further page is available, narrow
 the search rather than treating the visible page as the whole collection.
 
@@ -173,6 +176,16 @@ citation attached to the selected person. It does not edit names or dates,
 merge people or accept a website hint. Undo removes the addition. Local
 feedback is separate from tree history. The **Hints** tab keeps approved
 FamilySearch lookups separate; review and decide on FamilySearch itself.
+
+To compare more than one record, choose **Select for comparison**, pick
+another result from the list and repeat. Compare two or three results on
+the current page, including rows from a local FreeBMD file. On a narrow
+screen the cards stack. Check each original and tick its review box before
+choosing **Add selected private citations**. One Undo removes the group.
+This does not accept an online match or create a relationship. Changing
+the selection resets the review boxes. Changing page, person, filter or
+review decision clears the comparison. **Clear comparison** keeps the
+current results without repeating the search.
 
 The **Hint review queue** reads saved reviews locally. Filtering the loaded
 page does not repeat the disk scan. **Refresh local history** reads it again.
@@ -212,6 +225,11 @@ flowchart TD
         Compare --> Feedback[Local hashed review reference]
         Compare --> Cite{User reviewed the listing?}
         Cite -->|Add private citation| J
+        Compare --> Group[Select two or three results on this page]
+        Group --> Approval{Every record reviewed?}
+        Approval -->|Yes| Attach[Recheck person, decisions and duplicate links]
+        Attach -->|All eligible| J
+        Approval -->|No| Compare
         Linked[Approved FamilySearch session and linked ID] --> Metadata[Pending match metadata]
         Metadata --> Site[Review on FamilySearch]
         Receipts[Local review journal] --> Queue[Read a bounded page off the GTK thread]

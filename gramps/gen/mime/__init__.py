@@ -18,34 +18,45 @@
 #
 # gen/mime/__init__.py
 
+from collections.abc import Callable
+
+get_type: Callable[[str], str]
 try:
     from ._winmime import (
         get_description as get_description,
-        get_type as get_type,
+        get_type as _windows_type,
         mime_type_is_defined as mime_type_is_defined,
     )
-except:
+
+    get_type = _windows_type
+except ImportError:
     from ._pythonmime import (
         get_description as get_description,
-        get_type as get_type,
+        get_type as _portable_type,
         mime_type_is_defined as mime_type_is_defined,
     )
 
-
-def base_type(val):
-    return val.split("/")[0]
+    get_type = _portable_type
 
 
-def is_image_type(val):
+def base_type(val: str) -> str:
+    """Return the MIME family without its subtype."""
+    return val.partition("/")[0]
+
+
+def is_image_type(val: str) -> bool:
+    """Identify image media by family."""
     return base_type(val) == "image"
 
 
-def is_directory(val):
+def is_directory(val: str) -> bool:
+    """Identify directory entries rather than media files."""
     return base_type(val) == "x-directory"
 
 
 _invalid_mime_types = ("x-directory", "x-special")
 
 
-def is_valid_type(val):
+def is_valid_type(val: str) -> bool:
+    """Exclude directory and special device entries."""
     return base_type(val) not in _invalid_mime_types

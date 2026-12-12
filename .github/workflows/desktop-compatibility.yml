@@ -7,6 +7,14 @@ on:
       - 'gramps/gen/plug/_manager.py'
       - 'gramps/gen/plug/test/_manager_symlinks_test.py'
       - 'gramps/gen/db/**'
+      - 'gramps/gen/dbstate.py'
+      - 'gramps/gen/mime/**'
+      - 'gramps/gen/plug/_thumbnailer.py'
+      - 'gramps/gen/utils/thumbnails.py'
+      - 'gramps/gen/utils/test/file_test.py'
+      - 'gramps/gui/test/medialibrary_test.py'
+      - 'gramps/plugins/thumbnailer/**'
+      - 'gramps/plugins/export/exportxml.py'
       - 'gramps/gen/filters/rules/**'
       - 'gramps/gen/proxy/**'
       - 'gramps/gen/lib/*base.py'
@@ -15,6 +23,7 @@ on:
       - 'gramps/gen/lib/primaryobj.py'
       - 'gramps/gen/lib/test/merge_test.py'
       - 'gramps/gen/utils/recordsearch.py'
+      - 'gramps/gen/utils/services.py'
       - 'gramps/gen/utils/research.py'
       - 'gramps/gen/utils/hints.py'
       - 'gramps/gen/utils/test/hints_test.py'
@@ -82,6 +91,10 @@ jobs:
           cases.append('gramps.gen.lib.test.datadict_test.StorageContractTest')
           cases.extend([
               'gramps.gen.proxy.test.proxies_test.EvidenceProjectionTest',
+              'gramps.gen.utils.test.file_test.FileTest.test_native_media_type_lookup',
+              'gramps.gui.test.medialibrary_test.MediaLibraryTest.test_fresh_thumbnail_cache_and_parallel_reader',
+              'gramps.gui.test.medialibrary_test.MediaLibraryTest.test_preview_cache_refuses_storage_and_empty_output',
+              'gramps.gui.test.medialibrary_test.MediaLibraryTest.test_narrow_preview_keeps_one_pixel',
               'gramps.gen.lib.test.merge_test.CitationBaseCheck',
               'gramps.gen.lib.test.merge_test.MediaBaseCheck',
               'gramps.gen.lib.test.merge_test.SourceCheck',
@@ -91,6 +104,19 @@ jobs:
               'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_wiki_relatives_require_the_same_public_anchor',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_wiki_id_and_family_review',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_wiki_relatives_cancel_and_withdrawal',
+              'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_catalogue_key_is_scoped_to_one_unredirected_header',
+              'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_restricted_queries_never_reuse_access',
+              'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_key_rejection_and_echo_are_redacted',
+              'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_dpla_attribution_and_paging',
+              'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_dpla_skips_unattributed_or_unusable_rows',
+              'gramps.gen.utils.test.recordsearch_test.SearchReviewTest.test_dpla_credit_and_private_citation',
+              'gramps.gen.utils.test.recordsearch_test.SearchReviewTest.test_reviewed_group_is_one_private_undo_step',
+              'gramps.gen.utils.test.recordsearch_test.SearchReviewTest.test_group_rechecks_every_destination_before_writing',
+              'gramps.gen.utils.test.recordsearch_test.SearchReviewTest.test_group_failure_rolls_back_earlier_sources',
+              'gramps.gui.test.recordsearch_test.CatalogueTest.test_keyed_search_consent_and_retirement',
+              'gramps.gui.test.recordsearch_test.CatalogueTest.test_compare_only_reviewed_results_in_one_transaction',
+              'gramps.gui.test.recordsearch_test.CatalogueTest.test_comparison_clears_on_scope_decision_and_withdrawal',
+              'gramps.gui.test.recordsearch_test.CatalogueTest.test_comparison_reflows_and_keeps_the_remaining_selection',
               'gramps.gen.utils.test.hints_test.HintScreeningTest.test_unreadable_policy_is_not_a_new_connection',
               'gramps.gen.utils.test.hints_test.HintScreeningTest.test_failed_receipt_enumeration_cannot_reopen_rejection',
               'gramps.gen.utils.test.hints_test.HintScreeningTest.test_queue_limit_is_applied_after_person_scope',
@@ -107,6 +133,7 @@ jobs:
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_index_scope_change_and_late_reads',
               'gramps.plugins.export.test.exportgedcom_test.PortableGedcomTest.test_filtered_non_dna_bookmarks_still_export',
               'gramps.plugins.export.test.exportgedcom_test.PortableGedcomTest.test_filtered_dna_fails_without_replacing_previous_export',
+              'gramps.plugins.export.test.exportgedcom_test.PortableGedcomTest.test_filtered_export_requires_an_attached_database',
               'gramps.gen.utils.test.callback_test.TestCallback',
               'gramps.gen.utils.test.grampslocale_test.SortKeyTest',
               'gramps.gen.utils.test.grampslocale_test.SortKeyLocaleTest',

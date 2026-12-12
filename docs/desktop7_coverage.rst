@@ -80,6 +80,9 @@ Workflow contracts
     media maintenance. A failed refresh must not delete a committed copy.
     ``SourceMediaRepairTest`` distinguishes unavailable files from missing
     ones and checks restored files, escaped paths and filtered citations.
+    ``MediaLibraryTest`` also covers an absent cache, a reader during a
+    failed render, a blocked cache path, missing output and narrow scans.
+    ``file_test`` checks MIME dispatch and Windows registry handle cleanup.
 11. **Notes, attributes, links and tags.** ``notedock_test``, ``tags_test``
     and ``styledtext_test`` cover draft formatting, metadata, links, undo and
     tag behaviour. Integration-origin restrictions are separate from tags.
@@ -119,6 +122,9 @@ Workflow contracts
     output replacement, incomplete writes and pending file chooser callbacks.
     Service-copy cases exercise private, living and visible people, header
     omission, absolute media paths, stale revisions and existing destinations.
+    ``EvidenceProjectionTest`` checks proxy construction failure, nested
+    restoration and switching or closing a tree. ``PortableGedcomTest``
+    checks that a detached proxy cannot replace the last usable export.
 19. **Integrations.** ``lifecycle_test``, ``viewmanager_fs_test`` and the
     separate ``test_familysearch_sync_schema`` suite exercise session changes,
     transactional linkage and schema compatibility without live credentials.
@@ -134,10 +140,14 @@ Workflow contracts
     and ``hintscreening_test`` cover unreadable policies, retained rejections,
     bounded queue pages, worker delivery, local filters and account changes.
     ``personworkspace_test`` checks that stale pages cannot add chart badges.
-    Trove, Europeana and National Archives cases exercise masked key entry,
+    Trove, Europeana, DPLA and National Archives cases exercise masked key entry,
     service changes, header isolation, rejection and echo handling, cursor
     loops, provenance and private citation undo. They use fictional replies
     without an account or a live provider key.
+    DPLA fixtures check the header-only route, flattened title, holding
+    institution, page boundaries and fixed-host item links. Group review
+    exercises selection limits, retired approvals, large text in both
+    reading directions, duplicate documents, transaction rollback and undo.
     FreeBMD cases use constructed UTF-8 downloads, not a live account. They
     exercise file limits, duplicate rows, column roles, plain-text preview,
     stale callbacks, decision scope and private citation undo. The GTK unit

@@ -1,4 +1,14 @@
 Desktop edition 7.0.0 — development update, 13 December 2026
+* feat(research): Compare two or three results on one page with a person.
+  Approve the records separately and add their private citations together.
+  One Undo removes the group without changing personal facts.
+* feat(catalogues): Find item titles and holding institutions in the Digital
+  Public Library of America using a separately authorised DPLA key.
+* fix(privacy): Retire filtered views on tree changes and refuse native
+  exports when the original database cannot be checked.
+* fix(media): Recover missing thumbnail folders, preserve previews during
+  failed writes, render narrow scans and release Windows registry handles
+  after file type lookup failures.
 * feat(research): Find a WikiTree profile by ID and request one group of
   public relatives. Compare or privately cite an individual listing without
   importing relationships. Exclude living, restricted and suppressed entries.

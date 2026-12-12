@@ -28,9 +28,13 @@ Handles generation and access to thumbnails used in Gramps.
 #
 # -------------------------------------------------------------------------
 from __future__ import annotations
+from collections.abc import Sequence
 import os
 import logging
+import stat
+import tempfile
 from hashlib import md5
+from pathlib import Path
 
 # -------------------------------------------------------------------------
 #
@@ -44,7 +48,7 @@ try:
     from gi.repository import Gtk
 
     _icon_theme = Gtk.IconTheme.get_default()
-except:
+except (ImportError, RuntimeError, ValueError, GLib.GError):
     _icon_theme = None
 
 # -------------------------------------------------------------------------
@@ -74,7 +78,8 @@ LOG = logging.getLogger(".thumbnail")
 THUMBNAILERS: list[Thumbnailer] = []
 
 
-def get_thumbnailers():
+def get_thumbnailers() -> list[Thumbnailer]:
+    """Return available renderers in their registered order."""
     if len(THUMBNAILERS):
         return THUMBNAILERS
 
@@ -82,7 +87,7 @@ def get_thumbnailers():
     for pdata in plugman.get_reg_thumbnailers():
         module = plugman.load_plugin(pdata)
         if not module:
-            print("Error loading thumbnailer '%s': skipping content" % pdata.name)
+            LOG.warning("Skipping unavailable thumbnailer %s", pdata.name)
             continue
         thumbnailer = getattr(module, pdata.thumbnailer)()
         if pdata.order == START:
@@ -97,7 +102,9 @@ def get_thumbnailers():
 # __build_thumb_path
 #
 # -------------------------------------------------------------------------
-def __build_thumb_path(path, rectangle=None, size=SIZE_NORMAL):
+def __build_thumb_path(
+    path: str, rectangle: Sequence[float] | None = None, size: int = SIZE_NORMAL
+) -> str:
     """
     Convert the specified path into a corresponding path for the thumbnail
     image. We do this by converting the original path into an MD5SUM value
@@ -114,8 +121,7 @@ def __build_thumb_path(path, rectangle=None, size=SIZE_NORMAL):
     extra = ""
     if rectangle is not None:
         extra = "?" + str(rectangle)
-    prehash = path + extra
-    prehash = prehash.encode("utf-8")
+    prehash = (path + extra).encode("utf-8")
     md5_hash = md5(prehash, usedforsecurity=False)
     if size == SIZE_LARGE:
         base_dir = THUMB_LARGE
@@ -129,29 +135,42 @@ def __build_thumb_path(path, rectangle=None, size=SIZE_NORMAL):
 # __create_thumbnail_image
 #
 # -------------------------------------------------------------------------
-def __create_thumbnail_image(src_file, mtype=None, rectangle=None, size=SIZE_NORMAL):
-    """
-    Generates the thumbnail image for a file. If the mime type is specified,
-    and is not an 'image', then we attempt to find and run a thumbnailer
-    utility to create a thumbnail. For images, we simply create a smaller
-    image, scaled to thumbnail size.
-
-    :param src_file: filename of the source file
-    :type src_file: unicode
-    :param mtype: mime type of the specified file (optional)
-    :type mtype: unicode
-    :param rectangle: subsection rectangle
-    :type rectangle: tuple
-    :rtype: bool
-    :returns: True is the thumbnailwas successfully generated
-    """
+def __create_thumbnail_image(
+    src_file: str, mtype: str | None, rectangle: Sequence[float] | None, size: int
+) -> bool:
+    """Stage each renderer's output beside the cache, never over a prior preview."""
     if mtype is None:
         mtype = get_type(src_file)
-    filename = __build_thumb_path(src_file, rectangle, size)
-    return run_thumbnailer(mtype, src_file, filename, size, rectangle)
+    destination = Path(__build_thumb_path(src_file, rectangle, size))
+    try:
+        destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if not stat.S_ISDIR(destination.parent.lstat().st_mode):
+            return False
+        folder = Path(tempfile.mkdtemp(dir=destination.parent, prefix=".thumb-"))
+        output = folder / destination.name
+        try:
+            if not run_thumbnailer(mtype, src_file, str(output), size, rectangle):
+                return False
+            info = output.lstat()
+            if not stat.S_ISREG(info.st_mode) or not info.st_size:
+                return False
+            output.replace(destination)
+            return True
+        finally:
+            output.unlink(missing_ok=True)
+            folder.rmdir()
+    except OSError as error:
+        LOG.debug("Thumbnail cache unavailable: %s", type(error).__name__)
+        return False
 
 
-def run_thumbnailer(mime_type, src_file, dest_file, size, rectangle=None):
+def run_thumbnailer(
+    mime_type: str | None,
+    src_file: str,
+    dest_file: str,
+    size: int,
+    rectangle: Sequence[float] | None = None,
+) -> bool:
     """
     This function attempts to generate a thumbnail image.  It runs the first
     thumbnailer plugin that supports the given mime type.
@@ -184,21 +203,17 @@ def run_thumbnailer(mime_type, src_file, dest_file, size, rectangle=None):
 # -------------------------------------------------------------------------
 
 
-def find_mime_type_pixbuf(mime_type):
-    try:
-        icontmp = mime_type.replace("/", "-")
-        newicon = "gnome-mime-%s" % icontmp
-        try:
-            return _icon_theme.load_icon(newicon, 48, 0)
-        except:
-            icontmp = mime_type.split("/")[0]
+def find_mime_type_pixbuf(mime_type: str) -> GdkPixbuf.Pixbuf:
+    """Fall back to the first usable MIME icon, then the application icon."""
+    if _icon_theme is not None:
+        for icontmp in (mime_type.replace("/", "-"), mime_type.partition("/")[0]):
             try:
-                newicon = "gnome-mime-%s" % icontmp
-                return _icon_theme.load_icon(newicon, 48, 0)
-            except:
-                return GdkPixbuf.Pixbuf.new_from_file(ICON)
-    except:
-        return GdkPixbuf.Pixbuf.new_from_file(ICON)
+                icon = _icon_theme.load_icon("gnome-mime-%s" % icontmp, 48, 0)
+                if icon is not None:
+                    return icon
+            except (GLib.GError, OSError):
+                continue
+    return GdkPixbuf.Pixbuf.new_from_file(ICON)
 
 
 # -------------------------------------------------------------------------
@@ -206,7 +221,12 @@ def find_mime_type_pixbuf(mime_type):
 # get_thumbnail_image
 #
 # -------------------------------------------------------------------------
-def get_thumbnail_image(src_file, mtype=None, rectangle=None, size=SIZE_NORMAL):
+def get_thumbnail_image(
+    src_file: str,
+    mtype: str | None = None,
+    rectangle: Sequence[float] | None = None,
+    size: int = SIZE_NORMAL,
+) -> GdkPixbuf.Pixbuf:
     """
     Return the thumbnail image (in GTK Pixbuf format) associated with the
     source file passed to the function. If no thumbnail could be found,
@@ -241,7 +261,12 @@ def get_thumbnail_image(src_file, mtype=None, rectangle=None, size=SIZE_NORMAL):
 # get_thumbnail_path
 #
 # -------------------------------------------------------------------------
-def get_thumbnail_path(src_file, mtype=None, rectangle=None, size=SIZE_NORMAL):
+def get_thumbnail_path(
+    src_file: str,
+    mtype: str | None = None,
+    rectangle: Sequence[float] | None = None,
+    size: int = SIZE_NORMAL,
+) -> str:
     """
     Return the path to the thumbnail image associated with the
     source file passed to the function. If the thumbnail does not exist,
@@ -253,8 +278,7 @@ def get_thumbnail_path(src_file, mtype=None, rectangle=None, size=SIZE_NORMAL):
     :type mime_type: unicode
     :param rectangle: subsection rectangle
     :type rectangle: tuple
-    :returns: thumbnail representing the source file
-    :rtype: GdkPixbuf.Pixbuf
+    :returns: filename of the thumbnail or a fallback icon
     """
     filename = __build_thumb_path(src_file, rectangle, size)
     if src_file.startswith(("http://", "https://")):

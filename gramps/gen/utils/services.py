@@ -67,9 +67,6 @@ _ACCOUNT = _(
 _ARCHIVE = _(
     "Search the catalogue on the website. No direct desktop search is configured."
 )
-_KEY = _(
-    "Access arrangements and API credentials must be checked with the provider. No key is requested here."
-)
 _DNA = _("No DNA files are read or transmitted. A DNA test file is not a GEDCOM tree.")
 _HOST = _("Check the version, extensions and permissions on your own server.")
 _CONDITIONAL = _(
@@ -288,7 +285,14 @@ SERVICES = (
         ),
         search="library",
     ),
-    Service("Digital Public Library of America / DPLA", "dp.la", guidance=_KEY),
+    Service(
+        "Digital Public Library of America / DPLA",
+        "dp.la",
+        guidance=_(
+            "Search item titles and holding institutions with your DPLA API key. Follow the item link to check the original and its rights."
+        ),
+        search="dpla",
+    ),
     Service(
         "Europeana",
         "www.europeana.eu",

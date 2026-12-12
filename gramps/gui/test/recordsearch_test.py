@@ -88,15 +88,16 @@ class CatalogueTest(unittest.TestCase):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.state = DbState()
-        self.state.db = make_database("sqlite")
-        self.state.db.load(folder.name)
-        self.addCleanup(self.state.db.close)
+        self.database = make_database("sqlite")
+        self.database.load(folder.name)
+        self.addCleanup(self.database.close)
+        self.state.db = self.database
         self.ui = Mock()
         self.ui.get_history.return_value = None
         self.person = Person()
         self.person.get_primary_name().set_first_name("Local-only Fictionalzz")
-        with DbTxn("Fictional people", self.state.db) as transaction:
-            self.state.db.add_person(self.person, transaction)
+        with DbTxn("Fictional people", self.database) as transaction:
+            self.database.add_person(self.person, transaction)
         self.ui.get_active.return_value = self.person.handle
         self.history = HintHistory("isolated", Path(folder.name) / "history")
         history = patch(
@@ -178,9 +179,135 @@ class CatalogueTest(unittest.TestCase):
             accept.clicked()
             self.assertEqual(self.state.db.get_number_of_citations(), 1)
             self.assertFalse(self.panel.consent.get_active())
-            self.state.db.undo()
+            self.database.undo()
             self.assertEqual(self.state.db.get_number_of_citations(), 0)
             request.assert_called_once()
+
+    def comparison_page(self) -> Gtk.ComboBoxText:
+        """Display four synthetic catalogue entries without calling a service."""
+        records = [
+            {
+                "uri": f"https://www.openarchieven.nl/zz:item-{number}",
+                "archive": f"Archive {number}",
+            }
+            for number in range(1, 5)
+        ]
+        page = parse_page(
+            "match", {"response": {"number_found": len(records), "docs": records}}
+        )
+        with patch(
+            "gramps.gui.recordsearch.search_records", return_value=page
+        ) as request:
+            self.submit()
+            self.wait()
+            request.assert_called_once()
+        return next(
+            child
+            for child in descendants(self.panel.results)
+            if isinstance(child, Gtk.ComboBoxText)
+        )
+
+    def test_compare_only_reviewed_results_in_one_transaction(self) -> None:
+        """Changing the selection withdraws approval; no extra request is needed."""
+        choice = self.comparison_page()
+        with patch("gramps.gui.recordsearch.search_records") as network:
+            action(self.panel, "Select for comparison").clicked()
+            choice.set_active(1)
+            action(self.panel, "Select for comparison").clicked()
+            action(self.panel, "I reviewed result 1").clicked()
+            self.assertFalse(
+                action(self.panel, "Add selected private citations").get_sensitive()
+            )
+            action(self.panel, "I reviewed result 2").clicked()
+            old = action(self.panel, "Add selected private citations")
+            self.assertTrue(old.get_sensitive())
+            choice.set_active(2)
+            action(self.panel, "Select for comparison").clicked()
+            self.assertFalse(
+                action(self.panel, "Add selected private citations").get_sensitive()
+            )
+            old.clicked()
+            self.assertEqual(self.state.db.get_number_of_citations(), 0)
+            choice.set_active(3)
+            self.assertFalse(
+                action(self.panel, "Select for comparison").get_sensitive()
+            )
+            choice.set_active(1)
+            action(self.panel, "Select for comparison").clicked()
+            self.assertLessEqual(self.panel.get_preferred_width()[0], 360)
+            for number in (1, 3):
+                action(self.panel, f"I reviewed result {number}").clicked()
+            action(self.panel, "Add selected private citations").clicked()
+            network.assert_not_called()
+        person = self.database.get_person_from_handle(self.person.handle)
+        self.assertEqual(
+            [
+                self.database.get_citation_from_handle(handle).get_page()
+                for handle in person.get_citation_list()
+            ],
+            [f"https://www.openarchieven.nl/zz:item-{number}" for number in (1, 3)],
+        )
+        self.database.undo()
+        self.assertEqual(self.state.db.get_number_of_citations(), 0)
+        self.assertFalse(self.panel.rows or self.panel.comparison.get_children())
+
+    def test_comparison_clears_on_scope_decision_and_withdrawal(self) -> None:
+        """A hidden or retired selection cannot remain poised for attachment."""
+        for reason in ("scope", "unmap", "consent", "clear", "reject"):
+            with self.subTest(reason=reason):
+                choice = self.comparison_page()
+                action(self.panel, "Select for comparison").clicked()
+                choice.set_active(1)
+                action(self.panel, "Select for comparison").clicked()
+                if reason == "scope":
+                    self.panel.cb_scope()
+                elif reason == "reject":
+                    action(self.panel, "Reject").clicked()
+                elif reason == "unmap":
+                    self.panel.cb_unmap(self.panel)
+                elif reason == "clear":
+                    action(self.panel, "Clear comparison").clicked()
+                else:
+                    self.panel.consent.set_active(False)
+                self.assertFalse(self.panel.comparison.get_children())
+                self.assertEqual(self.state.db.get_number_of_sources(), 0)
+
+    def test_comparison_reflows_and_keeps_the_remaining_selection(self) -> None:
+        """Retain full controls at large text sizes in either reading direction."""
+        screen = Gdk.Screen.get_default()
+        style = Gtk.CssProvider()
+        style.load_from_data(b"* { font-size: 26px; }")
+        Gtk.StyleContext.add_provider_for_screen(
+            screen, style, Gtk.STYLE_PROVIDER_PRIORITY_USER
+        )
+        self.addCleanup(Gtk.StyleContext.remove_provider_for_screen, screen, style)
+        choice = self.comparison_page()
+        action(self.panel, "Select for comparison").clicked()
+        choice.set_active(1)
+        action(self.panel, "Select for comparison").clicked()
+        for direction in (Gtk.TextDirection.LTR, Gtk.TextDirection.RTL):
+            self.panel.comparison.set_direction(direction)
+            self.assertLessEqual(self.panel.comparison.get_preferred_width()[0], 320)
+            for name in (
+                "Clear comparison",
+                "I reviewed result 1",
+                "Open result 2",
+                "Add selected private citations",
+            ):
+                control = action(self.panel.comparison, name)
+                self.assertTrue(control.get_can_focus())
+                self.assertTrue(control.get_child().get_line_wrap())
+                self.assertGreaterEqual(
+                    control.get_preferred_height_for_width(260)[0], 44
+                )
+        action(self.panel, "Select for comparison").clicked()
+        labels = [
+            child.get_text()
+            for child in descendants(self.panel.comparison)
+            if isinstance(child, Gtk.Label)
+        ]
+        self.assertIn("Archive 1", labels)
+        self.assertNotIn("Archive 2", labels)
 
     def test_keyed_search_consent_and_retirement(self) -> None:
         """Keep a single masked key outside the query and reset it on service change."""
@@ -188,7 +315,7 @@ class CatalogueTest(unittest.TestCase):
             "gramps.gui.recordsearch.search_records",
             return_value=SearchPage((), 0, 0, None),
         ) as search:
-            for method in ("trove", "europeana", "nara"):
+            for method in ("trove", "europeana", "nara", "dpla"):
                 with self.subTest(method=method):
                     self.panel.method.set_active_id(method)
                     self.assertLessEqual(self.panel.get_preferred_width()[0], 360)
@@ -207,7 +334,10 @@ class CatalogueTest(unittest.TestCase):
                     self.panel.consent.set_active(True)
                     self.panel.search.clicked()
                     search.assert_not_called()
-                    entry.set_text("fictional-key")
+                    secret = (
+                        "fictional-key-00" * 2 if method == "dpla" else "fictional-key"
+                    )
+                    entry.set_text(secret)
                     self.assertFalse(self.panel.consent.get_active())
                     self.panel.consent.set_active(True)
                     self.panel.search.clicked()
@@ -218,8 +348,8 @@ class CatalogueTest(unittest.TestCase):
                         SearchQuery(method, "Fictional keywords"),
                     )
                     self.assertEqual(search.call_args.kwargs["access"].method, method)
-                    self.assertNotIn("fictional-key", repr(search.call_args))
-                    self.assertNotIn("fictional-key", self.panel.status.get_text())
+                    self.assertNotIn(secret, repr(search.call_args))
+                    self.assertNotIn(secret, self.panel.status.get_text())
                     self.panel.method.set_active_id("archive")
                     self.assertFalse(entry.get_text())
                     self.assertIsNone(self.panel.key_field)
@@ -383,8 +513,8 @@ class CatalogueTest(unittest.TestCase):
             action(self.panel, "I reviewed this source").clicked()
             action(self.panel, "Add private citation").clicked()
             self.assertFalse(self.panel.consent.get_active())
-            person = self.state.db.get_person_from_handle(self.person.handle)
-            citation = self.state.db.get_citation_from_handle(
+            person = self.database.get_person_from_handle(self.person.handle)
+            citation = self.database.get_citation_from_handle(
                 person.get_citation_list()[0]
             )
             self.assertTrue(citation.get_privacy())
@@ -393,7 +523,7 @@ class CatalogueTest(unittest.TestCase):
             )
             self.assertEqual(self.state.db.get_number_of_families(), 0)
             self.assertEqual(self.state.db.get_number_of_people(), 1)
-            self.state.db.undo()
+            self.database.undo()
             self.assertEqual(self.state.db.get_number_of_citations(), 0)
             self.assertEqual(request.call_count, 3)
 
@@ -617,7 +747,7 @@ class CatalogueTest(unittest.TestCase):
             action(self.panel, "I reviewed this source").clicked()
             action(self.panel, "Add private citation").clicked()
             self.assertEqual(self.state.db.get_number_of_citations(), 1)
-            self.state.db.undo()
+            self.database.undo()
             self.assertEqual(self.state.db.get_number_of_citations(), 0)
             self.panel.cb_unmap(self.panel)
             self.assertFalse(self.panel.access_box.get_children())
@@ -661,17 +791,17 @@ class CatalogueTest(unittest.TestCase):
 
     def test_family_echo_preview_consent_and_stale_reply(self) -> None:
         """A click approves one reviewed projection, not automatic browser access."""
-        with DbTxn("Fictional death", self.state.db) as transaction:
+        with DbTxn("Fictional death", self.database) as transaction:
             event = LifeEvent()
             event.set_type(EventType(EventType.DEATH))
             recorded = Date()
             recorded.set_yr_mon_day(1844, 3, 6)
             event.set_date_object(recorded)
-            self.state.db.add_event(event, transaction)
+            self.database.add_event(event, transaction)
             link = EventRef()
             link.set_reference_handle(event.handle)
             self.person.set_death_ref(link)
-            self.state.db.commit_person(self.person, transaction)
+            self.database.commit_person(self.person, transaction)
         with (
             patch(
                 "gramps.gui.recordsearch.request_view",
@@ -754,6 +884,9 @@ class CatalogueTest(unittest.TestCase):
             directory.filter.set_text("archieven")
             action(directory, "Find matches").clicked()
             switch.assert_called_once_with("match")
+            directory.filter.set_text("DPLA")
+            action(directory, "Search records").clicked()
+            switch.assert_called_with("dpla")
             directory.filter.set_text("FreeBMD")
             action(directory, "Review CSV or TSV").clicked()
             switch.assert_called_with("freebmd")

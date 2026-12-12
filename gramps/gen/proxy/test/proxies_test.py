@@ -27,8 +27,10 @@ from tempfile import TemporaryDirectory
 from typing import ClassVar
 from unittest.mock import patch
 
-from ...db import DbTxn
+from ...db import DbReadBase, DbTxn
 from ...db.utils import make_database
+from ...dbstate import DbState
+from ...errors import ValidationError
 from ...filters._genericfilter import GenericCitationFilter
 from ...filters.rules.citation import (
     HasSourceIdOf,
@@ -156,6 +158,86 @@ class PrivateProxyTest(unittest.TestCase):
 # -------------------------------------------------------------------------
 class EvidenceProjectionTest(unittest.TestCase):
     """Use a disposable tree with both public and private evidence paths."""
+
+    def test_proxy_stack_cannot_reopen_a_different_tree(self) -> None:
+        """Changing the database invalidates even nested outstanding views."""
+        other = make_database("sqlite")
+        other.load(":memory:")
+        self.addCleanup(other.close)
+        for route in ("direct", "noclose"):
+            with self.subTest(route=route):
+                state = DbState()
+                state.db = self.db
+                state.apply_proxy(PrivateProxyDb)
+                state.apply_proxy(PrivateProxyDb)
+                if route == "direct":
+                    state.db = other
+                else:
+                    state.change_database_noclose(other)
+                with self.assertRaises(IndexError):
+                    state.pop_proxy()
+                self.assertIs(state.db, other)
+                self.assertTrue(state.is_open())
+                self.assertEqual(state.db.get_number_of_people(), 0)
+                self.assertTrue(self.db.is_open())
+
+    def test_temporary_binding_can_be_removed_and_reassigned(self) -> None:
+        """Removing a temporary tree must retire its pending restoration chain."""
+        state = DbState()
+        state.db = self.db
+        state.apply_proxy(PrivateProxyDb)
+        del state.db
+        self.assertFalse(state.is_open())
+        self.assertFalse(state.stack)
+        self.assertFalse(hasattr(state, "db"))
+        state.db = self.db
+        self.assertTrue(state.is_open())
+
+    def test_failed_proxy_and_nested_restoration(self) -> None:
+        """Only a successfully created view adds a restoration point."""
+        state = DbState()
+        state.db = self.db
+        state.apply_proxy(PrivateProxyDb)
+        original = state.db
+        with self.assertRaises(TypeError):
+            state.apply_proxy(PrivateProxyDb, unsupported=True)
+        self.assertIs(state.db, original)
+        state.apply_proxy(PrivateProxyDb)
+        state.pop_proxy()
+        self.assertIs(state.db, original)
+        state.pop_proxy()
+        self.assertIs(state.db, self.db)
+        self.assertFalse(state.stack)
+
+    def test_proxy_constructor_cannot_replace_a_new_selection(self) -> None:
+        """A callback during construction may have changed the current tree."""
+        state = DbState()
+        other = state.db
+        state.db = self.db
+
+        def change_selection(database: DbReadBase) -> PrivateProxyDb:
+            """Simulate a nested selection change without external data."""
+            state.db = other
+            return PrivateProxyDb(database)
+
+        with self.assertRaises(ValidationError):
+            state.apply_proxy(change_selection)
+        self.assertIs(state.db, other)
+        self.assertFalse(state.stack)
+
+    def test_closing_tree_invalidates_previous_views(self) -> None:
+        """A delayed pop must not replace the empty database after closure."""
+        current = make_database("sqlite")
+        current.load(":memory:")
+        state = DbState()
+        state.db = current
+        state.apply_proxy(PrivateProxyDb)
+        state.no_database()
+        self.assertFalse(current.is_open())
+        empty = state.db
+        with self.assertRaises(IndexError):
+            state.pop_proxy()
+        self.assertIs(state.db, empty)
 
     def setUp(self) -> None:
         """Connect two people to a public index through different visibility levels."""

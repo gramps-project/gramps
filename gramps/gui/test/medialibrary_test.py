@@ -21,6 +21,7 @@
 # -------------------------------------------------------------------------
 # Standard Python modules
 # -------------------------------------------------------------------------
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -42,11 +43,13 @@ from gramps.gen.dbstate import DbState
 from gramps.gen.errors import ValidationError
 from gramps.gen.lib import Family, Media, MediaRef, Person
 from gramps.gen.types import MediaHandle
+from gramps.gen.utils import thumbnails
 from gramps.gui.ddtargets import DdTargets
 from gramps.gui.medialibrary import MediaCrop, MediaLibrary, MediaRelink
 from gramps.gen.utils.file import create_checksum, media_path_full
 from gramps.gui.views.treemodels import MediaModel
 from gramps.plugins.db.dbapi.sqlite import SQLite
+from gramps.plugins.thumbnailer.imagethumb import ImageThumb
 
 
 # -------------------------------------------------------------------------
@@ -297,6 +300,78 @@ class MediaLibraryTest(unittest.TestCase):
         self.gallery.cb_drop(self.gallery.grid, None, 0, 0, None, 0, 0)
         self.view.drag_data_received.assert_called_once()
 
+    def test_fresh_thumbnail_cache_and_parallel_reader(self) -> None:
+        """Publish a usable preview only after its renderer reports success."""
+        cache = Path(self.directory.name, "Fictional Ω", "large")
+        with (
+            patch.object(thumbnails, "THUMB_LARGE", str(cache)),
+            patch.object(thumbnails, "get_thumbnailers", return_value=[ImageThumb()]),
+        ):
+            original = str(self.original)
+            preview = Path(
+                thumbnails.get_thumbnail_path(
+                    original, "image/png", size=thumbnails.SIZE_LARGE
+                )
+            )
+            self.assertEqual(preview.parent, cache)
+            self.assertGreater(
+                GdkPixbuf.Pixbuf.new_from_file(str(preview)).get_width(), 0
+            )
+            before = preview.read_bytes()
+            os.utime(preview, (1, 1))
+
+            def fail_partial(
+                mime: str, source: str, target: str, size: int, rectangle: object
+            ) -> bool:
+                """A concurrent reader should still see the old complete preview."""
+                Path(target).write_bytes(b"partial")
+                self.assertEqual(preview.read_bytes(), before)
+                return False
+
+            with patch.object(
+                thumbnails, "run_thumbnailer", side_effect=fail_partial
+            ) as render:
+                fallback = thumbnails.get_thumbnail_path(
+                    original, "image/png", size=thumbnails.SIZE_LARGE
+                )
+                render.assert_called_once()
+                self.assertEqual(Path(fallback).name, "document.png")
+            self.assertEqual(preview.read_bytes(), before)
+            self.assertEqual(list(cache.iterdir()), [preview])
+            self.assertEqual(self.original.read_bytes(), self.original_bytes)
+
+    def test_narrow_preview_keeps_one_pixel(self) -> None:
+        """An unusually long scan still has a valid short dimension."""
+        image = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 1, 2048)
+        image.fill(0x116677FF)
+        source = Path(self.directory.name, "strip.png")
+        target = Path(self.directory.name, "preview.png")
+        image.savev(str(source), "png", [], [])
+        self.assertTrue(
+            ImageThumb().run(
+                "image/png", str(source), str(target), thumbnails.SIZE_NORMAL, None
+            )
+        )
+        self.assertEqual(GdkPixbuf.Pixbuf.new_from_file(str(target)).get_width(), 1)
+
+    def test_preview_cache_refuses_storage_and_empty_output(self) -> None:
+        """Do not replace an unrelated file or cache a false success."""
+        cache = Path(self.directory.name, "cache")
+        cache.write_bytes(b"existing content")
+        with (
+            patch.object(thumbnails, "THUMB_NORMAL", str(cache)),
+            patch.object(thumbnails, "run_thumbnailer", return_value=True) as render,
+        ):
+            fallback = thumbnails.get_thumbnail_path(str(self.original), "image/png")
+            self.assertEqual(Path(fallback).name, "document.png")
+            render.assert_not_called()
+            self.assertEqual(cache.read_bytes(), b"existing content")
+            cache.unlink()
+            fallback = thumbnails.get_thumbnail_path(str(self.original), "image/png")
+            self.assertEqual(Path(fallback).name, "document.png")
+            render.assert_called_once()
+            self.assertFalse(list(cache.iterdir()))
+
     def test_thumbnail_status_does_not_change_originals(self) -> None:
         """Local previews, missing files and external links remain distinct."""
         pixels, text = self.load_tile(self.handles[0])
@@ -537,7 +612,7 @@ class MediaLibraryTest(unittest.TestCase):
                     elif change == "readonly":
                         self.database.readonly = True
                     elif change == "tree":
-                        self.state.db = object()
+                        self.state.db = DbState().db
                     else:
                         review.cb_invalidated()
                     with self.assertRaises(ValidationError):
@@ -727,7 +802,7 @@ class MediaLibraryTest(unittest.TestCase):
                             media.set_description("Changed after preview")
                             self.database.commit_media(media, txn)
                     else:
-                        self.state.db = object()
+                        self.state.db = DbState().db
                     with patch(
                         "gramps.gui.medialibrary.open_file_with_default_application"
                     ) as open_file:
@@ -1076,7 +1151,7 @@ class MediaLibraryTest(unittest.TestCase):
                 def change_during_confirmation() -> bool:
                     """Change the bound review while its modal prompt is open."""
                     if change == "tree":
-                        self.state.db = object()
+                        self.state.db = DbState().db
                     else:
                         person = self.database.get_person_from_handle(owners[0][1])
                         person.set_media_list(list(reversed(person.get_media_list())))
@@ -1150,7 +1225,7 @@ class MediaLibraryTest(unittest.TestCase):
                     elif change == "readonly":
                         self.database.readonly = True
                     elif change == "tree":
-                        self.state.db = object()
+                        self.state.db = DbState().db
                     else:
                         review.cb_invalidated()
                     with self.assertRaises(ValidationError):

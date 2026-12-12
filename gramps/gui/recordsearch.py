@@ -69,7 +69,7 @@ from gramps.gen.utils.recordsearch import (
     load_participants,
     search_records,
 )
-from gramps.gen.utils.research import SearchReview
+from gramps.gen.utils.research import MAX_COMPARISON, SearchReview
 from gramps.gen.utils.services import SERVICES, Service, Transfer
 
 if TYPE_CHECKING:
@@ -84,6 +84,7 @@ _METHODS = {
     "wiki": _("WikiTree · public profiles"),
     "wiki_id": _("WikiTree · profile by ID"),
     "library": _("Library of Congress · catalogue"),
+    "dpla": _("DPLA · library collections"),
     "discovery": _("UK National Archives · Discovery"),
     "archive": _("Internet Archive · catalogue"),
     "digitalnz": _("DigitalNZ · catalogue"),
@@ -101,6 +102,7 @@ _RELATIVES = {
     "Children": _("Children"),
 }
 _ACCESS_LINKS = {
+    "dpla": "https://pro.dp.la/developers/policies",
     "trove": "https://trove.nla.gov.au/about/create-something/using-api",
     "nara": "https://www.archives.gov/research/catalog/help/api",
     "europeana": "https://europeana.atlassian.net/wiki/spaces/EF/pages/2462351393",
@@ -151,6 +153,14 @@ def _button(title: str, callback: Callable[..., None], *args: Any) -> Gtk.Button
     button = Gtk.Button(label=title)
     _wrap_action(button)
     button.connect("clicked", callback, *args)
+    return button
+
+
+def _check(title: str) -> Gtk.CheckButton:
+    """Keep review choices keyboard accessible and legible at high zoom."""
+    button = Gtk.CheckButton(label=title)
+    button.get_accessible().set_name(title)
+    _wrap_action(button)
     return button
 
 
@@ -288,13 +298,11 @@ class RecordSearch(Gtk.Box):
         self.pack_start(self.results, False, False, 0)
         self.detail = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.pack_start(self.detail, False, False, 0)
-        self.all_results = Gtk.CheckButton(
-            label=_("Include hidden and rejected results")
-        )
-        self.all_results.get_child().set_line_wrap(True)
-        self.all_results.get_child().set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        self.selected: set[str] = set()
+        self.comparison = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.pack_start(self.comparison, False, False, 0)
+        self.all_results = _check(_("Include hidden and rejected results"))
         self.all_results.get_child().show()
-        self.all_results.set_size_request(-1, 44)
         self.all_results.connect("toggled", self.cb_filter)
         self.all_results.set_no_show_all(True)
         self.pack_start(self.all_results, False, False, 0)
@@ -334,6 +342,7 @@ class RecordSearch(Gtk.Box):
         self.review = self.context = self.page = None
         self.listing = None
         self.rows.clear()
+        self.selected.clear()
 
     def cb_unmap(self, widget: Gtk.Widget) -> None:
         """Forget local downloads and authenticated searches on leaving the panel."""
@@ -346,6 +355,8 @@ class RecordSearch(Gtk.Box):
         elif self.key_field:
             self.clear_key()
             self.invalidate("")
+        elif self.selected:
+            self.invalidate("")
 
     def clear_key(self) -> None:
         """Reset the GTK entry before retiring an authenticated search."""
@@ -357,6 +368,8 @@ class RecordSearch(Gtk.Box):
         entry = Gtk.Entry()
         entry.set_visibility(False)
         entry.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+        if method == "dpla":
+            entry.set_placeholder_text(_("32-character key"))
         entry.set_max_length(257)
         entry.set_width_chars(14)
         entry.set_size_request(-1, 44)
@@ -640,6 +653,7 @@ class RecordSearch(Gtk.Box):
         self.cancel.set_sensitive(False)
         self.all_results.hide()
         self.all_results.set_active(False)
+        self.clear_comparison()
         _clear(self.results)
         _clear(self.detail)
         self.status.set_text(message)
@@ -763,6 +777,7 @@ class RecordSearch(Gtk.Box):
         """Use a reserved worker for one request, never an automatic follow-up."""
         self.token, self.page = Event(), None
         self.rows.clear()
+        self.clear_comparison()
         _clear(self.results)
         _clear(self.detail)
         self.all_results.hide()
@@ -849,6 +864,7 @@ class RecordSearch(Gtk.Box):
         page = self.page
         if page is None:
             return
+        self.clear_comparison()
         _clear(self.results)
         _clear(self.detail)
         settings = HintSettings.current()
@@ -1109,6 +1125,14 @@ class RecordSearch(Gtk.Box):
         self.detail.pack_start(actions, False, False, 0)
         if state in ("ignored", "rejected"):
             return
+        if len(self.rows) > 1:
+            select = _check(_("Select for comparison"))
+            select.set_active(hit.record.identifier in self.selected)
+            select.set_sensitive(
+                select.get_active() or len(self.selected) < MAX_COMPARISON
+            )
+            select.connect("toggled", self.cb_select, hit)
+            self.detail.pack_start(select, False, False, 0)
         if review.database.readonly or review.revision is None:
             self.detail.pack_start(
                 _label(_("This tree is view-only for evidence attachment.")),
@@ -1117,16 +1141,162 @@ class RecordSearch(Gtk.Box):
                 0,
             )
             return
-        confirm = Gtk.CheckButton(label=_("I reviewed this source"))
-        confirm.get_child().set_line_wrap(True)
-        confirm.get_child().set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
-        confirm.set_size_request(-1, 44)
+        confirm = _check(_("I reviewed this source"))
         accept = _button(_("Add private citation"), self.cb_cite, hit, confirm)
         confirm.bind_property(
             "active", accept, "sensitive", GObject.BindingFlags.SYNC_CREATE
         )
         self.detail.pack_start(confirm, False, False, 0)
         self.detail.pack_start(accept, False, False, 0)
+
+    def clear_comparison(self) -> None:
+        """Retire the entire selection and all individual confirmations."""
+        self.selected.clear()
+        _clear(self.comparison)
+
+    def cb_clear_comparison(self, button: Gtk.Button) -> None:
+        """Restore the current result without requesting a new page."""
+        if button.is_ancestor(self.comparison) and self.current():
+            self.render()
+
+    def cb_select(self, button: Gtk.CheckButton, hit: SearchHit) -> None:
+        """Compare only visible records in this page and review generation."""
+        if not (
+            self.review
+            and button.is_ancestor(self.detail)
+            and self.selection == hit.record.identifier
+            and self.current()
+        ):
+            return
+        if button.get_active():
+            if len(self.selected) >= MAX_COMPARISON:
+                button.set_active(False)
+                return
+            self.selected.add(self.selection)
+        else:
+            self.selected.discard(self.selection)
+        _clear(self.comparison)
+        if not self.selected:
+            return
+        self.comparison.pack_start(
+            _label(_("Compare records on this page"), True), False, False, 0
+        )
+        self.comparison.pack_start(
+            _label(
+                _(
+                    "Choose up to %d results from the list. Changing pages, filters or review decisions clears the comparison."
+                )
+                % MAX_COMPARISON
+            ),
+            False,
+            False,
+            0,
+        )
+        clear = _button(_("Clear comparison"), self.cb_clear_comparison)
+        self.comparison.pack_start(clear, False, False, 0)
+        if len(self.selected) > 1:
+            self.show_comparison(self.review)
+        else:
+            remaining = next(
+                row
+                for row, _assessment, _state in self.rows
+                if row.record.identifier in self.selected
+            )
+            self.comparison.pack_start(_label(remaining.title), False, False, 0)
+        self.comparison.show_all()
+
+    def show_comparison(self, review: SearchReview) -> None:
+        """Rebuild plain-text cards and withdraw consent whenever membership changes."""
+        cards = _actions()
+        cards.set_max_children_per_line(MAX_COMPARISON + 1)
+        cards.set_homogeneous(True)
+        cards.add(self.column(review.local))
+        selected = []
+        confirmations = []
+        writable = not review.database.readonly and review.revision is not None
+        for number, (hit, assessment, state) in enumerate(self.rows, 1):
+            if hit.record.identifier not in self.selected:
+                continue
+            selected.append(hit)
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            card.pack_start(_label(_("Result %d") % number, True), False, False, 0)
+            card.pack_start(_label(hit.title), False, False, 0)
+            if hit.record.facts or hit.record.names:
+                card.pack_start(self.column(hit.record), False, False, 0)
+            card.pack_start(
+                _label(LABELS[assessment["outcome"]], True), False, False, 0
+            )
+            for reason in (*assessment["matches"], *assessment["conflicts"]):
+                card.pack_start(_label(reason), False, False, 0)
+            reference = _label(hit.locator)
+            reference.set_selectable(True)
+            card.pack_start(reference, False, False, 0)
+            if not hit.local_index:
+                card.pack_start(
+                    _link(hit.locator, _("Open result %d") % number), False, False, 0
+                )
+            if writable and state not in ("ignored", "rejected", "unavailable"):
+                confirm = _check(_("I reviewed result %d") % number)
+                confirmations.append(confirm)
+                card.pack_start(confirm, False, False, 0)
+            cards.add(card)
+        self.comparison.pack_start(cards, False, False, 0)
+        if len(confirmations) != len(self.selected):
+            return
+        self.comparison.pack_start(
+            _label(
+                _(
+                    "Review every selected row, including third-party details. Add the displayed rows as private citations in one undo step without changing personal facts."
+                )
+                if selected[0].local_index
+                else _(
+                    "Review every selected listing. Add private citations in one undo step without changing personal facts or relationships."
+                )
+            ),
+            False,
+            False,
+            0,
+        )
+        checks = tuple(confirmations)
+        save = _button(
+            _("Add selected private citations"),
+            self.cb_cite_group,
+            tuple(selected),
+            checks,
+        )
+        save.set_sensitive(False)
+        for check in checks:
+            check.connect("toggled", self.cb_group_consent, save, checks)
+        self.comparison.pack_start(save, False, False, 0)
+
+    def cb_group_consent(
+        self,
+        check: Gtk.CheckButton,
+        save: Gtk.Button,
+        checks: tuple[Gtk.CheckButton, ...],
+    ) -> None:
+        """Require explicit approval for every record currently displayed."""
+        if check.is_ancestor(self.comparison):
+            save.set_sensitive(all(item.get_active() for item in checks))
+
+    def cb_cite_group(
+        self,
+        button: Gtk.Button,
+        hits: tuple[SearchHit, ...],
+        checks: tuple[Gtk.CheckButton, ...],
+    ) -> None:
+        """Reject detached controls, withdrawn approvals and superseded snapshots."""
+        if (
+            button.is_ancestor(self.comparison)
+            and 2 <= len(hits) == len(checks)
+            and {hit.record.identifier for hit in hits} == self.selected
+            and all(
+                check.is_ancestor(self.comparison) and check.get_active()
+                for check in checks
+            )
+            and self.current()
+        ):
+            self.save_evidence(hits)
 
     def cb_decide(self, button: Gtk.Button, hit: SearchHit, action: str) -> None:
         """Apply only to the visible record, without changing the tree."""
@@ -1155,8 +1325,14 @@ class RecordSearch(Gtk.Box):
             and self.current()
         ):
             return
+        self.save_evidence((hit,))
+
+    def save_evidence(self, hits: tuple[SearchHit, ...]) -> None:
+        """Share the transaction and ambiguous-write handling across both actions."""
+        if self.review is None:
+            return
         try:
-            self.review.cite(*self.scope(), hit)
+            self.review.cite_many(*self.scope(), hits)
         except ValidationError as failure:
             self.status.set_text(str(failure))
             return
@@ -1168,7 +1344,11 @@ class RecordSearch(Gtk.Box):
             )
             return
         if not self.closed:
-            self.invalidate(_("Private citation added. Use Undo to remove it."))
+            self.invalidate(
+                _("Private citation added. Use Undo to remove it.")
+                if len(hits) == 1
+                else _("Private citations added. Use Undo to remove the group.")
+            )
 
 
 # -------------------------------------------------------------------------

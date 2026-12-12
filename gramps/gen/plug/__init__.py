@@ -91,6 +91,7 @@ __all__ = [
     "PluginData",
     "PluginRegister",
     "BasePluginManager",
+    "Thumbnailer",
     "ImportPlugin",
     "ImportAnalysis",
     "ImportAnalysisCategory",

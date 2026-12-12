@@ -25,6 +25,7 @@ gramps/gen/db/generic.py
 gramps/gen/db/txn.py
 gramps/gen/db/upgrade.py
 gramps/gen/db/utils.py
+gramps/gen/dbstate.py
 gramps/gen/display/name.py
 gramps/gen/display/place.py
 gramps/gen/filters/_filterlist.py

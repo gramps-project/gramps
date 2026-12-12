@@ -30,11 +30,13 @@ File tests.
 #
 # -------------------------------------------------------------------------
 import os
+import sys
 from http.client import HTTPMessage
 from io import BytesIO
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import MagicMock, patch
 from urllib.request import Request
 from urllib.response import addinfo
 from xml.etree.ElementTree import ParseError
@@ -46,6 +48,7 @@ from xml.sax import SAXException
 #
 # -------------------------------------------------------------------------
 from ...const import USER_HOME, USER_PICTURES, USER_PLUGINS, VERSION
+from ... import mime
 from ...utils.file import (
     _ResourceRedirects,
     media_path,
@@ -66,6 +69,39 @@ class FileTest(unittest.TestCase):
     """
     File tests.
     """
+
+    def test_native_media_type_lookup(self) -> None:
+        """Preserve the native MIME contract for local extensions and links."""
+        self.assertEqual(mime.get_type("Fictional.gramps"), "application/x-gramps-xml")
+        self.assertTrue(mime.is_image_type(mime.get_type("Fictional.png")))
+        self.assertFalse(mime.is_valid_type("x-directory/normal"))
+        self.assertFalse(
+            mime.is_image_type(mime.get_type("https://example.invalid/remote.jpg"))
+        )
+
+    @unittest.skipUnless(sys.platform == "win32", "Requires the Windows MIME adapter")
+    def test_registry_lookup_releases_handles_on_failure(self) -> None:
+        """Every successful open must be paired with close after a read error."""
+        from ...mime import _winmime
+
+        root, section, key = MagicMock(), MagicMock(), MagicMock()
+        with (
+            patch.object(_winmime, "ConnectRegistry", return_value=root),
+            patch.object(_winmime, "OpenKey", side_effect=[section, key]),
+            patch.object(_winmime, "QueryValueEx", side_effect=OSError),
+        ):
+            self.assertEqual(_winmime._get_extension("application/rtf"), ".rtf")
+        for handle in (key, section, root):
+            handle.__exit__.assert_called_once()
+        with (
+            patch.object(_winmime, "ConnectRegistry", return_value=root),
+            patch.object(_winmime, "QueryValue", side_effect=OSError),
+        ):
+            self.assertIsNone(_winmime._get_prog_id(".fictional"))
+        self.assertEqual(root.__exit__.call_count, 2)
+        self.assertEqual(
+            _winmime.get_type(file="Example.gramps"), "application/x-gramps-xml"
+        )
 
     def test_local_readers_accept_escaped_data_but_reject_dtds(self) -> None:
         """Recognise declarations at the XML level, including UTF-16 encoded data."""

@@ -158,17 +158,17 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
 
     __signals__: dict[str, Any] = {}
 
-    def __init__(self):
+    def __init__(self) -> None:
         """
         Create a new DummyDb instance.
         """
         Callback.__init__(self)
         self.basedb = None
-        self.__feature = {}  # {"feature": VALUE, ...}
+        self.__feature: dict[str, object] = {}
         self.db_is_open = False
         self.has_changed = 0  # commit counter; a dummy database never commits
         self.readonly = True
-        self.name_formats = []
+        self.name_formats: list[tuple[int, str, str, bool]] = []
         self.bookmarks = DbBookmarks()
         self.family_bookmarks = DbBookmarks()
         self.event_bookmarks = DbBookmarks()
@@ -193,7 +193,7 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
         """
         self.__feature[feature] = value
 
-    def close(self, update=True, user=None):
+    def close(self, update: bool = True, user: object | None = None) -> None:
         """
         Close the specified database.
         """
@@ -1274,7 +1274,7 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
             LOG.debug("database is closed")
         return False
 
-    def is_open(self):
+    def is_open(self) -> bool:
         """
         Return True if the database has been opened.
         """

@@ -82,7 +82,7 @@ class DbReadBase:
         A new DbReadBase class should never be directly created. Only classes
         derived from this class should be created.
         """
-        self.basedb = self
+        self.basedb: DbReadBase | None = self
         self.__feature: dict[str, object] = {}
 
     def get_feature(self, feature: str) -> object | None:
@@ -98,7 +98,7 @@ class DbReadBase:
         """
         self.__feature[feature] = value
 
-    def close(self):
+    def close(self) -> None:
         """
         Close the specified database.
         """
@@ -1514,18 +1514,18 @@ class DbReadBase:
 
     def set_prefixes(
         self,
-        person,
-        media,
-        family,
-        source,
-        citation,
-        place,
-        event,
-        repository,
-        note,
-        dnatest,
-        dnamatch,
-    ):
+        person: str,
+        media: str,
+        family: str,
+        source: str,
+        citation: str,
+        place: str,
+        event: str,
+        repository: str,
+        note: str,
+        dnatest: str | None,
+        dnamatch: str | None,
+    ) -> None:
         """
         Set the prefixes for the gramps ids for all gramps objects
         """

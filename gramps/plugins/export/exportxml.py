@@ -123,10 +123,13 @@ class MediaPathProxy:
     def _check_filtered_dna(self) -> None:
         """Fail closed while database proxies do not implement DNA filtering."""
         if isinstance(self.db, ProxyDbBase):
+            database = self.db.basedb
+            if database is None:
+                raise OSError(_("Cannot verify DNA filtering for this export."))
             try:
                 counts = (
-                    self.db.basedb.get_number_of_dnatests(),
-                    self.db.basedb.get_number_of_dnamatches(),
+                    database.get_number_of_dnatests(),
+                    database.get_number_of_dnamatches(),
                 )
             except (AttributeError, NotImplementedError) as error:
                 raise OSError(

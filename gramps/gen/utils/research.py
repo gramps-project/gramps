@@ -42,6 +42,7 @@ from gramps.gen.utils.recordsearch import SearchHit
 
 _ = glocale.translation.gettext
 LOG = logging.getLogger(__name__)
+MAX_COMPARISON = 3
 
 
 # -------------------------------------------------------------------------
@@ -133,19 +134,54 @@ class SearchReview:
         self, database: DbWriteBase, active: PersonHandle | None, hit: SearchHit
     ) -> CitationHandle:
         """Add a private catalogue citation without changing personal facts."""
+        return self.cite_many(database, active, (hit,))[0]
+
+    def cite_many(
+        self,
+        database: DbWriteBase,
+        active: PersonHandle | None,
+        hits: tuple[SearchHit, ...],
+    ) -> tuple[CitationHandle, ...]:
+        """Validate the whole selection before adding evidence in one undo step."""
+        if not 1 <= len(hits) <= MAX_COMPARISON:
+            raise ValidationError(_("Check the number of selected records."))
         person = deepcopy(self.require_current(database, active))
         if database.readonly or self.revision is None:
             raise ValidationError(
                 _("The family tree is not writable or lacks revision tracking.")
             )
-        if self.decision(hit) in ("rejected", "ignored"):
-            raise ValidationError(_("Reopen this result before adding evidence."))
+        for position, hit in enumerate(hits):
+            if self.decision(hit) in ("rejected", "ignored"):
+                raise ValidationError(_("Reopen this result before adding evidence."))
+            if any(hit.cites(other.locator) for other in hits[:position]):
+                raise ValidationError(_("Select only one result from the same record."))
         for handle in person.get_citation_list():
             existing = database.get_citation_from_handle(handle)
-            if existing and hit.cites(existing.get_page() or ""):
+            if existing and any(hit.cites(existing.get_page() or "") for hit in hits):
                 raise ValidationError(
                     _("This person already has a citation for that record.")
                 )
+        description = (
+            _("Attach private catalogue citation")
+            if len(hits) == 1
+            else _("Attach selected private catalogue citations")
+        )
+        handles = []
+        with DbTxn(description, database) as transaction:
+            for hit in hits:
+                source, citation = self._evidence(hit)
+                source_handle = database.add_source(source, transaction)
+                citation.set_reference_handle(source_handle)
+                citation_handle = database.add_citation(citation, transaction)
+                if not person.add_citation(citation_handle):
+                    raise ValidationError(_("The citation is already attached."))
+                handles.append(citation_handle)
+            database.commit_person(person, transaction)
+        return tuple(handles)
+
+    @staticmethod
+    def _evidence(hit: SearchHit) -> tuple[Source, Citation]:
+        """Prepare one private source and locator without asserting personal facts."""
         source = Source()
         source.set_privacy(True)
         if hit.local_index:
@@ -170,13 +206,7 @@ class SearchReview:
         citation.set_privacy(True)
         citation.set_confidence_level(Citation.CONF_LOW)
         citation.set_page(hit.locator)
-        with DbTxn(_("Attach private catalogue citation"), database) as transaction:
-            database.add_source(source, transaction)
-            citation.set_reference_handle(source.handle)
-            database.add_citation(citation, transaction)
-            person.add_citation(citation.handle)
-            database.commit_person(person, transaction)
-        return CitationHandle(citation.handle)
+        return source, citation
 
 
 def citation_text(database: DbReadBase, citation: Citation) -> str | None:

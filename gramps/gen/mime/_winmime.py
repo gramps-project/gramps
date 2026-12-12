@@ -27,7 +27,7 @@ Mime utility functions for the MS Windows platform
 #
 # -------------------------------------------------------------------------
 import os
-from winreg import *
+from winreg import HKEY_CLASSES_ROOT, ConnectRegistry, OpenKey, QueryValue, QueryValueEx
 
 # -------------------------------------------------------------------------
 #
@@ -40,40 +40,32 @@ from ..const import GRAMPS_LOCALE as glocale
 _ = glocale.translation.gettext
 
 
-def get_description(mime_type):
-    """Return the description of the specfied mime type"""
-    desc = None
+def get_description(mime_type: str) -> str:
+    """Return the registered description or the translated fallback."""
     extension = _get_extension(mime_type)
     progid = _get_prog_id(extension)
 
     if progid:
         try:
-            hcr = ConnectRegistry(None, HKEY_CLASSES_ROOT)
-            desc = QueryValue(hcr, progid)
-            CloseKey(hcr)
-        except WindowsError:
+            with ConnectRegistry(None, HKEY_CLASSES_ROOT) as registry:
+                return QueryValue(registry, progid) or _("unknown")
+        except OSError:
             pass
-
-    if not desc:
-        desc = _("unknown")
-
-    return desc
+    return _("unknown")
 
 
-def get_type(file):
-    """Return the mime type of the specified file"""
+def get_type(file: str) -> str:
+    """Return the MIME type of the specified file."""
     return _pythonmime.get_type(file)
 
 
-def mime_type_is_defined(mime_type):
+def mime_type_is_defined(mime_type: str) -> bool:
     """
     Return True if a description for a mime type exists.
     """
-    extension = _get_extension(mime_type)
-    if extension:
-        return True
-    else:
-        return _pythonmime.mime_type_is_defined(mime_type)
+    return bool(_get_extension(mime_type)) or _pythonmime.mime_type_is_defined(
+        mime_type
+    )
 
 
 # -------------------------------------------------------------------------
@@ -81,36 +73,26 @@ def mime_type_is_defined(mime_type):
 # private functions
 #
 # -------------------------------------------------------------------------
-def _get_extension(mime_type):
+def _get_extension(mime_type: str) -> str | None:
     """
     Return the extension associated with this mime type
     Return None if no association exists
     """
-    extension = None
     try:
-        hcr = ConnectRegistry(None, HKEY_CLASSES_ROOT)
-        subkey = OpenKey(hcr, r"MIME\DataBase\Content Type")
-        mimekey = OpenKey(subkey, mime_type)
-        extension, value_type = QueryValueEx(mimekey, "Extension")
-        CloseKey(mimekey)
-        CloseKey(subkey)
-        CloseKey(hcr)
-    except WindowsError:
-        extension = None
-
-    if not extension:
-        # Work around for Windows mime problems
-        extmap = {
-            "application/abiword": ".abw",
-            "application/rtf": ".rtf",
-        }
-        if mime_type in extmap:
-            extension = extmap[mime_type]
-
-    return extension
+        with (
+            ConnectRegistry(None, HKEY_CLASSES_ROOT) as registry,
+            OpenKey(registry, r"MIME\DataBase\Content Type") as section,
+            OpenKey(section, mime_type) as key,
+        ):
+            extension, _kind = QueryValueEx(key, "Extension")
+            if isinstance(extension, str) and extension:
+                return extension
+    except OSError:
+        pass
+    return {"application/abiword": ".abw", "application/rtf": ".rtf"}.get(mime_type)
 
 
-def _get_prog_id(extension):
+def _get_prog_id(extension: str | None) -> str | None:
     """
     Return the program ID associated with this extension
     Return None if no association exists
@@ -119,9 +101,7 @@ def _get_prog_id(extension):
         return None
 
     try:
-        hcr = ConnectRegistry(None, HKEY_CLASSES_ROOT)
-        progid = QueryValue(hcr, extension)
-        CloseKey(hcr)
-        return progid
-    except WindowsError:
+        with ConnectRegistry(None, HKEY_CLASSES_ROOT) as registry:
+            return QueryValue(registry, extension)
+    except OSError:
         return None

@@ -27,9 +27,9 @@ Provide the database state class
 # Python modules
 #
 # ------------------------------------------------------------------------
-import sys
+from collections.abc import Callable
 import logging
-import inspect
+from typing import Any
 
 # ------------------------------------------------------------------------
 #
@@ -37,6 +37,8 @@ import inspect
 #
 # ------------------------------------------------------------------------
 from .db import DbReadBase
+from .const import GRAMPS_LOCALE as glocale
+from .errors import ValidationError
 from .proxy.proxybase import ProxyDbBase
 from .utils.callback import Callback
 from .config import config
@@ -48,7 +50,7 @@ from .db.dummydb import DummyDb
 # set up logging
 #
 # -------------------------------------------------------------------------
-LOG = logging.getLogger(".dbstate")
+_ = glocale.translation.gettext
 _LOG = logging.getLogger(DBLOGNAME)
 
 
@@ -62,17 +64,32 @@ class DbState(Callback):
         "no-database": None,
     }
 
-    def __init__(self):
-        """
-        Initalize the state with an empty (and useless) DummyDb. This is just a
-        place holder until a real DB is assigned.
-        """
+    def __init__(self) -> None:
+        """Start with an empty, read-only database and no prior views."""
         Callback.__init__(self)
-        self.db = DummyDb()
+        self._db: DbReadBase = DummyDb()
         self.open = False  #  Deprecated - use DbState.is_open()
-        self.stack = []
+        self.stack: list[DbReadBase] = []
 
-    def is_open(self):
+    @property
+    def db(self) -> DbReadBase:
+        """Return the current view without unwrapping its privacy controls."""
+        return self._db
+
+    @db.setter
+    def db(self, database: DbReadBase) -> None:
+        """Retire previous views on replacement, including direct add-on assignment."""
+        if database is not getattr(self, "_db", None):
+            self.stack.clear()
+        self._db = database
+
+    @db.deleter
+    def db(self) -> None:
+        """Allow a temporary database binding to be removed without restoring views."""
+        self.stack.clear()
+        del self._db
+
+    def is_open(self) -> bool:
         """
         Returns True if DbState.db refers to a database object instance, AND the
         database is open.
@@ -86,22 +103,11 @@ class DbState(Callback):
         and DbState.db.db_is_open all of which are deprecated.
         """
         if __debug__ and _LOG.isEnabledFor(logging.DEBUG):
-            class_name = self.__class__.__name__
-            func_name = "is_open"
-            frame = inspect.currentframe()
-            c_frame = frame.f_back
-            c_code = c_frame.f_code
-            _LOG.debug(
-                "calling %s.%s()... from file %s, line %s in %s",
-                class_name,
-                func_name,
-                c_code.co_filename,
-                c_frame.f_lineno,
-                c_code.co_name,
-            )
-        return (self.db is not None) and self.db.is_open()
+            _LOG.debug("calling %s.is_open()", type(self).__name__, stacklevel=2)
+        database: DbReadBase | None = getattr(self, "_db", None)
+        return database is not None and database.is_open()
 
-    def change_database(self, database):
+    def change_database(self, database: DbReadBase | None) -> None:
         """
         Closes the existing db, and opens a new one.
         Retained for backward compatibility.
@@ -110,14 +116,12 @@ class DbState(Callback):
             self.emit("no-database", ())
             if self.is_open():
                 self.db.close()
+            self.stack.clear()
             self.change_database_noclose(database)
 
-    def change_database_noclose(self, database):
-        """
-        Change the current database. and resets the configuration prefixes.
-        """
-        self.db = database
-        self.db.set_prefixes(
+    def change_database_noclose(self, database: DbReadBase) -> None:
+        """Prepare ID prefixes before replacing the active database."""
+        database.set_prefixes(
             config.get("preferences.iprefix"),
             config.get("preferences.oprefix"),
             config.get("preferences.fprefix"),
@@ -130,15 +134,16 @@ class DbState(Callback):
             config.get("preferences.tprefix"),
             config.get("preferences.mprefix"),
         )
+        self.db = database
         self.open = True
 
-    def signal_change(self):
+    def signal_change(self) -> None:
         """
         Emits the database-changed signal with the new database
         """
         self.emit("database-changed", (self.db,))
 
-    def no_database(self):
+    def no_database(self) -> None:
         """
         Closes the database without a new database (except for the DummyDb)
         """
@@ -149,13 +154,15 @@ class DbState(Callback):
         self.open = False
         self.emit("database-changed", (self.db,))
 
-    def get_database(self):
+    def get_database(self) -> DbReadBase:
         """
         Get a reference to the current database.
         """
         return self.db
 
-    def apply_proxy(self, proxy, *args, **kwargs):
+    def apply_proxy(
+        self, proxy: Callable[..., DbReadBase], *args: Any, **kwargs: Any
+    ) -> None:
         """
         Add a proxy to the current database. Use pop_proxy() to
         revert to previous db.
@@ -174,11 +181,17 @@ class DbState(Callback):
                                           True]))
         >>> dbstate.apply_proxy(gramps.gen.proxy.FilterProxyDb, filter)
         """
-        self.stack.append(self.db)
-        self.db = proxy(self.db, *args, **kwargs)
+        previous = self.db
+        view = proxy(previous, *args, **kwargs)
+        if self.db is not previous:
+            raise ValidationError(
+                _("The family tree changed while preparing the view.")
+            )
+        self.stack.append(previous)
+        self._db = view
         self.emit("database-changed", (self.db,))
 
-    def pop_proxy(self):
+    def pop_proxy(self) -> None:
         """
         Remove the previously applied proxy.
 
@@ -187,5 +200,5 @@ class DbState(Callback):
         >>> dbstate.apply_proxy(gen.proxy.PrivateProxyDb)
         >>> dbstate.pop_proxy()
         """
-        self.db = self.stack.pop()
+        self._db = self.stack.pop()
         self.emit("database-changed", (self.db,))

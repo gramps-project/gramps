@@ -42,6 +42,7 @@ from gi.repository import GObject, Gtk
 #
 # -------------------------------------------------------------------------
 from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.db import DbReadBase
 from gramps.gen.dbstate import DbState
 
 _ = glocale.translation.gettext
@@ -227,7 +228,7 @@ class ActivityLog(GObject.GObject):
         """Retire tokens before the native tree starts closing."""
         self.reset()
 
-    def cb_tree_changed(self, database: object) -> None:
+    def cb_tree_changed(self, database: DbReadBase) -> None:
         """Remove activity and late-callback ownership on tree/proxy replacement."""
         self.database = database
         self.reset()

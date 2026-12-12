@@ -27,6 +27,7 @@ This module provides the base class for thumbnailer plugins.
 #
 # -------------------------------------------------------------------------
 from abc import ABCMeta, abstractmethod
+from collections.abc import Sequence
 
 
 # -------------------------------------------------------------------------
@@ -40,7 +41,7 @@ class Thumbnailer(metaclass=ABCMeta):
     """
 
     @abstractmethod
-    def is_supported(self, mime_type):
+    def is_supported(self, mime_type: str | None) -> bool:
         """
         Indicates if a mime type is supported by this thumbnailer.
 
@@ -51,7 +52,14 @@ class Thumbnailer(metaclass=ABCMeta):
         """
 
     @abstractmethod
-    def run(self, mime_type, src_file, dest_file, size, rectangle):
+    def run(
+        self,
+        mime_type: str | None,
+        src_file: str,
+        dest_file: str,
+        size: int,
+        rectangle: Sequence[float] | None,
+    ) -> bool:
         """
         Generates a thumbnail image for the specified file.
 

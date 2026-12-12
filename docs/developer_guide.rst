@@ -326,6 +326,21 @@ not a permissions boundary for plug-ins with access to the underlying tree.
 Filtered native recovery still refuses trees containing DNA data rather
 than silently dropping it or consulting unfiltered identifiers.
 
+Replacing ``DbState.db`` retires the prior tree's stack of filtered views,
+including when an add-on assigns the database directly. Use ``apply_proxy``
+and ``pop_proxy`` for nested views. A failed constructor leaves no extra
+restoration point. If a callback changes the selection while constructing
+a view, the old view cannot replace the new database. An empty stack still
+raises ``IndexError``. A detached proxy cannot establish that native
+recovery is safe and must not replace a previous export.
+
+The thumbnail cache retains its path, crop and size keys. Each renderer
+receives an unused destination in a temporary folder under that cache.
+The writer replaces the preview only after the renderer succeeds and
+produces a non-empty regular file. A failed render returns the fallback
+icon and leaves the old preview in place. This does not validate the
+contents of third-party output.
+
 Public catalogue queries
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -392,17 +407,18 @@ queries. Never send restricted or private records to a public catalogue.
   Finna and the Library of Congress were refused during development; the
   adapters have fictional contract coverage, not demonstrated live access.
 
-For the following three methods only, pass a separate
+For the following four methods only, pass a separate
 ``access=CatalogueKey(query.method, value)`` to ``search_records``.
 Use a key approved for that service and use case. Never include it in the
 query, an environment template, a saved profile or a diagnostic. The
-transport sends an unredirected ``X-Api-Key`` header over HTTPS, refuses a
-different destination and discards echoed keys. GTK masks the value and
+transport sends an unredirected header over HTTPS (``Authorization`` for
+DPLA, ``X-Api-Key`` for the others), refuses a different destination and
+discards echoed keys. GTK masks the value and
 clears it on panel exit, cancellation, selection change or reset. A worker
 already in flight may hold its copy until the request ends. This is not a
 guarantee of secure memory erasure. No sign-up, key management, paid access
 or provider endorsement is implied. Tests intercept the transport; these
-three methods have not been tested against live accounts.
+four methods have not been tested against live accounts.
 
 * ``trove``: `Trove API v3 <https://api.trove.nla.gov.au/v3/>`__, newspaper
   category only. Use the ``nextStart`` cursor, never a returned URL. Show the
@@ -417,6 +433,15 @@ three methods have not been tested against live accounts.
 * ``europeana``: `Europeana Search <https://europeana.atlassian.net/wiki/spaces/EF/pages/2385739812>`__.
   Map the offset to a one-based start position and verify the success flag
   and item count. Use credited listings and institutional item links.
+* ``dpla``: `DPLA item search <https://pro.dp.la/developers/requests>`__.
+  The public examples use a query parameter. Gramps uses only the raw
+  32-character ``Authorization`` value accepted by the provider's
+  `routes <https://github.com/dpla/api/blob/a5c0f730fbba1333500d03bdf54dd55184609823/src/main/scala/dpla/api/Routes.scala>`__.
+  Never fall back to a URL key. Request ``id,sourceResource.title,dataProvider``
+  in pages of ten. The `response mapper <https://github.com/dpla/api/blob/a5c0f730fbba1333500d03bdf54dd55184609823/src/main/scala/dpla/api/v2/search/mappings/DPLAMAPMapper.scala>`__
+  flattens selected fields and returns a one-based start. Verify the page,
+  require a credited title and construct an item link from the DPLA ID.
+  Do not follow metadata links or infer personal assertions from a title.
 
 For cursor-based listings, pass the returned ``next_cursor`` as the next
 ``SearchQuery.cursor`` with its corresponding ``next_offset``. The GTK
@@ -450,6 +475,14 @@ comparison snapshot, permissions and attached locators. It writes a private
 source, private low-confidence citation and selected person's citation link
 in one ``DbTxn``. It imports no personal assertions. Decisions are independent
 of tree undo. A changed provider result requires fresh consideration.
+
+``SearchReview.cite_many(database, active, hits)`` returns the citation
+handles in input order. It accepts one to three reviewed results, checks
+all local decisions, refuses repeated or already attached document locators
+and commits the person once. A failed second write rolls back the first.
+The GTK comparison is page-local, not a saved list. Changing its membership
+invalidates all approvals. A new search, page, filter, decision or tree
+discards the group. Read-only views may compare but cannot attach evidence.
 
 FamilySearch historical hints
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

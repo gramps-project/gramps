@@ -47,13 +47,13 @@ mimetypes.add_type("application/x-gramps-package", ".GPKG")
 mimetypes.add_type("text/x-comma-separated-values", ".csv")
 
 
-def get_description(mime_type):
-    """Return the description of the specified mime type"""
+def get_description(mime_type: str) -> str:
+    """Return the description of the specified MIME type."""
     return _type_map.get(mime_type, _("unknown"))
 
 
-def get_type(filename):
-    """Return the mime type of the specified file"""
+def get_type(filename: str) -> str:
+    """Return the MIME type of the specified file."""
     if filename.startswith(("http://", "https://")):
         return REMOTE_MIME
     value = mimetypes.guess_type(filename)
@@ -63,7 +63,7 @@ def get_type(filename):
         return _("unknown")
 
 
-def mime_type_is_defined(mime_type):
+def mime_type_is_defined(mime_type: str) -> bool:
     """
     Return True if a description for a mime type exists.
     """

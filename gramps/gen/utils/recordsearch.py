@@ -76,8 +76,15 @@ _ENDPOINTS = {
     "trove": "https://api.trove.nla.gov.au/v3/result",
     "nara": "https://catalog.archives.gov/api/v2/records/search",
     "europeana": "https://api.europeana.eu/record/v2/search.json",
+    "dpla": "https://api.dp.la/v2/items",
 }
-KEYED_METHODS = frozenset(("trove", "nara", "europeana"))
+_KEY_HEADERS = {
+    "trove": "X-Api-Key",
+    "nara": "X-Api-Key",
+    "europeana": "X-Api-Key",
+    "dpla": "Authorization",
+}
+KEYED_METHODS = frozenset(_KEY_HEADERS)
 _CURSORS = {
     "trove": re.compile(r"[A-Za-z0-9+/_=-]{1,512}"),
     "nara": re.compile(r"[1-9][0-9]{0,18}"),
@@ -101,9 +108,8 @@ class CatalogueKey:
 
     def __post_init__(self) -> None:
         """Reject whitespace, header controls and unknown services."""
-        if self.method not in KEYED_METHODS or not re.fullmatch(
-            r"[!-~]{8,256}", self.value
-        ):
+        pattern = r"[A-Za-z0-9-]{32}" if self.method == "dpla" else r"[!-~]{8,256}"
+        if self.method not in KEYED_METHODS or not re.fullmatch(pattern, self.value):
             raise ValidationError(_("Enter a valid API key for the selected service."))
 
 
@@ -143,6 +149,13 @@ class SearchQuery:
             )
         ):
             raise ValidationError(_("Check the search terms and page number."))
+        if self.method == "dpla":
+            return {
+                "q": self.terms,
+                "page": str(1 + offset // PAGE_SIZE),
+                "page_size": str(PAGE_SIZE),
+                "fields": "id,sourceResource.title,dataProvider",
+            }
         if self.method == "trove":
             return {
                 "q": self.terms,
@@ -1021,6 +1034,22 @@ def _nara_hit(row: dict[str, Any]) -> SearchHit:
     )
 
 
+def _dpla_hit(row: dict[str, Any]) -> SearchHit:
+    """Read the projected title and institution, never external object URLs."""
+    identifier = row["id"]
+    if not isinstance(identifier, str) or not re.fullmatch(r"[0-9a-f]{32}", identifier):
+        raise ValueError
+    titles = row["sourceResource.title"]
+    title = _text(titles[0] if isinstance(titles, list) else titles, 1024)
+    provider = row["dataProvider"]
+    credit = _text(provider["name"] if isinstance(provider, dict) else provider)
+    if not title or not credit:
+        raise ValueError
+    return _hit(
+        "DPLA", identifier, "https://dp.la/item/" + identifier, credit + " · " + title
+    )
+
+
 def _europeana_hit(row: dict[str, Any]) -> SearchHit:
     """Credit the contributing institution and build a fixed-host item link."""
     identifier = _text(row["id"])
@@ -1088,6 +1117,14 @@ def parse_page(
                     and str(sort[0]) == rows[-1].get("_id")
                 ):
                     next_cursor = str(sort[0])
+        elif method == "dpla":
+            if (
+                "error" in payload
+                or _number(payload["start"]) != offset + 1
+                or _number(payload["limit"]) != PAGE_SIZE
+            ):
+                raise ValueError
+            rows, total = payload["docs"], _number(payload["count"])
         elif method == "europeana":
             if payload.get("success") is not True or "error" in payload:
                 raise ValueError
@@ -1162,6 +1199,8 @@ def parse_page(
                 hit = _trove_hit(row)
             elif method == "nara":
                 hit = _nara_hit(row)
+            elif method == "dpla":
+                hit = _dpla_hit(row)
             elif method == "europeana":
                 hit = _europeana_hit(row)
             elif method == "wiki":
@@ -1294,7 +1333,7 @@ def _request_json(
     if access is not None:
         if endpoint != _ENDPOINTS[access.method]:
             raise ValidationError(_INVALID)
-        request.add_unredirected_header("X-Api-Key", access.value)
+        request.add_unredirected_header(_KEY_HEADERS[access.method], access.value)
     with _LOCK:
         now = monotonic()
         if now < _NEXT.get(request.host, 0):
