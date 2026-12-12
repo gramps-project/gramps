@@ -15,9 +15,9 @@ msgstr ""
 "Project-Id-Version: lt\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-09-13 00:06+0100\n"
-"PO-Revision-Date: 2026-12-04 23:12+0000\n"
-"Last-Translator: openSUSE Lietuviškai "
-"<opensuse.lietuviu.kalba@users.noreply.hosted.weblate.org>\n"
+"PO-Revision-Date: 2026-12-12 12:52+0000\n"
+"Last-Translator: Tadas Masiulionis "
+"<tadasmasiulionis@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Lithuanian <https://hosted.weblate.org/projects/gramps-"
 "project/gramps/lt/>\n"
 "Language: lt\n"
@@ -26,7 +26,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
 "(n%100<10 || n%100>=20) ? 1 : 2);\n"
-"X-Generator: Weblate 2026.12.2.dev0\n"
+"X-Generator: Weblate 2027.1.0.dev0\n"
 "Generated-By: pygettext.py 1.4\n"
 
 #: ../data/holidays.xml:3
@@ -381,17 +381,16 @@ msgid "GeneWeb source file"
 msgstr "GeneWeb išeities rinkmenos"
 
 #: ../data/tips.xml:9
-#, fuzzy
 msgid ""
 "<b>Working with Dates</b><br/>A range of dates can be given by using the "
 "format \"between January 4, 2000 and March 20, 2003\". You can also indicate "
 "the level of confidence in a date and even choose between seven different "
 "calendars. Try the button next to the date field in the Events Editor."
 msgstr ""
-"<b>Darbas su datomis</b><br/>Laiko intervalą galite nurodyti naudodami "
-"formatą &quot;tarp 2000-01-04 ir 2003-03-20&quot;. Taip pat galite nurodyti "
-"datos patikimumo lygį ir netgi pasirinkti kalendorių. Pabandykite įvykių "
-"redaktoriuje nuspausti mygtuką šalia datos laukelio."
+"<b>Datų tvarkymas</b><br/>Galima nurodyti datų intervalą naudojant formatą „"
+"tarp 2000-01-04 ir 2003-03-20“. Taip pat galite nurodyti datos patikimumo "
+"lygį ir net pasirinkti vieną iš septynių skirtingų kalendorių. Išbandykite "
+"mygtuką, esantį šalia datos lauko įvykių taisos lange."
 
 #: ../data/tips.xml:11
 msgid ""
@@ -445,7 +444,6 @@ msgstr ""
 "pokalbių!"
 
 #: ../data/tips.xml:19
-#, fuzzy
 msgid ""
 "<b>Filtering People</b><br/>In the People View, you can 'filter' individuals "
 "based on many criteria. To define a new filter go to \"Edit > Person Filter "
@@ -456,30 +454,27 @@ msgid ""
 "the Filter field on Sidebar, then click Find button. If the Sidebar is not "
 "visible, select View > Sidebar."
 msgstr ""
-"<b>Asmenų filtras</b><br/>Asmenų vaizde galima 'filtruoti' asmenis naudojant "
-"įvairius kriterijus. Nueikite į &quot;Taisa &gt; Asmens Filtrų "
-"Redaktorius&quot;. Nurodykite vardą ir pridekite jungtinį filtrą  naudodami "
-"vieną iš daugelio pasirinkimų. Pvz.: gali būti rasti visi įvaikinti asmenys, "
-"asmenys be nurodytos gimimo datos. Rezultatui gauti reikia išsaugoti filtrą, "
-"pasirinkti jį Filtro Šoniniame Skydelis ir nuspausti Patvirtinti. Jei Filtro "
-"Šoninis Skydelis nematomas, jį galima aktyvuoti pasirenkant Rodyti &gt; "
-"Filtras."
+"<b>Asmenų filtravimas</b><br/>Asmenų rodinyje galite filtruoti asmenis pagal "
+"daugybę kriterijų. Norėdami sukurti naują filtrą, pasirinkite „Taisa > "
+"Asmenų filtro taisymas“. Čia galite suteikti filtrui pavadinimą, pridėti ir "
+"derinti taisykles naudodami daugybę iš anksto paruoštų taisyklių. "
+"Pavyzdžiui, galite sukurti filtrą, kuris atrinktų visus įvaikintus "
+"genealoginio medžio asmenis. Taip pat galima atrinkti asmenis, kurių gimimo "
+"data nenurodyta. Norėdami gauti rezultatus, išsaugokite filtrą. Tada šoninės "
+"juostos lauke „Filtras“ pasirinkite šį filtrą ir spustelėkite mygtuką „Rasti"
+"“. Jei šoninė juosta nerodoma, pasirinkite „Rodinys > Šoninė juosta“."
 
 #: ../data/tips.xml:21
-#, fuzzy
-#| msgid ""
-#| "<b>Inverted Filtering</b><br/>Filters can easily be reversed by using the "
-#| "'invert' option. For instance, by inverting the 'People with children' "
-#| "filter you can select all people without children."
 msgid ""
 "<b>Inverted Filtering</b><br/>Filters can easily be reversed by using the "
 "'invert' option \"Return values that do not match the filter rules\". For "
 "instance, by inverting the 'People with children' filter you can select all "
 "people without children."
 msgstr ""
-"<b>Inversinis filtravimas</b><br/>Filtrai gali būti lengvai invertuojami, "
-"naudojant 'invertavimas' pasirinkimą. Pvz.: invertuojant 'Asmenys su "
-"vaikais' filtrą galite pažymėti asmenis be vaikų."
+"<b>Atvirkštinis filtravimas</b><br/>Filtrus galima lengvai apversti "
+"naudojant parinktį „Grąžinti reikšmes, kurios neatitinka filtro taisyklių“. "
+"Pavyzdžiui, apvertę filtrą „Asmenys, turintys vaikų“, galite atrinkti visus "
+"asmenis, neturinčius vaikų."
 
 #: ../data/tips.xml:23
 msgid ""
@@ -524,18 +519,17 @@ msgstr ""
 "sutuoktinius, brolius/seseris, vaikus ar tėvus."
 
 #: ../data/tips.xml:29
-#, fuzzy
 msgid ""
 "<b>Who Was Born When?</b><br/>Under \"Tools > Analysis and exploration > "
 "Compare Individual Events...\" you can compare the data of individuals in "
 "your database. This is useful, say, if you wish to list the birth dates of "
 "everyone in your database. You can use a custom filter to narrow the results."
 msgstr ""
-"<b>Kas kada gimė?</b><br/>&quot;Įrankiai &gt; Analizė ir Tyrinėjimas &gt; "
-"Palyginti Asmeninius Įvykius...&quot; įrankis įgalina palyginti visus (arba "
-"kai kuriuos) asmenis iš Jūsų duombazės. Tai gali būti naudinga pvz., jei "
-"norite turėti  visų asmenų gimimo datas. Sąrašui sutrumpinti galima naudoti "
-"filtrus."
+"<b>Kas ir kada gimė?</b><br/>Pasirinkę „Įrankiai > Analizė ir tyrinėjimas > "
+"Palyginti asmenų įvykius...“, galite palyginti savo duombazėje esančių "
+"asmenų duomenis. Tai naudinga, pavyzdžiui, jei norite sudaryti visų "
+"duombazėje esančių asmenų gimimo datų sąrašą. Rezultatus galite susiaurinti "
+"naudojant pasirinktinį filtrą."
 
 #: ../data/tips.xml:31
 #, fuzzy
@@ -835,7 +829,7 @@ msgstr ""
 "priminio kūrėjo, Don Allingham, jo tėvo. Gramps yra <i>Genealoginė tyrimų ir "
 "nagrinėjimų valdymo programinė sistema</i>. Tai visavertė genealogijos "
 "programa, su kuria galima saugoti, taisyti ir tyrinėti genealoginius "
-"duomenis. Gramps duombazės valdymo sistema yra tokia efektyvi, kad kai kurie "
+"duomenis. Gramps duombazės valdymo sistema yra tokia naši, kad kai kurie "
 "naudotojai tvarko genealoginė informaciją, kurioje yra tūkstančiai žmonių."
 
 #: ../data/tips.xml:73
@@ -951,10 +945,10 @@ msgid ""
 "limited only by your imagination. Custom filters are created from \"Edit > "
 "Person Filter Editor\"."
 msgstr ""
-"<b>Filtrai</b><br/>Filtrai įgalina apriboti Asmenų Vaizde matomus asmenis. "
-"Be jau esančių filtrų, galima ir patiems sukurti filtrus. Jų apribojimas yra "
-"tik Jūsų vaizduotė. Papildomi filtrai gali būti sukurti pasirenkant "
-"&quot;Taisa &gt; Asmenų filtrų redaktorius &quot;."
+"<b>Filtrai</b><br/>Filtrai leidžia apriboti asmenų, rodomų asmenų rodinyje, "
+"skaičių. Be daugybės iš anksto paruoštų filtrų, galite kurti ir "
+"pasirinktinius filtrus, kurių galimybes riboja tik jūsų vaizduotė. "
+"Pasirinktiniai filtrai kuriami pasirinkus „Taisa > Asmenų filtro taisymas“."
 
 #: ../data/tips.xml:91
 msgid ""
@@ -993,10 +987,10 @@ msgid ""
 "Tree (WFT) format. This format allows a family tree to be displayed online "
 "using a single file, instead of many html files."
 msgstr ""
-"<b>Internetinio giminės medžio formatas</b><br/>Iš Gramps galima išsaugoti "
-"duomenis tiesiai Internetinio giminės medžio (WFT) formatu. Šis formatas "
-"įgalina giminės medį atverti  tiesiai iš interneto, vietoj daug html "
-"rinkmenų, naudojant tik vieną rinkmeną."
+"<b>Žiniatinklio genealoginio medžio formatas</b><br/>Gramps gali įkelti "
+"duomenis į žiniatinklio genealoginio medžio (WFT) formatą. Šis formatas "
+"leidžia genealoginį medį pateikti internete naudojant vieną, o ne daugybę "
+"HTML rinkmenų."
 
 #: ../data/tips.xml:97
 msgid ""
@@ -1011,27 +1005,16 @@ msgstr ""
 "galėsite perkelti naudojimui internete."
 
 #: ../data/tips.xml:99
-#, fuzzy
-#| msgid ""
-#| "<b>Reporting Bugs in Gramps</b><br/>The best way to report a bug in "
-#| "Gramps is to use the Gramps bug tracking system at http://bugs.gramps-"
-#| "project.org"
 msgid ""
 "<b>Reporting Bugs in Gramps</b><br/>The best way to report a bug in Gramps "
 "is to use the Gramps bug tracking system at &bugs_url;."
 msgstr ""
 "<b>Gramps klaidų pranešimas</b><br/>Apie Gramps problemas geriausiai "
-"pranešti Gramps klaidų registravimo sistemai adresu http://bugs.gramps-"
-"project.org"
+"pranešti Gramps klaidų registravimo sistemai adresu &bugs_url;."
 
 #: ../data/tips.xml:101
-#, fuzzy
-#| msgid ""
-#| "<b>The Gramps Homepage</b><br/>The Gramps homepage is at https://gramps-"
-#| "project.org/."
 msgid "<b>The Gramps Homepage</b><br/>The Gramps homepage is at &gramps_url;."
-msgstr ""
-"<b>Gramps tinklapis</b><br/>Gramps tinklapis yra https://gramps-project.org/."
+msgstr "<b>Gramps tinklapis</b><br/>Gramps tinklapis yra &gramps_url;."
 
 #: ../data/tips.xml:103
 msgid ""
@@ -1164,7 +1147,7 @@ msgid ""
 "Unicode support. Characters for all languages are properly displayed."
 msgstr ""
 "<b>Labas, привет, 喂</b><br/>Kad ir kokia kalba berašytumėte, Gramps "
-"suteikia visišką Unikodo palaikymą. Visų kalbų simboliai yra atvaizduojami "
+"suteikia visišką Unikodo palaikymą. Visų kalbų ženklai yra atvaizduojami "
 "teisingai."
 
 #: ../data/tips.xml:125
@@ -16471,7 +16454,7 @@ msgstr "Pritaikytas filtras"
 
 #: ../gramps/gui/editors/filtereditor.py:98
 msgid "Person Filters"
-msgstr "Asmens filtai"
+msgstr "Asmenų filtrai"
 
 #: ../gramps/gui/editors/filtereditor.py:99
 msgid "Family Filters"
@@ -16587,7 +16570,7 @@ msgstr "mylios"
 #: ../gramps/gui/filters/sidebar/_reposidebarfilter.py:87
 #: ../gramps/gui/filters/sidebar/_sourcesidebarfilter.py:71
 msgid "Use regular expressions"
-msgstr "Naudoti reguliarias išraiškas"
+msgstr "Naudoti reguliariąsias išraiškas"
 
 #: ../gramps/gui/editors/filtereditor.py:653
 #, fuzzy
@@ -23374,19 +23357,15 @@ msgstr ""
 
 #: ../gramps/gui/viewmanager.py:419
 msgid "Sign in"
-msgstr ""
+msgstr "Prisijungti"
 
 #: ../gramps/gui/viewmanager.py:639
-#, fuzzy
-#| msgid "Use complete sentences"
 msgid "User consent declined"
-msgstr "Naudoti pilnus sakinius"
+msgstr "Naudotojo sutikimas negautas"
 
 #: ../gramps/gui/viewmanager.py:647
-#, fuzzy
-#| msgid "Configuration error:"
 msgid "Authorization error"
-msgstr "Surinkimo klaida:"
+msgstr "Prieigos teisių klaida"
 
 #: ../gramps/gui/viewmanager.py:839
 msgid "Registering plugins..."
@@ -23442,9 +23421,8 @@ msgid "Gramps had a problem the last time it was run."
 msgstr "Paskutinį kartą paleidus Gramps, kilo problemų."
 
 #: ../gramps/gui/viewmanager.py:1367
-#, fuzzy
 msgid "Would you like to run the Check and Repair tool?"
-msgstr "Paleiskite \"Tikrinti ir Taisyti duombazę\" įrankį"
+msgstr "Ar norite paleisti tikrinimo ir taisymo įrankį?"
 
 #: ../gramps/gui/viewmanager.py:1523 ../gramps/gui/viewmanager.py:2143
 msgid "Please wait for backup to complete."
@@ -23754,27 +23732,27 @@ msgstr "Nauja gairė..."
 
 #: ../gramps/gui/views/tags.py:97
 msgid "Organize Tags..."
-msgstr "Tvarkyti gaires"
+msgstr "Tvarkyti gaires..."
 
 #: ../gramps/gui/views/tags.py:116
 msgctxt "manual"
 msgid "Organize_Tags_Window"
-msgstr "Tvarkomų gairių langas"
+msgstr "Tvarkomų_gairių_langas"
 
 #: ../gramps/gui/views/tags.py:117
 msgctxt "manual"
 msgid "New_Tag_dialog"
-msgstr "Naujas gairių langas"
+msgstr "Naujas_gairių_langas"
 
 #: ../gramps/gui/views/tags.py:258
-#, fuzzy, python-format
+#, python-format
 msgid "Add tag '%s'"
-msgstr "Pridėti gairę (%s)"
+msgstr "Pridėti gairę %s"
 
 #: ../gramps/gui/views/tags.py:266
-#, fuzzy, python-format
+#, python-format
 msgid "Remove tag '%s'"
-msgstr "Pašalinti '%s' gairę?"
+msgstr "Pašalinti gairę '%s'"
 
 #: ../gramps/gui/views/tags.py:329
 msgid "Adding Tags"
@@ -23955,9 +23933,8 @@ msgid "Restore default gramplets"
 msgstr "Naudoti numatytuosius"
 
 #: ../gramps/gui/widgets/grampletbar.py:559
-#, fuzzy
 msgid "Gramplet Bar Help"
-msgstr "Grampletų juosta"
+msgstr "Grampletų juostos pagalba"
 
 #: ../gramps/gui/widgets/grampletbar.py:560
 msgid "About Gramplets"
@@ -24021,7 +23998,7 @@ msgstr ""
 
 #: ../gramps/gui/widgets/monitoredwidgets.py:660
 msgid "Bad Date"
-msgstr "Bloga data"
+msgstr "Netinkama data"
 
 #: ../gramps/gui/widgets/monitoredwidgets.py:662
 msgid "Date more than one year in the future"
@@ -24152,16 +24129,12 @@ msgid "'%s' is not a valid date value"
 msgstr "'%s' yra neteisinga datos reikšmė"
 
 #: ../gramps/plugins/cite/cite.gpr.py:34
-#, fuzzy
-#| msgid "Legal"
 msgid "Legacy"
-msgstr "Įteisinimas"
+msgstr "Senasis"
 
 #: ../gramps/plugins/cite/cite.gpr.py:35
-#, fuzzy
-#| msgid "Publication Information"
 msgid "Legacy citation formatter"
-msgstr "Leidinio informacija"
+msgstr "Senasis citatų formatavimo įrankis"
 
 #: ../gramps/plugins/db/bsddb/bsddb.gpr.py:26
 msgid "BSDDB"
@@ -24173,31 +24146,27 @@ msgstr "_BSDDB duombazė"
 
 #: ../gramps/plugins/db/bsddb/bsddb.gpr.py:28
 msgid "Berkeley Software Distribution Database Backend"
-msgstr "Berkeley Software Distribution Database Backend"
+msgstr "Berkeley Software Distribution duombazės posistemė"
 
 #: ../gramps/plugins/db/dbapi/sqlite.gpr.py:27
 msgid "SQLite"
-msgstr ""
+msgstr "SQLite"
 
 #: ../gramps/plugins/db/dbapi/sqlite.gpr.py:28
-#, fuzzy
 msgid "_SQLite Database"
-msgstr "Visa duombazė"
+msgstr "_SQLite duombazė"
 
 #: ../gramps/plugins/db/dbapi/sqlite.gpr.py:29
-#, fuzzy
 msgid "SQLite Database"
-msgstr "Visa duombazė"
+msgstr "SQLite duombazė"
 
 #: ../gramps/plugins/db/dbapi/sqlite.py:66
-#, fuzzy
 msgid "Database version"
-msgstr "db duombazės versija"
+msgstr "Duombazės versija"
 
 #: ../gramps/plugins/db/dbapi/sqlite.py:67
-#, fuzzy
 msgid "Database module location"
-msgstr "Duombazės informacija"
+msgstr "Duombazės modulio vieta"
 
 #: ../gramps/plugins/docgen/asciidoc.py:476
 msgid "Characters per line"
@@ -24286,22 +24255,19 @@ msgstr "SVG dokumentas"
 
 #: ../gramps/plugins/docgen/docgen.gpr.py:203
 msgid "Generates documents in Scalable Vector Graphics format (.svg)."
-msgstr ""
-" Sukuria dokumentus keičiamo dydžio vektorinės grafikos formatu (.svg)."
+msgstr "Sukuria dokumentus keičiamo dydžio vektorinės grafikos formatu (.svg)."
 
 #: ../gramps/plugins/docgen/gtkprint.glade:7
 msgid "Print Preview"
-msgstr "Spaudinio peržiūra"
+msgstr "Spausdinio peržiūra"
 
 #: ../gramps/plugins/docgen/gtkprint.glade:29
 msgid "Closes print preview window"
-msgstr "Uždaryti spausdinimo peržiūros langą"
+msgstr "Užverti spausdinio peržiūros langą"
 
 #: ../gramps/plugins/docgen/gtkprint.glade:39
-#, fuzzy
-#| msgid "Print"
 msgid "_Print"
-msgstr "Spausdinti"
+msgstr "S_pausdinti"
 
 #: ../gramps/plugins/docgen/gtkprint.glade:43
 msgid "Prints the current file"
@@ -24436,18 +24402,18 @@ msgid ""
 "available. Use your package manager to install python-imaging or python-"
 "pillow or python3-pillow"
 msgstr ""
-"JPG vaizdų iš ne JPG vaizdų kūrimas LaTeX dokumentuose bus neįmanomas. "
-"Naudokite savo paketų tvarkyklę, kad įdiegtumėte python-imaging arba python-"
-"pillow, arba python3-pillow"
+"jpg vaizdų kūrimas iš kitų nuotraukų formatų LaTeX dokumentuose negalimas. "
+"Naudojant paketų tvarkyklę įdiekite vieną iš šių paketų: python-imaging, "
+"python-pillow arba python3-pillow"
 
 #: ../gramps/plugins/docgen/odfdoc.py:1217
 #, python-format
 msgid "Could not open %s"
-msgstr "Negalėjau atverti %s"
+msgstr "Nepavyko atverti %s"
 
 #: ../gramps/plugins/docgen/svgdrawdoc.py:348
 msgid "SVG background color"
-msgstr "SVG fono spalvą"
+msgstr "SVG fono spalva"
 
 #: ../gramps/plugins/docgen/svgdrawdoc.py:351
 msgid "transparent background"
@@ -24658,7 +24624,7 @@ msgstr "Įtraukti puslapių numerius"
 
 #: ../gramps/plugins/drawreport/ancestortree.py:909
 msgid "Whether to print page numbers on each page."
-msgstr "Ar kiekviename puslapyje rodyti puslapio numerį?"
+msgstr "Kiekviename puslapyje rodyti puslapio numerį."
 
 #: ../gramps/plugins/drawreport/ancestortree.py:912
 #: ../gramps/plugins/drawreport/descendtree.py:1649
@@ -24796,11 +24762,11 @@ msgstr ""
 
 #: ../gramps/plugins/drawreport/ancestortree.py:996
 msgid "Use Fathers Display format"
-msgstr "naudoti tėvo atvaizdavimo formatą"
+msgstr "Naudoti tėvo atvaizdavimo formatą"
 
 #: ../gramps/plugins/drawreport/ancestortree.py:997
 msgid "Use Mothers display format"
-msgstr "naudoti motinos atvaizdavimo formatas"
+msgstr "Naudoti motinos atvaizdavimo formatas"
 
 #: ../gramps/plugins/drawreport/ancestortree.py:998
 msgid "The display format for the center person"
@@ -24814,7 +24780,7 @@ msgstr "Įtraukti santuokos langelį"
 #: ../gramps/plugins/drawreport/ancestortree.py:1003
 #: ../gramps/plugins/drawreport/descendtree.py:1730
 msgid "Whether to include a separate marital box in the report"
-msgstr "Ar informaciją apie tėvų santuoką rodyti atskirame langelyje."
+msgstr "Įtraukti atskirą šeimininės padėties laukelį ataskaitoje"
 
 #: ../gramps/plugins/drawreport/ancestortree.py:1008
 #: ../gramps/plugins/drawreport/descendtree.py:1735
@@ -24846,16 +24812,12 @@ msgstr ""
 
 #: ../gramps/plugins/drawreport/ancestortree.py:1019
 #: ../gramps/plugins/drawreport/descendtree.py:1746
-#, fuzzy
-#| msgid ""
-#| "i.e.\n"
-#| "United States of America/U.S.A"
 msgid ""
 "i.e.\n"
 "United States of America/U.S.A."
 msgstr ""
 "pvz.\n"
-"Europos sąjunga/ES"
+"Jungtinės Amerikos Valstijos/JAV."
 
 #: ../gramps/plugins/drawreport/ancestortree.py:1030
 #: ../gramps/plugins/drawreport/descendtree.py:1749
@@ -24886,7 +24848,7 @@ msgstr "Pastabos vieta"
 #: ../gramps/plugins/drawreport/ancestortree.py:1043
 #: ../gramps/plugins/drawreport/descendtree.py:1762
 msgid "Where to place the note."
-msgstr "Kur rodyti pastabą"
+msgstr "Pastabos rodymo vieta."
 
 #: ../gramps/plugins/drawreport/ancestortree.py:1048
 msgid "inter-box scale factor"
@@ -24916,7 +24878,7 @@ msgstr "Kuriamos po vieną tuščią dėžutę nežinomiems protėviams"
 
 #: ../gramps/plugins/drawreport/ancestortree.py:1101
 msgid " Generations of empty boxes for unknown ancestors"
-msgstr "Kuriamos tuščios dėžutės nežinomiems protėviams"
+msgstr " Kuriamos tuščios dėžutės nežinomiems protėviams"
 
 #: ../gramps/plugins/drawreport/ancestortree.py:1118
 #: ../gramps/plugins/drawreport/descendtree.py:1830
@@ -25319,7 +25281,7 @@ msgstr "Sutuoktinių lygis"
 msgid "0=no Spouses, 1=include Spouses, 2=include Spouses of the spouse, etc"
 msgstr ""
 "0=nėra sutuoktinių, 1=įtraukti sutuoktiniai, 2=įtrauktas sutuoktinių "
-"sutuoktinis ir t. t."
+"sutuoktinis ir pan."
 
 #: ../gramps/plugins/drawreport/descendtree.py:1598
 msgid "Start with the parent(s) of the selected first"
@@ -25369,7 +25331,7 @@ msgstr "[vaikų vardai] – pusbrolių diagrama"
 
 #: ../gramps/plugins/drawreport/descendtree.py:1646
 msgid "Whether to include page numbers on each page."
-msgstr "Ar kiekviename puslapyje rodyti puslapio numerį?"
+msgstr "Kiekviename puslapyje įterpti puslapio numerį."
 
 #: ../gramps/plugins/drawreport/descendtree.py:1710
 msgid ""
@@ -25408,29 +25370,24 @@ msgid "The bold style used for the text display."
 msgstr "Pusjuodis stilius."
 
 #: ../gramps/plugins/drawreport/descendtree.py:1864
-#, fuzzy
 msgid "The style for the marriage box."
-msgstr "Stilius, naudojamas antraštei."
+msgstr "Santuokos laukelio stilius."
 
 #: ../gramps/plugins/drawreport/descendtree.py:1871
-#, fuzzy
 msgid "The style for the spouse box."
-msgstr "Stilius, naudojamas sutuoktinio vardui."
+msgstr "Sutuoktinio laukelio stilius."
 
 #: ../gramps/plugins/drawreport/descendtree.py:1878
-#, fuzzy
 msgid "The style for the direct descendant box."
-msgstr "Stilius, naudojamas pirmam asmeniniam įrašui."
+msgstr "Tiesioginio palikuonio laukelio stilius."
 
 #: ../gramps/plugins/drawreport/descendtree.py:1884
-#, fuzzy
 msgid "The style for the note box."
-msgstr "Stilius naudojamas pastabos antraštėje."
+msgstr "Pastabos laukelio stilius."
 
 #: ../gramps/plugins/drawreport/descendtree.py:1889
-#, fuzzy
 msgid "The style for the connection lines and report border."
-msgstr "Stilius, naudojamas skyriaus antraštei."
+msgstr "Jungiamųjų linijų ir ataskaitos rėmelio stilius."
 
 #: ../gramps/plugins/drawreport/drawplugins.gpr.py:38
 msgid "Ancestor Chart"
@@ -25540,7 +25497,7 @@ msgstr "Didžiausias įtraukiamų kartų skaičius"
 
 #: ../gramps/plugins/drawreport/fanchart.py:804
 msgid "Type of graph"
-msgstr "Diagramos tipas"
+msgstr "Diagramos rūšis"
 
 #: ../gramps/plugins/drawreport/fanchart.py:805
 msgid "full circle"
@@ -25787,9 +25744,8 @@ msgid "%s born"
 msgstr "%s gimęs"
 
 #: ../gramps/plugins/drawreport/statisticschart.py:903
-#, fuzzy
 msgid "Persons born"
-msgstr "Asmens nuoroda"
+msgstr "Gimę asmenys"
 
 #: ../gramps/plugins/drawreport/statisticschart.py:916
 msgid "Collecting data..."
@@ -25891,9 +25847,8 @@ msgstr ""
 "diagrama."
 
 #: ../gramps/plugins/drawreport/statisticschart.py:1175
-#, fuzzy
 msgid "Include counts of missing information"
-msgstr "Atspausdinti įrašus kuriuose trūksta informacijos"
+msgstr "Įtraukti trūkstamos informacijos kiekius"
 
 #: ../gramps/plugins/drawreport/statisticschart.py:1179
 #, fuzzy
@@ -26113,39 +26068,40 @@ msgstr "Iškėlimo į Gramps XML parinktys"
 
 #: ../gramps/plugins/export/export.gpr.py:174
 msgid "vCalendar"
-msgstr "vCalendar"
+msgstr "vKalendorius"
 
 #: ../gramps/plugins/export/export.gpr.py:175
 msgid "vC_alendar"
-msgstr "vC_alendar"
+msgstr "vK_alendorius"
 
 #: ../gramps/plugins/export/export.gpr.py:176
 msgid "vCalendar is used in many calendaring and PIM applications."
 msgstr ""
-"vCalendar yra naudojamas daugelyje kalendorių ir asmeninių asistentų "
-"programų."
+"vKalendorius naudojamas daugelyje kalendoriaus ir asmeninės informacijos "
+"tvarkymo (PIM) programų."
 
 #: ../gramps/plugins/export/export.gpr.py:184
 msgid "vCalendar export options"
-msgstr "vCalendar iškėlimo parinktys"
+msgstr "vKalendoriaus iškėlimo parinktys"
 
 #: ../gramps/plugins/export/export.gpr.py:195
 #: ../gramps/plugins/importer/import.gpr.py:173
 msgid "vCard"
-msgstr "vCard"
+msgstr "vKortelė"
 
 #: ../gramps/plugins/export/export.gpr.py:196
 msgid "_vCard"
-msgstr "_vCard"
+msgstr "_vKortelė"
 
 #: ../gramps/plugins/export/export.gpr.py:197
 msgid "vCard is used in many addressbook and pim applications."
 msgstr ""
-"vCard yra naudojamas daugelyje adresų knygų ir asmeninių asistentų programų."
+"vKortelė naudojama daugelyje adresų knygų ir asmeninės informacijos tvarkymo "
+"(pim) programų."
 
 #: ../gramps/plugins/export/export.gpr.py:205
 msgid "vCard export options"
-msgstr "vCard iškėlimo parinktys"
+msgstr "vKortelės iškėlimo parinktys"
 
 #: ../gramps/plugins/export/exportcsv.py:146
 msgid "Include people"
@@ -26258,9 +26214,8 @@ msgid "WWW"
 msgstr "WWW"
 
 #: ../gramps/plugins/export/exportgedcom.py:1529
-#, fuzzy
 msgid "Writing media"
-msgstr "Įrašomos pastabos"
+msgstr "Įrašomos nuotraukos"
 
 #: ../gramps/plugins/export/exportgedcom.py:1669
 msgid "GEDCOM Export failed"
@@ -26409,10 +26364,9 @@ msgid "Key"
 msgstr "Raktas"
 
 #: ../gramps/plugins/gramplet/backlinks.py:237
-#, fuzzy, python-format
-#| msgid "_Make Active Media"
+#, python-format
 msgid "_Make Active %s"
-msgstr "_Padaryti aktyvų garsą/vaizdą"
+msgstr "_Padaryti aktyvų %s"
 
 #: ../gramps/plugins/gramplet/calendargramplet.py:69
 msgid "Double-click a day for details"
@@ -34336,7 +34290,7 @@ msgstr "_Taisa..."
 #: ../gramps/plugins/view/pedigreeview.py:722
 #: ../gramps/plugins/view/relview.py:410
 msgid "Person Filter Editor"
-msgstr "Asmenų filtrų redaktorius"
+msgstr "Asmenų filtro taisymas"
 
 #: ../gramps/plugins/lib/libpersonview.py:272
 #: ../gramps/plugins/lib/libpersonview.py:381
