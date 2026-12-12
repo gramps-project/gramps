@@ -134,6 +134,17 @@ request. Search without a person to inspect results, or select a person first
 to compare the provider's listing with the local record. An empty result,
 a withheld listing and a service refusing access are different outcomes.
 
+For **Gallica**, choose **All metadata**, **Document title** or **Creator**.
+Enter plain words and approve the search. Changing the field or its text
+withdraws that approval. Allow seven seconds between requests; other people
+on your network may also be using the service. Open the document link to
+check its contents and reuse conditions. A name in the title or a creator
+credit is not evidence that you have found your relative. The desktop reads
+metadata only, not the images or OCR. Outside Windows, the optional `gallica`
+wheel extra supplies `lxml`. On Windows, use the GTK distribution's `lxml`
+with libxml2 2.15.4 or newer. If the parser is missing or unsuitable, Gramps
+offers a link to the Gallica home page instead of sending your search.
+
 **Trove**, **Europeana**, **DPLA** and the **US National Archives** each need a
 separate API key. Select **API access and terms** to check the provider's
 requirements. Use your own approved key in the masked field, never a password
@@ -214,6 +225,8 @@ flowchart TD
         Diagram --> Confirm{Permitted and reviewed?}
         Confirm -->|Send once| Viewer[Temporary Family Echo viewer]
         ConsentSearch -->|Yes| Worker[Bounded request to selected provider]
+        Worker -->|Gallica| MetadataOnly[Check XML and document identifiers]
+        MetadataOnly --> Current
         Worker --> Current{Same person and tree revision?}
         Current -->|No| Discard[Discard reply]
         Current -->|Yes| Compare[Compare on the desktop]

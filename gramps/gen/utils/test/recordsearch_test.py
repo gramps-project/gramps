@@ -99,6 +99,26 @@ def relatives(group: str, members: object) -> list[dict[str, Any]]:
     return [{"items": [item], "status": 0}]
 
 
+def gallica_page(count: int = 1, offset: int = 0, total: int = 1) -> bytes:
+    """Return an SRU response with fictional titles and document IDs."""
+    records = "".join(f"""<srw:record><srw:recordPacking>xml</srw:recordPacking>
+        <srw:recordData><oai:dc>
+        <dc:title>École &amp; registre {index}</dc:title>
+        <dc:creator>Fictionalzz</dc:creator><dc:date>1873</dc:date>
+        <dc:identifier>http://gallica.bnf.fr/ark:/12148/zz{index:05}</dc:identifier>
+        </oai:dc></srw:recordData>
+        <srw:recordPosition>{index}</srw:recordPosition>
+        <srw:extraRecordData><link>https://invalid.example/</link></srw:extraRecordData>
+        </srw:record>""" for index in range(offset + 1, offset + count + 1))
+    return f"""<srw:searchRetrieveResponse xmlns:srw="http://www.loc.gov/zing/srw/"
+        xmlns:oai="http://www.openarchives.org/OAI/2.0/oai_dc/"
+        xmlns:dc="http://purl.org/dc/elements/1.1/">
+        <srw:version>1.2</srw:version><srw:numberOfRecords>{total}</srw:numberOfRecords>
+        <srw:records>{records}</srw:records>
+        <srw:nextRecordPosition>{offset + count + 1}</srw:nextRecordPosition>
+        </srw:searchRetrieveResponse>""".encode()
+
+
 def dpla_page() -> dict[str, Any]:
     """Build a fictional projected DPLA item, not a personal assertion."""
     row = {
@@ -374,6 +394,128 @@ class RecordContractTest(unittest.TestCase):
                     )
                 self.assertNotIn(access.value, str(failure.exception))
                 builder.return_value.open.assert_called_once()
+
+    def test_gallica_uses_one_public_sru_request(self) -> None:
+        """Inspect the fixed gateway, index, quota and document projection."""
+        with (
+            patch.dict(recordsearch._NEXT, {}, clear=True),
+            patch.object(recordsearch, "monotonic", return_value=100.0),
+            patch.object(recordsearch, "build_opener") as builder,
+        ):
+            transport = builder.return_value.open
+            reply = transport.return_value.__enter__.return_value
+            reply.status = 200
+            reply.getheader.side_effect = {
+                "Content-Type": "application/xml; charset=UTF-8"
+            }.get
+            reply.read1.side_effect = [gallica_page(10, 10, 21), b""]
+            query = SearchQuery("gallica", "Fictionalzz & Cie", index="dc.creator")
+            page = search_records(query, 10, Event())
+            request = transport.call_args.args[0]
+            address = urlsplit(request.full_url)
+            self.assertEqual(address.netloc, "openapi.bnf.fr")
+            self.assertEqual(address.path, "/recherche/sru/gallica/1.0.0/sru")
+            self.assertEqual(request.get_header("Accept"), "application/xml")
+            self.assertFalse(request.has_header("Authorization"))
+            self.assertEqual(
+                parse_qs(address.query),
+                {
+                    "version": ["1.2"],
+                    "operation": ["searchRetrieve"],
+                    "query": ['dc.creator all "Fictionalzz & Cie"'],
+                    "startRecord": ["11"],
+                    "maximumRecords": ["10"],
+                },
+            )
+            self.assertEqual((page.total, page.omitted, page.next_offset), (21, 0, 20))
+            hit = page.hits[0]
+            self.assertEqual(hit.title, "École & registre 11")
+            self.assertEqual(hit.locator, "https://gallica.bnf.fr/ark:/12148/zz00011")
+            self.assertFalse(hit.record.names or hit.record.facts)
+            self.assertNotIn("invalid.example", repr(hit))
+            with self.assertRaises(ValidationError):
+                search_records(query, 20, Event())
+            transport.assert_called_once()
+            self.assertGreater(recordsearch._NEXT[address.netloc], 106.0)
+
+    def test_gallica_filters_ambiguous_and_duplicate_links(self) -> None:
+        """Never infer a destination from an unrelated link or a book title."""
+        data = gallica_page(5, 0, 5)
+        data = data.replace(b"zz00002", b"zz00001").replace(b"zz00003", b"zz00003?p=1")
+        data = data.replace(b"gallica.bnf.fr/ark:/12148/zz00004", b"invalid.example")
+        data = data.replace(
+            b"zz00005", b"zz00005</dc:identifier><dc:identifier>ark:/12148/zz00006"
+        )
+        page = parse_page("gallica", data)
+        self.assertEqual((len(page.hits), page.omitted), (1, 4))
+        self.assertIsNone(page.next_offset)
+        self.assertEqual(parse_page("gallica", gallica_page(0, 0, 0)).total, 0)
+
+    def test_gallica_envelope_and_privacy_boundaries(self) -> None:
+        """Reject inconsistent, unsafe and diagnostic responses without leaking text."""
+        valid = gallica_page()
+        for data in (
+            valid[:100],
+            b"<!DOCTYPE invalid>" + valid,
+            valid.replace(b"1.2</srw:version", b"2.0</srw:version"),
+            valid.replace(b"<srw:records>", b"<srw:diagnostics/><srw:records>"),
+            valid.replace(b"<srw:records>", b"<srw:records/><srw:records>"),
+            valid.replace(b"1</srw:recordPosition>", b"2</srw:recordPosition>"),
+            gallica_page(10, 0, 12).replace(b"11</srw:next", b"3</srw:next"),
+            gallica_page(11, 0, 11),
+            gallica_page(0, 0, 1),
+            b" " * recordsearch.MAX_RESPONSE + valid,
+        ):
+            with self.assertRaises(ValidationError) as failure:
+                parse_page("gallica", data)
+            self.assertNotIn("Fictionalzz", str(failure.exception))
+        with patch.object(recordsearch, "build_opener") as builder:
+            for query in (
+                SearchQuery("gallica", 'Example" or "other'),
+                SearchQuery("gallica", "Example", index="other"),
+                SearchQuery("archives", "Example", index="dc.title"),
+            ):
+                with self.assertRaises(ValidationError):
+                    search_records(query, 0, Event())
+            with patch.object(recordsearch, "etree", None):
+                with self.assertRaises(ValidationError):
+                    search_records(SearchQuery("gallica", "Example"), 0, Event())
+            builder.assert_not_called()
+
+    def test_gallica_windows_parser_guard(self) -> None:
+        """Reject an older bundled runtime both before transmission and on replay."""
+        with (
+            patch.object(recordsearch, "platform", "win32"),
+            patch.object(recordsearch, "etree") as parser,
+            patch.object(recordsearch, "build_opener") as builder,
+        ):
+            parser.LIBXML_VERSION = (2, 11, 9)
+            with self.assertRaises(ValidationError):
+                search_records(SearchQuery("gallica", "Fictionalzz"), 0, Event())
+            with self.assertRaises(ValidationError):
+                parse_page("gallica", gallica_page())
+            builder.assert_not_called()
+            parser.fromstring.assert_not_called()
+            parser.LIBXML_VERSION = (2, 15, 4)
+            self.assertFalse(recordsearch.gallica_unavailable())
+
+    def test_gallica_observes_retry_after(self) -> None:
+        """Keep a quota response distinct from no records and never auto-retry."""
+        with (
+            patch.dict(recordsearch._NEXT, {}, clear=True),
+            patch.object(recordsearch, "build_opener") as builder,
+            patch.object(recordsearch, "monotonic", return_value=100.0),
+        ):
+            transport = builder.return_value.open
+            reply = transport.return_value.__enter__.return_value
+            reply.status = 429
+            reply.getheader.side_effect = {"Retry-After": "120"}.get
+            for _attempt in range(2):
+                with self.assertRaises(ValidationError):
+                    search_records(SearchQuery("gallica", "Fictionalzz"), 0, Event())
+            self.assertEqual(recordsearch._NEXT["openapi.bnf.fr"], 220.0)
+            transport.assert_called_once()
+            reply.read1.assert_not_called()
 
     def test_dpla_attribution_and_paging(self) -> None:
         """Use only projected catalogue fields and the verified DPLA item host."""

@@ -334,6 +334,12 @@ a view, the old view cannot replace the new database. An empty stack still
 raises ``IndexError``. A detached proxy cannot establish that native
 recovery is safe and must not replace a previous export.
 
+The ``no-database`` signal can arrive before the old tree closes. Navigation
+must clear visits and recency without asking the retiring tree for its initial
+person. An active history binds only to the current view, ignores late
+notifications and discards a visit replaced during recency callbacks.
+``DisplayState`` keeps one progress subscription and releases it on a switch.
+
 The thumbnail cache retains its path, crop and size keys. Each renderer
 receives an unused destination in a temporary folder under that cache.
 The writer replaces the preview only after the renderer succeeds and
@@ -345,8 +351,8 @@ Public catalogue queries
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
 ``gramps.gen.utils.recordsearch.SearchQuery`` accepts manually entered
-``terms`` and, only for the appropriate operation, ``surname``, ``birth``
-and ``death``. Call ``search_records(query, offset, cancelled)`` off the GTK
+``terms`` and, only for the appropriate operation, ``surname``, ``birth``,
+``death`` and ``index``. Call ``search_records(query, offset, cancelled)`` off the GTK
 thread after consent. ``offset`` is a zero-based multiple of ten through
 990. Each call sends one HTTPS GET with a fixed destination, no browser
 session or redirect and a one MiB response limit. The socket timeout is eight seconds;
@@ -406,6 +412,27 @@ queries. Never send restricted or private records to a public catalogue.
   links rather than following URLs found in the metadata. Live requests to
   Finna and the Library of Congress were refused during development; the
   adapters have fictional contract coverage, not demonstrated live access.
+* ``gallica``: `BnF SRU search <https://api.bnf.fr/fr/rechercher-des-documents-dans-gallica>`__.
+  ``SearchQuery("gallica", "Fictionalzz", index="dc.creator")`` selects a
+  creator. The other indexes are ``dc.title`` and the default ``gallica``.
+  Send one quoted ``all`` expression, with SRU 1.2, ``searchRetrieve`` and
+  one-based ``startRecord``. Use the public ``openapi.bnf.fr`` gateway,
+  not the historical Gallica endpoint. Allow 6.1 seconds between requests
+  in one process. A 429 defers further requests for at least a minute and
+  honours longer ``Retry-After`` values. No automatic retry. The
+  `provider limits <https://api.bnf.fr/fr/conditions-dutilisation-et-quotas-des-api-gallica>`__
+  apply across users and applications sharing an address.
+
+  The optional ``gallica`` extra supplies lxml outside Windows. On Windows
+  use the native GTK environment's build. Check ``etree.LIBXML_VERSION``
+  before any search or parsing; the Windows release floor is 2.15.4. The
+  Python package version does not establish which native parser was bundled.
+  This is a release requirement, not a claim that a version is risk-free.
+  Reject DTDs and diagnostic replies and disable
+  entity expansion, recovery and external access. Keep only a Dublin Core
+  title and a unique Gallica document ARK under authority ``12148``. Ignore
+  thumbnail URLs and unrelated identifiers. Build the HTTPS document link
+  locally. Never map creator names or publication dates to personal claims.
 
 For the following four methods only, pass a separate
 ``access=CatalogueKey(query.method, value)`` to ``search_records``.

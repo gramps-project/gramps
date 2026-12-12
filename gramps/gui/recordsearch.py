@@ -66,6 +66,7 @@ from gramps.gen.utils.recordsearch import (
     SearchPage,
     SearchQuery,
     WikiRelatives,
+    gallica_unavailable,
     load_participants,
     search_records,
 )
@@ -85,6 +86,7 @@ _METHODS = {
     "wiki_id": _("WikiTree · profile by ID"),
     "library": _("Library of Congress · catalogue"),
     "dpla": _("DPLA · library collections"),
+    "gallica": _("Gallica · French national library"),
     "discovery": _("UK National Archives · Discovery"),
     "archive": _("Internet Archive · catalogue"),
     "digitalnz": _("DigitalNZ · catalogue"),
@@ -271,6 +273,7 @@ class RecordSearch(Gtk.Box):
         self.fields = _actions()
         self.pack_start(self.fields, False, False, 0)
         self.entries: dict[str, Gtk.Entry] = {}
+        self.search_index: Gtk.ComboBoxText | None = None
         self.key_field: tuple[str, Gtk.Entry] | None = None
         self.access_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.pack_start(self.access_box, False, False, 0)
@@ -417,10 +420,18 @@ class RecordSearch(Gtk.Box):
         self.key_field = None
         _clear(self.access_box)
         self.invalidate("")
+        self.search_index = None
         _clear(self.fields)
         self.entries.clear()
         method = combo.get_active_id()
-        self.network.set_no_show_all(method == "freebmd")
+        reason = gallica_unavailable() if method == "gallica" else ""
+        self.network.set_no_show_all(method == "freebmd" or bool(reason))
+        if reason:
+            self.network.hide()
+            self.instructions.set_text(reason)
+            self.fields.add(_link("https://gallica.bnf.fr/", _("Open Gallica")))
+            self.fields.show_all()
+            return
         if method == "freebmd":
             self.network.hide()
             self.instructions.set_text(
@@ -447,7 +458,41 @@ class RecordSearch(Gtk.Box):
                 else _("Name or keywords")
             )
         }
-        if method == "match":
+        if method == "gallica":
+            title = _("Search within Gallica")
+            group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            self.search_index = _combo(title)
+            self.search_index.append("gallica", _("All metadata"))
+            self.search_index.append("dc.title", _("Document title"))
+            self.search_index.append("dc.creator", _("Creator"))
+            self.search_index.set_active(0)
+            self.search_index.connect("changed", self.cb_edit)
+            caption = _label(title)
+            caption.set_mnemonic_widget(self.search_index)
+            group.pack_start(caption, False, False, 0)
+            group.pack_start(self.search_index, False, False, 0)
+            self.fields.add(group)
+            self.access_box.pack_start(
+                _label(
+                    _(
+                        "Allow at least seven seconds between searches. The limit is shared with others on your network. A creator or title is not a personal match."
+                    )
+                ),
+                False,
+                False,
+                0,
+            )
+            self.access_box.pack_start(
+                _link(
+                    "https://api.bnf.fr/fr/conditions-dutilisation-et-quotas-des-api-gallica",
+                    _("Gallica access and limits"),
+                ),
+                False,
+                False,
+                0,
+            )
+            self.access_box.show_all()
+        elif method == "match":
             names["birth"] = _("Birth year")
         elif method == "wiki_id":
             names = {"terms": _("WikiTree ID")}
@@ -621,7 +666,7 @@ class RecordSearch(Gtk.Box):
         self.page = page
         self.render()
 
-    def cb_edit(self, entry: Gtk.Entry) -> None:
+    def cb_edit(self, entry: Gtk.Widget) -> None:
         """Do not transfer previous consent to new data."""
         if not self.closed:
             self.invalidate("")
@@ -687,6 +732,7 @@ class RecordSearch(Gtk.Box):
             query = SearchQuery(
                 self.method.get_active_id(),
                 cursor=self.cursors.get(offset, ""),
+                index=self.search_index.get_active_id() if self.search_index else "",
                 **{
                     key: entry.get_text().strip() for key, entry in self.entries.items()
                 },
@@ -1425,7 +1471,7 @@ class EchoPanel(Gtk.Box):
         self.cb_reset()
         try:
             preview = EchoPreview.capture(
-                self.dbstate.db, self.uistate.get_active("Person")
+                self.dbstate.db, self.uistate.get_active("Person") or None
             )
         except ValidationError as failure:
             self.status.set_text(str(failure))
@@ -1482,7 +1528,7 @@ class EchoPanel(Gtk.Box):
         if not self.closed and self.preview:
             try:
                 return self.preview.reviewed_text(
-                    self.dbstate.db, self.uistate.get_active("Person")
+                    self.dbstate.db, self.uistate.get_active("Person") or None
                 )
             except Exception:
                 self.cb_reset()

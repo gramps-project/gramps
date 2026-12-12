@@ -34,8 +34,10 @@ Workflow contracts
    ``utils_test`` and ``mergeworkspace_test`` cover monitor loss, negative
    coordinates, invalid Windows positions and preserving saved dialog positions
    when the desktop cannot report a usable display.
-    ``workspace_test`` also checks that a form cannot return a similarly
-    named control from another top-level object in the same builder.
+   ``workspace_test`` also checks that a form cannot return a similarly
+   named control from another top-level object in the same builder.
+   ``NavigationLifetimeTest`` covers tree closure during a visit, direct
+   replacement, stale notifications and duplicate progress subscriptions.
    ``aio/test/startup_test.py`` covers the Windows instance lock, pinned
    runtime inputs, package collisions and local library integrity. Exercise
    first launch separately, including failure to save initial settings.
@@ -148,6 +150,10 @@ Workflow contracts
     institution, page boundaries and fixed-host item links. Group review
     exercises selection limits, retired approvals, large text in both
     reading directions, duplicate documents, transaction rollback and undo.
+    Gallica cases cover bounded SRU XML, one-based positions, missing parser,
+    ARK ambiguity, shared quotas, changing search indexes and undoable private
+    evidence. A fictional live query returned an empty page. Populated pages
+    and rate-limit replies use synthetic fixtures, not real records.
     FreeBMD cases use constructed UTF-8 downloads, not a live account. They
     exercise file limits, duplicate rows, column roles, plain-text preview,
     stale callbacks, decision scope and private citation undo. The GTK unit

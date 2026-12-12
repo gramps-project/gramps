@@ -56,6 +56,7 @@ from gramps.gen.utils.recordsearch import (
     parse_participants,
 )
 from gramps.gen.utils.services import SERVICES, Transfer
+from gramps.gen.utils.test.recordsearch_test import gallica_page
 from gramps.gui.recordsearch import EchoPanel, RecordSearch, ServiceDirectory
 
 
@@ -308,6 +309,74 @@ class CatalogueTest(unittest.TestCase):
         ]
         self.assertIn("Archive 1", labels)
         self.assertNotIn("Archive 2", labels)
+
+    def test_gallica_unavailable_shows_only_local_guidance(self) -> None:
+        """Do not offer a search or submit terms when the parser is unsuitable."""
+        with (
+            patch("gramps.gen.utils.recordsearch.etree", None),
+            patch("gramps.gui.recordsearch.search_records") as send,
+        ):
+            self.panel.method.set_active_id("gallica")
+            self.panel.show_all()
+            self.assertFalse(self.panel.entries or self.panel.network.get_visible())
+            self.assertIn("lxml", self.panel.instructions.get_text())
+            self.assertEqual(
+                action(self.panel, "Open Gallica").get_uri(), "https://gallica.bnf.fr/"
+            )
+            self.panel.method.set_active_id("archives")
+            self.assertTrue(self.panel.network.get_visible())
+            self.assertFalse(self.panel.consent.get_active())
+            send.assert_not_called()
+
+    def test_gallica_indexes_revoke_consent_and_cite_privately(self) -> None:
+        """Do not carry permission, selected evidence or terms across scopes."""
+        page = parse_page("gallica", gallica_page())
+        with patch("gramps.gui.recordsearch.search_records", return_value=page) as send:
+            self.assertTrue(self.panel.method.set_active_id("gallica"))
+            self.assertIsNone(self.panel.key_field)
+            assert self.panel.search_index is not None
+            self.assertEqual(self.panel.search_index.get_active_id(), "gallica")
+            self.assertEqual(
+                self.panel.search_index.get_accessible().get_name(),
+                "Search within Gallica",
+            )
+            self.assertGreaterEqual(
+                self.panel.search_index.get_preferred_height()[0], 44
+            )
+            self.panel.entries["terms"].set_text("Fictionalzz")
+            self.panel.consent.set_active(True)
+            self.panel.search_index.set_active_id("dc.title")
+            self.assertFalse(self.panel.consent.get_active())
+            self.assertFalse(self.panel.search.get_sensitive())
+            send.assert_not_called()
+            self.panel.consent.set_active(True)
+            self.panel.search.clicked()
+            self.wait()
+            self.assertEqual(
+                send.call_args.args[0],
+                SearchQuery("gallica", "Fictionalzz", index="dc.title"),
+            )
+            action(self.panel, "I reviewed this source").clicked()
+            self.panel.search_index.set_active_id("dc.creator")
+            self.assertFalse(self.panel.rows or self.panel.consent.get_active())
+            self.panel.consent.set_active(True)
+            self.panel.search.clicked()
+            self.wait()
+            self.assertFalse(action(self.panel, "Add private citation").get_sensitive())
+            action(self.panel, "I reviewed this source").clicked()
+            action(self.panel, "Add private citation").clicked()
+            (citation,) = self.database.iter_citations()
+            (source,) = self.database.iter_sources()
+            self.assertTrue(citation.get_privacy() and source.get_privacy())
+            self.assertEqual(citation.get_page(), page.hits[0].locator)
+            self.assertIn("Gallica · BnF", source.get_title())
+            self.assertNotIn("Fictionalzz", source.get_title())
+            self.assertTrue(self.database.undo())
+            self.assertEqual(self.database.get_number_of_sources(), 0)
+            self.panel.method.set_active_id("wiki")
+            self.assertIsNone(self.panel.search_index)
+            self.assertFalse(self.panel.entries["terms"].get_text())
+            self.assertEqual(send.call_count, 2)
 
     def test_keyed_search_consent_and_retirement(self) -> None:
         """Keep a single masked key outside the query and reset it on service change."""
@@ -887,6 +956,9 @@ class CatalogueTest(unittest.TestCase):
             directory.filter.set_text("DPLA")
             action(directory, "Search records").clicked()
             switch.assert_called_with("dpla")
+            directory.filter.set_text("Gallica")
+            action(directory, "Search records").clicked()
+            switch.assert_called_with("gallica")
             directory.filter.set_text("FreeBMD")
             action(directory, "Review CSV or TSV").clicked()
             switch.assert_called_with("freebmd")

@@ -27,18 +27,26 @@ from __future__ import annotations
 import csv
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
+from email.utils import parsedate_to_datetime
 from http.client import HTTPException, HTTPResponse
 from io import StringIO
 import json
+from math import ceil
 import os
 from pathlib import Path
 import re
 import stat
+from sys import platform
 from threading import Event, Lock
 from time import monotonic
 from typing import Any
 from urllib.parse import quote, urlencode
 from urllib.request import HTTPErrorProcessor, Request, build_opener
+
+try:
+    from lxml import etree
+except ImportError:
+    etree = None
 
 # -------------------------------------------------------------------------
 # Gramps modules
@@ -77,6 +85,7 @@ _ENDPOINTS = {
     "nara": "https://catalog.archives.gov/api/v2/records/search",
     "europeana": "https://api.europeana.eu/record/v2/search.json",
     "dpla": "https://api.dp.la/v2/items",
+    "gallica": "https://openapi.bnf.fr/recherche/sru/gallica/1.0.0/sru",
 }
 _KEY_HEADERS = {
     "trove": "X-Api-Key",
@@ -97,6 +106,23 @@ _ARCHIVE_URL = re.compile(
 )
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\ud800-\udfff]")
 _INVALID = _("The service returned an unexpected response. No records were added.")
+_SRU = "{http://www.loc.gov/zing/srw/}"
+_OAI_DC = "{http://www.openarchives.org/OAI/2.0/oai_dc/}dc"
+_DC = "{http://purl.org/dc/elements/1.1/}"
+_GALLICA_ARK = re.compile(
+    r"(?:https?://gallica\.bnf\.fr/)?ark:/12148/([a-zA-Z0-9]{4,80})"
+)
+
+
+def gallica_unavailable() -> str:
+    """Check the active native parser, not just the Python package metadata."""
+    if etree is None:
+        return _("Gallica search needs the optional lxml package. No request was sent.")
+    if platform == "win32" and etree.LIBXML_VERSION < (2, 15, 4):
+        return _(
+            "Gallica search on Windows needs lxml with libxml2 2.15.4 or newer. No request was sent."
+        )
+    return ""
 
 
 @dataclass(frozen=True)
@@ -126,6 +152,7 @@ class SearchQuery:
     birth: str = ""
     death: str = ""
     cursor: str = field(default="", repr=False)
+    index: str = ""
 
     def parameters(self, offset: int = 0) -> dict[str, str]:
         """Validate the chosen contract and reject hidden or unrelated fields."""
@@ -141,6 +168,7 @@ class SearchQuery:
             )
             or (self.method != "wiki" and (self.surname or self.death))
             or (self.method not in ("match", "wiki") and self.birth)
+            or (self.index and self.method != "gallica")
             or (self.cursor and (not offset or self.method not in _CURSORS))
             or (
                 offset
@@ -149,6 +177,22 @@ class SearchQuery:
             )
         ):
             raise ValidationError(_("Check the search terms and page number."))
+        if self.method == "gallica":
+            if reason := gallica_unavailable():
+                raise ValidationError(reason)
+            if self.index not in ("", "gallica", "dc.title", "dc.creator") or any(
+                char in self.terms for char in '"\\*?^'
+            ):
+                raise ValidationError(
+                    _("Enter plain words without double quotes or search operators.")
+                )
+            return {
+                "version": "1.2",
+                "operation": "searchRetrieve",
+                "query": f'{self.index or "gallica"} all "{self.terms}"',
+                "startRecord": str(offset + 1),
+                "maximumRecords": str(PAGE_SIZE),
+            }
         if self.method == "dpla":
             return {
                 "q": self.terms,
@@ -1034,6 +1078,100 @@ def _nara_hit(row: dict[str, Any]) -> SearchHit:
     )
 
 
+def _sru_field(parent: Any, name: str) -> str:
+    """Read exactly one simple element, refusing duplicates and nested markup."""
+    nodes = parent.findall(_SRU + name)
+    if len(nodes) != 1 or len(nodes[0]):
+        raise ValueError
+    return _text(nodes[0].text, 32)
+
+
+def _gallica_records(body: bytes, offset: int) -> tuple[list[Any], int]:
+    """Read a bounded UTF-8 SRU page without DTDs, external data or recovery."""
+    if (
+        gallica_unavailable()
+        or not isinstance(body, bytes)
+        or len(body) > MAX_RESPONSE
+        or b"\x00" in body
+        or b"<!DOCTYPE" in body
+        or not body.lstrip().startswith((b"<", b"\xef\xbb\xbf<"))
+    ):
+        raise ValueError
+    parser = etree.XMLParser(
+        encoding="UTF-8",
+        resolve_entities=False,
+        load_dtd=False,
+        no_network=True,
+        huge_tree=False,
+        recover=False,
+        remove_comments=True,
+        remove_pis=True,
+    )
+    try:
+        root = etree.fromstring(body, parser=parser)
+    except etree.XMLSyntaxError:
+        raise ValueError from None
+    if (
+        root.tag != _SRU + "searchRetrieveResponse"
+        or root.getroottree().docinfo.doctype
+        or _sru_field(root, "version") != "1.2"
+        or root.find(_SRU + "diagnostics") is not None
+        or root.find(".//{http://www.loc.gov/zing/srw/diagnostic/}diagnostic")
+        is not None
+    ):
+        raise ValueError
+    count = _sru_field(root, "numberOfRecords")
+    if not re.fullmatch(r"[0-9]{1,19}", count):
+        raise ValueError
+    total = _number(int(count))
+    containers = root.findall(_SRU + "records")
+    if not containers and not total and not offset:
+        return [], 0
+    if len(containers) != 1:
+        raise ValueError
+    records = containers[0]
+    if len(records) > PAGE_SIZE or (not len(records) and (offset or total)):
+        raise ValueError
+    for position, record in enumerate(records, offset + 1):
+        if record.tag != _SRU + "record" or (
+            (offset or record.find(_SRU + "recordPosition") is not None)
+            and _sru_field(record, "recordPosition") != str(position)
+        ):
+            raise ValueError
+    if (
+        total > offset + len(records)
+        and root.find(_SRU + "nextRecordPosition") is not None
+        and _sru_field(root, "nextRecordPosition") != str(offset + len(records) + 1)
+    ):
+        raise ValueError
+    return list(records), total
+
+
+def _gallica_hit(record: Any) -> SearchHit:
+    """Keep only a Dublin Core title and one unambiguous Gallica document ARK."""
+    if record.find(_SRU + "recordPacking") is not None and (
+        _sru_field(record, "recordPacking") != "xml"
+    ):
+        raise ValueError
+    (data,) = record.findall(_SRU + "recordData")
+    (notice,) = data.findall(_OAI_DC)
+    title = notice.find(_DC + "title")
+    if title is None or len(title) or not (label := _text(title.text, 1024)):
+        raise ValueError
+    identifiers = {
+        match[1]
+        for node in notice.findall(_DC + "identifier")
+        if not len(node) and (match := _GALLICA_ARK.fullmatch(_text(node.text)))
+    }
+    (identifier,) = identifiers
+    return _hit(
+        "Gallica · BnF",
+        identifier,
+        "https://gallica.bnf.fr/ark:/12148/" + identifier,
+        label,
+    )
+
+
 def _dpla_hit(row: dict[str, Any]) -> SearchHit:
     """Read the projected title and institution, never external object URLs."""
     identifier = row["id"]
@@ -1084,10 +1222,12 @@ def parse_page(
             or not 0 <= offset <= MAX_OFFSET
             or offset % PAGE_SIZE
             or (method == "match" and offset)
-            or (method != "wiki" and not isinstance(payload, dict))
+            or (method not in ("wiki", "gallica") and not isinstance(payload, dict))
         ):
             raise ValueError
-        if method == "trove":
+        if method == "gallica":
+            rows, total = _gallica_records(payload, offset)
+        elif method == "trove":
             categories = payload["category"]
             if not isinstance(categories, list) or len(categories) != 1:
                 raise ValueError
@@ -1192,10 +1332,12 @@ def parse_page(
         raise ValidationError(_INVALID) from None
     hits: dict[str, SearchHit] = {}
     for row in rows:
-        if not isinstance(row, dict):
+        if method != "gallica" and not isinstance(row, dict):
             continue
         try:
-            if method == "trove":
+            if method == "gallica":
+                hit = _gallica_hit(row)
+            elif method == "trove":
                 hit = _trove_hit(row)
             elif method == "nara":
                 hit = _nara_hit(row)
@@ -1261,7 +1403,30 @@ def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def _retry_delay(value: str | None) -> float:
+    """Honour a provider's delay or HTTP date, with a one-minute minimum."""
+    if value:
+        if re.fullmatch(r"[0-9]{1,12}", value):
+            return max(60.0, float(value))
+        try:
+            until = parsedate_to_datetime(value)
+            return max(60.0, (until - datetime.now(timezone.utc)).total_seconds())
+        except (TypeError, ValueError, OverflowError):
+            pass
+    return 60.0
+
+
+def _decode_json(body: bytes) -> Any:
+    """Keep duplicate-key rejection common to all JSON providers."""
+    return json.loads(body.decode("utf-8"), object_pairs_hook=_unique_fields)
+
+
 def _read(response: HTTPResponse, cancelled: Event, deadline: float) -> Any:
+    """Read JSON for the separate FamilySearch and Family Echo transports."""
+    return _decode_json(_read_body(response, cancelled, deadline))
+
+
+def _read_body(response: HTTPResponse, cancelled: Event, deadline: float) -> bytes:
     """Bound the uncompressed body even if the server omits a length."""
     if response.status == 429:
         raise ValidationError(_("The service is limiting requests. Try again later."))
@@ -1275,7 +1440,7 @@ def _read(response: HTTPResponse, cancelled: Event, deadline: float) -> Any:
             raise TimeoutError
         chunk = response.read1(32768)
         if not chunk:
-            return json.loads(body.decode("utf-8"), object_pairs_hook=_unique_fields)
+            return bytes(body)
         body.extend(chunk)
         if len(body) > MAX_RESPONSE:
             raise ValidationError(_("Response too large. Narrow your search."))
@@ -1307,6 +1472,8 @@ def search_records(
             for key, value in pairs
             for field in (value.split(",") if key in ("fl[]", "field[]") else [value])
         ]
+    if query.method == "gallica":
+        return parse_page("gallica", _request_body(endpoint, pairs, cancelled), offset)
     payload = _request_json(endpoint, pairs, cancelled, access=access)
     if query.method == "wiki_id":
         return _wiki_profile(query.terms, payload)
@@ -1320,13 +1487,37 @@ def _request_json(
     *,
     access: CatalogueKey | None = None,
 ) -> Any:
+    """Reject duplicate JSON fields and credentials reflected by a catalogue."""
+    body = _request_body(endpoint, pairs, cancelled, access=access)
+    try:
+        payload = _decode_json(body)
+        if access is not None:
+            if access.method == "europeana" and isinstance(payload, dict):
+                payload.pop("apikey", None)
+            if json.dumps(access.value)[1:-1] in json.dumps(
+                payload, ensure_ascii=False
+            ):
+                raise ValidationError(_INVALID)
+        return payload
+    except (RecursionError, ValueError):
+        raise ValidationError(_INVALID) from None
+
+
+def _request_body(
+    endpoint: str,
+    pairs: list[tuple[str, str]],
+    cancelled: Event,
+    *,
+    access: CatalogueKey | None = None,
+) -> bytes:
     """Share request limits between catalogue searches and explicit record reads."""
     library = endpoint == _ENDPOINTS["library"]
+    gallica = endpoint == _ENDPOINTS["gallica"]
     request = Request(
         endpoint + "?" + urlencode(pairs),
         headers={
             "User-Agent": "GrampsDesktopResearch/7 (+https://gramps-project.org/)",
-            "Accept": "application/json",
+            "Accept": "application/xml" if gallica else "application/json",
             "Accept-Encoding": "identity",
         },
     )
@@ -1336,31 +1527,36 @@ def _request_json(
         request.add_unredirected_header(_KEY_HEADERS[access.method], access.value)
     with _LOCK:
         now = monotonic()
-        if now < _NEXT.get(request.host, 0):
+        remaining = _NEXT.get(request.host, 0) - now
+        if remaining > 0:
             raise ValidationError(
-                _("Please wait a few seconds before searching again.")
+                _("Search temporarily paused. Seconds remaining: %d") % ceil(remaining)
             )
         if cancelled.is_set():
             raise ValidationError(_("Search cancelled."))
-        _NEXT[request.host] = now + (3.1 if library else 0.5)
+        _NEXT[request.host] = now + (6.1 if gallica else 3.1 if library else 0.5)
     try:
         with build_opener(_NoRedirects()).open(request, timeout=8) as response:
-            if response.status == 429 and library:
+            if response.status == 429 and (library or gallica):
+                delay = (
+                    3600.0
+                    if library
+                    else _retry_delay(response.getheader("Retry-After"))
+                )
                 with _LOCK:
-                    _NEXT[request.host] = monotonic() + 3600
+                    _NEXT[request.host] = max(_NEXT[request.host], monotonic() + delay)
             if access is not None and response.status in (401, 403):
                 raise ValidationError(
                     _("Access refused. Check your API key and service permissions.")
                 )
-            payload = _read(response, cancelled, now + 20)
-            if access is not None:
-                if access.method == "europeana" and isinstance(payload, dict):
-                    payload.pop("apikey", None)
-                if json.dumps(access.value)[1:-1] in json.dumps(
-                    payload, ensure_ascii=False
+            if gallica and response.status == 200:
+                media_type = response.getheader("Content-Type", "")
+                if media_type.partition(";")[0].strip().lower() not in (
+                    "application/xml",
+                    "text/xml",
                 ):
                     raise ValidationError(_INVALID)
-            return payload
+            return _read_body(response, cancelled, now + 20)
     except (OSError, HTTPException):
         raise ValidationError(
             _("Could not reach the service securely. Try again later.")

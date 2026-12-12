@@ -307,7 +307,10 @@ SERVICES = (
     Service(
         "Gallica / Bibliothèque nationale de France",
         "gallica.bnf.fr",
-        guidance=_ARCHIVE,
+        guidance=_(
+            "Search Gallica metadata by keywords, title or creator. Open the original to check the document and its rights. No scans are downloaded."
+        ),
+        search="gallica",
     ),
     Service(
         "Internet Archive",

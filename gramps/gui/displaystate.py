@@ -29,7 +29,7 @@
 import os
 from io import StringIO
 import html
-from typing import Any
+from typing import Any, Literal, cast, overload
 
 # -------------------------------------------------------------------------
 #
@@ -68,7 +68,9 @@ from gramps.gen.relationship import get_relationship_calculator
 from .glade import Glade
 from gramps.gen.utils.db import navigation_label
 from gramps.gen.errors import HandleError
-from gramps.gen.types import PrimaryObjectHandle
+from gramps.gen.db import DbReadBase
+from gramps.gen.dbstate import DbState
+from gramps.gen.types import PersonHandle, PrimaryObjectHandle
 from .widgets.progressdialog import ProgressMonitor, GtkProgressDialog
 from .dialog import ErrorDialog, WarningDialog
 from .uimanager import ActionGroup
@@ -89,13 +91,13 @@ class History(Callback):
 
     __signals__ = {"active-changed": (str,), "mru-changed": (list,)}
 
-    def __init__(self, dbstate: Any, nav_type: str) -> None:
+    def __init__(self, dbstate: DbState, nav_type: str) -> None:
         """Retain the native navigation type and bind only the current database."""
         Callback.__init__(self)
         self.dbstate = dbstate
         self.nav_type = nav_type
-        self._signal_db = None
-        self._db_signals: list[tuple[Callback, int]] = []
+        self._signal_db: DbReadBase | None = None
+        self._db_signals: list[tuple[Callback, int | None]] = []
         self.signal_map = {
             nav_type.lower() + "-delete": self.handles_removed,
             nav_type.lower() + "-rebuild": self.history_changed,
@@ -113,10 +115,17 @@ class History(Callback):
         self._db_signals = []
         self._signal_db = None
 
-    def connect_signals(self, database: Any) -> None:
+    def connect_signals(self, database: DbReadBase) -> None:
         """Ignore late callbacks from a retired database instead of changing history."""
+        if database is not self.dbstate.db:
+            return
         self.disconnect_signals()
+        if not self.dbstate.is_open():
+            if self._owner is not None:
+                self.clear(select_initial=False)
+            return
         self._signal_db = database
+        signals = cast(Callback, database)
         for signal, callback in self.signal_map.items():
 
             def cb_current(*args: Any, callback: Any = callback) -> None:
@@ -128,21 +137,26 @@ class History(Callback):
                 ):
                     callback(*args)
 
-            self._db_signals.append((database, database.connect(signal, cb_current)))
+            self._db_signals.append((signals, signals.connect(signal, cb_current)))
+        if self._owner is not database:
+            self.clear()
 
     def cb_no_database(self) -> None:
         """Retire subscriptions and active identities when the tree closes."""
         self.disconnect_signals()
-        self.clear()
+        self.clear(select_initial=False)
 
-    def clear(self) -> None:
+    def clear(self, *, select_initial: bool = True) -> None:
         """Reset native history, preserving the initial Person selection contract."""
+        self._owner = (
+            self.dbstate.db if select_initial and self.dbstate.is_open() else None
+        )
         self.history: list[PrimaryObjectHandle] = []
         self.mru: list[PrimaryObjectHandle] = []
         self.index = -1
         self.lock = False
-        if self.dbstate.is_open() and self.nav_type == "Person":
-            initial_person = self.dbstate.db.find_initial_person()
+        if self._owner is not None and self.nav_type == "Person":
+            initial_person = self._owner.find_initial_person()
             if initial_person:
                 self.push(initial_person.get_handle())
                 return
@@ -164,8 +178,16 @@ class History(Callback):
         if not self.history or handle != self.history[-1]:
             self.history.append(handle)
         self.index = len(self.history) - 1
+        self.notify_visit(handle)
+
+    def notify_visit(self, handle: PrimaryObjectHandle) -> str:
+        """Do not announce a visit superseded inside a recency listener."""
+        visits = self.history
         self.touch_mru(handle)
+        if visits is not self.history or handle != self.present():
+            return ""
         self.emit("active-changed", (str(handle),))
+        return str(handle)
 
     def move(self, distance: int) -> str:
         """Reject an out-of-range move before changing cursor or recency."""
@@ -175,10 +197,7 @@ class History(Callback):
         ):
             return ""
         self.index = target
-        handle = self.history[target]
-        self.touch_mru(handle)
-        self.emit("active-changed", (str(handle),))
-        return str(handle)
+        return self.notify_visit(self.history[target])
 
     def forward(self, step: int = 1) -> str:
         """Move forward within bounds, without changing a future branch."""
@@ -188,7 +207,7 @@ class History(Callback):
         """Move backwards within bounds, without negative-index wrapping."""
         return self.move(-step)
 
-    def present(self) -> PrimaryObjectHandle | str:
+    def present(self) -> PrimaryObjectHandle | Literal[""]:
         """Return the current typed handle or an explicit empty identity."""
         return self.history[self.index] if 0 <= self.index < len(self.history) else ""
 
@@ -495,6 +514,8 @@ class DisplayState(Callback):
         Gdk.Display.get_default(), Gdk.CursorType.WATCH
     )
 
+    _progress_binding: tuple[Callback, int | None] | None = None
+
     def __init__(self, window, status, uimanager, viewmanager=None):
         self.busy = False
         self.cursor = None
@@ -507,7 +528,7 @@ class DisplayState(Callback):
         self.status_id = status.get_context_id("GRAMPS")
         self.progress = status.get_progress_bar()
         self.status_ver = status.get_version_btn()
-        self.history_lookup = {}
+        self.history_lookup: dict[tuple[str, int], History] = {}
         self.gwm = GrampsWindowManager(uimanager)
         self.widget = None
         self.disprel_old = ""
@@ -580,34 +601,34 @@ class DisplayState(Callback):
         self.emit("autobackup")
         return True
 
-    def screen_width(self):
+    def screen_width(self) -> int:
         """
         Return the width of the current screen.
         """
         width, _height = get_display_size(self.window)
         return width
 
-    def screen_height(self):
+    def screen_height(self) -> int:
         """
         Return the height of the current screen.
         """
         _width, height = get_display_size(self.window)
         return height
 
-    def clear_history(self):
+    def clear_history(self) -> None:
         """
         Clear all history objects.
         """
         for history in list(self.history_lookup.values()):
             history.clear()
 
-    def get_history(self, nav_type, nav_group=0):
+    def get_history(self, nav_type: str, nav_group: int = 0) -> History | None:
         """
         Return the history object for the given navigation type and group.
         """
         return self.history_lookup.get((nav_type, nav_group))
 
-    def register(self, dbstate, nav_type, nav_group):
+    def register(self, dbstate: DbState, nav_type: str, nav_group: int) -> None:
         """
         Create a history and navigation object for the specified
         navigation type and group, if they don't exist.
@@ -616,15 +637,30 @@ class DisplayState(Callback):
             history = History(dbstate, nav_type)
             self.history_lookup[(nav_type, nav_group)] = history
 
-    def get_active(self, nav_type, nav_group=0):
-        """
-        Return the handle for the active obejct specified by the given
-        navigation type and group.
-        """
+    @overload
+    def get_active(
+        self, nav_type: Literal["Person"], nav_group: int = 0
+    ) -> PersonHandle | Literal[""] | None:
+        """Return a person visit, an empty history or an unregistered group."""
+        ...
+
+    @overload
+    def get_active(
+        self, nav_type: str, nav_group: int = 0
+    ) -> PrimaryObjectHandle | Literal[""] | None:
+        """Resolve any registered navigation type."""
+        ...
+
+    def get_active(
+        self, nav_type: str, nav_group: int = 0
+    ) -> PrimaryObjectHandle | Literal[""] | None:
+        """Preserve the distinction between an empty and an unregistered group."""
         history = self.get_history(nav_type, nav_group)
         return history.present() if history else None
 
-    def set_active(self, handle, nav_type, nav_group=0):
+    def set_active(
+        self, handle: PrimaryObjectHandle, nav_type: str, nav_group: int = 0
+    ) -> None:
         """
         Set the active object for the specified navigation type and group to
         the given handle.
@@ -640,8 +676,16 @@ class DisplayState(Callback):
         self.viewmanager.workspace_header.set_sensitive(state)
         self.uimanager.enable_all_actions(state)
 
-    def db_changed(self, db):
-        db.connect("long-op-start", self.progress_monitor.add_op)
+    def db_changed(self, db: Callback) -> None:
+        """Own just one progress subscription across tree and proxy transitions."""
+        binding = self._progress_binding
+        if binding is None or binding[0] is not db:
+            if binding is not None:
+                binding[0].disconnect(binding[1])
+            self._progress_binding = (
+                db,
+                db.connect("long-op-start", self.progress_monitor.add_op),
+            )
         self.clear_history()
 
     def set_relationship_class(self):

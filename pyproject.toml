@@ -107,10 +107,12 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
+gallica = ["lxml>=6.1.3; sys_platform != 'win32'"]
 image = ["Pillow>=13"]
 i18n = ["PyICU"]
 gui = ["PyGObject", "pycairo"]
 all = ["Pillow>=13",
+       "lxml>=6.1.3; sys_platform != 'win32'",
        "PyGObject",
        "PyICU",
        "imagesize",

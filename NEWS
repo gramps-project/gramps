@@ -1,4 +1,8 @@
 Desktop edition 7.0.0 — development update, 13 December 2026
+* feat(catalogues): Search Gallica by keyword, title or creator. Review
+  a document link and attach it privately without importing personal facts.
+* fix(navigation): Clear retired visits when a tree closes or changes, even
+  during a selection callback. Avoid duplicate progress notifications.
 * feat(research): Compare two or three results on one page with a person.
   Approve the records separately and add their private citations together.
   One Undo removes the group without changing personal facts.
