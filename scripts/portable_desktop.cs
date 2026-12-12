@@ -29,6 +29,7 @@ internal static class GrampsDesktop {
             Environment.SetEnvironmentVariable("GRAMPS_PORTABLE_ROOT", root);
             Environment.SetEnvironmentVariable("GRAMPS_PORTABLE_ARGUMENTS", new JavaScriptSerializer().Serialize(args));
             Environment.SetEnvironmentVariable("GRAMPSHOME", profile);
+            Environment.SetEnvironmentVariable("PYTHONDONTWRITEBYTECODE", "1");
             Environment.SetEnvironmentVariable("USERPROFILE", profile);
             Environment.SetEnvironmentVariable("APPDATA", Path.Combine(profile, "AppData", "Roaming"));
             Environment.SetEnvironmentVariable("LOCALAPPDATA", Path.Combine(profile, "AppData", "Local"));

@@ -25,6 +25,8 @@ Desktop edition 7.0.0 — 12 December 2026
 * fix(storage): Restrict stored legacy values, preserve the original owner
   metadata and refuse to overwrite unreadable or stale verification marks.
 * build(wheel): Read version literals without running application code.
+* fix(launcher): Keep Python startup caches out of the Windows programme
+  directory from the first interpreter import.
 * fix(repair): Preserve short citation handles and convert old media source
   references before checking links. Report conversions and actual duplicate
   spouse links. Index citation, media, note and tag handles during repair.
