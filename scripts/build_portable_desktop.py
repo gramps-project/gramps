@@ -132,7 +132,7 @@ def _compile_missing_translations(locale_dir: Path) -> int:
         mo_path = locale_dir / po_path.stem / "LC_MESSAGES" / "gramps.mo"
         mo_path.parent.mkdir(parents=True, exist_ok=True)
         cmd = (
-            [msgfmt_exe, "-o", str(mo_path), str(po_path)]
+            [msgfmt_exe, "--check-format", "-o", str(mo_path), str(po_path)]
             if msgfmt_exe
             else [sys.executable, str(msgfmt_py), "-o", str(mo_path), str(po_path)]
         )

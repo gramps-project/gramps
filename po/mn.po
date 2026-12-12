@@ -7745,21 +7745,21 @@ msgid "more than about"
 msgstr ""
 
 #: ../gramps/gen/lib/date.py:464 ../gramps/gen/lib/date.py:473
-#, python-brace-format
+#, fuzzy, python-brace-format
 msgid "{number_of} year"
 msgid_plural "{number_of} years"
 msgstr[0] "Медиагийн тоо"
 msgstr[1] "Медиагийн тоо"
 
 #: ../gramps/gen/lib/date.py:482
-#, python-brace-format
+#, fuzzy, python-brace-format
 msgid "{number_of} month"
 msgid_plural "{number_of} months"
 msgstr[0] "Медиагийн тоо"
 msgstr[1] "Үйл явдлын тоо"
 
 #: ../gramps/gen/lib/date.py:493
-#, python-brace-format
+#, fuzzy, python-brace-format
 msgid "{number_of} day"
 msgid_plural "{number_of} days"
 msgstr[0] "Медиагийн тоо"
@@ -8979,7 +8979,7 @@ msgstr ""
 
 #. Translators: needed for Arabic, ignore otherwise
 #: ../gramps/gen/lib/name.py:499 ../gramps/gen/lib/name.py:516
-#, python-format
+#, fuzzy, python-format
 msgid "%(surname)s, %(first)s %(suffix)s"
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -9003,7 +9003,7 @@ msgstr ""
 
 #. Translators: needed for Arabic, ignore otherwise
 #: ../gramps/gen/lib/name.py:534
-#, python-format
+#, fuzzy, python-format
 msgid "%(first)s %(surname)s, %(suffix)s"
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -9650,7 +9650,7 @@ msgstr ""
 
 #: ../gramps/gen/lib/surnamebase.py:188 ../gramps/gen/lib/surnamebase.py:196
 #: ../gramps/gen/lib/surnamebase.py:201 ../gramps/gen/lib/surnamebase.py:214
-#, python-format
+#, fuzzy, python-format
 msgid "%(first)s %(second)s"
 msgstr "Нээхээр оролдож байна: %s ..."
 
@@ -10817,7 +10817,7 @@ msgstr ""
 #: ../gramps/gen/plug/report/utils.py:335
 #: ../gramps/gen/plug/report/utils.py:417
 #: ../gramps/gui/plug/export/_exportoptions.py:493
-#, python-format
+#, fuzzy, python-format
 msgid "Descendant Families of %s"
 msgstr "Гэр бүлийн тоо"
 
@@ -10851,7 +10851,7 @@ msgid "FAMILY"
 msgstr "ГЭР БҮЛ"
 
 #: ../gramps/gen/plug/report/utils.py:421
-#, python-format
+#, fuzzy, python-format
 msgid "Ancestor Families of %s"
 msgstr "Гэр бүлийн тоо"
 
@@ -11179,7 +11179,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: ../gramps/gen/utils/alive.py:812
-#, python-format
+#, fuzzy, python-format
 msgid "Database error: loop in descendants of %s."
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -11206,7 +11206,7 @@ msgid "father death "
 msgstr ""
 
 #: ../gramps/gen/utils/alive.py:978
-#, python-format
+#, fuzzy, python-format
 msgid "Database error: loop in ancestors of %s."
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -11238,7 +11238,7 @@ msgid "%s, ..."
 msgstr "%s-г Давтах"
 
 #: ../gramps/gen/utils/db.py:547 ../gramps/plugins/lib/librecords.py:407
-#, python-format
+#, fuzzy, python-format
 msgid "%(father)s and %(mother)s"
 msgstr "Гэр бүлээс эхийг хасах"
 
@@ -11444,17 +11444,17 @@ msgid "Familynick"
 msgstr ""
 
 #: ../gramps/gen/utils/place.py:50
-#, python-format
+#, fuzzy, python-format
 msgid "%(north_latitude)s N"
 msgstr "Нээхээр оролдож байна: %s ..."
 
 #: ../gramps/gen/utils/place.py:51
-#, python-format
+#, fuzzy, python-format
 msgid "%(south_latitude)s S"
 msgstr "Нээхээр оролдож байна: %s ..."
 
 #: ../gramps/gen/utils/place.py:52
-#, python-format
+#, fuzzy, python-format
 msgid "%(east_longitude)s E"
 msgstr "Нээхээр оролдож байна: %s ..."
 
@@ -13321,7 +13321,7 @@ msgid ""
 msgstr ""
 
 #: ../gramps/gui/dbman.py:98
-#, python-format
+#, fuzzy, python-format
 msgid "%s_-_Manage_Family_Trees"
 msgstr "Gramps Ургийн бичиг:"
 
@@ -13461,7 +13461,7 @@ msgid "Importing archive..."
 msgstr ""
 
 #: ../gramps/gui/dbman.py:743
-#, python-format
+#, fuzzy, python-format
 msgid "Remove the '%s' Family Tree?"
 msgstr "Гэр бүлээс эхийг хасах"
 
@@ -13515,7 +13515,7 @@ msgid "Convert"
 msgstr ""
 
 #: ../gramps/gui/dbman.py:857
-#, python-format
+#, fuzzy, python-format
 msgid "Opening the '%s' database"
 msgstr "Gramps XML датабааз"
 
@@ -14109,7 +14109,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/displaytabs/eventrefmodel.py:75
 #: ../gramps/gui/editors/displaytabs/namemodel.py:68
-#, python-format
+#, fuzzy, python-format
 msgid "%(groupname)s - %(groupnumber)d"
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -14630,7 +14630,7 @@ msgid ""
 msgstr ""
 
 #: ../gramps/gui/editors/editcitation.py:388
-#, python-format
+#, fuzzy, python-format
 msgid "Add Citation (%s)"
 msgstr "Гэр бүлд хүүхэд нэмэх"
 
@@ -14741,7 +14741,7 @@ msgid "The event type cannot be empty"
 msgstr ""
 
 #: ../gramps/gui/editors/editevent.py:322
-#, python-format
+#, fuzzy, python-format
 msgid "Add Event (%s)"
 msgstr "Гэр бүлд хүүхэд нэмэх"
 
@@ -15037,17 +15037,17 @@ msgid "LDS Ordinance Editor"
 msgstr ""
 
 #: ../gramps/gui/editors/editldsord.py:323
-#, python-format
+#, fuzzy, python-format
 msgid "%(father)s and %(mother)s [%(gramps_id)s]"
 msgstr "Gramps: ийм тохиргоо байхгүй: '%s'"
 
 #: ../gramps/gui/editors/editldsord.py:329
-#, python-format
+#, fuzzy, python-format
 msgid "%(father)s [%(gramps_id)s]"
 msgstr "%s-ээс авсан Gramps тохиргооны утгууд:"
 
 #: ../gramps/gui/editors/editldsord.py:334
-#, python-format
+#, fuzzy, python-format
 msgid "%(mother)s [%(gramps_id)s]"
 msgstr "%s-ээс авсан Gramps тохиргооны утгууд:"
 
@@ -15071,7 +15071,7 @@ msgstr "Медиагийн тоо"
 
 #: ../gramps/gui/editors/editmedia.py:108
 #: ../gramps/gui/editors/editmediaref.py:437
-#, python-format
+#, fuzzy, python-format
 msgid "Media: %s"
 msgstr "Медиагийн тоо"
 
@@ -15111,7 +15111,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/editmedia.py:369
 #: ../gramps/gui/editors/editmediaref.py:589
-#, python-format
+#, fuzzy, python-format
 msgid "Add Media Object (%s)"
 msgstr "Медиагийн тоо"
 
@@ -15307,7 +15307,7 @@ msgid "Cannot save person. ID already exists."
 msgstr ""
 
 #: ../gramps/gui/editors/editperson.py:970
-#, python-format
+#, fuzzy, python-format
 msgid "Add Person (%s)"
 msgstr "Гэр бүлд хүүхэд нэмэх"
 
@@ -15420,7 +15420,7 @@ msgid "Cannot save place. ID already exists."
 msgstr ""
 
 #: ../gramps/gui/editors/editplace.py:430
-#, python-format
+#, fuzzy, python-format
 msgid "Add Place (%s)"
 msgstr "Гэр бүлд хүүхэд нэмэх"
 
@@ -15534,7 +15534,7 @@ msgid ""
 msgstr ""
 
 #: ../gramps/gui/editors/editrepository.py:232
-#, python-format
+#, fuzzy, python-format
 msgid "Add Repository (%s)"
 msgstr "Гэр бүлд хүүхэд нэмэх"
 
@@ -15569,12 +15569,12 @@ msgid "Cannot save source. ID already exists."
 msgstr ""
 
 #: ../gramps/gui/editors/editsource.py:274
-#, python-format
+#, fuzzy, python-format
 msgid "Add Source (%s)"
 msgstr "GeneWeb сурвалж файл"
 
 #: ../gramps/gui/editors/editsource.py:279
-#, python-format
+#, fuzzy, python-format
 msgid "Edit Source (%s)"
 msgstr "GeneWeb сурвалж файл"
 
@@ -16052,7 +16052,7 @@ msgstr ""
 
 #: ../gramps/gui/filters/sidebar/_personsidebarfilter.py:165
 #: ../gramps/gui/filters/sidebar/_personsidebarfilter.py:171
-#, python-format
+#, fuzzy, python-format
 msgid "example: \"%(msg1)s\" or \"%(msg2)s\""
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -20896,7 +20896,7 @@ msgid "Done downloading and installing addons"
 msgstr ""
 
 #: ../gramps/gui/plug/_windows.py:2288
-#, python-brace-format
+#, fuzzy, python-brace-format
 msgid "{number_of} addon was installed."
 msgid_plural "{number_of} addons were installed."
 msgstr[0] "Ишлэлийн тоо"
@@ -20940,7 +20940,7 @@ msgid "Summary"
 msgstr ""
 
 #: ../gramps/gui/plug/export/_exportassistant.py:462
-#, python-format
+#, fuzzy, python-format
 msgid ""
 "The data will be exported as follows:\n"
 "\n"
@@ -22099,7 +22099,7 @@ msgid "Jump to by Gramps ID"
 msgstr "Gramps Ургийн бичиг:"
 
 #: ../gramps/gui/views/navigationview.py:368
-#, python-format
+#, fuzzy, python-format
 msgid "Error: %s is not a valid Gramps ID"
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -22114,7 +22114,7 @@ msgid "_Sidebar"
 msgstr ""
 
 #: ../gramps/gui/views/pageview.py:608
-#, python-format
+#, fuzzy, python-format
 msgid "Configure %(cat)s - %(view)s"
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -22158,12 +22158,12 @@ msgid "New_Tag_dialog"
 msgstr "Шинэ Зеланд"
 
 #: ../gramps/gui/views/tags.py:257
-#, python-format
+#, fuzzy, python-format
 msgid "Add tag '%s'"
 msgstr "Гэр бүлд хүүхэд нэмэх"
 
 #: ../gramps/gui/views/tags.py:265
-#, python-format
+#, fuzzy, python-format
 msgid "Remove tag '%s'"
 msgstr "Гэр бүлийг хасах"
 
@@ -22190,7 +22190,7 @@ msgid "Change Tag Priority"
 msgstr ""
 
 #: ../gramps/gui/views/tags.py:565
-#, python-format
+#, fuzzy, python-format
 msgid "Remove tag '%s'?"
 msgstr "Гэр бүлийг хасах"
 
@@ -22223,7 +22223,7 @@ msgid "The tag name cannot be empty"
 msgstr ""
 
 #: ../gramps/gui/views/tags.py:691
-#, python-format
+#, fuzzy, python-format
 msgid "Add Tag (%s)"
 msgstr "Гэр бүлд хүүхэд нэмэх"
 
@@ -23327,7 +23327,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: ../gramps/plugins/drawreport/calendarreport.py:518
-#, python-format
+#, fuzzy, python-format
 msgid ""
 "%(wife)s and\n"
 " %(person)s, wedding"
@@ -23565,7 +23565,7 @@ msgid ""
 msgstr ""
 
 #: ../gramps/plugins/drawreport/descendtree.py:203
-#, python-format
+#, fuzzy, python-format
 msgid "Descendant Chart for %(person)s"
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -23591,7 +23591,7 @@ msgid "Family Chart for %(father1)s and %(mother1)s"
 msgstr ""
 
 #: ../gramps/plugins/drawreport/descendtree.py:398
-#, python-format
+#, fuzzy, python-format
 msgid "Cousin Chart for %(names)s"
 msgstr ""
 "%s\n"
@@ -25869,7 +25869,7 @@ msgid "Double-click to see all generations"
 msgstr ""
 
 #: ../gramps/plugins/gramplet/pedigreegramplet.py:312
-#, python-brace-format
+#, fuzzy, python-brace-format
 msgid " have {number_of} individual\n"
 msgid_plural " have {number_of} individuals\n"
 msgstr[0] " Ишлэлийн тоо\n"
@@ -25881,7 +25881,7 @@ msgid "%(date)s - %(place)s."
 msgstr ""
 
 #: ../gramps/plugins/gramplet/persondetails.py:275
-#, python-format
+#, fuzzy, python-format
 msgid "%(date)s."
 msgstr "%s-г Давтах"
 
@@ -25933,13 +25933,13 @@ msgstr ""
 
 #: ../gramps/plugins/gramplet/relativegramplet.py:127
 #: ../gramps/plugins/gramplet/relativegramplet.py:131
-#, python-format
+#, fuzzy, python-format
 msgid "   %d.a Mother: "
 msgstr "   Гэр бүлээс эхийг хасах "
 
 #: ../gramps/plugins/gramplet/relativegramplet.py:138
 #: ../gramps/plugins/gramplet/relativegramplet.py:142
-#, python-format
+#, fuzzy, python-format
 msgid "   %d.b Father: "
 msgstr "   Гэр бүлээс эцгийг хасах "
 
@@ -26366,7 +26366,7 @@ msgstr ""
 #: ../gramps/plugins/gramplet/whatsnext.py:393
 #: ../gramps/plugins/gramplet/whatsnext.py:440
 #: ../gramps/plugins/gramplet/whatsnext.py:474
-#, python-format
+#, fuzzy, python-format
 msgid ": %(list)s\n"
 msgstr "%s-г Давтах\n"
 
@@ -26753,7 +26753,7 @@ msgid "Initial list of people of interest:"
 msgstr ""
 
 #: ../gramps/plugins/graph/gvfamilylines.py:1085
-#, python-brace-format
+#, fuzzy, python-brace-format
 msgid "{number_of} child"
 msgid_plural "{number_of} children"
 msgstr[0] "Гэр бүлд хүүхэд нэмэх"
@@ -27092,7 +27092,7 @@ msgstr ""
 #: ../gramps/plugins/importer/importgeneweb.py:182
 #: ../gramps/plugins/importer/importvcard.py:83
 #: ../gramps/plugins/importer/importvcard.py:86
-#, python-format
+#, fuzzy, python-format
 msgid "%s could not be opened\n"
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -27410,7 +27410,7 @@ msgstr ""
 #: ../gramps/plugins/importer/importcsv.py:550
 #: ../gramps/plugins/importer/importgeneweb.py:301
 #: ../gramps/plugins/importer/importvcard.py:267
-#, python-brace-format
+#, fuzzy, python-brace-format
 msgid "Import Complete: {number_of} second"
 msgid_plural "Import Complete: {number_of} seconds"
 msgstr[0] "Алдаа: Импорт хийх файл “%s” олдсонгүй."
@@ -27461,7 +27461,7 @@ msgid "Invalid GEDCOM file"
 msgstr ""
 
 #: ../gramps/plugins/importer/importgedcom.py:147
-#, python-format
+#, fuzzy, python-format
 msgid "%s could not be imported"
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -27941,7 +27941,7 @@ msgstr ""
 
 #: ../gramps/plugins/importer/importxml.py:152
 #: ../gramps/plugins/tool/eventnames.py:142
-#, python-format
+#, fuzzy, python-format
 msgid "%(event_name)s of %(person)s"
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -28344,7 +28344,7 @@ msgid "Empty Alias <NAME PERSONAL> ignored"
 msgstr ""
 
 #: ../gramps/plugins/lib/libgedcom.py:5545
-#, python-format
+#, fuzzy, python-format
 msgid "FAM (family) Gramps ID %s"
 msgstr "Gramps Ургийн бичиг:"
 
@@ -28440,7 +28440,7 @@ msgid "Version number of software product"
 msgstr "Ишлэлийн тоо"
 
 #: ../gramps/plugins/lib/libgedcom.py:7850
-#, python-format
+#, fuzzy, python-format
 msgid "Business that produced the product: %s"
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -29729,7 +29729,7 @@ msgid "%(unknown_gender_name)s was buried%(endnotes)s."
 msgstr ""
 
 #: ../gramps/plugins/lib/libnarrate.py:672
-#, python-format
+#, fuzzy, python-format
 msgid "This person was buried%(endnotes)s."
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -30013,7 +30013,7 @@ msgid "%(male_name)s was baptized%(endnotes)s."
 msgstr ""
 
 #: ../gramps/plugins/lib/libnarrate.py:820
-#, python-format
+#, fuzzy, python-format
 msgid "He was baptized%(endnotes)s."
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -30025,7 +30025,7 @@ msgid "%(female_name)s was baptized%(endnotes)s."
 msgstr ""
 
 #: ../gramps/plugins/lib/libnarrate.py:824
-#, python-format
+#, fuzzy, python-format
 msgid "She was baptized%(endnotes)s."
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -30037,7 +30037,7 @@ msgid "%(unknown_gender_name)s was baptized%(endnotes)s."
 msgstr ""
 
 #: ../gramps/plugins/lib/libnarrate.py:828
-#, python-format
+#, fuzzy, python-format
 msgid "This person was baptized%(endnotes)s."
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -30333,7 +30333,7 @@ msgid "%(male_name)s was christened%(endnotes)s."
 msgstr ""
 
 #: ../gramps/plugins/lib/libnarrate.py:987
-#, python-format
+#, fuzzy, python-format
 msgid "He was christened%(endnotes)s."
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -30345,7 +30345,7 @@ msgid "%(female_name)s was christened%(endnotes)s."
 msgstr "%(female_name)s ариун ёслолоор нэр өгсөн%(endnotes)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:991
-#, python-format
+#, fuzzy, python-format
 msgid "She was christened%(endnotes)s."
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -30357,7 +30357,7 @@ msgid "%(unknown_gender_name)s was christened%(endnotes)s."
 msgstr ""
 
 #: ../gramps/plugins/lib/libnarrate.py:995
-#, python-format
+#, fuzzy, python-format
 msgid "This person was christened%(endnotes)s."
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -30389,7 +30389,7 @@ msgid "This person was the child of %(father)s and %(mother)s."
 msgstr ""
 
 #: ../gramps/plugins/lib/libnarrate.py:1015
-#, python-format
+#, fuzzy, python-format
 msgid "Child of %(father)s and %(mother)s."
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -30416,7 +30416,7 @@ msgid "He was the son of %(father)s and %(mother)s."
 msgstr ""
 
 #: ../gramps/plugins/lib/libnarrate.py:1026
-#, python-format
+#, fuzzy, python-format
 msgid "Son of %(father)s and %(mother)s."
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -30443,7 +30443,7 @@ msgid "She was the daughter of %(father)s and %(mother)s."
 msgstr ""
 
 #: ../gramps/plugins/lib/libnarrate.py:1037
-#, python-format
+#, fuzzy, python-format
 msgid "Daughter of %(father)s and %(mother)s."
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -30460,17 +30460,17 @@ msgid "%(male_name)s was the child of %(father)s."
 msgstr ""
 
 #: ../gramps/plugins/lib/libnarrate.py:1048
-#, python-format
+#, fuzzy, python-format
 msgid "This person is the child of %(father)s."
 msgstr "Гэр бүлээс эцгийг хасах"
 
 #: ../gramps/plugins/lib/libnarrate.py:1049
-#, python-format
+#, fuzzy, python-format
 msgid "This person was the child of %(father)s."
 msgstr "Гэр бүлээс эцгийг хасах"
 
 #: ../gramps/plugins/lib/libnarrate.py:1051
-#, python-format
+#, fuzzy, python-format
 msgid "Child of %(father)s."
 msgstr "Гэр бүлээс эцгийг хасах"
 
@@ -30485,17 +30485,17 @@ msgid "%(male_name)s was the son of %(father)s."
 msgstr ""
 
 #: ../gramps/plugins/lib/libnarrate.py:1059
-#, python-format
+#, fuzzy, python-format
 msgid "He is the son of %(father)s."
 msgstr "Гэр бүлээс эцгийг хасах"
 
 #: ../gramps/plugins/lib/libnarrate.py:1060
-#, python-format
+#, fuzzy, python-format
 msgid "He was the son of %(father)s."
 msgstr "Гэр бүлээс эцгийг хасах"
 
 #: ../gramps/plugins/lib/libnarrate.py:1062
-#, python-format
+#, fuzzy, python-format
 msgid "Son of %(father)s."
 msgstr "Гэр бүлээс эцгийг хасах"
 
@@ -30510,17 +30510,17 @@ msgid "%(female_name)s was the daughter of %(father)s."
 msgstr "%(father)s-ийн охин нь %(female_name)s байсан."
 
 #: ../gramps/plugins/lib/libnarrate.py:1070
-#, python-format
+#, fuzzy, python-format
 msgid "She is the daughter of %(father)s."
 msgstr "Гэр бүлээс эцгийг хасах"
 
 #: ../gramps/plugins/lib/libnarrate.py:1071
-#, python-format
+#, fuzzy, python-format
 msgid "She was the daughter of %(father)s."
 msgstr "Гэр бүлээс эцгийг хасах"
 
 #: ../gramps/plugins/lib/libnarrate.py:1073
-#, python-format
+#, fuzzy, python-format
 msgid "Daughter of %(father)s."
 msgstr "Гэр бүлээс эцгийг хасах"
 
@@ -30535,17 +30535,17 @@ msgid "%(male_name)s was the child of %(mother)s."
 msgstr ""
 
 #: ../gramps/plugins/lib/libnarrate.py:1084
-#, python-format
+#, fuzzy, python-format
 msgid "This person is the child of %(mother)s."
 msgstr "Гэр бүлээс эхийг хасах"
 
 #: ../gramps/plugins/lib/libnarrate.py:1085
-#, python-format
+#, fuzzy, python-format
 msgid "This person was the child of %(mother)s."
 msgstr "Гэр бүлээс эхийг хасах"
 
 #: ../gramps/plugins/lib/libnarrate.py:1087
-#, python-format
+#, fuzzy, python-format
 msgid "Child of %(mother)s."
 msgstr "Гэр бүлээс эхийг хасах"
 
@@ -30560,17 +30560,17 @@ msgid "%(male_name)s was the son of %(mother)s."
 msgstr ""
 
 #: ../gramps/plugins/lib/libnarrate.py:1095
-#, python-format
+#, fuzzy, python-format
 msgid "He is the son of %(mother)s."
 msgstr "Гэр бүлээс эхийг хасах"
 
 #: ../gramps/plugins/lib/libnarrate.py:1096
-#, python-format
+#, fuzzy, python-format
 msgid "He was the son of %(mother)s."
 msgstr "Гэр бүлээс эхийг хасах"
 
 #: ../gramps/plugins/lib/libnarrate.py:1098
-#, python-format
+#, fuzzy, python-format
 msgid "Son of %(mother)s."
 msgstr "Гэр бүлээс эхийг хасах"
 
@@ -30585,17 +30585,17 @@ msgid "%(female_name)s was the daughter of %(mother)s."
 msgstr "%(female_name)s нь %(mother)s-ийн охин байв."
 
 #: ../gramps/plugins/lib/libnarrate.py:1106
-#, python-format
+#, fuzzy, python-format
 msgid "She is the daughter of %(mother)s."
 msgstr "Гэр бүлээс эхийг хасах"
 
 #: ../gramps/plugins/lib/libnarrate.py:1107
-#, python-format
+#, fuzzy, python-format
 msgid "She was the daughter of %(mother)s."
 msgstr "Гэр бүлээс эхийг хасах"
 
 #: ../gramps/plugins/lib/libnarrate.py:1109
-#, python-format
+#, fuzzy, python-format
 msgid "Daughter of %(mother)s."
 msgstr "Гэр бүлээс эхийг хасах"
 
@@ -30906,7 +30906,7 @@ msgid "She married %(spouse)s%(endnotes)s."
 msgstr ""
 
 #: ../gramps/plugins/lib/libnarrate.py:1236
-#, python-format
+#, fuzzy, python-format
 msgid "Married %(spouse)s%(endnotes)s."
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -31677,7 +31677,7 @@ msgid "She had a relationship with %(spouse)s%(endnotes)s."
 msgstr ""
 
 #: ../gramps/plugins/lib/libnarrate.py:1657
-#, python-format
+#, fuzzy, python-format
 msgid "Relationship with %(spouse)s%(endnotes)s."
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -32128,12 +32128,12 @@ msgid ""
 msgstr ""
 
 #: ../gramps/plugins/lib/libprogen.py:441
-#, python-format
+#, fuzzy, python-format
 msgid "Field '%(fldname)s' not found"
 msgstr "Алдаа: Импорт хийх файл “%s” олдсонгүй."
 
 #: ../gramps/plugins/lib/libprogen.py:564
-#, python-format
+#, fuzzy, python-format
 msgid "Not a (right) DEF file: %(dname)s"
 msgstr "Алдаа: Импорт хийх файл “%s” олдсонгүй."
 
@@ -32310,7 +32310,7 @@ msgstr ""
 
 #. Translators: used in French+Russian, ignore otherwise
 #: ../gramps/plugins/lib/librecords.py:655
-#, python-format
+#, fuzzy, python-format
 msgid "\"%(callname)s\" (%(firstname)s)"
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -33010,14 +33010,14 @@ msgid "Size in bytes"
 msgstr ""
 
 #: ../gramps/plugins/quickview/filterbyname.py:541
-#, python-brace-format
+#, fuzzy, python-brace-format
 msgid "Filter matched {number_of} record."
 msgid_plural "Filter matched {number_of} records."
 msgstr[0] "Ишлэлийн тоо"
 msgstr[1] "Ишлэлийн тоо"
 
 #: ../gramps/plugins/quickview/lineage.py:52
-#, python-format
+#, fuzzy, python-format
 msgid "Father lineage for %s"
 msgstr "Гэр бүлээс эцгийг хасах"
 
@@ -33042,7 +33042,7 @@ msgid "Direct line male descendants"
 msgstr ""
 
 #: ../gramps/plugins/quickview/lineage.py:86
-#, python-format
+#, fuzzy, python-format
 msgid "Mother lineage for %s"
 msgstr "Гэр бүлээс эхийг хасах"
 
@@ -33307,7 +33307,7 @@ msgid "Matches people with firstname missing"
 msgstr ""
 
 #: ../gramps/plugins/quickview/samesurnames.py:126
-#, python-format
+#, fuzzy, python-format
 msgid "People sharing the surname '%s'"
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -33597,7 +33597,7 @@ msgid "Relationships shown are to %s"
 msgstr ""
 
 #: ../gramps/plugins/textreport/birthdayreport.py:371
-#, python-format
+#, fuzzy, python-format
 msgid "* %(person)s, birth %(relation)s"
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -33611,7 +33611,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: ../gramps/plugins/textreport/birthdayreport.py:461
-#, python-format
+#, fuzzy, python-format
 msgid ""
 "⚭ %(spouse)s and\n"
 " %(person)s, wedding"
@@ -34208,7 +34208,7 @@ msgid "Descendant Report for %(person_name)s"
 msgstr ""
 
 #: ../gramps/plugins/textreport/detdescendantreport.py:671
-#, python-format
+#, fuzzy, python-format
 msgid "Ref: %(number)s. %(name)s"
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -34612,7 +34612,7 @@ msgid "Failed"
 msgstr ""
 
 #: ../gramps/plugins/textreport/numberofancestorsreport.py:111
-#, python-format
+#, fuzzy, python-format
 msgid "Number of Ancestors for %s"
 msgstr "Ишлэлийн тоо"
 
@@ -34664,7 +34664,7 @@ msgid "Type of Event"
 msgstr ""
 
 #: ../gramps/plugins/textreport/placereport.py:289
-#, python-format
+#, fuzzy, python-format
 msgid "%(persons)s and %(name)s (%(id)s)"
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -34793,7 +34793,7 @@ msgid "Database Summary Report"
 msgstr ""
 
 #: ../gramps/plugins/textreport/summary.py:186
-#, python-format
+#, fuzzy, python-format
 msgid "Number of individuals: %d"
 msgstr "Ишлэлийн тоо"
 
@@ -34818,7 +34818,7 @@ msgid "Individuals with unknown gender: %d"
 msgstr ""
 
 #: ../gramps/plugins/textreport/summary.py:206
-#, python-format
+#, fuzzy, python-format
 msgid "Incomplete names: %d"
 msgstr ""
 "%s\n"
@@ -34845,7 +34845,7 @@ msgid "Individuals with media objects: %d"
 msgstr ""
 
 #: ../gramps/plugins/textreport/summary.py:237
-#, python-format
+#, fuzzy, python-format
 msgid "Number of families: %d"
 msgstr "Гэр бүлийн тоо"
 
@@ -34872,7 +34872,7 @@ msgid "Source Information"
 msgstr "GeneWeb сурвалж файл"
 
 #: ../gramps/plugins/textreport/summary.py:279
-#, python-format
+#, fuzzy, python-format
 msgid "Number of sources: %d"
 msgstr "Эх сурвалжийн тоо"
 
@@ -34881,7 +34881,7 @@ msgid "Citation Information"
 msgstr ""
 
 #: ../gramps/plugins/textreport/summary.py:293
-#, python-format
+#, fuzzy, python-format
 msgid "Number of citations: %d"
 msgstr "Ишлэлийн тоо"
 
@@ -34890,7 +34890,7 @@ msgid "Repository Information"
 msgstr ""
 
 #: ../gramps/plugins/textreport/summary.py:307
-#, python-format
+#, fuzzy, python-format
 msgid "Number of repositories: %d"
 msgstr "Ишлэлийн тоо"
 
@@ -34909,7 +34909,7 @@ msgid "Note Information"
 msgstr ""
 
 #: ../gramps/plugins/textreport/summary.py:368
-#, python-format
+#, fuzzy, python-format
 msgid "Number of notes: %d"
 msgstr "Ишлэлийн тоо"
 
@@ -35396,7 +35396,7 @@ msgid "Non existing child"
 msgstr "Гэр бүлд хүүхэд нэмэх"
 
 #: ../gramps/plugins/tool/check.py:2824
-#, python-format
+#, fuzzy, python-format
 msgid "%(person)s was removed from the family of %(family)s\n"
 msgstr ""
 "Алдаа: '%s' ургийн бичиг аль хэдийн оршиж байна.\n"
@@ -35448,14 +35448,14 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: ../gramps/plugins/tool/check.py:2922
-#, python-brace-format
+#, fuzzy, python-brace-format
 msgid "{quantity} person was referenced but not found\n"
 msgid_plural "{quantity} persons were referenced, but not found\n"
 msgstr[0] "Алдаа: Импорт хийх файл “%s” олдсонгүй.\n"
 msgstr[1] ""
 
 #: ../gramps/plugins/tool/check.py:2932
-#, python-brace-format
+#, fuzzy, python-brace-format
 msgid "{quantity} family was referenced but not found\n"
 msgid_plural "{quantity} families were referenced, but not found\n"
 msgstr[0] "Алдаа: Импорт хийх файл “%s” олдсонгүй.\n"
@@ -35469,7 +35469,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: ../gramps/plugins/tool/check.py:2952
-#, python-brace-format
+#, fuzzy, python-brace-format
 msgid "{quantity} repository was referenced but not found\n"
 msgid_plural "{quantity} repositories were referenced, but not found\n"
 msgstr[0] "Алдаа: Импорт хийх файл “%s” олдсонгүй.\n"
@@ -35504,7 +35504,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: ../gramps/plugins/tool/check.py:3002
-#, python-brace-format
+#, fuzzy, python-brace-format
 msgid "{quantity} event was referenced but not found\n"
 msgid_plural "{quantity} events were referenced, but not found\n"
 msgstr[0] "Алдаа: Импорт хийх файл “%s” олдсонгүй.\n"
@@ -35525,21 +35525,21 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: ../gramps/plugins/tool/check.py:3032
-#, python-brace-format
+#, fuzzy, python-brace-format
 msgid "{quantity} place was referenced but not found\n"
 msgid_plural "{quantity} places were referenced, but not found\n"
 msgstr[0] "Алдаа: Импорт хийх файл “%s” олдсонгүй.\n"
 msgstr[1] ""
 
 #: ../gramps/plugins/tool/check.py:3042
-#, python-brace-format
+#, fuzzy, python-brace-format
 msgid "{quantity} citation was referenced but not found\n"
 msgid_plural "{quantity} citations were referenced, but not found\n"
 msgstr[0] "Алдаа: Импорт хийх файл “%s” олдсонгүй.\n"
 msgstr[1] ""
 
 #: ../gramps/plugins/tool/check.py:3052
-#, python-brace-format
+#, fuzzy, python-brace-format
 msgid "{quantity} source was referenced but not found\n"
 msgid_plural "{quantity} sources were referenced, but not found\n"
 msgstr[0] "Алдаа: Импорт хийх файл “%s” олдсонгүй.\n"
@@ -36055,7 +36055,7 @@ msgid "Number of merges done"
 msgstr "Ишлэлийн тоо"
 
 #: ../gramps/plugins/tool/mergecitations.py:248
-#, python-brace-format
+#, fuzzy, python-brace-format
 msgid "{number_of} citation merged"
 msgid_plural "{number_of} citations merged"
 msgstr[0] "Ишлэлийн тоо"
@@ -36085,7 +36085,7 @@ msgid "Everyone in the database is related to %s"
 msgstr ""
 
 #: ../gramps/plugins/tool/notrelated.py:259
-#, python-brace-format
+#, fuzzy, python-brace-format
 msgid "Setting tag for {number_of} person"
 msgid_plural "Setting tag for {number_of} people"
 msgstr[0] "Gramps: ийм тохиргоо байхгүй: '%s'"
@@ -36099,7 +36099,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: ../gramps/plugins/tool/notrelated.py:393
-#, python-brace-format
+#, fuzzy, python-brace-format
 msgid "Looking for {number_of} person"
 msgid_plural "Looking for {number_of} people"
 msgstr[0] "Ишлэлийн тоо"
@@ -36294,7 +36294,7 @@ msgid "%(person)s and %(active_person)s are not related."
 msgstr ""
 
 #: ../gramps/plugins/tool/relcalc.py:233
-#, python-format
+#, fuzzy, python-format
 msgid "Their common ancestor is %s."
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -37547,7 +37547,7 @@ msgstr ""
 #: ../gramps/plugins/view/geofamily.py:263
 #: ../gramps/plugins/view/geomoves.py:373
 #: ../gramps/plugins/view/geoperson.py:425
-#, python-format
+#, fuzzy, python-format
 msgid "%(eventtype)s : %(name)s"
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -37630,7 +37630,7 @@ msgstr ""
 
 #: ../gramps/plugins/view/geofamclose.py:303
 #: ../gramps/plugins/view/geofamily.py:360
-#, python-format
+#, fuzzy, python-format
 msgid "%(gramps_id)s : %(father)s and %(mother)s"
 msgstr "Gramps: ийм тохиргоо байхгүй: '%s'"
 
@@ -37657,7 +37657,7 @@ msgstr ""
 
 #: ../gramps/plugins/view/geofamclose.py:723
 #: ../gramps/plugins/view/geofamily.py:416
-#, python-format
+#, fuzzy, python-format
 msgid "Father : %(id)s : %(name)s"
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -37665,7 +37665,7 @@ msgstr ""
 
 #: ../gramps/plugins/view/geofamclose.py:732
 #: ../gramps/plugins/view/geofamily.py:425
-#, python-format
+#, fuzzy, python-format
 msgid "Mother : %(id)s : %(name)s"
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -38179,7 +38179,7 @@ msgstr "Гэр бүлээс эхийг хасах"
 
 #: ../gramps/plugins/view/relview.py:1079
 #: ../gramps/plugins/view/relview.py:1140
-#, python-brace-format
+#, fuzzy, python-brace-format
 msgid " ({number_of} sibling)"
 msgid_plural " ({number_of} siblings)"
 msgstr[0] " Ишлэлийн тоо"
@@ -38234,7 +38234,7 @@ msgid "Relationship type: %s"
 msgstr ""
 
 #: ../gramps/plugins/view/relview.py:1587
-#, python-format
+#, fuzzy, python-format
 msgid "%(event_type)s %(date)s in %(place)s"
 msgstr ""
 "Алдаа: Импорт хийх файлын төрөл танигдсангүй — “%(filename)s” (төрөл: "
@@ -38260,7 +38260,7 @@ msgstr ""
 
 #: ../gramps/plugins/view/relview.py:1635
 #: ../gramps/plugins/view/relview.py:1682
-#, python-brace-format
+#, fuzzy, python-brace-format
 msgid " ({number_of} child)"
 msgid_plural " ({number_of} children)"
 msgstr[0] " Гэр бүлд хүүхэд нэмэх"
@@ -38496,7 +38496,7 @@ msgid "Last change was the %(date)s"
 msgstr ""
 
 #: ../gramps/plugins/webreport/basepage.py:1714
-#, python-format
+#, fuzzy, python-format
 msgid " on %(date)s"
 msgstr " %s-г Давтах"
 
@@ -38812,7 +38812,7 @@ msgstr ""
 #: ../gramps/plugins/webreport/heatmap.py:422
 #: ../gramps/plugins/webreport/heatmap.py:554
 #: ../gramps/plugins/webreport/place.py:225
-#, python-format
+#, fuzzy, python-format
 msgid "Places beginning with letter %s"
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -38972,7 +38972,7 @@ msgstr ""
 #: ../gramps/plugins/webreport/narrativeweb.py:378
 #: ../gramps/plugins/webreport/narrativeweb.py:392
 #: ../gramps/plugins/webreport/narrativeweb.py:401
-#, python-format
+#, fuzzy, python-format
 msgid "Could not create the directory: %s"
 msgstr ""
 "АЛДАА: %(title)s\n"
@@ -39000,7 +39000,7 @@ msgid "Constructing list of other objects..."
 msgstr ""
 
 #: ../gramps/plugins/webreport/narrativeweb.py:954
-#, python-format
+#, fuzzy, python-format
 msgid "Family of %(husband)s and %(spouse)s"
 msgstr ""
 "АЛДАА: %(title)s\n"

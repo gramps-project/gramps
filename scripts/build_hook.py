@@ -95,15 +95,11 @@ class GrampsBuildHook(BuildHookInterface):
 
             if newer(po_file, mo_file):
                 self.app.display_info(f"  - {lang}")
-                cmd = ["msgfmt", po_file, "-o", mo_file]
+                cmd = ["msgfmt", "--check-format", po_file, "-o", mo_file]
                 if subprocess.call(cmd) != 0:
                     if os.path.exists(mo_file):
                         os.remove(mo_file)
-                    msg = "ERROR: Building language translation files failed."
-                    ask = msg + "\n Continue building y/n [y] "
-                    reply = input(ask)
-                    if reply in ["n", "N"]:
-                        self.app.abort(msg)
+                    self.app.abort(f"ERROR: Could not compile {po_file}")
 
     def build_intl(self, build_dir):
         """
