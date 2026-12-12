@@ -556,6 +556,30 @@ class ExportReviewTest(unittest.TestCase):
         self.widgets.append(assistant)
         return assistant
 
+    def test_exchange_selects_native_gedcom_not_zip_or_an_addon(self) -> None:
+        """Select the intended exporter, retaining the normal privacy pages."""
+        plugins = [
+            ExportPlugin(name, name, Mock(__module__=module), extension)
+            for name, module, extension in (
+                ("Alternate", "addon", "ged"),
+                ("Bundle", "exportgedcom", "zip"),
+                ("GEDCOM", "gramps.plugins.export.exportgedcom", "ged"),
+                ("XML", "exportxml", "gramps"),
+            )
+        ]
+        with patch(
+            "gramps.gui.plug.export._exportassistant.GuiPluginManager.get_instance"
+        ) as manager:
+            manager.return_value.get_export_plugins.return_value = plugins
+            assistant = ExportAssistant(self.state, self.ui)
+        self.widgets.append(assistant)
+        for extension, index in (("ged", 2), ("gramps", 3)):
+            self.assertTrue(assistant.select_exchange_format(extension))
+            self.assertEqual(assistant.get_selected_format_index(), index)
+            self.assertEqual(assistant.get_current_page(), 0)
+        self.assertFalse(assistant.select_exchange_format("zip"))
+        self.assertEqual(assistant.get_selected_format_index(), 3)
+
     def test_native_page_flow_and_classic_compatibility(self) -> None:
         """Modern review precedes destination; the original six-page path remains."""
         for modern in (True, False):

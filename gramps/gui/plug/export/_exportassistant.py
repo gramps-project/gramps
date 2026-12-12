@@ -323,6 +323,18 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
 
         self.set_page_type(page, Gtk.AssistantPageType.CONTENT)
 
+    def select_exchange_format(self, extension: str) -> bool:
+        """Preselect a native file format without advancing or saving preferences."""
+        module = {"ged": "exportgedcom", "gramps": "exportxml"}.get(extension)
+        for index, exporter in self.map_exporters.items():
+            if (
+                exporter.get_extension() == extension
+                and exporter.get_module_name().rsplit(".", 1)[-1] == module
+            ):
+                self.format_buttons[index].set_active(True)
+                return True
+        return False
+
     def create_page_options(self):
         # as we do not know yet what to show, we create an empty page
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)

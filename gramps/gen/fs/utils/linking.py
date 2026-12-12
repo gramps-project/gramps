@@ -22,7 +22,9 @@ from __future__ import annotations
 
 from contextlib import nullcontext
 import logging
-from typing import Any
+import re
+from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from gramps.gen.db import DbTxn
 from gramps.gen.const import GRAMPS_LOCALE as glocale
@@ -32,6 +34,59 @@ from .index import FS_INDEX_PEOPLE
 
 _ = glocale.translation.gettext
 LOG = logging.getLogger(__name__)
+
+
+def resolved_head(
+    session: Any, identifier: str, kind: Literal["person", "source"] = "person"
+) -> tuple[str, Any]:
+    """Resolve at most eight same-resource forwards, returning only confirmed IDs."""
+    prefix = (
+        "/platform/tree/persons/"
+        if kind == "person"
+        else "/platform/sources/descriptions/"
+    )
+    original = (identifier or "").strip()
+    head = getattr(session, "head_url", None)
+    if not callable(head):
+        return original, None
+    generation = lifecycle.generation
+    epoch = getattr(session, "authorization_epoch", None)
+    seen: set[str] = set()
+    current = original
+    for _hop in range(9):
+        if current in seen or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", current):
+            return original, None
+        seen.add(current)
+        try:
+            response = head(prefix + current)
+            if generation != lifecycle.generation or epoch != getattr(
+                session, "authorization_epoch", None
+            ):
+                return original, None
+            status = int(getattr(response, "status_code", 0))
+            if status != 301:
+                return (current if status in (200, 204) else original), response
+            headers = response.headers
+            forwarded = headers.get("X-Entity-Forwarded-Id") or headers.get(
+                "x-entity-forwarded-id"
+            )
+            if not forwarded and kind == "source":
+                location = urlsplit(
+                    headers.get("Location") or headers.get("location") or ""
+                )
+                if location.path.startswith(prefix) and (
+                    not location.netloc
+                    or (
+                        location.scheme == "https"
+                        and location.netloc == urlsplit(session.api_url).netloc
+                    )
+                ):
+                    forwarded = location.path[len(prefix) :]
+            current = str(forwarded or "").strip()
+        except Exception:
+            LOG.debug("FamilySearch resource resolution failed")
+            return original, None
+    return original, None
 
 
 def link_gramps_fs_id(db: Any, gr_object: Any, fsid: str) -> None:

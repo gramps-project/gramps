@@ -165,6 +165,26 @@ class SourceMediaRepairTest(unittest.TestCase):
         self.assertEqual(person.get_family_handle_list(), ["second", "first", "third"])
         self.assertEqual(repair.duplicate_links, [("person", "first")])
         database.commit_person.assert_called_once_with(person, transaction)
+        person.get_primary_name().set_first_name("Fictional Rowan")
+        database.get_family_from_handle.return_value = None
+        self.assertEqual(repair.build_report(announce_success=False), 1)
+        database.get_family_from_handle.assert_called_once_with("first")
+        self.assertIn("Fictional Rowan", repair.text.getvalue())
+        self.assertNotIn("was restored", repair.text.getvalue())
+
+    def test_filtered_person_prevents_partial_repair(self) -> None:
+        """Stop before rewriting a relationship list that cannot be read."""
+        from gramps.gen.errors import HandleError
+        from gramps.plugins.tool.check import CheckIntegrity
+
+        transaction = Mock()
+        transaction.db.get_person_handles.return_value = ["hidden"]
+        transaction.db.get_person_from_handle.return_value = None
+        repair = CheckIntegrity(Mock(), None, transaction, Mock())
+        with self.assertRaises(HandleError):
+            repair.cleanup_duplicate_spouses()
+        transaction.db.commit_person.assert_not_called()
+        self.assertEqual(repair.duplicate_links, [])
 
     def test_mixed_legacy_and_converted_references(self) -> None:
         """Repair legacy media references once and preserve short citation handles."""

@@ -238,6 +238,89 @@ result from a transfer plug-in or a failed report stops dependent steps and
 the CLI exits with status 1 after cleanup. Legacy transfer plug-ins that
 return no status remain supported. Listing report options is not a write.
 
+Public record search and account boundaries
+-------------------------------------------
+
+``gramps.gen.utils.services.SERVICES`` is the local directory used by
+Connections. A ``Transfer`` direction describes a suggested file route from
+the desktop, **not** an authenticated vendor API. The three conditional
+services have no transfer action. The import action retains the native file
+chooser and import review; the export assistant selects the standard ``ged``
+or ``gramps`` exporter by module and extension, never the media ZIP. It
+does not skip the introduction, filters, confirmation or destination.
+No account status, DNA interchange or upload is inferred from these entries.
+
+``gramps.gen.utils.recordsearch.SearchQuery`` accepts manually entered
+``terms`` and, only for the appropriate operation, ``surname``, ``birth``
+and ``death``. Call ``search_records(query, offset, cancelled)`` off the GTK
+thread after consent. ``offset`` is a zero-based multiple of ten through
+990. Each call sends one HTTPS GET with a fixed destination, no sign-in or
+redirect and a one MiB response limit. The socket timeout is eight seconds;
+the body reader also checks a 20-second elapsed deadline between chunks.
+Cancellation suppresses delivery; it cannot revoke a sent request. The
+desktop does not keep a disk cache of searches. Service operators may log
+queries. Never send restricted or private records to a public catalogue.
+
+* ``archives``: `Open Archives name search <https://www.openarchieven.nl/api/docs/records/search.php>`__.
+  Retain participant roles. ``match`` uses `name and birth year <https://www.openarchieven.nl/api/docs/records/match.php>`__
+  without pagination; the provider's query echo is not an independent claim.
+* ``wiki``: `WikiTree searchPerson <https://github.com/wikitree/wikitree-api/blob/main/searchPerson.md>`__.
+  Given name and surname are required; optional dates use YYYY-MM-DD.
+  A hidden profile is not reconstructed from the query. This is a profile
+  search, not a WikiTree suggestions feed.
+* ``discovery``: `Discovery search <https://discovery.nationalarchives.gov.uk/API/Help/Api/GET-search-v1-records>`__.
+  ``archive``: `Internet Archive advanced search <https://archive.org/advancedsearch.php>`__.
+  ``library``: `Library of Congress catalogue <https://www.loc.gov/apis/json-and-yaml/requests/parameters/>`__.
+  Access refusal is an error, never evidence of no records.
+* ``digitalnz`` and ``paperspast``: `DigitalNZ records <https://digitalnz.org/developers/api-docs-v3/search-records-api-v3>`__.
+  The latter requests a collection filter and excludes results without a
+  matching collection. Review the content partner's rights before reuse.
+* ``riksarkivet``: `Swedish National Archives records <https://github.com/Riksarkivet/dataplattform/wiki/Search-API-records-english-version>`__.
+  Check the returned offset and hit count. Captions are not names. Only an
+  explicit child's name in a birth register can contribute to name screening.
+* ``finna``: `Finna search <https://api.finna.fi/>`__.
+  Request identifiers, titles and institutions only, and build Finna record
+  links rather than following URLs found in the metadata. Live requests to
+  Finna and the Library of Congress were refused during development; the
+  adapters have fictional contract coverage, not demonstrated live access.
+
+``SearchPage`` separates provider totals, returned hits, omitted results and
+the next offset. Interpret a ``ValidationError`` as an unavailable or invalid
+request, not an empty page. Page totals can change during a search. Catalogue
+titles and event metadata are not automatically treated as personal claims.
+The UI issues no background searches. Only the search query and page offset
+go to the public worker. Selection, screening and database operations remain
+on the GTK thread. The review journal uses a separate namespace with hashed
+person and versioned record references. These are pseudonymous, not anonymous.
+Do not include the journal in public support bundles.
+
+``SearchReview.cite`` rechecks the database instance, current handle, revision,
+comparison snapshot, permissions and attached locators. It writes a private
+source, private low-confidence citation and selected person's citation link
+in one ``DbTxn``. It imports no personal assertions. Decisions are independent
+of tree undo. A changed provider result requires fresh consideration.
+
+FamilySearch historical hints
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Leave ``GRAMPS_FS_RECORD_HINTS`` empty unless the deployed application has
+approval for `FamilySearch hinting <https://developers.familysearch.org/main/docs/integrating-hints>`__.
+The values ``beta`` and ``prod`` opt in only to the matching configured
+environment. This is a deployment switch, not permission or a credential.
+A verified session, connected tree, current linked ID and open identity
+review are still required. No password or session belongs in an environment
+template, test fixture or report. The application cannot infer approval
+from a user having an account. A refused request is not retried automatically.
+
+``HistoricalHintRequest`` captures one short-lived read with no reference to
+the database. It uses the approved direct or HTTPS middleware path, requests
+the current user tree and up to 20 historical matches for the linked person,
+then rechecks tree context for non-empty results. It does not request scans
+or record details. The UI displays only pending collection names and provider
+confidence. It rechecks the session, authorisation generation, linkage and
+tree before delivery and browser navigation. Source Linker handles the
+actual decision. Results do not enter local citation, AI or review history.
+
 Comparison, prompts and translations
 -------------------------------------
 
@@ -395,11 +478,22 @@ extension names. The base itself must come from a trusted installation.
 ``RUNTIME_PACKAGES`` and ``UCRT_PACKAGES`` in the builder specify exact
 filenames and SHA-256 digests. Obtain the universal Certifi, urllib3 and
 setuptools wheels from their matching PyPI release files. For Pillow, CPython,
-OpenSSL (both ABI families), SQLite and zlib use the **ucrt64** packages from
+Expat, OpenSSL (both ABI families), SQLite and zlib use the **ucrt64** packages from
 the MSYS2 repository, not Windows CPython wheels or MSVCRT DLLs. Before
 changing a pin, compare PyPI file digests or verify the MSYS2 detached package
 signature against trusted packaging keys and compare repository metadata.
 Retain the source, signer and digest evidence independently of the payload.
+The current Expat 2.11.0-1 candidate is **withheld**, not an approved input.
+The affected ranges of CVE-2026-137951, CVE-2026-137992, CVE-2026-139881,
+CVE-2026-141595 and CVE-2026-141596 include 2.11.0. The package recipe does
+not apply backports. Both portable output paths refuse this pin before
+creating an output. Review a newer signed release, its security fixes and
+licence, then replace the pin and digest together. A version increase alone
+does not demonstrate that all applicable advisories have been resolved.
+The Windows builder checks the four wide position functions needed by the
+bundled ``pyexpat`` extension and the reported DLL version in a short-lived
+process so the build directory can be released. A successful build is not a substitute for
+starting the packaged application and exercising XML import and export.
 
 The builder checks the bytes it actually reads. It replaces the interpreter,
 standard library and selected native extensions as a set, filtering superseded

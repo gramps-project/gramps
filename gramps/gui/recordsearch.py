@@ -1,0 +1,823 @@
+#
+# Gramps - a GTK+/GNOME based genealogy program
+#
+# Copyright (C) 2026  Gramps developers
+#
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 2 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; if not, write to the Free Software
+# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+#
+"""Consent-based catalogue search and evidence review in Connections."""
+
+# -------------------------------------------------------------------------
+# Standard Python modules
+# -------------------------------------------------------------------------
+from __future__ import annotations
+
+from collections.abc import Callable
+from threading import BoundedSemaphore, Event, Thread
+from typing import TYPE_CHECKING, Any
+from weakref import ReferenceType, ref
+
+# -------------------------------------------------------------------------
+# GTK/Gnome modules
+# -------------------------------------------------------------------------
+from gi.repository import Atk, GLib, GObject, Gtk, Pango
+
+# -------------------------------------------------------------------------
+# Gramps modules
+# -------------------------------------------------------------------------
+from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.dbstate import DbState
+from gramps.gen.errors import ValidationError, WindowActiveError
+from gramps.gen.types import PersonHandle
+from gramps.gen.utils.hints import (
+    CLAIM_LABELS,
+    LABELS,
+    HintRecord,
+    HintSettings,
+    assess_hint,
+    order_hints,
+    visible_hint,
+)
+from gramps.gen.utils.recordsearch import (
+    PAGE_SIZE,
+    SearchHit,
+    SearchPage,
+    SearchQuery,
+    search_records,
+)
+from gramps.gen.utils.research import SearchReview
+from gramps.gen.utils.services import SERVICES, Service, Transfer
+
+if TYPE_CHECKING:
+    from gramps.gui.displaystate import DisplayState
+
+_ = glocale.translation.gettext
+_WORKERS = BoundedSemaphore(3)
+_METHODS = {
+    "archives": _("Open Archives · name search"),
+    "match": _("Open Archives · record matches"),
+    "wiki": _("WikiTree · public profiles"),
+    "library": _("Library of Congress · catalogue"),
+    "discovery": _("UK National Archives · Discovery"),
+    "archive": _("Internet Archive · catalogue"),
+    "digitalnz": _("DigitalNZ · catalogue"),
+    "paperspast": _("DigitalNZ · Papers Past subset"),
+    "riksarkivet": _("Riksarkivet · Swedish archives"),
+    "finna": _("Finna · Finnish collections"),
+}
+_DECISIONS = {
+    "ignored": _("Ignored"),
+    "deferred": _("Deferred"),
+    "rejected": _("Rejected"),
+    "reopened": _("Reopened"),
+    "": _("Not reviewed"),
+}
+
+
+def _label(value: str, heading: bool = False) -> Gtk.Label:
+    """Wrap plain text without interpreting provider-supplied markup."""
+    label = Gtk.Label(label=value, xalign=0)
+    label.set_line_wrap(True)
+    label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+    label.set_max_width_chars(50)
+    if heading:
+        label.get_style_context().add_class("gramps-person-section")
+    return label
+
+
+def _actions() -> Gtk.FlowBox:
+    """Allow action rows and comparison columns to stack when space is tight."""
+    flow = Gtk.FlowBox()
+    flow.set_selection_mode(Gtk.SelectionMode.NONE)
+    flow.set_min_children_per_line(1)
+    flow.set_max_children_per_line(3)
+    flow.set_row_spacing(6)
+    flow.set_column_spacing(10)
+    return flow
+
+
+def _button(title: str, callback: Callable[..., None], *args: Any) -> Gtk.Button:
+    """Provide a full-size keyboard action."""
+    button = Gtk.Button(label=title)
+    button.set_size_request(-1, 44)
+    button.connect("clicked", callback, *args)
+    return button
+
+
+def _combo(title: str) -> Gtk.ComboBoxText:
+    """Avoid widening the page to fit the longest provider or result title."""
+    combo = Gtk.ComboBoxText()
+    combo.get_accessible().set_name(title)
+    combo.set_size_request(-1, 44)
+    for renderer in combo.get_cells():
+        renderer.set_property("ellipsize", Pango.EllipsizeMode.END)
+        renderer.set_property("max-width-chars", 36)
+    return combo
+
+
+def _clear(container: Gtk.Container) -> None:
+    """Retire callbacks and all data shown for the previous selection."""
+    for child in container.get_children():
+        child.destroy()
+
+
+def _fetch(
+    target: ReferenceType[RecordSearch], token: Event, query: SearchQuery, offset: int
+) -> None:
+    """Run the network operation without accessing GTK, a tree or a session."""
+    page = None
+    error = ""
+    try:
+        page = search_records(query, offset, token)
+    except ValidationError as failure:
+        error = str(failure)
+    except Exception:
+        error = _("Search could not be completed. No records were changed.")
+    finally:
+        _WORKERS.release()
+    if not token.is_set():
+        GLib.idle_add(_deliver, target, token, page, error)
+
+
+def _deliver(
+    target: ReferenceType[RecordSearch],
+    token: Event,
+    page: SearchPage | None,
+    error: str,
+) -> bool:
+    """Resolve the widget only on the GTK thread."""
+    widget = target()
+    if widget is not None and not token.is_set():
+        widget.finish(token, page, error)
+    return False
+
+
+# -------------------------------------------------------------------------
+# RecordSearch
+# -------------------------------------------------------------------------
+class RecordSearch(Gtk.Box):
+    """Review one bounded page without copying tree data into a query."""
+
+    def __init__(self, dbstate: DbState, uistate: DisplayState) -> None:
+        """Build a local-only initial view; no requests on launch or navigation."""
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.set_border_width(12)
+        self.dbstate, self.uistate = dbstate, uistate
+        self.closed = False
+        self.token: Event | None = None
+        self.review: SearchReview | None = None
+        self.context: tuple[Any, PersonHandle | None] | None = None
+        self.page: SearchPage | None = None
+        self.offset = 0
+        self.rows: list[tuple[SearchHit, dict[str, Any], str]] = []
+        self.pack_start(_label(_("Search public records"), True), False, False, 0)
+        self.pack_start(
+            _label(
+                _(
+                    "Enter only details you may share. No tree fields are filled in or uploaded. Do not enter private, living-person or restricted information."
+                )
+            ),
+            False,
+            False,
+            0,
+        )
+        self.method = _combo(_("Search service"))
+        for code, title in _METHODS.items():
+            self.method.append(code, title)
+        self.pack_start(self.method, False, False, 0)
+        self.fields = _actions()
+        self.pack_start(self.fields, False, False, 0)
+        self.entries: dict[str, Gtk.Entry] = {}
+        self.consent = Gtk.CheckButton()
+        self.consent.set_size_request(-1, 44)
+        self.consent_text = _label("")
+        self.consent.add(self.consent_text)
+        self.pack_start(self.consent, False, False, 0)
+        bar = _actions()
+        self.search = _button(_("Search"), self.cb_search, 0)
+        self.search.get_style_context().add_class("suggested-action")
+        self.cancel = _button(_("Cancel search"), self.cb_cancel)
+        self.cancel.set_sensitive(False)
+        self.search.set_sensitive(False)
+        bar.add(self.search)
+        bar.add(self.cancel)
+        bar.add(_button(_("Clear search"), self.cb_clear))
+        self.pack_start(bar, False, False, 0)
+        self.status = _label("")
+        self.status.get_accessible().set_role(Atk.Role.STATUSBAR)
+        self.pack_start(self.status, False, False, 0)
+        self.results = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.pack_start(self.results, False, False, 0)
+        self.detail = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.pack_start(self.detail, False, False, 0)
+        self.all_results = Gtk.CheckButton(
+            label=_("Include hidden and rejected results")
+        )
+        self.all_results.get_child().set_line_wrap(True)
+        self.all_results.get_child().set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        self.all_results.get_child().show()
+        self.all_results.set_size_request(-1, 44)
+        self.all_results.connect("toggled", self.cb_filter)
+        self.all_results.set_no_show_all(True)
+        self.pack_start(self.all_results, False, False, 0)
+        self.method.connect("changed", self.cb_method)
+        self.consent.connect("toggled", self.cb_consent)
+        self.method.set_active(0)
+        self.history = uistate.get_history("Person")
+        self.subscription = (
+            self.history.connect("active-changed", self.cb_scope)
+            if self.history
+            else None
+        )
+        self.tree_signals = [
+            dbstate.connect(signal, self.cb_scope)
+            for signal in ("no-database", "database-changed")
+        ]
+        self.connect("destroy", self.cb_destroy)
+
+    def cb_scope(self, *args: Any) -> None:
+        """Discard even manually entered fields when the selected person changes."""
+        if not self.closed:
+            self.cb_method(self.method)
+
+    def cb_destroy(self, widget: Gtk.Widget) -> None:
+        """Detach listeners and prevent late requests from reaching another tree."""
+        self.closed = True
+        if self.token is not None:
+            self.token.set()
+        if self.history and self.subscription is not None:
+            self.history.disconnect(self.subscription)
+        for signal in self.tree_signals:
+            self.dbstate.disconnect(signal)
+        self.review = self.context = self.page = None
+        self.rows.clear()
+
+    def cb_method(self, combo: Gtk.ComboBoxText) -> None:
+        """Create only the fields submitted for this exact search method."""
+        self.invalidate("")
+        _clear(self.fields)
+        self.entries.clear()
+        method = combo.get_active_id()
+        if method not in _METHODS:
+            return
+        names = {
+            "terms": (
+                _("Full name")
+                if method in ("archives", "match")
+                else _("Name or keywords")
+            )
+        }
+        if method == "match":
+            names["birth"] = _("Birth year")
+        elif method == "wiki":
+            names = {
+                "terms": _("Given name"),
+                "surname": _("Surname"),
+                "birth": _("Birth date (optional)"),
+                "death": _("Death date (optional)"),
+            }
+        for key, title in names.items():
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            entry = Gtk.Entry()
+            entry.set_width_chars(14)
+            entry.set_size_request(-1, 44)
+            entry.set_max_length(150)
+            entry.get_accessible().set_name(title)
+            if key in ("birth", "death"):
+                entry.set_placeholder_text(
+                    _("YYYY") if method == "match" else _("YYYY-MM-DD")
+                )
+            entry.connect("changed", self.cb_edit)
+            entry.connect("activate", self.cb_activate)
+            caption = _label(title)
+            caption.set_mnemonic_widget(entry)
+            box.pack_start(caption, False, False, 0)
+            box.pack_start(entry, False, False, 0)
+            self.entries[key] = entry
+            self.fields.add(box)
+        self.fields.show_all()
+        prompt = (
+            _("Send these fields to %s when I request a page of results.")
+            % _METHODS[method]
+        )
+        self.consent_text.set_text(prompt)
+        self.consent.get_accessible().set_name(prompt)
+
+    def cb_clear(self, button: Gtk.Button) -> None:
+        """Remove search fields, consent and all provider content."""
+        self.cb_method(self.method)
+        self.entries["terms"].grab_focus()
+
+    def cb_edit(self, entry: Gtk.Entry) -> None:
+        """Do not transfer previous consent to new data."""
+        self.invalidate("")
+
+    def cb_activate(self, entry: Gtk.Entry) -> None:
+        """Permit keyboard submission only with current consent."""
+        if self.search.get_sensitive():
+            self.search.clicked()
+        else:
+            self.consent.grab_focus()
+
+    def cb_consent(self, button: Gtk.CheckButton) -> None:
+        """Withdraw consent immediately and suppress stale replies."""
+        if not button.get_active():
+            self.invalidate("")
+        self.search.set_sensitive(button.get_active() and self.token is None)
+
+    def invalidate(self, message: str) -> None:
+        """Retire the current generation, irrespective of transport completion."""
+        if self.token is not None:
+            self.token.set()
+        self.token = self.review = self.context = self.page = None
+        self.rows.clear()
+        self.consent.set_active(False)
+        self.cancel.set_sensitive(False)
+        self.all_results.hide()
+        self.all_results.set_active(False)
+        _clear(self.results)
+        _clear(self.detail)
+        self.status.set_text(message)
+
+    def cb_cancel(self, button: Gtk.Button) -> None:
+        """A sent request cannot be recalled, but its result is discarded."""
+        self.invalidate(_("Search cancelled. Any reply will be discarded."))
+
+    def scope(self) -> tuple[Any, PersonHandle | None]:
+        """Resolve the selected person only in the currently open tree."""
+        database = self.dbstate.db
+        active = self.uistate.get_active("Person") if database.is_open() else None
+        return database, active or None
+
+    def cb_search(self, button: Gtk.Button, offset: int) -> None:
+        """Snapshot the local review on GTK; send only the separate query."""
+        if self.closed or self.token is not None or not self.consent.get_active():
+            return
+        try:
+            query = SearchQuery(
+                self.method.get_active_id(),
+                **{
+                    key: entry.get_text().strip() for key, entry in self.entries.items()
+                },
+            )
+            query.parameters(offset)
+            database, active = self.scope()
+            if self.context is not None and self.context != (database, active):
+                self.invalidate(_("Selection changed. Review the search fields again."))
+                return
+            review = SearchReview.capture(database, active) if active else None
+        except ValidationError as failure:
+            self.status.set_text(str(failure))
+            return
+        except Exception:
+            self.invalidate(
+                _("The selected record could not be read. No search was sent.")
+            )
+            return
+        if not _WORKERS.acquire(blocking=False):
+            self.status.set_text(
+                _("A previous search is still finishing. Try again shortly.")
+            )
+            return
+        self.review, self.context = review, (database, active)
+        self.offset, self.token, self.page = offset, Event(), None
+        self.rows.clear()
+        _clear(self.results)
+        _clear(self.detail)
+        self.all_results.hide()
+        self.search.set_sensitive(False)
+        self.cancel.set_sensitive(True)
+        self.status.set_text(_("Searching…"))
+        try:
+            Thread(
+                target=_fetch, args=(ref(self), self.token, query, offset), daemon=True
+            ).start()
+        except RuntimeError:
+            _WORKERS.release()
+            self.invalidate(_("The search could not start."))
+
+    def current(self) -> bool:
+        """Never reuse a result when the person, tree or revision changed."""
+        if self.closed:
+            return False
+        try:
+            database, active = self.scope()
+            if self.context == (database, active):
+                if self.review:
+                    self.review.require_current(database, active)
+                return True
+        except Exception:
+            self.invalidate(
+                _("The selected record is no longer available. Search again.")
+            )
+            return False
+        self.invalidate(
+            _("The person or tree changed. Search again to review results.")
+        )
+        return False
+
+    def finish(self, token: Event, page: SearchPage | None, error: str) -> None:
+        """Receive one still-current result from the worker."""
+        if token is not self.token or token.is_set() or not self.current():
+            return
+        self.token = None
+        self.cancel.set_sensitive(False)
+        self.search.set_sensitive(True)
+        self.page = page
+        if page is None:
+            self.status.set_text(error)
+            return
+        self.render()
+
+    def cb_filter(self, button: Gtk.CheckButton) -> None:
+        """Restore hidden candidates without querying the service again."""
+        if self.page and self.current():
+            self.render()
+
+    def render(self) -> None:
+        """Apply native screening settings without writing provider payloads."""
+        page = self.page
+        if page is None:
+            return
+        _clear(self.results)
+        _clear(self.detail)
+        settings = HintSettings.current()
+        local = self.review.local if self.review else None
+        assessed = [assess_hint(local, hit.record, settings) for hit in page.hits]
+        hits = {hit.record.identifier: hit for hit in page.hits}
+        self.rows = []
+        errors = False
+        for result in order_hints(assessed, settings):
+            hit = hits[result["identifier"]]
+            try:
+                state = self.review.decision(hit) if self.review else ""
+            except (OSError, ValueError, TypeError, KeyError):
+                state = "unavailable"
+                errors = True
+            if not local or visible_hint(
+                result,
+                settings,
+                dismissed=state in ("ignored", "rejected"),
+                include_hidden=self.all_results.get_active(),
+            ):
+                self.rows.append((hit, result, state))
+        message = _(
+            "Found: %(total)d · On this page: %(shown)d · Hidden: %(hidden)d · Unavailable or repeated: %(omitted)d"
+        ) % {
+            "total": page.total,
+            "shown": len(self.rows),
+            "hidden": len(page.hits) - len(self.rows),
+            "omitted": page.omitted,
+        }
+        if not page.total:
+            message = _("No records found. Try a different spelling or fewer details.")
+        if errors:
+            message += " " + _(
+                "Some decisions could not be read. Those results are view-only."
+            )
+        self.status.set_text(message)
+        self.all_results.set_visible(bool(local and page.hits))
+        if self.rows:
+            choice = _combo(_("Search results"))
+            for index, (hit, result, state) in enumerate(self.rows):
+                name = " · ".join((*hit.record.names, hit.title))
+                choice.append_text("%d. %s" % (index + 1, name))
+            choice.connect("changed", self.cb_result)
+            self.results.pack_start(choice, False, False, 0)
+            choice.set_active(0)
+        pages = _actions()
+        if self.offset:
+            pages.add(
+                _button(_("Previous page"), self.cb_search, self.offset - PAGE_SIZE)
+            )
+        if page.next_offset is not None:
+            pages.add(_button(_("Next page"), self.cb_search, page.next_offset))
+        self.results.pack_start(pages, False, False, 0)
+        self.results.show_all()
+
+    def cb_result(self, combo: Gtk.ComboBoxText) -> None:
+        """Show the original description and the local comparison as distinct columns."""
+        index = combo.get_active()
+        if not 0 <= index < len(self.rows) or not self.current():
+            return
+        _clear(self.detail)
+        hit, result, state = self.rows[index]
+        self.detail.pack_start(_label(hit.title, True), False, False, 0)
+        comparison = _actions()
+        comparison.set_max_children_per_line(2)
+        comparison.set_homogeneous(True)
+        if self.review:
+            comparison.add(self.column(self.review.local))
+        comparison.add(self.column(hit.record))
+        self.detail.pack_start(comparison, False, False, 0)
+        link = Gtk.LinkButton.new_with_label(hit.locator, _("Inspect original listing"))
+        link.set_size_request(-1, 44)
+        self.detail.pack_start(link, False, False, 0)
+        if self.review is None:
+            self.detail.pack_start(
+                _label(
+                    _(
+                        "Select a person and search again to compare or cite this result."
+                    )
+                ),
+                False,
+                False,
+                0,
+            )
+        else:
+            headline = " · ".join(
+                (
+                    LABELS[result["outcome"]],
+                    _DECISIONS.get(state, _("Decision unavailable")),
+                )
+            )
+            self.detail.pack_start(_label(headline, True), False, False, 0)
+            for reason in (*result["matches"], *result["conflicts"]):
+                self.detail.pack_start(_label(reason), False, False, 0)
+            self.detail.pack_start(
+                _label(
+                    _(
+                        "A lead is not proof of identity. A private citation adds the catalogue link, not facts. Reject, ignore and defer only affect this person's local review."
+                    )
+                ),
+                False,
+                False,
+                0,
+            )
+            if state != "unavailable":
+                self.add_decisions(hit, state)
+        self.detail.show_all()
+
+    @staticmethod
+    def column(record: HintRecord) -> Gtk.Box:
+        """Keep equivalent fields in the same order on both sides."""
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+        box.get_style_context().add_class("gramps-person-card")
+        box.pack_start(_label(record.provider, True), False, False, 0)
+        values = {_("Names"): list(record.names)}
+        for claim, title in CLAIM_LABELS.items():
+            if claim != "occupation":
+                values[title] = [
+                    fact.value
+                    for fact in record.facts
+                    if fact.claim == claim and fact.value
+                ]
+        for caption, entries in values.items():
+            text = "; ".join(entries) or _("Not supplied")
+            box.pack_start(
+                _label(_("%(field)s: %(value)s") % {"field": caption, "value": text}),
+                False,
+                False,
+                0,
+            )
+        return box
+
+    def add_decisions(self, hit: SearchHit, state: str) -> None:
+        """Keep private evidence consent separate from search and identity."""
+        review = self.review
+        if review is None:
+            return
+        actions = _actions()
+        if review.history:
+            if state in ("ignored", "rejected", "deferred"):
+                actions.add(_button(_("Reopen"), self.cb_decide, hit, "reopened"))
+            if state not in ("ignored", "rejected"):
+                for title, action in (
+                    (_("Defer"), "deferred"),
+                    (_("Reject"), "rejected"),
+                    (_("Ignore"), "ignored"),
+                ):
+                    if state != action:
+                        actions.add(_button(title, self.cb_decide, hit, action))
+        self.detail.pack_start(actions, False, False, 0)
+        if state in ("ignored", "rejected"):
+            return
+        if review.database.readonly or review.revision is None:
+            self.detail.pack_start(
+                _label(_("This tree is view-only for evidence attachment.")),
+                False,
+                False,
+                0,
+            )
+            return
+        confirm = Gtk.CheckButton(label=_("I reviewed this source"))
+        confirm.get_child().set_line_wrap(True)
+        confirm.get_child().set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        confirm.set_size_request(-1, 44)
+        accept = _button(_("Add private citation"), self.cb_cite, hit, confirm)
+        confirm.bind_property(
+            "active", accept, "sensitive", GObject.BindingFlags.SYNC_CREATE
+        )
+        self.detail.pack_start(confirm, False, False, 0)
+        self.detail.pack_start(accept, False, False, 0)
+
+    def cb_decide(self, button: Gtk.Button, hit: SearchHit, action: str) -> None:
+        """Apply only to the visible record, without changing the tree."""
+        if self.review and button.get_parent() and self.current():
+            try:
+                self.review.decide(*self.scope(), hit, action)
+                self.render()
+                self.status.set_text(_("Local decision saved: %s") % _DECISIONS[action])
+            except Exception:
+                self.status.set_text(_("Could not save the local review decision."))
+
+    def cb_cite(
+        self, button: Gtk.Button, hit: SearchHit, confirm: Gtk.CheckButton
+    ) -> None:
+        """Retire the snapshot after a write; never retry an ambiguous commit."""
+        if not (
+            self.review
+            and confirm.get_active()
+            and button.get_parent()
+            and self.current()
+        ):
+            return
+        try:
+            self.review.cite(*self.scope(), hit)
+        except ValidationError as failure:
+            self.status.set_text(str(failure))
+            return
+        except Exception:
+            self.invalidate(
+                _(
+                    "Could not confirm the citation. Check the person's sources before retrying."
+                )
+            )
+            return
+        if not self.closed:
+            self.invalidate(_("Private citation added. Use Undo to remove it."))
+
+
+# -------------------------------------------------------------------------
+# ServiceDirectory
+# -------------------------------------------------------------------------
+class ServiceDirectory(Gtk.Box):
+    """Separate local file handoffs from direct searches and external accounts."""
+
+    def __init__(
+        self,
+        dbstate: DbState,
+        uistate: DisplayState,
+        open_search: Callable[[str], None],
+    ) -> None:
+        """Build the service selector from fixed links, without contacting a provider."""
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.set_border_width(12)
+        self.dbstate, self.uistate = dbstate, uistate
+        self.open_search = open_search
+        self.pack_start(_label(_("Find a service"), True), False, False, 0)
+        self.filter = Gtk.SearchEntry()
+        self.filter.set_placeholder_text(_("Filter by service name"))
+        self.filter.get_accessible().set_name(_("Filter by service name"))
+        self.filter.set_size_request(-1, 44)
+        self.pack_start(self.filter, False, False, 0)
+        self.choice = _combo(_("Genealogy service"))
+        self.pack_start(self.choice, False, False, 0)
+        self.details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.pack_start(self.details, False, False, 0)
+        self.status = _label("")
+        self.status.get_accessible().set_role(Atk.Role.STATUSBAR)
+        self.pack_start(self.status, False, False, 0)
+        self.filter.connect("changed", self.cb_filter)
+        self.choice.connect("changed", self.cb_service)
+        self.cb_filter(self.filter)
+
+    def cb_filter(self, entry: Gtk.SearchEntry) -> None:
+        """Resolve names locally and show an explicit empty state."""
+        query = entry.get_text().strip().casefold()
+        selected = self.choice.get_active_id()
+        self.choice.remove_all()
+        matches = [service for service in SERVICES if query in service.name.casefold()]
+        for service in sorted(matches, key=lambda item: item.name.casefold()):
+            self.choice.append(service.name, service.name)
+        if matches:
+            if not selected or not self.choice.set_active_id(selected):
+                self.choice.set_active(0)
+        else:
+            self.status.set_text(
+                _("No services found. Clear the filter to see all services.")
+            )
+
+    def cb_service(self, combo: Gtk.ComboBoxText) -> None:
+        """Never infer credentials or a signed-in state from an available route."""
+        _clear(self.details)
+        self.status.set_text("")
+        service = next(
+            (item for item in SERVICES if item.name == combo.get_active_id()), None
+        )
+        if service is None:
+            return
+        self.details.pack_start(_label(service.name, True), False, False, 0)
+        self.details.pack_start(_label(service.guidance), False, False, 0)
+        actions = _actions()
+        link = Gtk.LinkButton.new_with_label(
+            "https://" + service.site, _("Open website")
+        )
+        link.set_size_request(-1, 44)
+        actions.add(link)
+        if service.search:
+            actions.add(_button(_("Search records"), self.cb_search, service.search))
+            if service.search == "archives":
+                actions.add(_button(_("Find matches"), self.cb_search, "match"))
+        if service.name == "Gramps Web":
+            addons = Gtk.Button(label=_("Manage add-ons"))
+            addons.set_action_name("win.AddonManager")
+            actions.add(addons)
+        self.details.pack_start(actions, False, False, 0)
+        if service.files:
+            self.details.pack_start(
+                _label(_("Manual file exchange"), True), False, False, 0
+            )
+            self.details.pack_start(
+                _label(
+                    _(
+                        "Confirm the format and direction with the service and your plan. These are local file assistants, not verified website transfers. Nothing is uploaded automatically."
+                    )
+                ),
+                False,
+                False,
+                0,
+            )
+            files = _actions()
+            if Transfer.IMPORT in service.files:
+                self.details.pack_start(
+                    _label(
+                        _(
+                            "Back up first. Import into a new, empty tree to review records, duplicates and missing media before combining data."
+                        )
+                    ),
+                    False,
+                    False,
+                    0,
+                )
+                load = Gtk.Button(label=_("Import downloaded file"))
+                load.set_size_request(-1, 44)
+                load.set_action_name("win.Import")
+                files.add(load)
+            if Transfer.EXPORT in service.files:
+                self.details.pack_start(
+                    _label(
+                        _(
+                            "Review privacy filters, living people, consent and restricted records. Share only the reviewed .ged file, not its recovery package. GEDCOM may lose tags, media or other details."
+                        )
+                    ),
+                    False,
+                    False,
+                    0,
+                )
+                files.add(_button(_("Prepare GEDCOM"), self.cb_export, service, "ged"))
+                if service.xml:
+                    files.add(
+                        _button(
+                            _("Prepare Gramps XML"), self.cb_export, service, "gramps"
+                        )
+                    )
+            self.details.pack_start(files, False, False, 0)
+        self.details.show_all()
+
+    def cb_search(self, button: Gtk.Button, method: str) -> None:
+        """Select a blank query on the appropriate search tab."""
+        self.open_search(method)
+
+    def cb_export(self, button: Gtk.Button, service: Service, extension: str) -> None:
+        """Select the precise native exporter without skipping privacy or review pages."""
+        from gramps.gui.plug.export import ExportAssistant
+
+        window = self.get_toplevel()
+        action = (
+            window.lookup_action("Export")
+            if isinstance(window, Gtk.ApplicationWindow)
+            else None
+        )
+        if (
+            not self.dbstate.is_open()
+            or action is None
+            or not action.get_enabled()
+            or service.name != self.choice.get_active_id()
+        ):
+            self.status.set_text(_("Open a tree and check that export is available."))
+            return
+        try:
+            assistant = ExportAssistant(self.dbstate, self.uistate)
+        except WindowActiveError:
+            self.status.set_text(
+                _("Finish the current export before starting another.")
+            )
+            return
+        if not assistant.select_exchange_format(extension):
+            assistant.do_cancel()
+            self.status.set_text(
+                _("The required exporter is unavailable. No file was created.")
+            )

@@ -87,8 +87,46 @@ file in place rather than replacing it with defaults. If another window saved
 changes first, reopen the report or tool to read those choices before editing.
 The verification tool also protects unreadable or externally changed marks.
 
+### Research without changing a tree
+
+Open **Connections → Services** to filter the directory by name. A website
+link does not imply that you have an account, a subscription or an API grant.
+The file buttons open local assistants; they do not send files. Back up the
+original tree and review downloads in an empty tree before combining records.
+Check privacy filters before exporting. Do not upload a Gramps recovery
+package as part of an ordinary GEDCOM transfer.
+
+In **Record search**, choose a catalogue and enter only terms you can share.
+Check the destination and approve sending those fields. Changing a field
+withdraws consent. Cancellation discards replies but cannot recall a sent
+request. Search without a person to inspect results, or select a person first
+to compare the provider's listing with the local record. An empty result,
+a withheld listing and a service refusing access are different outcomes.
+
+Use **Include hidden and rejected results** to reconsider a decision. After
+inspecting the listing, **Add private citation** creates a private source and
+citation attached to the selected person. It does not copy names or dates,
+merge people or accept a website hint. Undo removes the addition. Local
+feedback is separate from tree history. The **Hints** tab keeps approved
+FamilySearch lookups separate; review and decide on FamilySearch itself.
+
+The Windows installer is currently withheld. See the [developer guide](docs/developer_guide.rst)
+for the XML runtime requirement before preparing a Windows distribution.
+
 ```mermaid
 flowchart TD
+    subgraph Catalogue review
+        Terms[Manual terms and destination] --> ConsentSearch{Send this page?}
+        ConsentSearch -->|Yes| Worker[Bounded anonymous request]
+        Worker --> Current{Same person and tree revision?}
+        Current -->|No| Discard[Discard reply]
+        Current -->|Yes| Compare[Compare on the desktop]
+        Compare --> Feedback[Local hashed review reference]
+        Compare --> Cite{User reviewed the listing?}
+        Cite -->|Add private citation| J
+        Linked[Approved FamilySearch session and linked ID] --> Metadata[Pending match metadata]
+        Metadata --> Site[Review on FamilySearch]
+    end
     A[Selected SQLite tree] --> B[Check storage]
     A --> C[Open read-only]
     A --> D[Open for editing]

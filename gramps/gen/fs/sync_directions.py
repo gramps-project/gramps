@@ -41,6 +41,7 @@ from gramps.gen.utils.db import get_birth_or_fallback
 from gramps.gen.utils.db import get_death_or_fallback
 
 from gramps.gen.fs import utils as fs_utilities
+from gramps.gen.fs.utils.linking import resolved_head
 from gramps.gen.fs.policy import require_website_writes
 from gramps.gen.errors import ValidationError
 from gramps.gen.fs.fs_import import deserializer as deserialize
@@ -185,45 +186,8 @@ def _load_attached_person_source_description_ids(
 
 
 def _head_source_description(session: Any, sdid: str) -> Tuple[str, Any]:
-    """head a source description and follow forwarded ids."""
-    sdid = (sdid or "").strip()
-    if not sdid:
-        return sdid, None
-
-    head = getattr(session, "head_url", None)
-    if not callable(head):
-        return sdid, None
-
-    path = f"/platform/sources/descriptions/{sdid}"
-    try:
-        resp = head(path)
-    except Exception:
-        return sdid, None
-
-    while resp is not None and _response_status(resp) == 301:
-        headers = _response_headers(resp)
-
-        new_id = str(headers.get("X-Entity-Forwarded-Id") or "").strip()
-        if not new_id:
-            location = str(
-                headers.get("Location") or headers.get("location") or ""
-            ).strip()
-            if location:
-                match = re.search(r"/descriptions/([^/?#]+)", location)
-                if match:
-                    new_id = match.group(1).strip()
-
-        if not new_id:
-            break
-
-        sdid = new_id
-        path = f"/platform/sources/descriptions/{sdid}"
-        try:
-            resp = head(path)
-        except Exception:
-            break
-
-    return sdid, resp
+    """Resolve source descriptions without following arbitrary locations."""
+    return resolved_head(session, sdid, "source")
 
 
 def _resolve_active_source_description(session: Any, sdid: str) -> Tuple[str, str]:
@@ -704,38 +668,8 @@ def _session_post_json(
 
 
 def _head_person(session: Any, fsid: str) -> Tuple[str, Any]:
-    """head a person endpoint and follow forwarded ids."""
-    fsid = (fsid or "").strip()
-    if not fsid:
-        return fsid, None
-
-    head = getattr(session, "head_url", None)
-    if not callable(head):
-        return fsid, None
-
-    path = f"/platform/tree/persons/{fsid}"
-    try:
-        resp = head(path)
-    except Exception:
-        return fsid, None
-
-    while (
-        resp is not None
-        and _response_status(resp) == 301
-        and "X-Entity-Forwarded-Id" in _response_headers(resp)
-    ):
-        new_id = str(_response_headers(resp).get("X-Entity-Forwarded-Id") or "").strip()
-        if not new_id:
-            break
-
-        fsid = new_id
-        path = f"/platform/tree/persons/{fsid}"
-        try:
-            resp = head(path)
-        except Exception:
-            break
-
-    return fsid, resp
+    """Resolve merged people within the current session."""
+    return resolved_head(session, fsid)
 
 
 def _err_text(resp: Any) -> str:

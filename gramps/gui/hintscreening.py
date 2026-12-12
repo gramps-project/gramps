@@ -24,6 +24,8 @@
 from typing import Any
 from dataclasses import fields
 import logging
+from threading import Event, Thread
+from weakref import ref
 
 # -------------------------------------------------------------------------
 # GTK/Gnome modules
@@ -44,9 +46,16 @@ from gramps.gen.utils.hints import (
     screen_hints,
     visible_hint,
 )
-from gramps.gen.errors import HandleError
+from gramps.gen.errors import HandleError, ValidationError
 from gramps.gen.fs.hints import review_history
+from gramps.gen.fs.recordhints import (
+    HistoricalHint,
+    HistoricalHintRequest,
+    hints_enabled,
+    require_hint_scope,
+)
 from gramps.gen.fs import lifecycle
+from gramps.gen.types import PersonHandle
 from gramps.gui.fs.session import get_active_session
 
 _ = glocale.translation.gettext
@@ -59,7 +68,185 @@ REVIEW_ACTIONS = {
     "rejected": _("Not this person"),
     "reopened": _("Reopened for review"),
     "deferred": _("Review later"),
+    "ignored": _("Ignored"),
 }
+
+
+# -------------------------------------------------------------------------
+# HistoricalHints
+# -------------------------------------------------------------------------
+class HistoricalHints(Gtk.Box):
+    """Transient, approval-gated FamilySearch matches, separate from local hints."""
+
+    def __init__(
+        self, dbstate: Any, uistate: Any, handle: PersonHandle, pid: str
+    ) -> None:
+        """Capture the exact linked person and account, without making a request."""
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.dbstate, self.uistate = dbstate, uistate
+        self.database, self.session = dbstate.db, get_active_session()
+        self.epoch = getattr(self.session, "authorization_epoch", -1)
+        self.generation = lifecycle.generation
+        self.handle, self.pid = handle, pid
+        self.closed = False
+        self.pending: Event | None = None
+        self.start = Gtk.Button(label=_("Check FamilySearch record hints"))
+        self.start.set_size_request(-1, 44)
+        self.start.set_sensitive(hints_enabled(self.session))
+        self.start.connect("clicked", self.cb_fetch)
+        self.pack_start(self.start, False, False, 0)
+        self.status = label(
+            _(
+                "Sends the linked profile ID only on request. Review records and accept or reject matches on FamilySearch."
+            )
+            if self.start.get_sensitive()
+            else _("Requires an approved hinting application and a verified sign-in.")
+        )
+        self.pack_start(self.status, False, False, 0)
+        self.results = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.pack_start(self.results, False, False, 0)
+        self.observer = lifecycle.observe(self.cb_account)
+        self.history = uistate.get_history("Person")
+        self.subscription = (
+            self.history.connect("active-changed", self.cb_expired)
+            if self.history
+            else None
+        )
+        self.signals = [
+            dbstate.connect(signal, self.cb_expired)
+            for signal in ("database-changed", "no-database")
+        ]
+        self.connect("destroy", self.cb_destroy)
+
+    def cb_account(self) -> None:
+        """Discard any pending operation immediately on session invalidation."""
+        if self.pending:
+            self.pending.set()
+        GLib.idle_add(self.cb_expired)
+
+    def cb_expired(self, *args: Any) -> bool:
+        """Remove stale links and never rebind them to another identity."""
+        if not self.closed:
+            if self.pending:
+                self.pending.set()
+            self.pending = None
+            self.start.set_sensitive(False)
+            for child in self.results.get_children():
+                child.destroy()
+            self.status.set_text(
+                _("Selection or account changed. Refresh Connections.")
+            )
+        return False
+
+    def cb_destroy(self, widget: Gtk.Widget) -> None:
+        """Detach all callbacks and prevent display after tree closure."""
+        self.closed = True
+        if self.pending:
+            self.pending.set()
+        lifecycle.unobserve(self.observer)
+        if self.history and self.subscription is not None:
+            self.history.disconnect(self.subscription)
+        for signal in self.signals:
+            self.dbstate.disconnect(signal)
+
+    def current(self) -> bool:
+        """Recheck the account, mapping and review permissions before every use."""
+        if (
+            not self.closed
+            and self.generation == lifecycle.generation
+            and self.database is self.dbstate.db
+            and self.session is not None
+            and self.session is get_active_session()
+            and self.handle == self.uistate.get_active("Person")
+        ):
+            try:
+                require_hint_scope(
+                    self.database, self.handle, self.pid, self.session, self.epoch
+                )
+                return True
+            except Exception:
+                LOG.debug("FamilySearch hint scope could not be verified")
+        self.cb_expired()
+        return False
+
+    def cb_fetch(self, button: Gtk.Button) -> None:
+        """Perform one deliberate lookup with no refresh or sign-in side effects."""
+        if self.pending or self.session is None or not self.current():
+            return
+        try:
+            request = HistoricalHintRequest.prepare(
+                self.database, self.handle, self.pid, self.session, self.epoch
+            )
+        except ValidationError as failure:
+            self.status.set_text(str(failure))
+            return
+        except Exception:
+            self.status.set_text(_("Check FamilySearch access and tree permissions."))
+            return
+        for child in self.results.get_children():
+            child.destroy()
+        token = self.pending = Event()
+        self.start.set_sensitive(False)
+        self.status.set_text(_("Requesting up to 20 pending matches…"))
+        owner = ref(self)
+
+        def cb_ready(hints: tuple[HistoricalHint, ...], error: str) -> bool:
+            """Resolve only the panel that initiated this lookup."""
+            panel = owner()
+            if (
+                panel
+                and token is panel.pending
+                and not token.is_set()
+                and panel.current()
+            ):
+                panel.pending = None
+                panel.start.set_sensitive(True)
+                panel.show_hints(hints, error)
+            return False
+
+        def fetch() -> None:
+            """Keep all database, configuration and widget access on GTK."""
+            try:
+                matches = request.fetch(token)
+            except ValidationError as failure:
+                GLib.idle_add(cb_ready, (), str(failure))
+            except Exception:
+                GLib.idle_add(cb_ready, (), _("FamilySearch hint service unavailable."))
+            else:
+                GLib.idle_add(cb_ready, matches, "")
+
+        try:
+            Thread(target=fetch, daemon=True).start()
+        except RuntimeError:
+            self.pending = None
+            self.start.set_sensitive(True)
+            self.status.set_text(_("Could not start FamilySearch lookup."))
+
+    def show_hints(self, hints: tuple[HistoricalHint, ...], error: str) -> None:
+        """Show collection and provider confidence without displaying record details."""
+        if error or not hints:
+            self.status.set_text(error or _("No pending record hints returned."))
+            return
+        self.status.set_text(
+            _("Pending hints shown: %d (limit 20). Check the original on FamilySearch.")
+            % len(hints)
+        )
+        for hint in hints:
+            caption = hint.collection
+            if hint.confidence is not None:
+                caption += " · " + _("Provider confidence: %d/5") % hint.confidence
+            self.results.pack_start(label(caption), False, False, 0)
+            link = Gtk.LinkButton.new_with_label(
+                hint.review_url, _("Review on FamilySearch")
+            )
+            link.set_size_request(-1, 44)
+            link.connect("activate-link", self.cb_review)
+            self.results.pack_start(link, False, False, 0)
+        self.results.show_all()
+
+    def cb_review(self, link: Gtk.LinkButton) -> bool:
+        """Prevent the default browser action for any stale review link."""
+        return not self.current()
 
 
 def queue_state(entry: dict[str, Any], settings: HintSettings) -> tuple[str, bool]:

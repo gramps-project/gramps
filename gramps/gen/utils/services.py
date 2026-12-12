@@ -1,0 +1,343 @@
+#
+# Gramps - a GTK+/GNOME based genealogy program
+#
+# Copyright (C) 2026  Gramps developers
+#
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 2 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; if not, write to the Free Software
+# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+#
+"""Service directory: local file routes are never remote account permissions."""
+
+# -------------------------------------------------------------------------
+# Standard Python modules
+# -------------------------------------------------------------------------
+from dataclasses import dataclass
+from enum import Flag, auto
+
+# -------------------------------------------------------------------------
+# Gramps modules
+# -------------------------------------------------------------------------
+from gramps.gen.const import GRAMPS_LOCALE as glocale
+
+_ = glocale.translation.gettext
+
+
+# -------------------------------------------------------------------------
+# Transfer
+# -------------------------------------------------------------------------
+class Transfer(Flag):
+    """Directions are from the desktop user's perspective."""
+
+    NONE = 0
+    IMPORT = auto()
+    EXPORT = auto()
+    BOTH = IMPORT | EXPORT
+
+
+# -------------------------------------------------------------------------
+# Service
+# -------------------------------------------------------------------------
+@dataclass(frozen=True)
+class Service:
+    """Only offer a local action when it has a known desktop implementation."""
+
+    name: str
+    site: str
+    files: Transfer = Transfer.NONE
+    guidance: str = ""
+    search: str = ""
+    conditional: bool = False
+    xml: bool = False
+
+
+_ACCOUNT = _(
+    "Use the provider's own account controls. No automatic hints or synchronisation here."
+)
+_ARCHIVE = _(
+    "Search the catalogue on the website. No direct desktop search is configured."
+)
+_KEY = _(
+    "Access arrangements and API credentials must be checked with the provider. No key is requested here."
+)
+_DNA = _("No DNA files are read or transmitted. A DNA test file is not a GEDCOM tree.")
+_HOST = _("Check the version, extensions and permissions on your own server.")
+_CONDITIONAL = _(
+    "Connection not confirmed. Verify current service availability and file support first."
+)
+_BOTH = Transfer.BOTH
+_IN = Transfer.IMPORT
+_OUT = Transfer.EXPORT
+
+SERVICES = (
+    Service(
+        "Ancestry",
+        "www.ancestry.com.au",
+        _BOTH,
+        _(
+            "Use a tree you own. Online hints, media and account access are not transferred with a GEDCOM."
+        ),
+    ),
+    Service(
+        "MyHeritage",
+        "www.myheritage.com",
+        _BOTH,
+        _(
+            "Check tree ownership and plan limits. Smart Matches are not imported through this route."
+        ),
+    ),
+    Service(
+        "FamilySearch",
+        "www.familysearch.org",
+        _OUT,
+        _(
+            "Use Accounts for the native sign-in and comparison. A file upload is not a Family Tree synchronisation."
+        ),
+    ),
+    Service(
+        "Findmypast",
+        "www.findmypast.com.au",
+        _BOTH,
+        _(
+            "Review the selected tree and living-person options. Provider hints remain on the website."
+        ),
+    ),
+    Service(
+        "Geneanet",
+        "en.geneanet.org",
+        _BOTH,
+        _(
+            "Check whether an upload will replace your existing online tree before proceeding."
+        ),
+    ),
+    Service("TheGenealogist / TreeView", "www.thegenealogist.co.uk", _BOTH, _ACCOUNT),
+    Service(
+        "Genes Reunited",
+        "www.genesreunited.co.uk",
+        _BOTH,
+        _("Back up your online tree before replacing it with an uploaded file."),
+    ),
+    Service("Filae", "www.filae.com", _BOTH, _ACCOUNT),
+    Service("Storied", "storied.com", _OUT, _ACCOUNT),
+    Service("ArkivDigital", "www.arkivdigital.net", _BOTH, _ACCOUNT),
+    Service(
+        "Geni",
+        "www.geni.com",
+        _BOTH,
+        _(
+            "Developer access and tree permissions are separate from an ordinary account."
+        ),
+    ),
+    Service(
+        "WikiTree",
+        "www.wikitree.com",
+        _BOTH,
+        _(
+            "Read-only public profiles. Restricted results are omitted. This is not a feed of automatic suggestions."
+        ),
+        "wiki",
+    ),
+    Service(
+        "WeRelate",
+        "www.werelate.org",
+        _BOTH,
+        _("Review shared-tree changes and the scope of downloaded records."),
+    ),
+    Service("RootsFinder", "www.rootsfinder.com", _BOTH, _ACCOUNT),
+    Service("MyTrees.com", "www.mytrees.com", _BOTH, _ACCOUNT),
+    Service(
+        "Family Echo",
+        "www.familyecho.com",
+        _BOTH,
+        _("Select GEDCOM rather than FamilyScript or an HTML copy."),
+    ),
+    Service(
+        "Genealogy Online / Genealogie Online",
+        "www.genealogieonline.nl/en/",
+        _BOTH,
+        _(
+            "Publishing and authorised API access are separate. Check publication privacy first."
+        ),
+    ),
+    Service("Heredis Online", "online.heredis.com", _OUT, _ACCOUNT),
+    Service(
+        "GEDBAS",
+        "gedbas.genealogy.net",
+        _BOTH,
+        _("Check publication and download permissions before exchanging a tree."),
+    ),
+    Service(
+        "MyRootsMagic",
+        "sites.rootsmagic.com",
+        guidance=_("Use the publisher's desktop software for website publication."),
+    ),
+    Service("Famberry", "www.famberry.com", _IN, _ACCOUNT),
+    Service("Treemily", "treemily.com", _BOTH, _ACCOUNT),
+    Service(
+        "ZoomPast",
+        "www.zoompast.com",
+        _BOTH,
+        _("Select an extracted GEDCOM, not an unreviewed website archive."),
+    ),
+    Service("FamTwig", "famtwig.com", _BOTH, _ACCOUNT),
+    Service("Generation Archives", "www.generationarchives.com", _BOTH, _ACCOUNT),
+    Service("MyRooots / My rOoOts", "myrooots.app", _BOTH, _ACCOUNT),
+    Service("Roots", "rootsfamily.org/en/", _OUT, _ACCOUNT),
+    Service(
+        "Leaves",
+        "leaves.family",
+        _BOTH,
+        _(
+            "A remote AI connection is distinct from file exchange. No AI access is granted here."
+        ),
+    ),
+    Service(
+        "Gramps Web",
+        "www.grampsweb.org",
+        _BOTH,
+        _(
+            "Prefer native Gramps XML. Manage synchronisation through the Gramps Web add-on for your own server."
+        ),
+        xml=True,
+    ),
+    Service("webtrees", "webtrees.net", _BOTH, _HOST),
+    Service(
+        "TNG / The Next Generation of Genealogy Sitebuilding",
+        "tngsitebuilding.com",
+        _BOTH,
+        _HOST,
+    ),
+    Service("HuMo-genealogy", "github.com/HuubMons/HuMo-genealogy", _BOTH, _HOST),
+    Service("GeneWeb", "geneweb.tuxfamily.org/wiki/GeneWeb", _BOTH, _HOST),
+    Service(
+        "Betty",
+        "betty.readthedocs.io/stable/",
+        _OUT,
+        _("Review the publication scope before generating a public site."),
+        xml=True,
+    ),
+    Service(
+        "Genea.app",
+        "www.genea.app",
+        _BOTH,
+        _("Review repository visibility before using any separate Git connection."),
+    ),
+    Service(
+        "MapMyRoots",
+        "mapmyroots.com",
+        _BOTH,
+        _(
+            "Check for missing sources, citations and media after conversion. Keep the original."
+        ),
+    ),
+    Service("Trove", "trove.nla.gov.au", guidance=_KEY),
+    Service(
+        "Open Archives / Open Archieven",
+        "www.openarchieven.nl/en/",
+        guidance=_(
+            "Find catalogue entries by name or request matches by name and birth year. A match can concern another participant."
+        ),
+        search="archives",
+    ),
+    Service(
+        "FreeBMD",
+        "www.freebmd.org.uk",
+        _IN,
+        _("Choose a GEDCOM result file rather than a spreadsheet."),
+    ),
+    Service(
+        "UK National Archives / Discovery",
+        "discovery.nationalarchives.gov.uk",
+        guidance=_(
+            "Search catalogue descriptions and references. Digitised content may be held separately."
+        ),
+        search="discovery",
+    ),
+    Service(
+        "US National Archives Catalog / NARA", "catalog.archives.gov", guidance=_KEY
+    ),
+    Service(
+        "Library of Congress",
+        "www.loc.gov",
+        guidance=_(
+            "Item catalogue search. Requests may be refused or rate limited. No images are downloaded."
+        ),
+        search="library",
+    ),
+    Service("Digital Public Library of America / DPLA", "dp.la", guidance=_KEY),
+    Service("Europeana", "www.europeana.eu", guidance=_KEY),
+    Service(
+        "Archives Portal Europe", "www.archivesportaleurope.net", guidance=_ARCHIVE
+    ),
+    Service(
+        "Gallica / Bibliothèque nationale de France",
+        "gallica.bnf.fr",
+        guidance=_ARCHIVE,
+    ),
+    Service(
+        "Internet Archive",
+        "archive.org",
+        guidance=_(
+            "Find item titles and identifiers. No books or media are downloaded."
+        ),
+        search="archive",
+    ),
+    Service(
+        "DigitalNZ",
+        "digitalnz.org",
+        guidance=_(
+            "Search public metadata. Check rights and attribution with the holding institution."
+        ),
+        search="digitalnz",
+    ),
+    Service(
+        "Papers Past",
+        "paperspast.natlib.govt.nz",
+        guidance=_(
+            "Search the Papers Past subset available through DigitalNZ. This does not search the full website."
+        ),
+        search="paperspast",
+    ),
+    Service(
+        "Riksarkivet / Swedish National Archives",
+        "riksarkivet.se",
+        guidance=_(
+            "Search public descriptions and register entries. Only an explicitly identified child is compared by name."
+        ),
+        search="riksarkivet",
+    ),
+    Service(
+        "Finna",
+        "www.finna.fi",
+        guidance=_(
+            "Search collection titles and institutions. If the API refuses access, use the website."
+        ),
+        search="finna",
+    ),
+    Service("FamilyTreeDNA", "www.familytreedna.com", guidance=_DNA),
+    Service("GEDmatch", "www.gedmatch.com", _OUT, _DNA),
+    Service("Living DNA", "livingdna.com", guidance=_DNA),
+    Service("23andMe", "www.23andme.org", guidance=_DNA),
+    Service("Find a Grave", "www.findagrave.com", guidance=_ARCHIVE),
+    Service("BillionGraves", "billiongraves.com", guidance=_ARCHIVE),
+    Service(
+        "TribalPages", "www.tribalpages.com", guidance=_CONDITIONAL, conditional=True
+    ),
+    Service(
+        "OneGreatFamily",
+        "www.onegreatfamily.com",
+        guidance=_CONDITIONAL,
+        conditional=True,
+    ),
+    Service("Treelines", "www.treelines.com", guidance=_CONDITIONAL, conditional=True),
+)

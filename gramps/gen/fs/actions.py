@@ -31,6 +31,7 @@ from typing import Any
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.errors import HandleError
 from gramps.gen.fs import utils as fs_utilities
+from gramps.gen.fs.utils.linking import resolved_head
 from gramps.gen.lib import Attribute, AttributeType, ChildRef, Family, Person
 
 logger = logging.getLogger(__name__)
@@ -317,36 +318,8 @@ def _strip_unknowns_inplace(data: Any) -> None:
 
 
 def _resolve_redirected_fsid(session, fsid: str) -> str:
-    """Follow FamilySearch redirect headers until we land on the current id."""
-    fsid = (fsid or "").strip()
-    if not fsid:
-        return fsid
-
-    head = getattr(session, "head_url", None)
-    if not callable(head):
-        return fsid
-
-    try:
-        path = f"/platform/tree/persons/{fsid}"
-        resp = head(path)
-        while resp is not None and getattr(resp, "status_code", None) == 301:
-            headers = getattr(resp, "headers", {}) or {}
-            forwarded = headers.get("X-Entity-Forwarded-Id") or headers.get(
-                "x-entity-forwarded-id"
-            )
-            if not forwarded:
-                break
-            fsid = str(forwarded).strip()
-            path = f"/platform/tree/persons/{fsid}"
-            resp = head(path)
-    except Exception:
-        logger.debug(
-            "Failed to resolve redirected FamilySearch ID for fsid=%s",
-            fsid,
-            exc_info=True,
-        )
-
-    return fsid
+    """Use the last confirmed ID, never a partial redirect chain."""
+    return resolved_head(session, fsid)[0]
 
 
 def _ensure_status_schema(db) -> None:

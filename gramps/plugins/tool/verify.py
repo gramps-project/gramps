@@ -191,7 +191,8 @@ class VerifyFamily:
 
 
 class VerifyPerson:
-    def __init__(self, db, person: Person):
+    def __init__(self, db: DbReadBase | None, person: Person | None) -> None:
+        """Prepare an empty verification record for a missing or filtered person."""
         self.handle = ""
         self.birth_date = [0, 0]
         self.death_date = [0, 0]
@@ -210,7 +211,7 @@ class VerifyPerson:
         self.parent_family_handle_list = {}
         self.events_in_wrong_order = False
 
-        if person is None:
+        if person is None or db is None:
             return
 
         self.handle = person.get_handle()
@@ -226,6 +227,8 @@ class VerifyPerson:
         prev_date = 0
         for event_ref in person.get_event_ref_list():
             event = db.get_event_from_handle(event_ref.ref)
+            if event is None:
+                continue
             date_obj = event.get_date_object()
             if date_obj and date_obj.get_day() != 0 and date_obj.get_month() != 0:
                 if prev_date > date_obj.get_sort_value() > 0:

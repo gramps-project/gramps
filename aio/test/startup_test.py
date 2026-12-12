@@ -78,6 +78,7 @@ class StartupTest(unittest.TestCase):
             "keyring/__init__.pyc",
             "jaraco_context-6.0.0.dist-info/METADATA",
             "win32ctypes/__init__.py",
+            "libexpat-1.dll",
         ):
             self.assertTrue(portable._retired(name), name)
         for name in (
@@ -87,6 +88,55 @@ class StartupTest(unittest.TestCase):
             "pipeline.py",
         ):
             self.assertFalse(portable._retired(name), name)
+
+    def test_affected_xml_package_cannot_create_an_output(self) -> None:
+        """Both Windows delivery paths reject affected packages before writing."""
+        for version in ("2.8.4", "2.9.0", "2.11.0"):
+            packages = {"expat-" + version + "-1": ("fixture", ("libexpat-1.dll",))}
+            with (
+                self.subTest(version=version),
+                patch.object(portable, "UCRT_PACKAGES", packages),
+                patch.object(portable, "_reserved_target") as reserve,
+            ):
+                for build in (portable.build, portable.build_setup):
+                    with self.assertRaisesRegex(ValueError, "withheld"):
+                        build("fictional", Path.cwd(), Path.cwd(), None)
+                reserve.assert_not_called()
+
+    def test_xml_runtime_requires_wide_position_functions(self) -> None:
+        """An incompatible XML library must stop the build before delivery."""
+        symbols = [
+            "XML_GetCurrentByteIndex64",
+            "XML_GetCurrentColumnNumber64",
+            "XML_GetCurrentLineNumber64",
+            "XML_GetInputContext64",
+        ]
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(subprocess, "run") as run,
+        ):
+            library = Path(folder).resolve()
+            (library / "libexpat-1.dll").touch()
+            for index, missing in enumerate(symbols, 1):
+                run.return_value = subprocess.CompletedProcess(
+                    [], index, b"expat_2.11.0"
+                )
+                with (
+                    self.subTest(missing=missing),
+                    self.assertRaisesRegex(ValueError, missing),
+                ):
+                    portable._check_xml_runtime(library)
+            run.return_value = subprocess.CompletedProcess([], 0, b"expat_2.8.4")
+            with self.assertRaisesRegex(ValueError, "pinned release"):
+                portable._check_xml_runtime(library)
+            with patch.object(
+                portable,
+                "UCRT_PACKAGES",
+                {"expat-9.9.9-1": ("fixture", ("libexpat-1.dll",))},
+            ):
+                run.return_value = subprocess.CompletedProcess([], 0, b"expat_9.9.9")
+                portable._require_xml_package()
+                portable._check_xml_runtime(library)
 
     @unittest.skipUnless(sys.version_info >= (3, 14), "Python 3.14 runtime builder")
     def test_credential_library_integrity(self) -> None:

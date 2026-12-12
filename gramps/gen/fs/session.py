@@ -928,7 +928,8 @@ class Session(requests.Session, FamilySearchSession):
             cloned["headers"] = dict(headers)
         return cloned
 
-    def _ensure_api_headers(self, kwargs):
+    def _ensure_api_headers(self, kwargs: dict[str, Any]) -> None:
+        """Apply only the credentials for the configured API route."""
         headers = kwargs.setdefault("headers", {})
         if not any(k.lower() == "accept" for k in headers.keys()):
             headers["accept"] = "application/x-fs-v1+json"
@@ -1126,8 +1127,13 @@ class Session(requests.Session, FamilySearchSession):
     def post_url(self, url, data=None, headers=None):
         return self.post(url, data=data, headers=headers or {})
 
-    def head_url(self, url, headers=None):
-        return self.head(url, headers=headers or {})
+    def head_url(
+        self, url: str, headers: dict[str, str] | None = None
+    ) -> requests.Response:
+        """Bound metadata reads and leave forward resolution to the caller."""
+        return self.head(
+            url, headers=headers or {}, timeout=(5, 15), allow_redirects=False
+        )
 
     @property
     def logged(self) -> bool:

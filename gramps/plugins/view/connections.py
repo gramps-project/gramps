@@ -43,7 +43,8 @@ from gramps.gen.fs.policy import ORIGIN_TAG
 from gramps.gen.plug._pluginreg import PluginData
 from gramps.gen.types import PersonHandle
 from gramps.gui.configure import GrampsPreferences
-from gramps.gui.hintscreening import HintQueue
+from gramps.gui.hintscreening import HintQueue, HistoricalHints
+from gramps.gui.recordsearch import RecordSearch, ServiceDirectory
 from gramps.gui.displaystate import DisplayState
 from gramps.gui.fs.session import get_active_session
 from gramps.gui.integrationstatus import (
@@ -210,7 +211,7 @@ class ConnectionsView(PageView):
         status, logged = familysearch_status()
         providers = {
             "WikiTree": _(
-                "Read-only provider API. A native account/import adapter has not been installed; website changes stay on WikiTree."
+                "Search public profiles in Record search. Account access, automatic suggestions and website changes stay on WikiTree."
             ),
             "Gramps Web": _(
                 "Manage the installed Gramps Web synchronisation add-on through Add-ons or Tools. Account and server settings remain in its native configuration."
@@ -234,7 +235,7 @@ class ConnectionsView(PageView):
         catalogue.pack_start(account_list, False, False, 0)
         for provider, state in (
             ("FamilySearch", status),
-            ("WikiTree", _("Connector not installed")),
+            ("WikiTree", _("Read-only search")),
             ("Gramps Web", _("Managed by add-on")),
             ("Geni", _("Access to verify")),
         ):
@@ -270,7 +271,7 @@ class ConnectionsView(PageView):
             (
                 (_("Account"), familysearch_account()),
                 (_("Linked to"), tree),
-                (_("Hints"), _("Connector required")),
+                (_("Hints"), _("Application approval required")),
                 (_("Review local changes"), _("Individual choices in comparison")),
             )
         ):
@@ -320,7 +321,7 @@ class ConnectionsView(PageView):
         notice.pack_start(
             connection_text(
                 _(
-                    "Compare tree profiles and import selected sources. Historical-record hints require a connector."
+                    "Compare tree profiles and import selected sources. Approved applications can check record hints in Hints."
                 ),
                 "gramps-caption",
             ),
@@ -401,7 +402,7 @@ class ConnectionsView(PageView):
         hints = self.card(
             _("Hints and matches"),
             _(
-                "Tree-profile comparison is available from a person's Connections tab. Historical-record hints require a provider-approved hint connector; an unavailable service is not a zero-result search."
+                "Compare linked tree profiles here. Historical-record hints require provider approval. Use Record search for public catalogues."
             ),
         )
         database = self.dbstate.db
@@ -440,6 +441,13 @@ class ConnectionsView(PageView):
             stale_status,
         )
         hints.pack_start(compare, False, False, 0)
+        if active_handle and fsid:
+            hints.pack_start(
+                HistoricalHints(self.dbstate, self.uistate, active_handle, fsid),
+                False,
+                False,
+                0,
+            )
         identity = Gtk.Button(label=_("Review a FamilySearch identity"))
         identity.set_sensitive(
             bool(logged and self.dbstate.is_open() and not database.readonly)
@@ -555,11 +563,23 @@ class ConnectionsView(PageView):
             False,
             0,
         )
+        search_panel = RecordSearch(self.dbstate, self.uistate)
+
+        def cb_open_search(method: str) -> None:
+            """Switch to an empty search without sending or reusing any fields."""
+            if self.tabs is not None:
+                search_panel.method.set_active_id(method)
+                self.tabs.set_current_page(self.tabs.page_num(search_panel))
+                search_panel.cb_clear(search_panel.search)
+
+        directory = ServiceDirectory(self.dbstate, self.uistate, cb_open_search)
         for title, content in (
             (_("Accounts"), accounts),
             (_("Hints"), hints),
             (_("Activity"), activity),
             (_("Data controls"), controls_page),
+            (_("Record search"), search_panel),
+            (_("Services"), directory),
         ):
             self.tabs.append_page(content, Gtk.Label(label=title))
         self.body.show_all()

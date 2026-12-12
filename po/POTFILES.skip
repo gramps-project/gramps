@@ -760,6 +760,7 @@ gramps/gui/fs/test/compare_gtk_test.py
 gramps/gui/fs/test/manager_test.py
 gramps/gui/fs/test/review_test.py
 gramps/gen/utils/test/research_test.py
+gramps/gen/utils/test/recordsearch_test.py
 gramps/plugins/view/test/__init__.py
 gramps/plugins/view/test/evidenceworkspace_test.py
 gramps/plugins/view/test/relview_test.py
@@ -785,12 +786,14 @@ gramps/gui/test/bookmarks_test.py
 gramps/gui/test/sidebarfilter_test.py
 gramps/gui/fs/test/sourceinspector_test.py
 gramps/gen/fs/test/policy_test.py
+gramps/gen/fs/test/recordhints_test.py
 gramps/gen/fs/test/tags_test.py
 gramps/gen/fs/test/tree_test.py
 gramps/gen/utils/test/hints_test.py
 gramps/gen/utils/test/researchplan_test.py
 gramps/gen/utils/packages.py
 gramps/gui/test/hintscreening_test.py
+gramps/gui/test/recordsearch_test.py
 gramps/plugins/export/test/exportgedcom_test.py
 gramps/gen/plug/_importanalysis.py
 gramps/gen/plug/_thumbnailer.py

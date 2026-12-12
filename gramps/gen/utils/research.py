@@ -33,13 +33,136 @@ from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.db import DbTxn
 from gramps.gen.db.base import DbReadBase, DbWriteBase
 from gramps.gen.errors import HandleError, ValidationError
-from gramps.gen.lib import Citation
+from gramps.gen.lib import Citation, Person, Source
 from gramps.gen.plug.report import Bibliography
 from gramps.gen.plug.utils import get_cite
 from gramps.gen.types import AnyHandle, CitationHandle, EventHandle, PersonHandle
+from gramps.gen.utils.hints import HintHistory, HintRecord, fingerprint, local_record
+from gramps.gen.utils.recordsearch import SearchHit
 
 _ = glocale.translation.gettext
 LOG = logging.getLogger(__name__)
+
+
+# -------------------------------------------------------------------------
+# SearchReview
+# -------------------------------------------------------------------------
+@dataclass(frozen=True)
+class SearchReview:
+    """Bind a review to one selected person, open tree and revision."""
+
+    database: DbWriteBase
+    handle: PersonHandle
+    revision: int | None
+    local: HintRecord
+    history: HintHistory | None
+
+    @classmethod
+    def capture(cls, database: DbWriteBase, handle: PersonHandle) -> "SearchReview":
+        """Keep the selected record and all local context on the caller's thread."""
+        if not database.is_open() or not handle:
+            raise ValidationError(_("Select a person in an open family tree."))
+        person = database.get_person_from_handle(handle)
+        if person is None:
+            raise HandleError(handle)
+        path = database.get_save_path()
+        history = (
+            HintHistory(fingerprint(["public-catalogues-v1", str(path)]))
+            if path
+            else None
+        )
+        return cls(
+            database,
+            handle,
+            getattr(database, "has_changed", None),
+            local_record(database, person),
+            history,
+        )
+
+    def require_current(
+        self, database: DbReadBase, active: PersonHandle | None
+    ) -> Person:
+        """Check again immediately before a decision, including after undo or reload."""
+        if (
+            database is self.database
+            and database.is_open()
+            and active == self.handle
+            and getattr(database, "has_changed", None) == self.revision
+        ):
+            person = database.get_person_from_handle(self.handle)
+            if person is not None and local_record(database, person) == self.local:
+                return person
+        raise ValidationError(
+            _("The person or tree changed. Review the search results again.")
+        )
+
+    def _identity(self, hit: SearchHit) -> tuple[str, str, str]:
+        """Keep search terms, profile names and provider payloads out of history."""
+        return (
+            hit.record.provider,
+            fingerprint([hit.record.identifier, hit.record.version]),
+            fingerprint(self.handle),
+        )
+
+    def decision(self, hit: SearchHit) -> str:
+        """Only apply remembered decisions to the same version of a lead."""
+        if self.history is None:
+            return ""
+        actions = self.history.actions(self.history.key(*self._identity(hit)))
+        return str(actions[-1]["action"]) if actions else ""
+
+    def decide(
+        self,
+        database: DbReadBase,
+        active: PersonHandle | None,
+        hit: SearchHit,
+        action: str,
+    ) -> None:
+        """Record reversible research choices outside both the tree and provider."""
+        self.require_current(database, active)
+        if self.history is None or action not in {
+            "deferred",
+            "rejected",
+            "ignored",
+            "reopened",
+        }:
+            raise ValidationError(_("The decision cannot be saved for this tree."))
+        self.history.record_action(*self._identity(hit), action)
+
+    def cite(
+        self, database: DbWriteBase, active: PersonHandle | None, hit: SearchHit
+    ) -> CitationHandle:
+        """Add a private catalogue citation without changing personal facts."""
+        person = deepcopy(self.require_current(database, active))
+        if database.readonly or self.revision is None:
+            raise ValidationError(
+                _("The family tree is not writable or lacks revision tracking.")
+            )
+        if self.decision(hit) in ("rejected", "ignored"):
+            raise ValidationError(_("Reopen this result before adding evidence."))
+        for handle in person.get_citation_list():
+            existing = database.get_citation_from_handle(handle)
+            if existing and existing.get_page() == hit.locator:
+                raise ValidationError(
+                    _("This person already has a citation for that record.")
+                )
+        source = Source()
+        source.set_privacy(True)
+        source.set_title("%s · %s" % (hit.record.provider, hit.title))
+        source.set_publication_info(
+            _("Catalogue entry retrieved %s; original not verified.") % hit.retrieved
+        )
+        citation = Citation()
+        citation.set_privacy(True)
+        citation.set_confidence_level(Citation.CONF_LOW)
+        citation.set_page(hit.locator)
+        with DbTxn(_("Attach private catalogue citation"), database) as transaction:
+            database.add_source(source, transaction)
+            citation.set_reference_handle(source.handle)
+            database.add_citation(citation, transaction)
+            person.add_citation(citation.handle)
+            database.commit_person(person, transaction)
+        return CitationHandle(citation.handle)
 
 
 def citation_text(database: DbReadBase, citation: Citation) -> str | None:

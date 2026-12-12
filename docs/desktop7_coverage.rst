@@ -92,6 +92,12 @@ Workflow contracts
 19. **Integrations.** ``lifecycle_test``, ``viewmanager_fs_test`` and the
     separate ``test_familysearch_sync_schema`` suite exercise session changes,
     transactional linkage and schema compatibility without live credentials.
+    ``gen/utils/test/recordsearch_test`` and ``gui/test/recordsearch_test``
+    exercise fictional responses, consent withdrawal, stale delivery, anonymous
+    browsing, scoped review and SQLite citation rollback, undo and redo.
+    ``recordhints_test`` covers the FamilySearch deployment, account, link,
+    redirect and tree boundaries using a simulated transport. The directory
+    checks do not establish account access or completed website transfers.
 20. **Add-ons.** ``registration_test``, ``plugincatalogue_test``, ``windows_test``,
     ``requirements_test`` and ``pypi_test`` cover local review without execution,
     catalogue validation, linked requirements, update rollback, shared module

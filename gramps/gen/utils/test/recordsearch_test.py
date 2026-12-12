@@ -1,0 +1,502 @@
+#
+# Gramps - a GTK+/GNOME based genealogy program
+#
+# Copyright (C) 2026  Gramps developers
+#
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 2 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; if not, write to the Free Software
+# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+#
+"""Fictional provider contracts and private citation transactions."""
+
+# -------------------------------------------------------------------------
+# Standard Python modules
+# -------------------------------------------------------------------------
+from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Event
+from typing import Any
+import unittest
+from unittest.mock import MagicMock, patch
+from urllib.parse import parse_qs, urlsplit
+
+# -------------------------------------------------------------------------
+# Gramps modules
+# -------------------------------------------------------------------------
+from gramps.gen.db import DbTxn
+from gramps.gen.db.utils import make_database
+from gramps.gen.errors import ValidationError
+from gramps.gen.lib import Person
+from gramps.gen.utils import recordsearch
+from gramps.gen.utils.hints import HintHistory, HintSettings, assess_hint
+from gramps.gen.utils.recordsearch import SearchQuery, parse_page, search_records
+from gramps.gen.utils.research import SearchReview
+
+
+def profile() -> dict[str, Any]:
+    """Return independent copies of an entirely fictional catalogue entry."""
+    return {
+        "Id": 900001,
+        "Name": "Fictionalzz-91",
+        "FirstName": "Quintus",
+        "LastNameAtBirth": "Fictionalzz",
+        "BirthDate": "1818-00-00",
+        "DeathDate": "1892-10-01",
+        "BirthLocation": "Imaginary Vale",
+        "DataStatus": {"BirthDate": "before", "DeathDate": "certain"},
+    }
+
+
+def wiki(*records: dict[str, Any]) -> list[dict[str, Any]]:
+    """Wrap fictional records in the public search response envelope."""
+    return [{"matches": list(records), "status": 0, "start": 0, "total": len(records)}]
+
+
+# -------------------------------------------------------------------------
+# RecordContractTest
+# -------------------------------------------------------------------------
+class RecordContractTest(unittest.TestCase):
+    """Ensure catalogue responses cannot invent facts or disclose local metadata."""
+
+    def test_incomplete_and_untrusted_profiles(self) -> None:
+        """Do not reconstruct withheld data or interpret pre-date as exact."""
+        page = parse_page(
+            "wiki",
+            wiki(
+                {"Id": 9},
+                profile(),
+                profile(),
+                dict(profile(), Name="../../redirect-9"),
+                dict(profile(), Id=4, FirstName="fake\u202erecord"),
+            ),
+        )
+        self.assertEqual((len(page.hits), page.omitted, page.total), (1, 4, 5))
+        entry = page.hits[0]
+        self.assertEqual(entry.record.names, ("Quintus Fictionalzz",))
+        self.assertIsNone(entry.record.facts[0].years)
+        self.assertIn("before", entry.record.facts[0].value)
+        self.assertEqual(entry.record.facts[-1].years, (1892, 1892))
+        self.assertEqual(entry.locator, "https://www.wikitree.com/wiki/Fictionalzz-91")
+
+    def test_match_does_not_copy_submitted_fields(self) -> None:
+        """Only returned claims can contribute to comparison."""
+        row = {
+            "uri": "https://www.openarchieven.nl/abc:fictional-1",
+            "eventtype": "Birth",
+            "eventplace": "Nowhere",
+            "archive": "Fictional Register",
+        }
+        rows = [row] + [
+            dict(row, uri=url)
+            for url in (
+                "https://www.openarchieven.nl.evil.invalid/a:b",
+                "https://www.openarchieven.nl@evil.invalid/a:b",
+                "file:///example",
+                "https://www.openarchieven.nl/a:b?token=secret",
+            )
+        ]
+        page = parse_page(
+            "match",
+            {
+                "query": {"name": "Never put this in evidence", "birthyear": 1818},
+                "response": {"docs": rows, "number_found": 5},
+            },
+        )
+        self.assertEqual(page.omitted, 4)
+        self.assertNotIn("Never put this", repr(page.hits))
+        self.assertEqual(page.hits[0].record.names, ())
+        self.assertEqual(page.hits[0].record.facts, ())
+        self.assertIn("Nowhere", page.hits[0].title)
+
+    def test_archive_participants_and_empty_results(self) -> None:
+        """Retain different roles in one document and tolerate omitted empty docs."""
+        self.assertEqual(
+            parse_page("archives", {"response": {"number_found": 0}}).hits, ()
+        )
+        rows = [
+            {
+                "pid": str(index),
+                "url": "https://www.openarchieven.nl/zz:abc/en",
+                "relationtype": "Witness",
+                "personname": "Test Person",
+                "eventdate": {"year": 1850, "month": 1, "day": 6},
+            }
+            for index in range(10)
+        ]
+        page = parse_page("archives", {"response": {"docs": rows, "number_found": 12}})
+        self.assertEqual(len(page.hits), 10)
+        self.assertEqual(page.next_offset, 10)
+        self.assertIn("1850-01-06", page.hits[0].title)
+        self.assertFalse(page.hits[0].record.facts)
+
+    def test_library_metadata_is_not_a_name(self) -> None:
+        """Retain the catalogue title only for supported item addresses."""
+        rows = [
+            {
+                "title": "A fictional register",
+                "url": "https://www.loc.gov/item/fictional/",
+            },
+            {"title": "Other site", "url": "https://else.invalid/item/fictional/"},
+        ]
+        page = parse_page("library", {"results": rows, "pagination": {"total": 2}})
+        self.assertEqual(page.omitted, 1)
+        self.assertFalse(page.hits[0].record.names)
+        self.assertEqual(SearchQuery("library", "test").parameters(10)["sp"], "2")
+
+    def test_archives_filter_metadata_without_inventing_personal_facts(self) -> None:
+        """Respect collection filters, partner credit and immutable host boundaries."""
+        row = {
+            "id": 19,
+            "title": "Imaginary Times",
+            "collection": ["Papers Past"],
+            "content_partner": ["Fictional Library"],
+            "source_url": "https://evil.invalid",
+        }
+        data = {
+            "search": {
+                "page": 1,
+                "result_count": 2,
+                "results": [row, dict(row, id=20, collection=[])],
+            }
+        }
+        papers = parse_page("paperspast", data)
+        self.assertEqual(len(papers.hits), 1)
+        self.assertEqual(papers.hits[0].locator, "https://digitalnz.org/records/19")
+        self.assertIn("Fictional Library", papers.hits[0].title)
+        self.assertEqual(len(parse_page("digitalnz", data).hits), 2)
+        self.assertEqual(
+            SearchQuery("paperspast", "test").parameters()["and[collection][]"],
+            "Papers Past",
+        )
+        for method, response, target in (
+            (
+                "discovery",
+                {
+                    "records": [
+                        {
+                            "id": "ZZ123",
+                            "reference": "ZZ 1/2",
+                            "title": "Fictional archive",
+                        }
+                    ],
+                    "count": 1,
+                },
+                "https://discovery.nationalarchives.gov.uk/details/r/ZZ123",
+            ),
+            (
+                "archive",
+                {
+                    "responseHeader": {"status": 0},
+                    "response": {
+                        "numFound": 1,
+                        "start": 0,
+                        "docs": [
+                            {"identifier": "zz-fictional", "title": "Fictional archive"}
+                        ],
+                    },
+                },
+                "https://archive.org/details/zz-fictional",
+            ),
+        ):
+            hit = parse_page(method, response).hits[0]
+            self.assertEqual(hit.locator, target)
+            self.assertFalse(hit.record.names or hit.record.facts)
+
+    def test_riksarkivet_birth_and_baptism_are_not_interchangeable(self) -> None:
+        """Keep uncertain dates and parents separate from the named child."""
+        row = {
+            "id": "fake123",
+            "objectType": "Register",
+            "type": "BirthRecord",
+            "caption": "Imaginary register",
+            "metadata": {
+                "childsName": "Quintus Fictionalzz",
+                "fathersName": "Other Fictionalzz",
+                "date": "1818, birth or baptism",
+                "parish": "Imaginary Parish",
+            },
+            "_links": {"html": "https://sok.riksarkivet.se/register/fake123"},
+        }
+        payload = {
+            "totalHits": 13,
+            "offset": 10,
+            "hits": 3,
+            "items": [
+                row,
+                dict(row, id="fake124", type="MarriageRecord"),
+                dict(row, _links={"html": "https://sok.riksarkivet.se.invalid/"}),
+            ],
+        }
+        query = SearchQuery("riksarkivet", "Quintus Fictionalzz")
+        self.assertEqual(query.parameters(10)["offset"], "10")
+        page = parse_page("riksarkivet", payload, 10)
+        self.assertEqual(page.omitted, 1)
+        birth, marriage = page.hits
+        self.assertEqual(birth.record.names, ("Quintus Fictionalzz",))
+        self.assertFalse(birth.record.facts or marriage.record.names)
+        self.assertIn("birth or baptism", birth.title)
+        self.assertNotIn("Other Fictionalzz", repr(page))
+        with self.assertRaises(ValidationError):
+            parse_page("riksarkivet", payload)
+        with self.assertRaises(ValidationError):
+            parse_page("riksarkivet", dict(payload, hits=4), 10)
+
+    def test_finna_credits_and_request_fields(self) -> None:
+        """Only request public title, ID and institution metadata on each page."""
+        with (
+            patch.dict(recordsearch._NEXT, {}, clear=True),
+            patch.object(recordsearch, "build_opener") as builder,
+        ):
+            response = builder.return_value.open.return_value.__enter__.return_value
+            response.status = 200
+            response.getheader.return_value = "identity"
+            response.read1.side_effect = [
+                b'{"status":"OK","resultCount":12,"records":['
+                b'{"id":"fictional.123","title":"Imaginary book",'
+                b'"institutions":[{"translated":"Test Library"}]},'
+                b'{"id":"fictional../redirect","title":"Bad link"}]}',
+                b"",
+            ]
+            page = search_records(SearchQuery("finna", "fictional"), 10, Event())
+            address = urlsplit(builder.return_value.open.call_args.args[0].full_url)
+            self.assertEqual(address.hostname, "api.finna.fi")
+            fields = parse_qs(address.query)
+            self.assertEqual(fields["field[]"], ["id", "title", "institutions"])
+            self.assertEqual(fields["page"], ["2"])
+        self.assertEqual(page.omitted, 1)
+        self.assertEqual(
+            page.hits[0].locator, "https://www.finna.fi/Record/fictional.123"
+        )
+        self.assertIn("Test Library", page.hits[0].title)
+        self.assertFalse(page.hits[0].record.names)
+        with self.assertRaises(ValidationError):
+            parse_page("finna", {"status": "ERROR", "resultCount": 0, "records": []})
+
+    def test_invalid_event_dates_and_wrong_pages(self) -> None:
+        """A day without a month cannot become a month or a January date."""
+        rows = [
+            {"url": "https://www.openarchieven.nl/zz:abc/en", "eventdate": event}
+            for event in ({"year": 1850, "day": 3}, {"year": 1850, "month": 14})
+        ]
+        data = {"query": {"start": 0}, "response": {"docs": rows, "number_found": 12}}
+        self.assertEqual(parse_page("archives", data).omitted, 2)
+        with self.assertRaises(ValidationError):
+            parse_page("archives", data, 10)
+        with self.assertRaises(ValidationError):
+            parse_page(
+                "library", {"pagination": {"current": 2, "total": 0}, "results": []}
+            )
+        self.assertEqual(
+            parse_page("wiki", wiki(dict(profile(), BirthDate="1818-00-12"))).omitted, 1
+        )
+
+    def test_errors_are_not_empty_searches(self) -> None:
+        """Reject bad statuses, counts, pagination and unknown operations."""
+        for method, data in (
+            ("wiki", []),
+            ("wiki", [dict(wiki()[0], status=False)]),
+            ("wiki", [dict(wiki()[0], start=5)]),
+            ("wiki", wiki(*[profile()] * 11)),
+            ("archives", {"response": {"number_found": 2}}),
+            ("match", {"error_code": 21}),
+            ("other", {}),
+            ("library", None),
+        ):
+            with self.subTest(method=method), self.assertRaises(ValidationError):
+                parse_page(method, data)
+
+    def test_only_allowed_search_terms_leave_grampstree(self) -> None:
+        """Inspect the actual request and verify cancellation before transport."""
+        query = SearchQuery("wiki", "Imaginary & Co", "O'Example", "1804-02-29")
+        with (
+            patch.dict(recordsearch._NEXT, {}, clear=True),
+            patch.object(recordsearch, "build_opener") as builder,
+        ):
+            response = builder.return_value.open.return_value.__enter__.return_value
+            response.status = 200
+            response.getheader.return_value = "identity"
+            response.read1.side_effect = [
+                b'[{"status":0,"matches":[],"total":0,"start":0}]',
+                b"",
+            ]
+            self.assertEqual(search_records(query, 0, Event()).total, 0)
+            request = builder.return_value.open.call_args.args[0]
+            address = urlsplit(request.full_url)
+            self.assertEqual(address.hostname, "api.wikitree.com")
+            self.assertEqual(parse_qs(address.query)["FirstName"], [query.terms])
+            self.assertFalse(request.has_header("Cookie"))
+            self.assertFalse(request.has_header("Authorization"))
+            cancelled = Event()
+            cancelled.set()
+            with self.assertRaises(ValidationError):
+                search_records(SearchQuery("archives", "test"), 0, cancelled)
+            builder.return_value.open.assert_called_once()
+
+    def test_bad_fields_never_issue_requests(self) -> None:
+        """Hidden fields, invalid dates and caller-supplied endpoints fail closed."""
+        with patch.object(recordsearch, "build_opener") as builder:
+            for query in (
+                SearchQuery("wiki", "One", "Two", "1818-02-29"),
+                SearchQuery("match", "One", birth="18x8"),
+                SearchQuery("archives", "Test", death="1900-01-01"),
+                SearchQuery("library", "Invalid\nname"),
+                SearchQuery("https://example.invalid/", "Test"),
+            ):
+                with self.assertRaises(ValidationError):
+                    search_records(query, 0, Event())
+            builder.assert_not_called()
+
+    def test_response_boundaries_and_error_redaction(self) -> None:
+        """Do not follow redirections or surface search terms from transport errors."""
+        for status, body in (
+            (302, b""),
+            (429, b""),
+            (200, b"X" * (1024 * 1024 + 1)),
+            (200, b'{"response":{},"response":{"number_found":0}}'),
+            (200, b"\xff"),
+            (200, TimeoutError("secret")),
+        ):
+            with (
+                self.subTest(status=status),
+                patch.dict(recordsearch._NEXT, {}, clear=True),
+                patch.object(recordsearch, "build_opener") as builder,
+            ):
+                response = builder.return_value.open.return_value.__enter__.return_value
+                response.status = status
+                response.getheader.return_value = "identity"
+                response.read1.side_effect = [body, b""]
+                with self.assertRaises(ValidationError) as failure:
+                    search_records(SearchQuery("archives", "secret"), 0, Event())
+                self.assertNotIn("secret", str(failure.exception))
+                if status != 200:
+                    response.read1.assert_not_called()
+        response = MagicMock(status=302)
+        self.assertIs(
+            recordsearch._NoRedirects().https_response(MagicMock(), response), response
+        )
+
+
+# -------------------------------------------------------------------------
+# SearchReviewTest
+# -------------------------------------------------------------------------
+class SearchReviewTest(unittest.TestCase):
+    """Use the real SQLite undo journal, without a live tree or provider."""
+
+    def setUp(self) -> None:
+        """Bind an anonymous catalogue entry to a fictional local person."""
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.directory = Path(folder.name)
+        self.database = make_database("sqlite")
+        self.database.load(folder.name)
+        self.addCleanup(self.database.close)
+        self.person = Person()
+        self.person.get_primary_name().set_first_name("Quintus Fictionalzz")
+        self.other = Person()
+        with DbTxn("Fictional record review", self.database) as txn:
+            self.database.add_person(self.person, txn)
+            self.database.add_person(self.other, txn)
+        self.active = self.person.handle
+        self.hit = parse_page("wiki", wiki(profile())).hits[0]
+        self.review = replace(
+            SearchReview.capture(self.database, self.active),
+            history=HintHistory("fictional", self.directory / "decisions"),
+        )
+
+    def test_decisions_do_not_copy_provider_or_tree_information(self) -> None:
+        """Remember the version without making review outcomes into evidence."""
+        review = self.review
+        self.assertTrue(
+            assess_hint(review.local, self.hit.record, HintSettings())["matches"]
+        )
+        for action in ("deferred", "ignored", "rejected", "reopened"):
+            review.decide(self.database, self.active, self.hit, action)
+            self.assertEqual(review.decision(self.hit), action)
+            if action in ("ignored", "rejected"):
+                with self.assertRaises(ValidationError):
+                    review.cite(self.database, self.active, self.hit)
+        changed = parse_page("wiki", wiki(dict(profile(), BirthLocation="Other"))).hits[
+            0
+        ]
+        self.assertEqual(review.decision(changed), "")
+        files = list((self.directory / "decisions").rglob("*.json"))
+        self.assertTrue(files)
+        for path in files:
+            value = path.read_text(encoding="utf-8")
+            self.assertNotIn("Fictionalzz", value)
+            self.assertNotIn(self.active, value)
+            self.assertNotIn("Imaginary Vale", value)
+        self.assertEqual(self.database.get_number_of_sources(), 0)
+
+    def test_private_evidence_is_a_single_undo_step(self) -> None:
+        """Keep facts untouched, prevent duplicates and restore the full record."""
+        database = self.database
+        before = database.get_person_from_handle(self.active).serialize()
+        handle = self.review.cite(database, self.active, self.hit)
+        person = database.get_person_from_handle(self.active)
+        self.assertEqual(person.get_citation_list(), [handle])
+        self.assertFalse(person.get_event_ref_list())
+        citation = database.get_citation_from_handle(handle)
+        source = database.get_source_from_handle(citation.get_reference_handle())
+        self.assertTrue(source.get_privacy() and citation.get_privacy())
+        self.assertIn("WikiTree", source.get_title())
+        self.assertIn(self.hit.retrieved, source.get_publication_info())
+        self.assertEqual(citation.get_page(), self.hit.locator)
+        with self.assertRaises(ValidationError):
+            SearchReview.capture(database, self.active).cite(
+                database, self.active, self.hit
+            )
+        database.undo()
+        self.assertEqual(
+            database.get_person_from_handle(self.active).serialize(), before
+        )
+        self.assertEqual(database.get_number_of_sources(), 0)
+        self.assertEqual(database.get_number_of_citations(), 0)
+        database.redo()
+        self.assertEqual(
+            database.get_person_from_handle(self.active).get_citation_list(), [handle]
+        )
+
+    def test_stale_or_readonly_target_cannot_change_tree(self) -> None:
+        """Reject changed selections, revisions, database instances and permissions."""
+        database = self.database
+        for target, active in (
+            (database, self.other.handle),
+            (MagicMock(), self.active),
+        ):
+            with self.assertRaises(ValidationError):
+                self.review.cite(target, active, self.hit)
+        with (
+            patch.object(database, "readonly", True),
+            self.assertRaises(ValidationError),
+        ):
+            self.review.cite(database, self.active, self.hit)
+        with DbTxn("Fictional revision", database) as txn:
+            database.add_person(Person(), txn)
+        with self.assertRaises(ValidationError):
+            self.review.cite(database, self.active, self.hit)
+        self.assertEqual(database.get_number_of_sources(), 0)
+
+    def test_failed_owner_commit_leaves_no_orphans(self) -> None:
+        """Roll back source and citation together if the owner commit fails."""
+        with (
+            patch.object(self.database, "commit_person", side_effect=OSError()),
+            self.assertRaises(OSError),
+        ):
+            self.review.cite(self.database, self.active, self.hit)
+        self.assertEqual(self.database.get_number_of_sources(), 0)
+        self.assertEqual(self.database.get_number_of_citations(), 0)
+        self.assertFalse(
+            self.database.get_person_from_handle(self.active).get_citation_list()
+        )

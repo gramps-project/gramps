@@ -1,4 +1,18 @@
-Desktop edition 7.0.0 — 12 December 2026
+Desktop edition 7.0.0 — development update, 13 December 2026
+* feat(connections): Find 60 services, distinguish manual transfers from
+  account access and preselect a native GEDCOM or Gramps XML exporter.
+* feat(research): Search Open Archives, WikiTree, Discovery, Internet Archive,
+  DigitalNZ, the Papers Past subset, Riksarkivet, Finna and the Library of
+  Congress catalogue. Availability depends on the service and its policies.
+  Review results beside a selected person, reject, ignore, defer or reopen
+  a lead and add a private citation in one undoable step. No automatic sends.
+* feat(familysearch): Offer contextual review of pending historical hints
+  only for approved applications. Keep record decisions on FamilySearch.
+* fix(familysearch): Bound forwarded IDs, never store an intermediate link
+  and remove unused website probes and their response-body logging.
+* fix(windows): Require the Expat library used by the embedded XML parser
+  instead of inheriting an incompatible copy from the base GTK runtime.
+  Windows delivery is withheld pending a reviewed, signed security update.
 * fix(storage): Read and write compact UTF-8 JSON without a binary JSON
   extension. Reject duplicate fields, out-of-range integers, non-finite
   numbers, unexpected record types and persisted object caches. Keep missing

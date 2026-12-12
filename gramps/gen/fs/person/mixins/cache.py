@@ -31,6 +31,7 @@ LOG = logging.getLogger(__name__)
 
 from gramps.gen.fs import tree
 from gramps.gen.fs import lifecycle
+from gramps.gen.fs.utils.linking import resolved_head
 from gramps.gen.fs.fs_import import deserializer as deserialize
 
 _ = glocale.translation.gettext
@@ -267,11 +268,9 @@ class CacheMixin:
             lifecycle.invalidate()
         generation = lifecycle.generation
         if fsid not in fs_tree._persons:
-            response = fs_session.head_url(f"/platform/tree/persons/{fsid}")
+            fsid, _response = resolved_head(fs_session, fsid)
             if generation != lifecycle.generation:
                 return deserialize.Person()
-            if response is not None and response.status_code == 301:
-                fsid = response.headers.get("X-Entity-Forwarded-Id", fsid)
             fs_tree.add_persons([fsid])
         if with_relatives and fsid in fs_tree._persons:
             self._hydrate_relative_payloads(fsid, fs_tree, fs_session)

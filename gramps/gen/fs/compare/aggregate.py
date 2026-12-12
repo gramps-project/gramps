@@ -21,7 +21,6 @@
 from __future__ import annotations
 
 import email.utils
-import logging
 import time
 from typing import Any, Optional, Tuple
 
@@ -31,6 +30,7 @@ from gramps.gen.lib import EventType, Person
 from gramps.gen.fs import db_familysearch
 from gramps.gen.fs import tree
 from gramps.gen.fs import utils as fs_utilities
+from gramps.gen.fs.utils.linking import resolved_head
 
 from .comparators import (
     compare_fact,
@@ -40,8 +40,6 @@ from .comparators import (
     compare_parents,
     compare_spouses,
 )
-
-logger = logging.getLogger(__name__)
 
 _ = glocale.translation.gettext
 
@@ -80,8 +78,9 @@ def compare_fs_to_gramps(
     persist: bool = True,
 ):
     """
-    stores comparison timestamps/flags on the Person
-    via db_familysearch.FSStatusDB (JSON attribute blob).
+    Store comparison flags without probing private website match endpoints.
+
+    Keep dupdoc for existing callers; it never contributed to the saved result.
     """
     db_state = db_familysearch.FSStatusDB(db, gr_person.handle)
     db_state.get()
@@ -99,14 +98,7 @@ def compare_fs_to_gramps(
     if getattr(fs_person, "id", None):
         db_state.fsid = fs_person.id
 
-    FS_Family = FS_Essentials = FS_Facts = FS_Parents = FS_Dup = FS_Dok = False
-
-    tag_fs_dok = db.get_tag_from_name("FS_Dok")
-    if tag_fs_dok and tag_fs_dok.handle in gr_person.tag_list:
-        FS_Dok = True
-    tag_fs_dup = db.get_tag_from_name("FS_Dup")
-    if tag_fs_dup and tag_fs_dup.handle in gr_person.tag_list:
-        FS_Dup = True
+    FS_Family = FS_Essentials = FS_Facts = FS_Parents = False
 
     # core comparisons
     rows: list[Any] = []
@@ -238,63 +230,38 @@ def compare_fs_to_gramps(
         not hasattr(fs_person, "_last_modified")
         or not getattr(fs_person, "_last_modified", 0)
     ):
-        path = "/platform/tree/persons/" + fs_person.id
-        r = fs_session.head_url(path)
-
-        while (
-            r is not None
-            and getattr(r, "status_code", 0) == 301
-            and hasattr(r, "headers")
-            and "X-Entity-Forwarded-Id" in r.headers
-        ):
-            fsid = r.headers["X-Entity-Forwarded-Id"]
-            fs_utilities.link_gramps_fs_id(db, gr_person, fsid)
-            fs_person.id = fsid
-            path = "/platform/tree/persons/" + fs_person.id
-            r = fs_session.head_url(path)
-
-        if r is not None and hasattr(r, "headers"):
-            if "Last-Modified" in r.headers:
-                fs_person._last_modified = int(
-                    time.mktime(email.utils.parsedate(r.headers["Last-Modified"]))
+        original_id = fs_person.id
+        resolved, response = resolved_head(fs_session, original_id)
+        if response is None or response.status_code not in (200, 204):
+            return
+        if resolved != original_id:
+            if not db.is_open() or db.readonly or fs_session is not tree._fs_session:
+                return
+            current = db.get_person_from_handle(gr_person.handle)
+            if (
+                not current
+                or current.serialize() != gr_person.serialize()
+                or fs_utilities.get_fsftid(current) != original_id
+            ):
+                return
+            fs_utilities.link_gramps_fs_id(db, gr_person, resolved)
+            fs_person.id = resolved
+            db_state.fsid = resolved
+        if "Last-Modified" in response.headers:
+            try:
+                modified = email.utils.parsedate_to_datetime(
+                    response.headers["Last-Modified"]
                 )
-            if "Etag" in r.headers:
-                fs_person._etag = r.headers["Etag"]
+                fs_person._last_modified = int(modified.timestamp())
+            except (TypeError, ValueError, OSError, OverflowError):
+                fs_person._last_modified = 0
+        if "Etag" in response.headers:
+            fs_person._etag = response.headers["Etag"]
 
     if not hasattr(fs_person, "_last_modified"):
         fs_person._last_modified = 0
 
     FS_Identical = not (FS_Family or FS_Essentials or FS_Facts or FS_Parents)
-
-    # optionally query for potential duplicates/documents
-    if getattr(fs_person, "id", None) and dupdoc and fs_session is not None:
-        path = "/platform/tree/persons/" + fs_person.id + "/matches"
-        r = fs_session.head_url(path, {"Accept": "application/x-gedcomx-atom+json"})
-        if r and getattr(r, "status_code", 0) == 200:
-            FS_Dup = True
-        if r and getattr(r, "status_code", 0) != 200:
-            FS_Dup = False
-
-        path = (
-            "https://www.familysearch.org/service/tree/tree-data/record-matches/"
-            + fs_person.id
-        )
-        r = fs_session.get_url(path, {"Accept": "application/json"})
-        if r and getattr(r, "status_code", 0) == 200:
-            try:
-                js = r.json()
-                if (
-                    js
-                    and "data" in js
-                    and "matches" in js["data"]
-                    and len(js["data"]["matches"]) >= 1
-                ):
-                    FS_Dok = True
-                else:
-                    FS_Dok = False
-            except Exception as e:
-                logger.warning("WARNING: corrupted file from %s, error: %s", path, e)
-                logger.debug("Response content: %s", getattr(r, "content", b""))
 
     # Update persistent status store
     now = int(time.time())

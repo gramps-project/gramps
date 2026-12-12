@@ -39,11 +39,14 @@ from uuid import uuid4
 # -------------------------------------------------------------------------
 from gramps.gen.config import config
 from gramps.gen.const import GRAMPS_LOCALE as glocale, USER_DATA
+from gramps.gen.datehandler import displayer as date_display
+from gramps.gen.lib import Date, EventType, Person
 
 _ = glocale.translation.gettext
 LOG = logging.getLogger(__name__)
 METHOD = "native-documentary-screening-2"
 MODES = ("off", "basic", "standard", "strong_first")
+REVIEW_ACTIONS = {"applied", "failed", "rejected", "reopened", "deferred", "ignored"}
 LABELS = {
     "unscreened": _("Unscreened"),
     "recommended": _("Recommended for review"),
@@ -150,6 +153,132 @@ def fingerprint(value: Any) -> str:
     return sha256(
         json.dumps(value, sort_keys=True, ensure_ascii=False).encode()
     ).hexdigest()
+
+
+def year_interval(date: Date | None) -> tuple[int, int] | None:
+    """Respect qualified years; leave non-Gregorian and free text unresolved."""
+    if (
+        date is None
+        or date.get_calendar() != Date.CAL_GREGORIAN
+        or not date.get_year_valid()
+        or date.get_quality() != Date.QUAL_NONE
+    ):
+        return None
+    year = date.get_year()
+    modifier = date.get_modifier()
+    if modifier == Date.MOD_BEFORE:
+        boundary = (
+            year
+            if date.get_month() and (date.get_month(), date.get_day()) != (1, 1)
+            else year - 1
+        )
+        return (-9999, boundary)
+    if modifier == Date.MOD_AFTER:
+        boundary = (
+            year
+            if date.get_month() and (date.get_month(), date.get_day()) != (12, 31)
+            else year + 1
+        )
+        return (boundary, 9999)
+    if modifier in (Date.MOD_RANGE, Date.MOD_SPAN):
+        end = date.get_stop_year()
+        return (min(year, end), max(year, end)) if end else None
+    if modifier != Date.MOD_NONE:
+        # About/estimated dates have no justified fixed-width interval.
+        return None
+    return year, year
+
+
+def local_record(database: Any, person: Person) -> HintRecord:
+    """Read only the person, directly linked relatives and event assertions."""
+    names = tuple(
+        sorted(
+            {
+                name.get_regular_name()
+                for name in [person.get_primary_name(), *person.get_alternate_names()]
+                if name.get_regular_name()
+            }
+        )
+    )
+    facts: list[HintFact] = []
+    for reference in person.get_event_ref_list():
+        if not reference.get_role().is_primary():
+            continue
+        event = database.get_event_from_handle(reference.ref)
+        if event is None:
+            continue
+        kind = {
+            EventType.BIRTH: "birth",
+            EventType.DEATH: "death",
+            EventType.OCCUPATION: "occupation",
+        }.get(int(event.type))
+        if not kind:
+            continue
+        evidence = tuple(
+            sorted(set(event.get_citation_list() + reference.get_citation_list()))
+        )
+        if kind == "occupation":
+            facts.append(
+                HintFact(
+                    "occupation",
+                    event.get_description(),
+                    evidence_ids=evidence,
+                    identifier=event.handle,
+                )
+            )
+            continue
+        date = event.get_date_object()
+        facts.append(
+            HintFact(
+                kind + ":date",
+                date_display.display(date),
+                year_interval(date),
+                evidence,
+                event.handle,
+            )
+        )
+        place = (
+            database.get_place_from_handle(event.get_place_handle())
+            if event.get_place_handle()
+            else None
+        )
+        facts.append(
+            HintFact(
+                kind + ":place",
+                place.get_name().get_value() if place else "",
+                evidence_ids=evidence,
+                identifier=event.handle,
+            )
+        )
+    relatives: list[tuple[str, str]] = []
+    for handle in person.get_parent_family_handle_list():
+        family = database.get_family_from_handle(handle)
+        for role, relative_handle in (
+            ("father", family.get_father_handle()),
+            ("mother", family.get_mother_handle()),
+        ):
+            if relative_handle:
+                relative = database.get_person_from_handle(relative_handle)
+                relatives.append((role, relative.get_primary_name().get_regular_name()))
+    for handle in person.get_family_handle_list():
+        family = database.get_family_from_handle(handle)
+        for relative_handle in (family.get_father_handle(), family.get_mother_handle()):
+            if relative_handle and relative_handle != person.handle:
+                relative = database.get_person_from_handle(relative_handle)
+                relatives.append(
+                    ("spouse", relative.get_primary_name().get_regular_name())
+                )
+        for child_ref in family.get_child_ref_list():
+            child = database.get_person_from_handle(child_ref.ref)
+            relatives.append(("child", child.get_primary_name().get_regular_name()))
+    return HintRecord(
+        "Gramps",
+        person.handle,
+        fingerprint(person.serialize()),
+        names,
+        tuple(sorted(facts, key=repr)),
+        tuple(sorted(relatives)),
+    )
 
 
 def assess_hint(
@@ -536,7 +665,7 @@ class HintHistory:
         items: list[dict[str, str]] | None = None,
     ) -> None:
         """Append an itemised local receipt; never imply a remote or undo result."""
-        if action not in {"applied", "failed", "rejected", "reopened", "deferred"}:
+        if action not in REVIEW_ACTIONS:
             raise ValueError("Invalid review action")
         key = self.offer(provider, identifier, person)
         self._save(
@@ -561,8 +690,7 @@ class HintHistory:
             value = json.loads(path.read_text(encoding="utf-8"))
             if (
                 not isinstance(value, dict)
-                or value.get("action")
-                not in {"applied", "failed", "rejected", "reopened", "deferred"}
+                or value.get("action") not in REVIEW_ACTIONS
                 or not isinstance(value.get("recorded_at"), str)
                 or not isinstance(value.get("items"), list)
                 or any(

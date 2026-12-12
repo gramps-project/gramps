@@ -1,0 +1,639 @@
+#
+# Gramps - a GTK+/GNOME based genealogy program
+#
+# Copyright (C) 2026  Gramps developers
+#
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 2 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; if not, write to the Free Software
+# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+#
+"""Explicit, anonymous catalogue searches with no tree or account access."""
+
+# -------------------------------------------------------------------------
+# Standard Python modules
+# -------------------------------------------------------------------------
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, datetime, timezone
+from http.client import HTTPException, HTTPResponse
+import json
+import re
+from threading import Event, Lock
+from time import monotonic
+from typing import Any
+from urllib.parse import quote, urlencode
+from urllib.request import HTTPErrorProcessor, Request, build_opener
+
+# -------------------------------------------------------------------------
+# Gramps modules
+# -------------------------------------------------------------------------
+from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.errors import ValidationError
+from gramps.gen.utils.hints import HintFact, HintRecord, HintSource, fingerprint
+
+_ = glocale.translation.gettext
+PAGE_SIZE = 10
+MAX_RESPONSE = 1024 * 1024
+MAX_OFFSET = 990
+_ENDPOINTS = {
+    "match": "https://api.openarchieven.nl/1.0/records/match.json",
+    "archives": "https://api.openarchieven.nl/1.1/records/search.json",
+    "wiki": "https://api.wikitree.com/api.php",
+    "library": "https://www.loc.gov/search/",
+    "discovery": "https://discovery.nationalarchives.gov.uk/API/search/v1/records",
+    "archive": "https://archive.org/advancedsearch.php",
+    "digitalnz": "https://api.digitalnz.org/v3/records.json",
+    "paperspast": "https://api.digitalnz.org/v3/records.json",
+    "riksarkivet": "https://data.riksarkivet.se/api/records",
+    "finna": "https://api.finna.fi/v1/search",
+}
+_LOCK = Lock()
+_NEXT: dict[str, float] = {}
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\ud800-\udfff]")
+_INVALID = _("The service returned an unexpected response. No records were added.")
+
+
+# -------------------------------------------------------------------------
+# SearchQuery
+# -------------------------------------------------------------------------
+@dataclass(frozen=True)
+class SearchQuery:
+    """Only manually supplied search fields may cross the network boundary."""
+
+    method: str
+    terms: str
+    surname: str = ""
+    birth: str = ""
+    death: str = ""
+
+    def parameters(self, offset: int = 0) -> dict[str, str]:
+        """Validate the chosen contract and reject hidden or unrelated fields."""
+        if (
+            self.method not in _ENDPOINTS
+            or type(offset) is not int
+            or not 0 <= offset <= MAX_OFFSET
+            or offset % PAGE_SIZE
+            or not self.terms.strip()
+            or any(
+                len(value) > 150 or _CONTROL.search(value)
+                for value in (self.terms, self.surname, self.birth, self.death)
+            )
+            or (self.method != "wiki" and (self.surname or self.death))
+            or (self.method not in ("match", "wiki") and self.birth)
+        ):
+            raise ValidationError(_("Check the search terms and page number."))
+        if self.method == "match":
+            if offset or not re.fullmatch(r"[1-9][0-9]{3}", self.birth):
+                raise ValidationError(_("Enter a four-digit birth year."))
+            return {"name": self.terms, "birthyear": self.birth, "lang": "en"}
+        if self.method == "archives":
+            return {
+                "name": self.terms,
+                "lang": "en",
+                "number_show": str(PAGE_SIZE),
+                "start": str(offset),
+            }
+        page = str(1 + offset // PAGE_SIZE)
+        if self.method == "riksarkivet":
+            return {
+                "text": self.terms,
+                "offset": str(offset),
+                "limit": str(PAGE_SIZE),
+            }
+        if self.method == "finna":
+            return {
+                "lookfor": self.terms,
+                "limit": str(PAGE_SIZE),
+                "page": page,
+                "field[]": "id,title,institutions",
+            }
+        if self.method == "discovery":
+            return {
+                "SearchQuery": self.terms,
+                "Page": page,
+                "ResultsPageSize": str(PAGE_SIZE),
+                "ReturnHighlighted": "false",
+            }
+        if self.method == "archive":
+            return {
+                "q": self.terms,
+                "fl[]": "identifier,title",
+                "rows": str(PAGE_SIZE),
+                "page": page,
+                "output": "json",
+            }
+        if self.method in ("digitalnz", "paperspast"):
+            params = {
+                "text": self.terms,
+                "page": page,
+                "per_page": str(PAGE_SIZE),
+                "fields": "id,title,content_partner,source_url,collection",
+            }
+            if self.method == "paperspast":
+                params["and[collection][]"] = "Papers Past"
+            return params
+        if self.method == "library":
+            return {
+                "q": self.terms,
+                "fo": "json",
+                "at": "results,pagination",
+                "c": str(PAGE_SIZE),
+                "sp": page,
+            }
+        if not self.surname.strip():
+            raise ValidationError(_("Enter a given name and surname."))
+        params = {
+            "action": "searchPerson",
+            "appId": "GrampsDesktopResearch",
+            "FirstName": self.terms,
+            "LastName": self.surname,
+            "fields": (
+                "Id,Name,FirstName,LastNameAtBirth,BirthDate,BirthLocation,"
+                "DeathDate,DeathLocation,DataStatus"
+            ),
+            "limit": str(PAGE_SIZE),
+            "start": str(offset),
+        }
+        for key, value in (("BirthDate", self.birth), ("DeathDate", self.death)):
+            if value:
+                try:
+                    if date.fromisoformat(value).isoformat() != value:
+                        raise ValueError
+                except ValueError:
+                    raise ValidationError(
+                        _("Use YYYY-MM-DD or leave the date blank.")
+                    ) from None
+                params[key] = value
+        return params
+
+
+# -------------------------------------------------------------------------
+# SearchHit
+# -------------------------------------------------------------------------
+@dataclass(frozen=True)
+class SearchHit:
+    """Keep the provider's description separate from comparable personal claims."""
+
+    record: HintRecord
+    title: str
+    retrieved: str
+
+    @property
+    def locator(self) -> str:
+        """Return the canonical public record link, never the search URL."""
+        return self.record.sources[0].locator
+
+
+# -------------------------------------------------------------------------
+# SearchPage
+# -------------------------------------------------------------------------
+@dataclass(frozen=True)
+class SearchPage:
+    """Distinguish withheld or unsupported results from no matches."""
+
+    hits: tuple[SearchHit, ...]
+    total: int
+    omitted: int
+    next_offset: int | None
+
+
+def _text(value: object, maximum: int = 512) -> str:
+    """Allow missing fields without rendering untrusted structure or controls."""
+    if value is None:
+        return ""
+    if not isinstance(value, str) or len(value) > maximum or _CONTROL.search(value):
+        raise ValueError
+    return value.strip()
+
+
+def _number(value: object) -> int:
+    """Require a real count rather than treating errors or booleans as zero."""
+    if type(value) is not int or not 0 <= value < 2**63:
+        raise ValueError
+    return value
+
+
+def _hit(
+    provider: str,
+    identifier: str,
+    url: str,
+    title: str,
+    names: tuple[str, ...] = (),
+    facts: tuple[HintFact, ...] = (),
+) -> SearchHit:
+    """Version returned metadata only, without inferring a match or inspection."""
+    record = HintRecord(
+        provider,
+        identifier,
+        fingerprint([title, url, names, [(fact.claim, fact.value) for fact in facts]]),
+        names,
+        facts,
+        sources=(HintSource(identifier, url),),
+    )
+    return SearchHit(
+        record, title, datetime.now(timezone.utc).isoformat(timespec="seconds")
+    )
+
+
+def _archive_hit(row: dict[str, Any], match: bool) -> SearchHit:
+    """Archive event time and place may describe a relative, not the subject."""
+    url = _text(row.get("uri" if match else "url"))
+    link = re.fullmatch(
+        r"https://www\.openarchieven\.nl/([A-Za-z0-9_-]+:[A-Za-z0-9_-]+)(?:/en)?", url
+    )
+    if not link:
+        raise ValueError
+    identifier = link[1]
+    details = [_text(row.get(key)) for key in ("archive", "sourcetype", "eventtype")]
+    name = ""
+    if not match:
+        name = _text(row.get("personname"))
+        role = _text(row.get("relationtype"))
+        participant = _text(row.get("pid"))
+        identifier += "/" + (participant or fingerprint([name, role]))
+        details.append(role)
+        event = row.get("eventdate")
+        if event:
+            if not isinstance(event, dict):
+                raise ValueError
+            year, month, day = (
+                _number(event.get(key, 0)) for key in ("year", "month", "day")
+            )
+            if year or month or day:
+                if not year or (day and not month):
+                    raise ValueError
+                date(year, month or 1, day or 1)
+                details.append(
+                    f"{year:04d}"
+                    + (f"-{month:02d}" if month else "")
+                    + (f"-{day:02d}" if day else "")
+                )
+    details.append(_text(row.get("eventplace")))
+    title = " · ".join(filter(None, details)) or link[1]
+    return _hit("Open Archives", identifier, url, title, (name,) if name else ())
+
+
+def _wiki_hit(row: dict[str, Any]) -> SearchHit:
+    """Never reconstruct withheld profiles or turn approximate dates into facts."""
+    profile = _text(row.get("Name"))
+    identifier = _number(row["Id"])
+    if not identifier or not re.fullmatch(r"[\w.'’ -]+-[1-9][0-9]*", profile):
+        raise ValueError
+    url = "https://www.wikitree.com/wiki/" + quote(profile, safe="")
+    first, last = _text(row.get("FirstName")), _text(row.get("LastNameAtBirth"))
+    names = (first + " " + last,) if first and last else ()
+    status = row.get("DataStatus") or {}
+    if not isinstance(status, dict):
+        raise ValueError
+    facts = []
+    for event in ("Birth", "Death"):
+        key = event + "Date"
+        value = _text(row.get(key))
+        if value and value != "0000-00-00":
+            if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+                raise ValueError
+            year, month, day = map(int, value.split("-"))
+            if day and not month:
+                raise ValueError
+            date(year, month or 1, day or 1)
+            precision = _text(status.get(key))
+            years = (year, year) if precision == "certain" else None
+            if precision:
+                value += " (" + precision + ")"
+            facts.append(HintFact(event.lower() + ":date", value, years))
+        place = _text(row.get(event + "Location"))
+        if place:
+            facts.append(HintFact(event.lower() + ":place", place))
+    return _hit("WikiTree", str(identifier), url, profile, names, tuple(facts))
+
+
+def _library_hit(row: dict[str, Any]) -> SearchHit:
+    """Use Library item locators only; catalogue titles are not person names."""
+    url = _text(row.get("url"))
+    title = _text(row.get("title"), 1024)
+    link = re.fullmatch(r"https://www\.loc\.gov/(item|resource)/([\w.-]+)/?", url)
+    if not link or link[2] in (".", "..") or not title:
+        raise ValueError
+    return _hit("Library of Congress", link[1] + "/" + link[2], url, title)
+
+
+def _discovery_hit(row: dict[str, Any]) -> SearchHit:
+    """Link a Discovery catalogue reference, not a scan or an inferred event."""
+    identifier = _text(row.get("id"))
+    title = " · ".join(
+        filter(
+            None,
+            (
+                _text(row.get(key), 1024)
+                for key in ("reference", "title", "coveringDates")
+            ),
+        )
+    )
+    if not title or not re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", identifier):
+        raise ValueError
+    return _hit(
+        "The National Archives (UK)",
+        identifier,
+        "https://discovery.nationalarchives.gov.uk/details/r/" + identifier,
+        title,
+    )
+
+
+def _internet_archive_hit(row: dict[str, Any]) -> SearchHit:
+    """Construct a canonical item link, never a media download URL."""
+    identifier = _text(row.get("identifier"))
+    title = _text(row.get("title"), 1024)
+    if not title or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}", identifier):
+        raise ValueError
+    return _hit(
+        "Internet Archive",
+        identifier,
+        "https://archive.org/details/" + identifier,
+        title,
+    )
+
+
+def _digitalnz_hit(row: dict[str, Any], papers: bool) -> SearchHit:
+    """Credit the partner and prefer DigitalNZ's click-through over outside links."""
+    identifier = _number(row.get("id"))
+    title = _text(row.get("title"), 1024)
+    collection = row.get("collection", [])
+    if (
+        not identifier
+        or not title
+        or (
+            papers
+            and (not isinstance(collection, list) or "Papers Past" not in collection)
+        )
+    ):
+        raise ValueError
+    partners = row.get("content_partner") or []
+    if not isinstance(partners, list):
+        partners = [partners]
+    credit = ", ".join(_text(partner) for partner in partners[:5])
+    url = _text(row.get("source_url"))
+    if not re.fullmatch(
+        r"https://(?:api\.|www\.)?digitalnz\.org/(?:v3/)?records/"
+        + str(identifier)
+        + r"/(?:source|source_url)/?",
+        url,
+    ):
+        url = "https://digitalnz.org/records/" + str(identifier)
+    return _hit(
+        "DigitalNZ", str(identifier), url, " · ".join(filter(None, (credit, title)))
+    )
+
+
+def _riksarkivet_hit(row: dict[str, Any]) -> SearchHit:
+    """Use the archive's HTML link and distinguish children from other participants."""
+    identifier = _text(row["id"])
+    kind = _text(row["objectType"])
+    caption = _text(row["caption"], 1024)
+    metadata = row.get("metadata", {})
+    link = _text(row["_links"]["html"], 2048)
+    if (
+        not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", identifier)
+        or kind not in ("Record", "RecordSet", "Agent", "Topography", "Register")
+        or not caption
+        or not isinstance(metadata, dict)
+        or not re.fullmatch(
+            r"https://sok\.riksarkivet\.se/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+/?",
+            link,
+        )
+    ):
+        raise ValueError
+    details = [
+        _text(metadata.get("referenceCode")),
+        caption,
+        _text(metadata.get("date")),
+        _text(metadata.get("parish")),
+    ]
+    child = ""
+    if kind == "Register" and row.get("type") == "BirthRecord":
+        child = _text(metadata.get("childsName"))
+    return _hit(
+        "Riksarkivet",
+        f"{kind}/{identifier}",
+        link,
+        " · ".join(filter(None, details)),
+        (child,) if child else (),
+    )
+
+
+def _finna_hit(row: dict[str, Any]) -> SearchHit:
+    """Credit the catalogue institutions without merging related editions."""
+    identifier = _text(row["id"])
+    title = _text(row["title"], 1024)
+    institutions = row.get("institutions", [])
+    if (
+        not re.fullmatch(r"[\w-]+\.[\w.:-]+", identifier)
+        or not title
+        or not isinstance(institutions, list)
+    ):
+        raise ValueError
+    credits = [_text(item["translated"]) for item in institutions[:5]]
+    return _hit(
+        "Finna",
+        identifier,
+        "https://www.finna.fi/Record/" + quote(identifier, safe=""),
+        " · ".join(filter(None, (title, *credits))),
+    )
+
+
+def parse_page(method: str, payload: Any, offset: int = 0) -> SearchPage:
+    """Reject invalid envelopes; count individual unverifiable hits separately."""
+    try:
+        if (
+            type(offset) is not int
+            or not 0 <= offset <= MAX_OFFSET
+            or offset % PAGE_SIZE
+            or (method == "match" and offset)
+            or (method != "wiki" and not isinstance(payload, dict))
+        ):
+            raise ValueError
+        if method == "wiki":
+            if not isinstance(payload, list) or len(payload) != 1:
+                raise ValueError
+            data = payload[0]
+            if _number(data["status"]) or _number(data["start"]) != offset:
+                raise ValueError
+            rows, total = data["matches"], _number(data["total"])
+        elif method in ("archives", "match"):
+            if "error_code" in payload:
+                raise ValueError
+            query = payload.get("query", {})
+            if not isinstance(query, dict) or _number(query.get("start", 0)) != offset:
+                raise ValueError
+            data = payload["response"]
+            if not isinstance(data, dict):
+                raise ValueError
+            total = _number(data["number_found"])
+            rows = data.get("docs", []) if not total else data["docs"]
+        elif method == "library":
+            rows, total = payload["results"], _number(payload["pagination"]["total"])
+            if (
+                _number(payload["pagination"].get("current", 1))
+                != 1 + offset // PAGE_SIZE
+            ):
+                raise ValueError
+        elif method == "riksarkivet":
+            rows, total = payload["items"], _number(payload["totalHits"])
+            if _number(payload["offset"]) != offset or _number(payload["hits"]) != len(
+                rows
+            ):
+                raise ValueError
+        elif method == "finna":
+            if payload.get("status") != "OK" or "error" in payload:
+                raise ValueError
+            rows, total = payload["records"], _number(payload["resultCount"])
+        elif method == "discovery":
+            rows, total = payload["records"], _number(payload["count"])
+        elif method == "archive":
+            data = payload["response"]
+            if (
+                _number(payload["responseHeader"]["status"])
+                or _number(data["start"]) != offset
+            ):
+                raise ValueError
+            rows, total = data["docs"], _number(data["numFound"])
+        elif method in ("digitalnz", "paperspast"):
+            data = payload["search"]
+            if _number(data["page"]) != 1 + offset // PAGE_SIZE:
+                raise ValueError
+            rows, total = data["results"], _number(data["result_count"])
+        else:
+            raise ValueError
+        if (
+            not isinstance(rows, list)
+            or len(rows) > max(0, total - offset)
+            or len(rows) > (1000 if method == "match" else PAGE_SIZE)
+        ):
+            raise ValueError
+    except (KeyError, ValueError, TypeError, IndexError):
+        raise ValidationError(_INVALID) from None
+    hits: dict[str, SearchHit] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        try:
+            if method == "wiki":
+                hit = _wiki_hit(row)
+            elif method == "library":
+                hit = _library_hit(row)
+            elif method == "discovery":
+                hit = _discovery_hit(row)
+            elif method == "riksarkivet":
+                hit = _riksarkivet_hit(row)
+            elif method == "finna":
+                hit = _finna_hit(row)
+            elif method == "archive":
+                hit = _internet_archive_hit(row)
+            elif method in ("digitalnz", "paperspast"):
+                hit = _digitalnz_hit(row, method == "paperspast")
+            else:
+                hit = _archive_hit(row, method == "match")
+        except (KeyError, ValueError, TypeError, OverflowError):
+            continue
+        hits.setdefault(hit.record.identifier, hit)
+    following = offset + PAGE_SIZE
+    more = method != "match" and len(rows) == PAGE_SIZE and following < total
+    return SearchPage(
+        tuple(hits.values()),
+        total,
+        len(rows) - len(hits),
+        following if more and following <= MAX_OFFSET else None,
+    )
+
+
+# -------------------------------------------------------------------------
+# _NoRedirects
+# -------------------------------------------------------------------------
+class _NoRedirects(HTTPErrorProcessor):
+    """Return the original status without redirecting or negotiating credentials."""
+
+    def https_response(self, request: Request, response: Any) -> Any:
+        """Leave even non-success responses to the bounded reader."""
+        return response
+
+
+def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject ambiguous identifiers and status flags."""
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError
+    return result
+
+
+def _read(response: HTTPResponse, cancelled: Event, deadline: float) -> Any:
+    """Bound the uncompressed body even if the server omits a length."""
+    if response.status == 429:
+        raise ValidationError(_("The service is limiting requests. Try again later."))
+    if response.status != 200:
+        raise ValidationError(_("Search failed (HTTP %d).") % response.status)
+    if response.getheader("Content-Encoding", "identity").lower() != "identity":
+        raise ValidationError(_INVALID)
+    body = bytearray()
+    while not cancelled.is_set():
+        if monotonic() > deadline:
+            raise TimeoutError
+        chunk = response.read1(32768)
+        if not chunk:
+            return json.loads(body.decode("utf-8"), object_pairs_hook=_unique_fields)
+        body.extend(chunk)
+        if len(body) > MAX_RESPONSE:
+            raise ValidationError(_("Response too large. Narrow your search."))
+    raise ValidationError(_("Search cancelled."))
+
+
+def search_records(query: SearchQuery, offset: int, cancelled: Event) -> SearchPage:
+    """Submit one explicitly requested page, with process-wide host throttling."""
+    params = query.parameters(offset)
+    endpoint = _ENDPOINTS[query.method]
+    pairs = list(params.items())
+    if query.method in ("archive", "finna"):
+        pairs = [
+            (key, field)
+            for key, value in pairs
+            for field in (value.split(",") if key in ("fl[]", "field[]") else [value])
+        ]
+    request = Request(
+        endpoint + "?" + urlencode(pairs),
+        headers={
+            "User-Agent": "GrampsDesktopResearch/7 (+https://gramps-project.org/)",
+            "Accept": "application/json",
+            "Accept-Encoding": "identity",
+        },
+    )
+    with _LOCK:
+        now = monotonic()
+        if now < _NEXT.get(request.host, 0):
+            raise ValidationError(
+                _("Please wait a few seconds before searching again.")
+            )
+        if cancelled.is_set():
+            raise ValidationError(_("Search cancelled."))
+        _NEXT[request.host] = now + (3.1 if query.method == "library" else 0.5)
+    try:
+        with build_opener(_NoRedirects()).open(request, timeout=8) as response:
+            if response.status == 429 and query.method == "library":
+                with _LOCK:
+                    _NEXT[request.host] = monotonic() + 3600
+            data = _read(response, cancelled, now + 20)
+    except (OSError, HTTPException):
+        raise ValidationError(
+            _("Could not reach the service securely. Try again later.")
+        ) from None
+    except (RecursionError, ValueError):
+        raise ValidationError(_INVALID) from None
+    return parse_page(query.method, data, offset)

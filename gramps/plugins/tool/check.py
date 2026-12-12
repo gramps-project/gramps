@@ -801,6 +801,8 @@ class CheckIntegrity:
 
         for handle in self.db.get_person_handles():
             pers = self.db.get_person_from_handle(handle)
+            if pers is None:
+                raise HandleError(handle)
             splist = pers.get_family_handle_list()
             unique: dict[FamilyHandle, None] = {}
             for value in splist:
@@ -1159,6 +1161,8 @@ class CheckIntegrity:
 
             for handle in self.db.get_person_handles(sort_handles=False):
                 person = self.db.get_person_from_handle(handle)
+                if person is None:
+                    raise HandleError(handle)
                 if person.has_media_reference(objectid):
                     person.remove_media_references([objectid])
                     self.db.commit_person(person, self.trans)
@@ -3135,6 +3139,14 @@ class CheckIntegrity:
     def commit_tag(self, tag, trans, dummy):
         self.db.add_tag(tag, trans)
 
+    def _report_person(self, handle: PersonHandle, missing: str) -> str:
+        """Do not confuse a filtered person with a deleted person."""
+        try:
+            person = self.db.get_person_from_handle(handle)
+        except HandleError:
+            return missing
+        return person.get_primary_name().get_name() if person else _("Unknown")
+
     def build_report(self, uistate: Any = None, announce_success: bool = True) -> int:
         """Build native detail, distinguishing completed reference maintenance."""
         self.progress.close()
@@ -3150,7 +3162,7 @@ class CheckIntegrity:
         event_invalid = len(self.invalid_events)
         birth_invalid = len(self.invalid_birth_events)
         death_invalid = len(self.invalid_death_events)
-        person = birth_invalid + death_invalid
+        invalid_vital_events = birth_invalid + death_invalid
         person_references = len(self.invalid_person_references)
         family_references = len(self.invalid_family_references)
         invalid_dates = len(self.invalid_dates)
@@ -3174,7 +3186,7 @@ class CheckIntegrity:
             + slink
             + rel
             + event_invalid
-            + person
+            + invalid_vital_events
             + self.place_errors
             + person_references
             + family_references
@@ -3223,12 +3235,7 @@ class CheckIntegrity:
                 ).format(quantity=blink)
             )
             for person_handle, family_handle in self.broken_links:
-                try:
-                    person = self.db.get_person_from_handle(person_handle)
-                except HandleError:
-                    cname = _("Non existing child")
-                else:
-                    cname = person.get_primary_name().get_name()
+                cname = self._report_person(person_handle, _("Non existing child"))
                 try:
                     family = self.db.get_family_from_handle(family_handle)
                 except HandleError:
@@ -3251,12 +3258,7 @@ class CheckIntegrity:
                 ).format(quantity=plink)
             )
             for person_handle, family_handle in self.broken_parent_links:
-                try:
-                    person = self.db.get_person_from_handle(person_handle)
-                except HandleError:
-                    cname = _("Non existing person")
-                else:
-                    cname = person.get_primary_name().get_name()
+                cname = self._report_person(person_handle, _("Non existing person"))
                 try:
                     family = self.db.get_family_from_handle(family_handle)
                 except HandleError:
@@ -3278,22 +3280,17 @@ class CheckIntegrity:
                     slink,
                 ).format(quantity=slink)
             )
-            for person_handle, family_handle in self.broken_parent_links:
-                try:
-                    person = self.db.get_person_from_handle(person_handle)
-                except HandleError:
-                    cname = _("Non existing person")
-                else:
-                    cname = person.get_primary_name().get_name()
+            for person_handle, family_handle in self.duplicate_links:
+                cname = self._report_person(person_handle, _("Non existing person"))
                 try:
                     family = self.db.get_family_from_handle(family_handle)
                 except HandleError:
-                    pname = _("None")
+                    pname = _("Unknown")
                 else:
-                    pname = family_name(family, self.db)
+                    pname = family_name(family, self.db) if family else _("Unknown")
                 self.text.write("\t")
                 self.text.write(
-                    _("%(person)s was restored to the family of %(family)s\n")
+                    _("Removed a duplicate link between %(person)s and %(family)s\n")
                     % {"person": cname, "family": pname}
                 )
 

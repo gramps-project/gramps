@@ -1097,9 +1097,9 @@ def build_research_plan(
     # Family, associates and neighbours (FAN): recorded cluster members
     # are research leads for identity work, never proof by themselves.
     associates: list[str] = []
-    associate_handles: set[AnyHandle] = set()
+    associate_handles: set[PersonHandle] = set()
 
-    def add_associate(handle: AnyHandle | None, role: str) -> None:
+    def add_associate(handle: PersonHandle | None, role: str) -> None:
         """Collect each recorded cluster member once, with their role."""
         if not handle or handle == person_handle or handle in associate_handles:
             return

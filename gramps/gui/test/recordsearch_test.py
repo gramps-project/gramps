@@ -1,0 +1,263 @@
+#
+# Gramps - a GTK+/GNOME based genealogy program
+#
+# Copyright (C) 2026  Gramps developers
+#
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 2 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; if not, write to the Free Software
+# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+#
+"""Fictional native GTK record-search and service-directory workflows."""
+
+# -------------------------------------------------------------------------
+# Standard Python modules
+# -------------------------------------------------------------------------
+from collections.abc import Iterator
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Event, get_ident
+from time import monotonic, sleep
+import unittest
+from unittest.mock import Mock, patch
+
+# -------------------------------------------------------------------------
+# GTK/Gnome modules
+# -------------------------------------------------------------------------
+from gi.repository import GLib, Gtk
+
+# -------------------------------------------------------------------------
+# Gramps modules
+# -------------------------------------------------------------------------
+from gramps.gen.config import config
+from gramps.gen.db import DbTxn
+from gramps.gen.db.utils import make_database
+from gramps.gen.dbstate import DbState
+from gramps.gen.lib import Person
+from gramps.gen.utils.hints import HintHistory
+from gramps.gen.utils.recordsearch import SearchPage, SearchQuery, parse_page
+from gramps.gen.utils.services import SERVICES, Transfer
+from gramps.gui.recordsearch import RecordSearch, ServiceDirectory
+
+
+def descendants(widget: Gtk.Widget) -> Iterator[Gtk.Widget]:
+    """Visit controls in either a stacked or a side-by-side layout."""
+    yield widget
+    if isinstance(widget, Gtk.Container):
+        for child in widget.get_children():
+            yield from descendants(child)
+
+
+def action(widget: Gtk.Widget, name: str) -> Gtk.Button:
+    """Find a user-visible action by its caption."""
+    return next(
+        child
+        for child in descendants(widget)
+        if isinstance(child, Gtk.Button) and child.get_label() == name
+    )
+
+
+# -------------------------------------------------------------------------
+# CatalogueTest
+# -------------------------------------------------------------------------
+@unittest.skipUnless(Gtk.init_check()[0], "A GTK display is required")
+class CatalogueTest(unittest.TestCase):
+    """Test worker delivery, lifetime and single-transaction citation review."""
+
+    def setUp(self) -> None:
+        """Build an isolated selection with a name that must never be sent."""
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.state = DbState()
+        self.state.db = make_database("sqlite")
+        self.state.db.load(folder.name)
+        self.addCleanup(self.state.db.close)
+        self.ui = Mock()
+        self.ui.get_history.return_value = None
+        self.person = Person()
+        self.person.get_primary_name().set_first_name("Local-only Fictionalzz")
+        with DbTxn("Fictional people", self.state.db) as transaction:
+            self.state.db.add_person(self.person, transaction)
+        self.ui.get_active.return_value = self.person.handle
+        self.history = HintHistory("isolated", Path(folder.name) / "history")
+        history = patch(
+            "gramps.gen.utils.research.HintHistory", return_value=self.history
+        )
+        history.start()
+        self.addCleanup(history.stop)
+        self.addCleanup(
+            config.set, "hints.show_uncertain", config.get("hints.show_uncertain")
+        )
+        config.set("hints.show_uncertain", True)
+        self.panel = RecordSearch(self.state, self.ui)
+        self.panel.show_all()
+        self.addCleanup(self.panel.destroy)
+        self.page = parse_page(
+            "match",
+            {
+                "response": {
+                    "number_found": 1,
+                    "docs": [
+                        {
+                            "uri": "https://www.openarchieven.nl/zz:example-1",
+                            "eventtype": "Fictional birth",
+                            "archive": "Fictional register",
+                        }
+                    ],
+                }
+            },
+        )
+
+    def wait(self) -> None:
+        """Dispatch actual GTK callbacks with a deadline, never a real connection."""
+        deadline = monotonic() + 5
+        while self.panel.token is not None and monotonic() < deadline:
+            GLib.MainContext.default().iteration(False)
+            sleep(0.002)
+        self.assertIsNone(self.panel.token)
+
+    def submit(self) -> None:
+        """Send exclusively fictional typed terms through the real submit control."""
+        self.panel.method.set_active_id("match")
+        self.panel.entries["terms"].set_text("Searchonly Fictionalzz")
+        self.panel.entries["birth"].set_text("1801")
+        self.panel.consent.set_active(True)
+        self.panel.search.clicked()
+
+    def test_worker_review_decisions_and_undo(self) -> None:
+        """Review and reopen locally without retransmission or implicit identity."""
+        received = []
+
+        def receive(query: SearchQuery, offset: int, cancelled: Event) -> SearchPage:
+            """Capture the worker's bounded input without accessing the tree."""
+            received.append((get_ident(), query, offset))
+            return self.page
+
+        with patch(
+            "gramps.gui.recordsearch.search_records", side_effect=receive
+        ) as request:
+            self.panel.cb_search(self.panel.search, 0)
+            request.assert_not_called()
+            self.submit()
+            self.wait()
+            self.assertNotEqual(received[0][0], get_ident())
+            self.assertEqual(
+                received[0][1:],
+                (SearchQuery("match", "Searchonly Fictionalzz", birth="1801"), 0),
+            )
+            self.assertNotIn("Local-only", repr(received))
+            self.assertFalse(action(self.panel, "Add private citation").get_sensitive())
+            self.assertLessEqual(self.panel.get_preferred_width()[0], 360)
+            action(self.panel, "Reject").clicked()
+            self.assertFalse(self.panel.rows)
+            self.panel.all_results.set_active(True)
+            self.assertEqual(self.panel.rows[0][2], "rejected")
+            action(self.panel, "Reopen").clicked()
+            action(self.panel, "I reviewed this source").clicked()
+            accept = action(self.panel, "Add private citation")
+            self.assertTrue(accept.get_sensitive())
+            accept.clicked()
+            self.assertEqual(self.state.db.get_number_of_citations(), 1)
+            self.assertFalse(self.panel.consent.get_active())
+            self.state.db.undo()
+            self.assertEqual(self.state.db.get_number_of_citations(), 0)
+            request.assert_called_once()
+
+    def test_change_or_close_discards_pending_reply(self) -> None:
+        """Exercise late completion after editing, changing person or tree closure."""
+        with patch("gramps.gui.recordsearch.Thread"):
+            with patch("gramps.gui.recordsearch._WORKERS"):
+                self.submit()
+                token = self.panel.token
+                if token is None:
+                    self.fail("Missing request token")
+                self.panel.entries["birth"].set_text("1802")
+                self.assertTrue(token.is_set())
+                self.panel.finish(token, self.page, "")
+                self.assertFalse(self.panel.rows)
+                self.assertFalse(self.panel.consent.get_active())
+                self.submit()
+                self.ui.get_active.return_value = None
+                token = self.panel.token
+                if token is None:
+                    self.fail("Missing request token")
+                self.panel.finish(token, self.page, "")
+                self.assertFalse(self.panel.rows)
+                self.submit()
+                token = self.panel.token
+                if token is None:
+                    self.fail("Missing request token")
+                self.state.emit("no-database", ())
+                self.assertTrue(token.is_set())
+                self.panel.finish(token, self.page, "")
+                self.assertFalse(self.panel.rows)
+                self.assertEqual(self.panel.entries["terms"].get_text(), "")
+
+    def test_cancel_and_stale_confirmation_never_commit(self) -> None:
+        """The final click cannot silently switch to an unrelated person."""
+        with patch("gramps.gui.recordsearch.search_records", return_value=self.page):
+            self.submit()
+            self.panel.cancel.clicked()
+            self.assertFalse(self.panel.consent.get_active())
+            self.submit()
+            self.wait()
+            action(self.panel, "I reviewed this source").clicked()
+            button = action(self.panel, "Add private citation")
+            self.ui.get_active.return_value = None
+            button.clicked()
+            self.assertFalse(self.panel.rows)
+            self.assertEqual(self.state.db.get_number_of_citations(), 0)
+
+    def test_no_selection_and_error_views(self) -> None:
+        """Allow inspection but not local changes without a target person."""
+        self.ui.get_active.return_value = None
+        with patch(
+            "gramps.gui.recordsearch.search_records",
+            side_effect=[self.page, RuntimeError("private text")],
+        ):
+            self.submit()
+            self.wait()
+            self.assertTrue(self.panel.rows)
+            self.assertIsNone(self.panel.review)
+            self.assertFalse(
+                any(
+                    isinstance(item, Gtk.CheckButton)
+                    for item in descendants(self.panel.detail)
+                )
+            )
+            self.submit()
+            self.wait()
+            self.assertNotIn("private text", self.panel.status.get_text())
+            self.assertFalse(self.panel.rows)
+
+    def test_directory_does_not_imply_remote_access(self) -> None:
+        """Every service is reachable without probing, including conditional names."""
+        switch = Mock()
+        with patch("gramps.gui.recordsearch.search_records") as request:
+            directory = ServiceDirectory(self.state, self.ui, switch)
+            self.addCleanup(directory.destroy)
+            directory.show_all()
+            self.assertEqual(len({item.name for item in SERVICES}), 60)
+            self.assertEqual(sum(item.conditional for item in SERVICES), 3)
+            for service in SERVICES:
+                self.assertTrue(directory.choice.set_active_id(service.name))
+                if service.conditional:
+                    self.assertEqual(service.files, Transfer.NONE)
+                    self.assertFalse(service.search)
+                self.assertLessEqual(directory.get_preferred_width()[0], 360)
+            directory.filter.set_text("archieven")
+            action(directory, "Find matches").clicked()
+            switch.assert_called_once_with("match")
+            directory.filter.set_text("Unlisted fictional service")
+            self.assertFalse(directory.details.get_children())
+            self.assertTrue(directory.status.get_text())
+            request.assert_not_called()

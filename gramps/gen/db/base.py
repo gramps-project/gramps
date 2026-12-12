@@ -31,7 +31,7 @@ from this class.
 #
 # -------------------------------------------------------------------------
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 # -------------------------------------------------------------------------
 #
@@ -45,6 +45,10 @@ from ..lib.childreftype import ChildRefType
 from .exceptions import DbTransactionCancel
 from .txn import DbTxn
 from .undoredo import DbUndo
+
+if TYPE_CHECKING:
+    from ..lib import Person
+    from ..types import PersonHandle
 
 _ = glocale.translation.gettext
 
@@ -609,12 +613,12 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def get_person_from_handle(self, handle):
+    def get_person_from_handle(self, handle: "PersonHandle") -> "Person | None":
         """
         Return a Person in the database from the passed handle.
 
         :param handle: handle of the object to search for.
-        :type handle: str or bytes
+        :type handle: PersonHandle
 
         If no such Person exists, a HandleError is raised.
         Note: if used through a proxy (Filter for reports etc.) a 'None' is
@@ -1151,7 +1155,7 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def get_save_path(self):
+    def get_save_path(self) -> str:
         """
         Return the save path of the file, or "" if one does not exist.
         """
@@ -1315,7 +1319,7 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def is_open(self):
+    def is_open(self) -> bool:
         """
         Return True if the database has been opened.
         """

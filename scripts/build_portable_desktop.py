@@ -83,6 +83,10 @@ RUNTIME_PACKAGES = {
     ),
 }
 UCRT_PACKAGES = {
+    "expat-2.11.0-1": (
+        "7bdbb4069fa5540252e03dd91e4914278d1f3735514da7adf45396fba071e7a7",
+        ("libexpat-1.dll",),
+    ),
     "python-3.14.11-1": (
         "3c41029e2900ec9336025b83d4fbe6bdddf94e84079edb11bb04d4369711ca43",
         ("libpython3.14.dll", "libpython3.dll"),
@@ -236,7 +240,8 @@ def _stage_native(runtime: Path, inputs: Path, extensions: set[str]) -> None:
             / name
             for name in names
         }
-        destinations[PurePosixPath("ucrt64/share/licenses", licence, "LICENSE")] = (
+        notice = "COPYING" if licence == "expat" else "LICENSE"
+        destinations[PurePosixPath("ucrt64/share/licenses", licence, notice)] = (
             runtime / "lib" / (package + ".LICENSE")
         )
         roots = list(destinations)
@@ -345,6 +350,8 @@ def _copy_runtime(source: Path, runtime: Path, inputs: Path) -> None:
             "_ssl",
             "_hashlib",
             "_json",
+            "pyexpat",
+            "_elementtree",
             "zlib",
             "cmath",
             "winsound",
@@ -386,7 +393,61 @@ def _copy_runtime(source: Path, runtime: Path, inputs: Path) -> None:
             ):
                 output.writestr(path.as_posix(), data)
     _stage_native(runtime, inputs, extensions)
+    _check_xml_runtime(runtime / "lib")
     _stage_dependencies(runtime, inputs)
+
+
+def _require_xml_package() -> None:
+    """Reject unpatched Expat inputs before reserving or populating an output."""
+    packages = [
+        key for key, (_, files) in UCRT_PACKAGES.items() if "libexpat-1.dll" in files
+    ]
+    if len(packages) != 1 or not re.fullmatch(r"expat-\d+\.\d+\.\d+-\d+", packages[0]):
+        raise ValueError(_("The Windows build needs exactly one pinned Expat package."))
+    version = tuple(map(int, packages[0].split("-")[1].split(".")))
+    if version <= (2, 11, 0):
+        raise ValueError(
+            _(
+                "Windows build withheld: replace the affected Expat package with a reviewed, signed security update newer than 2.11.0."
+            )
+        )
+
+
+def _check_xml_runtime(library: Path) -> None:
+    """Probe the pinned DLL in a child so it cannot lock the installation stage."""
+    symbols = (
+        "XML_GetCurrentByteIndex64",
+        "XML_GetCurrentColumnNumber64",
+        "XML_GetCurrentLineNumber64",
+        "XML_GetInputContext64",
+    )
+    probe = (
+        "import ctypes,sys; "
+        "parser=ctypes.WinDLL(sys.argv[1],winmode=0x900); "
+        "parser.XML_ExpatVersion.restype=ctypes.c_char_p; "
+        "sys.stdout.buffer.write(parser.XML_ExpatVersion()); "
+        "sys.exit(next((index for index,name in enumerate(sys.argv[2:],1) if not hasattr(parser,name)),0))"
+    )
+    parser = library / "libexpat-1.dll"
+    if parser.resolve(strict=True) != parser.absolute():
+        raise ValueError(_("Redirection of the staged XML library is not allowed."))
+    result = subprocess.run(
+        [sys.executable, "-I", "-S", "-c", probe, str(parser.absolute()), *symbols],
+        capture_output=True,
+        timeout=15,
+        check=False,
+    )
+    if result.stdout and 1 <= result.returncode <= len(symbols):
+        raise ValueError(
+            _("The bundled XML parser is missing %s.") % symbols[result.returncode - 1]
+        )
+    version = result.stdout.removeprefix(b"expat_").decode("ascii")
+    if (
+        result.returncode
+        or not re.fullmatch(r"\d+\.\d+\.\d+", version)
+        or not any(key.startswith("expat-" + version + "-") for key in UCRT_PACKAGES)
+    ):
+        raise ValueError(_("The bundled XML parser does not match the pinned release."))
 
 
 def _product_version() -> str:
@@ -756,6 +817,7 @@ def build(
     runtime_inputs: Path = RUNTIME_INPUTS,
 ) -> Path:
     """Produce a fresh, separate portable package without replacing another."""
+    _require_xml_package()
     target = _reserved_target(name)
     return _populate_package(
         target,
@@ -795,6 +857,7 @@ def build_setup(
     runtime_inputs: Path = RUNTIME_INPUTS,
 ) -> Path:
     """Build one setup executable offering update and separate installation."""
+    _require_xml_package()
     if not CSC.is_file():
         raise RuntimeError(
             _("The .NET Framework C# compiler is required to build Setup.")

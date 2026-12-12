@@ -38,13 +38,14 @@ from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.fs.fs_import import deserializer
 from gramps.gen.fs.session import AccountIdentity
 from gramps.gen.fs.utils import fs_date_to_gramps_date
-from gramps.gen.lib import Date, EventType, Person
 from gramps.gen.utils.hints import (
     HintFact,
     HintHistory,
     HintRecord,
     HintSource,
     fingerprint,
+    local_record as local_record,
+    year_interval as year_interval,
 )
 
 _ = glocale.translation.gettext
@@ -194,132 +195,6 @@ def source_record(identifier: str) -> HintRecord:
                 ),
             ),
         ),
-    )
-
-
-def year_interval(date: Date | None) -> tuple[int, int] | None:
-    """Respect qualified years; leave non-Gregorian and free text unresolved."""
-    if (
-        date is None
-        or date.get_calendar() != Date.CAL_GREGORIAN
-        or not date.get_year_valid()
-        or date.get_quality() != Date.QUAL_NONE
-    ):
-        return None
-    year = date.get_year()
-    modifier = date.get_modifier()
-    if modifier == Date.MOD_BEFORE:
-        boundary = (
-            year
-            if date.get_month() and (date.get_month(), date.get_day()) != (1, 1)
-            else year - 1
-        )
-        return (-9999, boundary)
-    if modifier == Date.MOD_AFTER:
-        boundary = (
-            year
-            if date.get_month() and (date.get_month(), date.get_day()) != (12, 31)
-            else year + 1
-        )
-        return (boundary, 9999)
-    if modifier in (Date.MOD_RANGE, Date.MOD_SPAN):
-        end = date.get_stop_year()
-        return (min(year, end), max(year, end)) if end else None
-    if modifier != Date.MOD_NONE:
-        # About/estimated dates have no justified fixed-width interval.
-        return None
-    return year, year
-
-
-def local_record(database: Any, person: Person) -> HintRecord:
-    """Read only the person, directly linked relatives and event assertions."""
-    names = tuple(
-        sorted(
-            {
-                name.get_regular_name()
-                for name in [person.get_primary_name(), *person.get_alternate_names()]
-                if name.get_regular_name()
-            }
-        )
-    )
-    facts: list[HintFact] = []
-    for reference in person.get_event_ref_list():
-        if not reference.get_role().is_primary():
-            continue
-        event = database.get_event_from_handle(reference.ref)
-        if event is None:
-            continue
-        kind = {
-            EventType.BIRTH: "birth",
-            EventType.DEATH: "death",
-            EventType.OCCUPATION: "occupation",
-        }.get(int(event.type))
-        if not kind:
-            continue
-        evidence = tuple(
-            sorted(set(event.get_citation_list() + reference.get_citation_list()))
-        )
-        if kind == "occupation":
-            facts.append(
-                HintFact(
-                    "occupation",
-                    event.get_description(),
-                    evidence_ids=evidence,
-                    identifier=event.handle,
-                )
-            )
-            continue
-        date = event.get_date_object()
-        facts.append(
-            HintFact(
-                kind + ":date",
-                date_display.display(date),
-                year_interval(date),
-                evidence,
-                event.handle,
-            )
-        )
-        place = (
-            database.get_place_from_handle(event.get_place_handle())
-            if event.get_place_handle()
-            else None
-        )
-        facts.append(
-            HintFact(
-                kind + ":place",
-                place.get_name().get_value() if place else "",
-                evidence_ids=evidence,
-                identifier=event.handle,
-            )
-        )
-    relatives: list[tuple[str, str]] = []
-    for handle in person.get_parent_family_handle_list():
-        family = database.get_family_from_handle(handle)
-        for role, relative_handle in (
-            ("father", family.get_father_handle()),
-            ("mother", family.get_mother_handle()),
-        ):
-            if relative_handle:
-                relative = database.get_person_from_handle(relative_handle)
-                relatives.append((role, relative.get_primary_name().get_regular_name()))
-    for handle in person.get_family_handle_list():
-        family = database.get_family_from_handle(handle)
-        for relative_handle in (family.get_father_handle(), family.get_mother_handle()):
-            if relative_handle and relative_handle != person.handle:
-                relative = database.get_person_from_handle(relative_handle)
-                relatives.append(
-                    ("spouse", relative.get_primary_name().get_regular_name())
-                )
-        for child_ref in family.get_child_ref_list():
-            child = database.get_person_from_handle(child_ref.ref)
-            relatives.append(("child", child.get_primary_name().get_regular_name()))
-    return HintRecord(
-        "Gramps",
-        person.handle,
-        fingerprint(person.serialize()),
-        names,
-        tuple(sorted(facts, key=repr)),
-        tuple(sorted(relatives)),
     )
 
 
