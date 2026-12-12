@@ -140,6 +140,3 @@ path = "scripts/version_hook.py"
 
 [tool.hatch.build.targets.wheel.hooks.custom]
 path = "scripts/build_hook.py"
-
-[tool.hatch.build.targets.wheel.shared-data]
-"build/share" = "share"

@@ -19,8 +19,12 @@
 
 """Focused fictional-filesystem coverage for CLI tree management."""
 
+from io import BytesIO
 from pathlib import Path
+import sqlite3
 from tempfile import TemporaryDirectory
+from threading import Event
+from typing import Any
 import unittest
 from unittest.mock import Mock, patch
 
@@ -29,7 +33,12 @@ from gramps.cli.clidbman import CLIDbManager
 from gramps.cli.grampscli import CLIManager
 from gramps.gen.config import config
 from gramps.gen.db import DbTxn
+from gramps.gen.db.dbconst import DBMODE_R
+from gramps.gen.db.exceptions import DbVersionError
 from gramps.gen.db.utils import (
+    TreeCheck,
+    check_sqlite_tree,
+    import_as_dict,
     lookup_family_tree,
     make_database,
     open_database,
@@ -107,16 +116,13 @@ class DatabaseLockRemovalTest(unittest.TestCase):
     def setUp(self) -> None:
         """Create an isolated temporary directory for fictional trees."""
         self.temporary = TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
         self.db_root = Path(self.temporary.name, "grampsdb")
         self.db_root.mkdir()
         self.tree_dir = self.db_root / "tree01"
         self.tree_dir.mkdir()
         (self.tree_dir / "name.txt").write_text("Fictional Tree\n", encoding="utf-8")
         (self.tree_dir / "database.txt").write_text("sqlite", encoding="utf-8")
-
-    def tearDown(self) -> None:
-        """Clean up temporary fictional tree files."""
-        self.temporary.cleanup()
 
     def test_sqlite_load_writes_no_lock_and_clears_legacy_lock(self) -> None:
         """Opening a writable SQLite tree creates no lock file and removes legacy locks."""
@@ -166,6 +172,98 @@ class DatabaseLockRemovalTest(unittest.TestCase):
         finally:
             verify.close()
 
+    def test_read_only_tree_cannot_write_or_clear_a_marker(self) -> None:
+        """Enforce read-only access for tree writes and URI characters."""
+        directory = self.db_root / "Fictional %23 # tree"
+        directory.mkdir()
+        writer = make_database("sqlite")
+        writer.load(str(directory))
+        writer.close()
+        marker = directory / "lock"
+        marker.write_bytes(b"legacy")
+        database = directory / "sqlite.db"
+        original = database.read_bytes()
+        reader = make_database("sqlite")
+        reader.load(str(directory), mode=DBMODE_R)
+        try:
+            self.assertEqual(reader.get_number_of_people(), 0)
+            with self.assertRaises(sqlite3.OperationalError):
+                with DbTxn("Read only", reader) as txn:
+                    reader.add_person(Person(), txn)
+            self.assertIsNone(reader.transaction)
+        finally:
+            reader.close()
+        self.assertEqual(database.read_bytes(), original)
+        self.assertEqual(marker.read_bytes(), b"legacy")
+
+    def test_read_only_open_does_not_create_a_missing_tree(self) -> None:
+        """A missing database is not an invitation to create a new schema."""
+        reader = make_database("sqlite")
+        with self.assertRaises(sqlite3.OperationalError):
+            reader.load(str(self.tree_dir), mode=DBMODE_R)
+        self.assertFalse((self.tree_dir / "sqlite.db").exists())
+        manager = CLIDbManager.__new__(CLIDbManager)
+        summary = manager.get_dbdir_summary(str(self.tree_dir), "Missing tree")
+        self.assertIn("Unavailable", summary)
+        self.assertFalse((self.tree_dir / "sqlite.db").exists())
+
+    def test_busy_begin_preserves_batch_state_and_allows_retry(self) -> None:
+        """A second writer cannot take ownership before BEGIN succeeds."""
+        tree = make_database("sqlite")
+        tree.load(str(self.tree_dir))
+        self.addCleanup(tree.close, update=False)
+        tree.dbapi.execute("PRAGMA busy_timeout=0")
+        other = sqlite3.connect(self.tree_dir / "sqlite.db", timeout=0)
+        self.addCleanup(other.close)
+        other.execute("BEGIN IMMEDIATE")
+        with self.assertRaises(sqlite3.OperationalError):
+            with DbTxn("Blocked batch", tree, batch=True):
+                self.fail("Failed BEGIN entered the body")
+        self.assertIsNone(tree.transaction)
+        self.assertTrue(tree.abort_possible)
+        other.rollback()
+        with DbTxn("Fresh edit", tree) as txn:
+            tree.add_person(Person(), txn)
+        self.assertEqual(tree.get_number_of_people(), 1)
+
+    def test_busy_commit_rolls_back_without_publishing_or_leaking_undo(self) -> None:
+        """An active reader blocks COMMIT, not BEGIN, in rollback journal mode."""
+        tree = make_database("sqlite")
+        tree.load(str(self.tree_dir))
+        self.addCleanup(tree.close, update=False)
+        tree.dbapi.execute("PRAGMA journal_mode=DELETE")
+        tree.dbapi.fetchone()
+        tree.dbapi.execute("PRAGMA busy_timeout=0")
+        other = sqlite3.connect(self.tree_dir / "sqlite.db", timeout=0)
+        self.addCleanup(other.close)
+        with DbTxn("Earlier edit", tree) as txn:
+            tree.add_person(Person(), txn)
+        previous = len(tree.get_undodb())
+        notify = Mock()
+        tree.connect("person-add", lambda handles: notify(handles))
+        other.execute("BEGIN")
+        other.execute("SELECT count(*) FROM person").fetchone()
+        for attempt in range(3):
+            with self.assertRaises(sqlite3.OperationalError):
+                with DbTxn(f"Blocked save {attempt}", tree) as txn:
+                    person = Person()
+                    person.primary_name.set_first_name("Fictional")
+                    tree.add_person(person, txn)
+            self.assertIsNone(tree.transaction)
+            self.assertEqual(tree.get_number_of_people(), 1)
+            self.assertNotIn("Fictional", tree.genderStats.stats)
+            self.assertEqual(len(tree.get_undodb()), previous)
+            self.assertEqual(tree.has_changed, 1)
+            notify.assert_not_called()
+        other.rollback()
+        with DbTxn("Fresh edit", tree) as txn:
+            tree.add_person(Person(), txn)
+        notify.assert_called_once()
+        self.assertEqual(other.execute("SELECT count(*) FROM person").fetchone()[0], 2)
+        tree.undo()
+        tree.undo()
+        self.assertEqual(tree.get_number_of_people(), 0)
+
     def test_cli_and_utils_ignore_legacy_lock_file(self) -> None:
         """CLI manager, ArgHandler, CLIManager and db utils never refuse a legacy lock file."""
         init_db = make_database("sqlite")
@@ -184,6 +282,7 @@ class DatabaseLockRemovalTest(unittest.TestCase):
         summary = manager.get_dbdir_summary(str(self.tree_dir), "Fictional Tree")
         self.assertFalse(summary["Locked?"])
         self.assertNotIn("Unavailable", summary)
+        self.assertEqual(lock_file.read_text(encoding="utf-8"), "legacy@host")
 
         lock_file.write_text("legacy@host", encoding="utf-8")
         handler = ArgHandler.__new__(ArgHandler)
@@ -215,3 +314,167 @@ class DatabaseLockRemovalTest(unittest.TestCase):
             opened.close()
         finally:
             config.set("database.path", old_db_path)
+
+    def test_metadata_save_is_atomic_and_retryable(self) -> None:
+        """A late failure cannot persist an earlier part of a close or mark success."""
+        tree = make_database("sqlite")
+        tree.load(str(self.tree_dir))
+        self.addCleanup(tree.close, update=False)
+        before = tree._get_metadata("cmap_index")
+        tree.cmap_index = before + 17
+        write_setting = tree._write_setting
+
+        def fail_late(key: str, value: object) -> None:
+            """Interrupt the settings write after the changed counter."""
+            if key == "mmap_index":
+                raise OSError("Fictional full disk")
+            write_setting(key, value)
+
+        with patch.object(tree, "_write_setting", side_effect=fail_late):
+            with self.assertRaises(OSError):
+                tree.close()
+        self.assertTrue(tree.is_open())
+        self.assertEqual(tree._get_metadata("cmap_index"), before)
+        self.assertFalse((self.tree_dir / "meta_data.db").exists())
+        with patch.object(tree.dbapi, "commit", wraps=tree.dbapi.commit) as commit:
+            tree._set_all_metadata()
+        commit.assert_called_once()
+        self.assertEqual(tree._get_metadata("cmap_index"), before + 17)
+
+    def test_storage_check_never_creates_files_or_opens_records(self) -> None:
+        """Only report on the SQLite file, not ancestry, privacy or backup quality."""
+        directory = str(self.tree_dir)
+        self.assertIs(check_sqlite_tree(directory), TreeCheck.MISSING)
+        self.assertFalse((self.tree_dir / "sqlite.db").exists())
+        tree = make_database("sqlite")
+        tree.load(directory)
+        tree.close()
+        original = {path.name: path.read_bytes() for path in self.tree_dir.iterdir()}
+        with patch("gramps.gen.db.utils.make_database") as load:
+            self.assertIs(check_sqlite_tree(directory), TreeCheck.OK)
+            load.assert_not_called()
+        self.assertEqual(
+            {path.name: path.read_bytes() for path in self.tree_dir.iterdir()}, original
+        )
+        cancel = Event()
+        cancel.set()
+        self.assertIs(check_sqlite_tree(directory, cancel), TreeCheck.CANCELLED)
+        other = sqlite3.connect(self.tree_dir / "sqlite.db", timeout=0)
+        try:
+            other.execute("BEGIN EXCLUSIVE")
+            self.assertIs(check_sqlite_tree(directory), TreeCheck.BUSY)
+        finally:
+            other.close()
+        self.assertIs(check_sqlite_tree(directory), TreeCheck.OK)
+
+    def test_storage_check_rejects_unrelated_and_invalid_files(self) -> None:
+        """A valid unrelated SQLite file is not a healthy Gramps tree."""
+        directory = str(self.tree_dir)
+        path = self.tree_dir / "sqlite.db"
+        connection = sqlite3.connect(path)
+        try:
+            connection.execute("CREATE TABLE fictional (entry TEXT)")
+        finally:
+            connection.close()
+        self.assertIs(check_sqlite_tree(directory), TreeCheck.UNRECOGNISED)
+        path.write_bytes(b"Fictional unreadable file")
+        self.assertIs(check_sqlite_tree(directory), TreeCheck.UNRECOGNISED)
+        (self.tree_dir / "database.txt").write_text("other", encoding="utf-8")
+        self.assertIs(check_sqlite_tree(directory), TreeCheck.UNSUPPORTED)
+
+    def test_future_schema_rejected_without_downgrading_version(self) -> None:
+        """Closing a refused newer tree must not overwrite its version number."""
+        tree = make_database("sqlite")
+        tree.load(str(self.tree_dir))
+        tree.set_schema_version(tree.VERSION[0] + 1)
+        tree.close(update=False)
+        database = self.tree_dir / "sqlite.db"
+        original = database.read_bytes()
+        with self.assertRaises(DbVersionError):
+            tree.load(str(self.tree_dir))
+        self.assertFalse(tree.is_open())
+        self.assertEqual(database.read_bytes(), original)
+
+    def test_failed_memory_import_does_not_return_an_empty_database(self) -> None:
+        """Release the transient database on both rejection and importer errors."""
+        manager = Mock()
+        manager.get_reg_importers.return_value = [
+            Mock(extension="fictional", import_function="read")
+        ]
+        importer = manager.load_plugin.return_value.read
+        with (
+            patch("gramps.gen.db.utils.make_database") as make,
+            patch(
+                "gramps.gen.db.utils.BasePluginManager.get_instance",
+                return_value=manager,
+            ),
+        ):
+            importer.return_value = False
+            self.assertIsNone(import_as_dict("input.fictional", Mock()))
+            make.return_value.close.assert_called_once_with(update=False)
+            make.reset_mock()
+            importer.side_effect = OSError("Fictional import error")
+            with self.assertRaises(OSError):
+                import_as_dict("input.fictional", Mock())
+            make.return_value.close.assert_called_once_with(update=False)
+
+    def test_downloaded_import_preserves_bytes_and_cleans_up_on_failure(self) -> None:
+        """A failing plug-in must not keep a database or downloaded file open."""
+        manager = CLIDbManager.__new__(CLIDbManager)
+        manager._create_new_db = Mock(return_value=(str(self.tree_dir), "Fictional"))
+        manager._CLIDbManager__start_cursor = Mock()
+        manager._CLIDbManager__end_cursor = Mock()
+        user = Mock()
+        database = Mock()
+        data = b"\xff\x00\r\nFictional record"
+        response = BytesIO(data)
+        response.headers = {"Content-Length": str(len(data))}
+        paths = []
+
+        def fail_import(target: Any, path: str, owner: Any) -> None:
+            """Check that the complete file is closed before the plug-in reads it."""
+            paths.append(Path(path))
+            self.assertIs(target, database)
+            self.assertIs(owner, user)
+            self.assertEqual(paths[0].read_bytes(), data)
+            raise OSError("Fictional import failure")
+
+        plugin = Mock()
+        plugin.get_extension.return_value = "gpkg"
+        plugin.get_import_function.return_value = fail_import
+        with (
+            patch("gramps.cli.clidbman.BasePluginManager.get_instance") as plugins,
+            patch("gramps.cli.clidbman.make_database", return_value=database),
+            patch("gramps.cli.clidbman.urlopen", return_value=response),
+        ):
+            plugins.return_value.get_import_plugins.return_value = [plugin]
+            with self.assertRaisesRegex(OSError, "Fictional import failure"):
+                manager.import_new_db("https://example.invalid/tree.gpkg", user)
+        self.assertTrue(response.closed)
+        self.assertFalse(paths[0].exists())
+        database.close.assert_called_once()
+        manager._CLIDbManager__end_cursor.assert_called_once()
+
+    def test_short_download_never_creates_a_tree(self) -> None:
+        """Reject incomplete transfers and avoid fetching unsupported extensions."""
+        manager = CLIDbManager.__new__(CLIDbManager)
+        manager._create_new_db = Mock()
+        user = Mock()
+        response = BytesIO(b"short")
+        response.headers = {"Content-Length": "80"}
+        plugin = Mock()
+        plugin.get_extension.return_value = "ged"
+        with (
+            patch("gramps.cli.clidbman.BasePluginManager.get_instance") as plugins,
+            patch("gramps.cli.clidbman.urlopen", return_value=response) as fetch,
+        ):
+            plugins.return_value.get_import_plugins.return_value = [plugin]
+            for suffix in ("unknown", "ged"):
+                result = manager.import_new_db(
+                    f"https://example.invalid/in.{suffix}", user
+                )
+                self.assertEqual(result, (None, None))
+        fetch.assert_called_once_with("https://example.invalid/in.ged", timeout=30)
+        manager._create_new_db.assert_not_called()
+        user.notify_error.assert_called_once()
+        self.assertTrue(response.closed)

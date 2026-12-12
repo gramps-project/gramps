@@ -18,15 +18,56 @@ to the upstream Gramps project.
 Gramps retains the genealogy workflows, settings and add-on
 interfaces of its Gramps base.
 
+**Desktop edition 7.0.0** is a release of this fork, not a new upstream
+Gramps API. The existing `gramps61` profile, base 6.1 add-on catalogue and
+database schema 23 are retained. Back up your trees and media before an
+upgrade. Use a separate installation for a fresh profile.
+
+The shared GTK header shows the active view when space permits. Narrower
+windows keep tree selection, search and the inspector available with labelled
+controls. **Preferences → Appearance** offers two high-contrast palettes,
+text scaling, compact spacing and reduced style transitions. The classic
+workspace remains available.
+
 Please read [**COPYING**](COPYING) first.
 
 Please read [**INSTALL**](INSTALL) if you intend to build from source.
 
+Tree safety in the native desktop
+=================================
+In **Family Trees**, select a SQLite tree. In the modern workspace, choose
+**Check storage** to check the database file without opening a tree for editing.
+The check runs locally and can be cancelled. **Open read-only** opens a closed
+tree for review, without upgrading it or setting it to reopen on startup.
+Neither operation establishes that a backup can be restored.
+
+```mermaid
+flowchart TD
+    A[Selected SQLite tree] --> B[Check storage]
+    A --> C[Open read-only]
+    A --> D[Open for editing]
+    B --> E[Worker: read-only SQLite quick check]
+    E --> F{Same active request?}
+    F -->|Yes| G[Show result and recovery options]
+    F -->|No| H[Discard late result]
+    C --> I[GTK review with read-only connection]
+    D --> J[Begin write transaction]
+    J --> K{Commit succeeds?}
+    K -->|Yes| L[Publish undo and view changes]
+    K -->|No| M[Roll back pending work]
+```
+
+The [developer guide](docs/developer_guide.rst) covers the storage API,
+profile isolation and builds. [`.env.example`](.env.example) lists local
+Windows source-run settings, not application credentials. Gramps does not
+load this file automatically. Set the variables in the launching process,
+using a fresh absolute `GRAMPSHOME` for fictional test trees.
+
 Windows Portable Setup
 ======================
 Releases of this desktop edition provide a single-file unsigned Windows
-installer (`Gramps-Setup.exe`) bundling Python 3.14, GTK 3, and all 42 compiled
-translation catalogues:
+installer (`Gramps-Setup.exe`) bundling Python 3.14, GTK 3 and compiled
+translations. The accompanying `setup-info.json` records the catalogue count:
 
 * **Upgrade / update an existing installation**: replaces managed programme
   files in place while preserving your `profile/` folder, family trees,

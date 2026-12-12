@@ -31,6 +31,7 @@ import logging
 import os
 import re
 import sqlite3
+from typing import Any
 
 # -------------------------------------------------------------------------
 #
@@ -39,6 +40,7 @@ import sqlite3
 # -------------------------------------------------------------------------
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.db.dbconst import ARRAYSIZE
+from gramps.gen.db.utils import sqlite_readonly_uri
 from gramps.plugins.db.dbapi.dbapi import DBAPI
 
 _ = glocale.translation.gettext
@@ -90,7 +92,9 @@ class Connection:
     backend for the DBAPI interface and the sqlite3 python module.
     """
 
-    def __init__(self, *args, **kwargs):
+    def __init__(
+        self, database: str | os.PathLike[str], *args: Any, **kwargs: Any
+    ) -> None:
         """
         Create a new Sqlite instance.
 
@@ -106,12 +110,17 @@ class Connection:
         self._readonly = bool(kwargs.pop("readonly", False))
         timeout = kwargs.setdefault("timeout", DEFAULT_BUSY_TIMEOUT)
         self.log = logging.getLogger(".sqlite")
-        self.__connection = sqlite3.connect(*args, **kwargs)
+        if self._readonly and database != ":memory:":
+            database = sqlite_readonly_uri(database)
+            kwargs["uri"] = True
+        self.__connection = sqlite3.connect(database, *args, **kwargs)
         self.__cursor = self.__connection.cursor()
         busy_timeout_ms = max(0, int(float(timeout) * 1000))
         self.__cursor.execute(f"PRAGMA busy_timeout = {busy_timeout_ms};")
+        if self._readonly:
+            self.__cursor.execute("PRAGMA query_only = ON")
         self.__connection.create_function("regexp", 2, regexp)
-        self.__collations = []
+        self.__collations: list[str] = []
         self.__tmap = str.maketrans("-.@=;", "_____")
         self.check_collation(glocale)
 
@@ -140,7 +149,7 @@ class Connection:
         :param kwargs: arguments to be passed to the sqlite3 execute statement
         :type kwargs: list
         """
-        self.log.debug(args)
+        self.log.debug("Executing SQLite statement")
         self.__cursor.execute(*args, **kwargs)
 
     def fetchone(self):
@@ -190,9 +199,8 @@ class Connection:
         :rtype: bool
         """
         self.execute(
-            "SELECT COUNT(*) "
-            "FROM sqlite_master "
-            f"WHERE type='table' AND name='{table}';"
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?",
+            (table,),
         )
         return self.fetchone()[0] != 0
 
@@ -208,9 +216,8 @@ class Connection:
         :rtype: bool
         """
         self.execute(
-            "SELECT COUNT(*) "
-            f"FROM pragma_table_info('{table}') "
-            f"WHERE name = '{column}'"
+            "SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?",
+            (table, column),
         )
         return self.fetchone()[0] != 0
 

@@ -24,19 +24,20 @@ Bug 0006556: report generation through the graphviz pipeline used to
 fail silently when the output file could not be written (typically
 because another process held a lock on it, but also under
 permission-denied / disk-full / missing-binary). The fix routes every
-``os.system`` call in graphdoc.py through ``_check_rc``, which raises
+renderer exit in graphdoc.py through ``_check_rc``, which raises
 :class:`ReportError` on a non-zero return code so the user gets the
 same "Could not create %s" message they already see from the other
 report backends.
 
-The 11 callsites are exercised indirectly here by verifying that
-``_check_rc`` raises with the canonical message; a separate static
-assertion guards against new ``os.system`` calls slipping back in
-unchecked.
+The tests exercise failed launches, missing output and partial writes.
 """
 
-import re
+from io import BytesIO
+from pathlib import Path
+from subprocess import CompletedProcess
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from gramps.gen.errors import ReportError
 from gramps.gen.plug.docgen import graphdoc
@@ -76,51 +77,49 @@ class CheckRcTest(unittest.TestCase):
                     _check_rc(rc, "/tmp/out.png")
 
 
-class GraphdocStaticAssertions(unittest.TestCase):
-    """Static checks that guard the wiring of ``_check_rc`` across
-    every ``os.system`` callsite in graphdoc.py."""
+class GraphdocRenderingTest(unittest.TestCase):
+    """Exercise renderer boundaries using fictional graph data and local files."""
 
-    @classmethod
-    def setUpClass(cls):
-        with open(graphdoc.__file__, encoding="utf-8") as fh:
-            cls.source = fh.read()
+    def setUp(self) -> None:
+        """Create an existing report whose contents must survive any failure."""
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.output = Path(folder.name) / "Family tree & notes.png"
+        self.output.write_bytes(b"previous")
+        self.report = graphdoc.GVPngDoc.__new__(graphdoc.GVPngDoc)
+        self.report.note = ""
+        self.report._dot = BytesIO()
+        self.report.write("digraph Family { First -> Second; ")
+        self.report.open(str(self.output))
 
-    def test_no_bare_os_system_callsites(self):
-        """Every ``os.system(...)`` callsite must capture its return
-        code into ``rc`` (the convention used by the fix). A bare
-        ``os.system(command)`` call would silently regress bug 6556.
+    def test_failed_renderer_preserves_prior_report(self) -> None:
+        """A failed child can write a partial file without replacing the report."""
 
-        Matches statements of the form ``    os.system(...)`` -- i.e.
-        without an ``rc =`` assignment on the same line.
-        """
-        bare = re.findall(
-            r"^[ \t]+os\.system\(",
-            self.source,
-            flags=re.MULTILINE,
-        )
-        self.assertEqual(
-            bare,
-            [],
-            "graphdoc.py contains bare os.system(...) callsites; every "
-            "invocation must capture rc and pass it to _check_rc",
-        )
+        def fail(arguments: list[str], **options: object) -> CompletedProcess:
+            """Emulate a partial renderer failure using an actual staged file."""
+            self.assertIsInstance(arguments, list)
+            self.assertFalse(options.get("shell"))
+            self.assertEqual(arguments[:3], ["dot", "-Tpng", "-o"])
+            self.assertEqual(
+                options["input"], b"digraph Family { First -> Second; }\n\n"
+            )
+            Path(arguments[-1]).write_bytes(b"partial")
+            return CompletedProcess(arguments, 1)
 
-    def test_every_rc_assignment_is_checked(self):
-        """Every ``rc = os.system(...)`` must be followed eventually
-        by a ``_check_rc(rc, ...)`` call in the same function.
+        with patch.object(graphdoc.subprocess, "run", side_effect=fail):
+            with self.assertRaises(ReportError):
+                self.report.close()
+        self.assertEqual(self.output.read_bytes(), b"previous")
+        self.assertEqual(list(self.output.parent.iterdir()), [self.output])
 
-        Approximate check: the number of ``rc = os.system`` assignments
-        must equal the number of ``_check_rc(rc,`` invocations.
-        """
-        assigns = re.findall(r"rc\s*=\s*os\.system\(", self.source)
-        checks = re.findall(r"_check_rc\(rc,", self.source)
-        self.assertEqual(
-            len(assigns),
-            len(checks),
-            f"{len(assigns)} `rc = os.system` assignments but "
-            f"{len(checks)} `_check_rc(rc, ...)` checks -- bug 6556 "
-            "guard slipped",
-        )
+    def test_missing_binary_and_missing_output_fail_closed(self) -> None:
+        """A zero exit code without a file is not a successful export."""
+        for result in (FileNotFoundError(), CompletedProcess([], 0)):
+            with patch.object(graphdoc.subprocess, "run", side_effect=[result]):
+                with self.assertRaises(ReportError):
+                    self.report.close()
+        self.assertEqual(self.output.read_bytes(), b"previous")
+        self.assertEqual(list(self.output.parent.iterdir()), [self.output])
 
 
 if __name__ == "__main__":

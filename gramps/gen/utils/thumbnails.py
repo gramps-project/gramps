@@ -116,7 +116,7 @@ def __build_thumb_path(path, rectangle=None, size=SIZE_NORMAL):
         extra = "?" + str(rectangle)
     prehash = path + extra
     prehash = prehash.encode("utf-8")
-    md5_hash = md5(prehash)
+    md5_hash = md5(prehash, usedforsecurity=False)
     if size == SIZE_LARGE:
         base_dir = THUMB_LARGE
     else:

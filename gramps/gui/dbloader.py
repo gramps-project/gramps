@@ -59,8 +59,8 @@ from gi.repository import GObject
 #
 # -------------------------------------------------------------------------
 from gramps.gen.const import GRAMPS_LOCALE as glocale
-from gramps.gen.db.dbconst import DBBACKEND
-from gramps.gen.db.utils import make_database
+from gramps.gen.db.dbconst import DBMODE_R, DBMODE_W
+from gramps.gen.db.utils import get_dbid_from_path, make_database
 from gramps.gen.db.upgrade import make_zip_backup
 from gramps.gen.plug._importanalysis import (
     ImportAnalysis,
@@ -474,10 +474,16 @@ from gramps.gen.db.exceptions import (
     DbConnectionError,
 )
 from .pluginmanager import GuiPluginManager
-from .dialog import DBErrorDialog, ErrorDialog, QuestionDialog2, WarningDialog
+from .dialog import (
+    DBErrorDialog,
+    ErrorDialog,
+    InfoDialog,
+    QuestionDialog2,
+    WarningDialog,
+)
 from .user import User
 from .importresult import ImportResult, ImportResultUser, import_results_for
-from .activity import ActivityKind, ActivityOutcome, activity_for
+from .activity import ActivityKind, ActivityOperation, ActivityOutcome, activity_for
 from gramps.gen.errors import DbError
 from .managedwindow import ManagedWindow
 
@@ -562,36 +568,43 @@ class DbLoader(CLIDbLoader):
                 _LOG.exception("Could not format import report")
         return ""
 
-    def read_file(self, filename, username=None, password=None):
-        """
-        This method takes care of changing database, and loading the data.
-        In 3.0 we only allow reading of real databases of filetype
-        'x-directory/normal'
-
-        This method should only return on success.
-        Returning on failure makes no sense, because we cannot recover,
-        since database has already been changed.
-        Therefore, any errors should raise exceptions.
-
-        On success, return with the disabled signals. The post-load routine
-        should enable signals, as well as finish up with other UI goodies.
-        """
-
+    def read_file(
+        self,
+        filename: str,
+        username: str | None = None,
+        password: str | None = None,
+        *,
+        read_only: bool = False,
+    ) -> bool:
+        """Switch trees, leaving signals disabled for post-load work on success."""
+        if read_only:
+            try:
+                available = get_dbid_from_path(filename) == "sqlite" and os.path.isfile(
+                    os.path.join(filename, "sqlite.db")
+                )
+            except (OSError, ValueError):
+                available = False
+            if not available:
+                self._warn(
+                    _("Cannot open read-only"),
+                    _("Select an existing SQLite family tree. No tree was changed."),
+                )
+                return False
         manager = getattr(self.uistate, "viewmanager", None)
         if manager is not None and not manager.confirm_tree_change():
             return False
 
-        if os.path.exists(filename):
-            if not os.access(filename, os.W_OK):
-                mode = "r"
-                self._warn(
-                    _("Read only database"),
-                    _("You do not have write access " "to the selected file."),
-                )
-            else:
-                mode = "w"
-        else:
-            mode = "w"
+        mode = DBMODE_R if read_only else DBMODE_W
+        if (
+            not read_only
+            and os.path.exists(filename)
+            and not os.access(filename, os.W_OK)
+        ):
+            mode = DBMODE_R
+            self._warn(
+                _("Read only database"),
+                _("You do not have write access to the selected file."),
+            )
 
         self.dbstate.no_database()
 
@@ -601,12 +614,10 @@ class DbLoader(CLIDbLoader):
         force_schema_upgrade = False
         try:
             while True:
-                dbid_path = os.path.join(filename, DBBACKEND)
-                if os.path.isfile(dbid_path):
-                    with open(dbid_path) as fp:
-                        dbid = fp.read().strip()
-                else:
-                    dbid = "bsddb"
+                dbid = get_dbid_from_path(filename)
+                if read_only and dbid != "sqlite":
+                    self._warn(_("Cannot open read-only"), _("The tree type changed."))
+                    return False
 
                 db = make_database(dbid)
                 db.disable_signals()
@@ -614,7 +625,7 @@ class DbLoader(CLIDbLoader):
                     login = GrampsLoginDialog(self.uistate)
                     credentials = login.run()
                     if credentials is None:
-                        return
+                        return False
                     username, password = credentials
 
                 try:
@@ -635,8 +646,19 @@ class DbLoader(CLIDbLoader):
                             )
                         )
                     self.dbstate.change_database(db)
-                    break
+                    statistics = getattr(db, "upgrade_statistics", None)
+                    if isinstance(statistics, str) and statistics:
+                        InfoDialog(
+                            _("Upgrade Statistics"),
+                            statistics,
+                            monospaced=True,
+                            parent=self.uistate.window,
+                        )
+                    return True
                 except (DbSupportedError, DbUpgradeRequiredError) as msg:
+                    if mode == DBMODE_R:
+                        self._warn(_("Cannot upgrade a read-only tree"), str(msg))
+                        return False
                     if (
                         force_schema_upgrade
                         or QuestionDialog2(
@@ -675,8 +697,9 @@ class DbLoader(CLIDbLoader):
             self.dbstate.no_database()
             self._dberrordialog(str(newerror))
 
-        self.uistate.progress.hide()
-        return True
+        finally:
+            self.uistate.progress.hide()
+        return False
 
 
 # -------------------------------------------------------------------------
@@ -809,6 +832,8 @@ class GrampsLoginDialog(ManagedWindow):
 
 
 class GrampsImportFileDialog(ManagedWindow):
+    _activity_operation: ActivityOperation | None = None
+
     def __init__(self, dbstate, uistate, callback=None):
         """
         A dialog to import a file into Gramps

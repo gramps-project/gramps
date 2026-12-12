@@ -28,9 +28,12 @@ Database API interface
 # Python modules
 #
 # -------------------------------------------------------------------------
+import copy
 import logging
 import time
-import copy
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, Any
 
 # ------------------------------------------------------------------------
 #
@@ -48,7 +51,7 @@ from gramps.gen.db.dbconst import (
     TXNDEL,
     TXNUPD,
 )
-from gramps.gen.db.generic import DbGeneric
+from gramps.gen.db.generic import DbGeneric, DbGenericUndo
 from gramps.gen.lib import (
     Citation,
     DNAMatch,
@@ -71,6 +74,10 @@ from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.db import DbTxn
 from gramps.gen.errors import HandleError
 from gramps.gen.db.exceptions import DbWriteFailure
+from gramps.gen.types import AnyHandle
+
+if TYPE_CHECKING:
+    from .sqlite import Connection
 
 LOG = logging.getLogger(".dbapi")
 _LOG = logging.getLogger(DBLOGNAME)
@@ -109,6 +116,9 @@ class DBAPI(DbGeneric):
     Database backends class for DB-API 2.0 databases
     """
 
+    dbapi: "Connection"
+    _maintenance_active = False
+
     def _initialize(self, directory, username, password):
         raise NotImplementedError
 
@@ -129,7 +139,7 @@ class DBAPI(DbGeneric):
         if not self.dbapi.column_exists(table_name, "json_data"):
             self.dbapi.execute("ALTER TABLE %s ADD COLUMN json_data TEXT;" % table_name)
 
-    def _schema_exists(self):
+    def _schema_exists(self) -> bool:
         """
         Check to see if the schema exists.
 
@@ -138,7 +148,7 @@ class DBAPI(DbGeneric):
         """
         return self.dbapi.table_exists("person")
 
-    def _create_schema(self, json_data):
+    def _create_schema(self, json_data: bool) -> None:
         """
         Create and update schema.
         """
@@ -326,7 +336,11 @@ class DBAPI(DbGeneric):
         """
         if self.transaction is None:
             _LOG.debug("    DBAPI %s transaction commit", hex(id(self)))
-            self.dbapi.commit()
+            try:
+                self.dbapi.commit()
+            except BaseException:
+                self._txn_abort()
+                raise
 
     def _txn_abort(self):
         """
@@ -346,7 +360,7 @@ class DBAPI(DbGeneric):
             return locale.get_collation()
         return collation
 
-    def transaction_begin(self, transaction):
+    def transaction_begin(self, transaction: DbTxn) -> DbTxn:
         """
         Transactions are handled automatically by the db layer.
         """
@@ -356,15 +370,12 @@ class DBAPI(DbGeneric):
             hex(id(self)),
             transaction.get_description(),
         )
-        if transaction.batch:
-            # A batch transaction does not store the commits
-            # Aborting the session completely will become impossible.
-            self.abort_possible = False
-        self.transaction = transaction
         self.dbapi.begin()
+        self.transaction = transaction
+        self.genderStats.begin_changes()
         return transaction
 
-    def transaction_commit(self, transaction):
+    def transaction_commit(self, transaction: DbTxn) -> None:
         """
         Executed at the end of a transaction.
         """
@@ -375,52 +386,62 @@ class DBAPI(DbGeneric):
             transaction.get_description(),
         )
 
-        action = {TXNADD: "-add", TXNUPD: "-update", TXNDEL: "-delete", None: "-delete"}
-        self.dbapi.commit()
-        if not transaction.batch:
-            # Now, emit signals:
-            # do deletes and adds first
-            for trans_type in [TXNDEL, TXNADD, TXNUPD]:
-                for obj_type in range(DNAMATCH_KEY + 1):
-                    if (
-                        obj_type != REFERENCE_KEY
-                        and (obj_type, trans_type) in transaction
-                    ):
-                        if trans_type == TXNDEL:
-                            handles = [
-                                handle
-                                for (handle, data) in transaction[
-                                    (obj_type, trans_type)
-                                ]
-                            ]
-                        else:
-                            handles = [
-                                handle
-                                for (handle, data) in transaction[
-                                    (obj_type, trans_type)
-                                ]
-                                if (handle, None) not in transaction[(obj_type, TXNDEL)]
-                            ]
-                        if handles:
-                            signal = KEY_TO_NAME_MAP[obj_type] + action[trans_type]
-                            self.emit(signal, (handles,))
+        try:
+            self.dbapi.commit()
+        except BaseException:
+            self.transaction_abort(transaction)
+            raise
         self.transaction = None
-        msg = transaction.get_description()
-        self.undodb.commit(transaction, msg)
-        self._after_commit(transaction)
-        transaction.clear()
-        self.has_changed += 1  # Also gives commits since startup
+        self.genderStats.finish_changes(committed=True)
+        transaction.finish(committed=True)
+        if transaction.batch:
+            self.abort_possible = False
+        self.has_changed += 1
+        self.undodb.commit(transaction, transaction.get_description())
+        try:
+            self._emit_changes(transaction)
+            self._after_commit(transaction)
+        finally:
+            transaction.clear()
 
-    def transaction_abort(self, transaction):
-        """
-        Executed after a batch operation abort.
-        """
-        self.dbapi.rollback()
-        self.transaction = None
-        transaction.clear()
-        transaction.first = None
-        transaction.last = None
-        self._after_commit(transaction)
+    def _emit_changes(self, transaction: DbTxn) -> None:
+        """Publish changes only after a successful database commit."""
+        if transaction.batch:
+            return
+        deleted: dict[int, set[AnyHandle]] = {}
+        for operation, suffix in (
+            (TXNDEL, "-delete"),
+            (TXNADD, "-add"),
+            (TXNUPD, "-update"),
+        ):
+            for kind in range(DNAMATCH_KEY + 1):
+                changes = transaction.get((kind, operation))
+                if kind == REFERENCE_KEY or not changes:
+                    continue
+                excluded = deleted.get(kind, ())
+                handles = [
+                    handle for handle, _data in changes if handle not in excluded
+                ]
+                if operation == TXNDEL:
+                    deleted[kind] = set(handles)
+                if handles:
+                    self.emit(KEY_TO_NAME_MAP[kind] + suffix, (handles,))
+
+    def transaction_abort(self, transaction: DbTxn) -> None:
+        """Drop pending work without publishing a change or touching older history."""
+        try:
+            self.dbapi.rollback()
+            if any(key == PERSON_KEY for key, _operation in transaction):
+                self.surname_list = self.get_surname_list()
+        finally:
+            self.transaction = None
+            self.genderStats.finish_changes(committed=False)
+            transaction.finish(committed=False)
+            if isinstance(self.undodb, DbGenericUndo):
+                self.undodb.discard_pending(transaction)
+            transaction.clear()
+            transaction.first = None
+            transaction.last = None
 
     def _get_metadata_keys(self):
         """
@@ -448,15 +469,39 @@ class DBAPI(DbGeneric):
             return []
         return default
 
-    def _set_metadata(self, key, value, use_txn=True):
-        """
-        key: string
-        value: item, will be serialized here
+    @contextmanager
+    def _atomic_write(self) -> Iterator[None]:
+        """Join an existing edit, otherwise own the entire maintenance write."""
+        if self.transaction is not None or self._maintenance_active:
+            yield
+            return
+        self._txn_begin()
+        self._maintenance_active = True
+        try:
+            yield
+        except BaseException:
+            self._txn_abort()
+            raise
+        else:
+            self._txn_commit()
+        finally:
+            self._maintenance_active = False
 
-        Note: if use_txn, then begin/commit txn
-        """
+    def _set_all_metadata(self) -> None:
+        """Persist bookmarks, identifiers, settings and statistics together."""
+        with self._atomic_write():
+            super()._set_all_metadata()
+
+    def _set_metadata(self, key: str, value: Any, use_txn: bool = True) -> None:
+        """Write one setting, preserving caller-owned upgrade transactions."""
         if use_txn:
-            self._txn_begin()
+            with self._atomic_write():
+                self._write_setting(key, value)
+        else:
+            self._write_setting(key, value)
+
+    def _write_setting(self, key: str, value: Any) -> None:
+        """Write the active serialisation column without replacing legacy data."""
         self.dbapi.execute("SELECT 1 FROM metadata WHERE setting = ?", [key])
         row = self.dbapi.fetchone()
         if row:
@@ -469,8 +514,6 @@ class DBAPI(DbGeneric):
                 f"INSERT INTO metadata (setting, {self.serializer.metadata_field}) VALUES (?, ?)",
                 [key, self.serializer.object_to_metadata(value)],
             )
-        if use_txn:
-            self._txn_commit()
 
     def get_name_group_keys(self):
         """
@@ -1105,26 +1148,25 @@ class DBAPI(DbGeneric):
         self.set_total(total)
 
         # First, expand blob to individual fields:
-        self._txn_begin()
-        for obj_type in (
-            "Person",
-            "Family",
-            "Event",
-            "Place",
-            "Repository",
-            "Source",
-            "Citation",
-            "Media",
-            "Note",
-            "Tag",
-            "DNATest",
-            "DNAMatch",
-        ):
-            for handle in self.method("get_%s_handles", obj_type)():
-                obj = self.method("get_%s_from_handle", obj_type)(handle)
-                self._update_secondary_values(obj)
-                self.update()
-        self._txn_commit()
+        with self._atomic_write():
+            for obj_type in (
+                "Person",
+                "Family",
+                "Event",
+                "Place",
+                "Repository",
+                "Source",
+                "Citation",
+                "Media",
+                "Note",
+                "Tag",
+                "DNATest",
+                "DNAMatch",
+            ):
+                fetch = self.method("get_%s_from_handle", obj_type)
+                for handle in self.method("get_%s_handles", obj_type)():
+                    self._update_secondary_values(fetch(handle))
+                    self.update()
 
         # Next, rebuild stats:
         gstats = self.get_gender_stats()
@@ -1178,8 +1220,13 @@ class DBAPI(DbGeneric):
             gstats[row[0]] = (row[1], row[2], row[3])
         return gstats
 
-    def save_gender_stats(self, gstats):
-        self._txn_begin()
+    def save_gender_stats(self, gstats: GenderStats) -> None:
+        """Replace all counts as one operation, including during metadata saves."""
+        with self._atomic_write():
+            self._write_gender_stats(gstats)
+
+    def _write_gender_stats(self, gstats: GenderStats) -> None:
+        """Update the statistics table within the caller's transaction."""
         self.dbapi.execute("DELETE FROM gender_stats")
         for key in gstats.stats:
             female, male, unknown = gstats.stats[key]
@@ -1189,7 +1236,6 @@ class DBAPI(DbGeneric):
                 "VALUES (?, ?, ?, ?)",
                 [key, female, male, unknown],
             )
-        self._txn_commit()
 
     def undo_reference(self, data, handle):
         """

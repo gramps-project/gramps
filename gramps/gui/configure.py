@@ -58,6 +58,7 @@ from gramps.gen.fs.credentials import LEGACY_KEY, STORE_KEY, store_access_code
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.const import USER_DATA, URL_WIKISTRING, URL_MANUAL_PAGE
 from gramps.gen.datehandler import get_date_formats
+from gramps.gen.db.generic import DbGeneric
 from gramps.gen.display.name import displayer as _nd
 from gramps.gen.display.name import NameDisplayError
 from gramps.gen.display.place import displayer as _pd
@@ -999,6 +1000,23 @@ class ConfigureDialog(ManagedWindow):
 #
 # -------------------------------------------------------------------------
 class GrampsPreferences(ConfigureDialog):
+    _format_db: DbGeneric | None = None
+    _format_editor_open = False
+    _format_uncertain = False
+    _updating_formats = False
+    _format_catalogue: list[tuple[Any, ...]]
+    _format_preference: int
+    fmt_model: Gtk.ListStore
+    _format_draft: dict[str, Any] | None = None
+    _format_model: Gtk.ListStore
+    _format_status: Gtk.Label
+    format_list: Gtk.TreeView
+    name_column: Gtk.TreeViewColumn
+    name_renderer: Gtk.CellRendererText
+    insert_button: Gtk.Button
+    edit_button: Gtk.Button
+    remove_button: Gtk.Button
+
     PANEL_INTEGRATIONS = "integrations"
     _PANEL_IDS = (
         "data",
@@ -1096,6 +1114,8 @@ class GrampsPreferences(ConfigureDialog):
                 (0, _("Follow desktop theme")),
                 (1, _("Heritage light")),
                 (2, _("Heritage dark")),
+                (3, _("High contrast light")),
+                (4, _("High contrast dark")),
             ],
         )
         self.add_text(
@@ -1149,6 +1169,17 @@ class GrampsPreferences(ConfigureDialog):
             stop=3,
             tooltip=_(
                 "Follow or pin record details beside native views and Research Widgets."
+            ),
+        )
+        self.add_checkbox(
+            grid,
+            _("Reduce workspace motion"),
+            7,
+            "interface.workspace-reduce-motion",
+            start=0,
+            stop=3,
+            tooltip=_(
+                "Turn off workspace style transitions without changing GTK settings."
             ),
         )
         return _("Appearance"), grid
@@ -2215,7 +2246,8 @@ class GrampsPreferences(ConfigureDialog):
         if not getattr(self, "_format_editor_open", False) or self._format_uncertain:
             return False
         current = (
-            self.dbstate.db is self._format_db
+            self._format_db is not None
+            and self.dbstate.db is self._format_db
             and self._format_db.is_open()
             and not self._format_db.readonly
             and self._format_db.get_dbname() == self._format_db_path
@@ -2265,7 +2297,8 @@ class GrampsPreferences(ConfigureDialog):
         self, candidate: Any, selected_id: int, new_default: int | None = None
     ) -> None:
         """Publish accepted definitions, then rebuild complete choices by identity."""
-        if not self._name_format_owner_current():
+        database = self._format_db
+        if database is None or not self._name_format_owner_current():
             self._refresh_name_format_controls()
             return
         active_iter = self.fmt_obox.get_active_iter()
@@ -2296,7 +2329,7 @@ class GrampsPreferences(ConfigureDialog):
             return
         original_registry = _nd.name_formats.copy()
         original_default = _nd.get_default_format()
-        original_metadata = deepcopy(self._format_db.name_formats)
+        original_metadata = deepcopy(database.name_formats)
         failed_text = (
             self._format_draft["text"] if self._format_draft is not None else ""
         )
@@ -2305,7 +2338,7 @@ class GrampsPreferences(ConfigureDialog):
         try:
             _nd.set_name_format(definitions)
             _nd.set_default_format(candidate.get_default_format())
-            self._format_db.name_formats = metadata
+            database.name_formats = metadata
             published = True
             self._format_draft = None
             self.fmt_model = prepared_model
@@ -2338,7 +2371,7 @@ class GrampsPreferences(ConfigureDialog):
                     _nd.name_formats.clear()
                     _nd.name_formats.update(original_registry)
                     _nd.default_format = original_default
-                    self._format_db.name_formats = original_metadata
+                    database.name_formats = original_metadata
                 except Exception:
                     LOG.exception("Name format snapshot restoration is unconfirmed")
                     self._format_uncertain = True
@@ -2410,12 +2443,13 @@ class GrampsPreferences(ConfigureDialog):
         self._format_draft = None
         self._format_entry = None
         self._format_preview_handler = None
-        self._format_db = self.dbstate.db
-        self._format_db_path = self._format_db.get_dbname()
+        database = self.dbstate.db
+        self._format_db = database
+        self._format_db_path = database.get_dbname()
         self._format_catalogue = _nd.get_name_format(
             also_default=True, only_active=False
         )
-        self._format_metadata = deepcopy(self._format_db.name_formats)
+        self._format_metadata = deepcopy(database.name_formats)
         self._format_default = _nd.get_default_format()
         self._format_preference = config.get("preferences.name-format")
         self._format_model = self._copy_name_format_model(self.fmt_model)

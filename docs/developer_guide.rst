@@ -69,6 +69,108 @@ clears volatile provider indexes and schedules weak native-view observers on
 GTK. Both normal request routing and prepared-request dispatch enforce explicit
 tree disconnection before transport. Revocation uses its existing detached path.
 
+Desktop edition and add-on compatibility
+----------------------------------------
+
+``gramps.version.VERSION_TUPLE`` identifies the desktop distribution.
+``COMPATIBILITY_VERSION`` identifies the base profile, manual and add-on
+catalogue. A 7.0.0 desktop uses ``gramps61`` and accepts registration targets
+``6.1``, ``6.1.0``, ``7.0`` or ``7.0.0``. Both package installation and live
+registration use ``valid_plugin_version``. Do not derive the storage schema
+from either product version. ``DbGeneric.VERSION`` remains authoritative.
+
+``load_addon_file`` accepts ZIP and gzip-compressed tar packages. It limits
+the archive to 64 MiB, the expanded files to 256 MiB and the member count
+to 10,000. It checks member types, names and registration versions before
+replacing files. Each replacement is atomic, not the entire installation.
+Failed installations can require inspection of the affected add-on folder.
+Registration scripts still execute Python. Only install trusted add-ons;
+these checks do not sandbox code or certify its origin.
+
+``WorkspaceHeader`` measures available space after GTK window decorations
+and accounts for the configured text scale. Layout changes retain the same
+Gio actions, focusable controls and keyboard assignments. Desktop high
+contrast overrides the selected palette. Reduced motion applies to workspace
+CSS transitions, not global GTK settings or third-party widgets.
+
+SQLite storage and transaction API
+----------------------------------
+
+``gramps.gen.db.utils.check_sqlite_tree(directory, cancelled=None)`` takes a
+catalogue directory and an optional ``threading.Event``. It returns a
+``TreeCheck`` enum, never record data, a filesystem path or a database error
+string. It checks the backend marker, opens the existing SQLite file with
+``mode=ro``, checks for core tables and runs ``PRAGMA quick_check(1)``. It
+does not load a database plug-in, deserialise records, run migrations or
+attempt repair. This is a local Python API, not a network endpoint.
+
+* ``OK`` means only that the storage check returned ``ok``. This does not
+  check referential integrity, evidence, external media or backup recovery.
+* ``MISSING``, ``UNSUPPORTED`` and ``UNRECOGNISED`` distinguish missing
+  files, another backend and unexpected database content.
+* ``BUSY`` or ``CHANGED`` calls for a fresh check. The worker compares file
+  identities and the SQLite data version; the result is not a lasting lock.
+* ``DAMAGED`` reports an SQLite storage error. ``UNAVAILABLE`` and
+  ``CANCELLED`` give no verdict on storage health.
+
+The GTK manager uses one worker per window. Only a matching live request
+can publish a result on the GLib main loop. Selection changes invalidate the
+request. Cancellation is cooperative; it cannot interrupt a blocked OS call.
+``DbLoader.read_file(..., read_only=True)`` is opt-in. It checks the backend,
+does not offer an upgrade, and returns false on cancellation or failed load.
+The ``DBMODE_R`` adapter uses URI escaping and SQLite query-only mode. A
+read-only review does not create a recent-file autoload target. Existing
+``DbManager.run()`` callers still receive a path/name pair or ``None``.
+
+``DbTxn`` becomes active only after the database accepts BEGIN. Aborted
+edits discard pending undo records and restore changed name counts. A saved
+edit publishes its history before view callbacks. A display callback failure
+is not grounds to retry a saved edit. Metadata and statistics are written in
+one transaction on close. This does not merge concurrent edits from two
+windows or synchronise their undo histories.
+
+``DbTxn.on_completion(callback)`` registers a one-shot observer for this
+edition's DBAPI backend. It receives ``True`` after the storage commit, or
+``False`` during abort. Commit observers run in registration order and abort
+observers unwind in reverse order. They are released before publishing view
+signals and are not part of Undo or Redo. FamilySearch links check the
+account generation before publishing cached identifiers. Media copies use
+the outcome to distinguish a failed save from a failed screen refresh.
+
+Graph reports stage output in a temporary folder beside the destination.
+Graphviz receives DOT data on standard input. Ghostscript receives individual
+page paths as separate arguments. The renderer must exit successfully and
+produce a non-empty result before the destination is replaced. Native media
+checksums and thumbnail identifiers keep their historical MD5 format for
+compatibility; copy cleanup uses a separate SHA-256 digest and file identity.
+
+Windows test isolation
+----------------------
+
+Run tests from the repository root with the existing GTK environment and
+``build/share``. The source environment in ``.env.example`` is illustrative;
+set absolute process-local paths before importing Gramps. For example::
+
+    $env:GDK_BACKEND = 'win32'
+    $env:GRAMPSHOME = Join-Path $PWD ('build/test-' + [guid]::NewGuid())
+    .\scripts\run-gtk-tests.ps1 -TestModule gramps.cli.test.clidbman_test
+
+For the full Windows run, enumerate ``git ls-files 'gramps/*_test.py'
+'aio/test/*_test.py'``. Convert each path to a dotted module name without
+the final ``.py``. Run each module in a separate interpreter with a new
+``GRAMPSHOME``; locale, identifier prefixes, GTK and plug-in registration
+are process-wide. Keep skips separate from passes. The PyPI end-to-end
+module requires access to the public package index.
+
+Run ``python -m unittest discover -s test -p test_familysearch_sync_schema.py``
+in another isolated profile to cover the standalone schema migration tests.
+The merge-reference suite needs the separate CliMerge and ExportRaw add-ons.
+Do not use a real profile to make optional dependencies available.
+
+The wheel hook uses a separate temporary staging directory when
+``build/share`` already exists. It packages newly generated resources and
+leaves the previous resources, test evidence and other builds intact.
+
 Portable Windows delivery
 -------------------------
 

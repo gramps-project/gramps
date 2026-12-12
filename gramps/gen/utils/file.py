@@ -263,7 +263,7 @@ def create_checksum(full_path):
     Create a md5 hash for the given file.
     """
     full_path = os.path.normpath(full_path)
-    md5 = hashlib.md5()
+    md5 = hashlib.md5(usedforsecurity=False)
     try:
         with open(full_path, "rb") as media_file:
             while True:

@@ -32,8 +32,12 @@ from gramps.gen.fs import lifecycle, tree
 from gramps.gen.fs.fs_import import deserializer
 from gramps.gen.fs.person.mixins.cache import CacheMixin
 from gramps.gen.fs.utils.index import FS_INDEX_PEOPLE, FS_INDEX_PLACES
+from gramps.gen.fs.utils.linking import link_gramps_fs_id
 from gramps.gen.fs.session import Session
+from gramps.gen.db import DbTxn
+from gramps.gen.db.utils import make_database
 from gramps.gen.dbstate import DbState
+from gramps.gen.lib import Person
 
 
 # -------------------------------------------------------------------------
@@ -66,6 +70,34 @@ class ProviderLifecycleTest(unittest.TestCase):
         response.headers = {}
         response.json.return_value = {"persons": [person]}
         self.session.get_url.return_value = response
+
+    def test_link_respects_empty_caller_transaction_and_rollback(self) -> None:
+        """Never independently commit a caller's first change or cache an abort."""
+        database = make_database("sqlite")
+        database.load(":memory:")
+        self.addCleanup(database.close)
+        person = Person()
+        with DbTxn("Fixture", database) as transaction:
+            database.add_person(person, transaction)
+        link_gramps_fs_id(database, person, "TEST-1")
+        self.assertEqual(FS_INDEX_PEOPLE["TEST-1"], person.handle)
+        with self.assertRaisesRegex(RuntimeError, "cancel"):
+            with DbTxn("Caller", database) as caller:
+                link_gramps_fs_id(database, person, "TEST-2")
+                self.assertIs(database.transaction, caller)
+                self.assertNotIn("TEST-2", FS_INDEX_PEOPLE)
+                raise RuntimeError("cancel")
+        self.assertEqual(person.get_attribute_list()[0].get_value(), "TEST-1")
+        stored = database.get_person_from_handle(person.handle)
+        self.assertEqual(stored.get_attribute_list()[0].get_value(), "TEST-1")
+        with DbTxn("Caller", database):
+            link_gramps_fs_id(database, person, "TEST-3")
+        self.assertNotIn("TEST-1", FS_INDEX_PEOPLE)
+        self.assertEqual(FS_INDEX_PEOPLE["TEST-3"], person.handle)
+        with DbTxn("Account changed", database):
+            link_gramps_fs_id(database, person, "TEST-4")
+            lifecycle.invalidate()
+        self.assertFalse(FS_INDEX_PEOPLE)
 
     def test_epoch_clears_indexes_trees_and_aliases(self) -> None:
         """Account changes erase objects and native IDs without rebinding dictionaries."""

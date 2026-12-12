@@ -381,7 +381,16 @@ class BaseDateTest(unittest.TestCase):
     Base class for all date tests.
     """
 
-    def setUp(self):
+    def setUp(self) -> None:
+        """Restore range and anniversary settings before other suites use them."""
+        for key in (
+            "behavior.date-before-range",
+            "behavior.date-after-range",
+            "behavior.date-about-range",
+            "preferences.february-29",
+        ):
+            self.addCleanup(config.set, key, config.get(key))
+        self.addCleanup(set_format, config.get("preferences.date-format"))
         config.set("behavior.date-before-range", 9999)
         config.set("behavior.date-after-range", 9999)
         config.set("behavior.date-about-range", 10)

@@ -4446,7 +4446,11 @@ class RecordWorkspaceTest(unittest.TestCase):
 
         desk.question_handles = iter(broken_handles())
         with patch("gramps.gui.recordworkspace.record_object", return_value=note):
-            self.assertFalse(desk.cb_questions())
+            for _batch in range(3):
+                if not desk.cb_questions():
+                    break
+            else:
+                self.fail("The failed note iterator did not stop the scan")
 
         self.assertEqual(desk.question_count, 1)
         self.assertIn("Fictional readable question", visible_text(desk))

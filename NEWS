@@ -1,3 +1,26 @@
+Desktop edition 7.0.0 — 12 December 2026
+* feat(workspace): Adapt the native header and toolbar drawer to window width
+  and text size, keep read-only status accessible, add high-contrast light
+  and dark palettes, and let users reduce workspace motion.
+* feat(compatibility): Separate the desktop edition number from the existing
+  gramps61 profile, manual and add-on catalogue. Retain the 6.1 API and
+  recognise 7.0 desktop registrations. No schema change for this release.
+* feat(trees): Check storage asynchronously and open a closed SQLite tree
+  read-only from the native Family Trees window.
+* fix(database): Recover after a blocked save, preserve earlier undo entries,
+  save metadata atomically and avoid writing to refused or read-only trees.
+* perf(database): Use per-record-type sets to filter bulk notifications.
+* fix(import): Stream downloaded imports as binary files and release temporary
+  files and database handles on failure. Restore pre-3.14 XML parser syntax.
+* fix(integrations): Respect the caller's transaction for FamilySearch links.
+  Keep a committed media copy if a later screen refresh fails.
+* fix(addons): Check archive contents and compatibility before installing;
+  use normal HTTPS certificate checks on every platform.
+* fix(reports): Pass graph data directly to Graphviz, preserve previous
+  reports on renderer failure and clean up intermediate PDF pages.
+* fix(build): Isolate wheel resources from existing build and test outputs.
+  Do not log successful command-line exits as portable launcher failures.
+
 Release 6.1.0-desktop.20261210
 * Remove Gramps's application-level database `lock` file protection so opening
   a Family Tree in the desktop GUI, recent-tree menu, autoload, or CLI no

@@ -998,7 +998,7 @@ class ODFDoc(BaseDoc, TextDoc, DrawDoc):
         not_extension, extension = os.path.splitext(file_name)
         file_name_hash = file_name
         file_name_hash = file_name_hash.encode("utf-8")
-        odf_name = md5(file_name_hash).hexdigest() + extension
+        odf_name = md5(file_name_hash, usedforsecurity=False).hexdigest() + extension
 
         media_list_item = (file_name, odf_name)
         if media_list_item not in self.media_list:

@@ -30,15 +30,17 @@ creating, and deleting of databases.
 #
 # -------------------------------------------------------------------------
 from __future__ import annotations
-import re
+from http.client import HTTPException
+import logging
 import os
+import re
+import shutil
+import stat
 import sys
+import tempfile
 import time
 from urllib.parse import urlparse
 from urllib.request import urlopen, url2pathname
-import tempfile
-import logging
-import stat
 
 # -------------------------------------------------------------------------
 #
@@ -46,9 +48,11 @@ import stat
 #
 # -------------------------------------------------------------------------
 from gramps.gen.plug import BasePluginManager
+from gramps.gen.plug._import import ImportPlugin
+from gramps.gen.user import User
 from gramps.gen.config import config
 from gramps.gen.constfunc import win
-from gramps.gen.db.dbconst import DBLOGNAME, DBBACKEND
+from gramps.gen.db.dbconst import DBLOGNAME, DBBACKEND, DBMODE_R, NAME_FILE
 from gramps.gen.db.utils import make_database, get_dbid_from_path
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
@@ -68,7 +72,6 @@ _LOG = logging.getLogger(DBLOGNAME)
 #
 # -------------------------------------------------------------------------
 DEFAULT_TITLE = _("Family Tree")
-NAME_FILE = "name.txt"
 META_NAME = "meta_data.db"
 UNAVAILABLE = _("Unavailable")
 
@@ -164,9 +167,14 @@ class CLIDbManager:
         dbid = get_dbid_from_path(dirpath)
         try:
             database = make_database(dbid)
-            database.load(dirpath, None, update=False)
-            retval = database.get_summary()
-            database.close(update=False)
+            if dbid == "sqlite":
+                database.load(dirpath, mode=DBMODE_R, update=False)
+            else:
+                database.load(dirpath, None, update=False)
+            try:
+                retval = database.get_summary()
+            finally:
+                database.close(update=False)
         except Exception as msg:
             retval = {_("Unavailable"): str(msg)[:74] + "..."}
         retval.update(
@@ -352,7 +360,7 @@ class CLIDbManager:
         """
         return self.create_new_db_cli(title, dbid=dbid)
 
-    def import_new_db(self, filename, user):
+    def import_new_db(self, filename: str, user: User) -> tuple[str | None, str | None]:
         """
         Attempt to import the provided file into a new database.
         A new database will only be created if an appropriate importer was
@@ -367,50 +375,67 @@ class CLIDbManager:
         :returns: A tuple of (new_path, name) for the new database
                   or (None, None) if no import was performed.
         """
-        pmgr = BasePluginManager.get_instance()
-        # check to see if it isn't a filename directly:
+        remote = None
         if not os.path.isfile(filename):
-            # Allow URL names here; make temp file if necessary
-            url = urlparse(filename)
-            if url.scheme != "":
-                if url.scheme == "file":
-                    filename = url2pathname(filename[7:])
-                else:
-                    url_fp = urlopen(filename)  # open URL
-                    # make a temp local file:
-                    ext = os.path.splitext(url.path)[1]
-                    fd, filename = tempfile.mkstemp(suffix=ext)
-                    temp_fp = os.fdopen(fd, "w")
-                    # read from URL:
-                    data = url_fp.read()
-                    # write locally:
-                    temp_fp.write(data)
-                    url_fp.close()
-                    temp_fp.close()
-
-        name, ext = os.path.splitext(os.path.basename(filename))
-        format = ext[1:].lower()
-
-        for plugin in pmgr.get_import_plugins():
-            if format == plugin.get_extension():
-                dbid = config.get("database.backend")
-                new_path, name = self._create_new_db(name, dbid=dbid, edit_entry=False)
-
-                # Create a new database
-                self.__start_cursor(_("Importing data..."))
-
-                dbase = make_database(dbid)
-                dbase.load(new_path, user.callback)
-
-                import_function = plugin.get_import_function()
-                import_function(dbase, filename, user)
-
-                # finish up
-                self.__end_cursor()
-                dbase.close()
-
-                return new_path, name
+            try:
+                url = urlparse(filename)
+            except ValueError:
+                return None, None
+            if url.scheme == "file" and url.netloc in ("", "localhost"):
+                filename = url2pathname(url.path)
+                if not os.path.isfile(filename):
+                    return None, None
+            elif url.scheme in ("http", "https", "ftp") and url.hostname:
+                remote, filename = filename, url.path
+            else:
+                return None, None
+        name, extension = os.path.splitext(os.path.basename(filename))
+        for plugin in BasePluginManager.get_instance().get_import_plugins():
+            if extension[1:].lower() != plugin.get_extension():
+                continue
+            if remote is None:
+                return self._import_source(filename, name, plugin, user)
+            with tempfile.TemporaryDirectory(prefix="gramps-import-") as folder:
+                staged = os.path.join(folder, "input" + extension)
+                try:
+                    with (
+                        urlopen(remote, timeout=30) as source,
+                        open(staged, "xb") as output,
+                    ):
+                        length = source.headers.get("Content-Length")
+                        shutil.copyfileobj(source, output, length=1024 * 1024)
+                        size = output.tell()
+                        if not size or (length is not None and int(length) != size):
+                            raise OSError
+                except (ValueError, OSError, HTTPException):
+                    user.notify_error(
+                        _("Could not download the import file"),
+                        _("Check the address and connection. No tree was created."),
+                    )
+                    return None, None
+                return self._import_source(staged, name, plugin, user)
         return None, None
+
+    def _import_source(
+        self, filename: str, name: str, plugin: ImportPlugin, user: User
+    ) -> tuple[str | None, str | None]:
+        """Release the database and progress indicator even when an importer fails."""
+        dbid = config.get("database.backend")
+        importer = plugin.get_import_function()
+        new_path, name = self._create_new_db(name, dbid=dbid, edit_entry=False)
+        self.__start_cursor(_("Importing data..."))
+        try:
+            database = make_database(dbid)
+            database.load(new_path, user.callback)
+            try:
+                result = importer(database, filename, user)
+            finally:
+                database.close()
+        finally:
+            self.__end_cursor()
+        if result is False:
+            return None, None
+        return new_path, name
 
     def is_locked(self, dbpath):
         """

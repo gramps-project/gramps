@@ -24,6 +24,7 @@
 import unittest
 import logging
 import os
+from concurrent.futures import Future
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -34,7 +35,7 @@ from unittest.mock import Mock, call, patch
 # -------------------------------------------------------------------------
 # GTK/Gnome modules
 # -------------------------------------------------------------------------
-from gi.repository import Gdk, Gtk
+from gi.repository import Gdk, GLib, Gtk
 
 # -------------------------------------------------------------------------
 # Gramps modules
@@ -46,6 +47,7 @@ from gramps.gui.dbman import (
     FILE_COL,
     ICON_COL,
     NAME_COL,
+    OPEN_READ_ONLY,
     PATH_COL,
     DbManager,
     UNAVAILABLE,
@@ -74,7 +76,7 @@ from gramps.gen.plug._importanalysis import (
     ImportAnalysisStatus,
 )
 from gramps.gen.config import config
-from gramps.gen.db.utils import get_dbid_from_path
+from gramps.gen.db.utils import TreeCheck, get_dbid_from_path, make_database
 from gramps.gen.plug._import import ImportPlugin
 from gramps.plugins.importer import importxml
 
@@ -885,6 +887,91 @@ class TreeSummaryTest(unittest.TestCase):
         self.manager.dblist.expand_to_path(path)
         self.manager.selection.select_iter(row)
 
+    def test_storage_actions_are_explicit_and_ignore_stale_results(self) -> None:
+        """Never attach a completed check to another tree or a cancelled request."""
+        first, second = [
+            self.model.append(None, [name, name, "", "", 0, False, "", "SQLite"])
+            for name in ("First", "Second")
+        ]
+        pending: Future[TreeCheck] = Future()
+        worker = Mock()
+        self.manager._tree_worker = worker
+        worker.submit.return_value = pending
+        self.select_row(self.model, first)
+        worker.submit.assert_not_called()
+        panel = next(
+            item
+            for item in self.manager.tree_summary.get_children()
+            if isinstance(item, Gtk.Box)
+        )
+        _title, status, check, review = panel.get_children()
+        self.assertTrue(check.get_use_underline())
+        self.assertTrue(review.get_can_focus())
+        self.manager.top = Mock()
+        review.clicked()
+        self.manager.top.response.assert_called_once_with(OPEN_READ_ONLY)
+        check.clicked()
+        cancel = worker.submit.call_args.args[-1]
+        check.clicked()
+        self.assertTrue(cancel.is_set())
+        self.assertIn("cancelled", status.get_text())
+        pending.set_result(TreeCheck.OK)
+        self.assertNotIn("No storage errors", status.get_text())
+        pending = Future()
+        worker.submit.return_value = pending
+        check.clicked()
+        with patch("gramps.gui.dbman.GLib.idle_add") as idle:
+            pending.set_result(TreeCheck.DAMAGED)
+            callback, result = idle.call_args.args
+        self.select_row(self.model, second)
+        self.assertFalse(callback(result))
+        self.assertIn("Second", self.summary_text())
+        self.assertNotIn("storage error", self.summary_text())
+
+    def test_storage_check_runs_in_worker_and_returns_to_gtk(self) -> None:
+        """Exercise the real worker, SQLite and the GTK main loop on a new tree."""
+        with TemporaryDirectory() as directory:
+            (Path(directory) / "database.txt").write_text("sqlite", encoding="utf-8")
+            tree = make_database("sqlite")
+            tree.load(directory)
+            tree.close()
+            node = self.model.append(
+                None, ["Storage", directory, "", "", 0, False, "", "SQLite"]
+            )
+            self.select_row(self.model, node)
+            panel = next(
+                item
+                for item in self.manager.tree_summary.get_children()
+                if isinstance(item, Gtk.Box)
+            )
+            _title, status, check, _review = panel.get_children()
+            loop = GLib.MainLoop()
+            check.clicked()
+            status.connect("notify::label", lambda *_args: loop.quit())
+            timeout = GLib.timeout_add_seconds(5, loop.quit)
+            loop.run()
+            if self.manager._tree_check_cancel is None:
+                GLib.source_remove(timeout)
+            self.assertIn("No storage errors", status.get_text())
+            self.assertIn("backups were not checked", status.get_text())
+            self.assertIsNone(self.manager._tree_check_cancel)
+
+    def test_catalogue_reflows_and_preserves_manual_divider(self) -> None:
+        """Reflow the same widgets without overriding an adjusted divider."""
+        split = Gtk.Paned()
+        self.addCleanup(split.destroy)
+        allocation = Gdk.Rectangle()
+        allocation.height = 600
+        allocation.width = 500
+        self.manager.cb_tree_layout(split, allocation)
+        self.assertEqual(split.get_orientation(), Gtk.Orientation.VERTICAL)
+        split.set_position(180)
+        self.manager.cb_tree_layout(split, allocation)
+        self.assertEqual(split.get_position(), 180)
+        allocation.width = 2000
+        self.manager.cb_tree_layout(split, allocation)
+        self.assertEqual(split.get_orientation(), Gtk.Orientation.HORIZONTAL)
+
     def test_statuses_and_names_are_metadata_only(self) -> None:
         """Open/closed/unavailable/recovery trees display without being opened."""
         for icon, backend, expected in (
@@ -1289,6 +1376,29 @@ class DatabaseLockDisabledTest(unittest.TestCase):
 
         self.assertEqual(selected, (str(self.tree_path), "José & North <Tree>"))
         question_dialog.assert_not_called()
+
+    def test_read_only_response_loads_existing_tree_without_upgrade(self) -> None:
+        """Preserve the manager return shape and enforce read-only on the adapter."""
+        self.manager.top.run.return_value = OPEN_READ_ONLY
+        directory, name = self.manager.run()
+        self.assertTrue(self.manager.open_read_only)
+        self.assertEqual(name, "José & North <Tree>")
+        (self.tree_path / "database.txt").write_text("sqlite", encoding="utf-8")
+        loader = DbLoader(Mock(is_open=Mock(return_value=False)), Mock())
+        with patch.object(loader, "_warn"):
+            self.assertFalse(loader.read_file(directory, read_only=True))
+        loader.dbstate.no_database.assert_not_called()
+        tree = make_database("sqlite")
+        tree.load(directory)
+        tree.close()
+        self.assertTrue(loader.read_file(directory, read_only=True))
+        opened = loader.dbstate.change_database.call_args.args[0]
+        try:
+            self.assertTrue(opened.readonly)
+            self.assertEqual(opened.get_number_of_people(), 0)
+        finally:
+            opened.close()
+        loader.uistate.progress.hide.assert_called_once()
 
 
 # -------------------------------------------------------------------------

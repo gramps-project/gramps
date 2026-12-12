@@ -139,6 +139,10 @@ def run() -> None:
         errors = run_application()
         if errors and isinstance(errors, list):
             raise RuntimeError(str(errors))
+    except SystemExit as status:
+        if status.code not in (None, 0):
+            sys.stderr.flush()
+            raise
     except BaseException:
         traceback.print_exc()
         sys.stderr.flush()

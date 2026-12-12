@@ -57,7 +57,7 @@ def file_identity(path: Path) -> tuple[int, int, int, int]:
 
 def file_hashes(path: Path) -> tuple[str, str]:
     """Stream review SHA-256 and the native Media MD5 checksum together."""
-    sha256, md5 = hashlib.sha256(), hashlib.md5()
+    sha256, md5 = hashlib.sha256(), hashlib.md5(usedforsecurity=False)
     with path.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             sha256.update(chunk)

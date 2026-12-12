@@ -29,11 +29,9 @@ from typing import Any, ClassVar
 import inspect
 from contextlib import contextmanager
 
-from ....filters import reload_custom_filters
-
-reload_custom_filters()
+from .... import filters as filter_registry
 from ....db.utils import import_as_dict
-from ....filters import GenericFilter, CustomFilters
+from ....filters import GenericFilter
 from ....const import TEST_DIR
 from ....user import User
 from ....utils.unittest import localize_date
@@ -106,6 +104,14 @@ from ..person import (
 )
 
 EXAMPLE = os.path.join(TEST_DIR, "example.gramps")
+
+
+def setUpModule() -> None:
+    """Use a fresh registry for this module and restore the previous one."""
+    unittest.addModuleCleanup(
+        filter_registry.set_custom_filters, filter_registry.CustomFilters
+    )
+    filter_registry.reload_custom_filters()
 
 
 @contextmanager
@@ -197,7 +203,7 @@ class BaseTest(unittest.TestCase):
             filter_.set_logical_op(base_l_op)
             filter_.set_invert(base_invert)
             filter_.set_name(base_name)
-            filters = CustomFilters.get_filters_dict("Person")
+            filters = filter_registry.CustomFilters.get_filters_dict("Person")
             filters[base_name] = filter_
         filter_ = GenericFilter()
         if isinstance(rule, list):
@@ -1648,12 +1654,15 @@ class FilterMatchProxyDbTest(unittest.TestCase):
     """
 
     # I0988 is the one private person in example.gramps; I0092 is their child.
-    PRIVATE_PERSON_ID = "I00988"
-    CHILD_OF_PRIVATE_ID = "I00092"
+    PRIVATE_PERSON_ID = "I0988"
+    CHILD_OF_PRIVATE_ID = "I0092"
 
     @classmethod
-    def setUpClass(cls):
-        raw_db = import_as_dict(EXAMPLE, User())
+    def setUpClass(cls) -> None:
+        """Use the source ID format regardless of previously loaded preferences."""
+        raw_db = import_as_dict(EXAMPLE, User(), person_prefix="I%04d")
+        assert raw_db is not None
+        cls.addClassCleanup(raw_db.close)
         cls.db = raw_db
         cls.proxy_db = PrivateProxyDb(raw_db)
 
@@ -1674,7 +1683,8 @@ class FilterMatchProxyDbTest(unittest.TestCase):
         else:
             base_filter.add_rule(baserule)
         base_filter.set_name(base_name)
-        CustomFilters.get_filters_dict("Person")[base_name] = base_filter
+        filters = filter_registry.CustomFilters.get_filters_dict("Person")
+        filters[base_name] = base_filter
 
         outer = GenericFilter()
         outer.add_rule(rule)

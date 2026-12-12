@@ -666,6 +666,10 @@ class Verify(tool.Tool, ManagedWindow, UpdateCallback):
         run = self._run
         if run is None or generation != run["generation"] or self._closed:
             return False
+        progress = self.progress
+        if progress is None:
+            self.finish_scan(_("The progress window closed before the scan finished."))
+            return False
         if self._in_batch:
             return True
         self._in_batch = True
@@ -692,12 +696,12 @@ class Verify(tool.Tool, ManagedWindow, UpdateCallback):
                     return False
                 if stage in ("person", "family"):
                     run["processed"] += 1
-                    self.progress.step()
+                    progress.step()
                 if self._run is not run:
                     return False
                 if monotonic() >= deadline:
                     break
-            self.progress.set_header(
+            progress.set_header(
                 _("%(records)d records checked; %(groups)d finding groups prepared")
                 % {"records": run["processed"], "groups": len(run["parents"])}
             )
@@ -1354,6 +1358,7 @@ class VerifyResults(ManagedWindow):
             return
         category = row[self.OBJ_TYPE_COL]
         handle = row[self.OBJ_HANDLE_COL]
+        editor: type[EditPerson] | type[EditFamily]
         try:
             if category == Rule.TYPE_PERSON:
                 record = self.db.get_person_from_handle(handle)
@@ -1444,7 +1449,7 @@ class VerifyResults(ManagedWindow):
         db_filename = self.db.get_save_path()
         if isinstance(db_filename, str):
             db_filename = db_filename.encode("utf-8")
-        md5sum = md5(db_filename)
+        md5sum = md5(db_filename, usedforsecurity=False)
         self.ignores_filename = os.path.join(
             USER_DATA_VERSION, md5sum.hexdigest() + os.path.extsep + "vfm"
         )
@@ -1513,7 +1518,7 @@ class VerifyResults(ManagedWindow):
 
     def get_new_marking(self) -> dict[str, set[Any]]:
         """Collect leaf marks using the original handle and parameterised rule identity."""
-        new_ignores = {}
+        new_ignores: dict[str, set[Any]] = {}
         parent = self.real_model.get_iter_first()
         while parent is not None:
             child = self.real_model.iter_children(parent)

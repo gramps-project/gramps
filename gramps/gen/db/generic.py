@@ -124,6 +124,7 @@ from . import (
 )
 from .bookmarks import DbBookmarks
 from .exceptions import DbUpgradeRequiredError, DbVersionError
+from .txn import DbTxn
 from .utils import clear_lock_file
 
 _ = glocale.translation.gettext
@@ -200,6 +201,15 @@ class DbGenericUndo(DbUndo):
         """
         return len(self.undodb)
 
+    def discard_pending(self, transaction: DbTxn) -> None:
+        """Release only the aborted transaction's unpublished trailing records."""
+        if (
+            transaction.commitdb is self
+            and transaction.first is not None
+            and transaction.last == len(self.undodb) - 1
+        ):
+            del self.undodb[transaction.first :]
+
     def _redo(self, update_history: bool) -> bool:
         """Apply the next Redo transaction before publishing its queue movement."""
         return self._apply_history(False, update_history)
@@ -228,7 +238,9 @@ class DbGenericUndo(DbUndo):
         }
         commit_attempted = False
         began = False
-        sigs = [[[] for _operation in range(3)] for _kind in range(DNAMATCH_KEY + 1)]
+        sigs: list[list[list[AnyHandle]]] = [
+            [[] for _operation in range(3)] for _kind in range(DNAMATCH_KEY + 1)
+        ]
         try:
             try:
                 self.db._txn_begin()
@@ -396,6 +408,8 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
     """
     A Gramps Database Backend. This replicates the grampsdb functions.
     """
+
+    undolog: str | None
 
     __signals__: dict[str, Any] = dict(
         (obj + "-" + op, signal)
@@ -724,6 +738,14 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
         """
         raise NotImplementedError
 
+    def _schema_exists(self) -> bool:
+        """Return whether the backend has an existing schema."""
+        raise NotImplementedError
+
+    def _create_schema(self, json_data: bool) -> None:
+        """Initialise storage for a new tree."""
+        raise NotImplementedError
+
     def upgrade_table_for_json_data(self, table_name):
         """
         Overload this method to upgrade the table to store data in JSON format
@@ -784,7 +806,21 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
 
         # run backend-specific code:
         self._initialize(directory, username, password)
+        self.upgrade_statistics: str | None = None
+        try:
+            self._load_tree(directory, callback, force_schema_upgrade, json_data)
+        except BaseException:
+            try:
+                self._close()
+            finally:
+                self.db_is_open = False
+                self._set_save_path(None)
+            raise
 
+    def _load_tree(
+        self, directory: str, callback: Any, force_schema_upgrade: bool, json_data: bool
+    ) -> None:
+        """Initialise the open backend without writing metadata on a failed load."""
         need_to_set_metadata = False
         if not self._schema_exists():
             self._create_schema(json_data)
@@ -882,7 +918,6 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
         # Check on db version to see if we need upgrade or too new
         dbversion = int(self._get_metadata("version", default="0"))
         if dbversion > self.VERSION[0]:
-            self.close()
             raise DbVersionError(dbversion, 18, self.VERSION[0])
 
         if not self.readonly and dbversion < self.VERSION[0]:
@@ -892,7 +927,6 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
             if force_schema_upgrade:
                 self._gramps_upgrade(dbversion, directory, callback)
             else:
-                self.close(update=False)
                 raise DbUpgradeRequiredError(dbversion, self.VERSION[0])
 
     def _create_undo_manager(self):
@@ -912,20 +946,23 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
         Close the database.
         if update is False, don't change access times, etc.
         """
+        if self._directory is None and not self.db_is_open:
+            return
         if self._directory != ":memory:":
             if update and not self.readonly:
                 # This is just a dummy file to indicate last modified time of
                 # the database for gramps.cli.clidbman:
                 filename = os.path.join(self._directory, "meta_data.db")
-                Path(filename).touch()
                 self._set_all_metadata()
+                Path(filename).touch()
 
             self._close()
 
-            try:
-                clear_lock_file(self.get_save_path())
-            except IOError:
-                pass
+            if not self.readonly:
+                try:
+                    clear_lock_file(self.get_save_path())
+                except IOError:
+                    pass
         else:
             self._close()
 
@@ -3113,7 +3150,7 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
         if version < 15:
             gramps_upgrade_15(self)
         if version < 16:
-            gramps_upgrade_16(self)
+            self.upgrade_statistics = gramps_upgrade_16(self)
         if version < 17:
             gramps_upgrade_17(self)
         if version < 18:

@@ -640,7 +640,12 @@ class TagRemovalTransactionTest(unittest.TestCase):
         """One removal clears Person/DNA assignments and preserves DNA evidence."""
         dialog = self.organizer()
         _question, monitor, status = self.confirm_and_progress()
-        with patch("gramps.gui.views.tags.ErrorDialog") as error:
+        changed_at = self.person.get_change_time() + 1
+        with (
+            patch("gramps.gui.views.tags.ErrorDialog") as error,
+            patch("gramps.plugins.db.dbapi.dbapi.time") as clock,
+        ):
+            clock.time.return_value = changed_at
             OrganizeTagsDialog.cb_remove_clicked(dialog, None, None)
 
         error.assert_not_called()
@@ -660,6 +665,7 @@ class TagRemovalTransactionTest(unittest.TestCase):
             original = self.original_records[kind]
             expected = deepcopy(original)
             expected.remove_tag(self.tag_handle)
+            expected.set_change_time(changed_at)
             expected_after[kind] = expected.serialize()
             current = {
                 "Person": self.database.get_person_from_handle,

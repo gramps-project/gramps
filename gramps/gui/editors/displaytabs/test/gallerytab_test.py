@@ -48,7 +48,7 @@ def _has_gtk_display():
     segfaults at process cleanup. Skip cleanly on those hosts; run when
     the test is invoked under xvfb-run or on a real desktop.
     """
-    if not os.environ.get("DISPLAY"):
+    if os.name != "nt" and not os.environ.get("DISPLAY"):
         return False
     if os.environ.get("GDK_BACKEND") == "-":
         return False
@@ -88,8 +88,9 @@ class TestGalleryTabCleanup(unittest.TestCase):
         """
         dbstate = DbState()
         db = make_database("sqlite")
-        tmpdir = tempfile.mkdtemp()
-        db.load(tmpdir)
+        tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(tmpdir.cleanup)
+        db.load(tmpdir.name)
         dbstate.change_database(db)
         uistate = Mock()
         uistate.window = Mock()

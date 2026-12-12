@@ -3,6 +3,25 @@ User Guide
 
 Please consult the manual which you find on `our wiki <https://gramps-project.org/wiki/index.php?title=User_manual>`_\ .
 
+Desktop edition 7
+-----------------
+
+An update keeps my existing 6.1 profile. I close the running programme before
+updating and keep a separate backup of my trees and original media. A separate
+installation starts with its own empty profile instead. I install add-ons only
+from sources I trust, because add-ons can run code on my computer.
+
+In **Preferences → Appearance**, I can choose **High contrast light** or
+**High contrast dark**, increase text size or select **Reduce workspace motion**.
+At narrower widths the workspace shows icons instead of some labels. I can
+use Tab to reach the controls, and use the search shortcut shown in the
+tooltip. A lock beside the tree identifies a read-only review, not a privacy
+filter. The tree selector's accessible name also identifies read-only mode.
+
+If a media copy is saved but the display cannot refresh, I reopen the record
+instead of making another copy. If a graph renderer fails, I check the error
+before using an existing output file: it may still be my earlier report.
+
 My local integration reviews
 ----------------------------
 
@@ -64,6 +83,23 @@ contains one. Saved-copy status uses exact receipts from the currently open
 tree's session. It identifies missing or changed files and does not infer backup
 ownership from filenames. I use **Restore backup** to choose an earlier copy;
 an unchanged saved file is not proof of complete recovery.
+
+In the modern **Family Trees** window, I select a SQLite tree and choose
+**Check storage**. I can cancel the check or select another tree. A result
+belongs only to the selection I checked. A clean result means SQLite found
+no storage errors in that check. It tells me nothing about the accuracy of
+relationships, missing media, or whether a backup can be restored.
+
+If the file is busy or changes during the check, I wait for other saves to
+finish and check again. If the file is missing or unrecognised, I check its
+location before opening it. If SQLite reports damage, I keep the original
+files, avoid editing them and use **Restore backup** to create a separate tree.
+
+For a closed SQLite tree, **Open read-only** lets me review records without
+editing the database or upgrading its schema. I check for **Read Only** in
+the window title. This session does not set the tree to reopen automatically.
+To edit, I close it and use **Open selected tree**. Read-only access does not
+hide private information from me or make an export safe to share.
 
 Family trees no longer create or enforce Gramps's application-level ``lock``
 marker file when opened. Opening a tree from Family Tree Manager, recent trees,

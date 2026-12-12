@@ -34,10 +34,12 @@
 #
 # -------------------------------------------------------------------------
 from abc import ABCMeta, abstractmethod
+from collections.abc import Callable
 import os
 from io import BytesIO
+from pathlib import Path
+import subprocess
 import tempfile
-from subprocess import Popen, PIPE
 
 # -------------------------------------------------------------------------
 #
@@ -133,7 +135,7 @@ def esc(id_txt):
 def _check_rc(rc: int, target: str) -> None:
     """
     Raise :class:`ReportError` if *rc* (the return code from
-    ``os.system`` running a graphviz/ghostscript invocation) is
+    a Graphviz or Ghostscript invocation) is
     non-zero, so that the user sees a "Could not create <file>" error
     instead of a silently-missing output (Mantis bug 0006556).
 
@@ -144,6 +146,23 @@ def _check_rc(rc: int, target: str) -> None:
     """
     if rc != 0:
         raise ReportError(_("Could not create %s") % target)
+
+
+def _run_renderer(
+    arguments: list[str], target: str, source: bytes | None = None
+) -> None:
+    """Pass arguments directly to the renderer and handle launch and exit errors."""
+    try:
+        process = subprocess.run(
+            arguments,
+            input=source,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+    except OSError as error:
+        raise ReportError(_("Could not create %s") % target) from error
+    _check_rc(process.returncode, target)
 
 
 # ------------------------------------------------------------------------------
@@ -488,6 +507,8 @@ class GVDocBase(BaseDoc, GVDoc):
     The close function will generate the actual file of the appropriate type.
     """
 
+    _filename: str | None
+
     def __init__(self, options, paper_style, uistate=None):
         BaseDoc.__init__(self, None, paper_style, uistate=uistate)
 
@@ -612,6 +633,39 @@ class GVDocBase(BaseDoc, GVDoc):
                 )
 
         self.write("}\n\n")
+
+    def _render(
+        self,
+        extension: str,
+        renderer: str | None,
+        convert: Callable[[Path, Path], None] | None = None,
+    ) -> None:
+        """Stage a complete export beside its destination and publish it once."""
+        GVDocBase.close(self)
+        if not self._filename:
+            raise ReportError(_("Choose a destination for the graph report."))
+        if not self._filename.lower().endswith(extension):
+            self._filename += extension
+        destination = Path(self._filename)
+        try:
+            with tempfile.TemporaryDirectory(dir=destination.parent) as directory:
+                output = Path(directory) / ("report" + extension)
+                graph = output if convert is None else output.with_suffix(".ps")
+                if renderer is None:
+                    output.write_bytes(self._dot.getvalue())
+                else:
+                    _run_renderer(
+                        ["dot", "-T" + renderer, "-o", str(graph)],
+                        self._filename,
+                        self._dot.getvalue(),
+                    )
+                if convert is not None:
+                    convert(graph, output)
+                if not output.stat().st_size:
+                    raise ReportError(_("Could not create %s") % self._filename)
+                output.replace(destination)
+        except OSError as error:
+            raise ReportError(_("Could not create %s") % self._filename) from error
 
     def add_node(
         self,
@@ -746,16 +800,9 @@ class GVDocBase(BaseDoc, GVDoc):
 class GVDotDoc(GVDocBase):
     """GVDoc implementation that generates a .gv text file."""
 
-    def close(self):
-        """Implements GVDotDoc.close()"""
-        GVDocBase.close(self)
-
-        # Make sure the extension is correct
-        if self._filename[-3:] != ".gv":
-            self._filename += ".gv"
-
-        with open(self._filename, "wb") as dotfile:
-            dotfile.write(self._dot.getvalue())
+    def close(self) -> None:
+        """Publish the Graphviz source without invoking a renderer."""
+        self._render(".gv", None)
 
 
 # ------------------------------------------------------------------------------
@@ -770,7 +817,6 @@ class GVPsDoc(GVDocBase):
         # DPI must always be 72 for PDF.
         # GV documentation says dpi is only for image formats.
         options.menu.get_option_by_name("dpi").set_value(72)
-        GVDocBase.__init__(self, options, paper_style)
         # GV documentation allow multiple pages only for ps format,
         # But it does not work with -Tps:cairo in order to
         # show Non Latin-1 letters. Force to only 1 page.
@@ -779,48 +825,9 @@ class GVPsDoc(GVDocBase):
         options.menu.get_option_by_name("h_pages").set_value(1)
         GVDocBase.__init__(self, options, paper_style)
 
-    def close(self):
-        """Implements GVPsDoc.close()"""
-        GVDocBase.close(self)
-
-        # Make sure the extension is correct
-        if self._filename[-3:] != ".ps":
-            self._filename += ".ps"
-
-        # Create a temporary dot file
-        handle, tmp_dot = tempfile.mkstemp(".gv")
-        dotfile = os.fdopen(handle, "wb")
-        dotfile.write(self._dot.getvalue())
-        dotfile.close()
-
-        # Generate the PS file.
-        # Reason for using -Tps:cairo. Needed for Non Latin-1 letters
-        # Some testing with Tps:cairo. Non Latin-1 letters are OK i all cases:
-        # Output format:   ps       PDF-GostScript  PDF-Graphviz
-        # Single page      OK           OK              OK
-        # Multip page    1 page,        OK             1 page,
-        #               corrupted                    set by gramps
-        # If I take a correct multip page PDF and convert it with pdf2ps I get
-        # multip pages, but the output is clipped, some margins have
-        # disappeared. I used 1 inch margins always.
-        # See bug tracker issue 2815
-        # :cairo does not work with Graphviz 2.26.3 and later See issue 4164
-        # recent versions of Graphviz doesn't even try, just puts out a single
-        # large page.
-
-        command = 'dot -Tps:cairo -o"%s" "%s"' % (self._filename, tmp_dot)
-        dotversion = str(Popen(["dot", "-V"], stderr=PIPE).communicate(input=None)[1])
-        # Problem with dot 2.26.3 and later and multiple pages, which gives
-        # "cairo: out of memory" If the :cairo is skipped for these cases it
-        # gives bad result for non-Latin-1 characters (utf-8).
-        if (dotversion.find("2.26.3") or dotversion.find("2.28.0") != -1) and (
-            self.vpages * self.hpages
-        ) > 1:
-            command = command.replace(":cairo", "")
-        rc = os.system(command)
-        # Delete the temporary dot file
-        os.remove(tmp_dot)
-        _check_rc(rc, self._filename)
+    def close(self) -> None:
+        """Render the complete report and release its intermediate files."""
+        self._render(".ps", "ps:cairo" if self.hpages * self.vpages == 1 else "ps")
 
 
 # ------------------------------------------------------------------------------
@@ -838,25 +845,9 @@ class GVSvgDoc(GVDocBase):
         options.menu.get_option_by_name("h_pages").set_value(1)
         GVDocBase.__init__(self, options, paper_style)
 
-    def close(self):
-        """Implements GVSvgDoc.close()"""
-        GVDocBase.close(self)
-
-        # Make sure the extension is correct
-        if self._filename[-4:] != ".svg":
-            self._filename += ".svg"
-
-        # Create a temporary dot file
-        handle, tmp_dot = tempfile.mkstemp(".gv")
-        dotfile = os.fdopen(handle, "wb")
-        dotfile.write(self._dot.getvalue())
-        dotfile.close()
-        # Generate the SVG file.
-        rc = os.system('dot -Tsvg:cairo -o"%s" "%s"' % (self._filename, tmp_dot))
-
-        # Delete the temporary dot file
-        os.remove(tmp_dot)
-        _check_rc(rc, self._filename)
+    def close(self) -> None:
+        """Render the complete report and release its intermediate files."""
+        self._render(".svg", "svg:cairo")
 
 
 # ------------------------------------------------------------------------------
@@ -874,25 +865,9 @@ class GVSvgzDoc(GVDocBase):
         options.menu.get_option_by_name("h_pages").set_value(1)
         GVDocBase.__init__(self, options, paper_style)
 
-    def close(self):
-        """Implements GVSvgzDoc.close()"""
-        GVDocBase.close(self)
-
-        # Make sure the extension is correct
-        if self._filename[-5:] != ".svgz":
-            self._filename += ".svgz"
-
-        # Create a temporary dot file
-        handle, tmp_dot = tempfile.mkstemp(".gv")
-        dotfile = os.fdopen(handle, "wb")
-        dotfile.write(self._dot.getvalue())
-        dotfile.close()
-        # Generate the SVGZ file.
-        rc = os.system('dot -Tsvgz -o"%s" "%s"' % (self._filename, tmp_dot))
-
-        # Delete the temporary dot file
-        os.remove(tmp_dot)
-        _check_rc(rc, self._filename)
+    def close(self) -> None:
+        """Render the complete report and release its intermediate files."""
+        self._render(".svgz", "svgz")
 
 
 # ------------------------------------------------------------------------------
@@ -910,25 +885,9 @@ class GVPngDoc(GVDocBase):
         options.menu.get_option_by_name("h_pages").set_value(1)
         GVDocBase.__init__(self, options, paper_style)
 
-    def close(self):
-        """Implements GVPngDoc.close()"""
-        GVDocBase.close(self)
-
-        # Make sure the extension is correct
-        if self._filename[-4:] != ".png":
-            self._filename += ".png"
-
-        # Create a temporary dot file
-        handle, tmp_dot = tempfile.mkstemp(".gv")
-        dotfile = os.fdopen(handle, "wb")
-        dotfile.write(self._dot.getvalue())
-        dotfile.close()
-        # Generate the PNG file.
-        rc = os.system('dot -Tpng -o"%s" "%s"' % (self._filename, tmp_dot))
-
-        # Delete the temporary dot file
-        os.remove(tmp_dot)
-        _check_rc(rc, self._filename)
+    def close(self) -> None:
+        """Render the complete report and release its intermediate files."""
+        self._render(".png", "png")
 
 
 # ------------------------------------------------------------------------------
@@ -946,25 +905,9 @@ class GVJpegDoc(GVDocBase):
         options.menu.get_option_by_name("h_pages").set_value(1)
         GVDocBase.__init__(self, options, paper_style)
 
-    def close(self):
-        """Implements GVJpegDoc.close()"""
-        GVDocBase.close(self)
-
-        # Make sure the extension is correct
-        if self._filename[-4:] != ".jpg":
-            self._filename += ".jpg"
-
-        # Create a temporary dot file
-        handle, tmp_dot = tempfile.mkstemp(".gv")
-        dotfile = os.fdopen(handle, "wb")
-        dotfile.write(self._dot.getvalue())
-        dotfile.close()
-        # Generate the JPEG file.
-        rc = os.system('dot -Tjpg -o"%s" "%s"' % (self._filename, tmp_dot))
-
-        # Delete the temporary dot file
-        os.remove(tmp_dot)
-        _check_rc(rc, self._filename)
+    def close(self) -> None:
+        """Render the complete report and release its intermediate files."""
+        self._render(".jpg", "jpg")
 
 
 # ------------------------------------------------------------------------------
@@ -982,25 +925,9 @@ class GVGifDoc(GVDocBase):
         options.menu.get_option_by_name("h_pages").set_value(1)
         GVDocBase.__init__(self, options, paper_style)
 
-    def close(self):
-        """Implements GVGifDoc.close()"""
-        GVDocBase.close(self)
-
-        # Make sure the extension is correct
-        if self._filename[-4:] != ".gif":
-            self._filename += ".gif"
-
-        # Create a temporary dot file
-        handle, tmp_dot = tempfile.mkstemp(".gv")
-        dotfile = os.fdopen(handle, "wb")
-        dotfile.write(self._dot.getvalue())
-        dotfile.close()
-        # Generate the GIF file.
-        rc = os.system('dot -Tgif -o"%s" "%s"' % (self._filename, tmp_dot))
-
-        # Delete the temporary dot file
-        os.remove(tmp_dot)
-        _check_rc(rc, self._filename)
+    def close(self) -> None:
+        """Render the complete report and release its intermediate files."""
+        self._render(".gif", "gif")
 
 
 # ------------------------------------------------------------------------------
@@ -1021,27 +948,9 @@ class GVPdfGvDoc(GVDocBase):
         options.menu.get_option_by_name("h_pages").set_value(1)
         GVDocBase.__init__(self, options, paper_style)
 
-    def close(self):
-        """Implements GVPdfGvDoc.close()"""
-        GVDocBase.close(self)
-
-        # Make sure the extension is correct
-        if self._filename[-4:] != ".pdf":
-            self._filename += ".pdf"
-
-        # Create a temporary dot file
-        handle, tmp_dot = tempfile.mkstemp(".gv")
-        dotfile = os.fdopen(handle, "wb")
-        dotfile.write(self._dot.getvalue())
-        dotfile.close()
-        fname = self._filename
-
-        # Generate the PDF file.
-        rc = os.system('dot -Tpdf -o"%s" "%s"' % (fname, tmp_dot))
-
-        # Delete the temporary dot file
-        os.remove(tmp_dot)
-        _check_rc(rc, self._filename)
+    def close(self) -> None:
+        """Render the complete report and release its intermediate files."""
+        self._render(".pdf", "pdf")
 
 
 # ------------------------------------------------------------------------------
@@ -1058,119 +967,65 @@ class GVPdfGsDoc(GVDocBase):
         options.menu.get_option_by_name("dpi").set_value(72)
         GVDocBase.__init__(self, options, paper_style)
 
-    def close(self):
-        """Implements GVPdfGsDoc.close()"""
-        GVDocBase.close(self)
+    def close(self) -> None:
+        """Render the complete report and release its intermediate files."""
+        self._render(".pdf", "ps:cairo", self._convert_pdf)
 
-        # Make sure the extension is correct
-        if self._filename[-4:] != ".pdf":
-            self._filename += ".pdf"
-
-        # Create a temporary dot file
-        handle, tmp_dot = tempfile.mkstemp(".gv")
-        dotfile = os.fdopen(handle, "wb")
-        dotfile.write(self._dot.getvalue())
-        dotfile.close()
-
-        # Create a temporary PostScript file
-        handle, tmp_ps = tempfile.mkstemp(".ps")
-        os.close(handle)
-
-        # Generate PostScript using dot
-        # Reason for using -Tps:cairo. Needed for Non Latin-1 letters
-        # See bug tracker issue 2815
-        # :cairo does not work with with multi-page See issue 4164
-        # recent versions of Graphviz doesn't even try, just puts out a single
-        # large page, so we use Ghostscript to split it up.
-
-        command = 'dot -Tps:cairo -o"%s" "%s"' % (tmp_ps, tmp_dot)
-        rc = os.system(command)
-        _check_rc(rc, self._filename)
-
-        # Add .5 to remove rounding errors.
-        paper_size = self._paper.get_size()
-        width_pt = int((paper_size.get_width_inches() * 72) + 0.5)
-        height_pt = int((paper_size.get_height_inches() * 72) + 0.5)
-        if (self.vpages * self.hpages) == 1:
-            # -dDEVICEWIDTHPOINTS=%d' -dDEVICEHEIGHTPOINTS=%d
-            command = (
-                "%s -q -sDEVICE=pdfwrite -dNOPAUSE "
-                "-dDEVICEWIDTHPOINTS=%d -dDEVICEHEIGHTPOINTS=%d "
-                '-sOutputFile="%s" "%s" -c quit'
-                % (_GS_CMD, width_pt, height_pt, self._filename, tmp_ps)
+    def _convert_pdf(self, graph: Path, output: Path) -> None:
+        """Split and merge pages in the selected order, without shell expansion."""
+        paper = self._paper.get_size()
+        width = int(paper.get_width_inches() * 72 + 0.5)
+        height = int(paper.get_height_inches() * 72 + 0.5)
+        target = self._filename or str(output)
+        common = [_GS_CMD, "-q", "-dBATCH", "-dNOPAUSE", "-dSAFER", "-sDEVICE=pdfwrite"]
+        if self.vpages * self.hpages == 1:
+            _run_renderer(
+                [
+                    *common,
+                    f"-dDEVICEWIDTHPOINTS={width}",
+                    f"-dDEVICEHEIGHTPOINTS={height}",
+                    f"-sOutputFile={output}",
+                    str(graph),
+                ],
+                target,
             )
-            rc = os.system(command)
-            os.remove(tmp_ps)
-            _check_rc(rc, self._filename)
             return
-        # Margins (in centimeters) to pixels 72/2.54=28.345
-        margin_t = int(28.345 * self._paper.get_top_margin())
-        margin_b = int(28.345 * self._paper.get_bottom_margin())
-        margin_r = int(28.345 * self._paper.get_right_margin())
-        margin_l = int(28.345 * self._paper.get_left_margin())
-        margin_x = margin_l + margin_r
-        margin_y = margin_t + margin_b
-        # Convert to PDF using ghostscript
-        list_of_pieces = []
-
-        x_rng = (
-            range(1, self.hpages + 1)
-            if "L" in self.pagedir
-            else range(self.hpages, 0, -1)
-        )
-        y_rng = (
-            range(1, self.vpages + 1)
-            if "B" in self.pagedir
-            else range(self.vpages, 0, -1)
-        )
+        top = int(28.345 * self._paper.get_top_margin())
+        bottom = int(28.345 * self._paper.get_bottom_margin())
+        right = int(28.345 * self._paper.get_right_margin())
+        left = int(28.345 * self._paper.get_left_margin())
+        columns = range(self.hpages)
+        rows = range(self.vpages)
+        if "L" not in self.pagedir:
+            columns = columns[::-1]
+        if "B" not in self.pagedir:
+            rows = rows[::-1]
         if self.pagedir[0] in "TB":
-            the_list = ((__x, __y) for __y in y_rng for __x in x_rng)
+            pages = ((column, row) for row in rows for column in columns)
         else:
-            the_list = ((__x, __y) for __x in x_rng for __y in y_rng)
-        for __x, __y in the_list:
-            # Slit PS file to pieces of PDF
-            page_offset_x = (__x - 1) * (margin_x - width_pt)
-            page_offset_y = (__y - 1) * (margin_y - height_pt)
-            tmp_pdf_piece = "%s_%d_%d.pdf" % (tmp_ps, __x, __y)
-            list_of_pieces.append(tmp_pdf_piece)
-            # Generate Ghostscript code
-            command = (
-                "%s -q -dBATCH -dNOPAUSE -dSAFER "
-                "-dDEVICEWIDTHPOINTS=%d -dDEVICEHEIGHTPOINTS=%d "
-                '-dFIXEDMEDIA -sOutputFile="%s" -sDEVICE=pdfwrite '
-                '-c "<</.HWMargins [%d %d %d %d] /PageOffset [%d %d]>> '
-                'setpagedevice" -f "%s"'
-                % (
-                    _GS_CMD,
-                    width_pt + 10,
-                    height_pt + 10,
-                    tmp_pdf_piece,
-                    margin_l,
-                    margin_b,
-                    margin_r,
-                    margin_t,
-                    page_offset_x + 5,
-                    page_offset_y + 5,
-                    tmp_ps,
-                )
+            pages = ((column, row) for column in columns for row in rows)
+        pieces = []
+        for column, row in pages:
+            offset_x = column * (left + right - width) + 5
+            offset_y = row * (top + bottom - height) + 5
+            piece = graph.with_name(f"page-{column}-{row}.pdf")
+            _run_renderer(
+                [
+                    *common,
+                    f"-dDEVICEWIDTHPOINTS={width + 10}",
+                    f"-dDEVICEHEIGHTPOINTS={height + 10}",
+                    "-dFIXEDMEDIA",
+                    f"-sOutputFile={piece}",
+                    "-c",
+                    f"<</.HWMargins [{left} {bottom} {right} {top}] "
+                    f"/PageOffset [{offset_x} {offset_y}]>> setpagedevice",
+                    "-f",
+                    str(graph),
+                ],
+                target,
             )
-            # Execute Ghostscript
-            rc = os.system(command)
-            _check_rc(rc, self._filename)
-        # Merge pieces to single multipage PDF ;
-        command = (
-            "%s -q -dBATCH -dNOPAUSE "
-            '-sOUTPUTFILE="%s" -sDEVICE=pdfwrite %s '
-            % (_GS_CMD, self._filename, " ".join(list_of_pieces))
-        )
-        rc = os.system(command)
-
-        # Clean temporary files
-        os.remove(tmp_ps)
-        for tmp_pdf_piece in list_of_pieces:
-            os.remove(tmp_pdf_piece)
-        os.remove(tmp_dot)
-        _check_rc(rc, self._filename)
+            pieces.append(str(piece))
+        _run_renderer([*common, f"-sOutputFile={output}", *pieces], target)
 
 
 # ------------------------------------------------------------------------------

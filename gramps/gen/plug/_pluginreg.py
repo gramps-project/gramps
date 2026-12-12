@@ -41,7 +41,7 @@ import traceback
 # Gramps modules
 #
 # -------------------------------------------------------------------------
-from ...version import VERSION as GRAMPSVERSION, VERSION_TUPLE
+from ...version import COMPATIBILITY_VERSION, VERSION as GRAMPSVERSION, VERSION_TUPLE
 from ..const import IMAGE_DIR
 from ..const import GRAMPS_LOCALE as glocale
 from ..utils.requirements import Requirements
@@ -213,23 +213,21 @@ def version(string_version):
     return tuple(myint(x or "0") for x in (f"{string_version}..").split("."))
 
 
-def valid_plugin_version(plugin_version_string):
-    """
-    Checks to see if string is a valid version string for this version
-    of Gramps.
-    """
+def valid_plugin_version(plugin_version_string: object) -> bool:
+    """Accept supported desktop and base API targets, including patch limits."""
     if not isinstance(plugin_version_string, str):
         return False
-    dots = plugin_version_string.count(".")
-    if dots == 1:
-        plugin_version = tuple(map(int, plugin_version_string.split(".", 1)))
-        return plugin_version == VERSION_TUPLE[:2]
-    if dots == 2:
-        plugin_version = tuple(map(int, plugin_version_string.split(".", 2)))
-        return (
-            plugin_version[:2] == VERSION_TUPLE[:2] and plugin_version <= VERSION_TUPLE
-        )
-    return False
+    parts = plugin_version_string.split(".", 3)
+    if len(parts) not in (2, 3) or not all(part.isdecimal() for part in parts):
+        return False
+    try:
+        target = tuple(map(int, parts))
+    except ValueError:
+        return False
+    return any(
+        target[:2] == supported[:2] and target <= supported
+        for supported in (COMPATIBILITY_VERSION, VERSION_TUPLE)
+    )
 
 
 class PluginData:

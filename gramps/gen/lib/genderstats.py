@@ -43,12 +43,28 @@ class GenderStats:
     indicating the gender of the person.
     """
 
-    def __init__(self, stats=None):
+    def __init__(self, stats: dict[str, tuple[int, int, int]] | None = None) -> None:
+        """Start with persisted counts and no outstanding transaction."""
+        self._pending: dict[str, tuple[int, int, int] | None] | None = None
         if stats is None:
             self.stats = {}
         else:
             # Current use of GenderStats is such that a shallow copy suffices.
             self.stats = stats
+
+    def begin_changes(self) -> None:
+        """Remember only names touched by the active database transaction."""
+        self._pending = {}
+
+    def finish_changes(self, committed: bool) -> None:
+        """Restore previous counts after an aborted save."""
+        if self._pending is not None and not committed:
+            for name, counts in self._pending.items():
+                if counts is None:
+                    self.stats.pop(name, None)
+                else:
+                    self.stats[name] = counts
+        self._pending = None
 
     def save_stats(self):
         """
@@ -60,6 +76,9 @@ class GenderStats:
         """
         Clear the stats.
         """
+        if self._pending is not None:
+            for name, counts in self.stats.items():
+                self._pending.setdefault(name, counts)
         self.stats = {}
         return self.stats
 
@@ -97,6 +116,8 @@ class GenderStats:
         self._set_stats(keyname, gender, undo)
 
     def _set_stats(self, keyname, gender, undo=0):
+        if self._pending is not None:
+            self._pending.setdefault(keyname, self.stats.get(keyname))
         male, female, unknown = self.name_stats(keyname)
         if not undo:
             increment = 1

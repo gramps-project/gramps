@@ -52,7 +52,13 @@ from .constfunc import (
     get_user_data_dir,
     win,
 )
-from ..version import VERSION, VERSION_TUPLE, major_version, DEV_VERSION
+from ..version import (
+    COMPATIBILITY_VERSION,
+    DEV_VERSION,
+    VERSION,
+    VERSION_TUPLE,
+    major_version,
+)
 from .utils.resourcepath import ResourcePath
 from .utils.grampslocale import GrampsLocale
 
@@ -138,7 +144,7 @@ USER_PICTURES = os.path.join(USER_HOME, "Pictures")
 if not USER_PICTURES:
     USER_PICTURES = USER_DATA
 
-VERSION_DIR_NAME = "gramps%s%s" % (VERSION_TUPLE[0], VERSION_TUPLE[1])
+VERSION_DIR_NAME = "gramps%s%s" % COMPATIBILITY_VERSION[:2]
 VERSION_DIR = os.path.join(USER_CONFIG, VERSION_DIR_NAME)
 USER_DATA_VERSION = os.path.join(USER_DATA, VERSION_DIR_NAME)
 

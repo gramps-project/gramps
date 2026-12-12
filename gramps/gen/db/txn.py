@@ -33,6 +33,7 @@ import os
 import pickle
 import time
 from collections import defaultdict
+from collections.abc import Callable
 
 # -------------------------------------------------------------------------
 #
@@ -167,6 +168,22 @@ class DbTxn(defaultdict):
         self.first = None
         self.last = None
         self.start_time = 0
+        self._completion: list[Callable[[bool], None]] = []
+
+    def on_completion(self, callback: Callable[[bool], None]) -> None:
+        """Defer dependent in-memory updates until storage confirms the outcome."""
+        self._completion.append(callback)
+
+    def finish(self, committed: bool) -> None:
+        """Publish in order, or unwind in reverse, without retaining observers."""
+        callbacks, self._completion = self._completion, []
+        if not committed:
+            callbacks.reverse()
+        for callback in callbacks:
+            try:
+                callback(committed)
+            except Exception:
+                _LOG.warning("Transaction completion observer failed")
 
     def get_description(self):
         """

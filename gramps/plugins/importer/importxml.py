@@ -762,7 +762,7 @@ class LineParser:
                     f.read(1)
             except IOError:
                 use_gzip = 0
-            except ValueError, EOFError:
+            except (ValueError, EOFError):
                 use_gzip = 1
         else:
             use_gzip = 0
@@ -792,7 +792,7 @@ class LineParser:
                     self.count += 1
                     if PERSON_RE.match(line):
                         self.person_count += 1
-        except OSError, EOFError, ValueError:
+        except (OSError, EOFError, ValueError):
             self.count = 0
             self.person_count = 0
 
@@ -849,7 +849,7 @@ class ImportOpenFileContextManager:
                     ofile.read(1)
             except IOError as msg:
                 use_gzip = False
-            except ValueError, EOFError:
+            except (ValueError, EOFError):
                 use_gzip = True
         else:
             use_gzip = False

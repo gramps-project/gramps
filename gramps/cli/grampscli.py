@@ -310,9 +310,11 @@ class CLIManager:
         self.dbstate.db.enable_signals()
         self.dbstate.signal_change()
 
-        config.set("paths.recent-file", filename)
-
-        recent_files(filename, name)
+        if self.dbstate.db.readonly:
+            config.set("paths.recent-file", "")
+        else:
+            config.set("paths.recent-file", filename)
+            recent_files(filename, name)
         self.file_loaded = True
 
     def do_reg_plugins(self, dbstate, uistate, rescan=False):

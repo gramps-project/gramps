@@ -26,9 +26,7 @@ Tests for database schema upgrades.
 import copy
 import os
 import shutil
-import sys
 import tempfile
-import types
 import unittest
 
 ROOT_DIR = os.path.abspath(
@@ -69,11 +67,6 @@ def _ensure_test_resources():
 
 os.environ["GRAMPS_RESOURCES"] = _ensure_test_resources()
 os.environ["HOME"] = os.environ.get("HOME") or tempfile.mkdtemp(prefix="gramps-home-")
-
-dialog_module = types.ModuleType("gramps.gui.dialog")
-setattr(dialog_module, "InfoDialog", object)
-sys.modules.setdefault("gramps.gui.dialog", dialog_module)
-
 
 from gramps.gen.db.dbconst import PERSON_KEY
 from gramps.gen.db.upgrade import gramps_upgrade_22

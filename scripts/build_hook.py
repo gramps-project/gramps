@@ -29,7 +29,9 @@ import subprocess
 import codecs
 import os
 import sys
-from shutil import copy2, copytree, ignore_patterns, rmtree
+from shutil import copy2, copytree, ignore_patterns
+from tempfile import TemporaryDirectory
+from typing import Any
 
 from hatchling.builders.hooks.plugin.interface import BuildHookInterface
 
@@ -40,17 +42,29 @@ from hatchling.builders.hooks.plugin.interface import BuildHookInterface
 #
 # ------------------------------------------------------------------------
 class GrampsBuildHook(BuildHookInterface):
-    def initialize(self, version, build_data):
-
+    def initialize(self, version: str, build_data: dict[str, Any]) -> None:
+        """Keep first-build resources available to CI and isolate subsequent builds."""
         build_dir = os.path.join(self.root, "build")
-        if os.path.isdir(build_dir):
-            rmtree(build_dir)
+        os.makedirs(build_dir, exist_ok=True)
+        self._stage = None
+        if os.path.lexists(os.path.join(build_dir, "share")):
+            self._stage = TemporaryDirectory(prefix="wheel-", dir=build_dir)
+            build_dir = self._stage.name
+
+        build_data["shared_data"][os.path.join(build_dir, "share")] = "share"
 
         self.build_trans(build_dir)
         self.build_intl(build_dir)
         if sys.platform != "win32":
             self.build_man(build_dir)
         self.copy_files(build_dir)
+
+    def finalize(
+        self, version: str, build_data: dict[str, Any], artifact_path: str
+    ) -> None:
+        """Release only resources created in this invocation's staging directory."""
+        if self._stage is not None:
+            self._stage.cleanup()
 
     def get_linguas(self):
         """

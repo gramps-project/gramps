@@ -983,7 +983,7 @@ def build_event_data_by_individuals(dbase, ppl_handle_list):
 def name_to_md5(text):
     """This creates an MD5 hex string to be used as filename."""
 
-    return md5(text.encode("utf-8")).hexdigest()
+    return md5(text.encode("utf-8"), usedforsecurity=False).hexdigest()
 
 
 def get_gendex_data(database, event_ref):

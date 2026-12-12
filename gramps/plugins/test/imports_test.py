@@ -29,8 +29,7 @@ import unittest
 import os
 import sys
 import re
-import locale
-from time import localtime, strptime
+from time import localtime, strftime, strptime, struct_time
 from unittest import SkipTest
 from unittest.mock import patch
 import zipfile
@@ -41,7 +40,6 @@ import shutil
 from gramps.gen.utils.config import config
 
 config.set("preferences.date-format", 0)
-from gramps.gen.constfunc import win
 from gramps.gen.const import GRAMPS_LOCALE as glocale, TEST_DIR, TEST_RANDOM
 from gramps.gen.constfunc import win
 from gramps.gen.db.utils import import_as_dict
@@ -88,6 +86,14 @@ def mock_localtime(*args):
     Mock up a dummy to replace the varying 'time string results'
     """
     return strptime("25 Dec 1999", "%d %b %Y")
+
+
+def fixture_timestamp(pattern: str, stamp: struct_time) -> str:
+    """Use the sample's US date format independently of the host locale."""
+    if pattern == "%x %X":
+        meridiem = " AM" if stamp.tm_hour < 12 else " PM"
+        return strftime("%m/%d/%Y %I:%M:%S", stamp) + meridiem
+    return strftime(pattern, stamp)
 
 
 class TestImports(unittest.TestCase):
@@ -281,6 +287,7 @@ def make_tst_function(tstfile, file_name):
     the test function (a method, to be precise).
     """
 
+    @patch("gramps.gen.utils.unknown.strftime", fixture_timestamp)
     @patch("gramps.plugins.db.dbapi.dbapi.time")
     @patch("gramps.gen.utils.unknown.localtime")
     @patch("gramps.gen.utils.unknown.time")

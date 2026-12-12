@@ -269,7 +269,9 @@ class FamilySearchSyncUpgradeIntegrationTest(
         upgraded = self._open_db(force_schema_upgrade=True)
         self.db = upgraded
 
-        self.assertEqual(self.db.get_schema_version(), 22)
+        self.assertEqual(self.db.get_schema_version(), self.db.VERSION[0])
+        self.assertTrue(self.db.dbapi.table_exists("dnatest"))
+        self.assertTrue(self.db.dbapi.table_exists("dnamatch"))
         self.assertEqual(
             self.db.get_raw_person_data(person_handle)["familysearch_sync"],
             DEFAULT_FAMILYSEARCH_SYNC,

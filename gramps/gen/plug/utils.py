@@ -30,22 +30,28 @@ import datetime
 import json
 import logging
 import os
+import stat
 import sys
+import tarfile
+import zipfile
+import zlib
+from contextlib import closing
+from http.client import HTTPException
 from io import BytesIO
-from typing import Any, Callable
+from pathlib import Path, PureWindowsPath
+from tempfile import NamedTemporaryFile
+from typing import IO, Any, Callable
 
 # -------------------------------------------------------------------------
 #
 # Gramps modules
 #
 # -------------------------------------------------------------------------
-from ...version import VERSION_TUPLE
 from ..config import config
 from ..const import GRAMPS_LOCALE as glocale
 from ..const import USER_PLUGINS
-from ..constfunc import mac
 from . import BasePluginManager
-from ._pluginreg import make_environment
+from ._pluginreg import make_environment, valid_plugin_version
 
 LOG = logging.getLogger(".gen.plug")
 
@@ -117,19 +123,12 @@ class Zipfile:
         self.buffer = buffer
         self.zip_obj = zipfile.ZipFile(buffer)
 
-    def extractall(self, path, members=None):
-        """
-        Extract all of the files in the zip into path.
-        """
-        names = self.zip_obj.namelist()
-        for name in self.get_paths(names):
-            fullname = os.path.join(path, name)
-            if not os.path.exists(fullname):
-                os.mkdir(fullname)
-        for name in self.get_files(names):
-            fullname = os.path.join(path, name)
-            with open(fullname, "wb") as outfile:
-                outfile.write(self.zip_obj.read(name))
+    def extractall(self, path: str, members: list[str] | None = None) -> None:
+        """Keep the legacy adapter on the same guarded installation path."""
+        files = _addon_files(self.zip_obj)
+        if members is not None:
+            files = {Path(name): files[Path(name)] for name in members}
+        _install_files(Path(path), files)
 
     def extractfile(self, name):
         """
@@ -192,27 +191,11 @@ class Zipfile:
         return os.path.split(name)[1]
 
 
-def urlopen_maybe_no_check_cert(url):
-    """
-    Similar to urllib.request.urlopen, but disables certificate
-    verification on Mac.
-    """
-    context = None
+def urlopen_maybe_no_check_cert(url: str) -> Any:
+    """Keep the legacy entry point, using default TLS verification everywhere."""
     from urllib.request import urlopen
 
-    if mac():
-        from ssl import CERT_NONE, create_default_context
-
-        context = create_default_context()
-        context.check_hostname = False
-        context.verify_mode = CERT_NONE
-    timeout = 10  # seconds
-    fptr = None
-    try:
-        fptr = urlopen(url, timeout=timeout, context=context)
-    except TypeError:
-        fptr = urlopen(url, timeout=timeout)
-    return fptr
+    return urlopen(url, timeout=10)
 
 
 def get_addons(project, url):
@@ -245,7 +228,8 @@ def get_addons(project, url):
 
     addon_list = []
     if fptr and (fptr.getcode() == 200 or fptr.file):
-        addon_list = json.load(fptr)
+        with closing(fptr):
+            addon_list = json.load(fptr)
         for plugin_dict in addon_list:
             if "a" not in plugin_dict:
                 plugin_dict["a"] = 0
@@ -335,6 +319,91 @@ def available_updates():
     return addon_update_list
 
 
+def _addon_files(archive: tarfile.TarFile | zipfile.ZipFile) -> dict[Path, bytes]:
+    """Preflight regular members and read a bounded payload before installation."""
+    files: dict[Path, bytes] = {}
+    remaining = 256 * 1024 * 1024
+    entries = archive.infolist() if isinstance(archive, zipfile.ZipFile) else archive
+    for index, entry in enumerate(entries):
+        if index >= 10000:
+            raise ValueError
+        if isinstance(entry, zipfile.ZipInfo):
+            if entry.is_dir():
+                continue
+            if stat.S_IFMT(entry.external_attr >> 16) not in (0, stat.S_IFREG):
+                raise ValueError
+            name, size = entry.filename, entry.file_size
+        elif isinstance(entry, tarfile.TarInfo):
+            if entry.isdir():
+                continue
+            if not entry.isfile():
+                raise ValueError
+            name, size = entry.name, entry.size
+        else:
+            raise ValueError
+        path = Path(name)
+        if (
+            not path.parts
+            or path.anchor
+            or PureWindowsPath(name).anchor
+            or ".." in path.parts
+            or "\\" in name
+            or ":" in name
+            or any(part.endswith((".", " ")) for part in path.parts)
+            or path in files
+            or not 0 <= size <= remaining
+        ):
+            raise ValueError
+        stream: IO[bytes] | None
+        if isinstance(archive, zipfile.ZipFile) and isinstance(entry, zipfile.ZipInfo):
+            stream = archive.open(entry)
+        elif isinstance(archive, tarfile.TarFile) and isinstance(
+            entry, tarfile.TarInfo
+        ):
+            stream = archive.extractfile(entry)
+        else:
+            raise ValueError
+        if stream is None:
+            raise ValueError
+        with stream:
+            files[path] = stream.read(size + 1)
+        if len(files[path]) != size:
+            raise ValueError
+        remaining -= size
+    return files
+
+
+def _install_files(root: Path, files: dict[Path, bytes]) -> None:
+    """Check all destinations before replacing any file in the add-on directory."""
+    root = root.resolve()
+    for path in files:
+        for part in (path, *path.parents):
+            target = root / part
+            if part != path and part in files:
+                raise ValueError
+            if not os.path.lexists(target):
+                continue
+            info = target.lstat()
+            required = stat.S_ISREG if part == path else stat.S_ISDIR
+            if not required(info.st_mode) or (
+                getattr(info, "st_file_attributes", 0)
+                & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            ):
+                raise ValueError
+    for path, data in files.items():
+        target = root / path
+        target.parent.mkdir(exist_ok=True, parents=True)
+        temporary = NamedTemporaryFile(dir=target.parent, delete=False)
+        staged = Path(temporary.name)
+        try:
+            with temporary:
+                temporary.write(data)
+            staged.replace(target)
+        except BaseException:
+            staged.unlink(missing_ok=True)
+            raise
+
+
 def load_addon_file(
     path: str,
     callback: Callable[[str], Any] | None = None,
@@ -343,135 +412,81 @@ def load_addon_file(
     """
     Load an addon from a URL or file, optionally retaining extracted directories.
     """
-    import tarfile
-
-    if path.startswith(("http://", "https://", "ftp://", "file://")):
-        try:
-            fptr = urlopen_maybe_no_check_cert(path)
-        except:
-            if callback:
-                callback(_("Unable to open '%s'") % path)
-            return False
-    else:
-        try:
-            fptr = open(path, "rb")
-        except:
-            if callback:
-                callback(_("Unable to open '%s'") % path)
-            return False
     try:
-        content = fptr.read()
-        buffer = BytesIO(content)
-    except:
+        if path.startswith(("http://", "https://", "ftp://", "file://")):
+            stream = urlopen_maybe_no_check_cert(path)
+        else:
+            stream = open(path, "rb")
+        limit = 64 * 1024 * 1024
+        with closing(stream):
+            content = stream.read(limit + 1)
+        if len(content) > limit:
+            raise ValueError
+        with BytesIO(content) as buffer:
+            if path.lower().endswith(".zip"):
+                with zipfile.ZipFile(buffer) as zipped:
+                    files = _addon_files(zipped)
+            elif path.lower().endswith((".tar.gz", ".tgz")):
+                with tarfile.open(fileobj=buffer) as tarred:
+                    files = _addon_files(tarred)
+            else:
+                raise ValueError
+    except (
+        OSError,
+        EOFError,
+        HTTPException,
+        RuntimeError,
+        ValueError,
+        tarfile.TarError,
+        zipfile.BadZipFile,
+        zlib.error,
+    ):
         if callback:
-            callback(_("Error in reading '%s'") % path)
+            callback(_("Cannot read the add-on archive or its contents are unsafe."))
         return False
-    fptr.close()
-    # file_obj is either Zipfile or TarFile
-    if path.endswith((".zip", ".ZIP")):
-        file_obj = Zipfile(buffer)
-    elif path.endswith((".tar.gz", ".tgz")):
-        try:
-            file_obj = tarfile.open(None, fileobj=buffer)
-        except:
-            if callback:
-                callback(_("Error: cannot open '%s'") % path)
-            return False
-    else:
+
+    directories: set[str] = set()
+    for member, data in files.items():
+        if not member.name.endswith(".gpr.py"):
+            continue
         if callback:
-            callback(_("Error: unknown file type: '%s'") % path)
-        return False
-    # First, see what versions we have/are getting:
-    good_gpr = set()
-    for gpr_file in [name for name in file_obj.getnames() if name.endswith(".gpr.py")]:
-        if callback:
-            callback((_("Examining '%s'...") % gpr_file) + "\n")
-        contents = file_obj.extractfile(gpr_file).read()
+            callback(_("Examining '%s'...") % member)
         registrar = FakeRegistrar()
-        # Put a fake register and _ function in environment:
         env = make_environment(
             register=registrar.register,
             newplugin=registrar.newplugin,
             _=lambda text: text,
         )
-        # evaluate the contents:
         try:
-            exec(contents, env)
-        except Exception as exp:
+            exec(data, env)
+        except Exception:
             if callback:
-                msg = _("Error in '%s' file: cannot load.") % gpr_file
-                callback("   " + msg + "\n" + str(exp))
-            continue
-        # There can be multiple addons per gpr file:
-        for results in registrar.results:
-            gramps_target_version = results.get("gramps_target_version", None)
-            if gramps_target_version:
-                vtup = version_str_to_tup(gramps_target_version, 2)
-                # Is it for the right version of gramps?
-                if vtup == VERSION_TUPLE[0:2]:
-                    # If this version is not installed, or > installed, install it
-                    good_gpr.add(gpr_file)
-                    if callback:
-                        callback(
-                            "   "
-                            + (_("'%s' is for this version of Gramps.") % id)
-                            + "\n"
-                        )
-                else:
-                    # If the plugin is for another version; inform and do nothing
-                    if callback:
-                        callback(
-                            "   "
-                            + (_("'%s' is NOT for this version of Gramps.") % id)
-                            + "\n"
-                        )
-                        callback(
-                            "   "
-                            + (
-                                _("It is for version %(v1)d.%(v2)d")
-                                % {"v1": vtup[0], "v2": vtup[1]}
-                                + "\n"
-                            )
-                        )
-                    continue
-            else:
-                # another register function doesn't have gramps_target_version
-                if gpr_file in good_gpr:
-                    os.remove(gpr_file)
-                if callback:
-                    callback(
-                        "   "
-                        + (
-                            _("Error: missing gramps_target_version in '%s'...")
-                            % gpr_file
-                        )
-                        + "\n"
-                    )
-    registered_count = 0
-    if len(good_gpr) > 0:
-        # Now, install the ok ones
-        try:
-            file_obj.extractall(USER_PLUGINS)
-        except OSError:
-            if callback:
-                callback(f"OSError installing '{path}', skipped!")
-            file_obj.close()
+                callback(_("Error in '%s' file: cannot load.") % member)
             return False
-        if callback:
-            callback((_("Installing '%s'...") % path) + "\n")
-        gpr_files = {
-            os.path.split(os.path.join(USER_PLUGINS, name))[0] for name in good_gpr
-        }
-        for gpr_file in gpr_files:
+        if not registrar.results or not all(
+            valid_plugin_version(item.get("gramps_target_version"))
+            for item in registrar.results
+        ):
             if callback:
-                callback("   " + (_("Registered '%s'") % gpr_file) + "\n")
-            registered_count += 1
-        if installed_directories is not None:
-            installed_directories.extend(sorted(gpr_files))
-    file_obj.close()
-    if registered_count:
-        return True
-    return False
+                callback(_("Missing or incompatible Gramps version in '%s'.") % member)
+            return False
+        directories.add(str(Path(USER_PLUGINS) / member.parent))
+    if not directories:
+        if callback:
+            callback(_("No add-on registration was found."))
+        return False
+    try:
+        _install_files(Path(USER_PLUGINS), files)
+    except (OSError, ValueError):
+        if callback:
+            callback(_("The add-on installation did not complete. Check its files."))
+        return False
+    if installed_directories is not None:
+        installed_directories.extend(sorted(directories))
+    if callback:
+        for directory in sorted(directories):
+            callback(_("Installed files in '%s'.") % directory)
+    return True
 
 
 # -------------------------------------------------------------------------

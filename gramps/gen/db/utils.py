@@ -30,6 +30,12 @@ Database utilites
 # ------------------------------------------------------------------------
 import logging
 import os
+import sqlite3
+import stat
+from contextlib import closing
+from enum import Enum
+from pathlib import Path
+from threading import Event
 from typing import TYPE_CHECKING
 
 # ------------------------------------------------------------------------
@@ -48,6 +54,106 @@ if TYPE_CHECKING:
     from .generic import DbGeneric
 
 _LOG = logging.getLogger(DBLOGNAME)
+
+
+class TreeCheck(Enum):
+    """Storage outcomes that contain no tree names, paths or record data."""
+
+    OK = "ok"
+    MISSING = "missing"
+    UNSUPPORTED = "unsupported"
+    UNRECOGNISED = "unrecognised"
+    DAMAGED = "damaged"
+    BUSY = "busy"
+    CHANGED = "changed"
+    CANCELLED = "cancelled"
+    UNAVAILABLE = "unavailable"
+
+
+def sqlite_readonly_uri(database: str | os.PathLike[str]) -> str:
+    """Open the exact existing file, escaping URI delimiters and UNC roots."""
+    uri = Path(database).absolute().as_uri()
+    if not uri.startswith("file:///"):
+        uri = uri.replace("file://", "file:////", 1)
+    return uri + "?mode=ro"
+
+
+def _storage_identity(path: Path) -> tuple[int, int, int, int]:
+    """Identify a regular file without following redirected catalogue entries."""
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or (
+        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    ):
+        raise OSError
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+
+def check_sqlite_tree(directory: str, cancelled: Event | None = None) -> TreeCheck:
+    """Check SQLite storage without loading a plug-in or deserialising records."""
+    if cancelled is None:
+        cancelled = Event()
+    if cancelled.is_set():
+        return TreeCheck.CANCELLED
+    folder = Path(directory)
+    database = folder / "sqlite.db"
+    marker = folder / DBBACKEND
+    try:
+        info = folder.lstat()
+        if not stat.S_ISDIR(info.st_mode) or (
+            getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        ):
+            return TreeCheck.UNAVAILABLE
+        backend = _storage_identity(marker)
+        if backend[2] > 128 or get_dbid_from_path(directory) != "sqlite":
+            return TreeCheck.UNSUPPORTED
+        identity = _storage_identity(database)
+        if not identity[2]:
+            return TreeCheck.UNRECOGNISED
+        with closing(
+            sqlite3.connect(sqlite_readonly_uri(database), uri=True, timeout=0.25)
+        ) as connection:
+            connection.execute("PRAGMA query_only=ON")
+            connection.execute("PRAGMA trusted_schema=OFF")
+            connection.set_progress_handler(cancelled.is_set, 1000)
+            version = connection.execute("PRAGMA data_version").fetchone()
+            tables = connection.execute(
+                "SELECT count(*) FROM sqlite_master WHERE type='table' "
+                "AND name IN ('person', 'family', 'metadata', 'reference')"
+            ).fetchone()
+            if tables != (4,):
+                return TreeCheck.UNRECOGNISED
+            result = connection.execute("PRAGMA quick_check(1)").fetchall()
+            if cancelled.is_set():
+                return TreeCheck.CANCELLED
+            if (
+                version != connection.execute("PRAGMA data_version").fetchone()
+                or identity != _storage_identity(database)
+                or backend != _storage_identity(marker)
+            ):
+                return TreeCheck.CHANGED
+            return TreeCheck.OK if result == [("ok",)] else TreeCheck.DAMAGED
+    except FileNotFoundError:
+        return TreeCheck.MISSING
+    except sqlite3.Error as error:
+        if cancelled.is_set():
+            return TreeCheck.CANCELLED
+        code = getattr(error, "sqlite_errorcode", 0) & 255
+        busy_codes = (
+            getattr(sqlite3, "SQLITE_BUSY", 5),
+            getattr(sqlite3, "SQLITE_LOCKED", 6),
+        )
+        if code in busy_codes or str(error) == "database is locked":
+            return TreeCheck.BUSY
+        if code == getattr(sqlite3, "SQLITE_CORRUPT", 11):
+            return TreeCheck.DAMAGED
+        if (
+            code == getattr(sqlite3, "SQLITE_NOTADB", 26)
+            or str(error) == "file is not a database"
+        ):
+            return TreeCheck.UNRECOGNISED
+        return TreeCheck.UNAVAILABLE
+    except (OSError, ValueError):
+        return TreeCheck.UNAVAILABLE
 
 
 def make_database(plugin_id):
@@ -233,8 +339,14 @@ def import_as_dict(
         dnatest_prefix,
         dnamatch_prefix,
     )
-    status = import_from_filename(db, filename, user)
-    return db if status else None
+    try:
+        if import_from_filename(db, filename, user):
+            return db
+    except BaseException:
+        db.close(update=False)
+        raise
+    db.close(update=False)
+    return None
 
 
 def import_from_filename(db, filename, user):
@@ -252,9 +364,7 @@ def import_from_filename(db, filename, user):
                 return False
             import_function = getattr(mod, pdata.import_function)
             results = import_function(db, filename, user)
-            if results is None:
-                return False
-            return True
+            return results is not None and results is not False
     return False
 
 

@@ -20,16 +20,18 @@
 
 from __future__ import annotations
 
-from typing import Any, Optional, Union
+from contextlib import nullcontext
+import logging
+from typing import Any
 
 from gramps.gen.db import DbTxn
-from gramps.gen.lib import Attribute, SrcAttribute, Person, Event, Citation
 from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.fs import lifecycle
+from gramps.gen.lib import Attribute, Citation, Event, Person, SrcAttribute
+from .index import FS_INDEX_PEOPLE
 
 _ = glocale.translation.gettext
-
-
-from .index import FS_INDEX_PEOPLE
+LOG = logging.getLogger(__name__)
 
 
 def link_gramps_fs_id(db: Any, gr_object: Any, fsid: str) -> None:
@@ -40,43 +42,55 @@ def link_gramps_fs_id(db: Any, gr_object: Any, fsid: str) -> None:
     if not fsid or gr_object is None:
         return
 
-    internal_txn = False
-    if getattr(db, "transaction", None):
-        txn = db.transaction
-    else:
-        internal_txn = True
-        txn = DbTxn(_("FamilySearch tags"), db)
-
-    existing_attr: Optional[Union[Attribute, SrcAttribute]] = None
-    for a in gr_object.get_attribute_list():
-        if a.get_type() == "_FSFTID":
-            existing_attr = a
-            if a.get_value() != fsid:
-                a.set_value(fsid)
-            break
-
-    if existing_attr is None:
-        attr: Union[Attribute, SrcAttribute]
-        if isinstance(gr_object, Citation):
-            attr = SrcAttribute()
-        else:
-            attr = Attribute()
-        attr.set_type("_FSFTID")
-        attr.set_value(fsid)
-        gr_object.add_attribute(attr)
-
     if isinstance(gr_object, Person):
-        db.commit_person(gr_object, txn)
-        FS_INDEX_PEOPLE[fsid] = gr_object.get_handle()
+        commit = db.commit_person
     elif isinstance(gr_object, Event):
-        db.commit_event(gr_object, txn)
+        commit = db.commit_event
     elif isinstance(gr_object, Citation):
-        db.commit_citation(gr_object, txn)
+        commit = db.commit_citation
     else:
-        print(
-            "fs_utilities.link_gramps_fs_id: unsupported class:",
-            gr_object.__class__.__name__,
-        )
+        LOG.warning("Unsupported FamilySearch link object")
+        return
 
-    if internal_txn:
-        db.transaction_commit(txn)
+    active = getattr(db, "transaction", None)
+    scope = (
+        nullcontext(active) if active is not None else DbTxn(_("FamilySearch tags"), db)
+    )
+    existing = next(
+        (
+            item
+            for item in gr_object.get_attribute_list()
+            if item.get_type() == "_FSFTID"
+        ),
+        None,
+    )
+    previous = existing.get_value() if existing is not None else ""
+    attribute = existing
+    if attribute is None:
+        attribute = SrcAttribute() if isinstance(gr_object, Citation) else Attribute()
+        attribute.set_type("_FSFTID")
+    generation = lifecycle.generation
+
+    def cb_link_finished(committed: bool) -> None:
+        """Keep caller objects and the account-scoped index in sync with storage."""
+        if not committed:
+            if existing is None:
+                gr_object.remove_attribute(attribute)
+            else:
+                existing.set_value(previous)
+        elif generation == lifecycle.generation and isinstance(gr_object, Person):
+            handle = gr_object.get_handle()
+            if previous and FS_INDEX_PEOPLE.get(previous) == handle:
+                FS_INDEX_PEOPLE.pop(previous, None)
+            FS_INDEX_PEOPLE[fsid] = handle
+
+    with scope as transaction:
+        attribute.set_value(fsid)
+        if existing is None:
+            gr_object.add_attribute(attribute)
+        try:
+            commit(gr_object, transaction)
+        except BaseException:
+            cb_link_finished(False)
+            raise
+        transaction.on_completion(cb_link_finished)

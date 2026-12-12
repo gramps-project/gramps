@@ -1066,6 +1066,7 @@ class WorkspaceWidgetsTest(unittest.TestCase):
                 "interface.compact-workspace",
                 "interface.workspace-palette",
                 "interface.workspace-text-scale",
+                "interface.workspace-reduce-motion",
             )
         }
         config.set("interface.modern-workspace", True)
@@ -1205,9 +1206,11 @@ class WorkspaceWidgetsTest(unittest.TestCase):
         header = WorkspaceHeader(self.window)
         self.window.add(header)
         self.assertIsNotNone(header.provider)
-        for palette in (1, 2, 0):
+        for palette in (1, 2, 3, 4, 0):
             config.set("interface.workspace-palette", palette)
             self.assertIsNotNone(header.provider)
+        config.set("interface.workspace-reduce-motion", True)
+        self.assertIsNotNone(header.provider)
         config.set("interface.compact-workspace", True)
         self.assertIsNotNone(header.provider)
         config.set("interface.workspace-text-scale", 200)
@@ -1217,6 +1220,42 @@ class WorkspaceWidgetsTest(unittest.TestCase):
         self.assertFalse(header.get_visible())
         config.set("interface.modern-workspace", True)
         self.assertTrue(header.get_visible())
+
+    def test_header_reflows_without_losing_review_state_or_actions(self) -> None:
+        """Keep the same labelled controls when text size or width changes."""
+        header = WorkspaceHeader(self.window)
+        self.window.add(header)
+        header.manager = SimpleNamespace(
+            dbstate=SimpleNamespace(
+                db=SimpleNamespace(
+                    is_open=lambda: True, readonly=True, get_dbname=lambda: "Fixture"
+                )
+            )
+        )
+        header.cb_tree_changed()
+        header.set_view("Records", "People")
+        config.set("interface.workspace-text-scale", 100)
+        header.cb_header_size(header, SimpleNamespace(width=1200))
+        self.assertTrue(header.view_context.get_visible())
+        self.assertTrue(header.search_label.get_visible())
+        config.set("interface.workspace-text-scale", 200)
+        self.assertFalse(header.view_context.get_visible())
+        self.assertFalse(header.search_label.get_visible())
+        header.cb_header_size(header, SimpleNamespace(width=350))
+        self.assertLessEqual(header.tool_scroll.get_min_content_width(), 350)
+        self.assertTrue(header.review_icon.get_visible())
+        self.assertIn("Read-only", header.tree_button.get_accessible().get_name())
+        for button in (
+            header.search_button,
+            header.inspector_button,
+            header.tree_button,
+        ):
+            self.assertTrue(button.get_visible())
+            self.assertTrue(button.get_can_focus())
+            self.assertTrue(button.get_accessible().get_name())
+        header.cb_header_size(header, SimpleNamespace(width=2400))
+        self.assertTrue(header.view_context.get_visible())
+        self.assertEqual(header.title.get_text(), "People")
 
     def test_titlebar_preserves_classic_title_and_fullscreen_commands(self) -> None:
         """Keep one native window while moving only its workspace controls."""

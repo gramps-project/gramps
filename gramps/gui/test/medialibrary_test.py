@@ -854,6 +854,20 @@ class MediaLibraryTest(unittest.TestCase):
         finally:
             review.destroy()
 
+    def test_copy_survives_failed_post_commit_refresh(self) -> None:
+        """A confirmed database write must not lose the file it now references."""
+        destination = Path(self.directory.name) / "committed.png"
+        review = MediaRelink(self.state, self.handles[0], self.window, operation="copy")
+        self.addCleanup(review.destroy)
+        review.choose_replacement(str(destination))
+        with patch.object(self.database, "_emit_changes", side_effect=RuntimeError):
+            with self.assertRaisesRegex(ValidationError, "copy was saved"):
+                review.apply_relink()
+        self.assertTrue(review.invalidated)
+        self.assertEqual(destination.read_bytes(), self.original_bytes)
+        stored = self.database.get_media_from_handle(self.handles[0])
+        self.assertEqual(Path(stored.get_path()).name, destination.name)
+
     def test_failed_copy_commit_removes_only_unchanged_owned_copy(self) -> None:
         """Database failure cleans its own copy; intervening file edits survive."""
         saved = self.database.get_media_from_handle(self.handles[0]).serialize()

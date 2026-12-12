@@ -22,21 +22,30 @@
 # Standard Python modules
 # -------------------------------------------------------------------------
 from contextlib import redirect_stdout
-from io import StringIO
+from io import BytesIO, StringIO
 from pathlib import Path
 import runpy
+import tarfile
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
+import zipfile
 
 # -------------------------------------------------------------------------
 # Gramps modules
 # -------------------------------------------------------------------------
-from gramps.gen.plug._pluginreg import IMPORT, PluginRegister, VERSION_TUPLE
+from gramps.gen.const import VERSION_DIR_NAME
+from gramps.gen.plug._pluginreg import (
+    IMPORT,
+    PluginRegister,
+    VERSION_TUPLE,
+    valid_plugin_version,
+)
 from gramps.gen.plug._import import ImportPlugin
 from gramps.gen.plug._importanalysis import ImportAnalysis
 from gramps.gen.plug._manager import BasePluginManager
+from gramps.gen.plug.utils import load_addon_file
 
 
 # -------------------------------------------------------------------------
@@ -85,6 +94,64 @@ class RegistrationIssueTest(unittest.TestCase):
         self.path.write_text(content, encoding="utf-8")
         with redirect_stdout(StringIO()):
             self.registry.scan_dir(str(self.root), [self.path.name])
+
+    def test_desktop_compatibility(self) -> None:
+        """Retain the existing profile and check both add-on API lines."""
+        self.assertEqual(VERSION_DIR_NAME, "gramps61")
+        for version in ("6.1", "6.1.0", "7.0", "7.0.0"):
+            with self.subTest(version=version):
+                self.assertTrue(valid_plugin_version(version))
+        for version in (None, "7.x", "7..0", "6.0", "6.1.99", "7.0.99", "7.1"):
+            with self.subTest(version=version):
+                self.assertFalse(valid_plugin_version(version))
+        self.scan(self.registration(gramps_target_version="6.1"))
+        self.assertIsNotNone(self.registry.get_plugin("Fixture"))
+
+    def test_install_supported_archive_formats(self) -> None:
+        """Install valid base and desktop registrations into a temporary profile."""
+        target = self.root / "installed"
+        zipped = self.root / "fixture.zip"
+        tarred = self.root / "fixture.tgz"
+        with zipfile.ZipFile(zipped, "w") as archive:
+            archive.writestr("Fixture/fixture.gpr.py", self.registration())
+            archive.writestr("Fixture/fixture.py", b"first")
+        with tarfile.open(tarred, "w:gz") as update:
+            for name, payload in (
+                (
+                    "fixture.gpr.py",
+                    self.registration(gramps_target_version="6.1").encode(),
+                ),
+                ("fixture.py", b"second"),
+            ):
+                entry = tarfile.TarInfo("Fixture/" + name)
+                entry.size = len(payload)
+                update.addfile(entry, BytesIO(payload))
+        with patch("gramps.gen.plug.utils.USER_PLUGINS", str(target)):
+            for package, expected in ((zipped, b"first"), (tarred, b"second")):
+                directories: list[str] = []
+                self.assertTrue(
+                    load_addon_file(str(package), installed_directories=directories)
+                )
+                self.assertEqual(directories, [str(target / "Fixture")])
+                self.assertEqual((target / "Fixture/fixture.py").read_bytes(), expected)
+
+    def test_incompatible_registration_does_not_replace_existing_files(self) -> None:
+        """Reject a mixed release and an unreadable archive before publication."""
+        target = self.root / "installed"
+        target.mkdir()
+        installed = target / "fixture.gpr.py"
+        installed.write_bytes(b"current")
+        package = self.root / "fixture.zip"
+        invalid = self.registration(gramps_target_version="8.0")
+        with zipfile.ZipFile(package, "w") as archive:
+            archive.writestr("fixture.gpr.py", self.registration() + invalid)
+        messages: list[str] = []
+        with patch("gramps.gen.plug.utils.USER_PLUGINS", str(target)):
+            self.assertFalse(load_addon_file(str(package), messages.append))
+            self.assertIn("incompatible", messages[-1])
+            package.write_bytes(b"incomplete")
+            self.assertFalse(load_addon_file(str(package), messages.append))
+        self.assertEqual(installed.read_bytes(), b"current")
 
     def test_rejections_preserve_reason_and_clear_after_repair(self) -> None:
         """Compatibility, release policy and missing files retain different states."""

@@ -39,7 +39,9 @@ from urllib.parse import urlparse
 import logging
 import re
 from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime
+from threading import Event
 from typing import Any
 
 # -------------------------------------------------------------------------
@@ -48,6 +50,7 @@ from typing import Any
 #
 # -------------------------------------------------------------------------
 from gi.repository import Gdk
+from gi.repository import GLib
 from gi.repository import Gtk
 from gi.repository import Pango
 
@@ -88,7 +91,13 @@ from gramps.gen.recentfiles import (
 from .glade import Glade
 from gramps.gen.db.exceptions import DbException
 from gramps.gen.dbstate import DbState
-from gramps.gen.db.utils import get_dbid_from_path, make_database, open_database
+from gramps.gen.db.utils import (
+    TreeCheck,
+    check_sqlite_tree,
+    get_dbid_from_path,
+    make_database,
+    open_database,
+)
 from gramps.gen.config import config
 from .listmodel import ListModel
 from gramps.gen.constfunc import win
@@ -139,6 +148,38 @@ ICON_COL = 6
 BACKEND_COL = 7
 
 RCS_BUTTON = {True: _("_Extract"), False: _("_Archive")}
+OPEN_READ_ONLY = 1001
+
+
+def tree_check_message(result: TreeCheck) -> str:
+    """Describe storage evidence without suggesting that a backup was verified."""
+    return {
+        TreeCheck.OK: _(
+            "No storage errors found in this check. Relationships, media and "
+            "backups were not checked."
+        ),
+        TreeCheck.BUSY: _(
+            "The tree is busy. Wait for other saves to finish and try again."
+        ),
+        TreeCheck.CHANGED: _("The tree changed during the check. Check it again."),
+        TreeCheck.MISSING: _(
+            "A database file is missing. Check the location or restore a backup "
+            "as a separate tree."
+        ),
+        TreeCheck.UNSUPPORTED: _("This check is available only for SQLite trees."),
+        TreeCheck.UNRECOGNISED: _(
+            "This file was not recognised as a Gramps SQLite tree. Check the "
+            "location before opening it."
+        ),
+        TreeCheck.DAMAGED: _(
+            "SQLite reported a storage error. Keep the original files, avoid "
+            "editing and restore a known backup as a separate tree."
+        ),
+        TreeCheck.CANCELLED: _("Check cancelled. No result is available."),
+        TreeCheck.UNAVAILABLE: _(
+            "Could not complete the check. Check folder access and try again."
+        ),
+    }[result]
 
 
 def _tree_removal_key(path: str) -> str:
@@ -351,7 +392,7 @@ class TreeImportUser(ImportResultUser):
         if isinstance(infotext, str):
             detail = infotext
         else:
-            lines = []
+            lines: list[str] = []
             for item in infotext:
                 if isinstance(item, (list, tuple)):
                     lines.extend("\t".join(str(value) for value in row) for row in item)
@@ -413,6 +454,7 @@ class DbManager(CLIDbManager, ManagedWindow):
     info_btn: Gtk.Button
     close_btn: Gtk.Button
     rcs_btn: Gtk.Button
+    _tree_worker: ThreadPoolExecutor | None = None
 
     ICON_MAP = {
         CLIDbManager.ICON_NONE: None,
@@ -472,6 +514,7 @@ class DbManager(CLIDbManager, ManagedWindow):
         self._populate_model()
         self.before_change = ""
         self.after_change = ""
+        self.open_read_only = False
         self._select_default()
         self.user = User(
             error=ErrorDialog,
@@ -543,12 +586,13 @@ class DbManager(CLIDbManager, ManagedWindow):
         body.remove(list_box)
         split = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL)
         split.set_position(600)
+        split.connect("size-allocate", self.cb_tree_layout)
         split.pack1(list_box, resize=True, shrink=True)
         self.tree_summary = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         self.tree_summary.set_border_width(16)
         self.tree_summary.get_style_context().add_class("gramps-person-card")
         detail_scroll = Gtk.ScrolledWindow()
-        detail_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        detail_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         detail_scroll.add(self.tree_summary)
         split.pack2(detail_scroll, resize=True, shrink=True)
         body.pack_start(split, True, True, 0)
@@ -572,6 +616,17 @@ class DbManager(CLIDbManager, ManagedWindow):
             self.rcs_btn.set_no_show_all(True)
             self.rcs_btn.hide()
         self._select_default()
+
+    def cb_tree_layout(self, split: Gtk.Paned, allocation: Gdk.Rectangle) -> None:
+        """Stack the catalogue and details at narrow widths or larger text sizes."""
+        unit = split.create_pango_layout("0").get_pixel_size()[0]
+        narrow = allocation.width < max(760, unit * 88)
+        orientation = Gtk.Orientation.VERTICAL if narrow else Gtk.Orientation.HORIZONTAL
+        if split.get_orientation() != orientation:
+            split.set_orientation(orientation)
+            split.set_position(
+                allocation.height * 2 // 5 if narrow else allocation.width * 6 // 11
+            )
 
     def cb_import_tree(self, button: Gtk.Button, restore: bool = False) -> None:
         """Choose a local backup/import file and retain every registered format."""
@@ -957,6 +1012,7 @@ class DbManager(CLIDbManager, ManagedWindow):
         """Read catalogue metadata without opening, unlocking or repairing a tree."""
         if self.tree_workspace_closed:
             return
+        self._cancel_tree_check()
         for child in self.tree_summary.get_children():
             child.destroy()
         model = self.dblist.get_model()
@@ -1038,6 +1094,10 @@ class DbManager(CLIDbManager, ManagedWindow):
             self.tree_summary.pack_start(
                 text_label(status, "gramps-person-badge"), False, False, 0
             )
+            if not archived_revision and not removal and backend == _("SQLite"):
+                self._add_storage_controls(
+                    store.get_value(node, PATH_COL), icon == "document-open"
+                )
             for title, value in details:
                 self.tree_summary.pack_start(
                     text_label(title, "gramps-person-section"), False, False, 0
@@ -1070,6 +1130,81 @@ class DbManager(CLIDbManager, ManagedWindow):
                     0,
                 )
         self.tree_summary.show_all()
+
+    def _add_storage_controls(self, path: str, is_open: bool) -> None:
+        """Offer explicit, non-writing actions without opening files on selection."""
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        panel.pack_start(
+            text_label(_("Tree storage"), "gramps-person-section"), False, False, 0
+        )
+        status = text_label(_("Check the SQLite file without changing any records."))
+        status.get_accessible().set_description(_("Storage check result"))
+        panel.pack_start(status, False, False, 0)
+        check = Gtk.Button.new_with_mnemonic(_("Check _storage"))
+        check.set_size_request(-1, 44)
+        check.connect("clicked", self.cb_check_tree, path, status)
+        panel.pack_start(check, False, False, 0)
+        if not is_open:
+            review = Gtk.Button.new_with_mnemonic(_("Open _read-only"))
+            review.set_size_request(-1, 44)
+            review.set_tooltip_text(
+                _("Review this tree without editing or upgrading it.")
+            )
+            review.connect("clicked", self.cb_open_read_only, path)
+            panel.pack_start(review, False, False, 0)
+        self.tree_summary.pack_start(panel, False, False, 0)
+
+    def _cancel_tree_check(self) -> None:
+        """Invalidate queued callbacks before replacing or destroying the selection."""
+        cancel = getattr(self, "_tree_check_cancel", None)
+        if cancel is not None:
+            cancel.set()
+        self._tree_check_cancel: Event | None = None
+
+    def cb_check_tree(self, button: Gtk.Button, path: str, status: Gtk.Label) -> None:
+        """Check one file on a worker; deliver only to the requesting selection."""
+        if self._tree_check_cancel is not None:
+            self._cancel_tree_check()
+            status.set_text(tree_check_message(TreeCheck.CANCELLED))
+            button.set_label(_("Check _storage"))
+            return
+        cancel = Event()
+        self._tree_check_cancel = cancel
+        button.set_label(_("_Cancel check"))
+        status.set_text(_("Checking tree storage…"))
+
+        def cb_finish(result: TreeCheck) -> bool:
+            """Ignore late results for cancelled checks and old catalogue rows."""
+            if self._tree_check_cancel is cancel and not self.tree_workspace_closed:
+                self._tree_check_cancel = None
+                button.set_label(_("Check _storage"))
+                status.set_text(tree_check_message(result))
+            return GLib.SOURCE_REMOVE
+
+        def cb_done(future: Future[TreeCheck]) -> None:
+            """Marshal the worker result without touching GTK on its thread."""
+            if cancel.is_set():
+                return
+            try:
+                result = future.result()
+            except Exception:
+                LOG.warning("Tree storage check failed")
+                result = TreeCheck.UNAVAILABLE
+            GLib.idle_add(cb_finish, result)
+
+        try:
+            if self._tree_worker is None:
+                self._tree_worker = ThreadPoolExecutor(max_workers=1)
+            future = self._tree_worker.submit(check_sqlite_tree, path, cancel)
+            future.add_done_callback(cb_done)
+        except RuntimeError:
+            cb_finish(TreeCheck.UNAVAILABLE)
+
+    def cb_open_read_only(self, button: Gtk.Button, path: str) -> None:
+        """Keep the usual open handoff, with explicit read-only intent."""
+        model, node = self.selection.get_selected()
+        if node is not None and model.get_value(node, PATH_COL) == path:
+            self.top.response(OPEN_READ_ONLY)
 
     def tree_last_opened(self, path: str) -> str:
         """Use the recorded open event rather than filesystem modification time."""
@@ -1118,6 +1253,11 @@ class DbManager(CLIDbManager, ManagedWindow):
     def cb_tree_workspace_destroy(self, widget: Gtk.Widget) -> None:
         """Disconnect model observers when the native manager closes."""
         self.tree_workspace_closed = True
+        self._cancel_tree_check()
+        worker = getattr(self, "_tree_worker", None)
+        if worker is not None:
+            worker.shutdown(wait=False, cancel_futures=True)
+            self._tree_worker = None
         if self.tree_copy_signal:
             self.tree_saved_copies.disconnect(self.tree_copy_signal)
             self.tree_copy_signal = 0
@@ -1473,8 +1613,10 @@ class DbManager(CLIDbManager, ManagedWindow):
         self.__update_buttons(self.selection)
         while True:
             value = self.top.run()
-            if value == Gtk.ResponseType.OK:
+            if value in (Gtk.ResponseType.OK, OPEN_READ_ONLY):
                 store, node = self.selection.get_selected()
+                if node is None:
+                    continue
                 if _tree_removal_key(store.get_value(node, PATH_COL)) in getattr(
                     self, "incomplete_tree_removals", {}
                 ):
@@ -1482,12 +1624,13 @@ class DbManager(CLIDbManager, ManagedWindow):
                 # don't open a version
                 if len(store.get_path(node).get_indices()) > 1:
                     continue
-                if node:
-                    del self.selection
-                    del self.name_renderer
-                    self.close()
-                    path = store.get_value(node, PATH_COL)
-                    return (path, store.get_value(node, NAME_COL))
+                self.open_read_only = value == OPEN_READ_ONLY
+                path = store.get_value(node, PATH_COL)
+                name = store.get_value(node, NAME_COL)
+                del self.selection
+                del self.name_renderer
+                self.close()
+                return (path, name)
             else:
                 del self.selection
                 del self.name_renderer

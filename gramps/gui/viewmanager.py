@@ -1533,7 +1533,7 @@ class ViewManager(CLIManager):
         value = dialog.run(restore_copy=restore_copy)
         if value:
             filename, title = value
-            if self.db_loader.read_file(filename):
+            if self.db_loader.read_file(filename, read_only=dialog.open_read_only):
                 self._post_load_newdb(filename, "x-directory/normal", title)
         else:
             if dialog.after_change != "":
@@ -1598,7 +1598,8 @@ class ViewManager(CLIManager):
         self.uistate.window.set_title(msg)
 
         if (
-            bool(config.get("behavior.runcheck"))
+            rw
+            and bool(config.get("behavior.runcheck"))
             and QuestionDialog2(
                 _("Gramps had a problem the last time it was run."),
                 _("Would you like to run the Check and Repair tool?"),
@@ -1619,7 +1620,8 @@ class ViewManager(CLIManager):
                 category=pdata.category,
                 callback=self.dbstate.db.request_rebuild,
             )
-        config.set("behavior.runcheck", False)
+        if rw:
+            config.set("behavior.runcheck", False)
         self.__change_page(self.notebook.get_current_page())
         self.uimanager.set_actions_visible(self.actiongroup, rw)
         self.uimanager.set_actions_visible(self.readonlygroup, isopen)

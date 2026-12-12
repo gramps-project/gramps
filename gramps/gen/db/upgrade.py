@@ -36,8 +36,7 @@ import logging
 # Gramps Modules
 #
 # ------------------------------------------------------------------------
-from gramps.cli.clidbman import NAME_FILE
-from gramps.gen.db.dbconst import CLASS_TO_KEY_MAP
+from gramps.gen.db.dbconst import CLASS_TO_KEY_MAP, NAME_FILE
 from gramps.gen.lib import (
     DNAMatch,
     DNATest,
@@ -49,7 +48,6 @@ from gramps.gen.lib import (
 )
 from gramps.gen.utils.file import create_checksum
 from gramps.gen.utils.id import create_id
-from gramps.gui.dialog import InfoDialog
 from .dbconst import (
     PERSON_KEY,
     FAMILY_KEY,
@@ -818,17 +816,6 @@ def gramps_upgrade_16(self):
     start_time = time.time()
     for person_handle in self.get_person_handles():
         person = self.get_raw_person_data(person_handle)
-        try:
-            # The parameters are evaluated before deciding whether logging is
-            # on or not. Since the retrieval of names is so complex, I think it
-            # is safer to protect this with a try except block, even though it
-            # seems to work for names being present and not.
-            LOG.debug(
-                "upgrade person %s %s"
-                % (person[3][4], " ".join([name[0] for name in person[3][5]]))
-            )
-        except:
-            pass
         (
             handle,
             gramps_id,
@@ -908,7 +895,6 @@ def gramps_upgrade_16(self):
                 private,
                 person_ref_list,
             )
-            LOG.debug("      upgrade new_person %s" % [new_person])
             self._commit_raw(new_person, PERSON_KEY)
         self.update()
 
@@ -933,7 +919,6 @@ def gramps_upgrade_16(self):
     start_time = time.time()
     for media_handle in self.get_media_handles():
         media = self.get_raw_media_data(media_handle)
-        LOG.debug("upgrade media object %s" % media[4])
         (
             handle,
             gramps_id,
@@ -965,7 +950,6 @@ def gramps_upgrade_16(self):
             tag_list,
             private,
         )
-        LOG.debug("      upgrade new_media %s" % [new_media])
         self._commit_raw(new_media, MEDIA_KEY)
         self.update()
 
@@ -990,7 +974,6 @@ def gramps_upgrade_16(self):
     start_time = time.time()
     for place_handle in self.get_place_handles():
         place = self.get_raw_place_data(place_handle)
-        LOG.debug("upgrade place %s" % place[2])
         (
             handle,
             gramps_id,
@@ -1030,7 +1013,6 @@ def gramps_upgrade_16(self):
                 change,
                 private,
             )
-            LOG.debug("      upgrade new_place %s" % [new_place])
             self._commit_raw(new_place, PLACE_KEY)
         self.update()
 
@@ -1055,7 +1037,6 @@ def gramps_upgrade_16(self):
     start_time = time.time()
     for family_handle in self.get_family_handles():
         family = self.get_raw_family_data(family_handle)
-        LOG.debug("upgrade family (gramps_id) %s" % family[1])
         (
             handle,
             gramps_id,
@@ -1114,7 +1095,6 @@ def gramps_upgrade_16(self):
                 tag_list,
                 private,
             )
-            LOG.debug("      upgrade new_family %s" % [new_family])
             self._commit_raw(new_family, FAMILY_KEY)
         self.update()
 
@@ -1138,7 +1118,6 @@ def gramps_upgrade_16(self):
     start_time = time.time()
     for event_handle in self.get_event_handles():
         event = self.get_raw_event_data(event_handle)
-        LOG.debug("upgrade event %s" % event[4])
         (
             handle,
             gramps_id,
@@ -1178,7 +1157,6 @@ def gramps_upgrade_16(self):
                 change,
                 private,
             )
-            LOG.debug("      upgrade new_event %s" % [new_event])
             self._commit_raw(new_event, EVENT_KEY)
         self.update()
 
@@ -1203,7 +1181,6 @@ def gramps_upgrade_16(self):
     start_time = time.time()
     for repository_handle in self.get_repository_handles():
         repository = self.get_raw_repository_data(repository_handle)
-        LOG.debug("upgrade repository %s" % repository[3])
         (
             handle,
             gramps_id,
@@ -1229,7 +1206,6 @@ def gramps_upgrade_16(self):
                 change,
                 private,
             )
-            LOG.debug("      upgrade new_repository %s" % [new_repository])
             self._commit_raw(new_repository, REPOSITORY_KEY)
         self.update()
 
@@ -1254,7 +1230,6 @@ def gramps_upgrade_16(self):
     start_time = time.time()
     for source_handle in self.get_source_handles():
         source = self.get_raw_source_data(source_handle)
-        LOG.debug("upgrade source %s" % source[2])
         (
             handle,
             gramps_id,
@@ -1286,7 +1261,6 @@ def gramps_upgrade_16(self):
             reporef_list,
             private,
         )
-        LOG.debug("      upgrade new_source %s" % [new_source])
         self._commit_raw(new_source, SOURCE_KEY)
         self.update()
 
@@ -1383,7 +1357,7 @@ def gramps_upgrade_16(self):
         "in order to merge citations that contain similar\n"
         "information"
     )
-    InfoDialog(_("Upgrade Statistics"), txt, monospaced=True)  # TODO no-parent
+    return txt
 
 
 def upgrade_media_list_16(self, media_list):

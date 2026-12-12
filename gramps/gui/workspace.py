@@ -54,8 +54,10 @@ _ = glocale.translation.gettext
 LOG = logging.getLogger(__name__)
 
 PALETTES = {
-    1: ("#edf4f8", "#ffffff", "#142747", "#006b87", "#ffffff"),
+    1: ("#edf4f8", "#ffffff", "#142747", "#00536a", "#ffffff"),
     2: ("#16252e", "#20343f", "#eaf3f7", "#8fd3df", "#122c34"),
+    3: ("#ffffff", "#ffffff", "#000000", "#003b7a", "#ffffff"),
+    4: ("#000000", "#000000", "#ffffff", "#ffe375", "#000000"),
 }
 
 
@@ -1014,23 +1016,29 @@ class WorkspaceHeader(Gtk.Box):
         self.title_stack: Gtk.Stack | None = None
         self.header_body: Gtk.Box | None = None
         self.fullscreen = False
+        self.header_width = 0
+        self.header_density = ""
         window.get_style_context().add_class("gramps-workspace")
         self.get_style_context().add_class("gramps-workspace-header")
         self.set_no_show_all(True)
         self.category = Gtk.Label(label=_("Research workspace"), xalign=0)
         self.title = Gtk.Label(label=_("Gramps"), xalign=0)
-        brand = Gtk.Label(label=_("Gramps"), xalign=0)
-        brand.get_style_context().add_class("gramps-person-section")
-        self.pack_start(
-            Gtk.Image.new_from_icon_name("gramps", Gtk.IconSize.LARGE_TOOLBAR),
-            False,
-            False,
-            0,
+        self.brand = Gtk.Box(spacing=8)
+        self.brand.add(
+            Gtk.Image.new_from_icon_name("gramps", Gtk.IconSize.LARGE_TOOLBAR)
         )
-        self.pack_start(brand, False, False, 0)
+        self.brand.add(Gtk.Label(label=_("Gramps"), xalign=0))
+        self.brand.get_style_context().add_class("gramps-person-section")
+        self.pack_start(self.brand, False, False, 0)
         self.tree_button = Gtk.Button()
         tree_content = Gtk.Box(spacing=10)
         self.tree_name = Gtk.Label(label=_("Family trees"), xalign=0)
+        self.review_icon = Gtk.Image.new_from_icon_name(
+            "changes-prevent-symbolic", Gtk.IconSize.MENU
+        )
+        self.review_icon.set_no_show_all(True)
+        self.review_icon.set_tooltip_text(_("Read-only tree"))
+        tree_content.pack_start(self.review_icon, False, False, 0)
         self.tree_name.set_max_width_chars(32)
         self.tree_name.set_ellipsize(Pango.EllipsizeMode.END)
         tree_content.pack_start(self.tree_name, True, True, 0)
@@ -1050,21 +1058,38 @@ class WorkspaceHeader(Gtk.Box):
         self.storage_state.set_ellipsize(Pango.EllipsizeMode.END)
         self.storage_state.set_max_width_chars(20)
         self.pack_start(self.storage_state, False, False, 0)
+        self.view_context = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.title.get_style_context().add_class("gramps-workspace-view")
+        for label in (self.category, self.title):
+            label.set_ellipsize(Pango.EllipsizeMode.END)
+            label.set_max_width_chars(24)
+            self.view_context.pack_start(label, False, False, 0)
+        self.pack_start(self.view_context, True, True, 0)
         inspector = Gtk.Button.new_from_icon_name(
             "sidebar-show-symbolic", Gtk.IconSize.BUTTON
         )
         inspector.set_tooltip_text(_("Show or hide the research inspector"))
+        inspector.get_accessible().set_name(_("Show or hide the research inspector"))
         self.inspector_button = inspector
         inspector.connect("clicked", self.cb_toggle_inspector)
         inspector.set_valign(Gtk.Align.CENTER)
         self.pack_end(inspector, False, False, 0)
-        self.tools = Gtk.MenuButton(label=_("View tools"))
+        self.tools = Gtk.MenuButton()
+        tool_content = Gtk.Box(spacing=6)
+        tool_content.add(
+            Gtk.Image.new_from_icon_name("open-menu-symbolic", Gtk.IconSize.MENU)
+        )
+        self.tools_label = Gtk.Label(label=_("View tools"))
+        tool_content.add(self.tools_label)
+        self.tools.add(tool_content)
+        tool_content.show_all()
+        self.tools.get_accessible().set_name(_("View tools"))
         self.tools.set_tooltip_text(_("All native toolbar commands and view choices"))
         self.tools.set_no_show_all(True)
         self.tool_popover = Gtk.Popover.new(self.tools)
         self.tool_scroll = Gtk.ScrolledWindow()
         self.tool_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
-        self.tool_scroll.set_min_content_width(640)
+        self.tool_scroll.set_min_content_width(240)
         self.tool_viewport = Gtk.Viewport()
         self.tool_scroll.add(self.tool_viewport)
         tool_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -1084,23 +1109,24 @@ class WorkspaceHeader(Gtk.Box):
             False,
             0,
         )
-        search_label = Gtk.Label(label=_("Search people, records, commands…"), xalign=0)
-        search_label.set_ellipsize(Pango.EllipsizeMode.END)
-        search_label.set_width_chars(18)
-        search_label.set_max_width_chars(32)
-        search_content.pack_start(search_label, True, True, 0)
+        self.search_label = Gtk.Label(
+            label=_("Search people, records, commands…"), xalign=0
+        )
+        self.search_label.set_ellipsize(Pango.EllipsizeMode.END)
+        self.search_label.set_max_width_chars(32)
+        search_content.pack_start(self.search_label, True, True, 0)
         self.search_shortcut = Gtk.Label()
         self.search_shortcut.set_no_show_all(True)
         self.search_shortcut.get_style_context().add_class("gramps-keycap")
         search_content.pack_end(self.search_shortcut, False, False, 0)
         self.search_button = search
+        search.get_accessible().set_name(_("Find a record or command"))
         search.add(search_content)
         search.get_style_context().add_class("gramps-global-search")
         search.set_halign(Gtk.Align.END)
         search.set_valign(Gtk.Align.CENTER)
         search.connect("clicked", self.cb_open_search)
         self.pack_end(search, False, False, 0)
-        self.pack_start(Gtk.Box(), True, True, 0)
         action = Gio.SimpleAction.new("WorkspaceCommands", None)
         action.connect("activate", self.cb_open_palette)
         window.add_action(action)
@@ -1119,6 +1145,7 @@ class WorkspaceHeader(Gtk.Box):
                 "interface.compact-workspace",
                 "interface.workspace-palette",
                 "interface.workspace-text-scale",
+                "interface.workspace-reduce-motion",
                 "interface.toolbar-on",
             )
         ]
@@ -1129,10 +1156,48 @@ class WorkspaceHeader(Gtk.Box):
         self.font_handler = self.settings.connect(
             "notify::gtk-font-name", self.cb_appearance_changed
         )
+        self.motion_handler = self.settings.connect(
+            "notify::gtk-enable-animations", self.cb_appearance_changed
+        )
         window.connect("destroy", self.cb_destroy)
         for child in self.get_children():
             child.show_all()
+        self.connect("size-allocate", self.cb_header_size)
         self.cb_appearance_changed()
+
+    def cb_header_size(self, widget: Gtk.Widget, allocation: Gdk.Rectangle) -> None:
+        """Measure the header itself, excluding native window controls."""
+        self.header_width = allocation.width
+        self.reflow_header()
+
+    def reflow_header(self) -> None:
+        """Keep primary actions reachable at narrow widths and large text sizes."""
+        if not self.header_width:
+            return
+        scale = config.get("interface.workspace-text-scale")
+        width = self.header_width * 100 / max(100, min(200, scale))
+        density = "narrow" if width < 680 else "medium" if width < 1060 else "wide"
+        drawer = min(640, max(120, self.header_width - 48))
+        if self.tool_scroll.get_min_content_width() != drawer:
+            self.tool_scroll.set_min_content_width(drawer)
+        if density == self.header_density:
+            return
+        self.header_density = density
+        wide = density == "wide"
+        narrow = density == "narrow"
+        self.set_spacing(4 if narrow else 10)
+        self.brand.set_visible(not narrow)
+        self.storage_state.set_visible(wide)
+        self.view_context.set_visible(wide)
+        self.tools_label.set_visible(not narrow)
+        self.search_label.set_visible(not narrow)
+        self.tree_name.set_max_width_chars(14 if narrow else 26)
+        self.search_shortcut.set_visible(wide and bool(self.search_shortcut.get_text()))
+        style = self.get_style_context()
+        if narrow:
+            style.add_class("gramps-narrow")
+        else:
+            style.remove_class("gramps-narrow")
 
     def bind_titlebar(self, body: Gtk.Box) -> None:
         """Install native window controls before realisation, preserving Quartz chrome."""
@@ -1218,6 +1283,8 @@ class WorkspaceHeader(Gtk.Box):
         if database.is_open() and database.readonly:
             text += " · " + _("Read-only")
         self.tree_name.set_text(text)
+        self.review_icon.set_visible(bool(database.is_open() and database.readonly))
+        self.tree_button.get_accessible().set_name(_("Manage family trees: %s") % text)
         self.tree_button.set_tooltip_text(_("Manage family trees: %s") % text)
         if not database.is_open():
             state = _("No tree open")
@@ -1232,6 +1299,7 @@ class WorkspaceHeader(Gtk.Box):
     def set_view(self, category: str, title: str) -> None:
         """Display the current registered category and view name."""
         self.category.set_text(category)
+        self.category.set_visible(category != title)
         self.title.set_text(title)
         self.title.set_tooltip_text(title)
         self.cb_shortcuts_changed()
@@ -1244,7 +1312,9 @@ class WorkspaceHeader(Gtk.Box):
         )
         label = " / ".join(labels)
         self.search_shortcut.set_text(label)
-        self.search_shortcut.set_visible(bool(label))
+        self.search_shortcut.set_visible(
+            self.header_density in ("", "wide") and bool(label)
+        )
         self.search_button.set_tooltip_text(
             _("Find a record or command (%s)") % label
             if label
@@ -1332,6 +1402,7 @@ class WorkspaceHeader(Gtk.Box):
                 selector.set_visible(len(navigator.stack.get_children()) > 1)
         if not modern:
             return
+        self.reflow_header()
         try:
             css = (Path(DATA_DIR) / "workspace.css").read_bytes()
             theme = (self.settings.get_property("gtk-theme-name") or "").lower()
@@ -1341,6 +1412,13 @@ class WorkspaceHeader(Gtk.Box):
                     "utf8.selected-font"
                 ):
                     css += b'\n.gramps-workspace, .gramps-managed-window, .gramps-command-palette { font-family: "Segoe UI", "Noto Sans", sans-serif; }'
+            if config.get(
+                "interface.workspace-reduce-motion"
+            ) or not self.settings.get_property("gtk-enable-animations"):
+                css += (
+                    b"\n.gramps-workspace *, .gramps-managed-window *, "
+                    b".gramps-command-palette * { transition: none; }"
+                )
             if config.get("interface.compact-workspace"):
                 css += b"\n.gramps-workspace-header { padding: 8px 14px; } "
                 css += b".gramps-navigation button { padding: 3px 8px; } "
@@ -1366,6 +1444,7 @@ class WorkspaceHeader(Gtk.Box):
             config.disconnect(callback)
         self.settings.disconnect(self.theme_handler)
         self.settings.disconnect(self.font_handler)
+        self.settings.disconnect(self.motion_handler)
         if self.provider:
             Gtk.StyleContext.remove_provider_for_screen(
                 window.get_screen(), self.provider

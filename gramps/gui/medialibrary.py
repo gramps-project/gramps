@@ -418,7 +418,13 @@ class MediaRelink(MediaReview):
                 % media.get_description(),
                 self.database,
             ) as transaction:
+                if self.operation == "copy":
+                    transaction.on_completion(self.cb_copy_completed)
                 self.database.commit_media(media, transaction)
+
+    def cb_copy_completed(self, committed: bool) -> None:
+        """Protect saved media from cleanup if a later view notification fails."""
+        self._copy_committed = committed
 
     def copy_and_commit(self) -> None:
         """Exclusively create and verify a copy; clean up only unchanged owned bytes."""
@@ -433,7 +439,8 @@ class MediaRelink(MediaReview):
         ) != self.destination_parent or path.parent.resolve() != path.parent:
             raise ValidationError(_("The destination folder changed. Select it again."))
         identity = None
-        digest = hashlib.md5()
+        self._copy_committed = False
+        digest = hashlib.sha256()
         try:
             with path.open("xb") as target:
                 stat = os.fstat(target.fileno())
@@ -452,12 +459,27 @@ class MediaRelink(MediaReview):
             self.require_file()
             self.commit_media()
         except BaseException as error:
+            if self._copy_committed:
+                self.invalidated = True
+                raise ValidationError(
+                    _("The copy was saved. Reopen the media record to refresh it.")
+                ) from error
             if identity is not None and path.exists():
                 try:
-                    stat = path.stat()
-                    if (stat.st_dev, stat.st_ino) != identity or create_checksum(
-                        str(path)
-                    ) != digest.hexdigest():
+                    before = path.lstat()
+                    if (before.st_dev, before.st_ino) != identity:
+                        raise OSError("The created copy changed") from error
+                    current = hashlib.sha256()
+                    with path.open("rb") as saved:
+                        for chunk in iter(lambda: saved.read(1024 * 1024), b""):
+                            current.update(chunk)
+                    after = path.lstat()
+                    if (
+                        current.digest() != digest.digest()
+                        or (after.st_dev, after.st_ino) != identity
+                        or after.st_mtime_ns != before.st_mtime_ns
+                        or after.st_size != before.st_size
+                    ):
                         raise OSError("The created copy changed") from error
                     path.unlink()
                 except OSError:
