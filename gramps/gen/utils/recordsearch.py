@@ -49,6 +49,7 @@ MAX_OFFSET = 990
 _ENDPOINTS = {
     "match": "https://api.openarchieven.nl/1.0/records/match.json",
     "archives": "https://api.openarchieven.nl/1.1/records/search.json",
+    "transcriptions": "https://api.openarchieven.nl/1.1/transcriptions/search.json",
     "wiki": "https://api.wikitree.com/api.php",
     "library": "https://www.loc.gov/search/",
     "discovery": "https://discovery.nationalarchives.gov.uk/API/search/v1/records",
@@ -60,6 +61,10 @@ _ENDPOINTS = {
 }
 _LOCK = Lock()
 _NEXT: dict[str, float] = {}
+_ARCHIVE_KEY = re.compile(r"([A-Za-z0-9_-]{1,64}):([A-Za-z0-9_-]{1,256})")
+_ARCHIVE_URL = re.compile(
+    r"https://www\.openarchieven\.nl/" + _ARCHIVE_KEY.pattern + r"(?:/en)?"
+)
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\ud800-\udfff]")
 _INVALID = _("The service returned an unexpected response. No records were added.")
 
@@ -97,9 +102,9 @@ class SearchQuery:
             if offset or not re.fullmatch(r"[1-9][0-9]{3}", self.birth):
                 raise ValidationError(_("Enter a four-digit birth year."))
             return {"name": self.terms, "birthyear": self.birth, "lang": "en"}
-        if self.method == "archives":
+        if self.method in ("archives", "transcriptions"):
             return {
-                "name": self.terms,
+                "name" if self.method == "archives" else "q": self.terms,
                 "lang": "en",
                 "number_show": str(PAGE_SIZE),
                 "start": str(offset),
@@ -188,11 +193,26 @@ class SearchHit:
     record: HintRecord
     title: str
     retrieved: str
+    excerpts: tuple[str, ...] = ()
 
     @property
     def locator(self) -> str:
         """Return the canonical public record link, never the search URL."""
         return self.record.sources[0].locator
+
+    @property
+    def archive_key(self) -> str:
+        """Extract a validated public record key, never a URL for the transport."""
+        match = _ARCHIVE_URL.fullmatch(self.locator)
+        if self.record.provider != "Open Archives" or not match:
+            return ""
+        return f"{match[1]}:{match[2]}"
+
+    def cites(self, locator: str) -> bool:
+        """Treat translated Open Archives links as the same source document."""
+        if self.archive_key:
+            return locator.removesuffix("/en") == self.locator.removesuffix("/en")
+        return locator == self.locator
 
 
 # -------------------------------------------------------------------------
@@ -231,30 +251,40 @@ def _hit(
     title: str,
     names: tuple[str, ...] = (),
     facts: tuple[HintFact, ...] = (),
+    excerpts: tuple[str, ...] = (),
 ) -> SearchHit:
     """Version returned metadata only, without inferring a match or inspection."""
+    metadata: list[Any] = [
+        title,
+        url,
+        names,
+        [(fact.claim, fact.value) for fact in facts],
+    ]
+    if excerpts:
+        metadata.append(excerpts)
     record = HintRecord(
         provider,
         identifier,
-        fingerprint([title, url, names, [(fact.claim, fact.value) for fact in facts]]),
+        fingerprint(metadata),
         names,
         facts,
         sources=(HintSource(identifier, url),),
     )
     return SearchHit(
-        record, title, datetime.now(timezone.utc).isoformat(timespec="seconds")
+        record,
+        title,
+        datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        excerpts,
     )
 
 
 def _archive_hit(row: dict[str, Any], match: bool) -> SearchHit:
     """Archive event time and place may describe a relative, not the subject."""
     url = _text(row.get("uri" if match else "url"))
-    link = re.fullmatch(
-        r"https://www\.openarchieven\.nl/([A-Za-z0-9_-]+:[A-Za-z0-9_-]+)(?:/en)?", url
-    )
+    link = _ARCHIVE_URL.fullmatch(url)
     if not link:
         raise ValueError
-    identifier = link[1]
+    key = identifier = f"{link[1]}:{link[2]}"
     details = [_text(row.get(key)) for key in ("archive", "sourcetype", "eventtype")]
     name = ""
     if not match:
@@ -280,8 +310,182 @@ def _archive_hit(row: dict[str, Any], match: bool) -> SearchHit:
                     + (f"-{day:02d}" if day else "")
                 )
     details.append(_text(row.get("eventplace")))
-    title = " · ".join(filter(None, details)) or link[1]
+    title = " · ".join(filter(None, details)) or key
     return _hit("Open Archives", identifier, url, title, (name,) if name else ())
+
+
+def _transcription_hit(row: dict[str, Any]) -> SearchHit:
+    """Keep excerpts separate from identity claims and persistent citation titles."""
+    identifier = _text(row.get("id"), 256)
+    url = _text(row.get("uri"))
+    archive = row.get("source_archive")
+    snippets = row.get("snippets", [])
+    if (
+        not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", identifier)
+        or url != "https://www.openarchieven.nl/transcripties/toon/" + identifier
+        or not isinstance(archive, dict)
+        or not isinstance(snippets, list)
+        or len(snippets) > 5
+    ):
+        raise ValueError
+    details = [_text(archive.get("name"))]
+    for key in ("archive_number", "inventory_number"):
+        section = row.get(key)
+        if section is not None:
+            if not isinstance(section, dict):
+                raise ValueError
+            details.extend((_text(section.get("nr")), _text(section.get("title"))))
+    details.append(_text(row.get("page")))
+    excerpts = tuple(
+        _text(fragment, 2048).replace("<em>", "").replace("</em>", "")
+        for fragment in snippets
+    )
+    return _hit(
+        "Open Archives",
+        "transcription/" + identifier,
+        url,
+        " · ".join(filter(None, details)) or identifier,
+        excerpts=tuple(filter(None, excerpts)),
+    )
+
+
+def _archive_rows(value: object) -> list[dict[str, Any]]:
+    """Accept the single-object and repeated-element forms of an A2A field."""
+    if value is None:
+        return []
+    if isinstance(value, dict):
+        return [value]
+    if not isinstance(value, list) or len(value) > 256:
+        raise ValueError
+    if not all(isinstance(item, dict) for item in value):
+        raise ValueError
+    return value
+
+
+def _archive_field(row: dict[str, Any], key: str, field: str) -> str:
+    """Read a nested string without guessing among multiple possible values."""
+    value = row.get(key)
+    if value is None:
+        return ""
+    if not isinstance(value, dict):
+        raise ValueError
+    return _text(value.get(field))
+
+
+def _archive_index(
+    payload: dict[str, Any], group: str, key: str
+) -> dict[str, dict[str, Any]]:
+    """Reject ambiguous person and event references rather than merging rows."""
+    result: dict[str, dict[str, Any]] = {}
+    for row in _archive_rows(payload.get(group)):
+        identifier = _text(row.get(key), 128)
+        if not identifier or identifier in result:
+            raise ValueError
+        result[identifier] = row
+    return result
+
+
+def _participant(
+    key: str, identifier: str, row: dict[str, Any], source: str, roles: list[str]
+) -> SearchHit | None:
+    """Use person-level claims only. A witness does not inherit the event date."""
+    name = " ".join(
+        filter(
+            None,
+            (
+                _archive_field(row, "PersonName", field)
+                for field in (
+                    "PersonNameFirstName",
+                    "PersonNamePrefixLastName",
+                    "PersonNameLastName",
+                )
+            ),
+        )
+    )
+    if not name:
+        return None
+    facts = []
+    for event in ("Birth", "Death"):
+        place = _archive_field(row, event + "Place", "Place")
+        literal = _archive_field(row, event + "Date", "LiteralDate")
+        if place:
+            facts.append(HintFact(event.lower() + ":place", place))
+        if literal:
+            facts.append(HintFact(event.lower() + ":date", literal))
+    profession = _text(row.get("Profession"))
+    if profession:
+        facts.append(HintFact("occupation", profession))
+    return _hit(
+        "Open Archives",
+        key + "/participant/" + identifier,
+        "https://www.openarchieven.nl/" + key,
+        " · ".join(filter(None, [source, *roles])) or key,
+        (name,),
+        tuple(facts),
+    )
+
+
+def parse_participants(key: str, payload: Any) -> SearchPage:
+    """Resolve record roles by key and preserve the distinction between people."""
+    try:
+        match = _ARCHIVE_KEY.fullmatch(key)
+        if not match or not isinstance(payload, dict) or "error_code" in payload:
+            raise ValueError
+        source = payload.get("Source")
+        if not isinstance(source, dict) or "Person" not in payload:
+            raise ValueError
+        guid = _text(source.get("RecordGUID"), 256).strip("{}")
+        record = _text(source.get("RecordIdentifier"), 256)
+        if match[2].casefold() not in (guid.casefold(), record.casefold()):
+            raise ValueError
+        reference = " · ".join(
+            filter(
+                None,
+                (
+                    _archive_field(source, "SourceReference", field)
+                    for field in (
+                        "InstitutionName",
+                        "Collection",
+                        "RegistryNumber",
+                        "DocumentNumber",
+                    )
+                ),
+            )
+        )
+        people = _archive_index(payload, "Person", "@pid")
+        events = _archive_index(payload, "Event", "@eid")
+        roles: dict[str, list[str]] = {identifier: [] for identifier in people}
+        for relation in _archive_rows(payload.get("RelationEP")):
+            person = _text(relation.get("PersonKeyRef"), 128)
+            event = events[_text(relation.get("EventKeyRef"), 128)]
+            context = (
+                _text(relation.get("RelationType")),
+                _text(event.get("EventType")),
+                _archive_field(event, "EventDate", "LiteralDate"),
+                _archive_field(event, "EventPlace", "Place"),
+            )
+            roles[person].append(" · ".join(filter(None, context)))
+        hits = []
+        for identifier, row in people.items():
+            hit = _participant(key, identifier, row, reference, roles[identifier])
+            if hit is not None:
+                hits.append(hit)
+        return SearchPage(tuple(hits), len(people), len(people) - len(hits), None)
+    except (ValueError, TypeError, KeyError):
+        raise ValidationError(_INVALID) from None
+
+
+def load_participants(key: str, cancelled: Event) -> SearchPage:
+    """Request only the selected archive and record identifiers, not a person."""
+    match = _ARCHIVE_KEY.fullmatch(key)
+    if not match:
+        raise ValidationError(_INVALID)
+    payload = _request_json(
+        "https://api.openarchieven.nl/1.1/records/show.json",
+        [("archive", match[1]), ("identifier", match[2]), ("lang", "en")],
+        cancelled,
+    )
+    return parse_participants(key, payload)
 
 
 def _wiki_hit(row: dict[str, Any]) -> SearchHit:
@@ -469,7 +673,7 @@ def parse_page(method: str, payload: Any, offset: int = 0) -> SearchPage:
             if _number(data["status"]) or _number(data["start"]) != offset:
                 raise ValueError
             rows, total = data["matches"], _number(data["total"])
-        elif method in ("archives", "match"):
+        elif method in ("archives", "match", "transcriptions"):
             if "error_code" in payload:
                 raise ValueError
             query = payload.get("query", {})
@@ -541,6 +745,8 @@ def parse_page(method: str, payload: Any, offset: int = 0) -> SearchPage:
                 hit = _internet_archive_hit(row)
             elif method in ("digitalnz", "paperspast"):
                 hit = _digitalnz_hit(row, method == "paperspast")
+            elif method == "transcriptions":
+                hit = _transcription_hit(row)
             else:
                 hit = _archive_hit(row, method == "match")
         except (KeyError, ValueError, TypeError, OverflowError):
@@ -607,6 +813,13 @@ def search_records(query: SearchQuery, offset: int, cancelled: Event) -> SearchP
             for key, value in pairs
             for field in (value.split(",") if key in ("fl[]", "field[]") else [value])
         ]
+    payload = _request_json(endpoint, pairs, cancelled)
+    return parse_page(query.method, payload, offset)
+
+
+def _request_json(endpoint: str, pairs: list[tuple[str, str]], cancelled: Event) -> Any:
+    """Share request limits between catalogue searches and explicit record reads."""
+    library = endpoint == _ENDPOINTS["library"]
     request = Request(
         endpoint + "?" + urlencode(pairs),
         headers={
@@ -623,17 +836,16 @@ def search_records(query: SearchQuery, offset: int, cancelled: Event) -> SearchP
             )
         if cancelled.is_set():
             raise ValidationError(_("Search cancelled."))
-        _NEXT[request.host] = now + (3.1 if query.method == "library" else 0.5)
+        _NEXT[request.host] = now + (3.1 if library else 0.5)
     try:
         with build_opener(_NoRedirects()).open(request, timeout=8) as response:
-            if response.status == 429 and query.method == "library":
+            if response.status == 429 and library:
                 with _LOCK:
                     _NEXT[request.host] = monotonic() + 3600
-            data = _read(response, cancelled, now + 20)
+            return _read(response, cancelled, now + 20)
     except (OSError, HTTPException):
         raise ValidationError(
             _("Could not reach the service securely. Try again later.")
         ) from None
     except (RecursionError, ValueError):
         raise ValidationError(_INVALID) from None
-    return parse_page(query.method, data, offset)

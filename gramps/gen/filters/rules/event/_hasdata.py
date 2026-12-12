@@ -87,7 +87,7 @@ class HasData(Rule):
             # No match
             return False
 
-        if self.date and not obj.date.match(self.date):
+        if self.date and (not obj.date or not obj.date.match(self.date)):
             # No match
             return False
 

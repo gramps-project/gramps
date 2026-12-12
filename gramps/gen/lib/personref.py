@@ -30,6 +30,8 @@ Person Reference class for Gramps.
 # Gramps modules
 #
 # -------------------------------------------------------------------------
+from typing import TYPE_CHECKING
+
 from ..const import GRAMPS_LOCALE as glocale
 from .citationbase import CitationBase
 from .const import DIFFERENT, EQUAL, IDENTICAL
@@ -37,6 +39,9 @@ from .notebase import NoteBase
 from .privacybase import PrivacyBase
 from .refbase import RefBase
 from .secondaryobj import SecondaryObject
+
+if TYPE_CHECKING:
+    from ..types import PersonHandle
 
 _ = glocale.translation.gettext
 
@@ -46,7 +51,9 @@ _ = glocale.translation.gettext
 # PersonRef
 #
 # -------------------------------------------------------------------------
-class PersonRef(SecondaryObject, PrivacyBase, CitationBase, NoteBase, RefBase):
+class PersonRef(
+    SecondaryObject, PrivacyBase, CitationBase, NoteBase, RefBase["PersonHandle"]
+):
     """
     Person reference class.
 

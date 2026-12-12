@@ -31,6 +31,9 @@ Workflow contracts
    refusing an upgrade. ``TreeRemovalRecoveryTest`` covers stale tree names,
    replacement archives, unidentified folders and recovery after the final
    directory removal fails. A storage result is not a restore test.
+   ``utils_test`` and ``mergeworkspace_test`` cover monitor loss, negative
+   coordinates, invalid Windows positions and preserving saved dialog positions
+   when the desktop cannot report a usable display.
    ``aio/test/startup_test.py`` covers the Windows instance lock, pinned
    runtime inputs, package collisions and local library integrity. Exercise
    first launch separately, including failure to save initial settings.
@@ -47,6 +50,11 @@ Workflow contracts
 5. **Family and relationships.** ``familyrelationships_test`` and
    ``relview_test`` cover cancellation and staging in the intended family.
    ``tools_test`` checks that duplicate removal retains family order.
+   ``person_rules_test`` exercises a 1,201-person synthetic cycle with a
+   shorter alternative path, blank child links and both generation limits.
+   ``family_referenced_handles_test`` distinguishes preserving an incomplete
+   link from using it as a lookup key. ``date_test`` covers partial numeric
+   constructors, tuple input and copying qualified dates without aliasing.
 6. **Trees and charts.** ``fanchart_test`` checks independent chart data slots;
    ``graphdoc_test`` checks rendering and output failure. These are not screen
    reader or keyboard traversal tests of every chart.
@@ -97,6 +105,9 @@ Workflow contracts
     ``gen/utils/test/recordsearch_test`` and ``gui/test/recordsearch_test``
     exercise fictional responses, consent withdrawal, stale delivery, anonymous
     browsing, scoped review and SQLite citation rollback, undo and redo.
+    They also check separate participant requests, cancellation, return to
+    a listing without retransmission, witness roles, duplicate translated
+    locators, mismatched records and untrusted transcription fragments.
     ``recordhints_test`` covers the FamilySearch deployment, account, link,
     redirect and tree boundaries using a simulated transport. The directory
     checks do not establish account access or completed website transfers.

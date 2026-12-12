@@ -22,13 +22,14 @@ from __future__ import annotations
 from typing import Optional
 
 from gramps.gen.fs import utils as fs_utilities
-from gramps.gen.lib import Date, EventType
+from gramps.gen.db.base import DbReadBase
+from gramps.gen.lib import Date, EventType, Person
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
 
 
-def person_dates_str(db, gr_person) -> str:
+def person_dates_str(db: DbReadBase, gr_person: Person | None) -> str:
     """
     Returns a compact YYYY-YYYY string for a GRAMPS person using their
     Birth/Death (or placeholders when missing). Includes date modifiers.
@@ -37,7 +38,7 @@ def person_dates_str(db, gr_person) -> str:
         return ""
 
     birth_evt = fs_utilities.get_gramps_event(db, gr_person, EventType(EventType.BIRTH))
-    if birth_evt:
+    if birth_evt and birth_evt.date is not None:
         if birth_evt.date.modifier == Date.MOD_ABOUT:
             res = "~"
         elif birth_evt.date.modifier == Date.MOD_BEFORE:
@@ -55,7 +56,7 @@ def person_dates_str(db, gr_person) -> str:
         res = " ....-"
 
     death_evt = fs_utilities.get_gramps_event(db, gr_person, EventType(EventType.DEATH))
-    if death_evt:
+    if death_evt and death_evt.date is not None:
         if death_evt.date.modifier == Date.MOD_ABOUT:
             res = res + "~"
         elif death_evt.date.modifier == Date.MOD_BEFORE:

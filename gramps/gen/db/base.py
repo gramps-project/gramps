@@ -47,8 +47,8 @@ from .txn import DbTxn
 from .undoredo import DbUndo
 
 if TYPE_CHECKING:
-    from ..lib import Person
-    from ..types import PersonHandle
+    from ..lib import Event, Family, Person
+    from ..types import EventHandle, FamilyHandle, PersonHandle
 
 _ = glocale.translation.gettext
 
@@ -561,7 +561,7 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def get_event_from_handle(self, handle):
+    def get_event_from_handle(self, handle: "EventHandle") -> "Event | None":
         """
         Return an Event in the database from the passed handle.
 
@@ -574,7 +574,7 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def get_family_from_handle(self, handle):
+    def get_family_from_handle(self, handle: "FamilyHandle") -> "Family | None":
         """
         Return a Family in the database from the passed handle.
 

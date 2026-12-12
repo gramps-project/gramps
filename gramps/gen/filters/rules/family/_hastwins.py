@@ -57,18 +57,21 @@ class HasTwins(Rule):
     category = _("Child filters")
 
     def apply_to_one(self, db: Database, family: Family) -> bool:
-        date_list = []
+        """Find repeated non-empty birth dates among maternal birth children."""
+        dates: set[int] = set()
         for childref in family.child_ref_list:
-            if int(childref.mrel.value) == ChildRefType.BIRTH:
-                child = db.get_person_from_handle(childref.ref)
-                if 0 <= child.birth_ref_index < len(child.event_ref_list):
-                    birthref = child.event_ref_list[child.birth_ref_index]
-                    if birthref:
-                        birth = db.get_event_from_handle(birthref.ref)
-                        sortval = birth.date.sortval
-                        if sortval != 0:
-                            if sortval in date_list:
-                                return True
-                            else:
-                                date_list.append(sortval)
+            if not childref.ref or int(childref.mrel.value) != ChildRefType.BIRTH:
+                continue
+            child = db.get_person_from_handle(childref.ref)
+            reference = child.get_birth_ref() if child else None
+            if not reference or not reference.ref:
+                continue
+            birth = db.get_event_from_handle(reference.ref)
+            if not birth or not birth.date:
+                continue
+            sortval = birth.date.get_sort_value()
+            if sortval:
+                if sortval in dates:
+                    return True
+                dates.add(sortval)
         return False

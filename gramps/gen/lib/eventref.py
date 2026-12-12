@@ -30,6 +30,8 @@ Event Reference class for Gramps
 # Gramps modules
 #
 # -------------------------------------------------------------------------
+from typing import TYPE_CHECKING
+
 from ..const import GRAMPS_LOCALE as glocale
 from .attrbase import AttributeBase
 from .citationbase import CitationBase
@@ -40,6 +42,9 @@ from .privacybase import PrivacyBase
 from .refbase import RefBase
 from .secondaryobj import SecondaryObject
 
+if TYPE_CHECKING:
+    from ..types import EventHandle
+
 _ = glocale.translation.gettext
 
 
@@ -49,7 +54,12 @@ _ = glocale.translation.gettext
 #
 # -------------------------------------------------------------------------
 class EventRef(
-    PrivacyBase, NoteBase, AttributeBase, RefBase, CitationBase, SecondaryObject
+    PrivacyBase,
+    NoteBase,
+    AttributeBase,
+    RefBase["EventHandle"],
+    CitationBase,
+    SecondaryObject,
 ):
     """
     Event reference class.
@@ -58,7 +68,7 @@ class EventRef(
     to the referenced event.
     """
 
-    def __init__(self, source=None):
+    def __init__(self, source: "EventRef | None" = None) -> None:
         """
         Create a new EventRef instance, copying from the source if present.
         """
@@ -250,9 +260,9 @@ class EventRef(
         self._merge_citation_list(acquisition)
         self._merge_note_list(acquisition)
 
-    def get_role(self):
+    def get_role(self) -> EventRoleType:
         """
-        Return the tuple corresponding to the preset role.
+        Return the role of the referenced event.
         """
         return self.__role
 

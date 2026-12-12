@@ -66,7 +66,7 @@ class IsDescendantOfFilterMatch(IsDescendantOf):
         filt = self.filt.find_filter()
         if filt:
             for handle in filt.apply(db, user=user):
-                person = db.get_raw_person_data(handle)
+                person = db.get_person_from_handle(handle)
                 self.init_list(person, first)
 
     def reset(self):

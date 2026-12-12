@@ -29,8 +29,8 @@ Utility functions that depend on GUI components or for GUI components
 import os
 import sys
 import threading
-from collections.abc import Callable
-from typing import Any
+from collections.abc import Callable, Iterator
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urljoin, quote as urlquote
 
 # gtk is not included here, because this file is currently imported
@@ -49,6 +49,9 @@ from gi.repository import Pango, PangoCairo
 from gi.repository import GLib
 from gi.repository import Gdk
 from gi.repository import Gio
+
+if TYPE_CHECKING:
+    from gi.repository import Gtk
 
 # -------------------------------------------------------------------------
 #
@@ -764,38 +767,54 @@ def get_link_color(context):
     return rgb_to_hex((col.red, col.green, col.blue))
 
 
-def get_display_size(widget):
-    """
-    Get current display size for the ``Gdk.Display`` which has a top level window
-    associated with this widget. This function can only be called after the
-    widget has been added to a widget hierarchy with a ``Gtk.Window`` at the top.
-    Replaces ``screen.get_width()`` and ``screen.get_height()``.
+def _monitor_rectangles(
+    display: "Gdk.Display | None",
+) -> "Iterator[tuple[Gdk.Monitor, Gdk.Rectangle]]":
+    """Yield usable monitor geometries even when the monitor list changes."""
+    if display is None:
+        return
+    for index in range(display.get_n_monitors()):
+        monitor = display.get_monitor(index)
+        if monitor is not None:
+            rect = monitor.get_geometry()
+            if rect is not None and rect.width > 0 and rect.height > 0:
+                yield monitor, rect
 
-    :param widget: A Gtk widget
-    :type widget: ``Gtk.Widget``
 
-    :return: width, height
-    :rtype: tuple (int, int)
+def get_position_monitor(
+    window: "Gtk.Window", left: int, top: int, width: int
+) -> "Gdk.Monitor | None":
+    """Find a monitor with a reachable strip of the restored title bar."""
+    if width <= 0 or not (-(2**31) < left < 2**31 and -(2**31) < top < 2**31):
+        return None
+    for monitor, rect in _monitor_rectangles(window.get_display()):
+        overlap = min(left + width, rect.x + rect.width) - max(left, rect.x)
+        if overlap >= min(50, width) and rect.y <= top <= rect.y + rect.height - 30:
+            return monitor
+    return None
 
-    .. rubric:: Example::
 
-        widget = Gtk.Window()
-        width, height = get_display_size(display)
-    """
-    try:
-        display = widget.get_display()
-    except:
+def get_display_size(widget: "Gtk.Widget | Gdk.Window | None") -> tuple[int, int]:
+    """Return the display span, falling back to the root window during hotplug."""
+    display = widget.get_display() if widget is not None else None
+    if display is None:
         display = Gdk.Display.get_default()
-    mon_geoms = [
-        display.get_monitor(i).get_geometry() for i in range(display.get_n_monitors())
-    ]
+    if display is not None:
+        rectangles = [rect for _, rect in _monitor_rectangles(display)]
+        if rectangles:
+            left = min(rect.x for rect in rectangles)
+            top = min(rect.y for rect in rectangles)
+            right = max(rect.x + rect.width for rect in rectangles)
+            bottom = max(rect.y + rect.height for rect in rectangles)
+            return right - left, bottom - top
 
-    x0 = min(rect.x for rect in mon_geoms)
-    y0 = min(rect.y for rect in mon_geoms)
-    x1 = max(rect.x + rect.width for rect in mon_geoms)
-    y1 = max(rect.y + rect.height for rect in mon_geoms)
-
-    return x1 - x0, y1 - y0
+        screen = display.get_default_screen()
+        root = screen.get_root_window() if screen is not None else None
+        if root is not None:
+            width, height = root.get_width(), root.get_height()
+            if width > 1 and height > 1:
+                return width, height
+    return 1024, 768
 
 
 def edit_object(dbstate, uistate, reftype, ref):

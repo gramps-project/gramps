@@ -23,6 +23,7 @@ Unittest that tests person-specific filter rules
 """
 
 import unittest
+from unittest.mock import Mock
 import os
 from time import perf_counter
 from typing import ClassVar
@@ -32,7 +33,8 @@ from contextlib import contextmanager
 from .... import filters as filter_registry
 from ....db.utils import import_as_dict
 from ....db import DbGeneric
-from ....types import PersonGrampsID
+from ....lib import ChildRef, Family, Person
+from ....types import FamilyHandle, PersonGrampsID, PersonHandle
 from ....filters import GenericFilter
 from ....const import TEST_DIR
 from ....user import User
@@ -83,6 +85,7 @@ from ..person import (
     IsLessThanNthGenerationAncestorOf,
     IsLessThanNthGenerationAncestorOfDefaultPerson,
     IsLessThanNthGenerationAncestorOfBookmarked,
+    IsLessThanNthGenerationDescendantOf,
     IsMale,
     IsMoreThanNthGenerationAncestorOf,
     IsMoreThanNthGenerationDescendantOf,
@@ -1317,6 +1320,48 @@ class BaseTest(unittest.TestCase):
                 ]
             ),
         )
+
+    def test_deep_and_repeated_descendants(self) -> None:
+        """Bound a cycle, preserve longer and shorter alternatives and skip blank links."""
+        database = Mock()
+        people: dict[PersonHandle, Person] = {}
+        families: dict[FamilyHandle, Family] = {}
+        for index in range(1201):
+            person = Person()
+            person.handle = PersonHandle(str(index))
+            people[person.handle] = person
+            family = Family()
+            family.handle = FamilyHandle("family-" + str(index))
+            family.father_handle = person.handle
+            families[family.handle] = family
+            person.family_list.append(family.handle)
+            family.add_child_ref(ChildRef())
+            for target in ([1, 3] if not index else [(index + 1) % 1201]):
+                link = ChildRef()
+                link.ref = PersonHandle(str(target))
+                family.add_child_ref(link)
+        for index, person in enumerate(people.values()):
+            person.parent_family_list.append(
+                FamilyHandle("family-" + str((index - 1) % 1201))
+            )
+        database.get_person_from_handle.side_effect = people.get
+        database.get_family_from_handle.side_effect = families.get
+        database.get_person_from_gramps_id.side_effect = people.get
+        within = IsLessThanNthGenerationDescendantOf(["0", 3])
+        within.prepare(database, None)
+        self.assertEqual(within.selected_handles, {"1", "2", "3", "4", "5"})
+        families[FamilyHandle("family-0")].child_ref_list.reverse()
+        distant = IsMoreThanNthGenerationDescendantOf(["0", 1200])
+        distant.prepare(database, None)
+        self.assertEqual(distant.selected_handles, {"1200"})
+        all_descendants = IsDescendantOf(["0", 0])
+        all_descendants.prepare(database, None)
+        self.assertEqual(len(all_descendants.selected_handles), 1200)
+        self.assertNotIn("0", all_descendants.selected_handles)
+        path = RelationshipPathBetween(["0", "1"])
+        path.prepare(database, None)
+        self.assertIn("0", path.selected_handles)
+        self.assertIn("1", path.selected_handles)
 
     def test_relationshippathbetween(self):
         """

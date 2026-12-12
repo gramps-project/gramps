@@ -139,7 +139,8 @@ class HasTextMatchingSubstringOf(Rule):
                 self.family_map.add(family_handle)
         return family_handle in self.family_map
 
-    def search_event(self, event_handle: EventHandle):
+    def search_event(self, event_handle: EventHandle | None) -> bool:
+        """Search an assigned event and reuse positive matches."""
         if not event_handle:
             return False
         # search inside the event and cache the result (event sharing)

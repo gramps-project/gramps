@@ -130,7 +130,7 @@ def resolve_child(
     try:
         family = database.get_family_from_handle(target.family)
         child = (
-            database.get_person_from_handle(target.reference.ref)
+            database.get_person_from_handle(target.reference.require_reference_handle())
             if require_person
             else True
         )
@@ -250,7 +250,12 @@ def family_children(
     for index, reference in enumerate(family.get_child_ref_list()):
         target = FamilyChild.capture(family, index, snapshot)
         card = evidence_card(_("Child %d") % (index + 1))
-        card.pack_start(links([("Person", reference.ref)]), False, False, 0)
+        link = (
+            links([("Person", reference.ref)])
+            if reference.ref
+            else event_label(_("No child assigned"))
+        )
+        card.pack_start(link, False, False, 0)
         for title, value in (
             (_("Relationship to father slot"), str(reference.get_father_relation())),
             (_("Relationship to mother slot"), str(reference.get_mother_relation())),
@@ -455,7 +460,12 @@ def family_pages(
     )
     for index, reference in enumerate(family.get_event_ref_list()):
         card = evidence_card(_("Family event %d") % (index + 1))
-        card.pack_start(links([("Event", reference.ref)]), False, False, 0)
+        link = (
+            links([("Event", reference.ref)])
+            if reference.ref
+            else event_label(_("No event assigned"))
+        )
+        card.pack_start(link, False, False, 0)
         card.pack_start(
             participation_card(
                 EventParticipation.capture(family, index, event_snapshot),

@@ -46,8 +46,8 @@ from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.db.base import DbReadBase
 from gramps.gen.display.name import displayer as name_displayer
 from gramps.gen.display.place import displayer as place_displayer
-from gramps.gen.lib import Event, EventType, Family, Person
-from gramps.gen.types import AnyHandle, PersonHandle
+from gramps.gen.lib import Event, EventRef, EventType, Family, Person
+from gramps.gen.types import AnyHandle, EventHandle, FamilyHandle, PersonHandle
 from gramps.gen.utils.alive import probably_alive
 
 _ = glocale.translation.gettext
@@ -120,11 +120,12 @@ def _cited(record: Any, reference: Any = None) -> bool:
     return reference is not None and bool(reference.get_citation_list())
 
 
-def _event_for_ref(database: DbReadBase, reference: Any) -> Event | None:
+def _event_for_ref(database: DbReadBase, reference: EventRef | None) -> Event | None:
     """Resolve one event reference, treating a missing event as unavailable."""
     if reference is None:
         return None
-    return database.get_event_from_handle(reference.get_reference_handle())
+    handle = reference.get_reference_handle()
+    return database.get_event_from_handle(handle) if handle else None
 
 
 # -------------------------------------------------------------------------
@@ -213,12 +214,12 @@ class CoverageCache:
     def __init__(self, database: DbReadBase, *, preload: bool = False) -> None:
         """Prepare a read-only coverage cache bound to one open database."""
         self._database = database
-        self._events: dict[AnyHandle, tuple[bool, bool] | None] = {}
+        self._events: dict[EventHandle, tuple[bool, bool] | None] = {}
         self._families: dict[
-            AnyHandle,
+            FamilyHandle,
             tuple[
-                tuple[tuple[AnyHandle, bool], ...],
-                tuple[tuple[AnyHandle, bool], ...],
+                tuple[tuple[PersonHandle, bool], ...],
+                tuple[tuple[EventHandle, bool], ...],
             ]
             | None,
         ] = {}
@@ -259,7 +260,7 @@ class CoverageCache:
                     self._families[handle] = (children, events)
             self._families_complete = True
 
-    def event_info(self, handle: AnyHandle) -> tuple[bool, bool] | None:
+    def event_info(self, handle: EventHandle) -> tuple[bool, bool] | None:
         """Return (has_citation, is_marriage) for an event handle, or None."""
         if handle in self._events:
             return self._events[handle]
@@ -276,10 +277,10 @@ class CoverageCache:
         self._events[handle] = info
         return info
 
-    def family_info(self, handle: AnyHandle) -> (
+    def family_info(self, handle: FamilyHandle) -> (
         tuple[
-            tuple[tuple[AnyHandle, bool], ...],
-            tuple[tuple[AnyHandle, bool], ...],
+            tuple[tuple[PersonHandle, bool], ...],
+            tuple[tuple[EventHandle, bool], ...],
         ]
         | None
     ):
@@ -293,12 +294,14 @@ class CoverageCache:
             self._families[handle] = None
             return None
         children = tuple(
-            (child_ref.get_reference_handle(), bool(child_ref.get_citation_list()))
+            (child_handle, bool(child_ref.get_citation_list()))
             for child_ref in family.get_child_ref_list()
+            if (child_handle := child_ref.get_reference_handle())
         )
         events = tuple(
-            (ref.get_reference_handle(), bool(ref.get_citation_list()))
+            (event_handle, bool(ref.get_citation_list()))
             for ref in family.get_event_ref_list()
+            if (event_handle := ref.get_reference_handle())
         )
         info = (children, events)
         self._families[handle] = info
@@ -383,7 +386,7 @@ def _claim_citations(
             if reference is None:
                 continue
             ev_handle = reference.get_reference_handle()
-            if ev_handle in seen:
+            if not ev_handle or ev_handle in seen:
                 continue
             ev_info = cache.event_info(ev_handle)
             if ev_info is not None:
@@ -391,7 +394,7 @@ def _claim_citations(
                 claims.append(ev_info[0] or bool(reference.get_citation_list()))
         for reference in person.get_event_ref_list():
             ev_handle = reference.get_reference_handle()
-            if ev_handle in seen:
+            if not ev_handle or ev_handle in seen:
                 continue
             ev_info = cache.event_info(ev_handle)
             if ev_info is None:
@@ -1122,8 +1125,8 @@ def build_research_plan(
         for child_ref in family.get_child_ref_list():
             add_associate(child_ref.get_reference_handle(), _("Sibling (recorded)"))
     for family in own_families:
-        for handle in (family.get_father_handle(), family.get_mother_handle()):
-            add_associate(handle, _("Partner (recorded)"))
+        for partner in (family.get_father_handle(), family.get_mother_handle()):
+            add_associate(partner, _("Partner (recorded)"))
         for child_ref in family.get_child_ref_list():
             add_associate(child_ref.get_reference_handle(), _("Child (recorded)"))
     for _reference, event in events:
@@ -1131,9 +1134,9 @@ def build_research_plan(
             backlinks = database.find_backlink_handles(
                 event.handle, include_classes=["Person"]
             )
-            for kind, handle in backlinks:
+            for kind, participant in backlinks:
                 if kind == "Person":
-                    add_associate(handle, _("Event participant (recorded)"))
+                    add_associate(participant, _("Event participant (recorded)"))
         except Exception:
             LOG.debug("Event participant lookup unavailable", exc_info=True)
     if len(associates) > 20:
@@ -1145,10 +1148,10 @@ def build_research_plan(
     tasks.sort(key=lambda task: order.get(task.priority, 1))
     coverage_claims: list[bool] = [bool(person.get_primary_name().get_citation_list())]
     seen_coverage: set[AnyHandle] = set()
-    for reference, vital_event in ((birth_ref, birth), (death_ref, death)):
+    for vital_ref, vital_event in ((birth_ref, birth), (death_ref, death)):
         if vital_event is not None and vital_event.handle not in seen_coverage:
             seen_coverage.add(vital_event.handle)
-            coverage_claims.append(_cited(vital_event, reference))
+            coverage_claims.append(_cited(vital_event, vital_ref))
     for reference, event in events:
         if event.handle not in seen_coverage:
             seen_coverage.add(event.handle)

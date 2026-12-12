@@ -177,7 +177,7 @@ class SurnameBase:
             else:
                 self.surname_list.append(addendum)
 
-    def get_surname(self):
+    def get_surname(self) -> str:
         """
         Return a fully formatted surname utilizing the surname_list
         """

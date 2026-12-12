@@ -43,6 +43,7 @@ from gramps.gen.utils.hints import (
 )
 from gramps.gen.fs.hints import incoming_record, local_record, year_interval
 from gramps.gen.lib import Date, Event, EventRef, EventRoleType, EventType, Person
+from gramps.gen.types import EventHandle
 
 
 # -------------------------------------------------------------------------
@@ -267,7 +268,7 @@ class HintScreeningTest(unittest.TestCase):
             event.set_type(EventType.BIRTH)
             event.get_date_object().set_yr_mon_day(year, 1, 1)
             reference = EventRef()
-            reference.ref = handle
+            reference.ref = EventHandle(handle)
             reference.set_role(
                 EventRoleType.PRIMARY if event is own else EventRoleType.WITNESS
             )

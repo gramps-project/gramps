@@ -58,8 +58,8 @@ class RegExpChildName(RegExpName):
     category = _("Child filters")
 
     def apply_to_one(self, db: Database, family: Family) -> bool:  # type: ignore[override]
-        for child_ref in family.child_ref_list:
-            child = db.get_person_from_handle(child_ref.ref)
-            if super().apply_to_one(db, child):
+        for handle in family.iter_child_handles():
+            child = db.get_person_from_handle(handle)
+            if child is not None and super().apply_to_one(db, child):
                 return True
         return False

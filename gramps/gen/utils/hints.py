@@ -41,6 +41,7 @@ from gramps.gen.config import config
 from gramps.gen.const import GRAMPS_LOCALE as glocale, USER_DATA
 from gramps.gen.datehandler import displayer as date_display
 from gramps.gen.lib import Date, EventType, Person
+from gramps.gen.types import PersonHandle
 
 _ = glocale.translation.gettext
 LOG = logging.getLogger(__name__)
@@ -194,15 +195,15 @@ def local_record(database: Any, person: Person) -> HintRecord:
     names = tuple(
         sorted(
             {
-                name.get_regular_name()
+                display
                 for name in [person.get_primary_name(), *person.get_alternate_names()]
-                if name.get_regular_name()
+                if (display := name.get_regular_name())
             }
         )
     )
     facts: list[HintFact] = []
     for reference in person.get_event_ref_list():
-        if not reference.get_role().is_primary():
+        if not reference.ref or not reference.get_role().is_primary():
             continue
         event = database.get_event_from_handle(reference.ref)
         if event is None:
@@ -251,26 +252,35 @@ def local_record(database: Any, person: Person) -> HintRecord:
             )
         )
     relatives: list[tuple[str, str]] = []
+    relative_names: dict[PersonHandle, str | None] = {}
+
+    def add_relative(role: str, handle: PersonHandle | None) -> None:
+        """Read each relative once per snapshot, preserving all recorded roles."""
+        if not handle:
+            return
+        if handle not in relative_names:
+            relative = database.get_person_from_handle(handle)
+            relative_names[handle] = (
+                relative.get_primary_name().get_regular_name() if relative else None
+            )
+        display_name = relative_names[handle]
+        if display_name is not None:
+            relatives.append((role, display_name))
+
     for handle in person.get_parent_family_handle_list():
         family = database.get_family_from_handle(handle)
-        for role, relative_handle in (
-            ("father", family.get_father_handle()),
-            ("mother", family.get_mother_handle()),
-        ):
-            if relative_handle:
-                relative = database.get_person_from_handle(relative_handle)
-                relatives.append((role, relative.get_primary_name().get_regular_name()))
+        if family:
+            add_relative("father", family.get_father_handle())
+            add_relative("mother", family.get_mother_handle())
     for handle in person.get_family_handle_list():
         family = database.get_family_from_handle(handle)
+        if not family:
+            continue
         for relative_handle in (family.get_father_handle(), family.get_mother_handle()):
             if relative_handle and relative_handle != person.handle:
-                relative = database.get_person_from_handle(relative_handle)
-                relatives.append(
-                    ("spouse", relative.get_primary_name().get_regular_name())
-                )
+                add_relative("spouse", relative_handle)
         for child_ref in family.get_child_ref_list():
-            child = database.get_person_from_handle(child_ref.ref)
-            relatives.append(("child", child.get_primary_name().get_regular_name()))
+            add_relative("child", child_ref.ref)
     return HintRecord(
         "Gramps",
         person.handle,

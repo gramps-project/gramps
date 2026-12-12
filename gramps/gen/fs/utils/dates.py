@@ -89,7 +89,7 @@ def fs_date_to_gramps_date(fs_date) -> Optional[Date]:
     return gr_date
 
 
-def gramps_date_to_formal(date_obj: Date) -> str:
+def gramps_date_to_formal(date_obj: Date | None) -> str:
     """Convert a Gramps :class:Date to a GEDCOM "formal" date string.
 
     Spec: https://github.com/FamilySearch/gedcomx/blob/master/specifications/date-format-specification.md

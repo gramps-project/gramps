@@ -43,7 +43,7 @@ from gramps.gen.fs.fs_import.media import ReviewedFile
 from gramps.gen.fs.fs_import.review import review_value
 from gramps.gen.fs.person.mixins.helpers import source_reference_metadata
 from gramps.gen.fs.utils.events import source_attachments
-from gramps.gen.lib import Person
+from gramps.gen.lib import Family, Person
 from gramps.gen.types import AnyHandle, EventHandle
 from gramps.gen.utils.research import CitationTarget
 from gramps.gui.fs.sourceinspector import source_text, source_url, value_label
@@ -229,7 +229,7 @@ class SourceSelection(Gtk.Box):
             (CitationTarget("Person", person.handle), _("This person"))
         ]
         self.incoming_buttons: list[tuple[Gtk.CheckButton, IncomingEventTarget]] = []
-        owners = [("Person", person)]
+        owners: list[tuple[str, Person | Family]] = [("Person", person)]
         for handle in person.get_family_handle_list():
             family = database.get_family_from_handle(handle)
             if family:
@@ -245,7 +245,9 @@ class SourceSelection(Gtk.Box):
             self.records[kind, owner.handle] = deepcopy(owner.serialize())
             for index, reference in enumerate(owner.get_event_ref_list()):
                 try:
-                    event = database.get_event_from_handle(reference.ref)
+                    event = database.get_event_from_handle(
+                        reference.require_reference_handle()
+                    )
                 except HandleError:
                     event = None
                 if event is None:

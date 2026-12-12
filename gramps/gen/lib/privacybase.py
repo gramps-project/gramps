@@ -33,7 +33,7 @@ class PrivacyBase:
     Base class for privacy-aware objects.
     """
 
-    def __init__(self, source=None):
+    def __init__(self, source: "PrivacyBase | None" = None) -> None:
         """
         Initialize a PrivacyBase.
 
@@ -44,6 +44,7 @@ class PrivacyBase:
         :type source: PrivacyBase
         """
 
+        self.private: bool
         if source:
             self.private = source.private
         else:
@@ -62,7 +63,7 @@ class PrivacyBase:
         self.private = data
         return self
 
-    def set_privacy(self, val):
+    def set_privacy(self, val: bool) -> None:
         """
         Set or clears the privacy flag of the data.
 
@@ -72,7 +73,7 @@ class PrivacyBase:
         """
         self.private = val
 
-    def get_privacy(self):
+    def get_privacy(self) -> bool:
         """
         Return the privacy level of the data.
 
@@ -81,11 +82,8 @@ class PrivacyBase:
         """
         return self.private
 
-    def _merge_privacy(self, other):
+    def _merge_privacy(self, other: "PrivacyBase") -> None:
         """
-        Merge the privacy level of this object with that of other.
-
-        :returns: Privacy of merged objects.
-        :rtype: bool
+        Keep the merged object private if either input is private.
         """
         self.private = self.private or other.private

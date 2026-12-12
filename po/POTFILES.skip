@@ -188,7 +188,6 @@ gramps/gen/lib/notebase.py
 gramps/gen/lib/placebase.py
 gramps/gen/lib/primaryobj.py
 gramps/gen/lib/privacybase.py
-gramps/gen/lib/refbase.py
 gramps/gen/lib/researcher.py
 gramps/gen/lib/secondaryobj.py
 gramps/gen/lib/tableobj.py

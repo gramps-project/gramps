@@ -55,6 +55,7 @@ def _public_name(database: DbReadBase, person: Person) -> str:
         or name.get_privacy()
         or not (name.get_first_name().strip() or name.get_surname().strip())
         or not reference
+        or not reference.ref
         or reference.get_privacy()
         or not reference.get_role().is_primary()
     ):

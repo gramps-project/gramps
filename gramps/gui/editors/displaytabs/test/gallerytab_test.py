@@ -38,6 +38,7 @@ from gi.repository import GObject, Gtk
 from gramps.gen.db.utils import make_database
 from gramps.gen.dbstate import DbState
 from gramps.gen.lib import Media, MediaRef
+from gramps.gen.types import MediaHandle
 from gramps.gui.editors.displaytabs import GalleryTab
 from gramps.gui.ddtargets import DdTargets
 
@@ -258,7 +259,7 @@ class TestGalleryReferenceOrder(unittest.TestCase):
         media = Media()
         media.handle = "fictional-media"
         missing = MediaRef()
-        missing.ref = "missing-fictional-media"
+        missing.ref = MediaHandle("missing-fictional-media")
         first = MediaRef()
         first.ref = media.handle
         second = MediaRef(first)

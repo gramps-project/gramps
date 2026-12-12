@@ -57,7 +57,7 @@ from gramps.gen.errors import WindowActiveError
 from gramps.gen.config import config
 from gramps.gen.constfunc import is_quartz
 from .uimanager import ActionGroup, valid_action_name
-from .utils import get_display_size
+from .utils import get_display_size, get_position_monitor
 from .glade import Glade
 from .mergeworkspace import present_merge
 from .fieldhelp import install_window_help
@@ -637,7 +637,7 @@ class ManagedWindow:
         assert hasattr(self, "window"), "ManagedWindow: self.window does not exist!"
         self.window.present()
 
-    def _set_size(self):
+    def _set_size(self) -> None:
         """
         Set the dimensions of the window
         """
@@ -647,7 +647,7 @@ class ManagedWindow:
             height = config.get(self.height_key)
             self.window.resize(width, height)
 
-    def _save_size(self):
+    def _save_size(self) -> None:
         """
         Save the dimensions of the window to the config file
         """
@@ -658,26 +658,18 @@ class ManagedWindow:
             config.set(self.height_key, height)
             config.save()
 
-    def _set_position(self):
-        """
-        Set the position of the window
-        """
-        # self.horiz_position_key is set in the subclass (or in setup_configs)
+    def _set_position(self) -> None:
+        """Restore a reachable position or let GTK place the transient dialog."""
         if self.horiz_position_key is not None:
-            horiz_position = config.get(self.horiz_position_key)
-            vert_position = config.get(self.vert_position_key)
-            # make sure some of left side shows on screen
-            # for part time multi monitor setups
-            s_width, s_height = get_display_size(self.window)
-            if horiz_position > s_width - 50 or vert_position > s_height - 50:
-                p_width, p_height = self.parent_window.get_size()
-                p_horiz, p_vert = self.parent_window.get_position()
-                w_width, w_height = self.window.get_size()
-                horiz_position = p_horiz + ((p_width - w_width) // 2)
-                vert_position = p_vert + ((p_height - w_height) // 2)
-            self.window.move(horiz_position, vert_position)
+            left = config.get(self.horiz_position_key)
+            top = config.get(self.vert_position_key)
+            width, _height = self.window.get_size()
+            if get_position_monitor(self.window, left, top, width) is not None:
+                self.window.move(left, top)
+            else:
+                self.window.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
 
-    def _save_position(self, save_config=True):
+    def _save_position(self, save_config: bool = True) -> None:
         """
         Save the window's position to the config file
 
@@ -686,6 +678,12 @@ class ManagedWindow:
         # self.horiz_position_key is set in the subclass (or in setup_configs)
         if self.horiz_position_key is not None:
             horiz_position, vert_position = self.window.get_position()
+            width, _height = self.window.get_size()
+            if (
+                get_position_monitor(self.window, horiz_position, vert_position, width)
+                is None
+            ):
+                return
             config.set(self.horiz_position_key, horiz_position)
             config.set(self.vert_position_key, vert_position)
             if save_config:
@@ -693,14 +691,14 @@ class ManagedWindow:
 
     def setup_configs(
         self,
-        config_base,
-        default_width,
-        default_height,
-        default_horiz_position=None,
-        default_vert_position=None,
-        p_width=None,
-        p_height=None,
-    ):  # for fullscreen
+        config_base: str,
+        default_width: int,
+        default_height: int,
+        default_horiz_position: int | None = None,
+        default_vert_position: int | None = None,
+        p_width: int | None = None,
+        p_height: int | None = None,
+    ) -> None:
         """
         Helper method to setup the window's configuration settings
 
@@ -718,11 +716,18 @@ class ManagedWindow:
         self.height_key = config_base + "-height"
         self.horiz_position_key = config_base + "-horiz-position"
         self.vert_position_key = config_base + "-vert-position"
-        if p_width is None and p_height is None:  # default case
-            p_width, p_height = self.parent_window.get_size()
-            p_horiz, p_vert = self.parent_window.get_position()
-        else:
-            p_horiz = p_vert = 0  # fullscreen
+        p_horiz = p_vert = 0
+        if p_width is None or p_height is None:
+            if self.parent_window is not None:
+                p_width, p_height = self.parent_window.get_size()
+                p_horiz, p_vert = self.parent_window.get_position()
+            if (
+                p_width is None
+                or p_height is None
+                or get_position_monitor(self.window, p_horiz, p_vert, p_width) is None
+            ):
+                p_horiz = p_vert = 0
+                p_width, p_height = get_display_size(self.window)
         if default_horiz_position is None:
             default_horiz_position = p_horiz + ((p_width - default_width) // 2)
         if default_vert_position is None:

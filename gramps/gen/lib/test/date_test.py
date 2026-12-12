@@ -421,6 +421,23 @@ class ParserDateTest(BaseDateTest):
                     % (index, dateval, ndate, dateval.__dict__, ndate.__dict__),
                 )
 
+    def test_constructor_preserves_partial_precision_and_qualifiers(self) -> None:
+        """Keep absent components distinct from January and the first of a month."""
+        self.assertEqual(Date(None).serialize(), Date().serialize())
+        for created, month, day in (
+            (Date(1800), 0, 0),
+            (Date(1800, 4), 4, 0),
+            (Date(1800, 4, 2), 4, 2),
+            (Date((1800, 4, 2)), 4, 2),
+        ):
+            self.assertEqual(created.get_start_date(), (day, month, 1800, False))
+            created.set_modifier(Date.MOD_ABOUT)
+            created.set_quality(Date.QUAL_ESTIMATED)
+            copy = Date(created)
+            self.assertEqual(copy.serialize(), created.serialize())
+            copy.set_yr_mon_day(1900, 0, 0)
+            self.assertEqual(created.get_year(), 1800)
+
     def test_basic(self):
         self.do_case("basic test")
 

@@ -31,6 +31,7 @@
 import calendar
 import logging
 import time
+from typing import cast, overload
 
 # ------------------------------------------------------------------------
 #
@@ -662,36 +663,31 @@ class Date(BaseObject):
         _("Swedish", "calendar"),
     ]
 
-    def __init__(self, *source):
-        """
-        Create a new Date instance.
-        """
-        #### setup None, Date, or numbers
-        if len(source) == 0:
-            source = None
-        elif len(source) == 1:
-            if isinstance(source[0], int):
-                source = (source[0], 0, 0)
-            else:
-                source = source[0]
-        elif len(source) == 2:
-            source = (source[0], source[1], 0)
-        elif len(source) == 3:
-            pass  # source is ok
-        else:
-            raise AttributeError(f"invalid args to Date: {source}")
+    dateval: tuple[int, ...]
+    sortval: int
+    modifier: int
+    calendar: int
+    quality: int
+    text: str
+    newyear: int
+
+    @overload
+    def __init__(
+        self, source: "Date | tuple[int, int, int] | None" = None, /
+    ) -> None: ...
+
+    @overload
+    def __init__(self, year: int, month: int = 0, day: int = 0, /) -> None: ...
+
+    def __init__(self, *args: "int | Date | tuple[int, int, int] | None") -> None:
+        """Copy a date or initialise one from zero to three numeric components."""
+        if len(args) > 3:
+            raise AttributeError(f"invalid args to Date: {args}")
+        source = args[0] if args else None
+        if len(args) > 1 or isinstance(source, int):
+            source = cast(tuple[int, int, int], args + (0,) * (3 - len(args)))
         self.format = None
-        #### ok, process either date or tuple
-        if isinstance(source, tuple):
-            self.calendar = Date.CAL_GREGORIAN
-            self.modifier = Date.MOD_NONE
-            self.quality = Date.QUAL_NONE
-            self.dateval = Date.EMPTY
-            self.text = ""
-            self.sortval = 0
-            self.newyear = 0
-            self.set_yr_mon_day(*source)
-        elif source:
+        if source and not isinstance(source, tuple):
             self.calendar = source.calendar
             self.modifier = source.modifier
             self.quality = source.quality
@@ -707,6 +703,8 @@ class Date(BaseObject):
             self.text = ""
             self.sortval = 0
             self.newyear = Date.NEWYEAR_JAN1
+            if isinstance(source, tuple):
+                self.set_yr_mon_day(*source)
 
     def serialize(self, no_text_date=False):
         """
@@ -1195,7 +1193,7 @@ class Date(BaseObject):
             code = 0
         return code
 
-    def get_sort_value(self):
+    def get_sort_value(self) -> int:
         """
         Return the sort value of Date object.
 
@@ -1274,9 +1272,9 @@ class Date(BaseObject):
 
         return pos * 12 + mod_score * 3 + qual_score
 
-    def get_modifier(self):
+    def get_modifier(self) -> int:
         """
-        Return an integer indicating the calendar selected.
+        Return the date modifier, including range and open-ended qualifiers.
 
         The valid values are:
 
@@ -1312,9 +1310,9 @@ class Date(BaseObject):
             raise DateError("Invalid modifier")
         self.modifier = val
 
-    def get_quality(self):
+    def get_quality(self) -> int:
         """
-        Return an integer indicating the calendar selected.
+        Return the recorded date quality.
 
         The valid values are:
 
@@ -1338,7 +1336,7 @@ class Date(BaseObject):
             raise DateError("Invalid quality")
         self.quality = val
 
-    def get_calendar(self):
+    def get_calendar(self) -> int:
         """
         Return an integer indicating the calendar selected.
 
@@ -1389,7 +1387,7 @@ class Date(BaseObject):
             return self.dateval[4:8]
         return Date.EMPTY
 
-    def _get_low_item(self, index):
+    def _get_low_item(self, index: int) -> int:
         """
         Return the item specified.
         """
@@ -1397,7 +1395,7 @@ class Date(BaseObject):
             return 0
         return self.dateval[index]
 
-    def _get_low_item_valid(self, index):
+    def _get_low_item_valid(self, index: int) -> bool:
         """
         Determine if the item specified is valid.
         """
@@ -1405,7 +1403,7 @@ class Date(BaseObject):
             return False
         return self.dateval[index] != 0
 
-    def _get_high_item(self, index):
+    def _get_high_item(self, index: int) -> int:
         """
         Return the item specified.
         """
@@ -1413,7 +1411,7 @@ class Date(BaseObject):
             return self.dateval[index]
         return 0
 
-    def get_year(self):
+    def get_year(self) -> int:
         """
         Return the year associated with the date.
 
@@ -1453,14 +1451,19 @@ class Date(BaseObject):
         """
         self.newyear = value
 
-    def __set_yr_mon_day(self, year, month, day, pos_yr, pos_mon, pos_day):
+    def __set_yr_mon_day(
+        self, year: int, month: int, day: int, pos_yr: int, pos_mon: int, pos_day: int
+    ) -> None:
+        """Replace one endpoint while preserving its dual-year flag."""
         dlist = list(self.dateval)
         dlist[pos_yr] = year
         dlist[pos_mon] = month
         dlist[pos_day] = day
         self.dateval = tuple(dlist)
 
-    def set_yr_mon_day(self, year, month, day, remove_stop_date=None):
+    def set_yr_mon_day(
+        self, year: int, month: int, day: int, remove_stop_date: bool | None = None
+    ) -> None:
         """
         Set the year, month, and day values.
 
@@ -1584,13 +1587,13 @@ class Date(BaseObject):
         self.dateval = self.dateval[0:2] + (year,) + self.dateval[3:]
         self._calc_sort_value()
 
-    def get_year_valid(self):
+    def get_year_valid(self) -> bool:
         """
         Return true if the year is valid.
         """
         return self._get_low_item_valid(Date._POS_YR)
 
-    def get_month(self):
+    def get_month(self) -> int:
         """
         Return the month associated with the date.
 
@@ -1605,7 +1608,7 @@ class Date(BaseObject):
         """
         return self._get_low_item_valid(Date._POS_MON)
 
-    def get_day(self):
+    def get_day(self) -> int:
         """
         Return the day of the month associated with the date.
 
@@ -1632,7 +1635,7 @@ class Date(BaseObject):
         """
         return self.modifier != Date.MOD_TEXTONLY and self.sortval != 0
 
-    def get_stop_year(self):
+    def get_stop_year(self) -> int:
         """
         Return the day of the year associated with the second part of a
         compound date.
@@ -1952,7 +1955,7 @@ class Date(BaseObject):
             or self.get_stop_date() != Date.EMPTY
         )
 
-    def is_compound(self):
+    def is_compound(self) -> bool:
         """
         Return True if the date is a date range or a date span.
         """

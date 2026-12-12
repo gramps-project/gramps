@@ -27,6 +27,16 @@ Base Reference class for Gramps.
 #
 # -------------------------------------------------------------------------
 from abc import ABCMeta, abstractmethod
+from typing import TYPE_CHECKING, Generic, TypeVar
+
+from ..const import GRAMPS_LOCALE as glocale
+from ..errors import HandleError
+
+if TYPE_CHECKING:
+    from ..types import AnyHandle
+
+_ = glocale.translation.gettext
+ReferenceHandle = TypeVar("ReferenceHandle", bound="AnyHandle")
 
 
 # -------------------------------------------------------------------------
@@ -34,14 +44,16 @@ from abc import ABCMeta, abstractmethod
 # RefBase
 #
 # -------------------------------------------------------------------------
-class RefBase(metaclass=ABCMeta):
+class RefBase(Generic[ReferenceHandle], metaclass=ABCMeta):
     """
     Base reference class to manage references to other objects.
 
     Any *Ref* classes should derive from this class.
     """
 
-    def __init__(self, source=None):
+    def __init__(self, source: "RefBase[ReferenceHandle] | None" = None) -> None:
+        """Copy a link or initialise an unassigned reference."""
+        self.ref: ReferenceHandle | None
         if source:
             self.ref = source.ref
         else:
@@ -71,7 +83,7 @@ class RefBase(metaclass=ABCMeta):
         :rtype: list
         """
 
-    def set_reference_handle(self, handle):
+    def set_reference_handle(self, handle: ReferenceHandle | None) -> None:
         """
         Set the reference handle.
 
@@ -80,11 +92,17 @@ class RefBase(metaclass=ABCMeta):
         """
         self.ref = handle
 
-    def get_reference_handle(self):
+    def get_reference_handle(self) -> ReferenceHandle | None:
         """
         Return the reference handle.
 
         :returns: The reference handle.
         :rtype: str
         """
+        return self.ref
+
+    def require_reference_handle(self) -> ReferenceHandle:
+        """Return an assigned handle for operations that require a live link."""
+        if not self.ref:
+            raise HandleError(_("No record is assigned to this reference."))
         return self.ref

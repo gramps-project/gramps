@@ -94,7 +94,7 @@ class HasEventBase(Rule):
             return False
 
         if self.date:
-            if not event.date.match(self.date):
+            if not event.date or not event.date.match(self.date):
                 return False
 
         if self.list[2]:

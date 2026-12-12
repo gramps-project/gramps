@@ -29,10 +29,13 @@ import os
 from typing import Any
 
 from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.db import DbTxn
+from gramps.gen.db.base import DbWriteBase
 from gramps.gen.errors import HandleError
 from gramps.gen.fs import utils as fs_utilities
 from gramps.gen.fs.utils.linking import resolved_head
 from gramps.gen.lib import Attribute, AttributeType, ChildRef, Family, Person
+from gramps.gen.types import FamilyHandle, PersonHandle
 
 logger = logging.getLogger(__name__)
 
@@ -116,7 +119,8 @@ def _fs_display_name(person_data: dict) -> str:
     return (display.get("name") or display.get("fullName") or "").strip()
 
 
-def _ensure_child_ref(child_handle: str) -> ChildRef:
+def _ensure_child_ref(child_handle: PersonHandle) -> ChildRef:
+    """Construct a reference to the selected local child."""
     child_ref = ChildRef()
     if hasattr(child_ref, "set_reference_handle"):
         child_ref.set_reference_handle(child_handle)
@@ -136,7 +140,9 @@ def _family_other_parent_handle(fam: Family, me_handle: str):
     return None
 
 
-def _ensure_person_has_family_handle(db, txn, person: Person, fam_handle: str) -> None:
+def _ensure_person_has_family_handle(
+    db: DbWriteBase, txn: DbTxn, person: Person, fam_handle: FamilyHandle
+) -> None:
     """Add a family handle to the person's spouse-family list if missing."""
     fams = list(person.get_family_handle_list() or [])
     if fam_handle not in fams:
@@ -146,8 +152,9 @@ def _ensure_person_has_family_handle(db, txn, person: Person, fam_handle: str) -
 
 
 def _ensure_person_has_parent_family_handle(
-    db, txn, person: Person, fam_handle: str
+    db: DbWriteBase, txn: DbTxn, person: Person, fam_handle: FamilyHandle
 ) -> None:
+    """Keep the reciprocal child-family link unique."""
     fams = list(person.get_parent_family_handle_list() or [])
     if fam_handle not in fams:
         fams.append(fam_handle)
@@ -155,7 +162,9 @@ def _ensure_person_has_parent_family_handle(
         db.commit_person(person, txn)
 
 
-def _ensure_child_in_family(db, fam: Family, child_handle: str) -> bool:
+def _ensure_child_in_family(
+    db: DbWriteBase, fam: Family, child_handle: PersonHandle
+) -> bool:
     """Append the child ref only when the family does not already point to it."""
     for child_ref in fam.get_child_ref_list() or []:
         try:

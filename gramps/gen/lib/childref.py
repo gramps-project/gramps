@@ -30,6 +30,8 @@ Child Reference class for Gramps.
 # Gramps modules
 #
 # -------------------------------------------------------------------------
+from typing import TYPE_CHECKING
+
 from ..const import GRAMPS_LOCALE as glocale
 from .childreftype import ChildRefType
 from .citationbase import CitationBase
@@ -39,6 +41,9 @@ from .privacybase import PrivacyBase
 from .refbase import RefBase
 from .secondaryobj import SecondaryObject
 
+if TYPE_CHECKING:
+    from ..types import PersonHandle
+
 _ = glocale.translation.gettext
 
 
@@ -47,12 +52,18 @@ _ = glocale.translation.gettext
 # ChildRef
 #
 # -------------------------------------------------------------------------
-class ChildRef(SecondaryObject, PrivacyBase, CitationBase, NoteBase, RefBase):
+class ChildRef(
+    SecondaryObject, PrivacyBase, CitationBase, NoteBase, RefBase["PersonHandle"]
+):
     """
     A class for tracking information about how a child relates to their parents.
     """
 
-    def __init__(self, source=None):
+    frel: ChildRefType
+    mrel: ChildRefType
+
+    def __init__(self, source: "ChildRef | None" = None) -> None:
+        """Initialise a child link, copying both parental relations if supplied."""
         PrivacyBase.__init__(self, source)
         CitationBase.__init__(self, source)
         NoteBase.__init__(self, source)
@@ -217,7 +228,7 @@ class ChildRef(SecondaryObject, PrivacyBase, CitationBase, NoteBase, RefBase):
         """Set relation between the person and mother."""
         self.mrel.set(rel)
 
-    def get_mother_relation(self):
+    def get_mother_relation(self) -> ChildRefType:
         """Return the relation between the person and mother."""
         return self.mrel
 
@@ -225,6 +236,6 @@ class ChildRef(SecondaryObject, PrivacyBase, CitationBase, NoteBase, RefBase):
         """Set relation between the person and father."""
         self.frel.set(frel)
 
-    def get_father_relation(self):
+    def get_father_relation(self) -> ChildRefType:
         """Return the relation between the person and father."""
         return self.frel

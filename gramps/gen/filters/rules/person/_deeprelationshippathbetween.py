@@ -58,17 +58,19 @@ def get_family_handle_people(
     people: set[str] = set()
 
     family = db.get_family_from_handle(family_handle)
+    if family is None:
+        return people
 
-    def possibly_add_handle(h: str):
-        if h is not None and h != exclude_handle:
-            people.add(h)
+    def possibly_add_handle(handle: PersonHandle | None) -> None:
+        """Skip absent parents and the person whose family is being searched."""
+        if handle and handle != exclude_handle:
+            people.add(handle)
 
     possibly_add_handle(family.father_handle)
     possibly_add_handle(family.mother_handle)
 
-    for child_ref in family.child_ref_list:
-        if child_ref:
-            possibly_add_handle(child_ref.ref)
+    for child_handle in family.iter_child_handles():
+        possibly_add_handle(child_handle)
 
     return people
 

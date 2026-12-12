@@ -1053,6 +1053,8 @@ class GedcomWriter(UpdateCallback):
         """
         adoption_linked = False
         for event_ref in person.get_event_ref_list():
+            if not event_ref.ref:
+                continue
             event = self.dbase.get_event_from_handle(event_ref.ref)
             if not event:
                 continue

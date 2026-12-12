@@ -82,7 +82,7 @@ class HasCitationBase(Rule):
             return False
 
         if self.date:
-            if not citation.date.match(self.date):
+            if not citation.date or not citation.date.match(self.date):
                 return False
 
         if self.list[2]:

@@ -72,6 +72,4 @@ class IsChildOfFilterMatch(Rule):
         for fam_id in person.family_list:
             fam = self.db.get_family_from_handle(fam_id)
             if fam:
-                self.selected_handles.update(
-                    child_ref.ref for child_ref in fam.child_ref_list
-                )
+                self.selected_handles.update(fam.iter_child_handles())

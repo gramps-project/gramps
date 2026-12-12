@@ -39,9 +39,68 @@ from .. import Rule
 # Typing modules
 #
 # -------------------------------------------------------------------------
-from typing import Set
 from ....lib import Person
 from ....db import Database
+from ....errors import HandleError
+from ....types import PersonHandle
+from ....user import User
+
+
+def descendant_handles(
+    database: Database,
+    root: Person | None,
+    *,
+    minimum: int = 1,
+    maximum: int | None = None,
+    generation: int = 0,
+) -> set[PersonHandle]:
+    """Walk assigned links iteratively, retaining qualifying alternative paths.
+
+    A minimum needs the longest path up to its threshold. A maximum needs
+    the shortest. Never count a return to an ancestor on the current path.
+    """
+    if not root or not root.handle:
+        return set()
+    selected: set[PersonHandle] = set()
+    active: set[PersonHandle] = set()
+    best: dict[PersonHandle, int] = {}
+    children: dict[PersonHandle, list[PersonHandle]] = {}
+    stack: list[tuple[PersonHandle, int, bool]] = [(root.handle, generation, False)]
+    while stack:
+        handle, depth, leaving = stack.pop()
+        if leaving:
+            active.remove(handle)
+            continue
+        if handle in active or (maximum is not None and depth > maximum):
+            continue
+        score = min(depth, minimum) if maximum is None else -depth
+        if handle in best and best[handle] >= score:
+            continue
+        best[handle] = score
+        if handle not in children:
+            person = (
+                root
+                if handle == root.handle
+                else database.get_person_from_handle(handle)
+            )
+            if not person:
+                continue
+            links: list[PersonHandle] = []
+            if depth != maximum:
+                for family_handle in person.family_list:
+                    family = database.get_family_from_handle(family_handle)
+                    if family:
+                        links.extend(family.iter_child_handles())
+                children[handle] = links
+        if depth >= minimum:
+            selected.add(handle)
+        if depth != maximum and children[handle]:
+            active.add(handle)
+            stack.append((handle, depth, True))
+            stack.extend(
+                (child, depth + 1, False) for child in reversed(children[handle])
+            )
+    return selected
 
 
 # -------------------------------------------------------------------------
@@ -58,9 +117,10 @@ class IsDescendantOf(Rule):
     category = _("Descendant filters")
     description = _("Matches all descendants for the specified person")
 
-    def prepare(self, db: Database, user):
+    def prepare(self, db: Database, user: User | None) -> None:
+        """Resolve the root through the active database or privacy proxy."""
         self.db = db
-        self.selected_handles: Set[str] = set()
+        self.selected_handles: set[str] = set()
         try:
             first = False if int(self.list[1]) else True
         except IndexError:
@@ -68,8 +128,8 @@ class IsDescendantOf(Rule):
         try:
             root_person = db.get_person_from_gramps_id(self.list[0])
             self.init_list(root_person, first)
-        except:
-            pass
+        except HandleError:
+            return
 
     def reset(self):
         self.selected_handles.clear()
@@ -78,14 +138,7 @@ class IsDescendantOf(Rule):
         return person.handle in self.selected_handles
 
     def init_list(self, person: Person | None, first: bool) -> None:
-        if not person or person.handle in self.selected_handles:
-            # if we have been here before, skip
-            return
-        if not first:
-            self.selected_handles.add(person.handle)
-
-        for fam_id in person.family_list:
-            fam = self.db.get_family_from_handle(fam_id)
-            if fam:
-                for child_ref in fam.child_ref_list:
-                    self.init_list(self.db.get_person_from_handle(child_ref.ref), False)
+        """Respect the root inclusion setting for each selected branch."""
+        self.selected_handles.update(
+            descendant_handles(self.db, person, minimum=int(first))
+        )

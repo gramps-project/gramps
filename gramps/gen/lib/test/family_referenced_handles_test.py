@@ -29,6 +29,8 @@ import unittest
 
 from gramps.gen.lib.childref import ChildRef
 from gramps.gen.lib.family import Family
+from gramps.gen.errors import HandleError
+from gramps.gen.types import PersonHandle
 
 
 # -------------------------------------------------------------------------
@@ -42,8 +44,19 @@ class TestFamilyGetReferencedHandles(unittest.TestCase):
     def _make_child_ref(self, handle: str) -> ChildRef:
         """Return a ChildRef pointing at handle."""
         cr = ChildRef()
-        cr.ref = handle
+        cr.ref = PersonHandle(handle)
         return cr
+
+    def test_unassigned_child_link(self) -> None:
+        """Preserve incomplete links without treating them as lookup handles."""
+        family = Family()
+        child = ChildRef()
+        family.add_child_ref(child)
+        family.add_child_ref(self._make_child_ref("linked"))
+        with self.assertRaises(HandleError):
+            child.require_reference_handle()
+        self.assertEqual(list(family.iter_child_handles()), ["linked"])
+        self.assertEqual(len(family.get_child_ref_list()), 2)
 
     def test_empty_family_returns_no_person_handles(self):
         """An empty family has no father, mother, or children."""

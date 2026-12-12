@@ -104,9 +104,8 @@ class IsDescendantFamilyOf(Rule):
                 family = self.db.get_family_from_handle(family_handle)
                 if family:
                     # Add every child recursively
-                    for child_ref in family.child_ref_list:
-                        if child_ref:
-                            queue.append(self.db.get_person_from_handle(child_ref.ref))
+                    for child_handle in family.iter_child_handles():
+                        queue.append(self.db.get_person_from_handle(child_handle))
                     # Add spouse
                     if person.handle == family.father_handle:
                         spouse_handle = family.mother_handle

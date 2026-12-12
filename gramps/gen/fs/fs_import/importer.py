@@ -31,6 +31,7 @@ from gramps.gen.lib import (
     Attribute,
 )
 from gramps.gen.errors import HandleError
+from gramps.gen.types import PersonHandle
 
 from gramps.gen.fs import utils as fs_utilities
 from gramps.gen.fs.actions import FS_ATTR_CANON
@@ -279,7 +280,7 @@ class FSToGrampsImporter:
             for child_ref in list(family.get_child_ref_list() or [])
         ):
             child_ref = ChildRef()
-            child_ref.set_reference_handle(child_h)
+            child_ref.set_reference_handle(PersonHandle(child_h))
             family.add_child_ref(child_ref)
             self.dbstate.db.commit_family(family, self.txn)
             child.add_parent_family_handle(family.get_handle())

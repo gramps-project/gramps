@@ -98,8 +98,8 @@ class IsRelatedWith(Rule):
                         if parent_handle:
                             queue.append(self.db.get_person_from_handle(parent_handle))
                     # Check Sibilings
-                    for child_ref in family.child_ref_list:
-                        queue.append(self.db.get_person_from_handle(child_ref.ref))
+                    for child_handle in family.iter_child_handles():
+                        queue.append(self.db.get_person_from_handle(child_handle))
 
             for family_handle in person.family_list:
                 family = self.db.get_family_from_handle(family_handle)
@@ -112,7 +112,7 @@ class IsRelatedWith(Rule):
                         if parent_handle:
                             queue.append(self.db.get_person_from_handle(parent_handle))
                     # Check Children
-                    for child_ref in family.child_ref_list:
-                        queue.append(self.db.get_person_from_handle(child_ref.ref))
+                    for child_handle in family.iter_child_handles():
+                        queue.append(self.db.get_person_from_handle(child_handle))
 
         return

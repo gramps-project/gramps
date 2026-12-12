@@ -30,6 +30,8 @@ Media Reference class for Gramps.
 # Gramps modules
 #
 # -------------------------------------------------------------------------
+from typing import TYPE_CHECKING
+
 from ..const import GRAMPS_LOCALE as glocale
 from .attrbase import AttributeBase
 from .citationbase import CitationBase
@@ -38,6 +40,9 @@ from .notebase import NoteBase
 from .privacybase import PrivacyBase
 from .refbase import RefBase
 from .secondaryobj import SecondaryObject
+
+if TYPE_CHECKING:
+    from ..types import MediaHandle
 
 _ = glocale.translation.gettext
 
@@ -48,7 +53,12 @@ _ = glocale.translation.gettext
 #
 # -------------------------------------------------------------------------
 class MediaRef(
-    SecondaryObject, PrivacyBase, CitationBase, NoteBase, RefBase, AttributeBase
+    SecondaryObject,
+    PrivacyBase,
+    CitationBase,
+    NoteBase,
+    RefBase["MediaHandle"],
+    AttributeBase,
 ):
     """
     Media reference class.

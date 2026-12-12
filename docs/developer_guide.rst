@@ -299,6 +299,21 @@ queries. Never send restricted or private records to a public catalogue.
 * ``archives``: `Open Archives name search <https://www.openarchieven.nl/api/docs/records/search.php>`__.
   Retain participant roles. ``match`` uses `name and birth year <https://www.openarchieven.nl/api/docs/records/match.php>`__
   without pagination; the provider's query echo is not an independent claim.
+  A separate ``load_participants(key, cancelled)`` request uses the
+  `record detail endpoint <https://www.openarchieven.nl/api/docs/records/show.php>`__.
+  It accepts only a validated archive and record key, not a URL. The returned
+  record identifier or GUID must agree. Reject repeated identifiers and
+  unresolved person/event references. Join roles by their explicit keys,
+  never row order. Event dates and places remain record context. Only a
+  participant's own fields appear on that side of the comparison. Different
+  participants have separate decisions, but linking the same document to the
+  same local person twice is refused, including the English listing variant.
+* ``transcriptions``: `Open Archives transcription search <https://www.openarchieven.nl/api/docs/transcriptions/search.php>`__.
+  Use ``q`` rather than ``name``. Show up to five excerpts per listing as
+  selectable plain text, without treating highlights as GTK markup, names
+  or events. The listing link must match the returned page identifier.
+  Positive responses for both new operations use fictional fixtures. Empty
+  transcription and invalid archive responses were exercised anonymously.
 * ``wiki``: `WikiTree searchPerson <https://github.com/wikitree/wikitree-api/blob/main/searchPerson.md>`__.
   Given name and surname are required; optional dates use YYYY-MM-DD.
   A hidden profile is not reconstructed from the query. This is a profile
@@ -323,8 +338,9 @@ queries. Never send restricted or private records to a public catalogue.
 the next offset. Interpret a ``ValidationError`` as an unavailable or invalid
 request, not an empty page. Page totals can change during a search. Catalogue
 titles and event metadata are not automatically treated as personal claims.
-The UI issues no background searches. Only the search query and page offset
-go to the public worker. Selection, screening and database operations remain
+The UI issues no automatic searches. Only the search query and page offset,
+or the explicitly requested public record key, go to the worker. Selection,
+screening and database operations remain
 on the GTK thread. The review journal uses a separate namespace with hashed
 person and versioned record references. These are pseudonymous, not anonymous.
 Do not include the journal in public support bundles.

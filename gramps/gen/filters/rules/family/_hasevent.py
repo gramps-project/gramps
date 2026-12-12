@@ -66,9 +66,9 @@ class HasEvent(HasEventBase):
 
     def apply_to_one(self, dbase: Database, family: Family) -> bool:  # type: ignore[override]
         for event_ref in family.event_ref_list:
-            if not event_ref:
+            if not event_ref or not event_ref.ref:
                 continue
             event = dbase.get_event_from_handle(event_ref.ref)
-            if HasEventBase.apply_to_one(self, dbase, event):
+            if event is not None and HasEventBase.apply_to_one(self, dbase, event):
                 return True
         return False

@@ -25,6 +25,8 @@
 Person object for Gramps.
 """
 
+from typing import TYPE_CHECKING
+
 # -------------------------------------------------------------------------
 #
 # Gramps modules
@@ -49,6 +51,9 @@ from .tagbase import TagBase
 from .urlbase import UrlBase
 from .fs.familysearchsync import FamilySearchSync
 from .fs.familysearchsyncbase import FamilySearchSyncBase
+
+if TYPE_CHECKING:
+    from ..types import FamilyHandle
 
 _ = glocale.translation.gettext
 
@@ -91,6 +96,11 @@ class Person(
     UNKNOWN = 2
     MALE = 1
     FEMALE = 0
+
+    primary_name: Name
+    alternate_names: list[Name]
+    parent_family_list: list["FamilyHandle"]
+    family_list: list["FamilyHandle"]
 
     def __init__(self, data=None):
         """
@@ -649,7 +659,7 @@ class Person(
         """
         self.primary_name = name
 
-    def get_primary_name(self):
+    def get_primary_name(self) -> Name:
         """
         Return the :class:`~.name.Name` instance marked as the Person's primary
         name.
@@ -659,7 +669,7 @@ class Person(
         """
         return self.primary_name
 
-    def get_alternate_names(self):
+    def get_alternate_names(self) -> list[Name]:
         """
         Return the list of alternate :class:`~.name.Name` instances.
 
@@ -759,7 +769,7 @@ class Person(
         get_gender, set_gender, None, "Returns or sets the gender of the person"
     )
 
-    def set_birth_ref(self, event_ref):
+    def set_birth_ref(self, event_ref: EventRef | None) -> None:
         """
         Assign the birth event to the Person object.
 
@@ -784,7 +794,7 @@ class Person(
         self.event_ref_list.append(event_ref)
         self.birth_ref_index = len(self.event_ref_list) - 1
 
-    def set_death_ref(self, event_ref):
+    def set_death_ref(self, event_ref: EventRef | None) -> None:
         """
         Assign the death event to the Person object.
 
@@ -809,7 +819,7 @@ class Person(
         self.event_ref_list.append(event_ref)
         self.death_ref_index = len(self.event_ref_list) - 1
 
-    def get_birth_ref(self):
+    def get_birth_ref(self) -> EventRef | None:
         """
         Return the :class:`~.eventref.EventRef` for Person's birth event.
 
@@ -825,7 +835,7 @@ class Person(
             return self.event_ref_list[self.birth_ref_index]
         return None
 
-    def get_death_ref(self):
+    def get_death_ref(self) -> EventRef | None:
         """
         Return the :class:`~.eventref.EventRef` for the Person's death event.
 
@@ -912,7 +922,7 @@ class Person(
             return True
         return False
 
-    def get_family_handle_list(self):
+    def get_family_handle_list(self) -> list["FamilyHandle"]:
         """
         Return the list of :class:`~.family.Family` handles in which the person
         is a parent or spouse.
@@ -962,7 +972,7 @@ class Person(
             return True
         return False
 
-    def get_parent_family_handle_list(self):
+    def get_parent_family_handle_list(self) -> list["FamilyHandle"]:
         """
         Return the list of :class:`~.family.Family` handles in which the person
         is a child.
@@ -1059,7 +1069,7 @@ class Person(
             return True
         return False
 
-    def get_main_parents_family_handle(self):
+    def get_main_parents_family_handle(self) -> "FamilyHandle | None":
         """
         Return the handle of the :class:`~.family.Family` considered to be the
         main :class:`~.family.Family` in which the Person is a child.

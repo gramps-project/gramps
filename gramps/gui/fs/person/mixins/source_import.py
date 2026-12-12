@@ -39,7 +39,7 @@ from gramps.gen.fs.policy import mark_transaction_origin
 from gramps.gen.errors import HandleError, ValidationError
 from gramps.gen.lib import Citation, MediaRef, Source, SrcAttribute
 from gramps.gen.utils.research import CitationTarget, resolve_citation_target
-from gramps.gen.types import AnyHandle
+from gramps.gen.types import AnyHandle, MediaHandle
 from gramps.gui.dialog import WarningDialog
 
 import gramps.gen.fs.fs_import as fs_import
@@ -679,7 +679,7 @@ class SourceImportMixin:
             if not mh or mh in existing:
                 continue
             mr = MediaRef()
-            mr.ref = mh
+            mr.ref = MediaHandle(mh)
             try:
                 fn = getattr(person, "add_media_reference", None)
                 if callable(fn):

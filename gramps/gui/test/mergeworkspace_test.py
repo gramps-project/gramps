@@ -42,6 +42,7 @@ from gramps.gen.db import DbTxn
 from gramps.gen.dbstate import DbState
 from gramps.gen.errors import HandleError
 from gramps.gui import merge
+from gramps.gui.managedwindow import ManagedWindow
 from gramps.gui.mergeworkspace import present_merge, value_text
 from gramps.plugins.db.dbapi.sqlite import SQLite
 
@@ -52,6 +53,32 @@ from gramps.plugins.db.dbapi.sqlite import SQLite
 @unittest.skipUnless(Gtk.init_check()[0], "A GTK display is required")
 class MergeWorkspaceTest(unittest.TestCase):
     """Use the actual eleven controllers, field choices and native transactions."""
+
+    def test_disconnected_parent_does_not_replace_saved_position(self) -> None:
+        """Never move to or save an invalid Windows position."""
+        controller = ManagedWindow.__new__(ManagedWindow)
+        controller.parent_window = Mock()
+        controller.parent_window.get_position.return_value = (-(2**31), -(2**31))
+        controller.parent_window.get_size.return_value = (200, 200)
+        controller.window = Mock()
+        controller.window.get_position.return_value = (-(2**31), 0)
+        controller.window.get_size.return_value = (700, 300)
+        display = controller.window.get_display.return_value
+        display.get_n_monitors.return_value = 0
+        display.get_default_screen.return_value = None
+        with patch("gramps.gui.managedwindow.config") as settings:
+            settings.get.side_effect = [700, 300, -(2**31) - 3, 0]
+            controller.setup_configs("interface.merge-dnamatch", 700, 300)
+            settings.register.assert_any_call(
+                "interface.merge-dnamatch-horiz-position", 162
+            )
+            controller.window.move.assert_not_called()
+            controller.window.set_position.assert_called_once_with(
+                Gtk.WindowPosition.CENTER_ON_PARENT
+            )
+            controller._save_position()
+            settings.set.assert_not_called()
+            settings.save.assert_not_called()
 
     def setUp(self) -> None:
         """Create isolated pairs and a mock window registry with real GTK widgets."""

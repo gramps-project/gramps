@@ -68,20 +68,20 @@ class HasDeath(Rule):
 
     def apply_to_one(self, db: Database, person: Person) -> bool:
         for event_ref in person.event_ref_list:
-            if not event_ref:
+            if not event_ref or not event_ref.ref:
                 continue
             elif event_ref.role.value != EventRoleType.PRIMARY:
                 # Only match primaries, no witnesses
                 continue
             event = db.get_event_from_handle(event_ref.ref)
-            if event.type != EventType.DEATH:
+            if event is None or event.type != EventType.DEATH:
                 # No match: wrong type
                 continue
             if not self.match_substring(2, event.description):
                 # No match: wrong description
                 continue
             if self.date:
-                if not event.date.match(self.date):
+                if not event.date or not event.date.match(self.date):
                     # No match: wrong date
                     continue
             if self.list[1]:

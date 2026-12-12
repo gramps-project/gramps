@@ -427,6 +427,7 @@ gramps/gen/lib/placename.py
 gramps/gen/lib/placeref.py
 gramps/gen/lib/placetype.py
 gramps/gen/lib/predictedrelationship.py
+gramps/gen/lib/refbase.py
 gramps/gen/lib/repo.py
 gramps/gen/lib/reporef.py
 gramps/gen/lib/repotype.py

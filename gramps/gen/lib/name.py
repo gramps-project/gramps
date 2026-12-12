@@ -67,6 +67,9 @@ class Name(SecondaryObject, PrivacyBase, SurnameBase, CitationBase, NoteBase, Da
     # deprecated :
     PTFN = 3  # patronymic first name
 
+    first_name: str
+    suffix: str
+
     def __init__(self, source=None, data=None):
         """Create a new Name instance, copying from the source if provided.
         We should connect here to 'person-groupname-rebuild' and do something
@@ -467,7 +470,7 @@ class Name(SecondaryObject, PrivacyBase, SurnameBase, CitationBase, NoteBase, Da
         """Set the given name for the Name instance."""
         self.first_name = name
 
-    def get_first_name(self):
+    def get_first_name(self) -> str:
         """Return the given name for the Name instance."""
         return self.first_name
 
@@ -475,7 +478,7 @@ class Name(SecondaryObject, PrivacyBase, SurnameBase, CitationBase, NoteBase, Da
         """Set the suffix (such as Jr., III, etc.) for the Name instance."""
         self.suffix = name
 
-    def get_suffix(self):
+    def get_suffix(self) -> str:
         """Return the suffix for the Name instance."""
         return self.suffix
 
@@ -521,7 +524,7 @@ class Name(SecondaryObject, PrivacyBase, SurnameBase, CitationBase, NoteBase, Da
         # Translators: needed for Arabic, ignore otherwise
         return _("%(str1)s, %(str2)s") % {"str1": surname, "str2": first}
 
-    def get_regular_name(self):
+    def get_regular_name(self) -> str:
         """
         Return a name string built from the components of the Name instance,
         in the form of Firstname surname.
@@ -556,7 +559,7 @@ class Name(SecondaryObject, PrivacyBase, SurnameBase, CitationBase, NoteBase, Da
         retval["famnick"] = self.famnick
         return retval
 
-    def get_gedcom_name(self):
+    def get_gedcom_name(self) -> str:
         """
         Returns a GEDCOM-formatted name.
         """

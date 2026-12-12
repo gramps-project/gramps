@@ -85,8 +85,8 @@ class IsDescendantOf(Rule):
         if not first:
             self.selected_handles.add(family.handle)
 
-        for child_ref in family.child_ref_list:
-            child = db.get_person_from_handle(child_ref.ref)
+        for handle in family.iter_child_handles():
+            child = db.get_person_from_handle(handle)
             if child:
                 for family_handle in child.family_list:
                     child_family = db.get_family_from_handle(family_handle)

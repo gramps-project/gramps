@@ -43,14 +43,14 @@ class EventBase:
     Base class for storing event references.
     """
 
-    def __init__(self, source=None):
+    def __init__(self, source: "EventBase | None" = None) -> None:
         """
         Create a new EventBase, copying from source if not None.
 
         :param source: Object used to initialize the new object
         :type source: EventBase
         """
-        self.event_ref_list = (
+        self.event_ref_list: list[EventRef] = (
             list(map(EventRef, source.event_ref_list)) if source else []
         )
 
@@ -85,7 +85,7 @@ class EventBase:
         if not any(event_ref.is_equal(ref) for ref in self.event_ref_list):
             self.event_ref_list.append(event_ref)
 
-    def get_event_ref_list(self):
+    def get_event_ref_list(self) -> list[EventRef]:
         """
         Return the list of :class:`~.eventref.EventRef` objects associated with
         :class:`~.event.Event` instances.

@@ -60,7 +60,7 @@ from gramps.gen.lib import (
     Note,
     Person,
 )
-from gramps.gen.types import CitationHandle, FamilyHandle, PersonHandle
+from gramps.gen.types import CitationHandle, EventHandle, FamilyHandle, PersonHandle
 from gramps.gen.lib.primaryobj import BasicPrimaryObject
 from gramps.gui.displaystate import DisplayState
 from gramps.gui.editors.displaytabs.gallerytab import GalleryTab
@@ -150,7 +150,7 @@ class PersonWorkspaceFixture(unittest.TestCase):
             event.get_date_object().set_yr_mon_day(year, 1, 1)
         self.records["Event", handle] = event
         ref = EventRef()
-        ref.set_reference_handle(handle)
+        ref.set_reference_handle(EventHandle(handle))
         ref.set_role(role)
         return ref
 
@@ -686,7 +686,7 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
     def test_exact_badge_does_not_claim_qualified_dates_are_exact(self) -> None:
         """Date precision follows the native date model and never rewrites a date."""
         reference = self.event("dated", 1910)
-        event = cast(Event, self.records["Event", reference.ref])
+        event = cast(Event, self.records["Event", reference.require_reference_handle()])
         before = event.serialize()
         timeline = self.view.timeline([TimelineEntry(event, "Recorded event")])
         self.assertIn("Exact", labels(timeline))
@@ -706,7 +706,7 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
     def test_record_button_rejects_another_database(self) -> None:
         """A retained event action must not reuse its handle in a different tree."""
         reference = self.event("dated", 1910)
-        event = cast(Event, self.records["Event", reference.ref])
+        event = cast(Event, self.records["Event", reference.require_reference_handle()])
         button = self.view.editor_button(event, "Edit shared event")
         with patch.dict(
             "gramps.plugins.view.personworkspace.EDITORS", {"Event": Mock()}

@@ -142,7 +142,7 @@ class SearchReview:
             raise ValidationError(_("Reopen this result before adding evidence."))
         for handle in person.get_citation_list():
             existing = database.get_citation_from_handle(handle)
-            if existing and existing.get_page() == hit.locator:
+            if existing and hit.cites(existing.get_page() or ""):
                 raise ValidationError(
                     _("This person already has a citation for that record.")
                 )

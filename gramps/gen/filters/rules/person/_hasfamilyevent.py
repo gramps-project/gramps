@@ -78,8 +78,14 @@ class HasFamilyEvent(Rule):
     def apply_to_one(self, db: Database, person: Person) -> bool:
         for handle in person.family_list:
             family = db.get_family_from_handle(handle)
+            if family is None:
+                continue
             for event_ref in family.event_ref_list:
+                if not event_ref.ref:
+                    continue
                 event = db.get_event_from_handle(event_ref.ref)
+                if event is None:
+                    continue
                 val = 1
                 if self.event_type and event.type != self.event_type:
                     val = 0
@@ -87,7 +93,7 @@ class HasFamilyEvent(Rule):
                     if not self.match_substring(3, event.description):
                         val = 0
                 if self.date:
-                    if not event.date.match(self.date):
+                    if not event.date or not event.date.match(self.date):
                         val = 0
                 if self.list[2]:
                     place_id = event.place

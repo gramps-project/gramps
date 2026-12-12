@@ -39,13 +39,14 @@ class DateBase:
     Base class for storing date information.
     """
 
-    def __init__(self, source=None):
+    def __init__(self, source: "DateBase | None" = None) -> None:
         """
         Create a new DateBase, copying from source if not None.
 
         :param source: Object used to initialize the new object
         :type source: DateBase
         """
+        self.date: Date | None
         if source:
             self.date = Date(source.date)
         else:
@@ -69,7 +70,7 @@ class DateBase:
         if data is not None:
             self.date.unserialize(data)
 
-    def get_date_object(self):
+    def get_date_object(self) -> Date:
         """
         Return the :class:`~.date.Date` object associated with the DateBase.
 
@@ -80,7 +81,7 @@ class DateBase:
             self.date = Date()
         return self.date
 
-    def set_date_object(self, date):
+    def set_date_object(self, date: Date | None) -> None:
         """
         Set the :class:`~.date.Date` object associated with the DateBase.
 

@@ -207,7 +207,7 @@ def resolve_participation(
     try:
         owner = database.method("get_%s_from_handle", target.kind)(target.owner_handle)
         event = (
-            database.get_event_from_handle(target.reference.ref)
+            database.get_event_from_handle(target.reference.require_reference_handle())
             if require_event
             else None
         )

@@ -59,9 +59,9 @@ class FamilyWithIncompleteEvent(Rule):
             family = db.get_family_from_handle(family_handle)
             if family:
                 for event_ref in family.event_ref_list:
-                    if event_ref:
+                    if event_ref and event_ref.ref:
                         event = db.get_event_from_handle(event_ref.ref)
-                        if not event.place:
+                        if not event or not event.place:
                             return True
                         if not event.date:
                             return True

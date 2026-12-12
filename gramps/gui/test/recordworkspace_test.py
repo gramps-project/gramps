@@ -45,7 +45,13 @@ from gramps.gen.dbstate import DbState
 from gramps.gen.display.name import displayer as name_displayer
 from gramps.gen.errors import ValidationError
 from gramps.gen.filters import FilterList, GenericFilterFactory
-from gramps.gen.types import AnyHandle, NoteHandle, PersonHandle, SourceHandle
+from gramps.gen.types import (
+    AnyHandle,
+    EventHandle,
+    NoteHandle,
+    PersonHandle,
+    SourceHandle,
+)
 from gramps.gen.utils.research import CitationTarget, attach_citation_to_people
 from gramps.gui.recordworkspace import (
     RECORD_VIEWS,
@@ -765,10 +771,14 @@ class RecordWorkspaceTest(unittest.TestCase):
             self.database, "find_backlink_handles", side_effect=NotImplementedError
         ):
             self.assertIsNone(
-                event_participations(self.database, targets[0].reference.ref)
+                event_participations(
+                    self.database, targets[0].reference.require_reference_handle()
+                )
             )
         with patch.object(self.database, "get_person_from_handle", return_value=None):
-            rows = event_participations(self.database, targets[0].reference.ref)
+            rows = event_participations(
+                self.database, targets[0].reference.require_reference_handle()
+            )
             assert rows is not None
             self.assertEqual([row.kind for row in rows], ["Family"])
 
@@ -2209,7 +2219,7 @@ class RecordWorkspaceTest(unittest.TestCase):
         reference.ref = event.handle
         family.add_event_ref(reference)
         missing = lib.EventRef()
-        missing.ref = "missing"
+        missing.ref = EventHandle("missing")
         family.add_event_ref(missing)
         with DbTxn("Marriage fixture", self.database) as txn:
             self.database.commit_event(event, txn)
@@ -4251,7 +4261,7 @@ class RecordWorkspaceTest(unittest.TestCase):
         person = self.objects["Person"]
         event = self.objects["Event"]
         missing = lib.EventRef()
-        missing.ref = "missing-fictional-event"
+        missing.ref = EventHandle("missing-fictional-event")
         missing.set_role(lib.EventRoleType.WITNESS)
         first = lib.EventRef()
         first.ref = event.handle

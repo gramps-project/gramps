@@ -78,6 +78,8 @@ class Event(
     Compare this with attribute: :class:`~.attribute.Attribute`
     """
 
+    __type: EventType
+
     def __init__(self, source=None):
         """
         Create a new Event instance, copying from the source if present.
@@ -437,12 +439,9 @@ class Event(
         """
         self.__type.set(the_type)
 
-    def get_type(self):
+    def get_type(self) -> EventType:
         """
         Return the type of the Event.
-
-        :returns: Type of the Event
-        :rtype: tuple
         """
         return self.__type
 

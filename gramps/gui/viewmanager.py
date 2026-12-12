@@ -81,7 +81,7 @@ from gramps.gen.plug import REPORT
 from gramps.gen.plug.report._constants import standalone_categories
 from .plug import PluginWindows, ReportPluginDialog, ToolPluginDialog
 from .plug.report import report, BookSelector
-from .utils import AvailableUpdates, Popup
+from .utils import AvailableUpdates, Popup, get_position_monitor
 from .pluginmanager import GuiPluginManager
 from gramps.gen.relationship import get_relationship_calculator
 from .displaystate import DisplayState, RecentDocsMenu
@@ -391,15 +391,22 @@ class ViewManager(CLIManager):
         self.window = Gtk.ApplicationWindow(application=self.app)
         self.app.window = self.window
         self.window.set_icon_from_file(ICON)
-        monitor = self.window.get_display().get_monitor_at_point(
-            horiz_position, vert_position
+        monitor = get_position_monitor(
+            self.window, horiz_position, vert_position, width
         )
+        restore_position = monitor is not None
+        if monitor is None:
+            display = self.window.get_display()
+            if display is not None and display.get_n_monitors():
+                monitor = display.get_monitor(0)
         if monitor is not None:
             workarea = monitor.get_workarea()
-            width = min(width, max(1, workarea.width - 30))
-            height = min(height, max(1, workarea.height - 60))
+            if workarea and workarea.width > 30 and workarea.height > 60:
+                width = min(width, workarea.width - 30)
+                height = min(height, workarea.height - 60)
         self.window.set_default_size(width, height)
-        self.window.move(horiz_position, vert_position)
+        if restore_position:
+            self.window.move(horiz_position, vert_position)
 
         self.load_css()
 
@@ -1117,8 +1124,12 @@ class ViewManager(CLIManager):
         config.set("interface.main-window-height", height)
         # save the current window position
         horiz_position, vert_position = self.window.get_position()
-        config.set("interface.main-window-horiz-position", horiz_position)
-        config.set("interface.main-window-vert-position", vert_position)
+        if (
+            get_position_monitor(self.window, horiz_position, vert_position, width)
+            is not None
+        ):
+            config.set("interface.main-window-horiz-position", horiz_position)
+            config.set("interface.main-window-vert-position", vert_position)
         config.save()
         self.app.quit()
 
@@ -2525,9 +2536,11 @@ class QuickBackup(ManagedWindow):  # TODO move this class into its own module
                         config.set("paths.quick-backup-directory", current_dir)
                     self.close()
                     return
-            position = self.window.get_position()  # crock
+            left, top = self.window.get_position()
+            width, _height = self.window.get_size()
             window.hide()
-            self.window.move(position[0], position[1])
+            if get_position_monitor(self.window, left, top, width) is not None:
+                self.window.move(left, top)
             message = _("Please wait for backup to complete.")
             message = '<span size="larger" weight="bold">%s</span>' % message
             pgr_title = _("Making backup...")

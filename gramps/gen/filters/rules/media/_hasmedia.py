@@ -81,7 +81,7 @@ class HasMedia(Rule):
             return False
 
         if self.date:
-            if not obj.date.match(self.date):
+            if not obj.date or not obj.date.match(self.date):
                 return False
 
         return True

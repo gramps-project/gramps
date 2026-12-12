@@ -38,10 +38,12 @@ from .. import Rule
 # Typing modules
 #
 # -------------------------------------------------------------------------
-from typing import List, Set, Dict
+from collections import deque
+from ._isdescendantof import descendant_handles
 from ....lib import Person
 from ....db import Database
 from ....types import PersonHandle
+from ....user import User
 
 
 # -------------------------------------------------------------------------
@@ -62,9 +64,10 @@ class RelationshipPathBetween(Rule):
         "path between two persons."
     )
 
-    def prepare(self, db: Database, user):
+    def prepare(self, db: Database, user: User | None) -> None:
+        """Start a fresh relationship search for the two selected people."""
         self.db = db
-        self.selected_handles: Set[PersonHandle] = set()
+        self.selected_handles: set[PersonHandle] = set()
         root1 = db.get_person_from_gramps_id(self.list[0])
         root2 = db.get_person_from_gramps_id(self.list[1])
         if root1 and root2:
@@ -73,52 +76,48 @@ class RelationshipPathBetween(Rule):
     def reset(self):
         self.selected_handles.clear()
 
-    def desc_list(self, handle: PersonHandle, map, first: bool):
-        if not first:
-            map.add(handle)
-
-        p = self.db.get_person_from_handle(handle)
-        for fam_id in p.family_list:
-            fam = self.db.get_family_from_handle(fam_id)
-            if fam:
-                for child_ref in fam.child_ref_list:
-                    if child_ref.ref:
-                        self.desc_list(child_ref.ref, map, False)
+    def desc_list(
+        self, handle: PersonHandle, map: set[PersonHandle], first: bool
+    ) -> None:
+        """Collect descendants without following a malformed loop indefinitely."""
+        root = self.db.get_person_from_handle(handle)
+        map.update(descendant_handles(self.db, root, minimum=int(first)))
 
     def apply_filter(
         self,
         rank: int,
-        handle: PersonHandle,
-        plist: Set[PersonHandle],
-        pmap: Dict[PersonHandle, int],
-    ):
-        if not handle:
-            return
-        person = self.db.get_person_from_handle(handle)
-        if person is None:
-            return
-        plist.add(handle)
-        pmap[person.handle] = rank
-
-        fam_id = (
-            person.parent_family_list[0] if len(person.parent_family_list) > 0 else None
-        )
-        if not fam_id:
-            return
-        family = self.db.get_family_from_handle(fam_id)
-        if family is not None:
-            self.apply_filter(rank + 1, family.father_handle, plist, pmap)
-            self.apply_filter(rank + 1, family.mother_handle, plist, pmap)
+        handle: PersonHandle | None,
+        plist: set[PersonHandle],
+        pmap: dict[PersonHandle, int],
+    ) -> None:
+        """Retain the shortest rank and stop on missing or cyclic parent links."""
+        pending = deque([(handle, rank)])
+        while pending:
+            current, depth = pending.popleft()
+            if not current or (current in pmap and pmap[current] <= depth):
+                continue
+            person = self.db.get_person_from_handle(current)
+            if person is None:
+                continue
+            plist.add(current)
+            pmap[current] = depth
+            parent_family = person.get_main_parents_family_handle()
+            if parent_family:
+                family = self.db.get_family_from_handle(parent_family)
+                if family:
+                    pending.append((family.father_handle, depth + 1))
+                    pending.append((family.mother_handle, depth + 1))
 
     def apply_to_one(self, db: Database, person: Person) -> bool:
         return person.handle in self.selected_handles
 
-    def init_list(self, p1_handle: PersonHandle, p2_handle: PersonHandle):
-        firstMap: Dict[PersonHandle, int] = {}
-        firstSet: Set[PersonHandle] = set()
-        secondMap: Dict[PersonHandle, int] = {}
-        secondSet: Set[PersonHandle] = set()
-        common: List[PersonHandle] = []
+    def init_list(self, p1_handle: PersonHandle, p2_handle: PersonHandle) -> None:
+        """Combine paths through the nearest shared ancestors of the first root."""
+        firstMap: dict[PersonHandle, int] = {}
+        firstSet: set[PersonHandle] = set()
+        secondMap: dict[PersonHandle, int] = {}
+        secondSet: set[PersonHandle] = set()
+        common: list[PersonHandle] = []
         rank = 9999999
 
         self.apply_filter(0, p1_handle, firstSet, firstMap)
@@ -136,7 +135,7 @@ class RelationshipPathBetween(Rule):
         path2 = set([p2_handle])
 
         for person_handle in common:
-            new_map: Set[PersonHandle] = set()
+            new_map: set[PersonHandle] = set()
             self.desc_list(person_handle, new_map, True)
             path1.update(new_map.intersection(firstMap))
             path2.update(new_map.intersection(secondMap))

@@ -92,7 +92,7 @@ class EventRoleType(GrampsType):
     def __init__(self, value=None):
         GrampsType.__init__(self, value)
 
-    def is_primary(self):
+    def is_primary(self) -> bool:
         """
         Returns True if EventRoleType is PRIMARY, False otherwise.
         """

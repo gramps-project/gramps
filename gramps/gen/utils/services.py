@@ -245,7 +245,7 @@ SERVICES = (
         "Open Archives / Open Archieven",
         "www.openarchieven.nl/en/",
         guidance=_(
-            "Find catalogue entries by name or request matches by name and birth year. A match can concern another participant."
+            "Search names or transcriptions, or find matches by name and birth year. Open a record to compare its participants separately."
         ),
         search="archives",
     ),

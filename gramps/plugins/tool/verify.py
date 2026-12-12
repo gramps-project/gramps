@@ -73,6 +73,7 @@ _ = glocale.translation.sgettext
 from gramps.gen.errors import WindowActiveError
 from gramps.gen.const import URL_MANUAL_PAGE, USER_DATA_VERSION
 from gramps.gen.lib import (
+    ChildRef,
     ChildRefType,
     EventRoleType,
     EventType,
@@ -112,17 +113,18 @@ WIKI_HELP_SEC = _("Verify_the_Data", "manual")
 #
 # -------------------------------------------------------------------------
 class VerifyFamily:
-    def __init__(self, db, family: Family):
+    def __init__(self, db: DbReadBase, family: Family | None) -> None:
+        """Collect available family evidence without assuming both parents exist."""
         self.handle = ""
         self.marr_date = 0
         self.divo_date = 0
         self.events_in_wrong_order = False
         self.events_of_type_unknown = False
         self.name = ""
-        self.mother_handle = ""
-        self.father_handle = ""
+        self.mother_handle: PersonHandle | None = None
+        self.father_handle: PersonHandle | None = None
         self.gramps_id = ""
-        self.child_ref_list = {}
+        self.child_ref_list: list[ChildRef] = []
         self.relationship = None
 
         if family is None:
@@ -138,7 +140,11 @@ class VerifyFamily:
 
         prev_date = 0
         for event_ref in family.get_event_ref_list():
+            if not event_ref.ref:
+                continue
             event = db.get_event_from_handle(event_ref.ref)
+            if event is None:
+                continue
             date_obj = event.get_date_object()
             if date_obj and date_obj.get_day() != 0 and date_obj.get_month() != 0:
                 if prev_date > date_obj.get_sort_value() > 0:
@@ -207,8 +213,8 @@ class VerifyPerson:
         self.name_type = NameType.UNKNOWN
         self.gramps_id = ""
         self.gender = Person.UNKNOWN
-        self.family_handle_list = {}
-        self.parent_family_handle_list = {}
+        self.family_handle_list: list[FamilyHandle] = []
+        self.parent_family_handle_list: list[FamilyHandle] = []
         self.events_in_wrong_order = False
 
         if person is None or db is None:
@@ -226,6 +232,8 @@ class VerifyPerson:
 
         prev_date = 0
         for event_ref in person.get_event_ref_list():
+            if not event_ref.ref:
+                continue
             event = db.get_event_from_handle(event_ref.ref)
             if event is None:
                 continue

@@ -133,11 +133,11 @@ class RelatedPeopleScan:
                 tags.append(tag.get_name())
                 yield "work", None
             tags.sort(key=glocale.sort_key)
-            family_handle = person.get_main_parents_family_handle()
+            main_family = person.get_main_parents_family_handle()
             family_id = ""
             parent_names = []
-            if family_handle:
-                family = self.family(family_handle)
+            if main_family:
+                family = self.family(main_family)
                 family_id = family.get_gramps_id()
                 yield "work", None
                 for parent in (family.get_father_handle(), family.get_mother_handle()):

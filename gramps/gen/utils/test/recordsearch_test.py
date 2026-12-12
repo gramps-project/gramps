@@ -23,6 +23,7 @@
 # Standard Python modules
 # -------------------------------------------------------------------------
 from dataclasses import replace
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -50,7 +51,13 @@ from gramps.gen.lib import (
 from gramps.gen.utils.familyecho import EchoPreview, request_view
 from gramps.gen.utils import recordsearch
 from gramps.gen.utils.hints import HintHistory, HintSettings, assess_hint
-from gramps.gen.utils.recordsearch import SearchQuery, parse_page, search_records
+from gramps.gen.utils.recordsearch import (
+    SearchQuery,
+    load_participants,
+    parse_page,
+    parse_participants,
+    search_records,
+)
 from gramps.gen.utils.research import SearchReview
 
 
@@ -71,6 +78,51 @@ def profile() -> dict[str, Any]:
 def wiki(*records: dict[str, Any]) -> list[dict[str, Any]]:
     """Wrap fictional records in the public search response envelope."""
     return [{"matches": list(records), "status": 0, "start": 0, "total": len(records)}]
+
+
+def archive_document() -> dict[str, Any]:
+    """Provide a fictional witness and subject in reversed relationship order."""
+    return {
+        "Source": {
+            "RecordGUID": "{EXAMPLE-1}",
+            "SourceReference": {"InstitutionName": "Fictional Register"},
+            "SourceDigitalOriginal": "https://not-an-approved-host.invalid/",
+        },
+        "Event": {
+            "@eid": "Event1",
+            "EventType": "Birth",
+            "EventDate": {"LiteralDate": "5 August 1860"},
+            "EventPlace": {"Place": "Fictional Crossing"},
+        },
+        "Person": [
+            {
+                "@pid": "Person2",
+                "PersonName": {"PersonNameFirstName": "Witness"},
+                "BirthPlace": {"Place": "Elsewhere"},
+                "Profession": "Printer",
+            },
+            {
+                "@pid": "Person1",
+                "PersonName": {
+                    "PersonNameFirstName": "Quintus",
+                    "PersonNameLastName": "Fictionalzz",
+                },
+            },
+            {"@pid": "Person3"},
+        ],
+        "RelationEP": [
+            {
+                "PersonKeyRef": "Person1",
+                "EventKeyRef": "Event1",
+                "RelationType": "Child",
+            },
+            {
+                "PersonKeyRef": "Person2",
+                "EventKeyRef": "Event1",
+                "RelationType": "Witness",
+            },
+        ],
+    }
 
 
 # -------------------------------------------------------------------------
@@ -149,6 +201,96 @@ class RecordContractTest(unittest.TestCase):
         self.assertEqual(page.next_offset, 10)
         self.assertIn("1850-01-06", page.hits[0].title)
         self.assertFalse(page.hits[0].record.facts)
+
+    def test_participant_evidence_never_inherits_record_event(self) -> None:
+        """Keep roles linked by ID even if person and relation ordering differs."""
+        page = parse_participants("zz:example-1", archive_document())
+        self.assertEqual((page.total, page.omitted), (3, 1))
+        witness, child = page.hits
+        self.assertIn("Witness", witness.title)
+        self.assertIn("5 August 1860", witness.title)
+        self.assertNotIn("Child", witness.title)
+        self.assertIn("Child", child.title)
+        self.assertEqual(child.record.names, ("Quintus Fictionalzz",))
+        self.assertEqual(
+            [fact.value for fact in witness.record.facts], ["Elsewhere", "Printer"]
+        )
+        self.assertFalse(child.record.facts)
+        self.assertNotIn("not-an-approved-host", repr(page))
+        self.assertNotEqual(witness.record.identifier, child.record.identifier)
+        self.assertTrue(child.cites(witness.locator + "/en"))
+
+    def test_ambiguous_participant_references_fail_closed(self) -> None:
+        """Reject a different record, ambiguous IDs, broken roles or excessive rows."""
+        document = archive_document()
+        for payload in (
+            {"error_code": 1},
+            dict(document, Source={"RecordGUID": "other"}),
+            dict(document, Source={}),
+            dict(document, Person=document["Person"] * 2),
+            dict(document, Event=[document["Event"]] * 2),
+            dict(
+                document, RelationEP={"PersonKeyRef": "other", "EventKeyRef": "Event1"}
+            ),
+            dict(document, RelationEP=[document["RelationEP"][0]] * 257),
+        ):
+            with self.subTest(payload=payload), self.assertRaises(ValidationError):
+                parse_participants("zz:example-1", payload)
+
+    def test_single_record_transport_discloses_only_key(self) -> None:
+        """Never use a response URL or additional search fields for a detail call."""
+        with (
+            patch.dict(recordsearch._NEXT, {}, clear=True),
+            patch.object(recordsearch, "build_opener") as builder,
+        ):
+            for key in (
+                "https://example.invalid",
+                "zz:record&extra=1",
+                "zz:../file",
+                "zz:",
+            ):
+                with self.assertRaises(ValidationError):
+                    load_participants(key, Event())
+            builder.assert_not_called()
+            response = builder.return_value.open.return_value.__enter__.return_value
+            response.status = 200
+            response.getheader.return_value = "identity"
+            response.read1.side_effect = [json.dumps(archive_document()).encode(), b""]
+            self.assertEqual(load_participants("zz:example-1", Event()).total, 3)
+            request = builder.return_value.open.call_args.args[0]
+            self.assertEqual(
+                request.full_url,
+                "https://api.openarchieven.nl/1.1/records/show.json?archive=zz&identifier=example-1&lang=en",
+            )
+            builder.return_value.open.assert_called_once()
+
+    def test_transcriptions_remain_excerpts_not_identity_claims(self) -> None:
+        """Require the page's own link, omit markup highlights and reject controls."""
+        query = SearchQuery("transcriptions", '"Fictional words"')
+        self.assertEqual(
+            query.parameters(10),
+            {"q": query.terms, "start": "10", "number_show": "10", "lang": "en"},
+        )
+        row = {
+            "id": "NL-Test_1.23_04",
+            "uri": "https://www.openarchieven.nl/transcripties/toon/NL-Test_1.23_04",
+            "source_archive": {"name": "Fictional archive"},
+            "snippets": ["Marked <em>words</em> and <b>plain text</b>"],
+        }
+        rows = [
+            row,
+            dict(row, id="other"),
+            dict(row, snippets=["a\u202eb"]),
+            dict(row, snippets=["x"] * 6),
+        ]
+        page = parse_page(
+            "transcriptions", {"response": {"docs": rows, "number_found": len(rows)}}
+        )
+        self.assertEqual(page.omitted, 3)
+        hit = page.hits[0]
+        self.assertEqual(hit.excerpts, ("Marked words and <b>plain text</b>",))
+        self.assertFalse(hit.archive_key or hit.record.names or hit.record.facts)
+        self.assertNotIn("words", hit.title)
 
     def test_library_metadata_is_not_a_name(self) -> None:
         """Retain the catalogue title only for supported item addresses."""
@@ -481,6 +623,23 @@ class SearchReviewTest(unittest.TestCase):
             history=HintHistory("fictional", self.directory / "decisions"),
         )
 
+    def test_participant_and_listing_share_one_citation(self) -> None:
+        """Keep independent decisions but do not duplicate the same document."""
+        witness, child = parse_participants("zz:example-1", archive_document()).hits
+        self.review.decide(self.database, self.active, witness, "rejected")
+        self.assertFalse(self.review.decision(child))
+        self.review.cite(self.database, self.active, child)
+        listing = parse_page(
+            "archives",
+            {"response": {"number_found": 1, "docs": [{"url": child.locator + "/en"}]}},
+        ).hits[0]
+        fresh = SearchReview.capture(self.database, self.active)
+        with self.assertRaises(ValidationError):
+            fresh.cite(self.database, self.active, listing)
+        self.assertEqual(self.database.get_number_of_citations(), 1)
+        self.database.undo()
+        self.assertEqual(self.database.get_number_of_citations(), 0)
+
     def test_diagram_requires_public_deaths_and_birth_relationships(self) -> None:
         """Keep IDs, evidence, private data and other relationships out of the preview."""
         with self.assertRaises(ValidationError):
@@ -536,7 +695,10 @@ class SearchReviewTest(unittest.TestCase):
             preview.reviewed_text(self.database, self.active)
         self.assertNotIn("Parent", EchoPreview.capture(self.database, self.active).text)
         with DbTxn("Private event", self.database) as transaction:
-            self.person.get_death_ref().set_privacy(True)
+            reference = self.person.get_death_ref()
+            if reference is None:
+                self.fail("Missing fixture death reference")
+            reference.set_privacy(True)
             self.database.commit_person(self.person, transaction)
         with self.assertRaises(ValidationError):
             EchoPreview.capture(self.database, self.active)

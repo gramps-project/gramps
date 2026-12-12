@@ -1,4 +1,11 @@
 Desktop edition 7.0.0 — development update, 13 December 2026
+* feat(research): Search Open Archives transcriptions and compare individual
+  record participants. Keep a witness's claims separate from event metadata.
+  Restore listings locally and refuse duplicate translated record citations.
+* fix(filters): Traverse deep and cyclic family paths without recursion.
+  Respect alternate generation lengths and skip unassigned references.
+* refactor(core): Type reference handles, date components and privacy access.
+  Keep partial dates, event roles, tree order and existing storage formats.
 * feat(exchange): Prepare separate filtered service copies without disclosing
   the researcher header. Keep ordinary export preferences and existing files.
 * feat(connections): Preview a limited family diagram before explicitly

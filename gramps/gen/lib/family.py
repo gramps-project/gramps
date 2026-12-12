@@ -29,7 +29,9 @@ Family object for Gramps.
 # Python modules
 #
 # -------------------------------------------------------------------------
+from collections.abc import Iterator
 import logging
+from typing import TYPE_CHECKING
 
 # -------------------------------------------------------------------------
 #
@@ -49,6 +51,9 @@ from .mediabase import MediaBase
 from .notebase import NoteBase
 from .primaryobj import PrimaryObject
 from .tagbase import TagBase
+
+if TYPE_CHECKING:
+    from ..types import PersonHandle
 
 _ = glocale.translation.gettext
 
@@ -85,6 +90,10 @@ class Family(
     to the database using the database object's commit_family function,
     or the changes will be lost.
     """
+
+    father_handle: "PersonHandle | None"
+    mother_handle: "PersonHandle | None"
+    child_ref_list: list[ChildRef]
 
     def __init__(self):
         """
@@ -508,7 +517,7 @@ class Family(
         """
         self.father_handle = person_handle
 
-    def get_father_handle(self):
+    def get_father_handle(self) -> "PersonHandle | None":
         """
         Return the database handle of the :class:`~.person.Person` identified
         as the father of the Family.
@@ -531,7 +540,7 @@ class Family(
         """
         self.mother_handle = person_handle
 
-    def get_mother_handle(self):
+    def get_mother_handle(self) -> "PersonHandle | None":
         """
         Return the database handle of the :class:`~.person.Person` identified
         as the mother of the Family.
@@ -583,7 +592,13 @@ class Family(
         new_list = [ref for ref in self.child_ref_list if ref.ref != child_handle]
         self.child_ref_list = new_list
 
-    def get_child_ref_list(self):
+    def iter_child_handles(self) -> Iterator["PersonHandle"]:
+        """Yield assigned child handles in family order, preserving repetitions."""
+        for reference in self.child_ref_list:
+            if reference and reference.ref:
+                yield reference.ref
+
+    def get_child_ref_list(self) -> list[ChildRef]:
         """
         Return the list of :class:`~.childref.ChildRef` handles identifying the
         children of the Family.

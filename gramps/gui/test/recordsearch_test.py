@@ -44,7 +44,12 @@ from gramps.gen.db.utils import make_database
 from gramps.gen.dbstate import DbState
 from gramps.gen.lib import Date, Event as LifeEvent, EventRef, EventType, Person
 from gramps.gen.utils.hints import HintHistory
-from gramps.gen.utils.recordsearch import SearchPage, SearchQuery, parse_page
+from gramps.gen.utils.recordsearch import (
+    SearchPage,
+    SearchQuery,
+    parse_page,
+    parse_participants,
+)
 from gramps.gen.utils.services import SERVICES, Transfer
 from gramps.gui.recordsearch import EchoPanel, RecordSearch, ServiceDirectory
 
@@ -171,6 +176,97 @@ class CatalogueTest(unittest.TestCase):
             self.state.db.undo()
             self.assertEqual(self.state.db.get_number_of_citations(), 0)
             request.assert_called_once()
+
+    def test_participants_require_a_separate_request_and_return_locally(self) -> None:
+        """Load a record by key only; preserve the listing and forget late replies."""
+        people = parse_participants(
+            "zz:example-1",
+            {
+                "Source": {"RecordIdentifier": "example-1"},
+                "Person": {
+                    "@pid": "P1",
+                    "PersonName": {"PersonNameFirstName": "Another Fictionalzz"},
+                },
+            },
+        )
+        with (
+            patch(
+                "gramps.gui.recordsearch.search_records", return_value=self.page
+            ) as search,
+            patch(
+                "gramps.gui.recordsearch.load_participants", return_value=people
+            ) as load,
+        ):
+            self.submit()
+            self.wait()
+            load.assert_not_called()
+            action(self.panel, "Load participants").clicked()
+            self.wait()
+            self.assertIs(self.panel.page, people)
+            self.assertEqual(
+                self.panel.rows[0][0].record.names, ("Another Fictionalzz",)
+            )
+            self.assertEqual(load.call_args.args[0], "zz:example-1")
+            self.assertLessEqual(self.panel.get_preferred_width()[0], 360)
+            action(self.panel, "Back to listings").clicked()
+            self.assertIs(self.panel.page, self.page)
+            self.assertEqual(self.panel.selection, self.page.hits[0].record.identifier)
+            with (
+                patch("gramps.gui.recordsearch.Thread"),
+                patch("gramps.gui.recordsearch._WORKERS"),
+            ):
+                action(self.panel, "Load participants").clicked()
+                pending = self.panel.token
+                if pending is None:
+                    self.fail("Expected a pending participant request")
+                self.panel.cancel.clicked()
+                self.panel.finish(pending, people, "")
+                self.assertIs(self.panel.page, self.page)
+                self.assertTrue(pending.is_set())
+                action(self.panel, "Load participants").clicked()
+                stale = self.panel.token
+                if stale is None:
+                    self.fail("Expected a pending participant request")
+                self.ui.get_active.return_value = None
+                self.panel.finish(stale, people, "")
+                self.assertIsNone(self.panel.listing)
+                self.assertFalse(self.panel.rows)
+            search.assert_called_once()
+            load.assert_called_once()
+
+    def test_transcription_excerpts_are_selectable_plain_text(self) -> None:
+        """A provider fragment must not become clickable or executable markup."""
+        listing = parse_page(
+            "transcriptions",
+            {
+                "response": {
+                    "number_found": 1,
+                    "docs": [
+                        {
+                            "id": "TEST_01",
+                            "uri": "https://www.openarchieven.nl/transcripties/toon/TEST_01",
+                            "source_archive": {"name": "Fictional archive"},
+                            "snippets": ["<b>Letters</b> & notes"],
+                        }
+                    ],
+                }
+            },
+        )
+        with patch("gramps.gui.recordsearch.search_records", return_value=listing):
+            self.panel.method.set_active_id("transcriptions")
+            self.panel.entries["terms"].set_text("Test words")
+            self.panel.consent.set_active(True)
+            self.panel.search.clicked()
+            self.wait()
+            excerpt = next(
+                label
+                for label in descendants(self.panel.detail)
+                if isinstance(label, Gtk.Label)
+                and label.get_text() == "<b>Letters</b> & notes"
+            )
+            self.assertFalse(excerpt.get_use_markup())
+            self.assertTrue(excerpt.get_selectable())
+            self.assertLessEqual(self.panel.get_preferred_width()[0], 360)
 
     def test_change_or_close_discards_pending_reply(self) -> None:
         """Exercise late completion after editing, changing person or tree closure."""

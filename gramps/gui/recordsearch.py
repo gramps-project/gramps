@@ -61,6 +61,7 @@ from gramps.gen.utils.recordsearch import (
     SearchHit,
     SearchPage,
     SearchQuery,
+    load_participants,
     search_records,
 )
 from gramps.gen.utils.research import SearchReview
@@ -74,6 +75,7 @@ _WORKERS = BoundedSemaphore(3)
 _METHODS = {
     "archives": _("Open Archives · name search"),
     "match": _("Open Archives · record matches"),
+    "transcriptions": _("Open Archives · transcriptions"),
     "wiki": _("WikiTree · public profiles"),
     "library": _("Library of Congress · catalogue"),
     "discovery": _("UK National Archives · Discovery"),
@@ -140,13 +142,20 @@ def _clear(container: Gtk.Container) -> None:
 
 
 def _fetch(
-    target: ReferenceType[RecordSearch], token: Event, query: SearchQuery, offset: int
+    target: ReferenceType[RecordSearch],
+    token: Event,
+    query: SearchQuery | str,
+    offset: int,
 ) -> None:
     """Run the network operation without accessing GTK, a tree or a session."""
     page = None
     error = ""
     try:
-        page = search_records(query, offset, token)
+        page = (
+            load_participants(query, token)
+            if isinstance(query, str)
+            else search_records(query, offset, token)
+        )
     except ValidationError as failure:
         error = str(failure)
     except Exception:
@@ -186,6 +195,8 @@ class RecordSearch(Gtk.Box):
         self.review: SearchReview | None = None
         self.context: tuple[Any, PersonHandle | None] | None = None
         self.page: SearchPage | None = None
+        self.listing: tuple[SearchPage, str] | None = None
+        self.selection = ""
         self.offset = 0
         self.rows: list[tuple[SearchHit, dict[str, Any], str]] = []
         self.pack_start(_label(_("Search public records"), True), False, False, 0)
@@ -348,6 +359,8 @@ class RecordSearch(Gtk.Box):
         if self.token is not None:
             self.token.set()
         self.token = self.review = self.context = self.page = None
+        self.listing = None
+        self.selection = ""
         self.rows.clear()
         self.consent.set_active(False)
         self.cancel.set_sensitive(False)
@@ -359,6 +372,9 @@ class RecordSearch(Gtk.Box):
 
     def cb_cancel(self, button: Gtk.Button) -> None:
         """A sent request cannot be recalled, but its result is discarded."""
+        if self.listing is not None:
+            self.cb_back(button)
+            return
         self.invalidate(_("Search cancelled. Any reply will be discarded."))
 
     def scope(self) -> tuple[Any, PersonHandle | None]:
@@ -398,17 +414,63 @@ class RecordSearch(Gtk.Box):
             )
             return
         self.review, self.context = review, (database, active)
-        self.offset, self.token, self.page = offset, Event(), None
+        self.listing = None
+        self.selection = ""
+        self.offset = offset
+        self.start_loading(query)
+
+    def cb_people(self, button: Gtk.Button, hit: SearchHit) -> None:
+        """Send only a record key, with a separate action for each listing."""
+        if (
+            self.token is not None
+            or self.page is None
+            or self.listing is not None
+            or not self.consent.get_active()
+            or not button.get_parent()
+            or self.selection != hit.record.identifier
+            or not hit.archive_key
+            or not self.current()
+        ):
+            return
+        if not _WORKERS.acquire(blocking=False):
+            self.status.set_text(
+                _("A previous search is still finishing. Try again shortly.")
+            )
+            return
+        self.listing = self.page, self.selection
+        self.selection = ""
+        self.start_loading(hit.archive_key)
+
+    def cb_back(self, button: Gtk.Button) -> None:
+        """Return to the original listing and row without repeating the search."""
+        if self.listing is None or not self.current():
+            return
+        if self.token is not None:
+            self.token.set()
+            self.token = None
+        self.cancel.set_sensitive(False)
+        self.search.set_sensitive(True)
+        self.page, self.selection = self.listing
+        self.listing = None
+        self.render()
+
+    def start_loading(self, query: SearchQuery | str) -> None:
+        """Use a reserved worker for one request, never an automatic follow-up."""
+        self.token, self.page = Event(), None
         self.rows.clear()
         _clear(self.results)
         _clear(self.detail)
         self.all_results.hide()
         self.search.set_sensitive(False)
         self.cancel.set_sensitive(True)
-        self.status.set_text(_("Searching…"))
+        self.status.set_text(
+            _("Loading participants…") if self.listing else _("Searching…")
+        )
         try:
             Thread(
-                target=_fetch, args=(ref(self), self.token, query, offset), daemon=True
+                target=_fetch,
+                args=(ref(self), self.token, query, self.offset),
+                daemon=True,
             ).start()
         except RuntimeError:
             _WORKERS.release()
@@ -443,6 +505,8 @@ class RecordSearch(Gtk.Box):
         self.search.set_sensitive(True)
         self.page = page
         if page is None:
+            if self.listing:
+                self.cb_back(self.cancel)
             self.status.set_text(error)
             return
         self.render()
@@ -489,6 +553,25 @@ class RecordSearch(Gtk.Box):
         }
         if not page.total:
             message = _("No records found. Try a different spelling or fewer details.")
+        if self.listing:
+            self.results.pack_start(
+                _button(_("Back to listings"), self.cb_back), False, False, 0
+            )
+            self.results.pack_start(
+                _label(_("People in this record"), True), False, False, 0
+            )
+            self.results.pack_start(
+                _label(
+                    _(
+                        "Choose a participant to compare. The event describes the record, not necessarily this person's birth or death."
+                    )
+                ),
+                False,
+                False,
+                0,
+            )
+            if not page.total:
+                message = _("The record lists no participants.")
         if errors:
             message += " " + _(
                 "Some decisions could not be read. Those results are view-only."
@@ -496,13 +579,21 @@ class RecordSearch(Gtk.Box):
         self.status.set_text(message)
         self.all_results.set_visible(bool(local and page.hits))
         if self.rows:
-            choice = _combo(_("Search results"))
+            choice = _combo(
+                _("Record participants") if self.listing else _("Search results")
+            )
+            selected = 0
             for index, (hit, result, state) in enumerate(self.rows):
                 name = " · ".join((*hit.record.names, hit.title))
                 choice.append_text("%d. %s" % (index + 1, name))
+                if hit.record.identifier == self.selection:
+                    selected = index
             choice.connect("changed", self.cb_result)
             self.results.pack_start(choice, False, False, 0)
-            choice.set_active(0)
+            choice.set_active(selected)
+        if self.listing:
+            self.results.show_all()
+            return
         pages = _actions()
         if self.offset:
             pages.add(
@@ -520,7 +611,38 @@ class RecordSearch(Gtk.Box):
             return
         _clear(self.detail)
         hit, result, state = self.rows[index]
+        self.selection = hit.record.identifier
         self.detail.pack_start(_label(hit.title, True), False, False, 0)
+        if hit.excerpts:
+            self.detail.pack_start(
+                _label(_("Transcription excerpts · check against the original"), True),
+                False,
+                False,
+                0,
+            )
+            for fragment in hit.excerpts:
+                excerpt = _label(fragment)
+                excerpt.set_selectable(True)
+                self.detail.pack_start(excerpt, False, False, 0)
+        if (
+            not self.listing
+            and hit.archive_key
+            and state not in ("ignored", "rejected")
+        ):
+            self.detail.pack_start(
+                _label(
+                    _(
+                        "Loading participants sends only this record key to Open Archives: %s"
+                    )
+                    % hit.archive_key
+                ),
+                False,
+                False,
+                0,
+            )
+            self.detail.pack_start(
+                _button(_("Load participants"), self.cb_people, hit), False, False, 0
+            )
         comparison = _actions()
         comparison.set_max_children_per_line(2)
         comparison.set_homogeneous(True)
@@ -574,7 +696,9 @@ class RecordSearch(Gtk.Box):
         box.pack_start(_label(record.provider, True), False, False, 0)
         values = {_("Names"): list(record.names)}
         for claim, title in CLAIM_LABELS.items():
-            if claim != "occupation":
+            if claim != "occupation" or any(
+                fact.claim == claim for fact in record.facts
+            ):
                 values[title] = [
                     fact.value
                     for fact in record.facts
@@ -972,6 +1096,11 @@ class ServiceDirectory(Gtk.Box):
             actions.add(_button(_("Search records"), self.cb_search, service.search))
             if service.search == "archives":
                 actions.add(_button(_("Find matches"), self.cb_search, "match"))
+                actions.add(
+                    _button(
+                        _("Search transcriptions"), self.cb_search, "transcriptions"
+                    )
+                )
         if service.name == "Gramps Web":
             addons = Gtk.Button(label=_("Manage add-ons"))
             addons.set_action_name("win.AddonManager")

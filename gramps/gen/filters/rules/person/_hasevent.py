@@ -71,7 +71,9 @@ class HasEvent(HasEventBase):
             if int(self.list[5]) and event_ref.role.value != EventRoleType.PRIMARY:
                 # Only match primaries, no witnesses
                 continue
+            if not event_ref.ref:
+                continue
             event = db.get_event_from_handle(event_ref.ref)
-            if HasEventBase.apply_to_one(self, db, event):
+            if event is not None and HasEventBase.apply_to_one(self, db, event):
                 return True
         return False

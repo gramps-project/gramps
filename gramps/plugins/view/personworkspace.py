@@ -195,7 +195,7 @@ def workspace_event_entries(
         if family:
             owners.append((family, _("Family %s") % family.get_gramps_id()))
     result: list[TimelineEntry] = []
-    event_cache: dict[AnyHandle, Event | None] = {}
+    event_cache: dict[AnyHandle | None, Event | None] = {None: None}
     for owner, context in owners:
         snapshots = tuple(
             deepcopy(ref.serialize()) for ref in owner.get_event_ref_list()

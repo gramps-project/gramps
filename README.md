@@ -118,6 +118,14 @@ request. Search without a person to inspect results, or select a person first
 to compare the provider's listing with the local record. An empty result,
 a withheld listing and a service refusing access are different outcomes.
 
+For **Open Archives**, choose name search or record matches. **Load
+participants** sends the displayed archive and record identifiers, not the
+selected person. Choose a participant before comparing names, occupations
+or places. A witness to a birth is not the child. **Back to listings**
+restores your original result without another request. **Search
+transcriptions** finds text fragments instead of people. Check the original
+page before relying on a fragment; excerpts are not copied into citations.
+
 Use **Include hidden and rejected results** to reconsider a decision. After
 inspecting the listing, **Add private citation** creates a private source and
 citation attached to the selected person. It does not copy names or dates,
@@ -139,6 +147,9 @@ flowchart TD
         Worker --> Current{Same person and tree revision?}
         Current -->|No| Discard[Discard reply]
         Current -->|Yes| Compare[Compare on the desktop]
+        Compare -->|Load participants| Key[Archive and record identifiers only]
+        Key --> Worker
+        Compare -->|Back to listings| Prior[Restore the local page]
         Compare --> Feedback[Local hashed review reference]
         Compare --> Cite{User reviewed the listing?}
         Cite -->|Add private citation| J

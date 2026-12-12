@@ -74,12 +74,12 @@ class IsWitness(Rule):
         Apply the rule. Return True on a match.
         """
         for event_ref in obj.event_ref_list:
-            if event_ref.role.value == EventRoleType.WITNESS:
+            if event_ref.ref and event_ref.role.value == EventRoleType.WITNESS:
                 # This is the witness.
                 # If event type was given, then check it.
                 if self.event_type:
                     event = db.get_event_from_handle(event_ref.ref)
-                    if event.type == self.event_type:
+                    if event is not None and event.type == self.event_type:
                         return True
                 else:
                     # event type was not specified, we're returning a match

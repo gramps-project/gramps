@@ -38,9 +38,11 @@ from .. import Rule
 # Typing modules
 #
 # -------------------------------------------------------------------------
-from typing import Set
 from ....lib import Person
 from ....db import Database
+from ....errors import HandleError
+from ....user import User
+from ._isdescendantof import descendant_handles
 
 
 # -------------------------------------------------------------------------
@@ -60,14 +62,15 @@ class IsMoreThanNthGenerationDescendantOf(Rule):
         "person at least N generations away"
     )
 
-    def prepare(self, db: Database, user):
+    def prepare(self, db: Database, user: User | None) -> None:
+        """Resolve a live person, never a backend-specific serialised record."""
         self.db = db
-        self.selected_handles: Set[str] = set()
+        self.selected_handles: set[str] = set()
         try:
-            root_person = db._get_raw_person_from_id_data(self.list[0])
+            root_person = db.get_person_from_gramps_id(self.list[0])
             self.init_list(root_person, 0)
-        except:
-            pass
+        except (HandleError, IndexError, ValueError):
+            return
 
     def reset(self):
         self.selected_handles.clear()
@@ -75,16 +78,10 @@ class IsMoreThanNthGenerationDescendantOf(Rule):
     def apply_to_one(self, db: Database, person: Person) -> bool:
         return person.handle in self.selected_handles
 
-    def init_list(self, person: Person, gen: int) -> None:
-        if not person:
-            return
-        if gen >= int(self.list[1]):
-            self.selected_handles.add(person.handle)
-
-        for fam_id in person.family_list:
-            fam = self.db.get_family_from_handle(fam_id)
-            if fam:
-                for child_ref in fam.child_ref_list:
-                    self.init_list(
-                        self.db.get_person_from_handle(child_ref.ref), gen + 1
-                    )
+    def init_list(self, person: Person | None, gen: int) -> None:
+        """Count a descendant when a path reaches the requested depth."""
+        self.selected_handles.update(
+            descendant_handles(
+                self.db, person, minimum=int(self.list[1]), generation=gen
+            )
+        )

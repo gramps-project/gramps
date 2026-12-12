@@ -1169,12 +1169,16 @@ class CheckIntegrity:
 
             for handle in self.db.get_family_handles():
                 family = self.db.get_family_from_handle(handle)
+                if family is None:
+                    raise HandleError(handle)
                 if family.has_media_reference(objectid):
                     family.remove_media_references([objectid])
                     self.db.commit_family(family, self.trans)
 
             for handle in self.db.get_event_handles():
                 event = self.db.get_event_from_handle(handle)
+                if event is None:
+                    raise HandleError(handle)
                 if event.has_media_reference(objectid):
                     event.remove_media_references([objectid])
                     self.db.commit_event(event, self.trans)

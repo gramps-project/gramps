@@ -784,7 +784,9 @@ class ReviewedImportTest(unittest.TestCase):
             next(iter(self.db.get_family_handles()))
         )
         self.assertEqual(len(family.get_event_ref_list()), 1)
-        event = self.db.get_event_from_handle(family.get_event_ref_list()[0].ref)
+        event = self.db.get_event_from_handle(
+            family.get_event_ref_list()[0].require_reference_handle()
+        )
         self.assertEqual(event.get_date_object().get_year(), 1899)
         self.assertEqual(event.get_description(), "")
         self.assertEqual(len(family.get_note_list()), 1)
@@ -1274,7 +1276,9 @@ class ReviewedImportTest(unittest.TestCase):
         parent = self.db.get_person_from_handle(
             cast(PersonHandle, fs_utils.FS_INDEX_PEOPLE["PARENT-A"])
         )
-        event = self.db.get_event_from_handle(parent.get_event_ref_list()[0].ref)
+        event = self.db.get_event_from_handle(
+            parent.get_event_ref_list()[0].require_reference_handle()
+        )
         self.assertEqual(event.get_date_object().get_year(), 1901)
         self.assertEqual(event.get_description(), "")
         self.assertEqual(self.db.get_number_of_notes(), 0)
@@ -2045,7 +2049,7 @@ class ReviewedImportTest(unittest.TestCase):
         self.assertEqual(self.db.get_number_of_events(), before + 1)
         person = self.db.get_person_from_handle(self.person.handle)
         new = [
-            self.db.get_event_from_handle(ref.ref)
+            self.db.get_event_from_handle(ref.require_reference_handle())
             for ref in person.get_event_ref_list()
             if ref.ref != self.event.handle
         ]
@@ -2149,7 +2153,10 @@ class ReviewedImportTest(unittest.TestCase):
         family = self.db.get_family_from_handle(
             fresh.get_parent_family_handle_list()[0]
         )
-        father = self.db.get_person_from_handle(family.get_father_handle())
+        father_handle = family.get_father_handle()
+        if not father_handle:
+            self.fail("Expected a recorded parent after import")
+        father = self.db.get_person_from_handle(father_handle)
         self.assertEqual(fs_utils.get_fsftid(father), "INCOMING-PARENT")
         self.assertEqual(self.db.get_number_of_people(), before_count + 1)
         self.db.undo()
@@ -3256,7 +3263,7 @@ class ReviewedImportTest(unittest.TestCase):
         reference = next(
             ref for ref in person.get_event_ref_list() if ref.ref != self.event.handle
         )
-        event = self.db.get_event_from_handle(reference.ref)
+        event = self.db.get_event_from_handle(reference.require_reference_handle())
         self.assertEqual(event.get_date_object().get_year(), 1901)
         self.assertEqual(event.get_description(), "")
         self.assertFalse(event.get_note_list())
@@ -3324,13 +3331,17 @@ class ReviewedImportTest(unittest.TestCase):
         reference = family.get_event_ref_list()[0]
         self.assertEqual(len(reference.get_citation_list()), 1)
         self.assertFalse(
-            self.db.get_event_from_handle(reference.ref).get_citation_list()
+            self.db.get_event_from_handle(
+                reference.require_reference_handle()
+            ).get_citation_list()
         )
         person = self.db.get_person_from_handle(self.person.handle)
         for person_ref in person.get_event_ref_list():
             self.assertFalse(person_ref.get_citation_list())
             self.assertFalse(
-                self.db.get_event_from_handle(person_ref.ref).get_citation_list()
+                self.db.get_event_from_handle(
+                    person_ref.require_reference_handle()
+                ).get_citation_list()
             )
         self.db.undo()
         self.assertEqual(self.db.get_number_of_events(), 1)

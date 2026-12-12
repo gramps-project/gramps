@@ -72,10 +72,11 @@ class MatchesEventFilterBase(MatchesFilterBase):
         if self.MEF_filt is None:
             return False
 
-        eventlist = [x.ref for x in object.event_ref_list]
-        for eventhandle in eventlist:
+        for reference in object.event_ref_list:
+            if not reference.ref:
+                continue
             # check if event in event filter
-            event = db.get_event_from_handle(eventhandle)
-            if self.MEF_filt.apply_to_one(db, event):
+            event = db.get_event_from_handle(reference.ref)
+            if event is not None and self.MEF_filt.apply_to_one(db, event):
                 return True
         return False

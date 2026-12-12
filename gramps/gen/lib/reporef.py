@@ -29,6 +29,8 @@ Repository Reference class for Gramps
 # Gramps modules
 #
 # -------------------------------------------------------------------------
+from typing import TYPE_CHECKING
+
 from ..const import GRAMPS_LOCALE as glocale
 from .const import DIFFERENT, EQUAL, IDENTICAL
 from .notebase import NoteBase
@@ -36,6 +38,9 @@ from .privacybase import PrivacyBase
 from .refbase import RefBase
 from .secondaryobj import SecondaryObject
 from .srcmediatype import SourceMediaType
+
+if TYPE_CHECKING:
+    from ..types import RepositoryHandle
 
 _ = glocale.translation.gettext
 
@@ -45,7 +50,7 @@ _ = glocale.translation.gettext
 # RepoRef
 #
 # -------------------------------------------------------------------------
-class RepoRef(SecondaryObject, PrivacyBase, NoteBase, RefBase):
+class RepoRef(SecondaryObject, PrivacyBase, NoteBase, RefBase["RepositoryHandle"]):
     """
     Repository reference class.
     """

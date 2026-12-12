@@ -27,11 +27,16 @@ Place Reference class for Gramps
 # Gramps modules
 #
 # -------------------------------------------------------------------------
+from typing import TYPE_CHECKING
+
 from ..const import GRAMPS_LOCALE as glocale
 from .const import DIFFERENT, EQUAL, IDENTICAL
 from .datebase import DateBase
 from .refbase import RefBase
 from .secondaryobj import SecondaryObject
+
+if TYPE_CHECKING:
+    from ..types import PlaceHandle
 
 _ = glocale.translation.gettext
 
@@ -41,7 +46,7 @@ _ = glocale.translation.gettext
 # PlaceRef
 #
 # -------------------------------------------------------------------------
-class PlaceRef(RefBase, DateBase, SecondaryObject):
+class PlaceRef(RefBase["PlaceHandle"], DateBase, SecondaryObject):
     """
     Place reference class.
 
