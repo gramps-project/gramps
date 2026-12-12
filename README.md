@@ -29,6 +29,12 @@ controls. **Preferences → Appearance** offers two high-contrast palettes,
 text scaling, compact spacing and reduced style transitions. The classic
 workspace remains available.
 
+In **Find a command**, type a command, menu section or shortcut. The count
+distinguishes matches from available actions. Press **Down** to browse, **Up**
+from the first available result to return to search, or **Enter** in the search
+field to run the first enabled match. Long labels wrap and shortcut hints move
+below commands when the window is narrow or text is large.
+
 Please read [**COPYING**](COPYING) first.
 
 Please read [**INSTALL**](INSTALL) if you intend to build from source.
@@ -40,6 +46,12 @@ In **Family Trees**, select a SQLite tree. In the modern workspace, choose
 The check runs locally and can be cancelled. **Open read-only** opens a closed
 tree for review, without upgrading it or setting it to reopen on startup.
 Neither operation establishes that a backup can be restored.
+
+To upgrade a Berkeley DB tree, close all writers, keep an independent backup
+and use a host with Berkeley DB support. Gramps checks its pre-upgrade ZIP,
+converts in a private directory and retains the original files. The destination
+filesystem must support hard links. If a lock or an existing SQLite file stops
+conversion, do not delete it to force a retry. Check the tree and its backups.
 
 With GNU RCS and its `diff` dependency installed, **Archive** records a tree
 revision and **Extract** imports the selected revision into a separate tree.
@@ -53,6 +65,7 @@ use a supported import format to transfer records between separate sessions.
 If Gramps cannot read the complete report or tool settings file, it leaves the
 file in place rather than replacing it with defaults. If another window saved
 changes first, reopen the report or tool to read those choices before editing.
+The verification tool also protects unreadable or externally changed marks.
 
 ```mermaid
 flowchart TD
@@ -68,6 +81,14 @@ flowchart TD
     J --> K{Commit succeeds?}
     K -->|Yes| L[Publish undo and view changes]
     K -->|No| M[Roll back pending work]
+    N[Closed Berkeley tree] --> O{User approves upgrade?}
+    O -->|Yes| P[Write and verify independent ZIP]
+    P --> Q[Convert and upgrade private SQLite stage]
+    Q --> R{Storage valid and source unchanged?}
+    R -->|Yes| S[Publish SQLite and switch backend last]
+    S --> A
+    O -->|No| T[Keep original tree]
+    R -->|No| T
 ```
 
 The [developer guide](docs/developer_guide.rst) covers the storage API,

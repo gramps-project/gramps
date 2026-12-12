@@ -193,6 +193,33 @@ revisions. The XML reader receives only a successful, non-empty binary checkout
 in a disposable directory. Revisions contain records and media references, not
 copies of the media. Keep the source tree and media backups separately.
 
+Storage and cache boundaries
+----------------------------
+
+``DbBsddb.load`` requires write access, explicit upgrade consent and a closed
+source. The desktop prepares a checked ZIP with a unique name. The converter
+streams the Berkeley tables into a private SQLite database on the same volume,
+then opens that database through the ordinary schema upgrader. It checks storage
+after close, rechecks the source and publishes without replacing an existing
+SQLite file. The backend selector changes last. ``DbUpgradeRequiredError``
+signals the switch to the caller, which must reopen SQLite without further
+upgrade authority. This is not a general locking protocol: no other programme
+should use the legacy tree during conversion.
+
+``read_legacy_value`` reads one historical value and limits global lookups to
+legacy sets and byte-string conversion, plus ``Researcher`` for SQLite metadata
+only. This compatibility reader does not make an unknown database trustworthy.
+Verification marks retain the original file format. A newer digest, a redirected
+file or an incomplete read prevents replacement. The comparison is optimistic;
+it does not provide inter-process locking.
+
+``CacheProxyDb`` is for read-only work. It keys entries by record class and
+handle. ``clear_cache(handle)`` invalidates all cached classes for that handle,
+including filtered or missing results. ``clear_cache()`` releases the entire
+cache. The verification tool scopes its separate person and family caches to
+weak references to their source database. A successful ``LRU`` lookup promotes
+the entry; membership checks do not. Iteration uses an ordered snapshot.
+
 Windows test isolation
 ----------------------
 

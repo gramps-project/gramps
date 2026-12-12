@@ -22,9 +22,13 @@ Tests for the referents utilities in gramps.gen.utils.db.
 """
 
 import unittest
+from unittest.mock import Mock
 
 from ...db import DbTxn
 from ...db.utils import make_database
+from ...proxy.cache import CacheProxyDb
+from ...types import NoteHandle, PersonHandle
+from ..lru import LRU
 from ...lib import (
     Citation,
     DNAMatch,
@@ -52,6 +56,52 @@ def _attach(obj, citation_handle, note_handle, media_handle):
     media_ref = MediaRef()
     media_ref.set_reference_handle(media_handle)
     obj.add_media_reference(media_ref)
+
+
+# -------------------------------------------------------------------------
+# LookupCacheTest
+# -------------------------------------------------------------------------
+class LookupCacheTest(unittest.TestCase):
+    """Exercise ordering, release and isolation of report and list lookups."""
+
+    def test_recency_iteration_and_release(self) -> None:
+        """Reads protect entries, including during a nested iteration."""
+        cache: LRU[int, str] = LRU(2)
+        cache[1], cache[2] = "one", "two"
+        self.assertEqual(cache[1], "one")
+        cache[3] = "three"
+        self.assertNotIn(2, cache)
+        self.assertEqual(cache.items(), [(1, "one"), (3, "three")])
+        self.assertEqual([cache[key] for key in cache.iterkeys()], ["one", "three"])
+        cache[1] = "changed"
+        self.assertEqual(list(cache), ["three", "changed"])
+        self.assertEqual(list(cache.iteritems()), [(3, "three"), (1, "changed")])
+        first = cache.data[3]
+        last = cache.data[1]
+        cache.clear()
+        self.assertIsNone(first.next)
+        self.assertIsNone(last.prev)
+        self.assertEqual(cache.keys(), [])
+        self.assertEqual(cache.values(), [])
+
+    def test_report_cache_isolates_types_and_missing_records(self) -> None:
+        """The same handle in two tables cannot bypass filtering or return another type."""
+        database = Mock()
+        database.get_person_from_handle.side_effect = [Person(), None]
+        database.get_note_from_handle.return_value = Note("fictional")
+        cache = CacheProxyDb(database)
+        person = PersonHandle("shared")
+        note = NoteHandle("shared")
+        self.assertIsInstance(cache.get_person_from_handle(person), Person)
+        self.assertIsInstance(cache.get_note_from_handle(note), Note)
+        cache.clear_cache(person)
+        cache.clear_cache(person)
+        self.assertIsNone(cache.get_person_from_handle(person))
+        self.assertIsNone(cache.get_person_from_handle(person))
+        self.assertIsInstance(cache.get_note_from_handle(note), Note)
+        self.assertEqual(database.get_person_from_handle.call_count, 2)
+        self.assertEqual(database.get_note_from_handle.call_count, 2)
+        cache.clear_cache()
 
 
 class ReferentsTest(unittest.TestCase):

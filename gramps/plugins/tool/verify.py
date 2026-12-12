@@ -51,6 +51,7 @@ import pickle
 import statistics
 from hashlib import md5, sha256
 from pathlib import Path
+from weakref import ReferenceType, ref
 
 # ------------------------------------------------------------------------
 #
@@ -81,6 +82,8 @@ from gramps.gen.lib import (
 )
 from gramps.gen.lib.family import Family
 from gramps.gen.lib.serialize import read_legacy_value
+from gramps.gen.types import FamilyHandle, PersonHandle
+from gramps.gen.db.base import DbReadBase
 from gramps.gen.lib.date import Today
 from gramps.gui.editors import EditPerson, EditFamily
 from gramps.gen.utils.db import family_name
@@ -314,44 +317,50 @@ class VerifyPerson:
 
 _person_cache_size = 20000
 _family_cache_size = 10000
-_person_cache = LRU(_person_cache_size + 1)
-_family_cache = LRU(_family_cache_size + 1)
+_person_cache: LRU[tuple[ReferenceType[DbReadBase], PersonHandle], VerifyPerson] = LRU(
+    _person_cache_size + 1
+)
+_family_cache: LRU[tuple[ReferenceType[DbReadBase], FamilyHandle], VerifyFamily] = LRU(
+    _family_cache_size + 1
+)
 _today = Today().get_sort_value()
 
 
-def find_person(db, handle):
+def find_person(db: DbReadBase, handle: PersonHandle) -> VerifyPerson:
     """find a person, given a handle"""
-    if handle not in _person_cache:
+    key = (ref(db), handle)
+    if key not in _person_cache:
         person = db.get_person_from_handle(handle)
         verify_person = VerifyPerson(db, person)
-        _person_cache[handle] = verify_person
-    return _person_cache[handle]
+        _person_cache[key] = verify_person
+    return _person_cache[key]
 
 
-def find_family(db, handle):
+def find_family(db: DbReadBase, handle: FamilyHandle) -> VerifyFamily:
     """find a family, given a handle"""
-    if handle not in _family_cache:
+    key = (ref(db), handle)
+    if key not in _family_cache:
         family = db.get_family_from_handle(handle)
         verify_family = VerifyFamily(db, family)
-        _family_cache[handle] = verify_family
-    return _family_cache[handle]
+        _family_cache[key] = verify_family
+    return _family_cache[key]
 
 
-def preload_person_cache(db):
+def preload_person_cache(db: DbReadBase) -> None:
     """puts all existing people in the cache"""
     for person in db.iter_people():
         verify_person = VerifyPerson(db, person)
-        _person_cache[person.get_handle()] = verify_person
+        _person_cache[ref(db), person.get_handle()] = verify_person
 
 
-def preload_family_cache(db):
+def preload_family_cache(db: DbReadBase) -> None:
     """puts all existing families in the cache"""
     for family in db.iter_families():
         verify_family = VerifyFamily(db, family)
-        _family_cache[family.get_handle()] = verify_family
+        _family_cache[ref(db), family.get_handle()] = verify_family
 
 
-def clear_cache():
+def clear_cache() -> None:
     """clear the cache"""
     _person_cache.clear()
     _family_cache.clear()
@@ -907,11 +916,15 @@ class Verify(tool.Tool, ManagedWindow, UpdateCallback):
         try:
             if self.db.get_number_of_people() <= _person_cache_size:
                 for person in self.db.iter_people():
-                    _person_cache[person.handle] = VerifyPerson(self.db, person)
+                    _person_cache[ref(self.db), person.handle] = VerifyPerson(
+                        self.db, person
+                    )
                     yield "cache"
             if self.db.get_number_of_families() <= _family_cache_size:
                 for family in self.db.iter_families():
-                    _family_cache[family.handle] = VerifyFamily(self.db, family)
+                    _family_cache[ref(self.db), family.handle] = VerifyFamily(
+                        self.db, family
+                    )
                     yield "cache"
             family_handles = set(self.db.get_family_handles())
             family_args = [
@@ -943,7 +956,7 @@ class Verify(tool.Tool, ManagedWindow, UpdateCallback):
             ]
             for person in self.db.iter_people():
                 verify_person = VerifyPerson(self.db, person)
-                _person_cache[verify_person.get_handle()] = verify_person
+                _person_cache[ref(self.db), verify_person.get_handle()] = verify_person
                 for handle in verify_person.get_family_handle_list():
                     if handle in family_handles:
                         self.process_family(

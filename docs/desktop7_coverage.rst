@@ -136,6 +136,17 @@ original Berkeley files. Do not mix them with a newer SQLite tree for recovery;
 restore a complete original archive into a separate directory instead. If the
 converter finds a lock, SQLite file or journal, investigate it before retrying.
 
+``LookupCacheTest`` checks bounded recency, iteration, release and same-handle
+records of different types. ``VerificationMarkTest`` uses distinct mock database
+owners and two editors of the same disposable mark file. ``StorageContractTest``
+checks both metadata representations and rejects incomplete legacy records.
+
+The Linux compatibility job also runs a separate command palette under Xvfb
+and a private D-Bus session. An AT-SPI client locates that process, reads two
+fictional command labels, edits the search field and observes the result count
+change. This tests an accessibility interface, not spoken output or every
+control on other platforms.
+
 Limits of the checks
 --------------------
 

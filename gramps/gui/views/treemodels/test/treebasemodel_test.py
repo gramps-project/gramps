@@ -38,10 +38,26 @@ post-fix it returns silently.
 import unittest
 
 from ..treebasemodel import TreeBaseModel
+from ..basemodel import BaseModel
+from unittest.mock import patch
 
 
 class TreeBaseModelReverseOrderTest(unittest.TestCase):
     """Bug 0013214 regression."""
+
+    def test_disabled_cache_does_not_index_an_absent_entry(self) -> None:
+        """Both disabled capacities allow writes to be skipped without a KeyError."""
+        for capacity in (0, 1, 2):
+            with patch.object(BaseModel, "_CACHE_SIZE", capacity):
+                model = BaseModel()
+            model._in_build = False
+            model.set_cached_value("fictional", 1, "label")
+            self.assertEqual(
+                model.get_cached_value("fictional", 1),
+                (True, "label") if capacity > 1 else (False, None),
+            )
+            model.clear_cache()
+            self.assertEqual(model.get_cached_value("fictional", 1), (False, None))
 
     def test_reverse_order_with_empty_tree_does_not_raise(self):
         """Empty self.tree must short-circuit, not KeyError."""

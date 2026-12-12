@@ -17,6 +17,14 @@ Desktop edition 7.0.0 — 12 December 2026
 * fix(merge): Restore the translated Merged Gramps ID attribute for new person
   merges without renaming any existing attributes.
 * perf(database): Use per-record-type sets to filter bulk notifications.
+* fix(cache): Keep report lookups separate by record type and verification
+  results separate by tree. Promote recent reads, avoid disabled-cache errors
+  in lists and give nested relationship traversals independent cursors.
+* feat(accessibility): Expose matching and available commands to assistive
+  technology, wrap long labels and return to search from the first result.
+* fix(storage): Restrict stored legacy values, preserve the original owner
+  metadata and refuse to overwrite unreadable or stale verification marks.
+* build(wheel): Read version literals without running application code.
 * fix(repair): Preserve short citation handles and convert old media source
   references before checking links. Report conversions and actual duplicate
   spouse links. Index citation, media, note and tag handles during repair.

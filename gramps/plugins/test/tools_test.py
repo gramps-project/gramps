@@ -84,6 +84,26 @@ def check_res(out, err, expected, do_out=True):
 class VerificationMarkTest(unittest.TestCase):
     """Exercise the original mark file contract without opening a GUI or tree."""
 
+    def test_verification_lookups_are_tree_specific(self) -> None:
+        """Concurrent verification windows must not exchange same-handle people."""
+        from gramps.gen.lib import Person
+        from gramps.gen.types import PersonHandle
+        from gramps.plugins.tool.verify import clear_cache, find_person
+
+        clear_cache()
+        self.addCleanup(clear_cache)
+        first, second = Mock(), Mock()
+        handle = PersonHandle("fictional")
+        for database, name in ((first, "Rowan"), (second, "Morgan")):
+            person = Person()
+            person.set_handle(handle)
+            person.get_primary_name().set_first_name(name)
+            database.get_person_from_handle.return_value = person
+        self.assertIn("Rowan", find_person(first, handle).name)
+        self.assertIn("Morgan", find_person(second, handle).name)
+        self.assertIn("Rowan", find_person(first, handle).name)
+        first.get_person_from_handle.assert_called_once()
+
     def test_stale_windows_and_repeated_saves(self) -> None:
         """Only the editor that loaded the current bytes may replace them."""
         from gramps.plugins.tool.verify import VerifyResults

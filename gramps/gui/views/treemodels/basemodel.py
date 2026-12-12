@@ -29,6 +29,8 @@ from gramps.gen.config import config
 
 
 class BaseModel:
+    _in_build: bool = False
+
     # LRU cache size
     _CACHE_SIZE = config.get("interface.treemodel-cache-size")
 
@@ -61,21 +63,22 @@ class BaseModel:
         Get the value of a "col". col may be a number (position in a model)
         or a name (special value used by view).
         """
-        if handle in self.lru_data and col in self.lru_data[handle]:
-            # print("hit", handle, col)
-            return (True, self.lru_data[handle][col])
-        # print("MISS", handle, col)
+        if handle in self.lru_data:
+            values = self.lru_data[handle]
+            if col in values:
+                return (True, values[col])
         return (False, None)
 
     def set_cached_value(self, handle, col, data):
         """
         Set the data associated with handle + col.
         """
-        if not self._in_build:
-            if self.lru_data.count > 0:
-                if handle not in self.lru_data:
-                    self.lru_data[handle] = {}
-                self.lru_data[handle][col] = data
+        if self._in_build or self.lru_data.count <= 1:
+            return
+        if handle in self.lru_data:
+            self.lru_data[handle][col] = data
+        else:
+            self.lru_data[handle] = {col: data}
 
     ## Cached Path's for TreeView:
     def get_cached_path(self, handle):

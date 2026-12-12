@@ -24,163 +24,135 @@
 Least recently used algorithm
 """
 
+# -------------------------------------------------------------------------
+# Standard Python modules
+# -------------------------------------------------------------------------
+from __future__ import annotations
 
-class Node:
-    """
-    Node to be stored in the LRU structure
-    """
+from collections.abc import Hashable, Iterator
+from typing import Generic, TypeVar
 
-    def __init__(self, prev, value):
+Key = TypeVar("Key", bound=Hashable)
+Value = TypeVar("Value")
+
+
+# -------------------------------------------------------------------------
+# Node
+# -------------------------------------------------------------------------
+class Node(Generic[Key, Value]):
+    """One cache entry, linked from least to most recently used."""
+
+    __slots__ = ("prev", "value", "next")
+
+    def __init__(self, prev: Node[Key, Value] | None, value: tuple[Key, Value]) -> None:
+        """Create a detached entry or extend an existing chain."""
         self.prev = prev
         self.value = value
-        self.next = None
+        self.next: Node[Key, Value] | None = None
 
 
-class LRU:
-    """
-    Implementation of a length-limited O(1) LRU cache
-    """
+# -------------------------------------------------------------------------
+# LRU
+# -------------------------------------------------------------------------
+class LRU(Generic[Key, Value]):
+    """Bounded cache with constant-time reads, promotion and eviction."""
 
-    def __init__(self, count):
-        """
-        Set count to 0 or 1 to disable.
-        """
+    def __init__(self, count: int) -> None:
+        """Use zero or one to disable caching, as in the original preferences."""
         self.count = count
-        self.data = {}
-        self.first = None
-        self.last = None
+        self.data: dict[Key, Node[Key, Value]] = {}
+        self.first: Node[Key, Value] | None = None
+        self.last: Node[Key, Value] | None = None
 
-    def __contains__(self, obj):
-        """
-        Return True if the object is contained in the LRU
-        """
+    def __contains__(self, obj: object) -> bool:
+        """Check presence without changing recency."""
         return obj in self.data
 
-    def __getitem__(self, obj):
-        """
-        Return item associated with Obj
-        """
-        return self.data[obj].value[1]
+    def _detach(self, node: Node[Key, Value]) -> None:
+        """Remove both links, including the sole entry or either endpoint."""
+        if node.prev is None:
+            self.first = node.next
+        else:
+            node.prev.next = node.next
+        if node.next is None:
+            self.last = node.prev
+        else:
+            node.next.prev = node.prev
+        node.prev = node.next = None
 
-    def __setitem__(self, obj, val):
-        """
-        Set the item in the LRU, removing an old entry if needed
-        """
-        if self.count <= 1:  # Disabled
+    def _append(self, node: Node[Key, Value]) -> None:
+        """Record a new most-recent entry."""
+        node.prev = self.last
+        if self.last is None:
+            self.first = node
+        else:
+            self.last.next = node
+        self.last = node
+
+    def __getitem__(self, obj: Key) -> Value:
+        """Promote a successful read without allocating a replacement node."""
+        node = self.data[obj]
+        if node is not self.last:
+            self._detach(node)
+            self._append(node)
+        return node.value[1]
+
+    def __setitem__(self, obj: Key, val: Value) -> None:
+        """Replace or insert an entry and enforce the configured bound."""
+        if self.count <= 1:
+            self.clear()
             return
-        if obj in self.data:
-            del self[obj]
-        nobj = Node(self.last, (obj, val))
-        if self.first is None:
-            self.first = nobj
-        if self.last:
-            self.last.next = nobj
-        self.last = nobj
-        self.data[obj] = nobj
-        if len(self.data) > self.count:
-            if self.first == self.last:
-                self.first = None
-                self.last = None
-                return
-            lnk = self.first
-            lnk.next.prev = None
-            self.first = lnk.next
-            lnk.next = None
-            if lnk.value[0] in self.data:
-                del self.data[lnk.value[0]]
-            del lnk
-
-    def __delitem__(self, obj):
-        """
-        Delete the object from the LRU
-        """
-        nobj = self.data[obj]
-        if nobj.prev:
-            nobj.prev.next = nobj.next
+        node = self.data.get(obj)
+        if node is None:
+            node = Node(None, (obj, val))
+            self.data[obj] = node
         else:
-            self.first = nobj.next
-        if nobj.next:
-            nobj.next.prev = nobj.prev
-        else:
-            self.last = nobj.prev
-        del self.data[obj]
+            self._detach(node)
+            node.value = (obj, val)
+        self._append(node)
+        while len(self.data) > self.count and self.first is not None:
+            del self[self.first.value[0]]
 
-    def __iter__(self):
-        """
-        Iterate over the LRU
-        """
-        cur = self.first
-        while cur is not None:
-            cur2 = cur.next
-            yield cur.value[1]
-            cur = cur2
-        raise StopIteration
+    def __delitem__(self, obj: Key) -> None:
+        """Forget a single entry."""
+        self._detach(self.data.pop(obj))
 
-    def iteritems(self):
-        """
-        Return items in the LRU using a generator
-        """
-        cur = self.first
-        while cur is not None:
-            cur2 = cur.next
-            yield cur.value
-            cur = cur2
-        raise StopIteration
+    def __iter__(self) -> Iterator[Value]:
+        """Iterate values from least to most recently used."""
+        return self.itervalues()
 
-    def iterkeys(self):
-        """
-        Return keys in the LRU using a generator
-        """
-        return iter(self.data)
+    def iteritems(self) -> Iterator[tuple[Key, Value]]:
+        """Allow reads and eviction during iteration without revisiting entries."""
+        return iter(self.items())
 
-    def itervalues(self):
-        """
-        Return items and keys in the LRU using a generator
-        """
-        for data in self.items():
-            yield data[1]
+    def iterkeys(self) -> Iterator[Key]:
+        """Iterate a snapshot of cache keys."""
+        return iter(self.keys())
 
-    def keys(self):
-        """
-        Return all keys
-        """
-        return [data[0] for data in self.items()]
+    def itervalues(self) -> Iterator[Value]:
+        """Iterate a snapshot of cached values."""
+        return iter(self.values())
 
-    def values(self):
-        """
-        Return all values
-        """
-        return [data[1] for data in self.items()]
+    def keys(self) -> list[Key]:
+        """List cache keys in recency order."""
+        return [key for key, _value in self.items()]
 
-    def items(self):
-        """
-        Return all items
-        """
-        return [data[0] for data in self.items()]
+    def values(self) -> list[Value]:
+        """List cached values in recency order."""
+        return [value for _key, value in self.items()]
 
-    def clear(self):
-        """
-        Empties LRU
-        """
-        # Step through the doubly linked list, setting prev and next to None.
-        # This ensures that each node is unreachable and therefore eligible for
-        # garbage collection. "del" is also called for each node, but it is
-        # unclear whether this actually has any effect, of just removes the
-        # binding to nobj
-        nobj = self.first
-        # The references first and last are removed so that the nodes are not
-        # reachable from these
-        self.first = None
-        self.last = None
-        # The references from self.data are removed
+    def items(self) -> list[tuple[Key, Value]]:
+        """Snapshot the linked entries without affecting recency."""
+        entries = []
+        node = self.first
+        while node is not None:
+            entries.append(node.value)
+            node = node.next
+        return entries
+
+    def clear(self) -> None:
+        """Release cached objects immediately, breaking all node cycles."""
+        for node in self.data.values():
+            node.prev = node.next = None
+        self.first = self.last = None
         self.data.clear()
-        while nobj is not None and nobj.next is not None:
-            # each node except the last is processed
-            nobj.next.prev = None
-            nextobj = nobj.next
-            nobj.next = None
-            del nobj
-            nobj = nextobj
-        if nobj is not None:
-            # The last node is processed
-            del nobj
