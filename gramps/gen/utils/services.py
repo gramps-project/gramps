@@ -240,7 +240,14 @@ SERVICES = (
             "Check for missing sources, citations and media after conversion. Keep the original."
         ),
     ),
-    Service("Trove", "trove.nla.gov.au", guidance=_KEY),
+    Service(
+        "Trove",
+        "trove.nla.gov.au",
+        guidance=_(
+            "Search newspaper and gazette listings with your own approved Trove API key. Citations keep the article link, not the listing text."
+        ),
+        search="trove",
+    ),
     Service(
         "Open Archives / Open Archieven",
         "www.openarchieven.nl/en/",
@@ -264,7 +271,12 @@ SERVICES = (
         search="discovery",
     ),
     Service(
-        "US National Archives Catalog / NARA", "catalog.archives.gov", guidance=_KEY
+        "US National Archives Catalog / NARA",
+        "catalog.archives.gov",
+        guidance=_(
+            "Search archival descriptions with your own National Archives Catalog API key. No images or files are downloaded."
+        ),
+        search="nara",
     ),
     Service(
         "Library of Congress",
@@ -275,7 +287,14 @@ SERVICES = (
         search="library",
     ),
     Service("Digital Public Library of America / DPLA", "dp.la", guidance=_KEY),
-    Service("Europeana", "www.europeana.eu", guidance=_KEY),
+    Service(
+        "Europeana",
+        "www.europeana.eu",
+        guidance=_(
+            "Search collection titles and contributing institutions with your own Europeana API key. Check rights on the item page."
+        ),
+        search="europeana",
+    ),
     Service(
         "Archives Portal Europe", "www.archivesportaleurope.net", guidance=_ARCHIVE
     ),

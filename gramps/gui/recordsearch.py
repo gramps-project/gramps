@@ -57,7 +57,9 @@ from gramps.gen.utils.hints import (
     visible_hint,
 )
 from gramps.gen.utils.recordsearch import (
+    KEYED_METHODS,
     PAGE_SIZE,
+    CatalogueKey,
     SearchHit,
     SearchPage,
     SearchQuery,
@@ -84,6 +86,14 @@ _METHODS = {
     "paperspast": _("DigitalNZ · Papers Past subset"),
     "riksarkivet": _("Riksarkivet · Swedish archives"),
     "finna": _("Finna · Finnish collections"),
+    "trove": _("Trove · newspapers and gazettes"),
+    "europeana": _("Europeana · collections"),
+    "nara": _("US National Archives · catalogue"),
+}
+_ACCESS_LINKS = {
+    "trove": "https://trove.nla.gov.au/about/create-something/using-api",
+    "nara": "https://www.archives.gov/research/catalog/help/api",
+    "europeana": "https://europeana.atlassian.net/wiki/spaces/EF/pages/2462351393",
 }
 _DECISIONS = {
     "ignored": _("Ignored"),
@@ -146,16 +156,18 @@ def _fetch(
     token: Event,
     query: SearchQuery | str,
     offset: int,
+    access: CatalogueKey | None = None,
 ) -> None:
     """Run the network operation without accessing GTK, a tree or a session."""
     page = None
     error = ""
     try:
-        page = (
-            load_participants(query, token)
-            if isinstance(query, str)
-            else search_records(query, offset, token)
-        )
+        if isinstance(query, str):
+            page = load_participants(query, token)
+        elif access is None:
+            page = search_records(query, offset, token)
+        else:
+            page = search_records(query, offset, token, access=access)
     except ValidationError as failure:
         error = str(failure)
     except Exception:
@@ -198,6 +210,7 @@ class RecordSearch(Gtk.Box):
         self.listing: tuple[SearchPage, str] | None = None
         self.selection = ""
         self.offset = 0
+        self.cursors: dict[int, str] = {}
         self.rows: list[tuple[SearchHit, dict[str, Any], str]] = []
         self.pack_start(_label(_("Search public records"), True), False, False, 0)
         self.pack_start(
@@ -217,6 +230,9 @@ class RecordSearch(Gtk.Box):
         self.fields = _actions()
         self.pack_start(self.fields, False, False, 0)
         self.entries: dict[str, Gtk.Entry] = {}
+        self.key_field: tuple[str, Gtk.Entry] | None = None
+        self.access_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.pack_start(self.access_box, False, False, 0)
         self.consent = Gtk.CheckButton()
         self.consent.set_size_request(-1, 44)
         self.consent_text = _label("")
@@ -263,6 +279,7 @@ class RecordSearch(Gtk.Box):
             for signal in ("no-database", "database-changed")
         ]
         self.connect("destroy", self.cb_destroy)
+        self.connect("unmap", self.cb_unmap)
 
     def cb_scope(self, *args: Any) -> None:
         """Discard even manually entered fields when the selected person changes."""
@@ -272,6 +289,8 @@ class RecordSearch(Gtk.Box):
     def cb_destroy(self, widget: Gtk.Widget) -> None:
         """Detach listeners and prevent late requests from reaching another tree."""
         self.closed = True
+        self.clear_key()
+        self.cursors.clear()
         if self.token is not None:
             self.token.set()
         if self.history and self.subscription is not None:
@@ -281,8 +300,75 @@ class RecordSearch(Gtk.Box):
         self.review = self.context = self.page = None
         self.rows.clear()
 
+    def cb_unmap(self, widget: Gtk.Widget) -> None:
+        """Forget authenticated searches when the researcher leaves this panel."""
+        if self.key_field and not self.closed:
+            self.clear_key()
+            self.invalidate("")
+
+    def clear_key(self) -> None:
+        """Reset the GTK entry before retiring an authenticated search."""
+        if self.key_field:
+            self.key_field[1].set_text("")
+
+    def show_access(self, method: str) -> None:
+        """Keep masked credentials outside the serialisable search fields."""
+        entry = Gtk.Entry()
+        entry.set_visibility(False)
+        entry.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+        entry.set_max_length(257)
+        entry.set_width_chars(14)
+        entry.set_size_request(-1, 44)
+        title = _("API key for %s") % _METHODS[method]
+        entry.get_accessible().set_name(title)
+        caption = _label(title)
+        caption.set_mnemonic_widget(entry)
+        self.key_field = (method, entry)
+        entry.connect("changed", self.cb_edit)
+        entry.connect("activate", self.cb_activate)
+        self.access_box.pack_start(caption, False, False, 0)
+        self.access_box.pack_start(entry, False, False, 0)
+        self.access_box.pack_start(
+            _label(
+                _(
+                    "Use only your authorised API key, not a password. Gramps does not save it. Clear the search or leave this panel to remove it."
+                )
+            ),
+            False,
+            False,
+            0,
+        )
+        links = _actions()
+        help_link = Gtk.LinkButton.new_with_label(
+            _ACCESS_LINKS[method], _("API access and terms")
+        )
+        help_link.set_size_request(-1, 44)
+        links.add(help_link)
+        if method == "trove":
+            trove = Gtk.LinkButton.new_with_label(
+                "https://trove.nla.gov.au/", _("Data sourced from Trove")
+            )
+            trove.set_size_request(-1, 44)
+            links.add(trove)
+        elif method == "nara":
+            self.access_box.pack_start(
+                _label(
+                    _(
+                        "This product uses the National Archives Catalog API but is not endorsed or certified by the National Archives and Records Administration."
+                    )
+                ),
+                False,
+                False,
+                0,
+            )
+        self.access_box.pack_start(links, False, False, 0)
+        self.access_box.show_all()
+
     def cb_method(self, combo: Gtk.ComboBoxText) -> None:
         """Create only the fields submitted for this exact search method."""
+        self.clear_key()
+        self.key_field = None
+        _clear(self.access_box)
         self.invalidate("")
         _clear(self.fields)
         self.entries.clear()
@@ -325,10 +411,19 @@ class RecordSearch(Gtk.Box):
             self.entries[key] = entry
             self.fields.add(box)
         self.fields.show_all()
-        prompt = (
-            _("Send these fields to %s when I request a page of results.")
-            % _METHODS[method]
-        )
+        if method in KEYED_METHODS:
+            self.show_access(method)
+            prompt = (
+                _(
+                    "Send these terms and my API key to %s only when I request a page. Each request may count towards my quota."
+                )
+                % _METHODS[method]
+            )
+        else:
+            prompt = (
+                _("Send these fields to %s when I request a page of results.")
+                % _METHODS[method]
+            )
         self.consent_text.set_text(prompt)
         self.consent.get_accessible().set_name(prompt)
 
@@ -339,7 +434,8 @@ class RecordSearch(Gtk.Box):
 
     def cb_edit(self, entry: Gtk.Entry) -> None:
         """Do not transfer previous consent to new data."""
-        self.invalidate("")
+        if not self.closed:
+            self.invalidate("")
 
     def cb_activate(self, entry: Gtk.Entry) -> None:
         """Permit keyboard submission only with current consent."""
@@ -359,6 +455,7 @@ class RecordSearch(Gtk.Box):
         if self.token is not None:
             self.token.set()
         self.token = self.review = self.context = self.page = None
+        self.cursors.clear()
         self.listing = None
         self.selection = ""
         self.rows.clear()
@@ -375,6 +472,7 @@ class RecordSearch(Gtk.Box):
         if self.listing is not None:
             self.cb_back(button)
             return
+        self.clear_key()
         self.invalidate(_("Search cancelled. Any reply will be discarded."))
 
     def scope(self) -> tuple[Any, PersonHandle | None]:
@@ -388,13 +486,26 @@ class RecordSearch(Gtk.Box):
         if self.closed or self.token is not None or not self.consent.get_active():
             return
         try:
+            if not offset:
+                self.cursors.clear()
             query = SearchQuery(
                 self.method.get_active_id(),
+                cursor=self.cursors.get(offset, ""),
                 **{
                     key: entry.get_text().strip() for key, entry in self.entries.items()
                 },
             )
             query.parameters(offset)
+            access = None
+            if self.key_field:
+                method, entry = self.key_field
+                access = CatalogueKey(method, entry.get_text())
+            if query.method in KEYED_METHODS and (
+                access is None or access.method != query.method
+            ):
+                raise ValidationError(
+                    _("Enter a valid API key for the selected service.")
+                )
             database, active = self.scope()
             if self.context is not None and self.context != (database, active):
                 self.invalidate(_("Selection changed. Review the search fields again."))
@@ -417,7 +528,7 @@ class RecordSearch(Gtk.Box):
         self.listing = None
         self.selection = ""
         self.offset = offset
-        self.start_loading(query)
+        self.start_loading(query, access)
 
     def cb_people(self, button: Gtk.Button, hit: SearchHit) -> None:
         """Send only a record key, with a separate action for each listing."""
@@ -454,7 +565,9 @@ class RecordSearch(Gtk.Box):
         self.listing = None
         self.render()
 
-    def start_loading(self, query: SearchQuery | str) -> None:
+    def start_loading(
+        self, query: SearchQuery | str, access: CatalogueKey | None = None
+    ) -> None:
         """Use a reserved worker for one request, never an automatic follow-up."""
         self.token, self.page = Event(), None
         self.rows.clear()
@@ -469,7 +582,7 @@ class RecordSearch(Gtk.Box):
         try:
             Thread(
                 target=_fetch,
-                args=(ref(self), self.token, query, self.offset),
+                args=(ref(self), self.token, query, self.offset, access),
                 daemon=True,
             ).start()
         except RuntimeError:
@@ -509,6 +622,19 @@ class RecordSearch(Gtk.Box):
                 self.cb_back(self.cancel)
             self.status.set_text(error)
             return
+        if page.next_offset is not None and page.next_cursor:
+            previous = {
+                index: value
+                for index, value in self.cursors.items()
+                if index <= self.offset
+            }
+            if page.next_cursor in previous.values():
+                self.invalidate(
+                    _("The service repeated a page. Narrow the search and try again.")
+                )
+                return
+            previous[page.next_offset] = page.next_cursor
+            self.cursors = previous
         self.render()
 
     def cb_filter(self, button: Gtk.CheckButton) -> None:
@@ -553,6 +679,14 @@ class RecordSearch(Gtk.Box):
         }
         if not page.total:
             message = _("No records found. Try a different spelling or fewer details.")
+        elif (
+            not self.listing
+            and page.next_offset is None
+            and self.offset + len(page.hits) + page.omitted < page.total
+        ):
+            message += " " + _(
+                "More records may exist. Narrow the search to see other results."
+            )
         if self.listing:
             self.results.pack_start(
                 _button(_("Back to listings"), self.cb_back), False, False, 0

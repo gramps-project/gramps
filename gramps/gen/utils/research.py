@@ -148,7 +148,11 @@ class SearchReview:
                 )
         source = Source()
         source.set_privacy(True)
-        source.set_title("%s · %s" % (hit.record.provider, hit.title))
+        source.set_title(
+            _("Trove · newspaper article %s") % hit.record.identifier
+            if hit.record.provider == "Trove"
+            else "%s · %s" % (hit.record.provider, hit.title)
+        )
         source.set_publication_info(
             _("Catalogue entry retrieved %s; original not verified.") % hit.retrieved
         )

@@ -387,7 +387,7 @@ class ConfigureDialog(ManagedWindow):
         """Retain geometry without a second unreported save after confirmed persistence."""
         if not self.__persist_on_close:
             ManagedWindow._save_size(self)
-        elif self.width_key is not None:
+        elif self.width_key is not None and self.height_key is not None:
             width, height = self.window.get_size()
             config.set(self.width_key, width)
             config.set(self.height_key, height)

@@ -17,14 +17,14 @@
 # along with this program; if not, write to the Free Software
 # Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 #
-"""Explicit, anonymous catalogue searches with no tree or account access."""
+"""Explicit read-only catalogue requests without access to a tree or browser."""
 
 # -------------------------------------------------------------------------
 # Standard Python modules
 # -------------------------------------------------------------------------
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from http.client import HTTPException, HTTPResponse
 import json
@@ -58,6 +58,14 @@ _ENDPOINTS = {
     "paperspast": "https://api.digitalnz.org/v3/records.json",
     "riksarkivet": "https://data.riksarkivet.se/api/records",
     "finna": "https://api.finna.fi/v1/search",
+    "trove": "https://api.trove.nla.gov.au/v3/result",
+    "nara": "https://catalog.archives.gov/api/v2/records/search",
+    "europeana": "https://api.europeana.eu/record/v2/search.json",
+}
+KEYED_METHODS = frozenset(("trove", "nara", "europeana"))
+_CURSORS = {
+    "trove": re.compile(r"[A-Za-z0-9+/_=-]{1,512}"),
+    "nara": re.compile(r"[1-9][0-9]{0,18}"),
 }
 _LOCK = Lock()
 _NEXT: dict[str, float] = {}
@@ -67,6 +75,21 @@ _ARCHIVE_URL = re.compile(
 )
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\ud800-\udfff]")
 _INVALID = _("The service returned an unexpected response. No records were added.")
+
+
+@dataclass(frozen=True)
+class CatalogueKey:
+    """One service's transient header, never a query parameter or review input."""
+
+    method: str
+    value: str = field(repr=False)
+
+    def __post_init__(self) -> None:
+        """Reject whitespace, header controls and unknown services."""
+        if self.method not in KEYED_METHODS or not re.fullmatch(
+            r"[!-~]{8,256}", self.value
+        ):
+            raise ValidationError(_("Enter a valid API key for the selected service."))
 
 
 # -------------------------------------------------------------------------
@@ -81,6 +104,7 @@ class SearchQuery:
     surname: str = ""
     birth: str = ""
     death: str = ""
+    cursor: str = field(default="", repr=False)
 
     def parameters(self, offset: int = 0) -> dict[str, str]:
         """Validate the chosen contract and reject hidden or unrelated fields."""
@@ -96,8 +120,34 @@ class SearchQuery:
             )
             or (self.method != "wiki" and (self.surname or self.death))
             or (self.method not in ("match", "wiki") and self.birth)
+            or (self.cursor and (not offset or self.method not in _CURSORS))
+            or (
+                offset
+                and self.method in _CURSORS
+                and not _CURSORS[self.method].fullmatch(self.cursor)
+            )
         ):
             raise ValidationError(_("Check the search terms and page number."))
+        if self.method == "trove":
+            return {
+                "q": self.terms,
+                "category": "newspaper",
+                "encoding": "json",
+                "n": str(PAGE_SIZE),
+                "s": self.cursor or "*",
+            }
+        if self.method == "nara":
+            return {
+                "q": self.terms,
+                "limit": str(PAGE_SIZE),
+                "searchAfter": self.cursor or "*",
+            }
+        if self.method == "europeana":
+            return {
+                "query": self.terms,
+                "start": str(offset + 1),
+                "rows": str(PAGE_SIZE),
+            }
         if self.method == "match":
             if offset or not re.fullmatch(r"[1-9][0-9]{3}", self.birth):
                 raise ValidationError(_("Enter a four-digit birth year."))
@@ -226,6 +276,7 @@ class SearchPage:
     total: int
     omitted: int
     next_offset: int | None
+    next_cursor: str = field(default="", repr=False)
 
 
 def _text(value: object, maximum: int = 512) -> str:
@@ -655,8 +706,73 @@ def _finna_hit(row: dict[str, Any]) -> SearchHit:
     )
 
 
-def parse_page(method: str, payload: Any, offset: int = 0) -> SearchPage:
+def _trove_hit(row: dict[str, Any]) -> SearchHit:
+    """Display the newspaper and issue, never a purported personal event."""
+    identifier = str(row["id"])
+    if not re.fullmatch(r"[1-9][0-9]{0,18}", identifier) or row.get("status"):
+        raise ValueError
+    newspaper = _text(row["title"]["title"])
+    heading = _text(row.get("heading"), 1024)
+    issue = _text(row.get("date"), 10)
+    locator = "https://nla.gov.au/nla.news-article" + identifier
+    if (
+        not newspaper
+        or not heading
+        or (issue and date.fromisoformat(issue).isoformat() != issue)
+        or (row.get("identifier") and row["identifier"] != locator)
+    ):
+        raise ValueError
+    return _hit(
+        "Trove",
+        identifier,
+        locator,
+        " · ".join(filter(None, (newspaper, issue, heading))),
+    )
+
+
+def _nara_hit(row: dict[str, Any]) -> SearchHit:
+    """Require the archival description and search hit to identify one item."""
+    record = row["_source"]["record"]
+    identifier = str(_number(record["naId"]))
+    title = _text(record["title"], 1024)
+    if identifier == "0" or identifier != row["_id"] or not title:
+        raise ValueError
+    return _hit(
+        "US National Archives",
+        identifier,
+        "https://catalog.archives.gov/id/" + identifier,
+        title,
+    )
+
+
+def _europeana_hit(row: dict[str, Any]) -> SearchHit:
+    """Credit the contributing institution and build a fixed-host item link."""
+    identifier = _text(row["id"])
+    titles = row["title"]
+    partners = row["dataProvider"]
+    if (
+        not re.fullmatch(r"/[A-Za-z0-9_-]+/[A-Za-z0-9_-][A-Za-z0-9._~-]*", identifier)
+        or not isinstance(titles, list)
+        or not isinstance(partners, list)
+    ):
+        raise ValueError
+    title = _text(titles[0], 1024)
+    credit = ", ".join(filter(None, (_text(name) for name in partners[:5])))
+    if not title or not credit:
+        raise ValueError
+    return _hit(
+        "Europeana",
+        identifier,
+        "https://www.europeana.eu/item" + identifier,
+        credit + " · " + title,
+    )
+
+
+def parse_page(
+    method: str, payload: Any, offset: int = 0, *, cursor: str = ""
+) -> SearchPage:
     """Reject invalid envelopes; count individual unverifiable hits separately."""
+    next_cursor = ""
     try:
         if (
             type(offset) is not int
@@ -666,7 +782,44 @@ def parse_page(method: str, payload: Any, offset: int = 0) -> SearchPage:
             or (method != "wiki" and not isinstance(payload, dict))
         ):
             raise ValueError
-        if method == "wiki":
+        if method == "trove":
+            categories = payload["category"]
+            if not isinstance(categories, list) or len(categories) != 1:
+                raise ValueError
+            category = categories[0]
+            data = category["records"]
+            if (
+                category["code"] != "newspaper"
+                or not isinstance(data, dict)
+                or data.get("s") != (cursor or "*")
+                or "error" in payload
+            ):
+                raise ValueError
+            total = _number(data["total"])
+            rows = data.get("article", []) if not total else data["article"]
+            next_cursor = _text(data.get("nextStart"))
+        elif method == "nara":
+            data = payload["body"]["hits"]
+            total = _number(data["total"]["value"])
+            rows = data["hits"]
+            if "error" in payload or payload.get("statusCode", 200) != 200:
+                raise ValueError
+            if rows and isinstance(rows[-1], dict):
+                sort = rows[-1].get("sort")
+                if (
+                    isinstance(sort, list)
+                    and sort
+                    and str(sort[0]) == rows[-1].get("_id")
+                ):
+                    next_cursor = str(sort[0])
+        elif method == "europeana":
+            if payload.get("success") is not True or "error" in payload:
+                raise ValueError
+            total = _number(payload["totalResults"])
+            rows = payload.get("items", []) if not total else payload["items"]
+            if _number(payload["itemsCount"]) != len(rows):
+                raise ValueError
+        elif method == "wiki":
             if not isinstance(payload, list) or len(payload) != 1:
                 raise ValueError
             data = payload[0]
@@ -731,7 +884,13 @@ def parse_page(method: str, payload: Any, offset: int = 0) -> SearchPage:
         if not isinstance(row, dict):
             continue
         try:
-            if method == "wiki":
+            if method == "trove":
+                hit = _trove_hit(row)
+            elif method == "nara":
+                hit = _nara_hit(row)
+            elif method == "europeana":
+                hit = _europeana_hit(row)
+            elif method == "wiki":
                 hit = _wiki_hit(row)
             elif method == "library":
                 hit = _library_hit(row)
@@ -749,16 +908,24 @@ def parse_page(method: str, payload: Any, offset: int = 0) -> SearchPage:
                 hit = _transcription_hit(row)
             else:
                 hit = _archive_hit(row, method == "match")
-        except (KeyError, ValueError, TypeError, OverflowError):
+        except (IndexError, KeyError, ValueError, TypeError, OverflowError):
             continue
         hits.setdefault(hit.record.identifier, hit)
     following = offset + PAGE_SIZE
     more = method != "match" and len(rows) == PAGE_SIZE and following < total
+    if method in _CURSORS:
+        more = (
+            more
+            and next_cursor != cursor
+            and bool(_CURSORS[method].fullmatch(next_cursor))
+        )
+    more = more and following <= MAX_OFFSET
     return SearchPage(
         tuple(hits.values()),
         total,
         len(rows) - len(hits),
-        following if more and following <= MAX_OFFSET else None,
+        following if more else None,
+        next_cursor if more else "",
     )
 
 
@@ -802,9 +969,23 @@ def _read(response: HTTPResponse, cancelled: Event, deadline: float) -> Any:
     raise ValidationError(_("Search cancelled."))
 
 
-def search_records(query: SearchQuery, offset: int, cancelled: Event) -> SearchPage:
+def search_records(
+    query: SearchQuery,
+    offset: int,
+    cancelled: Event,
+    *,
+    access: CatalogueKey | None = None,
+) -> SearchPage:
     """Submit one explicitly requested page, with process-wide host throttling."""
     params = query.parameters(offset)
+    if (access is None and query.method in KEYED_METHODS) or (
+        access is not None
+        and (
+            access.method != query.method
+            or any(access.value in value for value in params.values())
+        )
+    ):
+        raise ValidationError(_("Check the API key and the selected service."))
     endpoint = _ENDPOINTS[query.method]
     pairs = list(params.items())
     if query.method in ("archive", "finna"):
@@ -813,11 +994,17 @@ def search_records(query: SearchQuery, offset: int, cancelled: Event) -> SearchP
             for key, value in pairs
             for field in (value.split(",") if key in ("fl[]", "field[]") else [value])
         ]
-    payload = _request_json(endpoint, pairs, cancelled)
-    return parse_page(query.method, payload, offset)
+    payload = _request_json(endpoint, pairs, cancelled, access=access)
+    return parse_page(query.method, payload, offset, cursor=query.cursor)
 
 
-def _request_json(endpoint: str, pairs: list[tuple[str, str]], cancelled: Event) -> Any:
+def _request_json(
+    endpoint: str,
+    pairs: list[tuple[str, str]],
+    cancelled: Event,
+    *,
+    access: CatalogueKey | None = None,
+) -> Any:
     """Share request limits between catalogue searches and explicit record reads."""
     library = endpoint == _ENDPOINTS["library"]
     request = Request(
@@ -828,6 +1015,10 @@ def _request_json(endpoint: str, pairs: list[tuple[str, str]], cancelled: Event)
             "Accept-Encoding": "identity",
         },
     )
+    if access is not None:
+        if endpoint != _ENDPOINTS[access.method]:
+            raise ValidationError(_INVALID)
+        request.add_unredirected_header("X-Api-Key", access.value)
     with _LOCK:
         now = monotonic()
         if now < _NEXT.get(request.host, 0):
@@ -842,7 +1033,19 @@ def _request_json(endpoint: str, pairs: list[tuple[str, str]], cancelled: Event)
             if response.status == 429 and library:
                 with _LOCK:
                     _NEXT[request.host] = monotonic() + 3600
-            return _read(response, cancelled, now + 20)
+            if access is not None and response.status in (401, 403):
+                raise ValidationError(
+                    _("Access refused. Check your API key and service permissions.")
+                )
+            payload = _read(response, cancelled, now + 20)
+            if access is not None:
+                if access.method == "europeana" and isinstance(payload, dict):
+                    payload.pop("apikey", None)
+                if json.dumps(access.value)[1:-1] in json.dumps(
+                    payload, ensure_ascii=False
+                ):
+                    raise ValidationError(_INVALID)
+            return payload
     except (OSError, HTTPException):
         raise ValidationError(
             _("Could not reach the service securely. Try again later.")

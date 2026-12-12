@@ -381,6 +381,12 @@ class ManagedWindow:
     event, and presenting itself when selected or attempted to create again.
     """
 
+    window: Gtk.Window
+    width_key: str | None
+    height_key: str | None
+    horiz_position_key: str | None
+    vert_position_key: str | None
+
     def __init__(self, uistate, track, obj, modal=False):
         """
         Create child windows and add itself to menu, if not there already.
@@ -552,7 +558,7 @@ class ManagedWindow:
             self.window.set_modal(True)
             self.modal = True
 
-    def get_window(self):
+    def get_window(self) -> Gtk.Window:
         """
         Return the managed window.
         """
@@ -595,7 +601,7 @@ class ManagedWindow:
         assert self._gladeobj
         self.get_widget(button_name).connect("clicked", function)
 
-    def show(self):
+    def show(self) -> None:
         """The following covers a case where there are multiple modal windows
         to be open; possibly not in parent child relation.  If this occurs,
         we use most recent modal window as parent.  This occurs during startup
@@ -630,7 +636,7 @@ class ManagedWindow:
             self.other_modal_window.set_modal(True)
         self.parent_window.present()
 
-    def _present(self):
+    def _present(self) -> None:
         """
         Present window (unroll/unminimize/bring to top).
         """
@@ -642,7 +648,7 @@ class ManagedWindow:
         Set the dimensions of the window
         """
         # self.width_key is set in the subclass (or in setup_configs)
-        if self.width_key is not None:
+        if self.width_key is not None and self.height_key is not None:
             width = config.get(self.width_key)
             height = config.get(self.height_key)
             self.window.resize(width, height)
@@ -652,7 +658,7 @@ class ManagedWindow:
         Save the dimensions of the window to the config file
         """
         # self.width_key is set in the subclass (or in setup_configs)
-        if self.width_key is not None:
+        if self.width_key is not None and self.height_key is not None:
             width, height = self.window.get_size()
             config.set(self.width_key, width)
             config.set(self.height_key, height)
@@ -660,7 +666,7 @@ class ManagedWindow:
 
     def _set_position(self) -> None:
         """Restore a reachable position or let GTK place the transient dialog."""
-        if self.horiz_position_key is not None:
+        if self.horiz_position_key is not None and self.vert_position_key is not None:
             left = config.get(self.horiz_position_key)
             top = config.get(self.vert_position_key)
             width, _height = self.window.get_size()
@@ -676,7 +682,7 @@ class ManagedWindow:
         (You can set save_config False if a _save_size() will instantly follow)
         """
         # self.horiz_position_key is set in the subclass (or in setup_configs)
-        if self.horiz_position_key is not None:
+        if self.horiz_position_key is not None and self.vert_position_key is not None:
             horiz_position, vert_position = self.window.get_position()
             width, _height = self.window.get_size()
             if (

@@ -289,8 +289,8 @@ Public catalogue queries
 ``terms`` and, only for the appropriate operation, ``surname``, ``birth``
 and ``death``. Call ``search_records(query, offset, cancelled)`` off the GTK
 thread after consent. ``offset`` is a zero-based multiple of ten through
-990. Each call sends one HTTPS GET with a fixed destination, no sign-in or
-redirect and a one MiB response limit. The socket timeout is eight seconds;
+990. Each call sends one HTTPS GET with a fixed destination, no browser
+session or redirect and a one MiB response limit. The socket timeout is eight seconds;
 the body reader also checks a 20-second elapsed deadline between chunks.
 Cancellation suppresses delivery; it cannot revoke a sent request. The
 desktop does not keep a disk cache of searches. Service operators may log
@@ -334,12 +334,44 @@ queries. Never send restricted or private records to a public catalogue.
   Finna and the Library of Congress were refused during development; the
   adapters have fictional contract coverage, not demonstrated live access.
 
+For the following three methods only, pass a separate
+``access=CatalogueKey(query.method, value)`` to ``search_records``.
+Use a key approved for that service and use case. Never include it in the
+query, an environment template, a saved profile or a diagnostic. The
+transport sends an unredirected ``X-Api-Key`` header over HTTPS, refuses a
+different destination and discards echoed keys. GTK masks the value and
+clears it on panel exit, cancellation, selection change or reset. A worker
+already in flight may hold its copy until the request ends. This is not a
+guarantee of secure memory erasure. No sign-up, key management, paid access
+or provider endorsement is implied. Tests intercept the transport; these
+three methods have not been tested against live accounts.
+
+* ``trove``: `Trove API v3 <https://api.trove.nla.gov.au/v3/>`__, newspaper
+  category only. Use the ``nextStart`` cursor, never a returned URL. Show the
+  publication and issue separately from any personal assertions. Skip
+  unavailable articles. Persist only a private reference and article locator
+  on explicit review, not a copy of the newspaper listing. Check the
+  `Trove API conditions <https://trove.nla.gov.au/about/create-something/using-api/trove-api-terms-use>`__.
+* ``nara``: `National Archives Catalog <https://www.archives.gov/research/catalog/help/api-getting-started>`__.
+  Match the hit ID to the description's NAID and link to that description.
+  Only accept an unambiguous ID sort key for ``searchAfter``. A score alone
+  is not a supported cursor.
+* ``europeana``: `Europeana Search <https://europeana.atlassian.net/wiki/spaces/EF/pages/2385739812>`__.
+  Map the offset to a one-based start position and verify the success flag
+  and item count. Use credited listings and institutional item links.
+
+For cursor-based listings, pass the returned ``next_cursor`` as the next
+``SearchQuery.cursor`` with its corresponding ``next_offset``. The GTK
+controller remembers earlier cursors for the same search only. It does not
+chase links, submit another request automatically or follow repeated cursors.
+
 ``SearchPage`` separates provider totals, returned hits, omitted results and
 the next offset. Interpret a ``ValidationError`` as an unavailable or invalid
 request, not an empty page. Page totals can change during a search. Catalogue
 titles and event metadata are not automatically treated as personal claims.
-The UI issues no automatic searches. Only the search query and page offset,
-or the explicitly requested public record key, go to the worker. Selection,
+The UI issues no automatic searches. Only the explicit query, paging state
+and any required service key, or a selected public record identifier, go
+to the worker. Selection,
 screening and database operations remain
 on the GTK thread. The review journal uses a separate namespace with hashed
 person and versioned record references. These are pseudonymous, not anonymous.

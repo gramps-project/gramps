@@ -1,4 +1,9 @@
 Desktop edition 7.0.0 — development update, 13 December 2026
+* feat(connections): Search Trove newspapers and gazettes, Europeana and
+  the US National Archives with a provider-specific, unsaved API key. Keep
+  publication details distinct from personal facts. No automatic requests.
+* fix(windows): Keep export and merge dialogs available if monitors vanish.
+  Ignore invalid Windows positions without discarding valid preferences.
 * feat(research): Search Open Archives transcriptions and compare individual
   record participants. Keep a witness's claims separate from event metadata.
   Restore listings locally and refuse duplicate translated record citations.

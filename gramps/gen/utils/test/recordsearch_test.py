@@ -52,6 +52,7 @@ from gramps.gen.utils.familyecho import EchoPreview, request_view
 from gramps.gen.utils import recordsearch
 from gramps.gen.utils.hints import HintHistory, HintSettings, assess_hint
 from gramps.gen.utils.recordsearch import (
+    CatalogueKey,
     SearchQuery,
     load_participants,
     parse_page,
@@ -78,6 +79,26 @@ def profile() -> dict[str, Any]:
 def wiki(*records: dict[str, Any]) -> list[dict[str, Any]]:
     """Wrap fictional records in the public search response envelope."""
     return [{"matches": list(records), "status": 0, "start": 0, "total": len(records)}]
+
+
+def newspaper_page(count: int = 1) -> dict[str, Any]:
+    """Return a fictional issue with a misleading next URL that must be ignored."""
+    rows = [
+        {
+            "id": str(700 + index),
+            "heading": "Imaginary wedding announcement",
+            "date": "1891-05-08",
+            "title": {"title": "The Fictional Gazette"},
+        }
+        for index in range(count)
+    ]
+    records = {
+        "total": count,
+        "s": "*",
+        "next": "https://invalid.example/never-follow",
+        "article": rows,
+    }
+    return {"category": [{"code": "newspaper", "records": records}]}
 
 
 def archive_document() -> dict[str, Any]:
@@ -130,6 +151,163 @@ def archive_document() -> dict[str, Any]:
 # -------------------------------------------------------------------------
 class RecordContractTest(unittest.TestCase):
     """Ensure catalogue responses cannot invent facts or disclose local metadata."""
+
+    def test_catalogue_key_is_scoped_to_one_unredirected_header(self) -> None:
+        """A provider key cannot appear in the URL, query, result or error message."""
+        value = "not-a-real-credential"
+        for method, host, body in (
+            ("trove", "api.trove.nla.gov.au", newspaper_page()),
+            (
+                "europeana",
+                "api.europeana.eu",
+                {"success": True, "apikey": value, "itemsCount": 0, "totalResults": 0},
+            ),
+            (
+                "nara",
+                "catalog.archives.gov",
+                {"body": {"hits": {"total": {"value": 0}, "hits": []}}},
+            ),
+        ):
+            with (
+                self.subTest(method=method),
+                patch.dict(recordsearch._NEXT, {}, clear=True),
+                patch.object(recordsearch, "build_opener") as builder,
+            ):
+                transport = builder.return_value.open
+                response = transport.return_value.__enter__.return_value
+                response.status = 200
+                response.getheader.return_value = "identity"
+                response.read1.side_effect = [json.dumps(body).encode(), b""]
+                query = SearchQuery(method, "Fictional keywords")
+                access = CatalogueKey(method, value)
+                page = search_records(query, 0, Event(), access=access)
+                request = transport.call_args.args[0]
+                self.assertEqual(urlsplit(request.full_url).hostname, host)
+                self.assertEqual(request.get_header("X-api-key"), value)
+                self.assertNotIn("X-api-key", request.headers)
+                self.assertNotIn(value, request.full_url)
+                self.assertNotIn(value, repr((page, query, access)))
+                self.assertNotIn("never-follow", repr(page))
+                transport.assert_called_once()
+
+    def test_restricted_queries_never_reuse_access(self) -> None:
+        """Check consent boundaries before opening any connection."""
+        with patch.object(recordsearch, "build_opener") as builder:
+            access = CatalogueKey("trove", "fictional-key")
+            for method, key in (
+                ("trove", None),
+                ("europeana", access),
+                ("archive", access),
+            ):
+                with self.assertRaises(ValidationError):
+                    search_records(SearchQuery(method, "test"), 0, Event(), access=key)
+            for value in ("", "key with spaces", "field\r\nName", "x" * 257):
+                with self.assertRaises(ValidationError):
+                    CatalogueKey("trove", value)
+            with self.assertRaises(ValidationError):
+                CatalogueKey("archives", "fictional-key")
+            with self.assertRaises(ValidationError):
+                search_records(
+                    SearchQuery("trove", access.value), 0, Event(), access=access
+                )
+            builder.assert_not_called()
+
+    def test_key_rejection_and_echo_are_redacted(self) -> None:
+        """Never retain returned secrets, even when embedded in listing text."""
+        access = CatalogueKey("trove", "fictional-key")
+        payload = newspaper_page()
+        payload["category"][0]["records"]["article"][0]["heading"] = access.value
+        for status in (200, 301, 401, 403, 429):
+            with (
+                self.subTest(status=status),
+                patch.dict(recordsearch._NEXT, {}, clear=True),
+                patch.object(recordsearch, "build_opener") as builder,
+            ):
+                response = builder.return_value.open.return_value.__enter__.return_value
+                response.status = status
+                response.getheader.return_value = "identity"
+                response.read1.side_effect = [json.dumps(payload).encode(), b""]
+                with self.assertRaises(ValidationError) as failure:
+                    search_records(
+                        SearchQuery("trove", "Gazette"), 0, Event(), access=access
+                    )
+                self.assertNotIn(access.value, str(failure.exception))
+                builder.return_value.open.assert_called_once()
+
+    def test_trove_paging_and_issue_context(self) -> None:
+        """Request only a returned cursor, never the returned next URL."""
+        payload = newspaper_page(10)
+        records = payload["category"][0]["records"]
+        records.update(total=30, nextStart="token+/=")
+        page = parse_page("trove", payload)
+        self.assertEqual((page.next_offset, page.next_cursor), (10, "token+/="))
+        article = page.hits[0]
+        self.assertIn("The Fictional Gazette", article.title)
+        self.assertIn("1891-05-08", article.title)
+        self.assertFalse(article.record.names or article.record.facts)
+        self.assertEqual(article.locator, "https://nla.gov.au/nla.news-article700")
+        query = SearchQuery("trove", "Gazette", cursor=page.next_cursor)
+        self.assertEqual(query.parameters(10)["s"], "token+/=")
+        records["s"] = page.next_cursor
+        self.assertIsNone(
+            parse_page("trove", payload, 10, cursor=page.next_cursor).next_offset
+        )
+        with self.assertRaises(ValidationError):
+            parse_page("trove", payload)
+        for cursor in ("", "https://invalid.example/", "one\ntwo", "y" * 513):
+            with self.assertRaises(ValidationError):
+                replace(query, cursor=cursor).parameters(10)
+        with self.assertRaises(ValidationError):
+            replace(query, method="wiki", surname="Test").parameters(10)
+
+    def test_trove_unavailable_articles_are_not_evidence(self) -> None:
+        """Require consistent article IDs, visible status and source attribution."""
+        data = newspaper_page(4)
+        rows = data["category"][0]["records"]["article"]
+        rows[0]["status"] = "withdrawn"
+        rows[1]["identifier"] = "https://invalid.example/"
+        rows[2]["title"] = {}
+        rows[3]["id"] = "../path"
+        self.assertEqual(parse_page("trove", data).omitted, 4)
+
+    def test_archival_identifiers_and_europeana_credit(self) -> None:
+        """Use one supported institutional link, without downloading objects."""
+        items = [
+            {"id": name, "title": ["Register"], "dataProvider": ["Fictional Museum"]}
+            for name in ("/123/fictional_17", "/123/..", "/123/%2f", "/123/")
+        ]
+        items.append(dict(items[0], title=[]))
+        payload = {"success": True, "itemsCount": 5, "totalResults": 5, "items": items}
+        result = parse_page("europeana", payload)
+        self.assertEqual(result.omitted, 4)
+        self.assertIn("Fictional Museum", result.hits[0].title)
+        self.assertEqual(
+            result.hits[0].locator, "https://www.europeana.eu/item/123/fictional_17"
+        )
+        self.assertEqual(
+            SearchQuery("europeana", "imaginary").parameters(10)["start"], "11"
+        )
+        for field in ({"success": False}, {"itemsCount": True}, {"error": "invalid"}):
+            with self.assertRaises(ValidationError):
+                parse_page("europeana", {**payload, **field})
+
+        hits: list[dict[str, Any]] = [
+            {
+                "_id": str(number),
+                "_source": {"record": {"naId": number, "title": "Imaginary item"}},
+                "sort": [str(number)],
+            }
+            for number in range(1, 11)
+        ]
+        hits[1]["_id"] = "99"
+        data = {"body": {"hits": {"total": {"value": 11}, "hits": hits}}}
+        result = parse_page("nara", data)
+        self.assertEqual((result.omitted, result.next_cursor), (1, "10"))
+        self.assertEqual(result.hits[0].locator, "https://catalog.archives.gov/id/1")
+        query = SearchQuery("nara", "imaginary", cursor=result.next_cursor)
+        self.assertEqual(query.parameters(10)["searchAfter"], "10")
+        hits[-1]["sort"] = [2.15, "10"]
+        self.assertIsNone(parse_page("nara", data).next_offset)
 
     def test_incomplete_and_untrusted_profiles(self) -> None:
         """Do not reconstruct withheld data or interpret pre-date as exact."""
@@ -622,6 +800,19 @@ class SearchReviewTest(unittest.TestCase):
             SearchReview.capture(self.database, self.active),
             history=HintHistory("fictional", self.directory / "decisions"),
         )
+
+    def test_trove_citation_keeps_locator_without_caching_heading(self) -> None:
+        """Link the issue without persisting Trove catalogue text in the source."""
+        article = parse_page("trove", newspaper_page()).hits[0]
+        handle = self.review.cite(self.database, self.active, article)
+        citation = self.database.get_citation_from_handle(handle)
+        source = self.database.get_source_from_handle(citation.get_reference_handle())
+        self.assertEqual(citation.get_page(), article.locator)
+        self.assertTrue(citation.get_privacy() and source.get_privacy())
+        self.assertNotIn("Gazette", source.get_title())
+        self.assertNotIn("wedding", source.get_title())
+        self.database.undo()
+        self.assertEqual(self.database.get_number_of_citations(), 0)
 
     def test_participant_and_listing_share_one_citation(self) -> None:
         """Keep independent decisions but do not duplicate the same document."""

@@ -177,6 +177,81 @@ class CatalogueTest(unittest.TestCase):
             self.assertEqual(self.state.db.get_number_of_citations(), 0)
             request.assert_called_once()
 
+    def test_keyed_search_consent_and_retirement(self) -> None:
+        """Keep a single masked key outside the query and reset it on service change."""
+        with patch(
+            "gramps.gui.recordsearch.search_records",
+            return_value=SearchPage((), 0, 0, None),
+        ) as search:
+            for method in ("trove", "europeana", "nara"):
+                with self.subTest(method=method):
+                    self.panel.method.set_active_id(method)
+                    self.assertLessEqual(self.panel.get_preferred_width()[0], 360)
+                    if self.panel.key_field is None:
+                        self.fail("Missing provider key field")
+                    service, entry = self.panel.key_field
+                    self.assertEqual(service, method)
+                    self.assertFalse(entry.get_visibility())
+                    self.assertEqual(
+                        entry.get_input_purpose(), Gtk.InputPurpose.PASSWORD
+                    )
+                    self.assertTrue(entry.get_accessible().get_name())
+                    self.assertEqual(entry.get_text(), "")
+                    self.assertEqual(list(self.panel.entries), ["terms"])
+                    self.panel.entries["terms"].set_text("Fictional keywords")
+                    self.panel.consent.set_active(True)
+                    self.panel.search.clicked()
+                    search.assert_not_called()
+                    entry.set_text("fictional-key")
+                    self.assertFalse(self.panel.consent.get_active())
+                    self.panel.consent.set_active(True)
+                    self.panel.search.clicked()
+                    self.wait()
+                    search.assert_called_once()
+                    self.assertEqual(
+                        search.call_args.args[0],
+                        SearchQuery(method, "Fictional keywords"),
+                    )
+                    self.assertEqual(search.call_args.kwargs["access"].method, method)
+                    self.assertNotIn("fictional-key", repr(search.call_args))
+                    self.assertNotIn("fictional-key", self.panel.status.get_text())
+                    self.panel.method.set_active_id("archive")
+                    self.assertFalse(entry.get_text())
+                    self.assertIsNone(self.panel.key_field)
+                    self.assertFalse(self.panel.consent.get_active())
+                    search.reset_mock()
+
+    def test_repeated_page_and_key_scope(self) -> None:
+        """Do not follow looping cursors or keep access across display and tree changes."""
+        with patch(
+            "gramps.gui.recordsearch.search_records",
+            side_effect=[
+                SearchPage((), 30, 10, 10, "next-token"),
+                SearchPage((), 30, 10, 20, "next-token"),
+            ],
+        ) as search:
+            self.panel.method.set_active_id("trove")
+            self.panel.entries["terms"].set_text("Fictional keyword")
+            if self.panel.key_field is None:
+                self.fail("Missing Trove key field")
+            _method, entry = self.panel.key_field
+            entry.set_text("fictional-key")
+            self.panel.consent.set_active(True)
+            self.panel.search.clicked()
+            self.wait()
+            action(self.panel, "Next page").clicked()
+            self.wait()
+            self.assertEqual(search.call_count, 2)
+            self.assertEqual(search.call_args.args[0].cursor, "next-token")
+            self.assertFalse(self.panel.cursors or self.panel.page)
+            self.assertIn("repeated", self.panel.status.get_text())
+            self.panel.cb_unmap(self.panel)
+            self.assertFalse(entry.get_text())
+            entry.set_text("fictional-key")
+            self.panel.cb_scope()
+            self.assertFalse(entry.get_text())
+            self.assertFalse(self.panel.consent.get_active())
+
     def test_participants_require_a_separate_request_and_return_locally(self) -> None:
         """Load a record by key only; preserve the listing and forget late replies."""
         people = parse_participants(

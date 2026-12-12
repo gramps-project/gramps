@@ -118,6 +118,22 @@ request. Search without a person to inspect results, or select a person first
 to compare the provider's listing with the local record. An empty result,
 a withheld listing and a service refusing access are different outcomes.
 
+**Trove**, **Europeana** and the **US National Archives** each need a
+separate API key. Select **API access and terms** to check the provider's
+requirements. Use your own approved key in the masked field, never a password
+or a key in the search box. Each page you request may use your quota. Gramps
+does not save the key to the tree, preferences or a file. **Clear search**,
+changing service or selection, or leaving the search panel clears the field.
+The provider may retain requests. These searches do not sign in to a website,
+download scans or change a remote record.
+
+Trove shows newspaper and gazette listings. An issue date is not a birth,
+marriage or death date. A private Trove citation records the article reference
+and link rather than copying the listing text. Europeana identifies the
+contributing institution. For the US National Archives, follow the archival
+description to check availability. If no further page is available, narrow
+the search rather than treating the visible page as the whole collection.
+
 For **Open Archives**, choose name search or record matches. **Load
 participants** sends the displayed archive and record identifiers, not the
 selected person. Choose a participant before comparing names, occupations

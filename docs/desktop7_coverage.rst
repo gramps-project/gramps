@@ -108,6 +108,10 @@ Workflow contracts
     They also check separate participant requests, cancellation, return to
     a listing without retransmission, witness roles, duplicate translated
     locators, mismatched records and untrusted transcription fragments.
+    Trove, Europeana and National Archives cases exercise masked key entry,
+    service changes, header isolation, rejection and echo handling, cursor
+    loops, provenance and private citation undo. They use fictional replies
+    without an account or a live provider key.
     ``recordhints_test`` covers the FamilySearch deployment, account, link,
     redirect and tree boundaries using a simulated transport. The directory
     checks do not establish account access or completed website transfers.
