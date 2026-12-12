@@ -613,8 +613,8 @@ class Person(
         acquisition_id = acquisition.get_gramps_id()
         if acquisition_id:
             attr = Attribute()
-            attr.set_type(_("Merged Record ID"))
-            attr.set_value(acquisition.get_gramps_id())
+            attr.set_type(_("Merged Gramps ID"))
+            attr.set_value(acquisition_id)
             self.add_attribute(attr)
 
         self._merge_privacy(acquisition)

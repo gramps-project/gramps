@@ -238,11 +238,13 @@ class GrampsBuildHook(BuildHookInterface):
             "holidays.xml",
             "lds.xml",
             "papersize.xml",
+            "tests/O0.jpg",
             "tips.xml",
         ]
         for file in data_files:
             source = os.path.join(self.root, "data", file)
             destination = os.path.join(build_dir, "share", "gramps", file)
+            os.makedirs(os.path.dirname(destination), exist_ok=True)
             copy2(source, destination)
 
 

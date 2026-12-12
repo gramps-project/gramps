@@ -21,6 +21,8 @@
 
 import unittest
 
+from ...const import GRAMPS_LOCALE as glocale
+from ...types import PersonGrampsID
 from .. import (
     Address,
     Attribute,
@@ -1183,6 +1185,29 @@ class PersonCheck(
         self.titanic.set_primary_name(name)
         self.ref_obj = Person()
         self.ref_obj.set_primary_name(name)
+
+    def test_merge_keeps_identifier_history_and_xml_attribute(self) -> None:
+        """Keep prior attributes and record the merged ID under its established name."""
+        self.phoenix.set_gramps_id(PersonGrampsID("I0001"))
+        self.titanic.set_gramps_id(PersonGrampsID("I0002"))
+        previous = Attribute()
+        previous.set_type("Merged Record ID")
+        previous.set_value("I0003")
+        self.phoenix.add_attribute(previous)
+
+        self.phoenix.merge(self.titanic)
+
+        self.assertEqual(self.phoenix.get_gramps_id(), "I0001")
+        self.assertCountEqual(
+            [
+                (item.get_type().xml_str(), item.get_value())
+                for item in self.phoenix.get_attribute_list()
+            ],
+            [
+                ("Merged Record ID", "I0003"),
+                (glocale.translation.gettext("Merged Gramps ID"), "I0002"),
+            ],
+        )
 
     def test_replace_eventhandle_nonew(self):
         evtref = EventRef()

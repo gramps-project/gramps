@@ -9,6 +9,8 @@ Desktop edition 7.0.0 — 12 December 2026
   read-only from the native Family Trees window.
 * fix(database): Recover after a blocked save, preserve earlier undo entries,
   save metadata atomically and avoid writing to refused or read-only trees.
+* fix(merge): Restore the translated Merged Gramps ID attribute for new person
+  merges without renaming any existing attributes.
 * perf(database): Use per-record-type sets to filter bulk notifications.
 * fix(import): Stream downloaded imports as binary files and release temporary
   files and database handles on failure. Restore pre-3.14 XML parser syntax.
@@ -20,6 +22,10 @@ Desktop edition 7.0.0 — 12 December 2026
   reports on renderer failure and clean up intermediate PDF pages.
 * fix(build): Isolate wheel resources from existing build and test outputs.
   Do not log successful command-line exits as portable launcher failures.
+* fix(i18n): Check gettext formats and use source messages for incompatible
+  Mongolian translations while preserving translator text for review.
+* fix(setup): Recheck that Gramps is closed before replacing programme files.
+  Refuse linked destinations and conflicting managed paths.
 
 Release 6.1.0-desktop.20261210
 * Remove Gramps's application-level database `lock` file protection so opening
