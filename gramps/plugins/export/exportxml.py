@@ -38,6 +38,8 @@ import time
 import shutil
 import os
 import codecs
+from pathlib import PureWindowsPath
+import tempfile
 from typing import Any
 from xml.sax.saxutils import escape
 
@@ -66,6 +68,7 @@ from gramps.gen.lib import (
     DNATestType,
     Media,
     Person,
+    Researcher,
 )
 from gramps.gen.updatecallback import UpdateCallback
 from gramps.gen.db.exceptions import DbWriteFailure
@@ -222,6 +225,7 @@ class GrampsXmlWriter(UpdateCallback):
             self.compress = False
         self.db = db
         self.strip_photos = strip_photos
+        self.exchange = False
         self.version = version
 
         self.status = None
@@ -323,7 +327,7 @@ class GrampsXmlWriter(UpdateCallback):
 
     def write_xml_data(self):
         date = time.localtime(time.time())
-        owner = self.db.get_researcher()
+        owner = Researcher() if self.exchange else self.db.get_researcher()
 
         person_len = self.db.get_number_of_people()
         family_len = self.db.get_number_of_families()
@@ -508,8 +512,9 @@ class GrampsXmlWriter(UpdateCallback):
             self.g.write("  </dnamatches>\n")
 
         # Data is written, now write bookmarks.
-        self.write_bookmarks()
-        self.write_namemaps()
+        if not self.exchange:
+            self.write_bookmarks()
+            self.write_namemaps()
 
         self.g.write("</database>\n")
 
@@ -1767,10 +1772,55 @@ def conf_priv(obj):
 # export_data
 #
 # -------------------------------------------------------------------------
+def _exchange_xml(
+    database: DbReadBase,
+    filename: str,
+    user: Any,
+    options: WriterOptionBoxWithCompression,
+) -> bool:
+    """Publish a new service copy only after the filtered XML has been written."""
+    options.parse_options()
+    filtered = options.get_filtered_database(database)
+    paths: dict[MediaHandle, str] = {}
+    view = MediaPathProxy(filtered, paths)
+    for handle in filtered.get_media_handles():
+        media = filtered.get_media_from_handle(handle)
+        if media is None:
+            raise OSError(_("A selected media reference could not be reviewed."))
+        path = media.get_path()
+        relative = PureWindowsPath(path)
+        if relative.anchor or ".." in relative.parts or ":" in path:
+            raise OSError(
+                _(
+                    "Service XML requires relative media links. Review media paths before sharing."
+                )
+            )
+        paths[handle] = path
+    writer = XmlWriter(view, user, 0, options.get_use_compression())
+    writer.exchange = True
+    folder = os.path.dirname(os.path.abspath(filename))
+    with tempfile.TemporaryDirectory(prefix=".gramps-transfer-", dir=folder) as stage:
+        temporary = os.path.join(stage, "tree.gramps")
+        if not writer.write(temporary):
+            return False
+        options.require_exchange_current()
+        try:
+            os.link(temporary, filename)
+        except FileExistsError as error:
+            raise OSError(_("Choose a new filename for the service copy.")) from error
+    return True
+
+
 def export_data(database, filename, user, option_box=None):
     """
     Call the XML writer with the syntax expected by the export plugin.
     """
+    if getattr(option_box, "exchange", False) is True:
+        try:
+            return _exchange_xml(database, filename, user, option_box)
+        except OSError as error:
+            user.notify_error(_("Could not create the XML service copy"), str(error))
+            return False
     if os.path.isfile(filename):
         try:
             shutil.copyfile(filename, filename + ".bak")

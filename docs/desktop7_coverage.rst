@@ -89,6 +89,8 @@ Workflow contracts
 18. **Export and backup.** ``exportreview_test``, ``exportgedcom_test`` and
     ``quickbackup_test`` cover scope, privacy controls, media selection,
     output replacement, incomplete writes and pending file chooser callbacks.
+    Service-copy cases exercise private, living and visible people, header
+    omission, absolute media paths, stale revisions and existing destinations.
 19. **Integrations.** ``lifecycle_test``, ``viewmanager_fs_test`` and the
     separate ``test_familysearch_sync_schema`` suite exercise session changes,
     transactional linkage and schema compatibility without live credentials.
@@ -98,6 +100,8 @@ Workflow contracts
     ``recordhints_test`` covers the FamilySearch deployment, account, link,
     redirect and tree boundaries using a simulated transport. The directory
     checks do not establish account access or completed website transfers.
+    Family Echo cases inspect a fictional GEDCOM projection, one-shot consent,
+    rejected links and stale selection using an intercepted transport only.
 20. **Add-ons.** ``registration_test``, ``plugincatalogue_test``, ``windows_test``,
     ``requirements_test`` and ``pypi_test`` cover local review without execution,
     catalogue validation, linked requirements, update rollback, shared module

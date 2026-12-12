@@ -250,6 +250,41 @@ or ``gramps`` exporter by module and extension, never the media ZIP. It
 does not skip the introduction, filters, confirmation or destination.
 No account status, DNA interchange or upload is inferred from these entries.
 
+``WriterOptionBox.prepare_exchange`` uses a separate in-memory configuration.
+The service path fixes privacy, living-person exclusion and the final
+referenced-records filter; the ordinary export command retains its settings.
+An empty selection or changed tree blocks publication. The reviewed output
+uses a new filename on a filesystem supporting hard links, not an overwrite.
+GEDCOM omits media, the local filename and researcher details. Its local
+recovery folder may include original media paths; never share the folder.
+Service XML omits the media base directory, researcher details, bookmarks and
+name grouping preferences. Absolute, remote and parent-relative media paths
+are rejected. Filtered DNA remains unsupported. No filter can establish that
+free text is suitable for disclosure.
+
+Family Echo temporary viewer
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The `Family Echo API <https://www.familyecho.com/?page=api>`__ is a separate
+action, not part of export or synchronisation. ``EchoPreview.capture`` follows
+at most two generations of main-family birth links. Private or ambiguous
+links, private names and missing or uncertain death years stop that branch.
+Repeated ancestors require manual review. The diagram uses temporary IDs,
+GEDCOM names, death flags and family links. It contains no dates, notes,
+contact headers or source references. Review the exact preview before sending.
+
+``EchoPanel`` rechecks the selected person, open database, revision and
+projection before handing the detached text to ``request_view``. Only the
+explicit send action issues one HTTPS form POST with ``operation=temp_view``,
+``format=json``, ``family`` and ``focus``. Never run it from a background job.
+There is no redirect, automatic browser launch, retry or persistent link store.
+The service may receive the diagram even if the response is discarded. The
+provider describes a 24-hour link and up to seven days of storage. Only the
+mock transport was exercised; no live upload was made in development.
+
+Public catalogue queries
+~~~~~~~~~~~~~~~~~~~~~~~~
+
 ``gramps.gen.utils.recordsearch.SearchQuery`` accepts manually entered
 ``terms`` and, only for the appropriate operation, ``surname``, ``birth``
 and ``death``. Call ``search_records(query, offset, cancelled)`` off the GTK

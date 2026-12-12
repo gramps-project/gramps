@@ -37,7 +37,17 @@ from urllib.parse import parse_qs, urlsplit
 from gramps.gen.db import DbTxn
 from gramps.gen.db.utils import make_database
 from gramps.gen.errors import ValidationError
-from gramps.gen.lib import Person
+from gramps.gen.lib import (
+    ChildRef,
+    ChildRefType,
+    Date,
+    Event as LifeEvent,
+    EventRef,
+    EventType,
+    Family,
+    Person,
+)
+from gramps.gen.utils.familyecho import EchoPreview, request_view
 from gramps.gen.utils import recordsearch
 from gramps.gen.utils.hints import HintHistory, HintSettings, assess_hint
 from gramps.gen.utils.recordsearch import SearchQuery, parse_page, search_records
@@ -301,6 +311,63 @@ class RecordContractTest(unittest.TestCase):
             parse_page("wiki", wiki(dict(profile(), BirthDate="1818-00-12"))).omitted, 1
         )
 
+    def test_temporary_view_is_one_post_with_no_redirect_or_credentials(self) -> None:
+        """Check only fictional payloads; never call the service from tests."""
+        text = "0 HEAD\n0 @I1@ INDI\n1 NAME Ánne /Fictional/\n0 TRLR\n"
+        with patch("gramps.gen.utils.familyecho.build_opener") as builder:
+            transport = builder.return_value.open
+            reply = transport.return_value.__enter__.return_value
+            reply.status = 200
+            reply.getheader.return_value = "identity"
+            reply.read1.side_effect = [
+                b'{"url":"https://www.familyecho.com/?f=fictional"}',
+                b"",
+            ]
+            self.assertEqual(
+                request_view(text, Event()), "https://www.familyecho.com/?f=fictional"
+            )
+            transport.assert_called_once()
+            request = transport.call_args.args[0]
+            self.assertEqual(request.full_url, "https://www.familyecho.com/api/")
+            self.assertEqual(request.get_method(), "POST")
+            self.assertFalse(
+                request.has_header("Authorization") or request.has_header("Cookie")
+            )
+            self.assertEqual(
+                parse_qs(request.data.decode()),
+                {
+                    "format": ["json"],
+                    "operation": ["temp_view"],
+                    "family": [text],
+                    "focus": ["@I1@"],
+                },
+            )
+            cancelled = Event()
+            cancelled.set()
+            with self.assertRaises(ValidationError):
+                request_view(text, cancelled)
+            transport.assert_called_once()
+            for status, body in (
+                (302, b""),
+                (403, b""),
+                (429, b""),
+                (200, b'{"error":"private text"}'),
+                (200, b'{"url":"https://www.familyecho.com@invalid.example/?f=x"}'),
+                (200, b'{"url":"http://familyecho.com/?f=x"}'),
+                (
+                    200,
+                    b'{"url":"https://www.familyecho.com/?f=x","error":"private text"}',
+                ),
+                (200, b'{"url":"https://www.familyecho.com/api/?f=x"}'),
+            ):
+                transport.reset_mock()
+                reply.status = status
+                reply.read1.side_effect = [body, b""]
+                with self.assertRaises(ValidationError) as failure:
+                    request_view(text, Event())
+                self.assertNotIn("private text", str(failure.exception))
+                transport.assert_called_once()
+
     def test_errors_are_not_empty_searches(self) -> None:
         """Reject bad statuses, counts, pagination and unknown operations."""
         for method, data in (
@@ -413,6 +480,74 @@ class SearchReviewTest(unittest.TestCase):
             SearchReview.capture(self.database, self.active),
             history=HintHistory("fictional", self.directory / "decisions"),
         )
+
+    def test_diagram_requires_public_deaths_and_birth_relationships(self) -> None:
+        """Keep IDs, evidence, private data and other relationships out of the preview."""
+        with self.assertRaises(ValidationError):
+            EchoPreview.capture(self.database, self.active)
+        with DbTxn("Fictional public branch", self.database) as transaction:
+            mother = Person()
+            self.database.add_person(mother, transaction)
+            for person, name in (
+                (self.person, "Child"),
+                (self.other, "Parent"),
+                (mother, "Adoptive"),
+            ):
+                person.get_primary_name().set_first_name(name)
+                death = LifeEvent()
+                death.set_type(EventType(EventType.DEATH))
+                death.set_description("Never send this")
+                recorded = Date()
+                recorded.set_yr_mon_day(1897, 1, 2)
+                death.set_date_object(recorded)
+                self.database.add_event(death, transaction)
+                event_ref = EventRef()
+                event_ref.set_reference_handle(death.handle)
+                person.set_death_ref(event_ref)
+                self.database.commit_person(person, transaction)
+            family = Family()
+            family.set_father_handle(self.other.handle)
+            family.set_mother_handle(mother.handle)
+            child = ChildRef()
+            child.set_reference_handle(self.active)
+            child.set_mother_relation(ChildRefType.ADOPTED)
+            family.add_child_ref(child)
+            self.database.add_family(family, transaction)
+            self.person.add_parent_family_handle(family.handle)
+            self.database.commit_person(self.person, transaction)
+        preview = EchoPreview.capture(self.database, self.active)
+        self.assertIn("1 NAME Parent", preview.text)
+        self.assertIn("1 CHIL @I1@", preview.text)
+        self.assertEqual(preview.text.count(" INDI"), 2)
+        for excluded in (
+            "Adoptive",
+            "1897",
+            "Never send this",
+            self.active,
+            family.handle,
+        ):
+            self.assertNotIn(excluded, preview.text)
+        with self.assertRaises(ValidationError):
+            preview.reviewed_text(self.database, self.other.handle)
+        with DbTxn("Privacy change", self.database) as transaction:
+            self.other.get_primary_name().set_privacy(True)
+            self.database.commit_person(self.other, transaction)
+        with self.assertRaises(ValidationError):
+            preview.reviewed_text(self.database, self.active)
+        self.assertNotIn("Parent", EchoPreview.capture(self.database, self.active).text)
+        with DbTxn("Private event", self.database) as transaction:
+            self.person.get_death_ref().set_privacy(True)
+            self.database.commit_person(self.person, transaction)
+        with self.assertRaises(ValidationError):
+            EchoPreview.capture(self.database, self.active)
+
+    def test_ephemeral_databases_do_not_share_a_review_journal(self) -> None:
+        """The SQLite memory sentinel is not an identity for local feedback."""
+        with patch.object(self.database, "get_save_path", return_value=":memory:"):
+            review = SearchReview.capture(self.database, self.active)
+            self.assertIsNone(review.history)
+            with self.assertRaises(ValidationError):
+                review.decide(self.database, self.active, self.hit, "ignored")
 
     def test_decisions_do_not_copy_provider_or_tree_information(self) -> None:
         """Remember the version without making review outcomes into evidence."""

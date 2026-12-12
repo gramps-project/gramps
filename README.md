@@ -94,7 +94,22 @@ link does not imply that you have an account, a subscription or an API grant.
 The file buttons open local assistants; they do not send files. Back up the
 original tree and review downloads in an empty tree before combining records.
 Check privacy filters before exporting. Do not upload a Gramps recovery
-package as part of an ordinary GEDCOM transfer.
+package as part of an ordinary GEDCOM transfer. Service copies use a separate
+set of filters for private records, people assessed as living and unlinked
+records. They omit the researcher's header details. Use a new filename and
+inspect the result: notes and citations may still mention living people.
+The ordinary **Export** command remains available for backups and custom scope.
+
+For **Family Echo**, select a person and choose **Preview locally** to see
+the exact GEDCOM for a small diagram. It can include the person, birth
+parents and grandparents, using only the main parental families. The
+diagram contains names, death indicators and relationships, not dates or
+sources. Review every line before confirming permission and choosing **Send
+once**. This sends the diagram to Family Echo, **not** the exported file.
+Opening the returned link is a separate action. Treat it as private.
+The [provider](https://www.familyecho.com/?page=api) describes a 24-hour
+viewer and retention for up to seven days. Clearing the panel is not a
+request for remote deletion.
 
 In **Record search**, choose a catalogue and enter only terms you can share.
 Check the destination and approve sending those fields. Changing a field
@@ -117,6 +132,9 @@ for the XML runtime requirement before preparing a Windows distribution.
 flowchart TD
     subgraph Catalogue review
         Terms[Manual terms and destination] --> ConsentSearch{Send this page?}
+        Branch[Selected public branch] --> Diagram[Local GEDCOM preview]
+        Diagram --> Confirm{Permitted and reviewed?}
+        Confirm -->|Send once| Viewer[Temporary Family Echo viewer]
         ConsentSearch -->|Yes| Worker[Bounded anonymous request]
         Worker --> Current{Same person and tree revision?}
         Current -->|No| Discard[Discard reply]

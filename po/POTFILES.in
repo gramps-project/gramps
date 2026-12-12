@@ -742,6 +742,7 @@ gramps/gui/plugincatalogue.py
 gramps/gen/fs/fs_import/review.py
 gramps/gen/fs/fs_import/media.py
 gramps/gen/utils/research.py
+gramps/gen/utils/familyecho.py
 gramps/gen/utils/recordsearch.py
 gramps/gen/utils/services.py
 gramps/gui/views/bookmarks.py

@@ -26,12 +26,17 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from threading import BoundedSemaphore, Event, Thread
+from time import monotonic
 from typing import TYPE_CHECKING, Any
 from weakref import ReferenceType, ref
 
 # -------------------------------------------------------------------------
 # GTK/Gnome modules
 # -------------------------------------------------------------------------
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Atk", "1.0")
 from gi.repository import Atk, GLib, GObject, Gtk, Pango
 
 # -------------------------------------------------------------------------
@@ -41,6 +46,7 @@ from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.dbstate import DbState
 from gramps.gen.errors import ValidationError, WindowActiveError
 from gramps.gen.types import PersonHandle
+from gramps.gen.utils.familyecho import EchoPreview, request_view
 from gramps.gen.utils.hints import (
     CLAIM_LABELS,
     LABELS,
@@ -661,6 +667,241 @@ class RecordSearch(Gtk.Box):
 
 
 # -------------------------------------------------------------------------
+# EchoPanel
+# -------------------------------------------------------------------------
+class EchoPanel(Gtk.Box):
+    """Require separate local review, transmission and browser actions."""
+
+    def __init__(self, dbstate: DbState, uistate: DisplayState) -> None:
+        """Do not read a person or request a URL when showing the directory."""
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.dbstate, self.uistate = dbstate, uistate
+        self.preview: EchoPreview | None = None
+        self.pending: Event | None = None
+        self.viewer = ""
+        self.expiry = 0.0
+        self.closed = False
+        self.pack_start(_label(_("Temporary online diagram"), True), False, False, 0)
+        self.pack_start(
+            _label(
+                _(
+                    "Preview the selected person and up to two generations of birth parents from their main families. Only public names with a public, dated death before this year qualify. Dates, sources and local IDs are not sent."
+                )
+            ),
+            False,
+            False,
+            0,
+        )
+        self.prepare = _button(_("Preview locally"), self.cb_prepare)
+        self.pack_start(self.prepare, False, False, 0)
+        self.status = _label("")
+        self.status.get_accessible().set_role(Atk.Role.STATUSBAR)
+        self.pack_start(self.status, False, False, 0)
+        self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.pack_start(self.content, False, False, 0)
+        self.history = uistate.get_history("Person")
+        self.subscription = (
+            self.history.connect("active-changed", self.cb_reset)
+            if self.history
+            else None
+        )
+        self.signals = [
+            dbstate.connect(signal, self.cb_reset)
+            for signal in ("database-changed", "no-database")
+        ]
+        self.connect("destroy", self.cb_destroy)
+
+    def cb_reset(self, *args: Any) -> None:
+        """Retire the preview and link without suggesting the request can be recalled."""
+        if self.closed:
+            return
+        if self.pending:
+            self.pending.set()
+        self.pending = None
+        self.preview = None
+        self.viewer = ""
+        self.prepare.set_sensitive(True)
+        _clear(self.content)
+        self.status.set_text("")
+
+    def cb_destroy(self, widget: Gtk.Widget) -> None:
+        """Keep stale links and worker responses out of the next selection."""
+        self.cb_reset()
+        self.closed = True
+        if self.history and self.subscription is not None:
+            self.history.disconnect(self.subscription)
+        for signal in self.signals:
+            self.dbstate.disconnect(signal)
+
+    def cb_prepare(self, button: Gtk.Button) -> None:
+        """Show the complete, immutable outgoing GEDCOM as plain text."""
+        if self.pending or self.closed:
+            return
+        self.cb_reset()
+        try:
+            preview = EchoPreview.capture(
+                self.dbstate.db, self.uistate.get_active("Person")
+            )
+        except ValidationError as failure:
+            self.status.set_text(str(failure))
+            return
+        except Exception:
+            self.status.set_text(
+                _("Could not prepare the selected branch. Nothing was sent.")
+            )
+            return
+        self.preview = preview
+        self.status.set_text(_("Local preview only. Nothing has been sent."))
+        view = Gtk.TextView()
+        view.set_editable(False)
+        view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        view.get_buffer().set_text(preview.text)
+        view.get_accessible().set_name(_("Exact GEDCOM for Family Echo"))
+        scrolling = Gtk.ScrolledWindow()
+        scrolling.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scrolling.set_min_content_height(180)
+        scrolling.add(view)
+        self.content.pack_start(scrolling, False, False, 0)
+        self.content.pack_start(
+            _label(
+                _(
+                    "Family Echo says its viewer link lasts 24 hours and it keeps the data for up to 7 days. Anyone with the link may see it. Clearing this panel does not delete a sent diagram or browser history."
+                )
+            ),
+            False,
+            False,
+            0,
+        )
+        consent = Gtk.CheckButton(
+            label=_(
+                "I reviewed these names and relationships and have permission to share them with Family Echo."
+            )
+        )
+        consent.set_size_request(-1, 44)
+        consent.get_child().set_line_wrap(True)
+        consent.get_child().set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        self.content.pack_start(consent, False, False, 0)
+        actions = _actions()
+        send = _button(_("Send once"), self.cb_send, consent, preview)
+        consent.bind_property(
+            "active", send, "sensitive", GObject.BindingFlags.SYNC_CREATE
+        )
+        actions.add(send)
+        actions.add(_button(_("Clear preview"), self.cb_reset))
+        self.content.pack_start(actions, False, False, 0)
+        self.content.show_all()
+        view.grab_focus()
+
+    def current_text(self) -> str:
+        """Revalidate the same person before sending, displaying or opening a link."""
+        if not self.closed and self.preview:
+            try:
+                return self.preview.reviewed_text(
+                    self.dbstate.db, self.uistate.get_active("Person")
+                )
+            except Exception:
+                self.cb_reset()
+                self.status.set_text(_("The selection changed. Prepare a new preview."))
+        return ""
+
+    def cb_send(
+        self, button: Gtk.Button, consent: Gtk.CheckButton, preview: EchoPreview
+    ) -> None:
+        """Consume the confirmation once, and send no database objects to the worker."""
+        if (
+            self.pending
+            or self.preview is not preview
+            or not button.get_parent()
+            or not consent.get_active()
+        ):
+            return
+        text = self.current_text()
+        if not text:
+            return
+        if not _WORKERS.acquire(blocking=False):
+            self.status.set_text(_("Another lookup is finishing. Try again shortly."))
+            return
+        consent.set_active(False)
+        token = self.pending = Event()
+        self.expiry = monotonic() + 86400
+        self.prepare.set_sensitive(False)
+        _clear(self.content)
+        self.status.set_text(
+            _("Requesting a temporary viewer. A sent request cannot be recalled.")
+        )
+        self.content.pack_start(
+            _button(_("Discard reply"), self.cb_reset), False, False, 0
+        )
+        self.content.show_all()
+        owner = ref(self)
+
+        def cb_result(url: str) -> bool:
+            """Deliver only to the same live panel and the same approved revision."""
+            panel = owner()
+            if (
+                panel
+                and token is panel.pending
+                and not token.is_set()
+                and panel.current_text()
+            ):
+                panel.finish(url)
+            return False
+
+        def submit() -> None:
+            """Keep provider errors and temporary URLs out of logs."""
+            try:
+                url = request_view(text, token)
+            except Exception:
+                url = ""
+            finally:
+                _WORKERS.release()
+            GLib.idle_add(cb_result, url)
+
+        try:
+            Thread(target=submit, daemon=True).start()
+        except RuntimeError:
+            _WORKERS.release()
+            self.cb_reset()
+            self.status.set_text(_("The diagram request could not start."))
+
+    def finish(self, url: str) -> None:
+        """Never launch a browser on delivery or retry a failed POST."""
+        self.pending = None
+        self.prepare.set_sensitive(True)
+        _clear(self.content)
+        if not url:
+            self.preview = None
+            self.status.set_text(
+                _(
+                    "No viewer link was returned. Family Echo may have received the diagram. No retry was made."
+                )
+            )
+            return
+        self.viewer = url
+        self.status.set_text(_("Temporary link ready. Keep it private."))
+        actions = _actions()
+        actions.add(_button(_("Open viewer"), self.cb_open))
+        actions.add(_button(_("Clear link"), self.cb_reset))
+        self.content.pack_start(actions, False, False, 0)
+        self.content.show_all()
+
+    def cb_open(self, button: Gtk.Button) -> None:
+        """Open the validated provider link only on a separate deliberate action."""
+        if not self.viewer or not self.current_text():
+            return
+        if monotonic() >= self.expiry:
+            self.cb_reset()
+            self.status.set_text(_("The temporary link has expired."))
+            return
+        try:
+            Gtk.show_uri_on_window(
+                self.uistate.window, self.viewer, Gtk.get_current_event_time()
+            )
+        except GLib.Error:
+            self.status.set_text(_("The browser could not open the temporary link."))
+
+
+# -------------------------------------------------------------------------
 # ServiceDirectory
 # -------------------------------------------------------------------------
 class ServiceDirectory(Gtk.Box):
@@ -736,6 +977,10 @@ class ServiceDirectory(Gtk.Box):
             addons.set_action_name("win.AddonManager")
             actions.add(addons)
         self.details.pack_start(actions, False, False, 0)
+        if service.name == "Family Echo":
+            self.details.pack_start(
+                EchoPanel(self.dbstate, self.uistate), False, False, 0
+            )
         if service.files:
             self.details.pack_start(
                 _label(_("Manual file exchange"), True), False, False, 0
@@ -770,7 +1015,7 @@ class ServiceDirectory(Gtk.Box):
                 self.details.pack_start(
                     _label(
                         _(
-                            "Review privacy filters, living people, consent and restricted records. Share only the reviewed .ged file, not its recovery package. GEDCOM may lose tags, media or other details."
+                            "Choose a new filename. Service copies exclude private and presumed living people, unlinked records and researcher contact headers. Review notes and sources before sharing. Upload only the reviewed file, never its recovery folder. GEDCOM may lose details."
                         )
                     ),
                     False,
@@ -779,6 +1024,16 @@ class ServiceDirectory(Gtk.Box):
                 )
                 files.add(_button(_("Prepare GEDCOM"), self.cb_export, service, "ged"))
                 if service.xml:
+                    self.details.pack_start(
+                        _label(
+                            _(
+                                "Service XML keeps relative media links only. Absolute paths need review. It omits bookmarks and name grouping preferences."
+                            )
+                        ),
+                        False,
+                        False,
+                        0,
+                    )
                     files.add(
                         _button(
                             _("Prepare Gramps XML"), self.cb_export, service, "gramps"

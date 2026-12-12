@@ -23,6 +23,7 @@
 # Standard Python modules
 # -------------------------------------------------------------------------
 from copy import deepcopy
+import gzip
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -46,7 +47,7 @@ from gi.repository import GLib, Gtk
 from gramps.gen.config import ConfigManager, config
 from gramps.gen.db import DbTxn
 from gramps.gen.dbstate import DbState
-from gramps.gen.lib import Media
+from gramps.gen.lib import Date, Event, EventRef, EventType, Media, MediaRef, Person
 from gramps.cli.user import User
 from gramps.gen.plug._export import ExportPlugin
 from gramps.gui.plug.export._exportassistant import ExportAssistant
@@ -65,6 +66,7 @@ from gramps.plugins.db.dbapi.sqlite import SQLite
 from gramps.plugins.export.exportcsv import CSVWriterOptionBox
 from gramps.plugins.export.exportgedcom import GedcomOptionBox
 from gramps.plugins.export.exportgedcom import export_data as export_gedcom
+from gramps.plugins.export.exportxml import export_data as export_xml
 
 
 # -------------------------------------------------------------------------
@@ -439,6 +441,122 @@ class ExportReviewTest(unittest.TestCase):
         check.configure({}, False)
         self.assertFalse(check.get_visible())
 
+    def exchange_options(self, cls: type) -> Any:
+        """Exercise the actual processing-order controls without writing preferences."""
+        options = cls(None, self.state, self.ui)
+        options.prepare_exchange()
+        with patch("gramps.gen.filters.CustomFilters") as filters:
+            filters.get_filters.return_value = []
+            widget = options.get_option_box()
+        self.widgets.append(widget)
+        return options
+
+    def test_service_copy_is_local_filtered_and_non_replacing(self) -> None:
+        """Send neither researcher details nor hidden records to either file."""
+        original = deepcopy(config.get("export.proxy-order"))
+        owner = self.database.get_researcher()
+        owner.set_name("Fictional Submitter")
+        owner.set_address("Imaginary Street")
+        owner.set_email("fictional@example.invalid")
+        owner.set_street("Untouched Street")
+        before = owner.serialize()
+        with DbTxn("Test service scope", self.database) as transaction:
+            for name in ("Visible", "Private", "Living"):
+                person = Person()
+                person.get_primary_name().set_first_name("Fictional" + name)
+                person.set_privacy(name == "Private")
+                if name != "Living":
+                    event = Event()
+                    event.set_type(EventType(EventType.DEATH))
+                    date = Date()
+                    date.set_yr_mon_day(1879, 7, 23)
+                    event.set_date_object(date)
+                    self.database.add_event(event, transaction)
+                    link = EventRef()
+                    link.set_reference_handle(event.handle)
+                    person.set_death_ref(link)
+                self.database.add_person(person, transaction)
+        user = User(callback=lambda *args, **kwargs: None, quiet=True)
+        for cls, exporter, extension in (
+            (GedcomOptionBox, export_gedcom, "ged"),
+            (WriterOptionBoxWithCompression, export_xml, "gramps"),
+        ):
+            with self.subTest(extension=extension):
+                options = self.exchange_options(cls)
+                self.assertTrue(options.private_check.get_active())
+                self.assertFalse(options.private_check.get_sensitive())
+                self.assertEqual(options.restrict_option.get_active(), 3)
+                self.assertEqual(options.reference_filter.get_active(), 1)
+                if extension == "ged":
+                    self.assertFalse(options.includes_media())
+                output = self.root / ("local-only." + extension)
+                self.assertTrue(exporter(self.database, str(output), user, options))
+                if extension == "ged":
+                    companion = Path(options.export_outputs["companion"])
+                    self.assertIn("private", companion.name)
+                    guidance = (companion / "README.txt").read_text(encoding="utf-8")
+                    self.assertIn("Do not upload or share this folder", guidance)
+                    self.assertNotIn("sharing the export", guidance)
+                data = output.read_bytes()
+                text = (
+                    gzip.decompress(data) if data.startswith(b"\x1f\x8b") else data
+                ).decode("utf-8")
+                self.assertIn("FictionalVisible", text)
+                for excluded in (
+                    "FictionalPrivate",
+                    "FictionalLiving",
+                    "Fictional Submitter",
+                    "Imaginary Street",
+                    "fictional@example.invalid",
+                    "local-only.",
+                    "restore.gpkg",
+                    str(self.root),
+                ):
+                    self.assertNotIn(excluded, text)
+                output.write_bytes(b"do not replace")
+                with patch.object(user, "notify_error"):
+                    self.assertFalse(
+                        exporter(self.database, str(output), user, options)
+                    )
+                self.assertEqual(output.read_bytes(), b"do not replace")
+                self.assertFalse(Path(str(output) + ".bak").exists())
+                options.private_check.set_active(False)
+                with self.assertRaises(OSError):
+                    options.parse_options()
+                    options.get_filtered_database(self.database)
+        self.assertEqual(config.get("export.proxy-order"), original)
+        self.assertEqual(owner.serialize(), before)
+
+    def test_exchange_stale_and_absolute_media_refused(self) -> None:
+        """Reject stale or unsafe output before publishing even an empty file."""
+        options = self.exchange_options(WriterOptionBoxWithCompression)
+        with DbTxn("New media", self.database) as transaction:
+            media = Media()
+            media.set_path(str(self.root / "fictional.jpg"))
+            self.database.add_media(media, transaction)
+            reference = MediaRef()
+            reference.set_reference_handle(media.handle)
+            person = Person()
+            person.add_media_reference(reference)
+            death = Event()
+            death.set_type(EventType(EventType.DEATH))
+            date = Date()
+            date.set_yr_mon_day(1879, 7, 23)
+            death.set_date_object(date)
+            self.database.add_event(death, transaction)
+            link = EventRef()
+            link.set_reference_handle(death.handle)
+            person.set_death_ref(link)
+            self.database.add_person(person, transaction)
+        with self.assertRaises(OSError):
+            options.require_exchange_current()
+        current = self.exchange_options(WriterOptionBoxWithCompression)
+        destination = self.root / "unsafe.gramps"
+        user = Mock()
+        self.assertFalse(export_xml(self.database, str(destination), user, current))
+        self.assertIn("relative media", user.notify_error.call_args.args[1])
+        self.assertFalse(destination.exists())
+
     def test_gedcom_export_exposes_structured_companion_paths(self) -> None:
         """The result UI receives paths directly instead of parsing a message."""
         options = self.options(GedcomOptionBox)
@@ -448,6 +566,9 @@ class ExportReviewTest(unittest.TestCase):
         self.assertEqual(options.export_outputs["gedcom"], str(output))
         companion = Path(options.export_outputs["companion"])
         self.assertTrue(companion.is_dir())
+        self.assertIn(
+            "sharing the export", (companion / "README.txt").read_text(encoding="utf-8")
+        )
         self.assertEqual(
             options.export_outputs["manifest"], str(companion / "manifest.json")
         )
@@ -561,7 +682,7 @@ class ExportReviewTest(unittest.TestCase):
         plugins = [
             ExportPlugin(name, name, Mock(__module__=module), extension)
             for name, module, extension in (
-                ("Alternate", "addon", "ged"),
+                ("Alternate", "addon.exportgedcom", "ged"),
                 ("Bundle", "exportgedcom", "zip"),
                 ("GEDCOM", "gramps.plugins.export.exportgedcom", "ged"),
                 ("XML", "exportxml", "gramps"),
@@ -579,6 +700,43 @@ class ExportReviewTest(unittest.TestCase):
             self.assertEqual(assistant.get_current_page(), 0)
         self.assertFalse(assistant.select_exchange_format("zip"))
         self.assertEqual(assistant.get_selected_format_index(), 3)
+
+    def test_exchange_assistant_builds_native_privacy_controls(self) -> None:
+        """Keep the selected exporter and its disposable filter policy together."""
+        plugins = [
+            ExportPlugin(
+                "GEDCOM", "Exchange", export_gedcom, "ged", ("Options", GedcomOptionBox)
+            ),
+            ExportPlugin(
+                "XML",
+                "Native",
+                export_xml,
+                "gramps",
+                ("Options", WriterOptionBoxWithCompression),
+            ),
+        ]
+        with (
+            patch(
+                "gramps.gui.plug.export._exportassistant.GuiPluginManager.get_instance"
+            ) as manager,
+            patch("gramps.gen.filters.CustomFilters") as filters,
+        ):
+            filters.get_filters.return_value = []
+            manager.return_value.get_export_plugins.return_value = plugins
+            assistant = ExportAssistant(self.state, self.ui)
+            self.widgets.append(assistant)
+            for extension, index in (("ged", 0), ("gramps", 1)):
+                self.assertTrue(assistant.select_exchange_format(extension))
+                assistant.create_options()
+                options = assistant.option_box_instance
+                self.assertTrue(options.exchange)
+                self.assertFalse(assistant.format_buttons[1 - index].get_sensitive())
+                self.assertEqual(options.restrict_option.get_active(), 3)
+                self.assertFalse(options.private_check.get_sensitive())
+                assistant.review.refresh()
+                message = format_guidance(plugins[index].get_module_name(), True)[1]
+                self.assertIn("not a backup", message)
+                self.assertIn(".ged" if index == 0 else "relative media", message)
 
     def test_native_page_flow_and_classic_compatibility(self) -> None:
         """Modern review precedes destination; the original six-page path remains."""

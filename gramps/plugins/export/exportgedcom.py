@@ -31,6 +31,7 @@
 # Standard Python Modules
 #
 # -------------------------------------------------------------------------
+from copy import deepcopy
 import os
 import time
 import hashlib
@@ -218,7 +219,8 @@ class GedcomOptionBox(WriterOptionBox):
         self.media_check = Gtk.CheckButton.new_with_label(
             _("Include copies of all local media files")
         )
-        self.media_check.set_active(True)
+        self.media_check.set_active(not self.exchange)
+        self.media_check.set_sensitive(not self.exchange)
         self.media_check.set_tooltip_text(
             _("Copy each selected tree media file into the export.")
         )
@@ -228,7 +230,24 @@ class GedcomOptionBox(WriterOptionBox):
 
     def includes_media(self) -> bool:
         """Return whether portable media copies were selected."""
-        return self.media_check is None or self.media_check.get_active()
+        return not self.exchange and (
+            self.media_check is None or self.media_check.get_active()
+        )
+
+    def get_review_summary(self) -> list[tuple[str, str]]:
+        """Distinguish files prepared for a service from private recovery data."""
+        rows = super().get_review_summary()
+        rows.append(
+            (
+                _("Media copies"),
+                _("Included") if self.includes_media() else _("Excluded"),
+            )
+        )
+        if self.exchange:
+            rows.append(
+                (_("Share only"), _("The .ged file, never the recovery folder"))
+            )
+        return rows
 
 
 # -------------------------------------------------------------------------
@@ -336,6 +355,7 @@ class GedcomWriter(UpdateCallback):
         self.dbase = database
         self.user = user
         self.option_box = option_box
+        self.exchange = getattr(option_box, "exchange", False) is True
         self.media_paths: dict[MediaHandle, str] = {}
         self.companion = ""
         self.include_media = (
@@ -371,7 +391,8 @@ class GedcomWriter(UpdateCallback):
         parent = os.path.dirname(filename)
         # Each export owns a new directory. Previous exports, original media and
         # unrelated files are never overwritten or removed during preparation.
-        companion = tempfile.mkdtemp(prefix="gramps-gedcom-", dir=parent)
+        prefix = "gramps-gedcom-private-" if self.exchange else "gramps-gedcom-"
+        companion = tempfile.mkdtemp(prefix=prefix, dir=parent)
         self.companion = os.path.basename(companion)
         self.media_paths = {}
         if isinstance(self.option_box, GedcomOptionBox):
@@ -402,12 +423,21 @@ class GedcomWriter(UpdateCallback):
                     if self.include_media
                     else _("The native recovery package does not include media files. ")
                 )
-                output.write(
+                instructions = (
                     _(
+                        "Private recovery folder. Do not upload or share this folder. "
+                        "It may contain original media paths. Review and share only "
+                        "the separate .ged file. "
+                    )
+                    if self.exchange
+                    else _(
                         "Keep this folder beside the GEDCOM file when moving or "
                         "sharing the export. The .ged file contains standard "
                         "genealogy data. "
                     )
+                )
+                output.write(
+                    instructions
                     + media_readme
                     + _(
                         "Family "
@@ -425,7 +455,21 @@ class GedcomWriter(UpdateCallback):
                 )
             staged = os.path.join(companion, "export.ged")
             self._write_gedcom_file(staged, header_filename or filename)
-            os.replace(staged, filename)
+            if self.exchange:
+                if self.option_box is None:
+                    raise OSError(
+                        _("Reopen the service copy to review its privacy filters.")
+                    )
+                self.option_box.require_exchange_current()
+                try:
+                    os.link(staged, filename)
+                except FileExistsError as error:
+                    raise OSError(
+                        _("Choose a new filename for the service copy.")
+                    ) from error
+                os.unlink(staged)
+            else:
+                os.replace(staged, filename)
         except BaseException:
             # Only this newly created directory is ours to remove.
             shutil.rmtree(companion)
@@ -437,6 +481,14 @@ class GedcomWriter(UpdateCallback):
                 "manifest": os.path.join(companion, "manifest.json"),
                 "recovery": os.path.join(companion, "restore.gpkg"),
             }
+            if self.exchange:
+                self.option_box.export_message = (
+                    _(
+                        "Review and share only the .ged file. The local recovery folder can contain sensitive data and must not be uploaded:\n%s"
+                    )
+                    % companion
+                )
+                return True
             self.option_box.export_message = (
                 _(
                     "A Gramps recovery package and the export files "
@@ -472,6 +524,8 @@ class GedcomWriter(UpdateCallback):
         :param filename: Destination ZIP filename.
         :returns: True after the complete ZIP has been published.
         """
+        if self.exchange:
+            raise OSError(_("Service copies cannot include a private recovery folder."))
         filename = os.path.abspath(filename)
         parent = os.path.dirname(filename)
         staging = tempfile.mkdtemp(prefix="gramps-gedcom-bundle-", dir=parent)
@@ -656,7 +710,9 @@ class GedcomWriter(UpdateCallback):
                     os.path.join(companion, *relative.split("/")), arcname=relative
                 )
             with tempfile.TemporaryFile() as output:
-                XmlWriter(proxy, self.user, 0).write_handle(output)
+                writer = XmlWriter(proxy, self.user, 0)
+                writer.exchange = self.exchange
+                writer.write_handle(output)
                 member = tarfile.TarInfo("data.gramps")
                 member.size = output.seek(0, os.SEEK_END)
                 output.seek(0)
@@ -682,16 +738,17 @@ class GedcomWriter(UpdateCallback):
             total_steps = person_len + family_len + source_len + repo_len + note_len
             self.set_total(total_steps)
             self._header(header_filename)
-            self._writeln(
-                1,
-                "NOTE",
-                _(
-                    "Keep the companion folder %(folder)s beside this GEDCOM. "
-                    "Import %(folder)s/restore.gpkg into Gramps to restore "
-                    "the selected native data and media."
+            if not self.exchange:
+                self._writeln(
+                    1,
+                    "NOTE",
+                    _(
+                        "Keep the companion folder %(folder)s beside this GEDCOM. "
+                        "Import %(folder)s/restore.gpkg into Gramps to restore "
+                        "the selected native data and media."
+                    )
+                    % {"folder": self.companion},
                 )
-                % {"folder": self.companion},
-            )
             self._submitter()
             self._individuals()
             self._families()
@@ -777,8 +834,6 @@ class GedcomWriter(UpdateCallback):
         year, mon, day, hour, minutes, sec = local_time[0:6]
         date_str = "%d %s %d" % (day, libgedcom.MONTH[mon], year)
         time_str = "%02d:%02d:%02d" % (hour, minutes, sec)
-        rname = self.dbase.get_researcher().get_name()
-
         self._writeln(0, "HEAD")
         self._writeln(1, "SOUR", "Gramps")
         self._writeln(2, "VERS", VERSION)
@@ -786,8 +841,10 @@ class GedcomWriter(UpdateCallback):
         self._writeln(1, "DATE", date_str)
         self._writeln(2, "TIME", time_str)
         self._writeln(1, "SUBM", "@SUBM@")
-        self._writeln(1, "FILE", filename, limit=255)
-        self._writeln(1, "COPR", "Copyright (c) %d %s." % (year, rname))
+        if not self.exchange:
+            rname = self.dbase.get_researcher().get_name()
+            self._writeln(1, "FILE", filename, limit=255)
+            self._writeln(1, "COPR", "Copyright (c) %d %s." % (year, rname))
         self._writeln(1, "GEDC")
         self._writeln(2, "VERS", "5.5.1")
         self._writeln(2, "FORM", "LINEAGE-LINKED")
@@ -813,12 +870,15 @@ class GedcomWriter(UpdateCallback):
         +1 RIN <AUTOMATED_RECORD_ID> {0:1}        # not used
         +1 <<CHANGE_DATE>> {0:1}                  # not used
         """
-        owner = self.dbase.get_researcher()
+        self._writeln(0, "@SUBM@", "SUBM")
+        if self.exchange:
+            self._writeln(1, "NAME", _("Anonymous"))
+            return
+        owner = deepcopy(self.dbase.get_researcher())
         name = owner.get_name()
         phon = owner.get_phone()
         mail = owner.get_email()
 
-        self._writeln(0, "@SUBM@", "SUBM")
         self._writeln(1, "NAME", name)
 
         # Researcher is a sub-type of LocationBase, so get_city etc. which are

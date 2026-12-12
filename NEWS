@@ -1,4 +1,9 @@
 Desktop edition 7.0.0 — development update, 13 December 2026
+* feat(exchange): Prepare separate filtered service copies without disclosing
+  the researcher header. Keep ordinary export preferences and existing files.
+* feat(connections): Preview a limited family diagram before explicitly
+  requesting a temporary Family Echo viewer. No automatic browser launch.
+* fix(research): Do not share review decisions across in-memory trees.
 * feat(connections): Find 60 services, distinguish manual transfers from
   account access and preselect a native GEDCOM or Gramps XML exporter.
 * feat(research): Search Open Archives, WikiTree, Discovery, Internet Archive,

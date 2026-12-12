@@ -68,7 +68,7 @@ class SearchReview:
         path = database.get_save_path()
         history = (
             HintHistory(fingerprint(["public-catalogues-v1", str(path)]))
-            if path
+            if path and path != ":memory:"
             else None
         )
         return cls(

@@ -56,10 +56,27 @@ def text_label(text: str, style: str = "") -> Gtk.Label:
     return label
 
 
-def format_guidance(module: str) -> tuple[str, str]:
+def format_guidance(module: str, exchange: bool = False) -> tuple[str, str]:
     """Describe built-in format limits, never infer capabilities by extension."""
     if module.startswith("gramps.plugins.export."):
         module = module.removeprefix("gramps.plugins.export.")
+    if exchange:
+        return (
+            _("Review before sharing"),
+            _(
+                "A service copy is not a backup. Check the records and use a new filename. No file is sent automatically."
+            )
+            + " "
+            + (
+                _(
+                    "Only the .ged file is for exchange. It has no media links. Keep the recovery folder private."
+                )
+                if module == "exportgedcom"
+                else _(
+                    "XML retains relative media links but excludes the media base directory, bookmarks and name grouping preferences."
+                )
+            ),
+        )
     if module == "exportpkg":
         return (
             _("Native recovery with media"),
@@ -152,7 +169,10 @@ class ExportReview(Gtk.ScrolledWindow):
             self.assistant.get_selected_format_index()
         ]
         self.module = plugin.get_module_name()
-        title, guidance = format_guidance(self.module)
+        title, guidance = format_guidance(
+            self.module,
+            getattr(self.assistant.option_box_instance, "exchange", False) is True,
+        )
         self.content.add(text_label(_("Review your export"), "gramps-workspace-title"))
         self.content.add(
             text_label(plugin.get_name().replace("_", ""), "gramps-person-section")
@@ -515,7 +535,12 @@ class CompanionFileCheck(Gtk.Box):
 
 
 def result_information(
-    filename: str, success: bool, module: str, diagnostic: str = ""
+    filename: str,
+    success: bool,
+    module: str,
+    diagnostic: str = "",
+    *,
+    exchange: bool = False,
 ) -> str:
     """Report observable output and recovery limits without reopening a tree."""
     if not success:
@@ -551,7 +576,7 @@ def result_information(
     information = (
         output
         + "\n\n"
-        + format_guidance(module)[1]
+        + format_guidance(module, exchange)[1]
         + "\n\n"
         + _(
             "Restore into a separate family tree to check recovery. Keep your current tree and original media until that check succeeds."

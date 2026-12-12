@@ -36,7 +36,7 @@ from gramps.gen.const import COLON, GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
 ngettext = glocale.translation.ngettext  # else "nearby" comments are ignored
-from gramps.gen.config import config
+from gramps.gen.config import ConfigManager, config
 from gramps.gen.display.name import displayer as name_displayer
 from gramps.gen.filters import GenericFilter, rules
 from ...utils import ProgressMeter
@@ -117,6 +117,36 @@ class WriterOptionBox:
     the options.
 
     """
+
+    exchange: bool = False
+
+    def prepare_exchange(self) -> None:
+        """Use a disposable selection and privacy policy for service transfers."""
+        settings = ConfigManager("")
+        settings.register(
+            "export.proxy-order",
+            [
+                ["privacy", 1],
+                ["living", 3],
+                ["person", 0],
+                ["note", 0],
+                ["reference", 1],
+            ],
+        )
+        self.set_config(settings)
+        self.exchange_database = self.dbstate.db
+        self.exchange_revision = getattr(self.exchange_database, "has_changed", None)
+        self.exchange = True
+
+    def require_exchange_current(self) -> None:
+        """Do not publish after a tree switch or a change during progress callbacks."""
+        if self.exchange and (
+            self.dbstate.db is not self.exchange_database
+            or not self.exchange_database.is_open()
+            or self.exchange_revision is None
+            or self.exchange_revision != self.exchange_database.has_changed
+        ):
+            raise OSError(_("The family tree changed. Review a new service copy."))
 
     def __init__(self, person, dbstate, uistate, track=[], window=None):
         self.person = person
@@ -255,6 +285,25 @@ class WriterOptionBox:
         self.filter_obj.connect("changed", self.mark_dirty)
         self.restrict_option.connect("changed", self.mark_dirty)
         self.reference_filter.connect("changed", self.mark_dirty)
+        if self.exchange:
+            notice = Gtk.Label(
+                label=_(
+                    "Service copy: exclude private records, people assessed as living and unlinked records. The researcher header is omitted. Check names, notes, citations and media links for sensitive information. For a complete backup use the ordinary Export command."
+                ),
+                xalign=0,
+            )
+            notice.set_line_wrap(True)
+            notice.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            notice.set_max_width_chars(52)
+            widget.pack_start(notice, False, False, 0)
+            widget.reorder_child(notice, 0)
+            for control in (
+                self.private_check,
+                self.restrict_option,
+                self.reference_filter,
+                self.advanced_button,
+            ):
+                control.set_sensitive(False)
         return widget
 
     def show_preview_data(self, widget):
@@ -564,6 +613,8 @@ class WriterOptionBox:
                         else _("No selection")
                     )
                     rows.append((title, value))
+        if self.exchange:
+            rows.append((_("Researcher contact details in header"), _("Excluded")))
         return rows
 
     def swap_proxy_order(self, row1, row2):
@@ -624,6 +675,19 @@ class WriterOptionBox:
            .update() method
            .progress_cnt integer representing N of total done
         """
+        self.require_exchange_current()
+        if self.exchange and (
+            dbase is not self.exchange_database
+            or not dbase.is_open()
+            or not self.private
+            or self.restrict_num != 3
+            or self.reference_num != 1
+            or self.get_proxy_names()
+            != ["privacy", "living", "person", "note", "reference"]
+        ):
+            raise OSError(
+                _("The service copy requires all privacy filters. Reopen Export.")
+            )
         # Increment the progress count for each filter type chosen
         if self.private and progress:
             progress.progress_cnt += 1
@@ -644,7 +708,7 @@ class WriterOptionBox:
             progress.set_total(progress.progress_cnt)
             progress.progress_cnt = 0
 
-        if self.preview_dbase:
+        if self.preview_dbase and not self.exchange:
             if progress:
                 progress.progress_cnt += 5
             return self.preview_dbase
@@ -662,6 +726,8 @@ class WriterOptionBox:
                         "{number_of} Person", "{number_of} People", people_count
                     ).format(number_of=people_count)
                 )
+        if self.exchange and not preview and not dbase.get_number_of_people():
+            raise OSError(_("No people remain after applying the service filters."))
         return dbase
 
     def apply_proxy(self, proxy_name, dbase, progress=None):

@@ -42,11 +42,11 @@ from gramps.gen.config import config
 from gramps.gen.db import DbTxn
 from gramps.gen.db.utils import make_database
 from gramps.gen.dbstate import DbState
-from gramps.gen.lib import Person
+from gramps.gen.lib import Date, Event as LifeEvent, EventRef, EventType, Person
 from gramps.gen.utils.hints import HintHistory
 from gramps.gen.utils.recordsearch import SearchPage, SearchQuery, parse_page
 from gramps.gen.utils.services import SERVICES, Transfer
-from gramps.gui.recordsearch import RecordSearch, ServiceDirectory
+from gramps.gui.recordsearch import EchoPanel, RecordSearch, ServiceDirectory
 
 
 def descendants(widget: Gtk.Widget) -> Iterator[Gtk.Widget]:
@@ -238,6 +238,55 @@ class CatalogueTest(unittest.TestCase):
             self.wait()
             self.assertNotIn("private text", self.panel.status.get_text())
             self.assertFalse(self.panel.rows)
+
+    def test_family_echo_preview_consent_and_stale_reply(self) -> None:
+        """A click approves one reviewed projection, not automatic browser access."""
+        with DbTxn("Fictional death", self.state.db) as transaction:
+            event = LifeEvent()
+            event.set_type(EventType(EventType.DEATH))
+            recorded = Date()
+            recorded.set_yr_mon_day(1844, 3, 6)
+            event.set_date_object(recorded)
+            self.state.db.add_event(event, transaction)
+            link = EventRef()
+            link.set_reference_handle(event.handle)
+            self.person.set_death_ref(link)
+            self.state.db.commit_person(self.person, transaction)
+        with (
+            patch(
+                "gramps.gui.recordsearch.request_view",
+                return_value="https://www.familyecho.com/?f=fictional",
+            ) as request,
+            patch.object(Gtk, "show_uri_on_window") as launch,
+        ):
+            panel = EchoPanel(self.state, self.ui)
+            self.addCleanup(panel.destroy)
+            panel.show_all()
+            panel.prepare.clicked()
+            request.assert_not_called()
+            send = action(panel, "Send once")
+            self.assertFalse(send.get_sensitive())
+            consent = next(
+                item for item in descendants(panel) if isinstance(item, Gtk.CheckButton)
+            )
+            consent.set_active(True)
+            self.assertTrue(send.get_sensitive())
+            send.clicked()
+            deadline = monotonic() + 5
+            while panel.pending and monotonic() < deadline:
+                GLib.MainContext.default().iteration(False)
+                sleep(0.002)
+            self.assertIsNone(panel.pending)
+            request.assert_called_once()
+            self.assertIsNotNone(panel.preview)
+            assert panel.preview is not None
+            self.assertEqual(request.call_args.args[0], panel.preview.text)
+            launch.assert_not_called()
+            self.ui.get_active.return_value = None
+            action(panel, "Open viewer").clicked()
+            self.assertFalse(panel.viewer)
+            launch.assert_not_called()
+            request.assert_called_once()
 
     def test_directory_does_not_imply_remote_access(self) -> None:
         """Every service is reachable without probing, including conditional names."""
