@@ -519,11 +519,28 @@ class ReorderIds(tool.BatchTool, ManagedWindow, UpdateCallback):
         """display the relevant portion of Gramps manual"""
         display_help(webpage=WIKI_HELP_PAGE, section=WIKI_HELP_SEC)
 
-    def _display(self):
+    @classmethod
+    def name_id_controls(cls, builder: Glade) -> None:
+        """Disambiguate all ID settings before showing the numbering table."""
+        fields = {
+            "active": _("Include this record type"),
+            "actual": _("Current record ID"),
+            "quant": _("Number of records"),
+            "format": _("Record ID format"),
+            "change": _("Change record IDs"),
+            "start": _("Starting ID"),
+            "step": _("Numbering step"),
+            "keep": _("Keep existing IDs"),
+        }
+        for kind, _plural in cls.xobjects:
+            builder.name_control_row(kind, fields)
+
+    def _display(self) -> None:
         """organize Glade 'Reorder IDs' window"""
 
         # get the main window from glade
         self.top = Glade(toplevel="reorder-ids")
+        self.name_id_controls(self.top)
         window = self.top.toplevel
 
         # set gramps style title for the window
@@ -550,7 +567,6 @@ class ReorderIds(tool.BatchTool, ManagedWindow, UpdateCallback):
             }
         )
 
-        # Calculate all entries and update Glade window
         for prim_obj, dummy in self.xobjects:
             # populate Object, Actual & Quantity fields with values
             obj_active = self.top.get_object("%s_active" % prim_obj)

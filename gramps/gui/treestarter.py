@@ -43,7 +43,7 @@ from gi.repository import Gtk
 #
 # -------------------------------------------------------------------------
 from gramps.gen.const import GRAMPS_LOCALE as glocale
-from gramps.gen.db import DbReadBase
+from gramps.gen.db import DbWriteBase
 from gramps.gen.display.name import displayer as name_displayer
 from gramps.gen.errors import HandleError, ValidationError, WindowActiveError
 from gramps.gen.lib import Citation, Person, Source, Surname
@@ -66,7 +66,7 @@ LOG = logging.getLogger(__name__)
 class TreeStarterState:
     """Session-only saved identities; editor drafts retain their native owners."""
 
-    database: DbReadBase
+    database: DbWriteBase
     person: PersonHandle | None = None
     source: SourceHandle | None = None
     citation: CitationHandle | None = None
@@ -487,7 +487,7 @@ class TreeStarter(ManagedWindow):
         selected = SelectPerson(
             self.manager.dbstate, self.manager.uistate, self.track
         ).run()
-        if selected is None or not self.available():
+        if not isinstance(selected, Person) or not self.available():
             return
         person = self.record("Person", selected.handle)
         if person is None or person.serialize() != selected.serialize():
@@ -540,14 +540,12 @@ class TreeStarter(ManagedWindow):
         selected = SelectCitation(
             self.manager.dbstate, self.manager.uistate, self.track
         ).run()
-        if selected is None or not self.available():
+        if not isinstance(selected, (Source, Citation)) or not self.available():
             return
         if isinstance(selected, Source):
             saved = self.record("Source", selected.handle)
-        elif isinstance(selected, Citation):
-            saved = self.record("Citation", selected.handle)
         else:
-            saved = None
+            saved = self.record("Citation", selected.handle)
         if saved is None or saved.serialize() != selected.serialize():
             self.message = _(
                 "The selected evidence changed or is unavailable. Choose it again."

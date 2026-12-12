@@ -122,19 +122,21 @@ class DNASegmentResearch(Gtk.Box):
         self.retired = False
         self.stale = False
         self.loading = False
-        self.run = None
+        self.run: dict[str, Any] | None = None
         self.source = 0
         self.in_callback = False
         self.generation = 0
-        self.connections = []
+        self.connections: list[tuple[Any, int]] = []
         self.rows: tuple[SegmentResearchRow, ...] = ()
-        self.loaded_kit = None
+        self.loaded_kit: DNATestHandle | None = None
         self.loaded_kit_snapshot = None
-        self.reference = None
-        self.builds = {}
-        self.chromosomes = {}
-        self.active_filter = (None, None, None)
-        self.kit_ids = []
+        self.reference: SegmentResearchRow | None = None
+        self.builds: dict[str, tuple[int, str]] = {}
+        self.chromosomes: dict[str, str] = {}
+        self.active_filter: tuple[
+            tuple[int, str] | None, str | None, tuple[int, int] | None
+        ] = (None, None, None)
+        self.kit_ids: list[DNATestHandle] = []
         handles = (
             [record.handle]
             if isinstance(record, DNATest)
@@ -242,12 +244,15 @@ class DNASegmentResearch(Gtk.Box):
         self.pack_start(self.details, False, False, 0)
         self.comparison = dna_label("")
         self.pack_start(self.comparison, False, False, 0)
+        connect = getattr(database, "connect", None)
         for kind in ("dnatest", "dnamatch", "person"):
             for action in ("add", "update", "delete", "rebuild"):
                 signal = "%s-%s" % (kind, action)
-                if signal in getattr(database, "__signals__", {}):
+                if connect is not None and signal in getattr(
+                    database, "__signals__", {}
+                ):
                     self.connections.append(
-                        (database, database.connect(signal, self.cb_changed))
+                        (database, connect(signal, self.cb_changed))
                     )
         for signal, handler in (
             ("database-changed", self.cb_tree_changed),
@@ -623,12 +628,12 @@ class DNASegmentResearch(Gtk.Box):
         self.build.remove_all()
         self.build.append("all", _("All recorded builds"))
         self.builds = {}
-        labels = {}
+        labels: dict[tuple[int, str], str] = {}
         for row in self.rows:
             labels.setdefault(row.build, row.build_label)
-        for index, (build, title) in enumerate(labels.items()):
+        for index, (assembly, title) in enumerate(labels.items()):
             ident = str(index)
-            self.builds[ident] = build
+            self.builds[ident] = assembly
             self.build.append(ident, title)
         self.build.set_active_id(
             next(
@@ -638,11 +643,11 @@ class DNASegmentResearch(Gtk.Box):
         self.chromosome.remove_all()
         self.chromosome.append("all", _("All recorded chromosomes"))
         self.chromosomes = {}
-        for index, chromosome in enumerate(
+        for index, recorded_chromosome in enumerate(
             dict.fromkeys(row.chromosome for row in self.rows)
         ):
-            self.chromosomes[str(index)] = chromosome
-            self.chromosome.append(str(index), chromosome or _("Not recorded"))
+            self.chromosomes[str(index)] = recorded_chromosome
+            self.chromosome.append(str(index), recorded_chromosome or _("Not recorded"))
         self.chromosome.set_active_id(
             next(
                 (

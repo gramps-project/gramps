@@ -170,6 +170,11 @@
                     <property name="tooltip-text" translatable="yes">The name of the place.</property>
                     <property name="hexpand">True</property>
                     <property name="invisible-char">●</property>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="value-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Place name</property>
+                      </object>
+                    </child>
                   </object>
                   <packing>
                     <property name="left-attach">1</property>
@@ -197,6 +202,11 @@
                     <property name="tooltip-text" translatable="yes">Language in which the name is written. Valid values are two character ISO codes. For example:  en, fr, de, nl ...</property>
                     <property name="hexpand">True</property>
                     <property name="invisible-char">●</property>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="language-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Name language</property>
+                      </object>
+                    </child>
                   </object>
                   <packing>
                     <property name="left-attach">1</property>

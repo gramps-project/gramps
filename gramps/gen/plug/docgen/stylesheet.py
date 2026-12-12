@@ -64,6 +64,7 @@ from .fontstyle import FontStyle
 from .tablestyle import TableStyle, TableCellStyle
 from .graphicstyle import GraphicsStyle
 from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.utils.file import settings_parser
 from gramps.gen.utils.configmanager import (
     preserve_config_permissions,
     replace_config_file,
@@ -85,7 +86,7 @@ log = logging.getLogger(".stylesheet")
 # SAX interface
 #
 # -------------------------------------------------------------------------
-from xml.sax import make_parser, handler
+from xml.sax import handler
 
 
 # ------------------------------------------------------------------------
@@ -387,8 +388,7 @@ class StyleSheetList:
                 self._load_error = None
                 return
             staged = self.create_draft()
-            parser = make_parser()
-            parser.setFeature(handler.feature_external_ges, False)
+            parser = settings_parser()
             reader = SheetParser(staged)
             parser.setContentHandler(reader)
             parser.parse(BytesIO(content))

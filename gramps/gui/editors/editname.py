@@ -30,7 +30,7 @@ from gi.repository import GObject
 from copy import copy, deepcopy
 import html
 import logging
-from typing import Any
+from typing import Any, Literal
 
 # -------------------------------------------------------------------------
 #
@@ -518,7 +518,7 @@ class EditName(EditSecondary):
         expected_name = deepcopy(self.obj.serialize())
         expected_mapping = self._global_mapping_baseline
         candidate: Name = deepcopy(self.obj)
-        ngm = False  # name group mapping setting
+        ngm: Literal[False] | str | None = False
         closeit = True
         group_as = self.obj.get_group_as()
         grouping_active = self.group_over.get_active()

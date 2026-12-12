@@ -380,7 +380,7 @@ class ChangeTypes(tool.BatchTool, ManagedWindow):
                 except StopIteration:
                     self.finish_read()
                     return False
-                if self._run is not run or self._closed:
+                if self._run is not run or self._closed or self.progress is None:
                     return False
                 self.progress.step()
                 if self._run is not run:
@@ -429,7 +429,12 @@ class ChangeTypes(tool.BatchTool, ManagedWindow):
             self.update_actions()
             return
         if run["mode"] == "compare":
-            if not self.current_review() or run["matches"] != self._review["matches"]:
+            review = self._review
+            if (
+                review is None
+                or not self.current_review()
+                or run["matches"] != review["matches"]
+            ):
                 self._review = None
                 self.status.set_text(
                     _(
@@ -438,7 +443,7 @@ class ChangeTypes(tool.BatchTool, ManagedWindow):
                 )
                 self.update_actions()
                 return
-            self.apply_review(self._review)
+            self.apply_review(review)
             return
         _model, node = self.tree.get_selection().get_selected()
         selected = self.model[node][6] if node is not None else None

@@ -38,6 +38,7 @@ from time import strftime, time, localtime
 # Gramps module
 # ------------------------------------------------
 from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.errors import HandleError
 from gramps.plugins.lib.libhtml import Html
 
 # ------------------------------------------------
@@ -295,9 +296,8 @@ class UpdatesPage(BasePage):
             """sort records based on the last change time"""
             try:
                 obj = fct(handle)
-                timestamp = obj.get_change_time()
-            except exception:
-                print("In sort :", handle, " not found for", object_type)
+                timestamp = obj.get_change_time() if obj is not None else 0
+            except HandleError:
                 timestamp = 0
             return timestamp
 
@@ -329,8 +329,13 @@ class UpdatesPage(BasePage):
                 name = ""
                 try:
                     obj = fct(handle)
-                except exception:
-                    print("Handle not found:", handle, " not found for", object_type)
+                except HandleError:
+                    obj = None
+                if obj is None:
+                    LOG.warning(
+                        "Skipping unavailable %s in the updates report",
+                        object_type.__name__,
+                    )
                     continue
                 if object_type == Person:
                     name = fct_link(handle)

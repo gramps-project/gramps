@@ -24,7 +24,8 @@
 # Standard Python modules
 # -------------------------------------------------------------------------
 import logging
-from typing import Any
+from collections.abc import Set
+from typing import TYPE_CHECKING, Any, Callable
 
 # -------------------------------------------------------------------------
 # GTK/Gnome modules
@@ -44,7 +45,7 @@ from gramps.gen.errors import ValidationError
 from gramps.gen.fs import lifecycle
 from gramps.gen.fs.hints import review_history
 from gramps.gen.lib import Person
-from gramps.gen.types import PersonHandle
+from gramps.gen.types import CitationHandle, PersonHandle, SourceHandle
 from gramps.gen.utils.hints import HintSettings
 from gramps.gui.dialog import WarningDialog
 from gramps.gui.fs.session import get_active_session
@@ -52,6 +53,9 @@ from gramps.gui.hintscreening import HintQueue, queue_state
 from gramps.gui.integrationstatus import linked_familysearch_id
 from gramps.gui.recordworkspace import person_avatar, person_evidence, person_lifespan
 from gramps.plugins.view.personworkspace import PersonWorkspaceView, read_record
+
+if TYPE_CHECKING:
+    from .familyworkspace import FamilyGraph
 
 _ = glocale.translation.gettext
 LOG = logging.getLogger(__name__)
@@ -62,6 +66,21 @@ LOG = logging.getLogger(__name__)
 # -------------------------------------------------------------------------
 class FamilyInspector(PersonWorkspaceView):
     """Inspect a chart member independently of the active navigation record."""
+
+    inspector: Gtk.ScrolledWindow
+    layout_mode: str
+    selected_handle: PersonHandle | None
+    anchor: PersonHandle | None
+    chart_database: DbReadBase | None
+    name_drafts: dict[PersonHandle, tuple[tuple, str, str]]
+    lead_handles: set[PersonHandle]
+    review_idle: int
+    graph: "FamilyGraph"
+    positions: dict[PersonHandle, tuple[int, int, int, int]]
+    list_cards: dict[PersonHandle, Gtk.Button]
+    person_cards: dict[PersonHandle, Gtk.Button]
+    render_graph: Callable[[], None]
+    render_text: Callable[[], None]
 
     @property
     def reading_evidence(self) -> bool:
@@ -96,11 +115,11 @@ class FamilyInspector(PersonWorkspaceView):
     def mark_selection(self, previous: PersonHandle | None) -> None:
         """Expose the selection visually in both chart and list."""
         for buttons in (self.person_cards, getattr(self, "list_cards", {})):
-            if previous in buttons:
+            if previous is not None and previous in buttons:
                 buttons[previous].get_style_context().remove_class(
                     "gramps-tree-selected"
                 )
-            if self.selected_handle in buttons:
+            if self.selected_handle is not None and self.selected_handle in buttons:
                 buttons[self.selected_handle].get_style_context().add_class(
                     "gramps-tree-selected"
                 )
@@ -112,7 +131,7 @@ class FamilyInspector(PersonWorkspaceView):
         self.mark_selection(previous)
         self.render_inspector()
         cards = self.list_cards if self.layout_mode == "list" else self.person_cards
-        if previous in cards:
+        if previous is not None and previous in cards:
             cards[previous].grab_focus()
 
     def render_inspector(self) -> None:
@@ -123,12 +142,11 @@ class FamilyInspector(PersonWorkspaceView):
         child = self.inspector.get_child()
         if child:
             child.destroy()
-        db = self.dbstate.db
-        person = (
-            read_record(db, "Person", self.selected_handle)
-            if db is self.chart_database
-            else None
-        )
+        db = self.chart_database
+        if db is None or db is not self.dbstate.db:
+            self.inspector.hide()
+            return
+        person = read_record(db, "Person", self.selected_handle)
         if person is None:
             self.inspector.hide()
             return
@@ -236,7 +254,11 @@ class FamilyInspector(PersonWorkspaceView):
                     False,
                     0,
                 )
-            for kind, refs in (("Source", sources), ("Citation", citations)):
+            groups: tuple[tuple[str, Set[SourceHandle | CitationHandle]], ...] = (
+                ("Source", sources),
+                ("Citation", citations),
+            )
+            for kind, refs in groups:
                 if refs:
                     page.pack_start(
                         self.detail_links(
@@ -252,7 +274,9 @@ class FamilyInspector(PersonWorkspaceView):
 
     def inspector_details(self, page: Gtk.Box, person: Person) -> None:
         """Keep a reversible inline name draft and the complete native editor together."""
-        db, handle = self.dbstate.db, person.handle
+        db, handle = self.chart_database, person.handle
+        if db is None or db is not self.dbstate.db:
+            return
         page.pack_start(
             self.text(_("Primary name"), "gramps-person-section"), False, False, 0
         )
@@ -508,7 +532,8 @@ class FamilyInspector(PersonWorkspaceView):
         self.lead_handles.clear()
         session = get_active_session()
         if not (
-            self.graph.rows
+            self.chart_database is not None
+            and self.graph.rows
             and session
             and session.logged
             and config.get("familysearch.enable")
@@ -517,7 +542,9 @@ class FamilyInspector(PersonWorkspaceView):
         try:
             history = review_history(self.chart_database, session)
             if history.enabled():
-                people = {handle for row in self.graph.rows.values() for handle in row}
+                people: set[str] = {
+                    handle for row in self.graph.rows.values() for handle in row
+                }
                 entries, _more = history.entries(100, people=people)
                 settings = HintSettings.current()
                 for entry in entries:

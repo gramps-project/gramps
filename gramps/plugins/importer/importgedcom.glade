@@ -138,6 +138,11 @@
                             <attribute name="text">0</attribute>
                           </attributes>
                         </child>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="codeset-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">GEDCOM character encoding</property>
+                          </object>
+                        </child>
                       </object>
                       <packing>
                         <property name="expand">True</property>

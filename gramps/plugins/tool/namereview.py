@@ -22,7 +22,7 @@
 # -------------------------------------------------------------------------
 # Standard Python modules
 # -------------------------------------------------------------------------
-from collections.abc import Iterator
+from collections.abc import Generator, Hashable, Iterator
 from copy import deepcopy
 import hashlib
 import logging
@@ -56,6 +56,9 @@ LOG = logging.getLogger(__name__)
 class NameBatchReview(tool.BatchTool, ManagedWindow):
     """Keep complete name proposals and original explicit batch semantics."""
 
+    help_page: str
+    help_section: str
+
     def __init__(
         self,
         dbstate: Any,
@@ -82,12 +85,12 @@ class NameBatchReview(tool.BatchTool, ManagedWindow):
         self._recovery_required = False
         self._revision = 0
         self._source = 0
-        self._reader = None
-        self._run = None
-        self._plan = None
+        self._reader: Generator[None, None, None] | None = None
+        self._run: dict[str, Any] | None = None
+        self._plan: dict[str, Any] | None = None
         self._valid = False
-        self._marks = {}
-        self._handlers = []
+        self._marks: dict[Hashable, bool] = {}
+        self._handlers: list[tuple[Any, int]] = []
         self._outcome = ""
         window = Gtk.Dialog()
         self.content = window.get_content_area()
@@ -261,7 +264,7 @@ class NameBatchReview(tool.BatchTool, ManagedWindow):
         self._source = GLib.idle_add(self.cb_read_batch)
         self.update_actions()
 
-    def read_complete(self, run: dict[str, Any]) -> Iterator[None]:
+    def read_complete(self, run: dict[str, Any]) -> Generator[None, None, None]:
         """Stage native proposals, choices and all combined Person operations."""
         yield from self.prepare(run)
         for index, row in enumerate(run["rows"]):
@@ -327,7 +330,9 @@ class NameBatchReview(tool.BatchTool, ManagedWindow):
                     self._reader = None
                     self._source = 0
                     if run["compare"]:
-                        if self.fingerprint(run) == self.fingerprint(self._plan):
+                        if self._plan is not None and self.fingerprint(
+                            run
+                        ) == self.fingerprint(self._plan):
                             self.apply_complete(run)
                         else:
                             self._valid = False
@@ -436,7 +441,7 @@ class NameBatchReview(tool.BatchTool, ManagedWindow):
         self.detail.get_buffer().set_text(
             self.inspect(self._plan, row)
             + ("\n" + self._outcome if self._outcome else "")
-            if row is not None
+            if row is not None and self._plan is not None
             else ""
         )
         self.update_actions()
@@ -482,6 +487,7 @@ class NameBatchReview(tool.BatchTool, ManagedWindow):
             idle
             and self._valid
             and self.current(self._plan)
+            and self._plan is not None
             and bool(self._plan["rows"])
             and not self.db.readonly
             and not self._recovery_required
@@ -601,6 +607,7 @@ class NameBatchReview(tool.BatchTool, ManagedWindow):
         if (
             row is None
             or not row.get("handle")
+            or self._plan is None
             or not self.current(self._plan)
             or self._writing
             or self._run
@@ -676,7 +683,7 @@ class NameBatchReview(tool.BatchTool, ManagedWindow):
         reader = self._reader
         self._reader = None
         self._run = None
-        if reader is not None and not reader.gi_running:
+        if reader is not None and not getattr(reader, "gi_running", False):
             reader.close()
 
     def close(self, *args: Any) -> bool:

@@ -25,6 +25,7 @@
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 # -------------------------------------------------------------------------
@@ -286,9 +287,7 @@ def family_children(
             ):
                 control = action_button(
                     label,
-                    lambda captured=target, action=action, database=database: edit_child(
-                        manager, database, captured, action
-                    ),
+                    partial(edit_child, manager, database, target, action),
                     readonly or unavailable,
                 )
                 control.get_children()[0].get_accessible().set_name(
@@ -315,7 +314,7 @@ def family_ordinances(
     body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
     database = manager.dbstate.db if manager is not None else None
     snapshot = detail_snapshot(family, "ordinances")
-    if manager is not None:
+    if manager is not None and database is not None:
         body.pack_start(
             action_button(
                 _("Add LDS ordinance"),
@@ -358,7 +357,7 @@ def family_ordinances(
         if ordinance.get_privacy():
             card.pack_start(event_label(_("Private ordinance")), False, False, 0)
         card.pack_start(family_evidence(ordinance, links), False, False, 0)
-        if manager is not None:
+        if manager is not None and database is not None:
             target = RecordDetailTarget(
                 "Family", family.handle, "ordinances", index - 1, snapshot
             )
@@ -433,8 +432,8 @@ def family_pages(
         actions.add(
             action_button(
                 label,
-                lambda reuse=reuse: add_owner_event(
-                    manager, database, "Family", family.handle, reuse
+                partial(
+                    add_owner_event, manager, database, "Family", family.handle, reuse
                 ),
                 database.readonly,
             )

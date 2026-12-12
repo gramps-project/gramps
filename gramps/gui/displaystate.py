@@ -95,7 +95,7 @@ class History(Callback):
         self.dbstate = dbstate
         self.nav_type = nav_type
         self._signal_db = None
-        self._db_signals = []
+        self._db_signals: list[tuple[Callback, int]] = []
         self.signal_map = {
             nav_type.lower() + "-delete": self.handles_removed,
             nav_type.lower() + "-rebuild": self.history_changed,
@@ -137,8 +137,8 @@ class History(Callback):
 
     def clear(self) -> None:
         """Reset native history, preserving the initial Person selection contract."""
-        self.history = []
-        self.mru = []
+        self.history: list[PrimaryObjectHandle] = []
+        self.mru: list[PrimaryObjectHandle] = []
         self.index = -1
         self.lock = False
         if self.dbstate.is_open() and self.nav_type == "Person":

@@ -285,7 +285,7 @@ def require_supported_relationship_calculator(options: Any) -> None:
     if language_option == GrampsLocale.DEFAULT_TRANSLATION_STR:
         locale = glocale
     elif language_option in LANG_TO_DISPLAY:
-        locale = LANG_TO_DISPLAY[main_locale[language_option]]._locale
+        locale = getattr(LANG_TO_DISPLAY[main_locale[language_option]], "_locale")
     else:
         locale = GrampsLocale(lang=language_option)
     language = locale.language[0]
@@ -496,7 +496,7 @@ def validate_descendant_preview(report: Any) -> None:
                 )
             )
 
-    stack = [
+    stack: list[tuple[str, Any, int, frozenset[PersonHandle]]] = [
         (
             "person",
             report.center_person.get_handle(),
@@ -902,7 +902,9 @@ def validate_detailed_ancestor_preview(report: Any) -> None:
             count_work(len(event.get_note_list()) + len(event_ref.get_note_list()))
         validate_event_participants(event_ref)
 
-    stack = [(report.center_person.get_handle(), 1, frozenset())]
+    stack: list[tuple[PersonHandle | None, int, frozenset[PersonHandle]]] = [
+        (report.center_person.get_handle(), 1, frozenset())
+    ]
     while stack:
         handle, index, ancestors = stack.pop()
         if not handle or index >= cutoff:
@@ -1713,7 +1715,8 @@ class ReportPreview(Gtk.Box):
         """Use only the exact renderer whose page model is shared here."""
         combo = self.dialog.format_menu
         return bool(
-            hasattr(combo, "get_active_plugin")
+            self.report_class is not None
+            and hasattr(combo, "get_active_plugin")
             and supported_renderer(combo.get_active_plugin().get_basedoc())
             and supported_report(self.dialog, self.report_class)
             and self.tree_available()
@@ -1725,6 +1728,8 @@ class ReportPreview(Gtk.Box):
 
     def record_document(self) -> tuple[PreviewDocument, dict[str, Any]]:
         """Record this pane's detached report using the supported native adapter."""
+        if self.report_class is None:
+            raise ValidationError(_("Select a supported report before previewing."))
         return record_preview(self.dialog, self.report_class)
 
     def capture_snapshot(self) -> dict[str, Any]:

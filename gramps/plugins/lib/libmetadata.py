@@ -67,7 +67,7 @@ from datetime import datetime
 THUMBNAIL_IMAGE_SIZE = (50, 50)
 
 
-def format_datetime(datestring):
+def format_datetime(datestring: str) -> str:
     """
     Convert an exif timestamp into a string for display, using the
     standard Gramps date format.  Function not used for XMP Date Metatags:
@@ -89,7 +89,7 @@ def format_datetime(datestring):
     return _("%(date)s %(time)s") % {"date": date_str, "time": time_str}
 
 
-def format_gps(raw_dms, nsew):
+def format_gps(raw_dms: str, nsew: str | None) -> str:
     """
     Convert raw degrees, minutes, seconds and a direction
     reference into a string for display.
@@ -99,9 +99,8 @@ def format_gps(raw_dms, nsew):
     for val in raw_dms.split(" "):
         try:
             num = float(val.split("/")[0]) / float(val.split("/")[1])
-        except (ValueError, IndexError):
-            value = None
-            break
+        except (ValueError, IndexError, ZeroDivisionError):
+            return _("Invalid format")
         value += num / divisor
         divisor *= 60
 
@@ -256,22 +255,21 @@ class MetadataView(Gtk.TreeView):
                 metadata.open_buf(buf)
                 self.pixbuf = GdkPixbuf.Pixbuf.new_from_file(image_path)
                 get_human = metadata.get_tag_interpreted_string
+                available = set(self.__get_all_tags(metadata))
 
                 for section, key, key2, func in TAGS:
-                    if not key in self.__get_all_tags(metadata):
+                    if key not in available:
                         continue
 
-                    if func is not None:
-                        if key2 is None:
-                            human_value = func(metadata[key])
-                        else:
-                            if key2 in self.__get_all_tags(metadata):
-                                human_value = func(metadata[key], metadata[key2])
-                            else:
-                                human_value = func(metadata[key], None)
+                    if func is format_datetime:
+                        human_value = format_datetime(metadata[key])
+                    elif func is format_gps:
+                        human_value = format_gps(
+                            metadata[key], metadata[key2] if key2 in available else None
+                        )
                     else:
                         human_value = get_human(key)
-                        if key2 in self.__get_all_tags(metadata):
+                        if key2 in available:
                             human_value += " " + get_human(key2)
 
                     if human_value is None:
@@ -288,10 +286,10 @@ class MetadataView(Gtk.TreeView):
                     node = self.__add_section(section)
                     self.model.add([namespace, label, None, human_value], node=node)
 
-                    self.model.tree.expand_all()
                     retval = self.model.count > 0
-            except:
-                pass
+                self.model.tree.expand_all()
+            except Exception:
+                _LOG.warning("Unable to display image metadata")
 
         return retval
 
@@ -318,12 +316,10 @@ class MetadataView(Gtk.TreeView):
                 buf = fd.read()
                 metadata = GExiv2.Metadata()
                 metadata.open_buf(buf)
-                for tag in TAGS:
-                    if tag in self.__get_all_tags(metadata):
-                        retval = True
-                        break
-            except:
-                pass
+                available = set(self.__get_all_tags(metadata))
+                retval = any(key in available for _, key, _, _ in TAGS)
+            except Exception:
+                _LOG.warning("Unable to read image metadata")
 
         return retval
 

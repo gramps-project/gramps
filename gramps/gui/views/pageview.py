@@ -648,7 +648,7 @@ class PageView(DbGUIElement, metaclass=ABCMeta):
 
     def get_gramplet_owners(self) -> list[tuple[object, str, GuiGramplet]]:
         """Enumerate typed native panes and exact live instances without imports."""
-        owners = []
+        owners: list[tuple[object, str, GuiGramplet]] = []
         seen_widgets = set()
         seen_instances = set()
         pending = [self.widget, self.top, self.sidebar, self.bottombar]

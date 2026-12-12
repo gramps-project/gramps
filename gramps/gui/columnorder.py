@@ -98,13 +98,13 @@ class ColumnOrder(Gtk.Box):
         self.treeview = tree
         self.colnames = list(column_names)
         self.config = config
-        self.on_apply = on_apply
+        self.on_apply: Callable[[], Any] | None = on_apply
         self.resizable = resizable
         self.apply_columns = apply_columns
         self.read_columns = read_columns
         self._busy = False
         self._retired = False
-        self._pending_columns = None
+        self._pending_columns: dict[str, Any] | None = None
         self._last_applied = None
         self._baseline = self._read_settings()
         self.connect("destroy", self.cb_retire)
@@ -462,7 +462,7 @@ class ColumnOrder(Gtk.Box):
         self.read_columns = None
         self._pending_columns = None
         self._last_applied = None
-        self._baseline = None
+        self._baseline = {}
         self.model.disconnect(self._draft_model_signal)
         self.model.clear()
         self.resizable = None

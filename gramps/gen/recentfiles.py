@@ -28,7 +28,9 @@
 import os
 import time
 import logging
+import re
 import stat
+import sys
 import tempfile
 from xml.parsers.expat import ParserCreate, ExpatError
 
@@ -50,6 +52,14 @@ _ = glocale.translation.gettext
 # -------------------------------------------------------------------------
 GRAMPS_FILENAME = os.path.join(USER_DATA, "recent-files-gramps.xml")
 MAX_GRAMPS_ITEMS = 10
+_INVALID_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+
+
+def _cdata(text: str) -> str:
+    """Encode a name or path losslessly, or abort before replacing the list."""
+    if _INVALID_XML.search(text):
+        raise OSError(_("The recent tree list contains invalid XML characters."))
+    return text.replace("]]>", "]]]]><![CDATA[>").replace("\r", "]]>&#13;<![CDATA[")
 
 
 # -------------------------------------------------------------------------
@@ -62,42 +72,43 @@ class RecentItem:
     Interface to a single Gramps recent-items item
     """
 
-    def __init__(self, p="", n="", t=0):
+    def __init__(self, p: str = "", n: str = "", t: int = 0) -> None:
+        """Retain the tree directory, display name and last use time."""
         self.path = p
         self.name = n
         self.time = t
 
-    def set_path(self, val):
+    def set_path(self, val: str) -> None:
         """
         Set the file path.
         """
         self.path = val
 
-    def get_path(self):
+    def get_path(self) -> str:
         """
         Get the file path.
         """
         return self.path
 
-    def set_name(self, val):
+    def set_name(self, val: str) -> None:
         """
         Set the file name.
         """
         self.name = val
 
-    def get_name(self):
+    def get_name(self) -> str:
         """
         Get the file name.
         """
         return self.name
 
-    def set_time(self, val):
+    def set_time(self, val: int | str) -> None:
         """
         Set the file timestamp.
         """
         self.time = int(val)
 
-    def get_time(self):
+    def get_time(self) -> int:
         """
         Get the file timestamp.
         """
@@ -132,24 +143,20 @@ class RecentFiles:
     Interface to a RecentFiles collection
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
+        """Read the current profile's recent tree list."""
         gramps_parser = RecentParser()
         self.gramps_recent_files = gramps_parser.get()
 
-    def add(self, item2add):
+    def add(self, item2add: RecentItem) -> None:
         """
         Add a file to the recent files list.
         """
-        # First we need to walk the existing items to see
-        # if our item is already there
-        for item in self.gramps_recent_files:
+        for index, item in enumerate(self.gramps_recent_files):
             if item.get_path() == item2add.get_path():
-                # Found it -- modify timestamp and add all groups
-                # to the item's groups
                 item.set_time(item2add.get_time())
-                return
-        # At this point we walked the items and not found one,
-        # so simply inserting a new item in the beginning
+                item2add = self.gramps_recent_files.pop(index)
+                break
         self.gramps_recent_files.insert(0, item2add)
 
     def rename_filename(self, filename: str, new_filename: str) -> bool:
@@ -162,7 +169,7 @@ class RecentFiles:
                 return True
         return False
 
-    def remove_filename(self, filename):
+    def remove_filename(self, filename: str) -> None:
         """
         Remove a file from the recent files list.
         """
@@ -171,7 +178,7 @@ class RecentFiles:
                 self.gramps_recent_files.pop(index)
                 return
 
-    def check_if_recent(self, filename):
+    def check_if_recent(self, filename: str) -> bool:
         """
         Check if a file is present in the recent files list.
         """
@@ -203,13 +210,11 @@ class RecentFiles:
         """
         temporary_path = None
         lock_file = None
-        lock_held = False
         try:
             directory = os.path.dirname(os.path.abspath(fname))
             lock_file = open(fname + ".lock", "a+b")
-            if USE_LOCK:
+            if sys.platform != "win32" and USE_LOCK:
                 fcntl.lockf(lock_file, fcntl.LOCK_EX)
-                lock_held = True
             try:
                 original_mode = stat.S_IMODE(os.stat(fname).st_mode)
             except FileNotFoundError:
@@ -220,15 +225,13 @@ class RecentFiles:
             with os.fdopen(temporary_fd, "w", encoding="utf8") as xml_file:
                 xml_file.write('<?xml version="1.0" encoding="utf-8"?>\n')
                 xml_file.write("<RecentFiles>\n")
-                for index, item in enumerate(self.gramps_recent_files):
-                    if index > MAX_GRAMPS_ITEMS:
-                        break
+                for item in self.gramps_recent_files[:MAX_GRAMPS_ITEMS]:
                     xml_file.write("  <RecentItem>\n")
                     xml_file.write(
-                        "    <Path><![CDATA[%s]]></Path>\n" % item.get_path()
+                        "    <Path><![CDATA[%s]]></Path>\n" % _cdata(item.get_path())
                     )
                     xml_file.write(
-                        "    <Name><![CDATA[%s]]></Name>\n" % item.get_name()
+                        "    <Name><![CDATA[%s]]></Name>\n" % _cdata(item.get_name())
                     )
                     xml_file.write("    <Timestamp>%d</Timestamp>\n" % item.get_time())
                     xml_file.write("  </RecentItem>\n")
@@ -240,8 +243,6 @@ class RecentFiles:
             os.replace(temporary_path, fname)
             temporary_path = None
         finally:
-            if lock_held and lock_file is not None:
-                fcntl.lockf(lock_file, fcntl.LOCK_UN)
             if lock_file is not None:
                 lock_file.close()
             if temporary_path is not None:
@@ -261,10 +262,11 @@ class RecentParser:
     Parsing class for the RecentFiles collection.
     """
 
-    def __init__(self):
-        self.recent_files = []
-        self.tlist = []
-        self.item = None
+    def __init__(self) -> None:
+        """Keep only completed entries that point to existing directories."""
+        self.recent_files: list[RecentItem] = []
+        self.tlist: list[str] = []
+        self.item: RecentItem | None = None
 
         fname = os.path.expanduser(GRAMPS_FILENAME)
         if not os.path.exists(fname):
@@ -272,7 +274,7 @@ class RecentParser:
 
         try:
             with open(fname, "rb") as xml_file:
-                if USE_LOCK:
+                if sys.platform != "win32" and USE_LOCK:
                     fcntl.lockf(xml_file, fcntl.LOCK_SH)
 
                 parser = ParserCreate()
@@ -297,13 +299,13 @@ class RecentParser:
                 ).format(fname=fname, error=err)
             )
 
-    def get(self):
+    def get(self) -> list[RecentItem]:
         """
         Return a list of recent files.
         """
         return self.recent_files
 
-    def start_element(self, tag, attrs):
+    def start_element(self, tag: str, attrs: dict[str, str]) -> None:
         """
         Handler for XML start element.
         """
@@ -311,23 +313,28 @@ class RecentParser:
         if tag == "RecentItem":
             self.item = RecentItem()
 
-    def end_element(self, tag):
+    def end_element(self, tag: str) -> None:
         """
         Handler for XML end element.
         """
+        if self.item is None:
+            return
         text = "".join(self.tlist)
-
         if tag == "RecentItem":
             if os.path.isdir(self.item.get_path()):
                 self.recent_files.append(self.item)
+            self.item = None
         elif tag == "Path":
             self.item.set_path(text)
         elif tag == "Name":
             self.item.set_name(text)
         elif tag == "Timestamp":
-            self.item.set_time(int(text))
+            try:
+                self.item.set_time(text)
+            except ValueError:
+                self.item.set_time(0)
 
-    def characters(self, data):
+    def characters(self, data: str) -> None:
         """
         Handler for XML character data.
         """
@@ -339,7 +346,7 @@ class RecentParser:
 # Helper functions
 #
 # -------------------------------------------------------------------------
-def recent_files(filename, name):
+def recent_files(filename: str, name: str) -> None:
     """
     Add an entry to the Gramps recent items list.
     """
@@ -350,7 +357,7 @@ def recent_files(filename, name):
     gramps_rf.save()
 
 
-def remove_filename(filename):
+def remove_filename(filename: str) -> None:
     """
     Remove an entry from the Gramps recent items list.
     """
@@ -369,7 +376,7 @@ def rename_filename(filename: str, new_filename: str) -> tuple[bool, str]:
     return gramps_rf.save()
 
 
-def check_if_recent(filename):
+def check_if_recent(filename: str) -> bool:
     """
     Check if an entry is present in Gramps recent items list.
     """

@@ -27,6 +27,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 import logging
 from time import monotonic
+from functools import partial
 from typing import Any
 
 # -------------------------------------------------------------------------
@@ -529,9 +530,7 @@ def participation_card(
         ):
             control = action_button(
                 label,
-                lambda action=action: edit_participation(
-                    manager, database, target, action
-                ),
+                partial(edit_participation, manager, database, target, action),
                 readonly or unavailable,
             )
             control.get_children()[0].get_accessible().set_name(
@@ -823,8 +822,13 @@ def event_pages(
             controls.add(
                 action_button(
                     label,
-                    lambda kind=kind: add_event_participant(
-                        manager, database, record.handle, snapshot, kind
+                    partial(
+                        add_event_participant,
+                        manager,
+                        database,
+                        record.handle,
+                        snapshot,
+                        kind,
                     ),
                     database.readonly,
                 )

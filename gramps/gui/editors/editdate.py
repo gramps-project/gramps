@@ -129,7 +129,8 @@ class EditDate(ManagedWindow):
         self._updating_date = False
         self._switching_dual = False
         self._calendar_transition_error = ""
-        self.validated_date = self.return_date = None
+        self.validated_date: Date | None = None
+        self.return_date: Date | None = None
 
         self.top = Glade()
 
@@ -415,6 +416,9 @@ class EditDate(ManagedWindow):
             self.calendar_box.get_active() if calendar is None else calendar
         )
 
+        value: (
+            tuple[int, int, int, bool] | tuple[int, int, int, bool, int, int, int, bool]
+        )
         if modifier in (Date.MOD_RANGE, Date.MOD_SPAN):
             value = (
                 self.start_day.get_value_as_int(),

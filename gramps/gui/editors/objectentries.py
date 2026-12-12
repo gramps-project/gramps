@@ -52,7 +52,7 @@ from .editsource import EditSource
 from .editmedia import EditMedia
 from .editnote import EditNote
 from ..selectors import SelectorFactory
-from ..ddtargets import DdTargets
+from ..ddtargets import DdTargets, native_drop_handle
 from gramps.gen.errors import HandleError, WindowActiveError
 from gramps.gen.display.place import displayer as place_displayer
 from gramps.gen.display.name import displayer as name_displayer
@@ -239,7 +239,7 @@ class ObjEntry:
         else:
             self.call_editor()
 
-    def call_editor(self, obj):
+    def call_editor(self, obj: object | None = None) -> None:
         """inheriting objects must set this"""
         pass
 
@@ -248,9 +248,11 @@ class ObjEntry:
         pass
 
     def drag_data_received(self, widget, context, x, y, selection, info, time):
-        drag_type, idval, obj, val = pickle.loads(selection.get_data())
-        data = self.get_from_handle(obj)
-        self.obj_added(data)
+        handle = native_drop_handle(context, selection, self._DND_TYPE)
+        if handle:
+            data = self.get_from_handle(handle)
+            if data is not None:
+                self.obj_added(data)
 
     def drag_data_get(self, widget, context, sel_data, info, time):
         # get the selected object, returning if not is defined

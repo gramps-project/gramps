@@ -79,11 +79,41 @@ def present_merge(managed: Any) -> None:
     ):
         return
     if not getattr(managed, "merge_review", None):
+        name_comparison_fields(glade)
         managed.merge_review = MergeReview(managed, kind)
     if config.get("interface.modern-workspace") and not getattr(
         managed, "merge_workspace", None
     ):
         managed.merge_workspace = MergeWorkspace(managed, kind)
+
+
+def name_comparison_fields(builder: Gtk.Builder) -> None:
+    """Distinguish values and choices by record, without copying private values."""
+    for widget in builder.get_objects():
+        if not isinstance(widget, (Gtk.Entry, Gtk.TextView)):
+            continue
+        key = Gtk.Buildable.get_name(widget)
+        if not key or key[-1] not in ("1", "2"):
+            continue
+        field, number = key[:-1], int(key[-1])
+        choice = builder.get_object(f"{field}_btn{number}")
+        if choice is None:
+            if field != "text":
+                continue
+            title = _("Context information")
+        else:
+            title = (choice.get_label() or "").replace("_", "").rstrip(":")
+            choice.get_accessible().set_name(
+                _("%(field)s: use record %(number)d")
+                % {"field": title, "number": number}
+            )
+        widget.get_accessible().set_name(
+            _("Record %(number)d: %(field)s") % {"number": number, "field": title}
+        )
+    for number in (1, 2):
+        identity = builder.get_object(f"handle_btn{number}")
+        if identity is not None:
+            identity.get_accessible().set_name(_("Keep record %d identity") % number)
 
 
 def allow_reviewed_merge(managed: Any) -> bool:
@@ -509,12 +539,6 @@ class MergeWorkspace:
             title = (first.get_label() or "").replace("_", "").rstrip(":")
             first.set_label(_("Use record 1"))
             second.set_label(_("Use record 2"))
-            first.get_accessible().set_name(
-                _("%(field)s: use record 1") % {"field": title}
-            )
-            second.get_accessible().set_name(
-                _("%(field)s: use record 2") % {"field": title}
-            )
             decisions = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
             decisions.pack_start(first, False, False, 0)
             decisions.pack_start(second, False, False, 0)

@@ -69,6 +69,11 @@
                   <object class="GtkTextView" id="textwindow">
                     <property name="visible">True</property>
                     <property name="can-focus">True</property>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="textwindow-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Tree check and repair results</property>
+                      </object>
+                    </child>
                   </object>
                 </child>
               </object>

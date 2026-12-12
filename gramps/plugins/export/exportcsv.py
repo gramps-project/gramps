@@ -590,14 +590,14 @@ class CSVWriter:
                 self.update()
             self.writeln()
         ########################### sort:
-        sortorder = []
+        family_order = []
         for key in self.flist:
             family = self.db.get_family_from_handle(key)
             if family:
                 marriage_id = family.get_gramps_id()
-                sortorder.append((sortable_string_representation(marriage_id), key))
-        sortorder.sort()  # will sort on tuples
-        flist = [data[1] for data in sortorder]
+                family_order.append((sortable_string_representation(marriage_id), key))
+        family_order.sort()
+        flist = [data[1] for data in family_order]
         ###########################
         if self.include_marriages:
             if self.translate_headers:

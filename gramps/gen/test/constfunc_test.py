@@ -20,26 +20,57 @@
 
 """Unittest for constfunc.py"""
 
+import sys
 import unittest
+from unittest.mock import Mock, patch
 from .. import constfunc
 
 from os import environ as env
 
 
 class Test_has_display(unittest.TestCase):
-    def setUp(self):
-        self.has = constfunc.has_display()
-        self.display_nonempty = ("DISPLAY" in env) and bool(env["DISPLAY"])
+    def test_missing_gtk_preserves_command_line(self) -> None:
+        """A failed toolkit probe cannot discard import or export arguments."""
+        arguments = ["gramps", "--version"]
+        with patch.object(sys, "argv", arguments), patch.dict(sys.modules, gi=None):
+            self.assertFalse(constfunc.has_display())
+            self.assertIs(sys.argv, arguments)
+            self.assertEqual(arguments, ["gramps", "--version"])
 
-    @unittest.skipUnless(constfunc.lin(), "Written for Linux only...")
-    def test_consistent_with_DISPLAY_env(self):
-        self.assertEqual(
-            self.has,
-            self.display_nonempty,
-            "has_display(): {}, $DISPLAY: {}".format(
-                self.has, env["DISPLAY"] if ("DISPLAY" in env) else "(unset)"
-            ),
-        )
+    def test_native_display_not_environment_hint(self) -> None:
+        """A native or Wayland display can work without an X11 DISPLAY variable."""
+        gi = Mock()
+        for result, display, hint, expected in (
+            ((True, []), object(), "", True),
+            (True, object(), "", True),
+            ((False, []), object(), ":1", False),
+            ((True, []), None, ":1", False),
+        ):
+            gi.repository.Gtk.init_check.return_value = result
+            gi.repository.Gdk.Display.get_default.return_value = display
+            with (
+                self.subTest(result=result, hint=hint),
+                patch.dict(sys.modules, {"gi": gi, "gi.repository": gi.repository}),
+                patch.dict(env, DISPLAY=hint),
+            ):
+                self.assertIs(constfunc.has_display(), expected)
+
+    def test_actual_toolkit_display(self) -> None:
+        """Compare the host probe against the real GTK display, including headless CI."""
+        try:
+            import gi
+
+            gi.require_version("Gtk", "3.0")
+            gi.require_version("Gdk", "3.0")
+            from gi.repository import Gdk, Gtk
+        except (ImportError, ValueError):
+            self.assertFalse(constfunc.has_display())
+        else:
+            result = Gtk.init_check([])
+            ready = result[0] if isinstance(result, tuple) else result
+            self.assertIs(
+                constfunc.has_display(), bool(ready and Gdk.Display.get_default())
+            )
 
 
 if __name__ == "__main__":

@@ -136,6 +136,16 @@
                       <object class="GtkEntry" id="new-entry">
                         <property name="can-focus">True</property>
                         <property name="overwrite-mode">True</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="new-entry-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">New event type</property>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="new-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">New event type</property>
                       </object>
                     </child>
                   </object>
@@ -154,6 +164,16 @@
                       <object class="GtkEntry" id="original-entry">
                         <property name="can-focus">True</property>
                         <property name="overwrite-mode">True</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="original-entry-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Original event type</property>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="original-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Original event type</property>
                       </object>
                     </child>
                   </object>

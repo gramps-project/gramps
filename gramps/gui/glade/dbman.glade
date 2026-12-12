@@ -72,6 +72,11 @@
                 <property name="hexpand">True</property>
                 <property name="invisible-char">●</property>
                 <property name="activates-default">True</property>
+                <child internal-child="accessible">
+                  <object class="AtkObject" id="description-atkobject">
+                    <property name="AtkObject::accessible-name" translatable="yes">Version description</property>
+                  </object>
+                </child>
               </object>
               <packing>
                 <property name="left-attach">1</property>

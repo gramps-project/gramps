@@ -149,6 +149,11 @@
                             <property name="can-focus">True</property>
                             <property name="hexpand">True</property>
                             <property name="overwrite-mode">True</property>
+                            <child internal-child="accessible">
+                              <object class="AtkObject" id="repository_type-entry-atkobject">
+                                <property name="AtkObject::accessible-name" translatable="yes">Repository type</property>
+                              </object>
+                            </child>
                           </object>
                         </child>
                       </object>
@@ -262,6 +267,11 @@
                         <property name="visible">True</property>
                         <property name="can-focus">True</property>
                         <property name="receives-default">True</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="tag_button-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Edit tags</property>
+                          </object>
+                        </child>
                       </object>
                       <packing>
                         <property name="expand">False</property>

@@ -41,7 +41,10 @@ import tarfile
 import tempfile
 import zlib
 import zipfile
-from typing import Any, TextIO
+from typing import TYPE_CHECKING, Any, TextIO
+
+if TYPE_CHECKING:
+    from gi.repository import Gtk
 from collections.abc import Generator
 
 # -------------------------------------------------------------------------
@@ -57,6 +60,8 @@ from gramps.gen.lib import (
     ChildRefType,
     Citation,
     Date,
+    Event,
+    EventRef,
     EventRoleType,
     EventType,
     LdsOrd,
@@ -201,7 +206,7 @@ class GedcomOptionBox(WriterOptionBox):
             track=[] if track is None else track,
             window=window,
         )
-        self.media_check = None
+        self.media_check: Gtk.CheckButton | None = None
         self.export_outputs = {}
         self.export_message = ""
 
@@ -977,7 +982,7 @@ class GedcomWriter(UpdateCallback):
         for lds_ord in obj.get_lds_ord_list():
             self.write_ord(lds_ord, level)
 
-    def _remaining_events(self, person):
+    def _remaining_events(self, person: Person) -> None:
         """
         Output all events associated with the person that are not BIRTH or
         DEATH events.
@@ -986,38 +991,34 @@ class GedcomWriter(UpdateCallback):
         extract the real event to discover the event type.
 
         """
-        global adop_written
-        # adop_written is only shared between this function and
-        # _process_person_event. This is rather ugly code, but it is difficult
-        # to support an Adoption event without an Adopted relationship from the
-        # parent(s), an Adopted relationship from the parent(s) without an
-        # event, and both an event and a relationship. All these need to be
-        # supported without duplicating the output of the ADOP GEDCOM tag. See
-        # bug report 2370.
-        adop_written = False
+        adoption_linked = False
         for event_ref in person.get_event_ref_list():
             event = self.dbase.get_event_from_handle(event_ref.ref)
             if not event:
                 continue
-            self._process_person_event(person, event, event_ref)
-        if not adop_written:
-            self._adoption_records(person, adop_written)
+            if (
+                self._process_person_event(person, event, event_ref)
+                and not adoption_linked
+            ):
+                self._adoption_records(person, True)
+                adoption_linked = True
+        if not adoption_linked:
+            self._adoption_records(person, False)
 
-    def _process_person_event(self, person, event, event_ref):
-        """
-        Process a person event, which is not a BIRTH or DEATH event.
-        """
-        global adop_written
+    def _process_person_event(
+        self, person: Person, event: Event, event_ref: EventRef
+    ) -> bool:
+        """Write a primary event and report whether it accepts adoption links."""
         etype = int(event.get_type())
         # if the event is a birth or death, skip it.
         if etype in (EventType.BIRTH, EventType.DEATH):
-            return
+            return False
 
         role = int(event_ref.get_role())
 
         # if the event role is not primary, skip the event.
         if role != EventRoleType.PRIMARY:
-            return
+            return False
 
         val = libgedcom.PERSONALCONSTANTEVENTS.get(etype, "").strip()
 
@@ -1045,11 +1046,9 @@ class GedcomWriter(UpdateCallback):
             else:
                 self._writeln(2, "TYPE", event.get_type().xml_str())
         self._dump_event_stats(event, event_ref)
-        if etype == EventType.ADOPT and not adop_written:
-            adop_written = True
-            self._adoption_records(person, adop_written)
+        return etype == EventType.ADOPT
 
-    def _adoption_records(self, person, adop_written):
+    def _adoption_records(self, person: Person, adop_written: bool) -> None:
         """
         Write Adoption events for each child that has been adopted.
 

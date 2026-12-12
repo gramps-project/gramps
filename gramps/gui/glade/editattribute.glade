@@ -171,6 +171,11 @@ Note: several predefined attributes refer to values present in the GEDCOM standa
                         <property name="can-focus">True</property>
                         <property name="hexpand">True</property>
                         <property name="overwrite-mode">True</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="attr_menu-entry-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Attribute type</property>
+                          </object>
+                        </child>
                       </object>
                     </child>
                   </object>

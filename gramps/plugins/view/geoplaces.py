@@ -444,9 +444,9 @@ class GeoPlaces(GeoGraphyView):
             return
         self._map_scope.append(place.handle)
         descr = _pd.display(self._map_database, place, date=self.place_context_date)
-        longitude = place.get_longitude()
-        latitude = place.get_latitude()
-        latitude, longitude = conv_lat_lon(latitude, longitude, "D.D8")
+        latitude, longitude = conv_lat_lon(
+            place.get_latitude(), place.get_longitude(), "D.D8"
+        )
         self.load_kml_files(place)
         # place.get_longitude and place.get_latitude return
         # one string. We have coordinates when the two values
@@ -519,8 +519,6 @@ class GeoPlaces(GeoGraphyView):
         self.minyear = 9999
         self.maxyear = 0
         self.without = 0
-        latitude = ""
-        longitude = ""
         self.nbmarkers = 0
         self.nbplaces = 0
         self.remove_all_markers()

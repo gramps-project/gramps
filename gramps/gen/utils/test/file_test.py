@@ -30,8 +30,12 @@ File tests.
 #
 # -------------------------------------------------------------------------
 import os
+from io import BytesIO
+from pathlib import Path
 import tempfile
 import unittest
+from xml.etree.ElementTree import ParseError
+from xml.sax import SAXException
 
 # -------------------------------------------------------------------------
 #
@@ -39,7 +43,7 @@ import unittest
 #
 # -------------------------------------------------------------------------
 from ...const import USER_HOME, USER_PICTURES, USER_PLUGINS, VERSION
-from ...utils.file import media_path
+from ...utils.file import media_path, read_data_tree, settings_parser
 from ...db.utils import make_database
 
 
@@ -52,6 +56,29 @@ class FileTest(unittest.TestCase):
     """
     File tests.
     """
+
+    def test_local_readers_accept_escaped_data_but_reject_dtds(self) -> None:
+        """Recognise declarations at the XML level, including UTF-16 encoded data."""
+        with tempfile.TemporaryDirectory() as folder:
+            filename = Path(folder, "fictional.xml")
+            for encoding in ("utf-8", "utf-16"):
+                with self.subTest(encoding=encoding):
+                    content = "<data><!-- <!DOCTYPE data> -->A &amp; B</data>".encode(
+                        encoding
+                    )
+                    settings_parser().parse(BytesIO(content))
+                    filename.write_bytes(content)
+                    self.assertEqual(
+                        read_data_tree(str(filename)).getroot().text, "A & B"
+                    )
+                    declaration = "<!DOCTYPE data [<!ENTITY sample 'Fictional'>]><data>&sample;</data>".encode(
+                        encoding
+                    )
+                    with self.assertRaises(SAXException):
+                        settings_parser().parse(BytesIO(declaration))
+                    filename.write_bytes(declaration)
+                    with self.assertRaises(ParseError):
+                        read_data_tree(str(filename))
 
     def test_mediapath(self):
         """

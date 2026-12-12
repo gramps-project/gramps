@@ -25,6 +25,7 @@ from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
 import logging
+from functools import partial
 from typing import Any, Literal
 
 # -------------------------------------------------------------------------
@@ -216,7 +217,7 @@ def place_detail_controls(
     ):
         control = action_button(
             label,
-            lambda action=action: edit_place_detail(manager, database, target, action),
+            partial(edit_place_detail, manager, database, target, action),
             database.readonly or unavailable,
         )
         control.get_children()[0].get_accessible().set_name(
@@ -371,7 +372,7 @@ def place_pages(
     name_page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
     action_database = manager.dbstate.db if manager is not None else None
     name_snapshot = place_detail_snapshot(record, "names")
-    if manager is not None:
+    if manager is not None and action_database is not None:
         name_page.pack_start(
             action_button(
                 _("Add alternative name"),
@@ -387,7 +388,7 @@ def place_pages(
     for index, name in enumerate([record.get_name(), *record.get_alternative_names()]):
         title = _("Primary name") if index == 0 else _("Alternative name %d") % index
         card = name_card(name, title)
-        if manager is not None:
+        if manager is not None and action_database is not None:
             target = PlaceDetailTarget(record.handle, "names", index, name_snapshot)
             control = action_button(
                 (
@@ -395,9 +396,7 @@ def place_pages(
                     if index == 0
                     else _("Edit this alternative name")
                 ),
-                lambda target=target: edit_place_detail(
-                    manager, action_database, target
-                ),
+                partial(edit_place_detail, manager, action_database, target),
                 action_database.readonly,
             )
             control.get_children()[0].get_accessible().set_name(
@@ -429,7 +428,7 @@ def place_pages(
         0,
     )
     hierarchy_snapshot = place_detail_snapshot(record, "enclosures")
-    if manager is not None:
+    if manager is not None and action_database is not None:
         controls = Gtk.FlowBox()
         controls.set_selection_mode(Gtk.SelectionMode.NONE)
         controls.set_column_spacing(8)
@@ -441,8 +440,13 @@ def place_pages(
             controls.add(
                 action_button(
                     title,
-                    lambda reuse=reuse: add_place_detail(
-                        manager, action_database, record.handle, "enclosures", reuse
+                    partial(
+                        add_place_detail,
+                        manager,
+                        action_database,
+                        record.handle,
+                        "enclosures",
+                        reuse,
                     ),
                     action_database.readonly,
                 )
@@ -563,15 +567,13 @@ def place_pages(
                         False,
                         0,
                     )
-        if manager is not None:
+        if manager is not None and action_database is not None:
             target = PlaceDetailTarget(
                 record.handle, "enclosures", index, hierarchy_snapshot
             )
             control = action_button(
                 _("Edit this enclosure"),
-                lambda target=target: edit_place_detail(
-                    manager, action_database, target
-                ),
+                partial(edit_place_detail, manager, action_database, target),
                 action_database.readonly,
             )
             control.get_children()[0].get_accessible().set_name(
@@ -605,7 +607,7 @@ def place_pages(
     evidence.pack_start(media_attachment_panel(record, links, manager), False, False, 0)
     websites = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
     website_snapshot = detail_snapshot(record, "websites")
-    if manager is not None:
+    if manager is not None and action_database is not None:
         websites.pack_start(
             action_button(
                 _("Add website"),
@@ -642,13 +644,13 @@ def place_pages(
             False,
             0,
         )
-        if manager is not None:
-            target = RecordDetailTarget(
+        if manager is not None and action_database is not None:
+            detail_target = RecordDetailTarget(
                 "Place", record.handle, "websites", index - 1, website_snapshot
             )
             card.pack_start(
                 detail_controls(
-                    manager, action_database, target, _("Website %d") % index
+                    manager, action_database, detail_target, _("Website %d") % index
                 ),
                 False,
                 False,
@@ -683,7 +685,7 @@ def place_pages(
             False,
             0,
         )
-        if manager is not None:
+        if manager is not None and action_database is not None:
             legacy.pack_start(
                 action_button(
                     _("Add alternative location"),
@@ -722,15 +724,15 @@ def place_pages(
                 False,
                 0,
             )
-            if manager is not None:
-                target = RecordDetailTarget(
+            if manager is not None and action_database is not None:
+                detail_target = RecordDetailTarget(
                     "Place", record.handle, "locations", index - 1, location_snapshot
                 )
                 content.pack_start(
                     detail_controls(
                         manager,
                         action_database,
-                        target,
+                        detail_target,
                         _("Alternative location %d") % index,
                     ),
                     False,

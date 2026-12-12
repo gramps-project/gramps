@@ -24,11 +24,12 @@
 #
 # ------------------------------------------------------------------------
 import pickle
+from secrets import token_bytes
 import os
 import unicodedata
 import logging
 from copy import deepcopy
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from typing import Any
 from xml.sax.saxutils import escape
 from time import monotonic
@@ -220,7 +221,9 @@ def model_contains(model, data):
 
 def copied_reading_lines(value: Any) -> Iterator[str]:
     """Read detached saved state with ordered nested fields and literal links."""
-    stack = [(value, _("Copied data"), 0, frozenset())]
+    stack: list[tuple[Any, str, int, frozenset[int]]] = [
+        (value, _("Copied data"), 0, frozenset())
+    ]
     while stack:
         current, label, depth, ancestors = stack.pop()
         prefix = "  " * depth
@@ -335,8 +338,8 @@ class ClipWrapper:
     def has_current_origin(self) -> bool:
         """Keep retained handles distinct even when another tree reuses them."""
         return (
-            self._origin_db is not None
-            and self._origin_db is clipdb
+            self._origin_db is clipdb
+            and self._origin_db is not None
             and self._origin_db.is_open()
             and self._dbid == self._origin_db.get_dbid()
         )
@@ -372,6 +375,10 @@ class ClipWrapper:
             return False
         self._available, self._status = True, _("Available")
         return True
+
+    def refresh(self) -> None:
+        """Require a concrete label reader for each supported record type."""
+        raise NotImplementedError
 
     def refresh_reading(self) -> None:
         """Keep the last complete reading when linked data or labels fail."""
@@ -1572,7 +1579,7 @@ class ClipboardListView:
                 payloads.append(self.copy_payload(item))
             except Exception:
                 payloads.append(None)
-        self._drag_capture = (self._database, model, items, payloads)
+        self._drag_capture = (self._database, model, items, payloads, token_bytes(32))
 
     def copy_payload(self, item: ClipWrapper) -> bytes:
         """Retain add-on pack hooks while removing original editor reorder identity."""
@@ -1617,7 +1624,7 @@ class ClipboardListView:
         capture = self._drag_capture
         if capture is None or self._disposed:
             return
-        database, model, items, payloads = capture
+        database, model, items, payloads, reorder_token = capture
         if database is not self._database or model is not widget.get_model():
             return
         present = tuple(row[1] for row in model)
@@ -1625,7 +1632,7 @@ class ClipboardListView:
             return
         requested = sel_data.get_target().name()
         if requested == self.LOCAL_DRAG_TYPE:
-            sel_data.set(sel_data.get_target(), 8, pickle.dumps((id(self),)))
+            sel_data.set(sel_data.get_target(), 8, reorder_token)
             return
         if any(payload is None for payload in payloads) or any(
             not item.is_valid() for item in items
@@ -1677,6 +1684,12 @@ class ClipboardListView:
             requested = targets[0].name() if len(targets) == 1 else None
         if requested == self.LOCAL_DRAG_TYPE:
             return self.cb_reorder_capture(widget, context, x, y, selection, time)
+        if (
+            time != -1
+            and not DdTargets.is_text_type(requested)
+            and (not context or Gtk.drag_get_source_widget(context) is None)
+        ):
+            return []
         wrapper_class = self._target_type_to_wrapper_class_map.get(requested)
         if wrapper_class is None or model is None:
             return []
@@ -1779,10 +1792,16 @@ class ClipboardListView:
     ) -> list[ClipWrapper]:
         """Move exact retained rows locally without deleting native source records."""
         capture = self._drag_capture
-        if capture is None or pickle.loads(selection.get_data()) != (id(self),):
+        if capture is None or self._disposed:
             return []
-        database, model, items, _payloads = capture
-        if database is not self._database or model is not widget.get_model():
+        database, model, items, _payloads, reorder_token = capture
+        if (
+            selection.get_data() != reorder_token
+            or widget is not self._widget
+            or database is not self._database
+            or model is not widget.get_model()
+        ):
+            context.finish(False, False, time)
             return []
         sort_column, _order = model.get_sort_column_id()
         if sort_column is not None and sort_column >= 0:
@@ -2379,7 +2398,7 @@ class ClipboardMultiTreeView(MultiTreeView):
             self._show_foreign_tree_message()
 
     def _get_current_tree_gramps_ids(
-        self, objclass: str, items: list[ClipWrapper]
+        self, objclass: str, items: Sequence[ClipWrapper]
     ) -> set[AnyGrampsID]:
         """Return IDs for selected clipboard records from the open tree."""
         db = self.dbstate.db
@@ -2399,7 +2418,7 @@ class ClipboardMultiTreeView(MultiTreeView):
         return ids
 
     def _make_current_tree_filter(
-        self, objclass: str, items: list[ClipWrapper]
+        self, objclass: str, items: Sequence[ClipWrapper]
     ) -> None:
         """Create a filter from records that still belong to the open tree."""
         gids = self._get_current_tree_gramps_ids(objclass, items)

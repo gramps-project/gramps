@@ -345,6 +345,8 @@ class BookWorkspaceTest(unittest.TestCase):
 
     def test_native_clear_and_empty_selection_remain_available(self) -> None:
         """Controls distinguish an empty book and selection without hidden commands."""
+        if self.workspace.section_guidance is None:
+            self.fail("Missing section guidance")
         self.assertFalse(self.workspace.buttons["button53"].get_sensitive())
         self.assertFalse(self.selector.xml.get_object("button13").get_sensitive())
         self.assertEqual(
@@ -1133,14 +1135,16 @@ class BookWorkspaceTest(unittest.TestCase):
 
             root = ElementTree.parse(book_list.file).getroot()
             saved_book = root.find("book")
-            self.assertIsNotNone(saved_book)
+            if saved_book is None:
+                self.fail("Missing saved book")
             self.assertEqual(saved_book.get("name"), book_name)
             self.assertEqual(saved_book.get("database"), database_name)
             saved_item = saved_book.find("item")
-            self.assertIsNotNone(saved_item)
+            if saved_item is None:
+                self.fail("Missing report section")
             self.assertEqual(saved_item.get("name"), report_id)
             self.assertEqual(saved_item.get("trans_name"), translated_name)
-            self.assertEqual(saved_item.find("style").get("name"), style_name)
+            self.assertEqual(saved_item.findall("style")[0].get("name"), style_name)
             saved_options = {
                 option.get("name"): option for option in saved_item.findall("option")
             }
@@ -1152,12 +1156,15 @@ class BookWorkspaceTest(unittest.TestCase):
                 [entry.get("value") for entry in saved_list_option.findall("listitem")],
                 list_option_values,
             )
-            self.assertEqual(saved_book.find("paper").get("name"), 'Paper "A" & <B>')
             self.assertEqual(
-                saved_book.find("format").get("name"), 'Format "wide" & <print>'
+                saved_book.findall("paper")[0].get("name"), 'Paper "A" & <B>'
             )
             self.assertEqual(
-                saved_book.find("output").get("name"), 'output "one" & <draft>.pdf'
+                saved_book.findall("format")[0].get("name"), 'Format "wide" & <print>'
+            )
+            self.assertEqual(
+                saved_book.findall("output")[0].get("name"),
+                'output "one" & <draft>.pdf',
             )
 
             reloaded = BookList.__new__(BookList)

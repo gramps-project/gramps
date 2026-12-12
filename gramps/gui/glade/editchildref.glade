@@ -112,6 +112,11 @@
                       <object class="GtkEntry" id="mrel-entry">
                         <property name="can-focus">True</property>
                         <property name="overwrite-mode">True</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="mrel-entry-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Relationship to mother</property>
+                          </object>
+                        </child>
                       </object>
                     </child>
                   </object>
@@ -145,6 +150,11 @@
                       <object class="GtkEntry" id="frel-entry">
                         <property name="can-focus">True</property>
                         <property name="overwrite-mode">True</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="frel-entry-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Relationship to father</property>
+                          </object>
+                        </child>
                       </object>
                     </child>
                   </object>

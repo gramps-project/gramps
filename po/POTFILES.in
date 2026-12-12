@@ -1,5 +1,6 @@
 # List of source files which contain translatable strings.
 #
+gramps/gui/glade.py
 gramps/gui/mergeworkspace.py
 gramps/gui/familyrelationships.py
 gramps/gui/editors/dnachoices.py
@@ -24,7 +25,7 @@ gramps/gen/db/generic.py
 gramps/gen/db/upgrade.py
 gramps/gen/display/name.py
 gramps/gen/display/place.py
-gramps/gen/filters/_filterparser.py
+gramps/gen/filters/_filterlist.py
 gramps/gen/filters/_genericfilter.py
 gramps/gen/filters/rules/_changedsincebase.py
 gramps/gen/filters/rules/_everything.py
@@ -480,6 +481,7 @@ gramps/gen/utils/cast.py
 gramps/gen/utils/configmanager.py
 gramps/gen/utils/db.py
 gramps/gen/utils/docgen/odstab.py
+gramps/gen/utils/file.py
 gramps/gen/utils/grampslocale.py
 gramps/gen/utils/image.py
 gramps/gen/utils/keyword.py
@@ -763,12 +765,15 @@ gramps/gui/widgets/photo.py
 gramps/gui/widgets/placewithin.py
 gramps/gui/widgets/progressdialog.py
 gramps/gui/widgets/reorderfam.py
+gramps/gui/widgets/statusbar.py
 gramps/gui/widgets/styledtextbuffer.py
 gramps/gui/widgets/styledtexteditor.py
 gramps/gui/widgets/validatedmaskedentry.py
 gramps/plugins/cite/cite.gpr.py
 gramps/plugins/cite/legacy.py
 gramps/plugins/db/bsddb/bsddb.gpr.py
+gramps/plugins/db/bsddb/bsddb.py
+gramps/plugins/db/dbapi/dbapi.py
 gramps/plugins/db/dbapi/sqlite.gpr.py
 gramps/plugins/db/dbapi/sqlite.py
 gramps/plugins/docgen/asciidoc.py
@@ -813,6 +818,7 @@ gramps/plugins/gramplet/fanchart2waygramplet.py
 gramps/plugins/gramplet/fanchartdescgramplet.py
 gramps/plugins/gramplet/fanchartgramplet.py
 gramps/plugins/gramplet/faqgramplet.py
+gramps/plugins/gramplet/gallery.py
 gramps/plugins/gramplet/givennamegramplet.py
 gramps/plugins/gramplet/gramplet.gpr.py
 gramps/plugins/gramplet/leak.py
@@ -915,6 +921,7 @@ gramps/plugins/tool/changenames.glade
 gramps/plugins/tool/changenames.py
 gramps/plugins/tool/changetypes.glade
 gramps/plugins/tool/changetypes.py
+gramps/plugins/tool/check.glade
 gramps/plugins/tool/check.py
 gramps/plugins/tool/dateparserdisplaytest.py
 gramps/plugins/tool/dumpgenderstats.py

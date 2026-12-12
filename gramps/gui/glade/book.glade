@@ -121,6 +121,11 @@
                     <child internal-child="selection">
                       <object class="GtkTreeSelection" id="treeview-selection3"/>
                     </child>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="list-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Saved books</property>
+                      </object>
+                    </child>
                   </object>
                 </child>
               </object>
@@ -239,6 +244,11 @@
                                 <property name="icon-name">edit-clear</property>
                               </object>
                             </child>
+                            <child internal-child="accessible">
+                              <object class="AtkObject" id="button61-atkobject">
+                                <property name="AtkObject::accessible-name" translatable="yes">Clear the book</property>
+                              </object>
+                            </child>
                           </object>
                           <packing>
                             <property name="expand">False</property>
@@ -262,6 +272,11 @@
                               </object>
                             </child>
                             <accelerator key="r" signal="activate" modifiers="GDK_CONTROL_MASK"/>
+                            <child internal-child="accessible">
+                              <object class="AtkObject" id="button62-atkobject">
+                                <property name="AtkObject::accessible-name" translatable="yes">Save this book</property>
+                              </object>
+                            </child>
                           </object>
                           <packing>
                             <property name="expand">False</property>
@@ -282,6 +297,11 @@
                                 <property name="visible">True</property>
                                 <property name="can-focus">False</property>
                                 <property name="icon-name">document-open</property>
+                              </object>
+                            </child>
+                            <child internal-child="accessible">
+                              <object class="AtkObject" id="button63-atkobject">
+                                <property name="AtkObject::accessible-name" translatable="yes">Open a saved book</property>
                               </object>
                             </child>
                           </object>
@@ -307,6 +327,11 @@
                               </object>
                             </child>
                             <accelerator key="s" signal="activate" modifiers="GDK_CONTROL_MASK"/>
+                            <child internal-child="accessible">
+                              <object class="AtkObject" id="button64-atkobject">
+                                <property name="AtkObject::accessible-name" translatable="yes">Manage saved books</property>
+                              </object>
+                            </child>
                           </object>
                           <packing>
                             <property name="expand">False</property>
@@ -509,6 +534,11 @@
                           </object>
                         </child>
                         <accelerator key="a" signal="activate" modifiers="GDK_CONTROL_MASK"/>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="button52-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Add a book item</property>
+                          </object>
+                        </child>
                       </object>
                       <packing>
                         <property name="expand">False</property>
@@ -529,6 +559,11 @@
                             <property name="visible">True</property>
                             <property name="can-focus">False</property>
                             <property name="icon-name">list-remove</property>
+                          </object>
+                        </child>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="button53-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Remove the selected book item</property>
                           </object>
                         </child>
                       </object>
@@ -553,6 +588,11 @@
                             <property name="icon-name">go-up</property>
                           </object>
                         </child>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="button54-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Move the selected item up</property>
+                          </object>
+                        </child>
                       </object>
                       <packing>
                         <property name="expand">False</property>
@@ -575,6 +615,11 @@
                             <property name="icon-name">go-down</property>
                           </object>
                         </child>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="button55-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Move the selected item down</property>
+                          </object>
+                        </child>
                       </object>
                       <packing>
                         <property name="expand">False</property>
@@ -595,6 +640,11 @@
                             <property name="visible">True</property>
                             <property name="can-focus">False</property>
                             <property name="icon-name">preferences-desktop</property>
+                          </object>
+                        </child>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="button56-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Configure the selected book item</property>
                           </object>
                         </child>
                       </object>

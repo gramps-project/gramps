@@ -88,6 +88,11 @@
                     <child internal-child="selection">
                       <object class="GtkTreeSelection" id="treeview-selection1"/>
                     </child>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="treeview-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Unrelated people</property>
+                      </object>
+                    </child>
                   </object>
                 </child>
               </object>
@@ -126,9 +131,19 @@
                       <object class="GtkEntry" id="tagcombo-entry">
                         <property name="can-focus">True</property>
                         <property name="overwrite-mode">True</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="tagcombo-entry-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Tag for unrelated people</property>
+                          </object>
+                        </child>
                       </object>
                     </child>
                     <accelerator key="T" signal="grab_focus" modifiers="GDK_MOD1_MASK"/>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="tagcombo-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Tag for unrelated people</property>
+                      </object>
+                    </child>
                   </object>
                   <packing>
                     <property name="expand">True</property>

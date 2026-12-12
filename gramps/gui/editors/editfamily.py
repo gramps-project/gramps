@@ -43,7 +43,7 @@ log = logging.getLogger(".")
 # GTK/Gnome modules
 #
 # -------------------------------------------------------------------------
-from ..ddtargets import DdTargets
+from ..ddtargets import DdTargets, native_drop_handle
 from gi.repository import Gtk
 from gi.repository import Gdk
 from gi.repository import Pango
@@ -1314,13 +1314,13 @@ class EditFamily(EditPrimary):
         """
         if self.obj.get_father_handle():
             return
-        for i in self.hidden:
-            i.set_sensitive(True)
-        if sel_data and sel_data.get_data():
-            drag_type, idval, handle, val = pickle.loads(sel_data.get_data())
+        handle = native_drop_handle(context, sel_data, DdTargets.PERSON_LINK)
+        if handle:
             person = self.db.get_person_from_handle(handle)
 
             if person:
+                for control in self.hidden:
+                    control.set_sensitive(True)
                 self.check_for_existing_family(
                     person.handle, self.obj.get_mother_handle(), self.obj.handle
                 )
@@ -1333,13 +1333,13 @@ class EditFamily(EditPrimary):
         """
         if self.obj.get_mother_handle():
             return
-        for i in self.hidden:
-            i.set_sensitive(True)
-        if sel_data and sel_data.get_data():
-            drag_type, idval, handle, val = pickle.loads(sel_data.get_data())
+        handle = native_drop_handle(context, sel_data, DdTargets.PERSON_LINK)
+        if handle:
             person = self.db.get_person_from_handle(handle)
 
             if person:
+                for control in self.hidden:
+                    control.set_sensitive(True)
                 self.check_for_existing_family(
                     self.obj.get_father_handle(), person.handle, self.obj.handle
                 )

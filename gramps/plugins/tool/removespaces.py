@@ -23,7 +23,7 @@
 # -------------------------------------------------------------------------
 # Standard Python modules
 # -------------------------------------------------------------------------
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 import hashlib
 import logging
 import pickle
@@ -91,10 +91,10 @@ class RemoveSpaces(ManagedWindow):
         self._revision = 0
         self._source = 0
         self._scheduled = 0
-        self._reader = None
-        self._run = None
-        self._plan = None
-        self._handlers = []
+        self._reader: Generator[None, None, None] | None = None
+        self._run: dict[str, Any] | None = None
+        self._plan: dict[str, Any] | None = None
+        self._handlers: list[tuple[Any, int]] = []
         self._publishing = False
         window = Gtk.Dialog()
         content = window.get_content_area()
@@ -379,10 +379,10 @@ class RemoveSpaces(ManagedWindow):
                 self.field(run, "place", place, field, 0, caption, value, reasons)
                 yield None
 
-    def read_complete(self, run: dict[str, Any]) -> Iterator[None]:
+    def read_complete(self, run: dict[str, Any]) -> Generator[None, None, None]:
         """Stage all active findings and resolution against the previous complete scan."""
         yield from self.read_fields(run)
-        previous = (
+        previous: dict[tuple[Any, ...], dict[str, Any]] = (
             {row["key"]: row for row in self._plan["rows"] if row["active"]}
             if self._plan
             else {}
@@ -504,7 +504,8 @@ class RemoveSpaces(ManagedWindow):
         try:
             self._plan = run
             for kind, tree in self.tables.items():
-                key = selected[kind]["key"] if selected[kind] else None
+                selection = selected[kind]
+                key = selection["key"] if selection else None
                 sort, order = self.models[kind].get_sort_column_id()
                 if sort is not None and sort >= 0:
                     run["models"][kind].set_sort_column_id(sort, order)
@@ -579,6 +580,7 @@ class RemoveSpaces(ManagedWindow):
         self.open_button.set_sensitive(
             bool(
                 idle
+                and self._plan is not None
                 and self.current(self._plan)
                 and row
                 and (row["kind"], row["handle"]) in self._plan["signatures"]
@@ -588,7 +590,13 @@ class RemoveSpaces(ManagedWindow):
     def cb_open(self, *args: Any) -> None:
         """Resolve the captured owner on its original tree before native editing."""
         row = self.selected()
-        if not row or not self.current(self._plan) or self._run or self.uistate.busy:
+        if (
+            not row
+            or self._plan is None
+            or not self.current(self._plan)
+            or self._run
+            or self.uistate.busy
+        ):
             return
         try:
             record = getattr(self.db, "get_%s_from_handle" % row["kind"])(row["handle"])
@@ -674,7 +682,7 @@ class RemoveSpaces(ManagedWindow):
         reader = self._reader
         self._reader = None
         self._run = None
-        if reader is not None and not reader.gi_running:
+        if reader is not None and not getattr(reader, "gi_running", False):
             reader.close()
 
     def close(self, *args: Any) -> bool:

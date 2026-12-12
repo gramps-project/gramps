@@ -22,7 +22,7 @@
 # -------------------------------------------------------------------------
 # Standard Python modules
 # -------------------------------------------------------------------------
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from copy import deepcopy
 from typing import Any
 
@@ -101,7 +101,9 @@ class Citations(ReferenceGramplet):
         self.model = ListModel(
             tree, titles, list_mode="tree", right_click=self.cb_right_click
         )
-        self.source_nodes = {}
+        self.source_nodes: dict[
+            tuple[str, PrimaryObjectHandle | None], Gtk.TreeIter
+        ] = {}
         return tree
 
     def staging_model(self) -> Gtk.TreeStore:
@@ -302,7 +304,7 @@ class Citations(ReferenceGramplet):
         path: tuple[Any, ...],
         labels: tuple[str, ...],
         trail: tuple[tuple[str, Any], ...],
-    ) -> Iterator[dict[str, Any]]:
+    ) -> Generator[dict[str, Any], None, None]:
         """Include direct EventRef citations and every repeated role and visit."""
         values = tuple(
             deepcopy(item.serialize()) for item in owner.get_event_ref_list()
@@ -417,6 +419,7 @@ class Citations(ReferenceGramplet):
         values = tuple(deepcopy(item.serialize()) for item in details)
         kind = owner.__class__.__name__
         for index, detail in enumerate(details):
+            target: PersonDetailTarget | RecordDetailTarget
             if kind == "Person":
                 route = "person"
                 target = PersonDetailTarget(owner.handle, "lds_list", index, values)
@@ -452,7 +455,7 @@ class Citations(ReferenceGramplet):
                         trail + (("Place", place),),
                     )
 
-    def visits(self, database: Any, root: Any) -> Iterator[dict[str, Any]]:
+    def visits(self, database: Any, root: Any) -> Generator[dict[str, Any], None, None]:
         """Use one traversal for complete reading and native tab visibility."""
         if root is None:
             return
@@ -849,7 +852,7 @@ class Citations(ReferenceGramplet):
             and manager is not None
             and manager.hpane.get_sensitive()
         )
-        writable = readable and not snapshot["db"].readonly
+        writable = snapshot is not None and readable and not snapshot["db"].readonly
         if snapshot is not None:
             if entry is not None:
                 label = (
@@ -962,7 +965,7 @@ class Citations(ReferenceGramplet):
                 )
 
     @staticmethod
-    def has_visits(reader: Iterator[dict[str, Any]]) -> bool:
+    def has_visits(reader: Generator[dict[str, Any], None, None]) -> bool:
         """Close early visibility traversal without losing direct reference evidence."""
         try:
             return any(visit.get("handles") for visit in reader)

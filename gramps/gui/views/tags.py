@@ -44,7 +44,7 @@ from gi.repository import Gdk
 #
 # -------------------------------------------------------------------------
 from gramps.gen.const import GRAMPS_LOCALE as glocale
-from gramps.gen.db import DbReadBase
+from gramps.gen.db import DbReadBase, DbWriteBase
 from gramps.gen.types import TagHandle
 
 _ = glocale.translation.sgettext
@@ -592,7 +592,7 @@ class OrganizeTagsDialog(ManagedWindow):
 
     def __init__(
         self,
-        db: DbReadBase,
+        db: DbWriteBase,
         uistate: Any,
         track: list,
         target_tag_handle: TagHandle | None = None,
@@ -606,11 +606,11 @@ class OrganizeTagsDialog(ManagedWindow):
         self.dbstate = dbstate
         self._origin_path = db.get_save_path()
         self.target_tag_handle = target_tag_handle
-        self.namelist = None
-        self.namemodel = None
-        self.mutation_buttons = []
-        self.readonly_label = None
-        self._priority_baseline = {}
+        self.namelist: Gtk.TreeView
+        self.namemodel: ListModel
+        self.mutation_buttons: list[Gtk.Button] = []
+        self.readonly_label: Gtk.Label | None = None
+        self._priority_baseline: dict[TagHandle, int] = {}
         self._priority_uncertain = False
         self._discarding_order = False
         self._catalogue_loaded = False
@@ -994,6 +994,7 @@ class OrganizeTagsDialog(ManagedWindow):
             (_("Color"), NOSORT, 50, COLOR),
         ]
         self.namelist = Gtk.TreeView()
+        self.namelist.get_accessible().set_name(_("Tags in priority order"))
         self.namemodel = ListModel(self.namelist, name_titles)
 
         slist = Gtk.ScrolledWindow()
@@ -1220,7 +1221,7 @@ class EditTag(ManagedWindow):
 
     def __init__(
         self,
-        db: DbReadBase,
+        db: DbWriteBase,
         uistate: Any,
         track: list,
         tag: Tag,
@@ -1229,7 +1230,7 @@ class EditTag(ManagedWindow):
     ) -> None:
         """Edit a detached tag and publish only a confirmed native save."""
         self.tag = Tag(tag)
-        self._output_tag = tag
+        self._output_tag: Tag | None = tag
         self._caller_baseline = tag.serialize()
         self._baseline = self.tag.serialize()
         self._dbstate = dbstate
@@ -1237,7 +1238,7 @@ class EditTag(ManagedWindow):
         self._append_new = append_new
         self._save_uncertain = False
         self.saved = False
-        self.return_tag = None
+        self.return_tag: Tag | None = None
         self._state_connections = []
         if self.tag.get_handle():
             self.title = _("Tag: %s") % self.tag.get_name()
@@ -1247,8 +1248,8 @@ class EditTag(ManagedWindow):
         # the self.top.run() below makes Gtk make it modal, so any change to
         # the previous line's "modal" would require that line to be changed
         self.db = db
-        self.entry = None
-        self.color = None
+        self.entry: Gtk.Entry
+        self.color: Gtk.ColorButton
         self.top = self._create_dialog()
         self.set_window(self.top, None, self.title)
         self.setup_configs("interface.edittag", 320, 100)
@@ -1490,10 +1491,13 @@ class EditTag(ManagedWindow):
         hbox = Gtk.Box()
         top.vbox.pack_start(hbox, False, False, 10)
 
-        label = Gtk.Label(label=_("Tag Name:"))
+        label = Gtk.Label.new_with_mnemonic(_("Tag _Name:"))
         self.entry = Gtk.Entry()
+        label.set_mnemonic_widget(self.entry)
+        self.entry.set_hexpand(True)
         self.entry.set_text(self.tag.get_name())
         self.color = Gtk.ColorButton()
+        self.color.get_accessible().set_name(_("Tag colour"))
         rgba = Gdk.RGBA()
         rgba.parse(self.tag.get_color())
         self.color.set_rgba(rgba)

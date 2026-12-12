@@ -239,7 +239,9 @@ class OptionDialog:
         self.top.set_title("%s - Gramps" % msg1)
 
         label1 = self.xml.get_object("od_label1")
-        label1.set_text('<span weight="bold" size="larger">%s</span>' % msg1)
+        label1.set_text(
+            '<span weight="bold" size="larger">%s</span>' % html.escape(msg1)
+        )
         label1.set_use_markup(True)
 
         label2 = self.xml.get_object("od_label2")
@@ -253,17 +255,17 @@ class OptionDialog:
             parent_modal = parent.get_modal()
             if parent_modal:
                 parent.set_modal(False)
-        self.top.show()
-        self.response = self.top.run()
-        if self.response == Gtk.ResponseType.NO:
-            if task1:
+        try:
+            self.top.show()
+            self.response = self.top.run()
+            if self.response == Gtk.ResponseType.NO and task1:
                 task1()
-        else:
-            if task2:
+            elif self.response == Gtk.ResponseType.YES and task2:
                 task2()
-        self.top.destroy()
-        if parent and parent_modal:
-            parent.set_modal(True)
+        finally:
+            self.top.destroy()
+            if parent and parent_modal:
+                parent.set_modal(True)
 
     def get_response(self):
         return self.response

@@ -25,6 +25,7 @@
 #
 # -------------------------------------------------------------------------
 import unittest
+from collections.abc import Callable
 from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -38,7 +39,7 @@ from unittest.mock import MagicMock, Mock, call, patch
 # GTK/Gnome modules
 #
 # -------------------------------------------------------------------------
-from gi.repository import Gdk, Gio, GLib, Gtk
+from gi.repository import Atk, Gdk, Gio, GLib, Gtk
 
 # -------------------------------------------------------------------------
 #
@@ -101,6 +102,122 @@ from gramps.gui.workspace import (
     shortcut_commands,
     text_scale_css,
 )
+
+
+# -------------------------------------------------------------------------
+# NativeFormAccessibilityTest
+# -------------------------------------------------------------------------
+@unittest.skipUnless(Gtk.init_check()[0], "A GTK display is required")
+class NativeFormAccessibilityTest(unittest.TestCase):
+    """Check native control names and keyboard targets using the shipped builders."""
+
+    def test_named_form_controls(self) -> None:
+        """Load standard forms with their registered custom GTK widget types."""
+        from gramps.gui.glade import Glade
+        from gramps.gui.mergeworkspace import MERGE_RECORDS, name_comparison_fields
+        from gramps.gui.widgets.persistenttreeview import PersistentTreeView
+        from gramps.gui.widgets.styledtexteditor import StyledTextEditor
+        from gramps.gui.widgets.undoableentry import UndoableEntry
+        from gramps.gui.widgets.validatedmaskedentry import ValidatableMaskedEntry
+        from gramps.plugins.importer.importprogen import ProgenOptions
+        from gramps.plugins.tool.reorderids import ReorderIds
+
+        controls = (
+            Gtk.Entry,
+            Gtk.ComboBox,
+            Gtk.TextView,
+            Gtk.TreeView,
+            Gtk.Button,
+            Gtk.FontButton,
+            Gtk.ColorButton,
+            Gtk.Scale,
+            Gtk.Switch,
+            Gtk.IconView,
+            PersistentTreeView,
+            StyledTextEditor,
+            UndoableEntry,
+            ValidatableMaskedEntry,
+        )
+        root = Path(__file__).parents[2]
+        forms = sorted(root.rglob("*.glade")) + sorted(root.rglob("*.ui"))
+        self.assertTrue(forms)
+        for path in forms:
+            if path.name in ("gramps.glade", "tipofday.glade"):
+                continue
+            with self.subTest(form=path.name):
+                builder = Glade(filename=path.name, dirname=str(path.parent))
+                try:
+                    if path.stem.removeprefix("merge") in MERGE_RECORDS:
+                        name_comparison_fields(builder)
+                    elif path.stem == "reorderids":
+                        ReorderIds.name_id_controls(builder)
+                    elif path.stem == "importprogen":
+                        ProgenOptions.name_tag_controls(builder)
+                    for widget in builder.get_objects():
+                        if not isinstance(widget, controls):
+                            continue
+                        key = Gtk.Buildable.get_name(widget)
+                        if (
+                            not key
+                            or path.stem == "dialog"
+                            and key in ("option1", "option2", "okbutton")
+                        ):
+                            continue
+                        access = widget.get_accessible()
+                        relations = access.ref_relation_set()
+                        self.assertTrue(
+                            (access.get_name() or "").strip()
+                            or widget.list_mnemonic_labels()
+                            or relations
+                            and relations.contains(Atk.RelationType.LABELLED_BY),
+                            f"{path.name}: {key}",
+                        )
+                    if path.stem in ("editlink", "editlocation"):
+                        label, target = (
+                            ("label591", "link_type")
+                            if path.stem == "editlink"
+                            else ("label663", "street")
+                        )
+                        self.assertIs(
+                            builder.get_object(label).get_mnemonic_widget(),
+                            builder.get_object(target),
+                        )
+                finally:
+                    for widget in builder.get_objects():
+                        if isinstance(widget, Gtk.Window):
+                            widget.destroy()
+
+    def test_dynamic_dialog_names_and_dismissal(self) -> None:
+        """Closing a choice dialog never accepts either action."""
+        from gramps.gui.dialog import OptionDialog, QuestionDialog2
+
+        first, second = Mock(), Mock()
+        parent = Gtk.Window(modal=True)
+        self.addCleanup(parent.destroy)
+
+        def cb_dismiss(dialog: Gtk.Dialog) -> int:
+            """Inspect the actual action widgets before returning a window close."""
+            for response, label in (
+                (Gtk.ResponseType.NO, "First"),
+                (Gtk.ResponseType.YES, "Second"),
+            ):
+                button = dialog.get_widget_for_response(response)
+                self.assertEqual(button.get_accessible().get_name(), label)
+            return Gtk.ResponseType.DELETE_EVENT
+
+        with patch.object(Gtk.Dialog, "run", cb_dismiss):
+            OptionDialog("A & B", "Choose", "First", first, "Second", second, parent)
+        first.assert_not_called()
+        second.assert_not_called()
+        self.assertTrue(parent.get_modal())
+        question = QuestionDialog2("A & B", "Choose", "First", "Second", parent)
+        try:
+            button = question.top.get_widget_for_response(Gtk.ResponseType.ACCEPT)
+            self.assertEqual(button.get_accessible().get_name(), "First")
+        finally:
+            with patch.object(Gtk.Dialog, "run", return_value=Gtk.ResponseType.CANCEL):
+                self.assertFalse(question.run())
+        self.assertTrue(parent.get_modal())
 
 
 # -------------------------------------------------------------------------
@@ -962,7 +1079,7 @@ class ConnectionsControlsTest(unittest.TestCase):
         status = Gtk.Label()
         status_box = Gtk.Box()
         status_box.pack_start(status, False, False, 0)
-        target = SimpleNamespace(dbstate=dbstate, uistate=uistate)
+        target = Mock(spec=PersonWorkspaceView, dbstate=dbstate, uistate=uistate)
         with patch(
             "gramps.plugins.view.personworkspace.open_familysearch_comparison"
         ) as compare:
@@ -982,8 +1099,9 @@ class ConnectionsControlsTest(unittest.TestCase):
         status = Gtk.Label()
         status_box = Gtk.Box()
         status_box.pack_start(status, False, False, 0)
-        target = SimpleNamespace(
-            manager=SimpleNamespace(dbstate=dbstate, uistate=uistate)
+        target = Mock(
+            spec=RecordInspector,
+            manager=SimpleNamespace(dbstate=dbstate, uistate=uistate),
         )
         with patch(
             "gramps.gui.recordworkspace.open_familysearch_comparison"
@@ -2140,8 +2258,12 @@ class WorkspaceWidgetsTest(unittest.TestCase):
         preferences = object.__new__(GrampsPreferences)
         preferences.window = self.window
         preferences.symbol_list = [(key, key, 0, 0) for key in SYMBOL_RESET_VALUES]
-        preferences.set_substitution_symbol = Mock()
-        preferences.show_default_symbols = Mock()
+        substitution = patch.object(preferences, "set_substitution_symbol")
+        self.substitution = substitution.start()
+        self.addCleanup(substitution.stop)
+        defaults = patch.object(preferences, "show_default_symbols")
+        self.defaults = defaults.start()
+        self.addCleanup(defaults.stop)
         return preferences
 
     def _dialog_label_text(self, widget: Gtk.Widget) -> list[str]:
@@ -2185,8 +2307,8 @@ class WorkspaceWidgetsTest(unittest.TestCase):
         self.assertIn("~", observed)
         self.assertIn("⚰️", observed)
         self.assertIn("+", observed)
-        preferences.set_substitution_symbol.assert_not_called()
-        preferences.show_default_symbols.assert_not_called()
+        self.substitution.assert_not_called()
+        self.defaults.assert_not_called()
 
     def test_symbol_reset_cancel_close_and_changed_settings_do_not_apply(self) -> None:
         """Cancel, parent closure and stale reviews leave substitutions intact."""
@@ -2205,8 +2327,8 @@ class WorkspaceWidgetsTest(unittest.TestCase):
             ),
         ):
             preferences.reset_substitution_symbol()
-        preferences.set_substitution_symbol.assert_not_called()
-        preferences.show_default_symbols.assert_not_called()
+        self.substitution.assert_not_called()
+        self.defaults.assert_not_called()
         self.assertEqual(values, original)
 
         def cb_close(dialog: Gtk.Dialog) -> int:
@@ -2219,7 +2341,7 @@ class WorkspaceWidgetsTest(unittest.TestCase):
             patch("gramps.gui.configure.Gtk.Dialog.run", cb_close),
         ):
             preferences.reset_substitution_symbol()
-        preferences.set_substitution_symbol.assert_not_called()
+        self.substitution.assert_not_called()
         self.window.show()
 
         values.update(original)
@@ -2236,8 +2358,8 @@ class WorkspaceWidgetsTest(unittest.TestCase):
         ):
             preferences.reset_substitution_symbol()
         error.assert_called_once()
-        preferences.set_substitution_symbol.assert_not_called()
-        preferences.show_default_symbols.assert_not_called()
+        self.substitution.assert_not_called()
+        self.defaults.assert_not_called()
 
     def test_symbol_reset_accepts_only_changed_reviewed_values(self) -> None:
         """Acceptance applies changed entries and preserves the historical death value."""
@@ -2257,14 +2379,14 @@ class WorkspaceWidgetsTest(unittest.TestCase):
         ):
             preferences.reset_substitution_symbol()
 
-        preferences.set_substitution_symbol.assert_has_calls(
+        self.substitution.assert_has_calls(
             [
                 call("utf8.birth-symbol", "*"),
                 call("utf8.dead-symbol", "+"),
             ]
         )
-        self.assertEqual(preferences.set_substitution_symbol.call_count, 2)
-        preferences.show_default_symbols.assert_called_once_with()
+        self.assertEqual(self.substitution.call_count, 2)
+        self.defaults.assert_called_once_with()
 
         values["utf8.birth-symbol"] = "*"
         values["utf8.dead-symbol"] = "+"
@@ -3168,6 +3290,12 @@ class ListViewContextMenuTest(unittest.TestCase):
 class WorkspaceListStateTest(unittest.TestCase):
     """Keep saved list results, search drafts and record selections distinct."""
 
+    def disable_timeout(self, box: InteractiveSearchBox) -> None:
+        """Keep the fictional search active until its test finishes."""
+        timeout = patch.object(box, "_renew_flush_timeout", return_value=None)
+        timeout.start()
+        self.addCleanup(timeout.stop)
+
     def _make_interactive_search(
         self,
         names: list[str],
@@ -3209,6 +3337,7 @@ class WorkspaceListStateTest(unittest.TestCase):
             """Expose the flat TreeModel methods used by type-ahead search."""
 
             node_map = NodeMap()
+            search_sort_compatible: Callable[[int], bool]
 
             def __init__(self) -> None:
                 self.display_order = display_order
@@ -3248,9 +3377,34 @@ class WorkspaceListStateTest(unittest.TestCase):
                 """Identify this fixture as a flat list model."""
                 return Gtk.TreeModelFlags.LIST_ONLY
 
-            def get_iter_first(self) -> int:
-                """Provide the unused starting token required by the API."""
-                return 0
+            def get_iter_first(self) -> int | None:
+                """Return a one-based iterator for a nonempty model."""
+                return 1 if names else None
+
+            def get_iter(self, path: Gtk.TreePath) -> int:
+                """Resolve a displayed path."""
+                return path.get_indices()[0] + 1
+
+            def get_path(self, iter_: int) -> Gtk.TreePath:
+                """Return the displayed path represented by the fixture iterator."""
+                return Gtk.TreePath((iter_ - 1,))
+
+            def get_value(self, iter_: int, column: int) -> str:
+                """Count reads of displayed values."""
+                self.value_reads += 1
+                return self[iter_ - 1][column]
+
+            def iter_next(self, iter_: int) -> int | bool:
+                """Advance through displayed rows in order."""
+                return iter_ + 1 if iter_ < len(names) else False
+
+            def iter_parent(self, _iter: int) -> None:
+                """Flat rows have no parent."""
+                return None
+
+            def iter_has_child(self, _iter: int) -> bool:
+                """Flat rows have no children."""
+                return False
 
         class Selection:
             """Record selected displayed paths for navigation assertions."""
@@ -3307,7 +3461,7 @@ class WorkspaceListStateTest(unittest.TestCase):
         box = InteractiveSearchBox(tree, markup_columns or ())
         entry = Entry()
         box._search_entry = entry
-        box._renew_flush_timeout = lambda: None
+        self.disable_timeout(box)
 
         def cb_compatible(_column: int) -> bool:
             """Declare whether this fixture's sort index matches its labels."""
@@ -3316,28 +3470,6 @@ class WorkspaceListStateTest(unittest.TestCase):
         if compatible is not None:
             tree.model.search_sort_compatible = cb_compatible
 
-        def get_value(iter_: int, column: int) -> str:
-            """Resolve a displayed row to its fictional formatted value."""
-            tree.model.value_reads += 1
-            return tree.model[iter_ - 1][column]
-
-        tree.model.get_value = get_value
-
-        def get_path(iter_: int) -> Gtk.TreePath:
-            """Return the displayed path represented by the fixture iterator."""
-            return Gtk.TreePath((iter_ - 1,))
-
-        def iter_next(iter_: int) -> int | bool:
-            """Advance through displayed rows in order."""
-            next_iter = iter_ + 1
-            return next_iter if next_iter <= len(names) else False
-
-        tree.model.get_iter_first = lambda: 1 if names else None
-        tree.model.get_iter = lambda path: path.get_indices()[0] + 1
-        tree.model.get_path = get_path
-        tree.model.iter_next = iter_next
-        tree.model.iter_parent = lambda _iter: None
-        tree.model.iter_has_child = lambda _iter: False
         return box, entry, tree
 
     def _make_sort_controller(
@@ -3392,10 +3524,6 @@ class WorkspaceListStateTest(unittest.TestCase):
             def total(self) -> int:
                 """Report the fictional total row count."""
                 return len(self.handles)
-
-            def destroy(self) -> None:
-                """Mirror the native model's cleanup hook."""
-                return None
 
         class Selection:
             """Keep handle selection attached to the current model."""
@@ -3506,9 +3634,9 @@ class WorkspaceListStateTest(unittest.TestCase):
         view._show_sort_error = lambda error, parent: ListView._show_sort_error(
             error, parent
         )
-        view._ListView__display_column_sort = (
-            lambda: ListView._ListView__display_column_sort(view)
-        )
+        view._ListView__display_column_sort = lambda: getattr(
+            ListView, "_ListView__display_column_sort"
+        )(view)
 
         def make_model(*_args: Any, **kwargs: Any) -> Model:
             """Create the selected flat or grouped sort order."""
@@ -3520,7 +3648,7 @@ class WorkspaceListStateTest(unittest.TestCase):
                     for handle in group
                 ]
                 if grouped
-                else sorted_rows
+                else cast(list[str], sorted_rows)
             )
             return Model(next_handles)
 
@@ -3618,7 +3746,7 @@ class WorkspaceListStateTest(unittest.TestCase):
                 view.model = prepared
                 view._prepared_layout_model = None
                 view.set_list_model(view.model)
-            ListView._ListView__display_column_sort(view)
+            getattr(ListView, "_ListView__display_column_sort")(view)
 
         view.build_tree = build_tree
         return view, bar, tree, scroll, widget
@@ -4136,11 +4264,12 @@ class WorkspaceListStateTest(unittest.TestCase):
                 return "encoded value"
 
         mapper = Mapper()
-        sort_map = [None] * 6
-        display_map = [None] * 6
+        sort_map: list[Callable[[Any], str] | None] = [None] * 6
+        display_map: list[Callable[[Any], str] | None] = [None] * 6
         sort_map[5] = mapper.text
         display_map[5] = mapper.text
-        model = SimpleNamespace(
+        model = Mock(
+            spec=FlatBaseModel,
             sort_map=[(True, 5, 100)],
             sort_col=0,
             smap=sort_map,
@@ -4320,7 +4449,7 @@ class WorkspaceListStateTest(unittest.TestCase):
         box = InteractiveSearchBox(tree)
         entry = Gtk.Entry()
         box._search_entry = entry
-        box._renew_flush_timeout = lambda: None
+        self.disable_timeout(box)
 
         entry.set_text("Target")
         self.assertTrue(box.search_init())
@@ -4362,7 +4491,7 @@ class WorkspaceListStateTest(unittest.TestCase):
         box = InteractiveSearchBox(tree)
         entry = Gtk.Entry()
         box._search_entry = entry
-        box._renew_flush_timeout = lambda: None
+        self.disable_timeout(box)
 
         entry.set_text("Target")
         self.assertTrue(box.search_init())
@@ -4535,7 +4664,8 @@ class WorkspaceListStateTest(unittest.TestCase):
         """Use one definition in both native presentations without duplicate rows."""
         from gramps.gen.filters import GenericFilterFactory
 
-        bar = SearchBar(Mock(), Mock(), Mock())
+        apply_filter = Mock()
+        bar = SearchBar(Mock(), Mock(), apply_filter)
         widget = bar.build()
         bar.setup_searches([("Name", 1, False)])
         view: Any = SimpleNamespace(
@@ -4550,16 +4680,17 @@ class WorkspaceListStateTest(unittest.TestCase):
                 self.assertIs(view.generic_filter, definition)
                 self.assertEqual(bar.get_value(), (True, definition, False))
             self.assertEqual(len(bar.search_model), 3)
-            self.assertEqual(bar.on_apply_callback.call_count, 2)
+            self.assertEqual(apply_filter.call_count, 2)
             view.dbstate.is_open.return_value = False
             self.assertFalse(ListView.apply_saved_search(view, definition))
-            self.assertEqual(bar.on_apply_callback.call_count, 2)
+            self.assertEqual(apply_filter.call_count, 2)
         finally:
             widget.destroy()
 
     def test_restore_does_not_submit_draft_search(self) -> None:
         """Restoring controls uses the applied criteria, including an unapplied choice."""
-        bar = SearchBar(Mock(), Mock(), Mock())
+        apply_filter = Mock()
+        bar = SearchBar(Mock(), Mock(), apply_filter)
         widget = bar.build()
         bar.setup_searches([("Name", 1, False), ("ID", 2, True)])
         scroll = Gtk.ScrolledWindow()
@@ -4589,7 +4720,7 @@ class WorkspaceListStateTest(unittest.TestCase):
             self.assertEqual(bar.apply_text, "Bennett")
             self.assertTrue(bar.find_button.get_sensitive())
             self.assertIsNone(view.task_filter_override)
-            bar.on_apply_callback.assert_not_called()
+            apply_filter.assert_not_called()
             view.column_order = lambda: [
                 (True, 2, 100),
                 (False, 3, 100),
@@ -4713,7 +4844,8 @@ class WorkspaceListStateTest(unittest.TestCase):
             "person-b": "Carter",
             "person-c": "Bennett",
         }
-        bar = SearchBar(Mock(), Mock(), Mock())
+        apply_filter = Mock()
+        bar = SearchBar(Mock(), Mock(), apply_filter)
         widget = bar.build()
         bar.setup_searches([("Name", 1, False), ("ID", 2, True)])
         bar.show()
@@ -4762,7 +4894,7 @@ class WorkspaceListStateTest(unittest.TestCase):
             ListView.object_build(view)
             self.assertEqual(observed[-1], applied)
             self.assertEqual(bar.get_value(), draft)
-            bar.on_apply_callback.assert_not_called()
+            apply_filter.assert_not_called()
         finally:
             widget.destroy()
             scroll.destroy()
@@ -5054,7 +5186,8 @@ class ListViewSpreadsheetExportTest(unittest.TestCase):
             table_rows = content.findall(".//table:table-row", namespaces)
             cells = table_rows[1].findall("table:table-cell", namespaces)
             exported = [
-                "".join(cell.find("text:p", namespaces).itertext()) for cell in cells
+                "".join(cell.findall("text:p", namespaces)[0].itertext())
+                for cell in cells
             ]
             self.assertEqual(exported, ["1 Jan 1900", "St Mary & St John", "<i> &amp;"])
 
@@ -5191,7 +5324,7 @@ class ListViewSpreadsheetExportTest(unittest.TestCase):
             self.assertEqual(len(rows), 1)
             self.assertEqual(
                 [
-                    "".join(cell.find("text:p", namespaces).itertext())
+                    "".join(cell.findall("text:p", namespaces)[0].itertext())
                     for cell in rows[0].findall("table:table-cell", namespaces)
                 ],
                 ["Name", "Related", "Date", "Text"],
@@ -5478,7 +5611,7 @@ class MultiSelectDialogCancellationTest(unittest.TestCase):
         MultiSelectDialog, builder, widgets = self._builder(responses)
         top = builder.toplevel
         widgets["apply_to_rest"].get_active.return_value = checked
-        callbacks = {}
+        callbacks: dict[str, Callable[..., Any]] = {}
         top.connect.side_effect = lambda signal, callback: callbacks.__setitem__(
             signal, callback
         )

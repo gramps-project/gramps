@@ -18,7 +18,7 @@
 # -------------------------------------------------------------------------
 # Standard Python modules
 # -------------------------------------------------------------------------
-from collections.abc import Iterator
+from collections.abc import Generator
 from copy import deepcopy
 import logging
 from typing import Any
@@ -52,7 +52,7 @@ class RelativesGramplet(LineageGramplet):
 
     def init(self) -> None:
         """Keep the original clickable summary beside optional keyboard reading."""
-        self._last_navigation = None
+        self._last_navigation: tuple[dict[str, Any], dict[str, Any]] | None = None
         self._position_source = 0
         super().init()
         box = self.gui.WIDGET
@@ -132,7 +132,7 @@ class RelativesGramplet(LineageGramplet):
             run["missing"] += 1
         else:
             name, person_id = unknown, ""
-        entry = {
+        entry: dict[str, Any] = {
             "key": key,
             "detail": detail,
             "targets": {"Parent": run["root"]},
@@ -172,7 +172,7 @@ class RelativesGramplet(LineageGramplet):
         self.stage_text(run, "\n")
         return node
 
-    def read_tree(self, run: dict[str, Any]) -> Iterator[None]:
+    def read_tree(self, run: dict[str, Any]) -> Generator[None, None, None]:
         """Read all immediate Families/ChildRefs in original native order."""
         run["buffer"] = UndoableBuffer()
         run["tags"] = []
@@ -338,10 +338,10 @@ class RelativesGramplet(LineageGramplet):
                     _("   %d.b Father: ") % family_number,
                 ),
             ):
-                key = (family_key, slot, handle, signatures)
+                parent_key = (family_key, slot, handle, signatures)
                 self.append_occurrence(
                     run,
-                    key,
+                    parent_key,
                     prefix,
                     handle,
                     detail
@@ -422,14 +422,14 @@ class RelativesGramplet(LineageGramplet):
             and event.type == Gdk.EventType.DOUBLE_BUTTON_PRESS
             and self._last_navigation is not None
         ):
-            snapshot, entry = self._last_navigation
-            handle = entry["targets"].get("Person")
+            previous, previous_entry = self._last_navigation
+            handle = previous_entry["targets"].get("Person")
             if (
                 handle
-                and self.gesture_current(snapshot)
+                and self.gesture_current(previous)
                 and self.get_active("Person") == handle
             ):
-                self.open_gesture_person(snapshot, entry)
+                self.open_gesture_person(previous, previous_entry)
             return True
         location = view.window_to_buffer_coords(
             Gtk.TextWindowType.TEXT, int(event.x), int(event.y)
@@ -442,7 +442,12 @@ class RelativesGramplet(LineageGramplet):
                 continue
             snapshot = self._snapshot
             entry = snapshot["entries"].get(key) if snapshot is not None else None
-            if entry is None or not self.current(snapshot) or self.uistate.busy:
+            if (
+                snapshot is None
+                or entry is None
+                or not self.current(snapshot)
+                or self.uistate.busy
+            ):
                 return True
             handle = entry["targets"].get("Person")
             if handle is None:

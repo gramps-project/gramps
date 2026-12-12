@@ -31,7 +31,7 @@ import platform
 ##import logging
 ##_LOG = logging.getLogger(".GrampsAboutDialog")
 
-from xml.sax import make_parser, handler, SAXParseException
+from xml.sax import handler, SAXException
 
 # -------------------------------------------------------------------------
 #
@@ -64,6 +64,7 @@ from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
 from gramps.gen.constfunc import get_env_var
+from gramps.gen.utils.file import settings_parser
 from .display import display_url
 
 
@@ -255,7 +256,7 @@ def _get_authors():
         authors = []
         contributors = []
 
-        parser = make_parser()
+        parser = settings_parser()
         parser.setContentHandler(AuthorParser(authors, contributors))
 
         with open(AUTHORS_FILE, encoding="utf-8") as authors_file:
@@ -263,7 +264,7 @@ def _get_authors():
 
         authors_text = [authors, contributors]
 
-    except (IOError, OSError, SAXParseException):
+    except (OSError, SAXException, KeyError, ValueError):
         authors_text = [AUTHORS, []]
 
     return authors_text

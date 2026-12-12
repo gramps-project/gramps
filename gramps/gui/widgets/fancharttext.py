@@ -23,7 +23,7 @@
 # Standard Python modules
 #
 # -------------------------------------------------------------------------
-from collections.abc import Iterator
+from collections.abc import Generator
 from dataclasses import dataclass
 import logging
 from typing import Any
@@ -102,11 +102,11 @@ class FanChartWorkspace(Gtk.Box):
         self._published_generation = -1
         self._dirty = True
         self._idle = 0
-        self._iterator = None
-        self._staging = None
-        self._parents = {}
-        self._saved_selection = None
-        self._saved_expansion = set()
+        self._iterator: Generator[ChartOccurrence | None, None, None] | None = None
+        self._staging: Gtk.TreeStore | None = None
+        self._parents: dict[tuple[int, ...], Gtk.TreeIter] = {}
+        self._saved_selection: tuple[Any, ...] | None = None
+        self._saved_expansion: set[tuple[Any, ...]] = set()
         self._count = 0
         self._destroyed = False
         self._task_restore: tuple[dict[str, Any], TaskDraftContext] | None = None
@@ -234,7 +234,8 @@ class FanChartWorkspace(Gtk.Box):
         tasks = getattr(self.owner.uistate.viewmanager, "workspace_tasks", None)
         task = tasks.current if tasks is not None else None
         return (
-            task is not None
+            tasks is not None
+            and task is not None
             and tasks.draft_is_current(task, self.owner, self._database, context)
             and self.fan.dbstate.is_open()
             and self._database is self.fan.dbstate.db
@@ -432,14 +433,14 @@ class FanChartWorkspace(Gtk.Box):
             native_family_context,
         )
 
-    def _occurrences(self) -> Iterator[ChartOccurrence | None]:
+    def _occurrences(self) -> Generator[ChartOccurrence | None, None, None]:
         """Visit layout slots; hidden slots yield a reader scheduling boundary."""
         fan = self.fan
         if not fan.rootpersonh or not fan.dbstate.is_open():
             return
         if self.kind == "ancestor":
             root = fan.data[0][0][0]
-            root_address = (0, 0)
+            root_address: tuple[int, ...] = (0, 0)
         else:
             root = fan.gen2people[0][0][0]
             root_address = self._address(TYPE_DESCENDANCE, 0, 0, TYPE_BOX_NORMAL)
@@ -584,7 +585,7 @@ class FanChartWorkspace(Gtk.Box):
         if self._idle:
             GLib.source_remove(self._idle)
             self._idle = 0
-        if self._iterator and not self._iterator.gi_running:
+        if self._iterator and not getattr(self._iterator, "gi_running", False):
             self._iterator.close()
         self._iterator = None
         self._staging = None
@@ -667,7 +668,9 @@ class FanChartWorkspace(Gtk.Box):
             payload, _context = self._task_restore
             self._saved_selection = self._payload_identity(payload["selection"])
             self._saved_expansion = {
-                self._payload_identity(value) for value in payload["expanded"]
+                identity
+                for value in payload["expanded"]
+                if (identity := self._payload_identity(value)) is not None
             }
         else:
             model, selected = self.tree.get_selection().get_selected()
@@ -725,15 +728,18 @@ class FanChartWorkspace(Gtk.Box):
                     return False
                 if occurrence is None:
                     continue
-                values = [
-                    occurrence,
+                labels = [
                     occurrence.relationship,
                     occurrence.name,
                     occurrence.public_id,
                     occurrence.context,
                 ]
-                values.append(" ".join(values[1:]).casefold())
-                parent = parents.get(occurrence.parent)
+                values = [occurrence, *labels, " ".join(labels).casefold()]
+                parent = (
+                    parents.get(occurrence.parent)
+                    if occurrence.parent is not None
+                    else None
+                )
                 tree_iter = staging.append(parent, values)
                 parents[occurrence.address] = tree_iter
                 self._count += 1

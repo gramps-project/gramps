@@ -45,6 +45,8 @@ from gramps.gen.filters import GenericFilter, FilterList
 from gramps.gen.filters.rules.person import HasIdOf, MatchesFilter
 from gramps.gen.lib import Person
 from gramps.gen.plug.report import CATEGORY_TEXT
+from gramps.gen.plug import _options as tool_options
+from gramps.gen.plug.report import _options as report_options
 from gramps.gen.plug.menu import (
     BooleanListOption,
     FilterOption,
@@ -75,6 +77,81 @@ from gramps.gui.plug.report._reportdialog import (
     report,
 )
 from gramps.plugins.db.dbapi.sqlite import SQLite
+
+
+# -------------------------------------------------------------------------
+# SavedOptionsTest
+# -------------------------------------------------------------------------
+class SavedOptionsTest(unittest.TestCase):
+    """Protect the option files shared by reports and plug-ins."""
+
+    def test_partial_load_preserves_all_previous_options(self) -> None:
+        """A damaged final module must not publish earlier modules or paper choices."""
+        with TemporaryDirectory() as folder:
+            path = Path(folder, "report_options.xml")
+            path.write_text(
+                '<options><last-common><paper name="A4"/></last-common><module name="Original"/></options>',
+                encoding="utf-8",
+            )
+            collection = report_options.OptionListCollection(str(path))
+            for damaged in (
+                '<options><last-common><paper name="A3"/></last-common><module name="Other"/>',
+                '<options><last-common><margin number="9" value="10"/></last-common></options>',
+                "<!DOCTYPE options><options/>",
+                "<unrelated/>",
+            ):
+                path.write_text(damaged, encoding="utf-8")
+                collection.parse()
+                self.assertIsNotNone(collection.load_error)
+                self.assertEqual(collection.get_last_paper_name(), "A4")
+                self.assertEqual(collection.get_module_names(), ["Original"])
+                collection.save()
+                self.assertEqual(path.read_text(encoding="utf-8"), damaged)
+
+    def test_stale_and_interrupted_writes_preserve_newer_settings(self) -> None:
+        """Retry failed writes and never roll back another open editor's changes."""
+        with TemporaryDirectory() as folder:
+            path = Path(folder, "options.xml")
+            for collection_type in (
+                tool_options.OptionListCollection,
+                report_options.OptionListCollection,
+                report_options.DocOptionListCollection,
+            ):
+                with self.subTest(collection=collection_type):
+                    path.write_text(
+                        '<options><module name="Fictional"/></options>',
+                        encoding="utf-8",
+                    )
+                    first = collection_type(str(path))
+                    second = collection_type(str(path))
+                    values = ["Résumé & introduction", "Fictional <name>"]
+                    first.get_option_list("Fictional").set_option("lines", values)
+                    first.save()
+                    saved = path.read_bytes()
+                    self.assertEqual(
+                        collection_type(str(path))
+                        .get_option_list("Fictional")
+                        .get_options()["lines"],
+                        values,
+                    )
+                    second.save()
+                    self.assertEqual(path.read_bytes(), saved)
+                    first.get_option_list("Fictional").set_option(
+                        "lines", ["New draft"]
+                    )
+                    with (
+                        patch.object(
+                            tool_options,
+                            "replace_config_file",
+                            side_effect=OSError("Fictional failure"),
+                        ),
+                        self.assertRaises(OSError),
+                    ):
+                        first.save()
+                    self.assertEqual(path.read_bytes(), saved)
+                    first.save()
+                    self.assertNotEqual(path.read_bytes(), saved)
+                    self.assertEqual(list(Path(folder).iterdir()), [path])
 
 
 # -------------------------------------------------------------------------
@@ -664,7 +741,8 @@ class ReportPresetsTest(unittest.TestCase):
             DocReportDialog.on_ok_clicked,
             GraphReportDialog.on_ok_clicked,
         ):
-            dialog = SimpleNamespace(
+            dialog = Mock(
+                spec=ReportDialog,
                 _report_submission_ready=True,
                 parse_target_frame=Mock(return_value=None),
                 window=SimpleNamespace(run=Mock()),
@@ -686,7 +764,8 @@ class ReportPresetsTest(unittest.TestCase):
             (DocReportDialog.on_ok_clicked, "parse_format_frame"),
             (GraphReportDialog.on_ok_clicked, "parse_format_frame"),
         ):
-            dialog = SimpleNamespace(
+            dialog = Mock(
+                spec=ReportDialog,
                 _report_submission_ready=True,
                 parse_target_frame=Mock(return_value=1),
                 options=SimpleNamespace(handler=SimpleNamespace(save_options=Mock())),
@@ -704,7 +783,8 @@ class ReportPresetsTest(unittest.TestCase):
 
     def test_overwrite_dialog_dismissal_does_not_authorise_replacement(self) -> None:
         """Only the explicit Overwrite response accepts an existing file."""
-        dialog = SimpleNamespace(
+        dialog = Mock(
+            spec=ReportDialog,
             target_fileentry=SimpleNamespace(
                 get_full_path=lambda _index: "fictional-report.pdf"
             ),
@@ -751,7 +831,8 @@ class ReportPresetsTest(unittest.TestCase):
         ) -> tuple[Any, Mock]:
             """Build a dialog whose actual OK GTK signal performs preparation."""
             handler = SimpleNamespace(save_options=Mock())
-            dialog = SimpleNamespace(
+            dialog = Mock(
+                spec=ReportDialog,
                 db=database,
                 options=SimpleNamespace(handler=handler),
                 _report_submission_ready=False,

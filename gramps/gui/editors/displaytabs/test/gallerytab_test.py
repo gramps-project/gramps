@@ -23,6 +23,8 @@
 # Python modules
 # ------------------------
 import os
+from pathlib import Path
+import pickle
 import tempfile
 import unittest
 import warnings
@@ -37,6 +39,7 @@ from gramps.gen.db.utils import make_database
 from gramps.gen.dbstate import DbState
 from gramps.gen.lib import Media, MediaRef
 from gramps.gui.editors.displaytabs import GalleryTab
+from gramps.gui.ddtargets import DdTargets
 
 
 def _has_gtk_display():
@@ -96,6 +99,39 @@ class TestGalleryTabCleanup(unittest.TestCase):
         uistate.window = Mock()
         gallery = GalleryTab(dbstate, uistate, [], [])
         return gallery, db
+
+    def test_uri_drop_never_decodes_record_data(self) -> None:
+        """Handle file URIs without attempting any native object deserialisation."""
+        gallery, database = self._make_gallery()
+        self.addCleanup(database.close)
+        self.addCleanup(gallery.clean_up)
+        selection = Mock()
+        selection.get_target.return_value = DdTargets.URI_LIST.atom_drag_type
+        with tempfile.TemporaryDirectory() as folder:
+            media = Path(folder, "Fictional record.txt")
+            media.write_text("Fictional record", encoding="utf-8")
+            selection.get_uris.return_value = [
+                "https://example.invalid/ignored",
+                "file://[",
+                media.as_uri(),
+            ]
+            selection.get_data.return_value = media.as_uri().encode()
+            with (
+                patch.object(pickle, "loads", wraps=pickle.loads) as decode,
+                patch.object(gallery, "rebuild"),
+            ):
+                gallery.drag_data_received(
+                    gallery.iconlist, Mock(), 0, 0, selection, 5, 1
+                )
+                self.assertNotIn(
+                    (selection.get_data.return_value,),
+                    [call.args for call in decode.call_args_list],
+                )
+            self.assertEqual(database.get_number_of_media(), 1)
+            self.assertEqual(len(gallery.get_data()), 1)
+            self.assertIsNotNone(
+                database.get_media_from_handle(gallery.get_data()[0].ref)
+            )
 
     def test_clean_up_disconnects_selection_changed(self):
         """
@@ -215,9 +251,10 @@ class TestGalleryReferenceOrder(unittest.TestCase):
         gallery.uistate = Mock()
         gallery.update = None
         gallery.changed = False
-        gallery.track_ref_for_deletion = Mock()
-        gallery._set_label = Mock()
-        gallery._selection_changed = Mock()
+        for method in ("track_ref_for_deletion", "_set_label", "_selection_changed"):
+            replacement = patch.object(gallery, method)
+            replacement.start()
+            self.addCleanup(replacement.stop)
         media = Media()
         media.handle = "fictional-media"
         missing = MediaRef()

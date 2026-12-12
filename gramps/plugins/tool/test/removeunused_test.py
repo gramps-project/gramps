@@ -43,6 +43,7 @@ from gi.repository import Gtk
 from gramps.gen.db import DbTxn
 from gramps.gen.errors import HandleError
 from gramps.gen.lib import Event, EventRef, Note, Person, Source
+from gramps.gen.types import EventHandle, NoteHandle, SourceHandle
 from gramps.plugins.db.dbapi.sqlite import SQLite
 from gramps.gen.filters import rules
 from gramps.plugins.tool.removeunused import RemoveUnused
@@ -61,7 +62,20 @@ class RemoveUnusedSafetyTest(unittest.TestCase):
         self.db.load(":memory:")
         self.manager = RemoveUnused.__new__(RemoveUnused)
         self.manager.db = self.db
-        self.manager.dbstate = SimpleNamespace(db=self.db)
+        self.manager.dbstate = SimpleNamespace(db=self.db, is_open=self.db.is_open)
+        for name in (
+            "events",
+            "sources",
+            "citations",
+            "places",
+            "media",
+            "repos",
+            "notes",
+        ):
+            setattr(self.manager, name + "_box", Gtk.CheckButton())
+        self.manager.find_button = Gtk.Button()
+        self.manager.remove_button = Gtk.Button()
+        self.manager.sensitive_list = []
         self.manager.real_model = Gtk.ListStore(bool, str, str, str, str)
         self.manager.status_label = Gtk.Label()
         self.manager.uistate = SimpleNamespace(busy=False)
@@ -103,21 +117,21 @@ class RemoveUnusedSafetyTest(unittest.TestCase):
         self.manager.real_model.clear()
         self.db.close()
 
-    def add_event(self, event_id: str) -> str:
+    def add_event(self, event_id: str) -> EventHandle:
         """Add a fictional event and return its database handle."""
         event = Event()
         event.set_description("Fictional %s" % event_id)
         with DbTxn("Add fictional event", self.db) as transaction:
             return self.db.add_event(event, transaction)
 
-    def add_source(self, source_id: str) -> str:
+    def add_source(self, source_id: str) -> SourceHandle:
         """Add a fictional source and return its database handle."""
         source = Source()
         source.set_title("Fictional %s" % source_id)
         with DbTxn("Add fictional source", self.db) as transaction:
             return self.db.add_source(source, transaction)
 
-    def add_note(self, note_id: str, note_type: str) -> str:
+    def add_note(self, note_id: str, note_type: str) -> NoteHandle:
         """Add a fictional note of the requested type."""
         note = Note(text="Fictional note")
         note.set_type(note_type)
@@ -132,7 +146,7 @@ class RemoveUnusedSafetyTest(unittest.TestCase):
             [marked, record_id, "Fictional review row", the_type, handle]
         )
 
-    def add_person_reference(self, event_handle: str) -> None:
+    def add_person_reference(self, event_handle: EventHandle) -> None:
         """Make a previously unused event current by linking a person."""
         person = Person()
         event_ref = EventRef()
@@ -141,7 +155,7 @@ class RemoveUnusedSafetyTest(unittest.TestCase):
         with DbTxn("Add fictional person reference", self.db) as transaction:
             self.db.add_person(person, transaction)
 
-    def event_record(self, handle: str) -> Event | None:
+    def event_record(self, handle: EventHandle) -> Event | None:
         """Return an event or None when its typed handle no longer exists."""
         try:
             return self.db.get_event_from_handle(handle)

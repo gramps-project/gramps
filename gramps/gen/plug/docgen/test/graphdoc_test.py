@@ -95,7 +95,7 @@ class GraphdocRenderingTest(unittest.TestCase):
     def test_failed_renderer_preserves_prior_report(self) -> None:
         """A failed child can write a partial file without replacing the report."""
 
-        def fail(arguments: list[str], **options: object) -> CompletedProcess:
+        def fail(arguments: list[str], **options: object) -> CompletedProcess[bytes]:
             """Emulate a partial renderer failure using an actual staged file."""
             self.assertIsInstance(arguments, list)
             self.assertFalse(options.get("shell"))
@@ -104,7 +104,7 @@ class GraphdocRenderingTest(unittest.TestCase):
                 options["input"], b"digraph Family { First -> Second; }\n\n"
             )
             Path(arguments[-1]).write_bytes(b"partial")
-            return CompletedProcess(arguments, 1)
+            return CompletedProcess(arguments, 1, b"")
 
         with patch.object(graphdoc.subprocess, "run", side_effect=fail):
             with self.assertRaises(ReportError):
@@ -114,7 +114,7 @@ class GraphdocRenderingTest(unittest.TestCase):
 
     def test_missing_binary_and_missing_output_fail_closed(self) -> None:
         """A zero exit code without a file is not a successful export."""
-        for result in (FileNotFoundError(), CompletedProcess([], 0)):
+        for result in (FileNotFoundError(), CompletedProcess(["dot"], 0, b"")):
             with patch.object(graphdoc.subprocess, "run", side_effect=[result]):
                 with self.assertRaises(ReportError):
                     self.report.close()

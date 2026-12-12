@@ -133,6 +133,11 @@
                         <property name="editable">False</property>
                         <property name="left-margin">10</property>
                         <property name="right-margin">10</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="text1-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Record 1 details</property>
+                          </object>
+                        </child>
                       </object>
                     </child>
                   </object>
@@ -157,6 +162,11 @@
                         <property name="editable">False</property>
                         <property name="left-margin">10</property>
                         <property name="right-margin">10</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="text2-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Record 2 details</property>
+                          </object>
+                        </child>
                       </object>
                     </child>
                   </object>
@@ -376,6 +386,11 @@
                     <property name="use-underline">True</property>
                     <property name="active">True</property>
                     <property name="draw-indicator">True</property>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="person1-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Use the first person as primary</property>
+                      </object>
+                    </child>
                   </object>
                   <packing>
                     <property name="left-attach">1</property>
@@ -391,6 +406,11 @@
                     <property name="use-underline">True</property>
                     <property name="draw-indicator">True</property>
                     <property name="group">person1</property>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="person2-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Use the second person as primary</property>
+                      </object>
+                    </child>
                   </object>
                   <packing>
                     <property name="left-attach">1</property>
@@ -954,6 +974,11 @@
                 <property name="hexpand">True</property>
                 <property name="editable">False</property>
                 <property name="invisible-char">●</property>
+                <child internal-child="accessible">
+                  <object class="AtkObject" id="title1-atkobject">
+                    <property name="AtkObject::accessible-name" translatable="yes">Source 1: title</property>
+                  </object>
+                </child>
               </object>
               <packing>
                 <property name="left-attach">1</property>
@@ -967,6 +992,11 @@
                 <property name="hexpand">True</property>
                 <property name="editable">False</property>
                 <property name="invisible-char">●</property>
+                <child internal-child="accessible">
+                  <object class="AtkObject" id="title2-atkobject">
+                    <property name="AtkObject::accessible-name" translatable="yes">Source 2: title</property>
+                  </object>
+                </child>
               </object>
               <packing>
                 <property name="left-attach">3</property>
@@ -980,6 +1010,11 @@
                 <property name="hexpand">True</property>
                 <property name="editable">False</property>
                 <property name="invisible-char">●</property>
+                <child internal-child="accessible">
+                  <object class="AtkObject" id="author1-atkobject">
+                    <property name="AtkObject::accessible-name" translatable="yes">Source 1: author</property>
+                  </object>
+                </child>
               </object>
               <packing>
                 <property name="left-attach">1</property>
@@ -993,6 +1028,11 @@
                 <property name="hexpand">True</property>
                 <property name="editable">False</property>
                 <property name="invisible-char">●</property>
+                <child internal-child="accessible">
+                  <object class="AtkObject" id="author2-atkobject">
+                    <property name="AtkObject::accessible-name" translatable="yes">Source 2: author</property>
+                  </object>
+                </child>
               </object>
               <packing>
                 <property name="left-attach">3</property>
@@ -1006,6 +1046,11 @@
                 <property name="hexpand">True</property>
                 <property name="editable">False</property>
                 <property name="invisible-char">●</property>
+                <child internal-child="accessible">
+                  <object class="AtkObject" id="abbrev1-atkobject">
+                    <property name="AtkObject::accessible-name" translatable="yes">Source 1: abbreviation</property>
+                  </object>
+                </child>
               </object>
               <packing>
                 <property name="left-attach">1</property>
@@ -1019,6 +1064,11 @@
                 <property name="hexpand">True</property>
                 <property name="editable">False</property>
                 <property name="invisible-char">●</property>
+                <child internal-child="accessible">
+                  <object class="AtkObject" id="abbrev2-atkobject">
+                    <property name="AtkObject::accessible-name" translatable="yes">Source 2: abbreviation</property>
+                  </object>
+                </child>
               </object>
               <packing>
                 <property name="left-attach">3</property>
@@ -1032,6 +1082,11 @@
                 <property name="hexpand">True</property>
                 <property name="editable">False</property>
                 <property name="invisible-char">●</property>
+                <child internal-child="accessible">
+                  <object class="AtkObject" id="pub1-atkobject">
+                    <property name="AtkObject::accessible-name" translatable="yes">Source 1: publication</property>
+                  </object>
+                </child>
               </object>
               <packing>
                 <property name="left-attach">1</property>
@@ -1045,6 +1100,11 @@
                 <property name="hexpand">True</property>
                 <property name="editable">False</property>
                 <property name="invisible-char">●</property>
+                <child internal-child="accessible">
+                  <object class="AtkObject" id="pub2-atkobject">
+                    <property name="AtkObject::accessible-name" translatable="yes">Source 2: publication</property>
+                  </object>
+                </child>
               </object>
               <packing>
                 <property name="left-attach">3</property>
@@ -1058,6 +1118,11 @@
                 <property name="hexpand">True</property>
                 <property name="editable">False</property>
                 <property name="invisible-char">●</property>
+                <child internal-child="accessible">
+                  <object class="AtkObject" id="gramps1-atkobject">
+                    <property name="AtkObject::accessible-name" translatable="yes">Source 1: record ID</property>
+                  </object>
+                </child>
               </object>
               <packing>
                 <property name="left-attach">1</property>
@@ -1071,6 +1136,11 @@
                 <property name="hexpand">True</property>
                 <property name="editable">False</property>
                 <property name="invisible-char">●</property>
+                <child internal-child="accessible">
+                  <object class="AtkObject" id="gramps2-atkobject">
+                    <property name="AtkObject::accessible-name" translatable="yes">Source 2: record ID</property>
+                  </object>
+                </child>
               </object>
               <packing>
                 <property name="left-attach">3</property>

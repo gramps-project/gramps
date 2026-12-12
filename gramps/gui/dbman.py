@@ -32,8 +32,8 @@ creating, and deleting of databases.
 import os
 import shutil
 import time
-import copy
 import subprocess
+from tempfile import TemporaryDirectory
 import html
 from urllib.parse import urlparse
 import logging
@@ -62,6 +62,7 @@ from gi.repository import Pango
 from .display import display_help
 from gramps.gen.const import URL_WIKISTRING, URL_MANUAL_PAGE
 from .user import User
+from gramps.gen.user import UserBase
 from .importresult import (
     ImportResult,
     ImportResults,
@@ -121,13 +122,20 @@ LOG = logging.getLogger(".DbManager")
 # constants
 #
 # -------------------------------------------------------------------------
-if win():
-    _RCS_FOUND = os.system("rcs -V >nul 2>nul") == 0
-    if _RCS_FOUND and "TZ" not in os.environ:
-        # RCS requires the "TZ" variable be set.
-        os.environ["TZ"] = str(time.timezone)
-else:
-    _RCS_FOUND = os.system("rcs -V >/dev/null 2>/dev/null") == 0
+_RCS_EXECUTABLE = shutil.which("rcs")
+_RCS_UTILITIES = ("rlog", "ci", "co")
+_RCS_DISPATCH = bool(
+    win()
+    and _RCS_EXECUTABLE
+    and all(
+        os.path.isfile(os.path.join(os.path.dirname(_RCS_EXECUTABLE), utility))
+        for utility in _RCS_UTILITIES
+    )
+)
+_RCS_FOUND = _RCS_DISPATCH or bool(
+    _RCS_EXECUTABLE and all(shutil.which(name) for name in _RCS_UTILITIES)
+)
+_ARCHIVE_REVISION = re.compile(r"[0-9]+\.[0-9]+(?:\.[0-9]+\.[0-9]+)*")
 
 _RETURN = Gdk.keyval_from_name("Return")
 _KP_ENTER = Gdk.keyval_from_name("KP_Enter")
@@ -1359,7 +1367,7 @@ class DbManager(CLIDbManager, ManagedWindow):
         # Get the current selection
         store, node = selection.get_selected()
 
-        if not _RCS_FOUND:  # it's not in Windows
+        if not _RCS_FOUND:
             self.rcs_btn.set_visible(False)
 
         # if nothing is selected
@@ -1703,20 +1711,18 @@ class DbManager(CLIDbManager, ManagedWindow):
 
         cmd = ["rcs", "-x,v", "-m%s:%s" % (rev, new_text), archive]
 
-        proc = subprocess.Popen(cmd, stderr=subprocess.PIPE)
-        status = proc.wait()
-        message = "\n".join(proc.stderr.readlines())
-        proc.stderr.close()
-        del proc
-
-        if status != 0:
+        try:
+            if not _ARCHIVE_REVISION.fullmatch(rev):
+                raise OSError(_("Invalid archive revision."))
+            _run_rcs(cmd)
+        except OSError as error:
             ErrorDialog(
                 _("Rename failed"),
                 _(
                     "An attempt to rename a version failed "
                     "with the following message:\n\n%s"
                 )
-                % message,
+                % error,
                 parent=self.top,
             )
         else:
@@ -1775,14 +1781,16 @@ class DbManager(CLIDbManager, ManagedWindow):
         else:
             base_path = self.dbstate.db.get_save_path()
             archive = os.path.join(base_path, ARCHIVE)
-            _check_in(
-                self.dbstate.db,
-                archive,
-                self.user,
-                self.__start_cursor,
-                parent=self.window,
-            )
-            self.__end_cursor()
+            try:
+                _check_in(
+                    self.dbstate.db,
+                    archive,
+                    self.user,
+                    self.__start_cursor,
+                    parent=self.window,
+                )
+            finally:
+                self.__end_cursor()
 
         self.__populate()
         self._select_default()
@@ -1799,13 +1807,16 @@ class DbManager(CLIDbManager, ManagedWindow):
 
         self.__start_cursor(_("Extracting archive..."))
 
-        dbase = make_database(dbid)
-        dbase.load(new_path)
-
-        self.__start_cursor(_("Importing archive..."))
-        check_out(dbase, revision, db_path, self.user)
-        self.__end_cursor()
-        dbase.close(user=self.user)
+        try:
+            dbase = make_database(dbid)
+            dbase.load(new_path)
+            try:
+                self.__start_cursor(_("Importing archive..."))
+                check_out(dbase, revision, db_path, self.user)
+            finally:
+                dbase.close(user=self.user)
+        finally:
+            self.__end_cursor()
 
     def __remove_db(self, obj):
         """
@@ -1957,31 +1968,25 @@ class DbManager(CLIDbManager, ManagedWindow):
         self._select_default()
 
     def __really_delete_version(self):
-        """
-        Delete the selected database. If the database is open, close it first.
-        Then scan the database directory, deleting the files, and finally
-        removing the directory.
-        """
+        """Remove only the explicitly confirmed archive revision."""
         db_dir = self.data_to_delete[FILE_COL]
         rev = self.data_to_delete[PATH_COL]
         archive = os.path.join(db_dir, ARCHIVE_V)
 
         cmd = ["rcs", "-x,v", "-o%s" % rev, "-q", archive]
 
-        proc = subprocess.Popen(cmd, stderr=subprocess.PIPE)
-        status = proc.wait()
-        message = "\n".join(proc.stderr.readlines())
-        proc.stderr.close()
-        del proc
-
-        if status != 0:
+        try:
+            if not _ARCHIVE_REVISION.fullmatch(rev):
+                raise OSError(_("Invalid archive revision."))
+            _run_rcs(cmd)
+        except OSError as error:
             ErrorDialog(
                 _("Deletion failed"),
                 _(
                     "An attempt to delete a version failed "
                     "with the following message:\n\n%s"
                 )
-                % message,
+                % error,
                 parent=self.top,
             )
 
@@ -2438,96 +2443,125 @@ def drop_cb(wid, context, xpos, ypos, time_stamp):
     return True
 
 
-def find_revisions(name):
+def _run_rcs(command: list[str], output: Any = subprocess.DEVNULL) -> bytes:
+    """Run one noninteractive archive command and drain both streams together."""
+    environment = os.environ.copy()
+    environment.pop("RCSINIT", None)
+    if _RCS_DISPATCH and _RCS_EXECUTABLE:
+        utility, *arguments = command
+        command = [
+            _RCS_EXECUTABLE,
+            {"rcs": "frob", "rlog": "log"}.get(utility, utility),
+        ]
+        command.extend(
+            argument if argument.startswith("-") else argument.replace(os.sep, "/")
+            for argument in arguments
+        )
+    try:
+        result = subprocess.run(
+            command,
+            stdin=subprocess.DEVNULL,
+            stdout=output,
+            stderr=subprocess.PIPE,
+            env=environment,
+            check=False,
+        )
+    except OSError as error:
+        raise OSError(_("The archive tool could not be started: %s") % error) from error
+    if result.returncode:
+        detail = result.stderr.decode("utf-8", errors="replace").strip()
+        raise OSError(
+            detail or _("Archive command failed with status %d.") % result.returncode
+        )
+    return result.stdout or b""
+
+
+def find_revisions(name: str) -> list[tuple[str, str, str]]:
     """
     Finds all the revisions of the specified RCS archive.
     """
-    import re
-
-    rev = re.compile(r"\s*revision\s+([\d\.]+)")
-    date = re.compile(r"date:\s+(\d\d\d\d-\d\d-\d\d \d\d:\d\d:\d\d)[-+]\d\d;")
+    rev = re.compile(
+        rf"\s*revision\s+({_ARCHIVE_REVISION.pattern})(?:\s+locked by:.*)?\s*$"
+    )
+    date = re.compile(r"date:\s+(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)[-+]\d\d(?::?\d\d)?;")
 
     if not os.path.isfile(name) or not _RCS_FOUND:
         return []
 
     rlog = ["rlog", "-x,v", "-zLT", name]
 
-    proc = subprocess.Popen(rlog, stdout=subprocess.PIPE)
-    proc.wait()
+    try:
+        output = _run_rcs(rlog, subprocess.PIPE)
+    except OSError:
+        LOG.warning("Could not list archive revisions")
+        return []
 
     revlist = []
-    date_str = ""
-    rev_str = ""
-    com_str = ""
-
-    get_next = False
-    if os.path.isfile(name):
-        for line in proc.stdout:
-            if not isinstance(line, str):
-                # we assume utf-8 ...
-                line = line.decode("utf-8")
-            match = rev.match(line)
-            if match:
-                rev_str = copy.copy(match.groups()[0])
-                continue
-            match = date.match(line)
-            if match:
-                date_str = time.strftime(
-                    "%x %X", time.strptime(match.groups()[0], "%Y-%m-%d %H:%M:%S")
-                )
-                get_next = True
-                continue
-            if get_next:
-                get_next = False
-                com_str = line.strip()
-                revlist.append((rev_str, date_str, com_str))
-    proc.stdout.close()
-    del proc
+    lines = iter(output.decode("utf-8", errors="replace").splitlines())
+    for line in lines:
+        revision = rev.match(line)
+        if not revision:
+            continue
+        timestamp = date.match(next(lines, ""))
+        if not timestamp:
+            continue
+        try:
+            date_str = time.strftime(
+                "%x %X", time.strptime(timestamp[1], "%Y-%m-%d %H:%M:%S")
+            )
+        except ValueError:
+            continue
+        comment = next(lines, "").strip()
+        if re.fullmatch(r"branches:(?:\s+[0-9.]+;)+", comment):
+            comment = next(lines, "").strip()
+        revlist.append((revision[1], date_str, comment))
     return revlist
 
 
-def check_out(dbase, rev, path, user):
+def check_out(dbase: Any, rev: str, path: str, user: UserBase) -> None:
     """
     Checks out the revision from rcs, and loads the resulting XML file
     into the database.
     """
-    co_cmd = ["co", "-x,v", "-q%s" % rev] + [
-        os.path.join(path, ARCHIVE),
-        os.path.join(path, ARCHIVE_V),
-    ]
-
-    proc = subprocess.Popen(co_cmd, stderr=subprocess.PIPE)
-    status = proc.wait()
-    message = "\n".join(proc.stderr.readlines())
-    proc.stderr.close()
-    del proc
-
-    if status != 0:
-        user.notify_error(
-            _("Retrieve failed"),
-            _(
-                "An attempt to retrieve the data failed "
-                "with the following message:\n\n%s"
-            )
-            % message,
-        )
+    archive = os.path.join(path, ARCHIVE_V)
+    if not _ARCHIVE_REVISION.fullmatch(rev) or not any(
+        number == rev for number, _date, _label in find_revisions(archive)
+    ):
+        user.notify_error(_("Retrieve failed"), _("Invalid archive revision."))
         return
-
     pmgr = GuiPluginManager.get_instance()
     for plugin in pmgr.get_import_plugins():
         if plugin.get_extension() == "gramps":
             rdr = plugin.get_import_function()
+            break
+    else:
+        user.notify_error(
+            _("Retrieve failed"), _("The Gramps XML importer is unavailable.")
+        )
+        return
+    try:
+        with TemporaryDirectory(prefix="gramps-revision-") as working:
+            xml_file = os.path.join(working, ARCHIVE)
+            with open(xml_file, "xb") as stream:
+                _run_rcs(["co", "-x,v", "-q", "-kb", "-p%s" % rev, archive], stream)
+            if not os.path.getsize(xml_file):
+                raise OSError(_("The archive returned an empty revision."))
+            rdr(dbase, xml_file, user)
+    except OSError as error:
+        user.notify_error(_("Retrieve failed"), str(error))
 
-    xml_file = os.path.join(path, ARCHIVE)
-    rdr(dbase, xml_file, user)
-    os.unlink(xml_file)
 
-
-def _check_in(dbase, filename, user, cursor_func=None, parent=None):
+def _check_in(
+    dbase: Any,
+    filename: str,
+    user: UserBase,
+    cursor_func: Callable[[str], None] | None = None,
+    parent: Gtk.Window | None = None,
+) -> None:
     """
     Checks in the specified file into RCS
     """
-    init = ["rcs", "-x,v", "-i", "-U", "-q", '-t-"Gramps database"']
+    init = ["rcs", "-x,v", "-i", "-U", "-q", "-kb", "-t-Gramps database"]
     ci_cmd = ["ci", "-x,v", "-q", "-f"]
     archive_name = filename + ",v"
 
@@ -2535,28 +2569,12 @@ def _check_in(dbase, filename, user, cursor_func=None, parent=None):
     top = glade.toplevel
     text = glade.get_object("description")
     top.set_transient_for(parent)
-    top.run()
-    comment = text.get_text()
-    top.destroy()
-
-    if not os.path.isfile(archive_name):
-        cmd = init + [archive_name]
-        proc = subprocess.Popen(cmd, stderr=subprocess.PIPE)
-        status = proc.wait()
-        message = "\n".join(proc.stderr.readlines())
-        proc.stderr.close()
-        del proc
-
-        if status != 0:
-            ErrorDialog(
-                _("Archiving failed"),
-                _(
-                    "An attempt to create the archive failed "
-                    "with the following message:\n\n%s"
-                )
-                % message,
-                parent=self.top,
-            )
+    try:
+        if top.run() != Gtk.ResponseType.OK:
+            return
+        comment = text.get_text().strip() or _("Archived revision")
+    finally:
+        top.destroy()
 
     if cursor_func:
         cursor_func(_("Creating data to be archived..."))
@@ -2565,29 +2583,30 @@ def _check_in(dbase, filename, user, cursor_func=None, parent=None):
     for plugin in plugin_manager.get_export_plugins():
         if plugin.get_extension() == "gramps":
             export_function = plugin.get_export_function()
-            export_function(dbase, filename, user)
-
-    if cursor_func:
-        cursor_func(_("Saving archive..."))
-
-    cmd = ci_cmd + ["-m%s" % comment, filename, archive_name]
-    proc = subprocess.Popen(cmd, stderr=subprocess.PIPE)
-
-    status = proc.wait()
-    message = "\n".join(proc.stderr.readlines())
-    proc.stderr.close()
-    del proc
-
-    if status != 0:
+            break
+    else:
         ErrorDialog(
             _("Archiving failed"),
-            _(
-                "An attempt to archive the data failed "
-                "with the following message:\n\n%s"
-            )
-            % message,
-            parent=self.top,
+            _("The Gramps XML exporter is unavailable."),
+            parent=parent,
         )
+        return
+    try:
+        with TemporaryDirectory(
+            prefix="gramps-checkin-", dir=os.path.dirname(filename)
+        ) as working:
+            staged = os.path.join(working, os.path.basename(filename))
+            if not export_function(dbase, staged, user) or not os.path.getsize(staged):
+                raise OSError(
+                    _("The XML export did not finish. No revision was saved.")
+                )
+            if cursor_func:
+                cursor_func(_("Saving archive..."))
+            if not os.path.isfile(archive_name):
+                _run_rcs(init + [archive_name])
+            _run_rcs(ci_cmd + ["-m%s" % comment, staged, archive_name])
+    except OSError as error:
+        ErrorDialog(_("Archiving failed"), str(error), parent=parent)
 
 
 def bug_fix(column, renderer, model, iter_, data):

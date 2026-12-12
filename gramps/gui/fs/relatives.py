@@ -976,7 +976,7 @@ class RelativeImport:
         caches = ImportCacheSnapshot(database)
         receipt_items: list[dict[str, str]] = []
         root_handle = self.root.handle if self.root else ""
-        applied_handles: dict[str, str] = {}
+        applied_handles: dict[str, PersonHandle] = {}
         try:
             if database.transaction is not None:
                 raise ValidationError(_("Finish the open edit before importing."))
@@ -1021,6 +1021,10 @@ class RelativeImport:
                 created_places: dict[str, Any] = {}
                 for identifier in sorted(identifiers):
                     handle = importer._ensure_imported_person_handle(identifier)
+                    if not handle:
+                        raise ValidationError(
+                            _("A selected participant could not be imported.")
+                        )
                     applied_handles[identifier] = handle
                     if identifier == self.fsid:
                         root_handle = handle

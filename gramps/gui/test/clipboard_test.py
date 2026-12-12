@@ -39,7 +39,7 @@ from unittest.mock import Mock, patch
 # -------------------------------------------------------------------------
 from gramps.gen.db import DbTxn
 from gramps.gen.lib import Citation, DNATest, Note, Person, Source
-from gramps.gui.ddtargets import DdTargets
+from gramps.gui.ddtargets import DdTargets, native_drop_handle, native_drop_rows
 from gramps.gui import clipboard as clipboard_module
 from gramps.gui.clipboard import (
     ClipCitation,
@@ -143,6 +143,101 @@ class ClipboardClearTest(unittest.TestCase):
         )
         tree.destroy()
 
+    def test_only_plain_text_and_file_protocols_cross_applications(self) -> None:
+        """Keep every native object target local, including less common editor types."""
+        external = {*DdTargets.all_text(), DdTargets.URI_LIST, DdTargets.APP_ROOT}
+        for entry in DdTargets._type_map.values():
+            with self.subTest(target=entry.drag_type):
+                self.assertEqual(
+                    entry.target().flags,
+                    0 if entry in external else Gtk.TargetFlags.SAME_APP,
+                )
+                self.assertEqual(entry.target_data_atom()[1], entry.target().flags)
+
+    def test_native_drop_requires_matching_source_and_complete_rows(self) -> None:
+        """Validate the whole batch before handing anything to the receiving editor."""
+        target = DdTargets.PERSON_LINK
+        selection = Mock()
+        selection.get_target.return_value = target.atom_drag_type
+        person = (target.drag_type, 34, self.person.handle, 0)
+        selection.get_data.return_value = pickle.dumps(person)
+        with (
+            patch.object(Gtk, "drag_get_source_widget", return_value=None),
+            patch.object(pickle, "loads") as decode,
+        ):
+            self.assertIsNone(native_drop_handle(Mock(), selection, target))
+            decode.assert_not_called()
+        with patch.object(Gtk, "drag_get_source_widget", return_value=Mock()):
+            self.assertEqual(
+                native_drop_handle(Mock(), selection, target), self.person.handle
+            )
+            self.assertIsNone(
+                native_drop_handle(Mock(), selection, DdTargets.NOTE_LINK)
+            )
+            grouped = (target.drag_type, 42, self.person.handle, (0, 1))
+            selection.get_data.return_value = pickle.dumps(
+                [pickle.dumps(person), pickle.dumps(grouped)]
+            )
+            self.assertEqual(
+                native_drop_rows(Mock(), selection, target), [person, grouped]
+            )
+            self.assertIsNone(native_drop_handle(Mock(), selection, target))
+            for broken in (
+                b"",
+                b"wrong format",
+                pickle.dumps(("unrelated", 4, "id", 0)),
+                pickle.dumps([pickle.dumps(person), b""]),
+            ):
+                selection.get_data.return_value = broken
+                self.assertEqual(native_drop_rows(Mock(), selection, target), [])
+
+    def test_reorder_token_expires_after_each_drag(self) -> None:
+        """Only the current local drag can move the selected retained row."""
+        first = clipboard_module.ClipText("First fictional row")
+        second = clipboard_module.ClipText("Second fictional row")
+        model = ClipboardListModel()
+        for item in (first, second):
+            model.append(("TEXT", item, None, "Text", item.get_value(), None, None))
+        widget = Mock()
+        widget.get_model.return_value = model
+        widget.get_selection.return_value.get_selected_rows.return_value = (
+            model,
+            [Gtk.TreePath.new_from_indices([0])],
+        )
+        widget.get_dest_row_at_pos.return_value = None
+        view = ClipboardListView.__new__(ClipboardListView)
+        view._widget = widget
+        view._disposed = False
+        view._database = self.database
+        selection = Mock()
+        selection.get_target.return_value.name.return_value = view.LOCAL_DRAG_TYPE
+        context = Mock()
+        tokens = []
+        for stamp in (12, 13):
+            view.object_drag_begin(widget, context)
+            view.object_drag_data_get(widget, context, selection, 0, stamp)
+            tokens.append(selection.set.call_args.args[2])
+            if stamp == 12:
+                view.object_drag_end(widget, context)
+        self.assertNotEqual(*tokens)
+        with patch.object(pickle, "loads") as decode:
+            for value in (tokens[0], b"truncated", None):
+                selection.get_data.return_value = value
+                self.assertFalse(
+                    view.cb_reorder_capture(widget, context, 0, 0, selection, 13)
+                )
+                self.assertIs(model[0][1], first)
+            selection.get_data.return_value = tokens[1]
+            self.assertEqual(
+                view.cb_reorder_capture(widget, context, 0, 0, selection, 13), [first]
+            )
+            self.assertIs(model[0][1], second)
+            view.object_drag_end(widget, context)
+            self.assertFalse(
+                view.cb_reorder_capture(widget, context, 0, 0, selection, 14)
+            )
+            decode.assert_not_called()
+
     def _context_event(self, x: float, y: float) -> Gdk.Event:
         """Create a fictional right-click event for the disposable tree view."""
         event = Gdk.Event.new(Gdk.EventType.BUTTON_PRESS)
@@ -173,8 +268,8 @@ class ClipboardClearTest(unittest.TestCase):
         )
         wrapper.is_valid = lambda: wrapper._origin_db is clipboard_module.clipdb
         wrapper.has_current_origin = lambda: (
-            wrapper._origin_db is not None
-            and wrapper._origin_db is clipboard_module.clipdb
+            wrapper._origin_db is clipboard_module.clipdb
+            and wrapper._origin_db is not None
             and wrapper._origin_db.is_open()
             and wrapper._dbid == wrapper._origin_db.get_dbid()
         )
@@ -203,7 +298,8 @@ class ClipboardClearTest(unittest.TestCase):
 
     def _list_view_for_model(self, model: ClipboardListModel) -> Any:
         """Bind clipboard maintenance handlers to a fictional model and tree."""
-        view = SimpleNamespace(
+        view = Mock(
+            spec=ClipboardListView,
             _widget=SimpleNamespace(get_model=lambda: model, queue_draw=lambda: None),
             dbstate=SimpleNamespace(db=self.database),
             _disposed=False,
@@ -260,7 +356,7 @@ class ClipboardClearTest(unittest.TestCase):
         """Make a fictional clipboard record whose title can be refreshed."""
 
         class SortableWrapper(SimpleNamespace):
-            DROP_TARGETS = []
+            DROP_TARGETS: list[str] = []
 
         origin = (
             self.database
@@ -308,7 +404,7 @@ class ClipboardClearTest(unittest.TestCase):
                 ("Person", reference_handle or handle)
             ],
         )
-        item = object.__new__(wrapper_class)
+        item: Any = object.__new__(wrapper_class)
         item._dbid = database.get_dbid()
         item._handle = handle
         item._objclass = "Person"
@@ -336,8 +432,8 @@ class ClipboardClearTest(unittest.TestCase):
 
         item.refresh_reading = Mock(side_effect=refresh_reading)
         item.has_current_origin = lambda: (
-            item._origin_db is not None
-            and item._origin_db is clipboard_module.clipdb
+            item._origin_db is clipboard_module.clipdb
+            and item._origin_db is not None
             and item._origin_db.is_open()
             and item._dbid == item._origin_db.get_dbid()
         )
@@ -371,7 +467,8 @@ class ClipboardClearTest(unittest.TestCase):
         focus_column = Mock()
         popup_column = Mock()
         dbstate = SimpleNamespace(db=self.database)
-        view = SimpleNamespace(
+        view = Mock(
+            spec=ClipboardMultiTreeView,
             get_path_at_pos=lambda x, y: (
                 (clicked, None, 0, 0) if clicked is not None else None
             ),
@@ -763,7 +860,8 @@ class ClipboardClearTest(unittest.TestCase):
         selection = tree.get_selection()
         selection.select_path(Gtk.TreePath.new_from_indices([0]))
         model.append(self._wrapped_row("Person", self.person, self.person.gramps_id))
-        view = SimpleNamespace(
+        view: Mock = Mock(
+            spec=ClipboardMultiTreeView,
             get_path_at_pos=lambda x, y: None,
             get_selection=lambda: selection,
             _disposed=False,
@@ -1241,7 +1339,7 @@ class ClipboardClearTest(unittest.TestCase):
         """Keyboard lookup searches visible title/value text using Unicode casefold."""
 
         class SearchableWrapper(SimpleNamespace):
-            DROP_TARGETS = []
+            DROP_TARGETS: list[str] = []
 
             def get_title(self) -> str:
                 return self._title
@@ -1338,7 +1436,7 @@ class ClipboardClearTest(unittest.TestCase):
         """Type sorting follows rendered labels in both directions and keeps selection."""
 
         class TypeSortableWrapper(SimpleNamespace):
-            DROP_TARGETS = []
+            DROP_TARGETS: list[str] = []
 
             def get_type(self) -> str:
                 return self._type

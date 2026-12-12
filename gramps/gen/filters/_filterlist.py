@@ -25,7 +25,6 @@
 #
 # -------------------------------------------------------------------------
 from io import StringIO
-from xml.sax import make_parser
 import os
 import hashlib
 import logging
@@ -41,8 +40,10 @@ from typing import TextIO
 # -------------------------------------------------------------------------
 from ._filterparser import FilterParser
 from ._genericfilter import GenericFilter, GenericFilterFactory
+from .rules import Rule
 from ..plug import BasePluginManager
 from ..const import GRAMPS_LOCALE as glocale
+from ..utils.file import settings_parser
 
 PLUGMAN = BasePluginManager.get_instance()
 LOG = logging.getLogger(__name__)
@@ -95,7 +96,7 @@ class FilterList:
 
     def references(
         self, namespace: str, name: str
-    ) -> list[tuple[str, GenericFilter, object, int]]:
+    ) -> list[tuple[str, GenericFilter, Rule, int]]:
         """Find exact filter arguments, including cross-namespace dependencies."""
         return [
             (space, filt, rule, slot)
@@ -194,7 +195,7 @@ class FilterList:
         self.load_error = None
         try:
             if os.path.isfile(self.file):
-                parser = make_parser()
+                parser = settings_parser()
                 staged = FilterList(self.file)
                 content = FilterParser(staged)
                 parser.setContentHandler(content)
@@ -231,7 +232,7 @@ class FilterList:
         self.load_error = None
         try:
             staged = FilterList(self.file)
-            parser = make_parser()
+            parser = settings_parser()
             content = FilterParser(staged)
             parser.setContentHandler(content)
             parser.parse(StringIO(string))

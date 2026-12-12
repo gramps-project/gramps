@@ -101,7 +101,7 @@ class WebEmbedList(EmbeddedList):
         self.data = data
         self._url_live = True
         self._url_database = dbstate.db
-        self._url_scroll_sources = set()
+        self._url_scroll_sources: set[int] = set()
         EmbeddedList.__init__(
             self,
             dbstate,
@@ -130,7 +130,7 @@ class WebEmbedList(EmbeddedList):
     def _queue_url_scroll(self, url: Url) -> None:
         """Scroll to the accepted identity only while the same owner stays live."""
         data = self.get_data()
-        source_id = []
+        source_id: list[int] = []
 
         def cb_scroll() -> bool:
             """Locate the accepted object in the current visible model once."""

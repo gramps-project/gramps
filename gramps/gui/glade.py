@@ -47,6 +47,8 @@ from gi.repository import Gtk
 from gramps.gen.const import GLADE_DIR, GRAMPS_LOCALE as glocale
 from gramps.gen.constfunc import is_quartz
 
+_ = glocale.translation.gettext
+
 # ------------------------------------------------------------------------
 #
 # Glade class. Derived from Gtk.Builder
@@ -214,6 +216,15 @@ class Glade(Gtk.Builder):
     @toplevel.setter
     def toplevel(self, toplevel):
         self.__toplevel = self.get_object(toplevel)
+
+    def name_control_row(self, prefix: str, fields: dict[str, str]) -> None:
+        """Give each control in a repeated row its translated row and field name."""
+        row = self.get_object(f"{prefix}_lbl").get_text().strip()
+        for suffix, column in fields.items():
+            control = self.get_object(f"{prefix}_{suffix}")
+            control.get_accessible().set_name(
+                _("%(row)s: %(column)s") % {"row": row, "column": column}
+            )
 
     def get_child_object(self, value, toplevel=None):
         """

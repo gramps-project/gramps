@@ -106,7 +106,7 @@ gramps/gen/display/__init__.py
 # gen.filters package
 #
 gramps/gen/filters/__init__.py
-gramps/gen/filters/_filterlist.py
+gramps/gen/filters/_filterparser.py
 gramps/gen/filters/_paramfilter.py
 gramps/gen/filters/_searchfilter.py
 gramps/gen/filters/optimizer.py
@@ -314,7 +314,6 @@ gramps/gen/utils/callback.py
 gramps/gen/utils/callman.py
 gramps/gen/utils/config.py
 gramps/gen/utils/debug.py
-gramps/gen/utils/file.py
 gramps/gen/utils/id.py
 gramps/gen/utils/libformatting.py
 gramps/gen/utils/location.py
@@ -351,7 +350,6 @@ gramps/gui/__init__.py
 gramps/gui/basesidebar.py
 gramps/gui/dbguielement.py
 gramps/gui/ddtargets.py
-gramps/gui/glade.py
 gramps/gui/listmodel.py
 gramps/gui/managedwindow.py
 gramps/gui/navigator.py
@@ -507,7 +505,6 @@ gramps/gui/widgets/placeentry.py
 gramps/gui/widgets/selectionwidget.py
 gramps/gui/widgets/shadebox.py
 gramps/gui/widgets/shortlistcomboentry.py
-gramps/gui/widgets/statusbar.py
 gramps/gui/widgets/undoablebuffer.py
 gramps/gui/widgets/undoableentry.py
 gramps/gui/widgets/undoablestyledbuffer.py
@@ -530,7 +527,6 @@ gramps/plugins/cite/__init__.py
 # plugins/db/bsddb directory
 #
 gramps/plugins/db/bsddb/__init__.py
-gramps/plugins/db/bsddb/bsddb.py
 gramps/plugins/db/bsddb/bsddbtxn.py
 gramps/plugins/db/bsddb/cursor.py
 gramps/plugins/db/bsddb/summary.py
@@ -545,7 +541,6 @@ gramps/plugins/db/bsddb/test/reference_map_test.py
 # plugins/db/dbapi directory
 #
 gramps/plugins/db/dbapi/__init__.py
-gramps/plugins/db/dbapi/dbapi.py
 #
 # plugins/db/dbapi/test directory
 #
@@ -576,7 +571,6 @@ gramps/plugins/export/test/exportvcard_test.py
 #
 gramps/plugins/gramplet/__init__.py
 gramps/plugins/gramplet/filter.py
-gramps/plugins/gramplet/gallery.py
 gramps/plugins/gramplet/mediapreview.py
 gramps/plugins/gramplet/metadataviewer.py
 #
@@ -753,8 +747,6 @@ gramps/test/test/test_util_test.py
 #   Glade files
 #
 gramps/gui/glade/gramps.glade
-gramps/plugins/tool/check.glade
-gramps/plugins/tool/removespaces.glade
 
 gramps/gui/test/notedock_test.py
 # Native merge interaction tests contain only fictional test strings.

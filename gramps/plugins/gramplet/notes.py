@@ -59,8 +59,8 @@ class Notes(ReferenceGramplet):
 
     record_kind = "Note"
     edit_label = _("Edit shared Note")
-    note_type = None
-    observed_kinds = (
+    note_type: int | None = None
+    observed_kinds: tuple[str, ...] = (
         "person",
         "family",
         "event",

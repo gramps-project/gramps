@@ -224,6 +224,11 @@
                         <child internal-child="selection">
                           <object class="GtkTreeSelection" id="treeview-selection2"/>
                         </child>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="ptree-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Styles in this style sheet</property>
+                          </object>
+                        </child>
                       </object>
                     </child>
                   </object>
@@ -368,6 +373,11 @@
                             <property name="adjustment">adjustment7</property>
                             <property name="climb-rate">1</property>
                             <property name="numeric">True</property>
+                            <child internal-child="accessible">
+                              <object class="AtkObject" id="size-atkobject">
+                                <property name="AtkObject::accessible-name" translatable="yes">Font size in points</property>
+                              </object>
+                            </child>
                           </object>
                           <packing>
                             <property name="left-attach">0</property>
@@ -490,6 +500,11 @@
                             <property name="can-focus">True</property>
                             <property name="receives-default">False</property>
                             <property name="margin-start">12</property>
+                            <child internal-child="accessible">
+                              <object class="AtkObject" id="color-atkobject">
+                                <property name="AtkObject::accessible-name" translatable="yes">Text colour</property>
+                              </object>
+                            </child>
                           </object>
                           <packing>
                             <property name="left-attach">0</property>
@@ -950,6 +965,11 @@
                             <property name="can-focus">True</property>
                             <property name="receives-default">False</property>
                             <property name="margin-start">12</property>
+                            <child internal-child="accessible">
+                              <object class="AtkObject" id="bgcolor-atkobject">
+                                <property name="AtkObject::accessible-name" translatable="yes">Background colour</property>
+                              </object>
+                            </child>
                           </object>
                           <packing>
                             <property name="left-attach">0</property>
@@ -1226,6 +1246,11 @@
                             <property name="shadow-type">etched-out</property>
                             <property name="adjustment">adjustment8</property>
                             <property name="numeric">True</property>
+                            <child internal-child="accessible">
+                              <object class="AtkObject" id="table_width-atkobject">
+                                <property name="AtkObject::accessible-name" translatable="yes">Table width</property>
+                              </object>
+                            </child>
                           </object>
                           <packing>
                             <property name="left-attach">0</property>
@@ -1321,6 +1346,11 @@
                             <property name="climb-rate">1</property>
                             <property name="digits">2</property>
                             <property name="numeric">True</property>
+                            <child internal-child="accessible">
+                              <object class="AtkObject" id="cell_padding-atkobject">
+                                <property name="AtkObject::accessible-name" translatable="yes">Cell padding</property>
+                              </object>
+                            </child>
                           </object>
                           <packing>
                             <property name="left-attach">1</property>
@@ -1570,6 +1600,11 @@
                             <property name="visible">True</property>
                             <property name="can-focus">True</property>
                             <property name="receives-default">True</property>
+                            <child internal-child="accessible">
+                              <object class="AtkObject" id="line_color-atkobject">
+                                <property name="AtkObject::accessible-name" translatable="yes">Line colour</property>
+                              </object>
+                            </child>
                           </object>
                           <packing>
                             <property name="left-attach">1</property>
@@ -1581,6 +1616,11 @@
                             <property name="visible">True</property>
                             <property name="can-focus">True</property>
                             <property name="receives-default">True</property>
+                            <child internal-child="accessible">
+                              <object class="AtkObject" id="fill_color-atkobject">
+                                <property name="AtkObject::accessible-name" translatable="yes">Fill colour</property>
+                              </object>
+                            </child>
                           </object>
                           <packing>
                             <property name="left-attach">1</property>
@@ -1617,6 +1657,11 @@
                             <property name="digits">1</property>
                             <property name="numeric">True</property>
                             <property name="value">1</property>
+                            <child internal-child="accessible">
+                              <object class="AtkObject" id="line_width-atkobject">
+                                <property name="AtkObject::accessible-name" translatable="yes">Line width</property>
+                              </object>
+                            </child>
                           </object>
                           <packing>
                             <property name="left-attach">1</property>
@@ -1639,6 +1684,11 @@
                           <object class="GtkComboBox" id="line_style">
                             <property name="visible">True</property>
                             <property name="can-focus">False</property>
+                            <child internal-child="accessible">
+                              <object class="AtkObject" id="line_style-atkobject">
+                                <property name="AtkObject::accessible-name" translatable="yes">Line style</property>
+                              </object>
+                            </child>
                           </object>
                           <packing>
                             <property name="left-attach">1</property>
@@ -1665,6 +1715,11 @@
                             <property name="adjustment">adjustment11</property>
                             <property name="digits">2</property>
                             <property name="numeric">True</property>
+                            <child internal-child="accessible">
+                              <object class="AtkObject" id="shadow_space-atkobject">
+                                <property name="AtkObject::accessible-name" translatable="yes">Shadow spacing</property>
+                              </object>
+                            </child>
                           </object>
                           <packing>
                             <property name="left-attach">1</property>
@@ -1859,6 +1914,11 @@
                         <signal name="button-press-event" handler="on_button_press" object="styles" swapped="yes"/>
                         <child internal-child="selection">
                           <object class="GtkTreeSelection" id="treeview-selection1"/>
+                        </child>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="list-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Available style sheets</property>
+                          </object>
                         </child>
                       </object>
                     </child>

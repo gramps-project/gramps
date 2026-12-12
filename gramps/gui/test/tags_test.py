@@ -39,8 +39,8 @@ from gi.repository import Gtk
 # -------------------------------------------------------------------------
 from gramps.gen.db import DbTxn
 from gramps.gen.errors import HandleError
-from gramps.gen.errors import HandleError
 from gramps.gen.lib import DNAMatch, DNASegment, DNATest, Person, Tag
+from gramps.gen.types import PersonHandle, TagHandle
 from gramps.gui.recordworkspace import open_record
 from gramps.gui.views.tags import EditTag, OrganizeTagsDialog, Tags
 from gramps.plugins.db.dbapi.sqlite import SQLite
@@ -90,9 +90,10 @@ class TagListModel:
 class ReadOnlyTagManagementTest(unittest.TestCase):
     """Exercise guarded tag mutation paths without opening modal dialogs."""
 
-    def organizer(self, readonly: bool) -> SimpleNamespace:
+    def organizer(self, readonly: bool) -> Mock:
         """Build a small dialog double for callback-level contract tests."""
-        dialog = SimpleNamespace(
+        dialog = Mock(
+            spec=OrganizeTagsDialog,
             db=SimpleNamespace(
                 readonly=readonly,
                 is_open=lambda: True,
@@ -131,7 +132,7 @@ class ReadOnlyTagManagementTest(unittest.TestCase):
             tags=Mock(),
         )
         with patch("gramps.gui.recordworkspace.record_object", return_value=Mock()):
-            self.assertTrue(open_record(manager, "Tag", "tag-handle"))
+            self.assertTrue(open_record(manager, "Tag", TagHandle("tag-handle")))
         manager.tags.cb_organize_tags.assert_called_once_with(tag_handle="tag-handle")
 
     def test_tag_edit_search_action_dispatches_exact_handle(self) -> None:
@@ -141,9 +142,9 @@ class ReadOnlyTagManagementTest(unittest.TestCase):
             readonly=False, get_tag_from_handle=Mock(return_value=tag)
         )
         ui_state = SimpleNamespace(window=None)
-        tags = SimpleNamespace(db=database, uistate=ui_state, dbstate=Mock())
+        tags = Mock(spec=Tags, db=database, uistate=ui_state, dbstate=Mock())
         with patch("gramps.gui.views.tags.EditTag") as editor:
-            self.assertTrue(Tags.cb_edit_tag(tags, "selected-handle"))
+            self.assertTrue(Tags.cb_edit_tag(tags, TagHandle("selected-handle")))
         database.get_tag_from_handle.assert_called_once_with("selected-handle")
         editor.assert_called_once_with(
             database, ui_state, [], tag, dbstate=tags.dbstate
@@ -151,11 +152,13 @@ class ReadOnlyTagManagementTest(unittest.TestCase):
 
     def test_tag_search_edit_refuses_readonly_and_deleted_targets(self) -> None:
         """Direct edit dispatch cannot open for a readonly or stale target."""
-        readonly = SimpleNamespace(
+        readonly = Mock(
+            spec=Tags,
             db=SimpleNamespace(readonly=True, get_tag_from_handle=Mock()),
             uistate=SimpleNamespace(window=None),
         )
-        missing = SimpleNamespace(
+        missing = Mock(
+            spec=Tags,
             db=SimpleNamespace(
                 readonly=False,
                 get_tag_from_handle=Mock(side_effect=HandleError("missing")),
@@ -166,8 +169,8 @@ class ReadOnlyTagManagementTest(unittest.TestCase):
             patch("gramps.gui.views.tags.EditTag") as editor,
             patch("gramps.gui.views.tags.ErrorDialog") as warning,
         ):
-            self.assertFalse(Tags.cb_edit_tag(readonly, "tag-handle"))
-            self.assertFalse(Tags.cb_edit_tag(missing, "tag-handle"))
+            self.assertFalse(Tags.cb_edit_tag(readonly, TagHandle("tag-handle")))
+            self.assertFalse(Tags.cb_edit_tag(missing, TagHandle("tag-handle")))
         readonly.db.get_tag_from_handle.assert_not_called()
         editor.assert_not_called()
         self.assertEqual(warning.call_count, 2)
@@ -176,7 +179,7 @@ class ReadOnlyTagManagementTest(unittest.TestCase):
         """The selected handle controls the row even when names are identical."""
 
         class Selection:
-            path = None
+            path: Gtk.TreePath | None = None
 
             def select_path(self, path: Gtk.TreePath) -> None:
                 self.path = path
@@ -184,7 +187,7 @@ class ReadOnlyTagManagementTest(unittest.TestCase):
         class Tree:
             def __init__(self) -> None:
                 self.selection = Selection()
-                self.scrolled = None
+                self.scrolled: Gtk.TreePath | None = None
                 self.focused = False
 
             def get_selection(self) -> Selection:
@@ -202,20 +205,23 @@ class ReadOnlyTagManagementTest(unittest.TestCase):
             (1, "second-handle", "Same name", "#222222"),
             (2, "selected-handle", "Same name", "#333333"),
         ]
-        dialog = SimpleNamespace(
+        dialog = Mock(
+            spec=OrganizeTagsDialog,
             target_tag_handle="selected-handle",
             namemodel=SimpleNamespace(model=tags),
             namelist=tree,
         )
 
         self.assertTrue(OrganizeTagsDialog._select_target_tag(dialog))
+        if tree.selection.path is None or tree.scrolled is None:
+            self.fail("Expected selection and scrolling to the selected tag")
         self.assertEqual(tree.selection.path.get_indices(), [2])
         self.assertEqual(tree.scrolled.get_indices(), [2])
         self.assertTrue(tree.focused)
 
     def test_no_argument_organizer_entrypoint_remains_compatible(self) -> None:
         """Existing menu and add-on calls still open the general organiser."""
-        tags = SimpleNamespace(db=Mock(), uistate=Mock(), dbstate=Mock())
+        tags = Mock(spec=Tags, db=Mock(), uistate=Mock(), dbstate=Mock())
         with patch("gramps.gui.views.tags.OrganizeTagsDialog") as organizer:
             self.assertTrue(Tags.cb_organize_tags(tags))
         organizer.assert_called_once_with(
@@ -228,7 +234,7 @@ class ReadOnlyTagManagementTest(unittest.TestCase):
         database = SimpleNamespace(
             readonly=True, get_tag_from_handle=Mock(return_value=tag)
         )
-        tags = SimpleNamespace(db=database, uistate=Mock(), dbstate=Mock())
+        tags = Mock(spec=Tags, db=database, uistate=Mock(), dbstate=Mock())
         with patch("gramps.gui.views.tags.OrganizeTagsDialog") as organizer:
             self.assertTrue(Tags.cb_organize_tags(tags, tag_handle="selected-handle"))
         database.get_tag_from_handle.assert_called_once_with("selected-handle")
@@ -242,7 +248,7 @@ class ReadOnlyTagManagementTest(unittest.TestCase):
             readonly=False,
             get_tag_from_handle=Mock(side_effect=HandleError("missing")),
         )
-        tags = SimpleNamespace(db=database, uistate=SimpleNamespace(window=None))
+        tags = Mock(spec=Tags, db=database, uistate=SimpleNamespace(window=None))
         with (
             patch("gramps.gui.views.tags.OrganizeTagsDialog") as organizer,
             patch("gramps.gui.views.tags.ErrorDialog") as warning,
@@ -259,8 +265,10 @@ class ReadOnlyTagManagementTest(unittest.TestCase):
             tags=Mock(),
         )
         with patch("gramps.gui.recordworkspace.record_object", return_value=None):
-            self.assertFalse(open_record(manager, "Tag", "deleted-handle"))
-            self.assertFalse(open_record(manager, "Tag", "deleted-handle", edit=True))
+            self.assertFalse(open_record(manager, "Tag", TagHandle("deleted-handle")))
+            self.assertFalse(
+                open_record(manager, "Tag", TagHandle("deleted-handle"), edit=True)
+            )
         manager.tags.cb_organize_tags.assert_not_called()
         manager.tags.cb_edit_tag.assert_not_called()
 
@@ -269,7 +277,8 @@ class ReadOnlyTagManagementTest(unittest.TestCase):
         tag = Tag()
         tag.set_name("Fictional unchanged tag")
         before = tag.serialize()
-        editor = SimpleNamespace(
+        editor = Mock(
+            spec=EditTag,
             top=Mock(),
             _save=Mock(),
             close=Mock(),
@@ -295,7 +304,9 @@ class ReadOnlyTagManagementTest(unittest.TestCase):
             OrganizeTagsDialog.cb_add_clicked(dialog, None, None)
             OrganizeTagsDialog.cb_edit_clicked(dialog, None, None)
             OrganizeTagsDialog.cb_remove_clicked(dialog, None, None)
-            OrganizeTagsDialog._OrganizeTagsDialog__change_tag_priority(dialog, Mock())
+            getattr(OrganizeTagsDialog, "_OrganizeTagsDialog__change_tag_priority")(
+                dialog, Mock()
+            )
             OrganizeTagsDialog._save_priorities_on_close(dialog, Gtk.ResponseType.CLOSE)
 
         dialog.namemodel.assert_not_called()
@@ -315,7 +326,8 @@ class ReadOnlyTagManagementTest(unittest.TestCase):
 
     def test_tag_list_write_callbacks_are_guarded(self) -> None:
         """Tag assignment and creation callbacks return before touching views."""
-        tags = SimpleNamespace(
+        tags = Mock(
+            spec=Tags,
             db=SimpleNamespace(readonly=True),
             uistate=Mock(),
         )
@@ -352,7 +364,8 @@ class ReadOnlyTagManagementTest(unittest.TestCase):
 
         button = Button()
         label = Label()
-        dialog = SimpleNamespace(
+        dialog = Mock(
+            spec=OrganizeTagsDialog,
             db=SimpleNamespace(
                 readonly=False,
                 is_open=lambda: True,
@@ -388,7 +401,8 @@ class ReadOnlyTagManagementTest(unittest.TestCase):
         tag.set_name("Fictional unchanged tag")
         before = tag.serialize()
         entry = Gtk.Entry(text="Changed name")
-        editor = SimpleNamespace(
+        editor = Mock(
+            spec=EditTag,
             db=SimpleNamespace(
                 readonly=True,
                 is_open=lambda: True,
@@ -429,7 +443,8 @@ class ReadOnlyTagManagementTest(unittest.TestCase):
             return result
 
         dialog = EditTag._create_dialog(
-            SimpleNamespace(
+            Mock(
+                spec=EditTag,
                 db=SimpleNamespace(readonly=True),
                 tag=Tag(),
                 parent_window=None,
@@ -541,9 +556,10 @@ class TagRemovalTransactionTest(unittest.TestCase):
             self.other_tag_handle
         ).get_priority()
 
-    def organizer(self) -> SimpleNamespace:
+    def organizer(self) -> Mock:
         """Bind dialog behavior to the disposable database and display model."""
-        dialog = SimpleNamespace(
+        dialog = Mock(
+            spec=OrganizeTagsDialog,
             db=self.database,
             dbstate=None,
             _origin_path=self.database.get_save_path(),
@@ -583,7 +599,7 @@ class TagRemovalTransactionTest(unittest.TestCase):
         dialog._populate_model()
         return dialog
 
-    def confirm_and_progress(self) -> tuple[object, object, object]:
+    def confirm_and_progress(self) -> tuple[Mock, Mock, Mock]:
         """Patch modal feedback while retaining real database transactions."""
         question = patch("gramps.gui.views.tags.QuestionDialog2")
         question_dialog = question.start()
@@ -601,12 +617,18 @@ class TagRemovalTransactionTest(unittest.TestCase):
         """Bind the native bulk callback contract to this isolated SQLite tree."""
         database = self.database
 
-        def apply_tag(transaction, handle: str, tag_handle: str) -> None:
+        def apply_tag(
+            transaction: DbTxn, handle: PersonHandle, tag_handle: TagHandle
+        ) -> None:
+            """Apply the selected tag in the existing transaction."""
             person = database.get_person_from_handle(handle)
             person.add_tag(tag_handle)
             database.commit_person(person, transaction)
 
-        def discard_tag(transaction, handle: str, tag_handle: str) -> None:
+        def discard_tag(
+            transaction: DbTxn, handle: PersonHandle, tag_handle: TagHandle
+        ) -> None:
+            """Discard the selected tag in the existing transaction."""
             person = database.get_person_from_handle(handle)
             person.remove_tag(tag_handle)
             database.commit_person(person, transaction)
@@ -628,13 +650,11 @@ class TagRemovalTransactionTest(unittest.TestCase):
 
     def assert_owner_tags(self, tag_handles: list[str]) -> None:
         """Check all three owners retain only the requested saved tags."""
-        getters = {
-            "Person": self.database.get_person_from_handle,
-            "DNATest": self.database.get_dnatest_from_handle,
-            "DNAMatch": self.database.get_dnamatch_from_handle,
-        }
         for kind, handle in self.owner_handles.items():
-            self.assertEqual(getters[kind](handle).get_tag_list(), tag_handles)
+            self.assertEqual(
+                self.database.method("get_%s_from_handle", kind)(handle).get_tag_list(),
+                tag_handles,
+            )
 
     def test_remove_person_and_dna_tags_undoes_and_redoes_atomically(self) -> None:
         """One removal clears Person/DNA assignments and preserves DNA evidence."""
@@ -667,11 +687,7 @@ class TagRemovalTransactionTest(unittest.TestCase):
             expected.remove_tag(self.tag_handle)
             expected.set_change_time(changed_at)
             expected_after[kind] = expected.serialize()
-            current = {
-                "Person": self.database.get_person_from_handle,
-                "DNATest": self.database.get_dnatest_from_handle,
-                "DNAMatch": self.database.get_dnamatch_from_handle,
-            }[kind](handle)
+            current = self.database.method("get_%s_from_handle", kind)(handle)
             self.assertEqual(current.serialize(), expected_after[kind])
 
         self.database.undo()
@@ -683,11 +699,7 @@ class TagRemovalTransactionTest(unittest.TestCase):
             self.other_priority_before,
         )
         for kind, handle in self.owner_handles.items():
-            current = {
-                "Person": self.database.get_person_from_handle,
-                "DNATest": self.database.get_dnatest_from_handle,
-                "DNAMatch": self.database.get_dnamatch_from_handle,
-            }[kind](handle)
+            current = self.database.method("get_%s_from_handle", kind)(handle)
             self.assertEqual(current.serialize(), self.before[kind])
 
         self.database.redo()
@@ -767,11 +779,7 @@ class TagRemovalTransactionTest(unittest.TestCase):
         )
         self.assert_owner_tags([self.tag_handle, self.other_tag_handle])
         for kind, handle in self.owner_handles.items():
-            getter = {
-                "Person": self.database.get_person_from_handle,
-                "DNATest": self.database.get_dnatest_from_handle,
-                "DNAMatch": self.database.get_dnamatch_from_handle,
-            }[kind]
+            getter = self.database.method("get_%s_from_handle", kind)
             self.assertEqual(getter(handle).serialize(), self.before[kind])
 
     def test_canceling_removal_performs_no_write(self) -> None:

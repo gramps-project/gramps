@@ -191,7 +191,10 @@ from gramps.gui.fs.person.mixins.compare_gtk import (  # noqa: E402
     CompareGtkMixin,
     _FSMergeRow,
 )
-from gramps.gui.fs.sourceselection import SourceChoice, SourceSelection  # noqa: E402
+from gramps.gen.fs.fs_import.media import ReviewedFile
+from gramps.gen.types import FamilyHandle, PersonHandle
+from gramps.gen.utils.research import CitationTarget
+from gramps.gui.fs.sourceselection import SourceChoice, SourceSelection
 
 import gramps.gui.fs.person.mixins.compare_gtk as _compare_gtk_mod  # noqa: E402
 
@@ -423,8 +426,10 @@ class _ReviewRefreshChoicesTest(unittest.TestCase):
             "FS-SOURCE-1",
             "Fictional source",
             {"title": "Fictional"},
-            targets=["person"],
-            initial_targets=("person",),
+            targets=[CitationTarget("Person", PersonHandle("fictional-person"))],
+            initial_targets=(
+                CitationTarget("Person", PersonHandle("fictional-person")),
+            ),
             kind="Mention",
             initial_kind="Mention",
         )
@@ -442,13 +447,15 @@ class _ReviewRefreshChoicesTest(unittest.TestCase):
         choice.selected = True
         self.assertTrue(CompareGtkMixin._has_staged_review_choices([], source))
         choice.selected = False
-        choice.targets.append("family")
+        choice.targets.append(
+            CitationTarget("Family", FamilyHandle("fictional-family"))
+        )
         self.assertTrue(CompareGtkMixin._has_staged_review_choices([], source))
         choice.targets[:] = list(choice.initial_targets)
         choice.kind = "Direct"
         self.assertTrue(CompareGtkMixin._has_staged_review_choices([], source))
         choice.kind = choice.initial_kind
-        choice.files.append(object())
+        choice.files.append(MagicMock(spec=ReviewedFile))
         self.assertTrue(CompareGtkMixin._has_staged_review_choices([], source))
 
     def test_source_selection_dirty_state_tracks_only_current_choices(self) -> None:
@@ -458,13 +465,17 @@ class _ReviewRefreshChoicesTest(unittest.TestCase):
             "FS-SOURCE-2",
             "Another fictional source",
             {"title": "Snapshot"},
-            targets=["person"],
-            initial_targets=("person",),
+            targets=[CitationTarget("Person", PersonHandle("fictional-person"))],
+            initial_targets=(
+                CitationTarget("Person", PersonHandle("fictional-person")),
+            ),
         )
         source.choices = [choice]
         self.assertFalse(source.has_staged_choices())
 
-        choice.targets.append("family")
+        choice.targets.append(
+            CitationTarget("Family", FamilyHandle("fictional-family"))
+        )
         self.assertTrue(source.has_staged_choices())
         choice.targets[:] = list(choice.initial_targets)
         self.assertFalse(source.has_staged_choices())
@@ -472,7 +483,7 @@ class _ReviewRefreshChoicesTest(unittest.TestCase):
         choice.kind = "Direct"
         self.assertTrue(source.has_staged_choices())
         choice.kind = choice.initial_kind
-        choice.files.append(object())
+        choice.files.append(MagicMock(spec=ReviewedFile))
         self.assertTrue(source.has_staged_choices())
         choice.files.clear()
         choice.selected = True

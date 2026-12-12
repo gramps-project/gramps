@@ -48,7 +48,7 @@ log = logging.getLogger(".WriteGeneWeb")
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
-from gramps.gen.lib import Date, Event, EventType, FamilyRelType, Person
+from gramps.gen.lib import Date, EventType, Family, FamilyRelType, Person
 from gramps.gui.plug.export import WriterOptionBox
 from gramps.gen.utils.alive import probably_alive
 from gramps.gui.glade import Glade
@@ -151,35 +151,9 @@ class GeneWebWriter:
                             note = note.replace("\r", " ")
                             self.writeln("comm %s" % note)
 
-    def write_witness(self, family):
-        # FIXME: witnesses are not in events anymore
-        return
-
-        if self.restrict:
-            return
-        event_ref_list = family.get_event_ref_list()
-        for event_ref in event_ref:
-            event = self.db.get_event_from_handle(event_ref.ref)
-            if event.type == EventType.MARRIAGE:
-                w_list = event.get_witness_list()
-                if w_list:
-                    for witness in w_list:
-                        if witness and witness.type == Event.ID:
-                            person = self.db.get_person_from_handle(witness.get_value())
-                            if person:
-                                gender = ""
-                                if person.get_gender() == Person.MALE:
-                                    gender = "h"
-                                elif person.get_gender() == Person.FEMALE:
-                                    gender = "f"
-                                self.writeln(
-                                    "wit %s %s %s"
-                                    % (
-                                        gender,
-                                        self.get_ref_name(person),
-                                        self.get_full_person_info_fam(person),
-                                    )
-                                )
+    def write_witness(self, family: Family) -> None:
+        """Retain the extension hook without disclosing unrelated event participants."""
+        return None
 
     def write_sources(self, reflist):
         # FIXME

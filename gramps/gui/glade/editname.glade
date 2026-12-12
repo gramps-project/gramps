@@ -118,6 +118,11 @@
                           <object class="GtkEntry" id="ntype-entry">
                             <property name="can-focus">True</property>
                             <property name="overwrite-mode">True</property>
+                            <child internal-child="accessible">
+                              <object class="AtkObject" id="ntype-entry-atkobject">
+                                <property name="AtkObject::accessible-name" translatable="yes">Name type</property>
+                              </object>
+                            </child>
                           </object>
                         </child>
                       </object>

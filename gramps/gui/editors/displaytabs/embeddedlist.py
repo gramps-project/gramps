@@ -44,6 +44,7 @@ from gi.repository import Pango
 #
 # -------------------------------------------------------------------------
 from ...widgets.cellrenderertextedit import CellRendererTextEdit
+from ...ddtargets import native_drop_rows
 from ...widgets.persistenttreeview import PersistentTreeView
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
@@ -267,12 +268,8 @@ class EmbeddedList(ButtonTab):
         If the selection data is defined, extract the value from sel_data.data,
         and decide if this is a move or a reorder.
         """
-        if sel_data and sel_data.get_data():
-            data = pickle.loads(sel_data.get_data())
-            if isinstance(data, list):
-                data = [pickle.loads(x) for x in data]
-            else:
-                data = [data]
+        data = native_drop_rows(context, sel_data, self._DND_TYPE, self._DND_EXTRA)
+        if data:
             for value in data:
                 mytype, selfid, obj, row_from = value
 

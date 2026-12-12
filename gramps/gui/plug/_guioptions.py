@@ -41,6 +41,7 @@ import os
 # -------------------------------------------------------------------------
 from gi.repository import Gtk
 from gi.repository import Gdk
+from gi.repository import GLib
 from gi.repository import GObject
 
 # -------------------------------------------------------------------------
@@ -1266,7 +1267,7 @@ class GuiPersonListOption(Gtk.Box):
                 if spouse_handle and (spouse_handle not in skip_list):
                     spouse = self.__db.get_person_from_handle(spouse_handle)
                     spouse_name = _nd.display(spouse)
-                    text = _("Also include %s?") % spouse_name
+                    text = _("Also include %s?") % GLib.markup_escape_text(spouse_name)
 
                     prompt = OptionDialog(
                         _("Select Person"),
@@ -1839,7 +1840,9 @@ class GuiStyleOption(GuiEnumeratedListOption):  # TODO this is likely dead code
         @type option: gen.plug.menu.StyleOption
         @return: nothing
         """
-        GuiEnumeratedListOption.__init__(self, option, dbstate, uistate, track)
+        GuiEnumeratedListOption.__init__(
+            self, option, dbstate, uistate, track, override
+        )
         self.__option = option
 
         self.__button = Gtk.Button("%s..." % _("Style Editor"))

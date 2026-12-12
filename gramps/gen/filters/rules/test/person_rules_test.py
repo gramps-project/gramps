@@ -31,6 +31,8 @@ from contextlib import contextmanager
 
 from .... import filters as filter_registry
 from ....db.utils import import_as_dict
+from ....db import DbGeneric
+from ....types import PersonGrampsID
 from ....filters import GenericFilter
 from ....const import TEST_DIR
 from ....user import User
@@ -1654,8 +1656,10 @@ class FilterMatchProxyDbTest(unittest.TestCase):
     """
 
     # I0988 is the one private person in example.gramps; I0092 is their child.
-    PRIVATE_PERSON_ID = "I0988"
-    CHILD_OF_PRIVATE_ID = "I0092"
+    db: ClassVar[DbGeneric]
+    proxy_db: ClassVar[PrivateProxyDb]
+    PRIVATE_PERSON_ID = PersonGrampsID("I0988")
+    CHILD_OF_PRIVATE_ID = PersonGrampsID("I0092")
 
     @classmethod
     def setUpClass(cls) -> None:

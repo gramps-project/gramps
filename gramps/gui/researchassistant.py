@@ -394,7 +394,7 @@ class ResearchAssistant(Gtk.Frame):
                 _("The related record is unavailable. Refresh the desk.")
             )
 
-    def _open_prefilled_note(self, note_type: NoteType, text: str) -> None:
+    def _open_prefilled_note(self, note_type: int, text: str) -> None:
         """Open the native Note editor; the researcher reviews and saves."""
         if not self._current():
             self.status.set_text(_("The original family tree is no longer open."))

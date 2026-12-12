@@ -168,6 +168,11 @@
                         <attribute name="text">0</attribute>
                       </attributes>
                     </child>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="menu-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Citation matching criteria</property>
+                      </object>
+                    </child>
                   </object>
                   <packing>
                     <property name="left-attach">0</property>

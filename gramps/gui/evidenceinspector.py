@@ -26,6 +26,7 @@ from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
 import logging
+from functools import partial
 from typing import Any, Literal
 
 # -------------------------------------------------------------------------
@@ -582,7 +583,7 @@ def direct_evidence_panel(
             new_title = _("New note")
             reuse_title = _("Use existing note")
         page.pack_start(evidence_label(title, True), False, False, 0)
-        if manager is not None:
+        if manager is not None and database is not None:
             controls = Gtk.FlowBox()
             controls.set_selection_mode(Gtk.SelectionMode.NONE)
             controls.set_column_spacing(8)
@@ -591,8 +592,14 @@ def direct_evidence_panel(
                 controls.add(
                     action_button(
                         label,
-                        lambda evidence_kind=evidence_kind, reuse=reuse: add_record_evidence(
-                            manager, database, kind, record.handle, evidence_kind, reuse
+                        partial(
+                            add_record_evidence,
+                            manager,
+                            database,
+                            kind,
+                            record.handle,
+                            evidence_kind,
+                            reuse,
                         ),
                         database.readonly,
                     )
@@ -607,7 +614,7 @@ def direct_evidence_panel(
             ) % (index + 1)
             card = evidence_card(description)
             card.pack_start(links([(evidence_kind, handle)]), False, False, 0)
-            if manager is not None:
+            if manager is not None and database is not None:
                 target = EvidenceAttachmentTarget(
                     kind, record.handle, evidence_kind, index, snapshot
                 )
@@ -623,8 +630,12 @@ def direct_evidence_panel(
                 ):
                     control = action_button(
                         label,
-                        lambda target=target, action=action: maintain_evidence_attachment(
-                            manager, database, target, action
+                        partial(
+                            maintain_evidence_attachment,
+                            manager,
+                            database,
+                            target,
+                            action,
                         ),
                         database.readonly or unavailable,
                     )
@@ -646,7 +657,7 @@ def direct_evidence_panel(
                 False,
                 0,
             )
-    if manager is not None:
+    if manager is not None and database is not None:
         page.pack_start(
             evidence_label(
                 _(
@@ -835,7 +846,7 @@ def source_repositories(
     """Retain repeated repository references with their own call numbers and notes."""
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
     database = manager.dbstate.db if manager is not None else None
-    if manager is not None:
+    if manager is not None and database is not None:
         actions = Gtk.FlowBox()
         actions.set_selection_mode(Gtk.SelectionMode.NONE)
         actions.set_column_spacing(8)
@@ -847,8 +858,8 @@ def source_repositories(
             actions.add(
                 action_button(
                     title,
-                    lambda reuse=reuse: add_source_repository(
-                        manager, database, source.handle, reuse
+                    partial(
+                        add_source_repository, manager, database, source.handle, reuse
                     ),
                     database.readonly,
                 )
@@ -891,7 +902,7 @@ def source_repositories(
             False,
             0,
         )
-        if manager is not None:
+        if manager is not None and database is not None:
             target = SourceRepositoryReference(source.handle, index - 1, snapshot)
             controls = Gtk.FlowBox()
             controls.set_selection_mode(Gtk.SelectionMode.NONE)
@@ -905,9 +916,7 @@ def source_repositories(
             ):
                 control = action_button(
                     label,
-                    lambda target=target, action=action: edit_source_repository(
-                        manager, database, target, action
-                    ),
+                    partial(edit_source_repository, manager, database, target, action),
                     database.readonly or unavailable,
                 )
                 control.get_children()[0].get_accessible().set_name(
@@ -951,7 +960,7 @@ def repository_addresses(
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
     database = manager.dbstate.db if manager is not None else None
     snapshot = detail_snapshot(repository, "addresses")
-    if manager is not None:
+    if manager is not None and database is not None:
         box.pack_start(
             action_button(
                 _("Add address"),
@@ -1005,7 +1014,7 @@ def repository_addresses(
         refs = [("Citation", handle) for handle in address.get_citation_list()]
         refs.extend(("Note", handle) for handle in address.get_note_list())
         card.pack_start(links(refs), False, False, 0)
-        if manager is not None:
+        if manager is not None and database is not None:
             target = RecordDetailTarget(
                 "Repository", repository.handle, "addresses", index - 1, snapshot
             )
@@ -1026,7 +1035,7 @@ def repository_websites(repository: Repository, manager: Any | None = None) -> G
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
     database = manager.dbstate.db if manager is not None else None
     snapshot = detail_snapshot(repository, "websites")
-    if manager is not None:
+    if manager is not None and database is not None:
         box.pack_start(
             action_button(
                 _("Add website"),
@@ -1070,7 +1079,7 @@ def repository_websites(repository: Repository, manager: Any | None = None) -> G
             card.pack_start(
                 evidence_label(_("Private website reference")), False, False, 0
             )
-        if manager is not None:
+        if manager is not None and database is not None:
             target = RecordDetailTarget(
                 "Repository", repository.handle, "websites", index - 1, snapshot
             )

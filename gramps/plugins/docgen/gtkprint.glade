@@ -145,6 +145,11 @@
                         <property name="invisible-char">•</property>
                         <property name="width-chars">6</property>
                         <signal name="activate" handler="on_entry_activate" swapped="no"/>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="entry-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Page number</property>
+                          </object>
+                        </child>
                       </object>
                       <packing>
                         <property name="expand">False</property>

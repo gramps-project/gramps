@@ -278,6 +278,8 @@ class ViewManager(CLIManager):
 
     """
 
+    db_loader: DbLoader
+
     def __init__(self, app, dbstate, view_category_order, user=None):
         """
         The viewmanager is initialised with a dbstate on which Gramps is

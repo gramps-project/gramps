@@ -239,6 +239,11 @@ You can set these values via the Geography View by searching the place, or via a
                         <property name="tooltip-text" translatable="yes">Field used to paste info from a web page like Google, OpenStreetMap...</property>
                         <property name="hexpand">True</property>
                         <property name="invisible-char">●</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="latlon_entry-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Paste coordinates</property>
+                          </object>
+                        </child>
                       </object>
                       <packing>
                         <property name="expand">False</property>
@@ -294,6 +299,11 @@ You can set these values via the Geography View by searching the place, or via a
                         <property name="tooltip-text" translatable="yes">Code associated with this place. Eg Country Code or Postal Code.</property>
                         <property name="invisible-char">●</property>
                         <property name="width-chars">8</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="code_entry-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Place code</property>
+                          </object>
+                        </child>
                       </object>
                       <packing>
                         <property name="expand">True</property>
@@ -342,6 +352,11 @@ You can set these values via the Geography View by searching the place, or via a
                     <property name="visible">True</property>
                     <property name="can-focus">True</property>
                     <property name="receives-default">True</property>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="tag_button-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Edit tags</property>
+                      </object>
+                    </child>
                   </object>
                   <packing>
                     <property name="left-attach">4</property>
@@ -383,6 +398,16 @@ You can set these values via the Geography View by searching the place, or via a
                         <property name="can-focus">True</property>
                         <property name="hexpand">True</property>
                         <property name="overwrite-mode">True</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="combobox-entry2-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Place type</property>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="place_type-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Place type</property>
                       </object>
                     </child>
                   </object>
@@ -442,6 +467,11 @@ You can set these values via the Geography View by searching the place, or via a
                         <property name="tooltip-text" translatable="yes">The name of this place.</property>
                         <property name="hexpand">True</property>
                         <property name="invisible-char">●</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="name_entry-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Place name</property>
+                          </object>
+                        </child>
                       </object>
                       <packing>
                         <property name="expand">False</property>
@@ -460,6 +490,11 @@ You can set these values via the Geography View by searching the place, or via a
                             <property name="visible">True</property>
                             <property name="can-focus">False</property>
                             <property name="icon-name">gtk-edit</property>
+                          </object>
+                        </child>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="name_button-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Edit place names</property>
                           </object>
                         </child>
                       </object>

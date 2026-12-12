@@ -26,6 +26,7 @@
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 # -------------------------------------------------------------------------
@@ -227,9 +228,7 @@ def media_attachment_controls(
     ):
         control = action_button(
             label,
-            lambda action=action: edit_media_attachment(
-                manager, database, target, action
-            ),
+            partial(edit_media_attachment, manager, database, target, action),
             database.readonly or unavailable,
         )
         control.get_children()[0].get_accessible().set_name(
@@ -250,7 +249,7 @@ def media_attachment_panel(
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
     kind = record.__class__.__name__
     database = manager.dbstate.db if manager is not None else None
-    if manager is not None:
+    if manager is not None and database is not None:
         actions = Gtk.FlowBox()
         actions.set_selection_mode(Gtk.SelectionMode.NONE)
         actions.set_column_spacing(8)
@@ -259,8 +258,13 @@ def media_attachment_panel(
             actions.add(
                 action_button(
                     title,
-                    lambda reuse=reuse: add_media_attachment(
-                        manager, database, kind, record.handle, reuse
+                    partial(
+                        add_media_attachment,
+                        manager,
+                        database,
+                        kind,
+                        record.handle,
+                        reuse,
                     ),
                     database.readonly,
                 )
@@ -309,7 +313,7 @@ def media_attachment_panel(
         card.pack_start(
             event_attributes(reference.get_attribute_list(), links), False, False, 0
         )
-        if manager is not None:
+        if manager is not None and database is not None:
             target = MediaAttachmentTarget(kind, record.handle, index - 1, snapshot)
             card.pack_start(
                 media_attachment_controls(manager, database, target), False, False, 0

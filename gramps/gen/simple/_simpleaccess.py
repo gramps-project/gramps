@@ -1063,6 +1063,7 @@ class SimpleAccess:
         Given a object, return a string describing the object.
         """
         if prop and value:
+            object_class = obj if isinstance(obj, str) else type(obj).__name__
             func = self.dbase.method("get_%s_from_%s", object_class, prop)
             if func:
                 obj = func(value)

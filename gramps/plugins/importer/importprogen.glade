@@ -135,6 +135,11 @@
                     <property name="resize-mode">queue</property>
                     <property name="draw-indicator">True</property>
                     <signal name="toggled" handler="on_source_button_toggled" swapped="no"/>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="imp_source_btn-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Create an import source</property>
+                      </object>
+                    </child>
                   </object>
                   <packing>
                     <property name="left-attach">0</property>
@@ -182,6 +187,11 @@
 (Text &amp; import Filename).</property>
                     <property name="hexpand">True</property>
                     <signal name="key-release-event" handler="on_import_entry_keyrelease" swapped="no"/>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="imp_source_title-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Source title</property>
+                      </object>
+                    </child>
                   </object>
                   <packing>
                     <property name="left-attach">2</property>
@@ -227,6 +237,11 @@
                     <property name="valign">start</property>
                     <property name="margin-bottom">10</property>
                     <property name="hexpand">True</property>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="imp_source_attr-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Source attribute</property>
+                      </object>
+                    </child>
                   </object>
                   <packing>
                     <property name="left-attach">2</property>
@@ -242,6 +257,11 @@
                     <property name="halign">start</property>
                     <property name="draw-indicator">True</property>
                     <signal name="toggled" handler="on_citation_button_toggled" swapped="no"/>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="imp_citation_btn-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Create an import citation</property>
+                      </object>
+                    </child>
                   </object>
                   <packing>
                     <property name="left-attach">0</property>
@@ -323,6 +343,11 @@
                         <attribute name="text">0</attribute>
                       </attributes>
                     </child>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="imp_citation_conf-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Citation confidence</property>
+                      </object>
+                    </child>
                   </object>
                   <packing>
                     <property name="left-attach">2</property>
@@ -349,6 +374,11 @@
 (Text &amp; (System-)Date).</property>
                     <property name="hexpand">True</property>
                     <signal name="key-release-event" handler="on_import_entry_keyrelease" swapped="no"/>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="imp_citation_page-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Citation volume or page</property>
+                      </object>
+                    </child>
                   </object>
                   <packing>
                     <property name="left-attach">2</property>
@@ -381,6 +411,11 @@
                     <property name="valign">start</property>
                     <property name="hexpand">True</property>
                     <signal name="key-release-event" handler="on_import_entry_keyrelease" swapped="no"/>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="imp_citation_attr-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Citation attribute</property>
+                      </object>
+                    </child>
                   </object>
                   <packing>
                     <property name="left-attach">2</property>
@@ -451,6 +486,11 @@
 (out of Settings).</property>
                         <property name="margin-end">4</property>
                         <property name="hexpand">True</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="tag_default_text-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Default tag text</property>
+                          </object>
+                        </child>
                       </object>
                       <packing>
                         <property name="expand">False</property>
@@ -478,6 +518,11 @@
                         <property name="tooltip-text" translatable="yes">Import Filename.</property>
                         <property name="margin-end">4</property>
                         <property name="width-chars">13</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="tag_default_fname-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Import filename</property>
+                          </object>
+                        </child>
                       </object>
                       <packing>
                         <property name="expand">False</property>
@@ -504,6 +549,11 @@
                         <property name="can-focus">True</property>
                         <property name="invisible-char">●</property>
                         <property name="width-chars">10</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="tag_default_date-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Import date</property>
+                          </object>
+                        </child>
                       </object>
                       <packing>
                         <property name="expand">False</property>
@@ -1472,6 +1522,11 @@ in event description.</property>
 as cause of death event.</property>
                         <property name="halign">start</property>
                         <property name="draw-indicator">True</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="opt_death-cause_btn-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Use death information as the cause of death</property>
+                          </object>
+                        </child>
                       </object>
                       <packing>
                         <property name="left-attach">7</property>

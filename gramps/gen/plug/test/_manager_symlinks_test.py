@@ -23,6 +23,7 @@
 # ------------------------
 # Python modules
 # ------------------------
+import errno
 import os
 import tempfile
 import unittest
@@ -32,7 +33,6 @@ from unittest.mock import patch
 # Gramps modules
 # ------------------------
 from .._manager import BasePluginManager
-from gramps.gen.constfunc import win
 
 
 # ------------------------------------------------------------
@@ -40,13 +40,26 @@ from gramps.gen.constfunc import win
 # RegPluginsSymlinkTest
 #
 # ------------------------------------------------------------
-@unittest.skipIf(win(), "Symlinks not supported or tested by default on Windows")
+@unittest.skipUnless(hasattr(os, "symlink"), "No symbolic link API")
 class RegPluginsSymlinkTest(unittest.TestCase):
     """Exercise the os.walk(followlinks=True) behavior in reg_plugins."""
 
     def setUp(self) -> None:
+        """Use the installed manager without scanning the actual plug-in folders."""
         self.mgr = BasePluginManager.get_instance()
         self.pgr = self.mgr._BasePluginManager__pgr  # type: ignore[attr-defined]
+
+    def _link(self, target: str, link: str) -> None:
+        """Skip only if this filesystem or account cannot create directory links."""
+        try:
+            os.symlink(target, link, target_is_directory=True)
+        except OSError as error:
+            if (
+                error.errno in (errno.EPERM, errno.ENOSYS, errno.ENOTSUP)
+                or getattr(error, "winerror", None) == 1314
+            ):
+                self.skipTest(f"Directory links unavailable: {error.strerror}")
+            raise
 
     def test_symlinked_subdir_is_scanned(self) -> None:
         """A directory reached only via a symlink must be scanned."""
@@ -59,7 +72,7 @@ class RegPluginsSymlinkTest(unittest.TestCase):
             plugin_root = os.path.join(tmp, "plugins")
             os.makedirs(plugin_root)
             link = os.path.join(plugin_root, "linked_plugin")
-            os.symlink(target, link, target_is_directory=True)
+            self._link(target, link)
 
             with patch.object(self.pgr, "scan_dir") as mock_scan:
                 self.mgr.reg_plugins(plugin_root)
@@ -79,7 +92,7 @@ class RegPluginsSymlinkTest(unittest.TestCase):
             os.makedirs(root)
             # Absolute symlink pointing back at root creates an infinite tree
             # under os.walk(..., followlinks=True) unless guarded.
-            os.symlink(root, os.path.join(root, "loop"), target_is_directory=True)
+            self._link(root, os.path.join(root, "loop"))
 
             with patch.object(self.pgr, "scan_dir") as mock_scan:
                 self.mgr.reg_plugins(root)

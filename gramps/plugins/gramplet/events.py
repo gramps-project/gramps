@@ -112,7 +112,7 @@ class Events(ReferenceGramplet, DbGUIElement):
         self.cached_start_date = self.get_start_date()
         owner = self.capture_owner(run, self.root_kind, root, None)
         yield from self.read_owner(run, root, owner)
-        if self.root_kind == "Person":
+        if self.root_kind == "Person" and isinstance(root, Person):
             for occurrence, handle in enumerate(root.get_family_handle_list()):
                 family = self.record(self.db, "Family", handle)
                 if family is not None:
@@ -129,11 +129,11 @@ class Events(ReferenceGramplet, DbGUIElement):
         self, run: dict[str, Any], owner: Person | Family, owner_target: dict[str, Any]
     ) -> Iterator[None]:
         """Detach every ordered reference before preparing repeated participation rows."""
-        references = []
+        snapshots = []
         for reference in owner.get_event_ref_list():
-            references.append(deepcopy(reference.serialize()))
+            snapshots.append(deepcopy(reference.serialize()))
             yield None
-        references = tuple(references)
+        references = tuple(snapshots)
         for index, reference in enumerate(owner.get_event_ref_list()):
             target = EventParticipation.capture(owner, index, references)
             event = self.record(self.db, "Event", reference.ref)
@@ -277,7 +277,7 @@ class Events(ReferenceGramplet, DbGUIElement):
             return False
         if active.get_event_ref_list():
             return True
-        if self.root_kind == "Person":
+        if self.root_kind == "Person" and isinstance(active, Person):
             for handle in active.get_family_handle_list():
                 family = self.record(self.dbstate.db, "Family", handle)
                 if family is not None and family.get_event_ref_list():

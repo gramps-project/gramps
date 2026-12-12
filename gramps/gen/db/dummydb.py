@@ -1538,8 +1538,19 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
         LOG.warning("database is readonly")
 
     def set_prefixes(
-        self, person, media, family, source, citation, place, event, repository, note
-    ):
+        self,
+        person: str,
+        media: str,
+        family: str,
+        source: str,
+        citation: str,
+        place: str,
+        event: str,
+        repository: str,
+        note: str,
+        dnatest: str | None = None,
+        dnamatch: str | None = None,
+    ) -> None:
         """
         Set the prefixes for the gramps ids for all gramps objects
         """

@@ -23,7 +23,7 @@
 # Standard Python modules
 #
 # -------------------------------------------------------------------------
-from collections.abc import Iterator
+from collections.abc import Generator
 from dataclasses import dataclass
 from typing import Any
 
@@ -145,7 +145,7 @@ class PedigreeChartWorkspace(FanChartWorkspace):
         self.cb_chart_changing()
         self.status.set_text(_("The native Pedigree chart is changing…"))
 
-    def _occurrences(self) -> Iterator[PedigreeOccurrence]:
+    def _occurrences(self) -> Generator[PedigreeOccurrence, None, None]:
         """Project only slots actually rendered by the native layout."""
         if not self.fan.dbstate.is_open() or not self.fan.rootpersonh:
             return
@@ -174,7 +174,7 @@ class PedigreeChartWorkspace(FanChartWorkspace):
                 seen.add(person.handle)
                 if index:
                     recorded_relation = None
-                    if relationship_family:
+                    if relationship_family and child is not None:
                         for child_ref in relationship_family.get_child_ref_list():
                             if child_ref.ref == child.handle:
                                 recorded_relation = (
@@ -234,14 +234,18 @@ class PedigreeChartWorkspace(FanChartWorkspace):
         if self.owner.dirty or self.owner.get_active() != self.fan.rootpersonh:
             return None
         occurrence = super()._selected()
-        if occurrence and occurrence.child_handle:
+        if not isinstance(occurrence, PedigreeOccurrence):
+            return None
+        if occurrence.child_handle:
             child = self.owner._chart_slots.get((occurrence.address[0] - 1) // 2)
             if not child or not child[0] or child[0].handle != occurrence.child_handle:
                 return None
         return occurrence
 
-    def _set_actions(self, occurrence: PedigreeOccurrence | None) -> None:
+    def _set_actions(self, occurrence: ChartOccurrence | None) -> None:
         """Preserve read-only rules for existing and missing-parent slots."""
+        if not isinstance(occurrence, PedigreeOccurrence):
+            occurrence = None
         super()._set_actions(occurrence)
         if hasattr(self, "parents_button"):
             writable = self.fan.dbstate.is_open() and not self.fan.dbstate.db.readonly

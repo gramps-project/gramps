@@ -45,7 +45,7 @@ from gramps.gen.dbstate import DbState
 from gramps.gen.display.name import displayer as name_displayer
 from gramps.gen.errors import ValidationError
 from gramps.gen.filters import FilterList, GenericFilterFactory
-from gramps.gen.types import AnyHandle, PersonHandle, SourceHandle
+from gramps.gen.types import AnyHandle, NoteHandle, PersonHandle, SourceHandle
 from gramps.gen.utils.research import CitationTarget, attach_citation_to_people
 from gramps.gui.recordworkspace import (
     RECORD_VIEWS,
@@ -496,7 +496,7 @@ class RecordWorkspaceTest(unittest.TestCase):
         event.add_note(self.objects["Note"].handle)
         before = deepcopy(event.serialize())
 
-        def links_for_refs(refs: list[tuple[str, str]]) -> Gtk.Box:
+        def links_for_refs(refs: list[tuple[str, AnyHandle]]) -> Gtk.Box:
             """Keep fictional evidence links focusable in the navigation check."""
             links_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
             for kind, handle in refs:
@@ -574,7 +574,7 @@ class RecordWorkspaceTest(unittest.TestCase):
         event.add_attribute(attribute)
         before = deepcopy(event.serialize())
 
-        def links_for_refs(refs: list[tuple[str, str]]) -> Gtk.Box:
+        def links_for_refs(refs: list[tuple[str, AnyHandle]]) -> Gtk.Box:
             """Make every linked record a real keyboard-focus target."""
             links_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
             for kind, handle in refs:
@@ -705,7 +705,7 @@ class RecordWorkspaceTest(unittest.TestCase):
         self.database.readonly = True
         event = self.objects["Event"]
 
-        def links_for_refs(refs: list[tuple[str, str]]) -> Gtk.Box:
+        def links_for_refs(refs: list[tuple[str, AnyHandle]]) -> Gtk.Box:
             """Keep read-only linked records keyboard reachable."""
             links_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
             for kind, handle in refs:
@@ -2758,6 +2758,8 @@ class RecordWorkspaceTest(unittest.TestCase):
             self.assertEqual(
                 build_pages.call_args.args[3].signature, selected_signature
             )
+            if captured_states[0] is None:
+                self.fail("Missing captured DNA selection")
             self.assertTrue(captured_states[0].had_selection)
             self.assertEqual(
                 build_pages.call_args.args[0].get_segment_list()[16].serialize(),
@@ -2787,7 +2789,8 @@ class RecordWorkspaceTest(unittest.TestCase):
         state_before_count_refresh = capture_dna_segment_view_state(
             inspector.record_tabs, match
         )
-        self.assertIsNotNone(state_before_count_refresh)
+        if state_before_count_refresh is None:
+            self.fail("Missing selection before adding a segment")
         self.assertEqual(state_before_count_refresh.signature, selected_signature)
         with (
             patch(
@@ -2877,6 +2880,8 @@ class RecordWorkspaceTest(unittest.TestCase):
         state_before_removal_refresh = capture_dna_segment_view_state(
             inspector.record_tabs, match
         )
+        if state_before_removal_refresh is None:
+            self.fail("Missing selection before removing a segment")
         self.assertEqual(state_before_removal_refresh.signature, selected_signature)
         with patch(
             "gramps.gui.recordworkspace.dna_pages", wraps=dna_pages
@@ -2902,6 +2907,8 @@ class RecordWorkspaceTest(unittest.TestCase):
         duplicate_signature = capture_dna_segment_view_state(
             inspector.record_tabs, match
         )
+        if duplicate_signature is None:
+            self.fail("Missing duplicate segment selection")
         self.assertEqual(duplicate_signature.signature, duplicate.serialize())
         with patch(
             "gramps.gui.recordworkspace.dna_pages", wraps=dna_pages
@@ -3635,6 +3642,8 @@ class RecordWorkspaceTest(unittest.TestCase):
             open_button.clicked()
         opener.assert_not_called()
         website.assert_not_called()
+        if reader.availability_status is None:
+            self.fail("Missing attachment availability message")
         self.assertEqual(
             reader.availability_status.get_text(),
             "This attachment changed or is no longer available. Select it again.",
@@ -4133,7 +4142,11 @@ class RecordWorkspaceTest(unittest.TestCase):
             attach.side_effect = failure
         warnings = Mock()
         if participation:
-            view.choose_participations = Mock(return_value=targets or [])
+            chooser = patch.object(
+                view, "choose_participations", return_value=targets or []
+            )
+            chooser.start()
+            self.addCleanup(chooser.stop)
         with (
             patch(
                 "gramps.plugins.view.evidenceworkspace.SelectorFactory",
@@ -4159,6 +4172,8 @@ class RecordWorkspaceTest(unittest.TestCase):
         selected = [first, *others]
         citation = self.objects["Citation"]
         view = self.make_evidence_attachment_view()
+        if view.attachment_status is None:
+            self.fail("Missing attachment status")
         attach, _question, warnings = self.run_evidence_attachment(
             view, citation, selected, added=2
         )
@@ -4195,6 +4210,8 @@ class RecordWorkspaceTest(unittest.TestCase):
             for index in range(2)
         ]
         view = self.make_evidence_attachment_view()
+        if view.attachment_status is None:
+            self.fail("Missing participation status")
         attach, _question, _warnings = self.run_evidence_attachment(
             view,
             self.objects["Citation"],
@@ -4211,6 +4228,8 @@ class RecordWorkspaceTest(unittest.TestCase):
     def test_cancelled_or_failed_attachment_has_no_success_feedback(self) -> None:
         """Cancellation and a rejected atomic write leave success feedback hidden."""
         view = self.make_evidence_attachment_view()
+        if view.attachment_status is None:
+            self.fail("Missing attachment status")
         person = self.objects["Person"]
         citation = self.objects["Citation"]
         attach, _question, warnings = self.run_evidence_attachment(
@@ -4325,10 +4344,12 @@ class RecordWorkspaceTest(unittest.TestCase):
             if desk.question_idle:
                 GLib.source_remove(desk.question_idle)
                 desk.question_idle = 0
-            desk.question_handles = iter(range(count))
+            desk.question_handles = (NoteHandle(str(index)) for index in range(count))
+            if desk.questions is None:
+                self.fail("Missing question panel")
             with patch(
                 "gramps.gui.recordworkspace.record_object",
-                side_effect=lambda _database, _kind, handle: notes[handle],
+                side_effect=lambda _database, _kind, handle: notes[int(handle)],
             ):
                 while desk.cb_questions():
                     pass
@@ -4361,6 +4382,13 @@ class RecordWorkspaceTest(unittest.TestCase):
             GLib.source_remove(desk.question_idle)
             desk.question_idle = 0
         query = desk.search_query
+        if (
+            query is None
+            or desk.questions is None
+            or desk.question_retry is None
+            or desk.question_diagnostics is None
+        ):
+            self.fail("Missing question search or retry controls")
         query.set_text("fictional draft search")
         notes = {
             index: Mock(
@@ -4371,12 +4399,13 @@ class RecordWorkspaceTest(unittest.TestCase):
             for index in (1, 2)
         }
 
-        def read_note(_database: Any, _kind: str, handle: int) -> Any:
-            if handle == 0:
+        def read_note(_database: Any, _kind: str, handle: NoteHandle) -> Any:
+            """Fail the first fictional handle while retaining subsequent rows."""
+            if handle == "0":
                 raise OSError("fictional note read failure")
-            return notes[handle]
+            return notes[int(handle)]
 
-        desk.question_handles = iter(range(3))
+        desk.question_handles = (NoteHandle(str(index)) for index in range(3))
         with patch("gramps.gui.recordworkspace.record_object", side_effect=read_note):
             while desk.cb_questions():
                 pass
@@ -4389,7 +4418,9 @@ class RecordWorkspaceTest(unittest.TestCase):
             self.assertEqual(query.get_text(), "fictional draft search")
 
             with patch.object(
-                self.database, "iter_note_handles", return_value=iter(range(3))
+                self.database,
+                "iter_note_handles",
+                return_value=(NoteHandle(str(index)) for index in range(3)),
             ) as scan:
                 desk.cb_retry_questions(desk.question_retry)
                 self.assertIs(desk.search_query, query)
@@ -4422,6 +4453,8 @@ class RecordWorkspaceTest(unittest.TestCase):
 
         self.assertEqual(desk.question_idle, 0)
         self.assertIsNone(desk.question_handles)
+        if desk.question_retry is None:
+            self.fail("Missing retry button after iterator setup failure")
         self.assertTrue(desk.question_retry.get_sensitive())
         self.assertIn("Results are incomplete", visible_text(desk))
         self.assertIn("fictional iterator setup failure", visible_text(desk))
@@ -4441,7 +4474,7 @@ class RecordWorkspaceTest(unittest.TestCase):
         )
 
         def broken_handles() -> Any:
-            yield 1
+            yield NoteHandle("1")
             raise OSError("fictional iterator failure")
 
         desk.question_handles = iter(broken_handles())
@@ -4455,6 +4488,8 @@ class RecordWorkspaceTest(unittest.TestCase):
         self.assertEqual(desk.question_count, 1)
         self.assertIn("Fictional readable question", visible_text(desk))
         self.assertIn("fictional iterator failure", visible_text(desk))
+        if desk.question_retry is None:
+            self.fail("Missing retry button after iterator failure")
         self.assertTrue(desk.question_retry.get_sensitive())
 
     def test_research_question_cap_counts_rows_separately_from_failures(self) -> None:
@@ -4474,12 +4509,15 @@ class RecordWorkspaceTest(unittest.TestCase):
             for index in range(1, 10)
         }
 
-        def read_note(_database: Any, _kind: str, handle: int) -> Any:
-            if handle == 0:
+        def read_note(_database: Any, _kind: str, handle: NoteHandle) -> Any:
+            """Skip the first note without consuming the visible row budget."""
+            if handle == "0":
                 raise OSError("fictional skipped note")
-            return notes[handle]
+            return notes[int(handle)]
 
-        desk.question_handles = iter(range(10))
+        desk.question_handles = (NoteHandle(str(index)) for index in range(10))
+        if desk.questions is None:
+            self.fail("Missing question panel")
         with patch("gramps.gui.recordworkspace.record_object", side_effect=read_note):
             while desk.cb_questions():
                 pass
@@ -4504,7 +4542,7 @@ class RecordWorkspaceTest(unittest.TestCase):
         self.assertNotIn("Fictional test tree", visible_text(desk))
         self.assertFalse(desk.cb_questions())
         with patch("gramps.gui.recordworkspace.open_record") as open_question:
-            desk.cb_open_question(None, self.database, "fictional-handle")
+            desk.cb_open_question(None, self.database, NoteHandle("fictional-handle"))
             open_question.assert_not_called()
 
     def test_research_question_widget_destroy_cancels_pending_scan(self) -> None:
@@ -4529,10 +4567,15 @@ class RecordWorkspaceTest(unittest.TestCase):
         history.undo_button = Gtk.Button(label="_Undo")
         history.redo_button = Gtk.Button(label="_Redo")
         history.clear_button = Gtk.Button(label="Clear history")
-        history.update = lambda: (
-            capture_history_fixture(history),
-            history._update_ui(),
-        )
+
+        def cb_update_history() -> None:
+            """Recapture the queue before redisplaying the history."""
+            capture_history_fixture(history)
+            history._update_ui()
+
+        update = patch.object(history, "update", side_effect=cb_update_history)
+        update.start()
+        self.addCleanup(update.stop)
         history.undodb.undoq.clear()
         history.undodb.undoq.append(history_transaction(1))
         history.undodb.redoq.clear()
@@ -4622,8 +4665,12 @@ class RecordWorkspaceTest(unittest.TestCase):
         history.undo_button = Gtk.Button(label="_Undo")
         history.redo_button = Gtk.Button(label="_Redo")
         history.clear_button = Gtk.Button(label="Clear history")
-        history._paint_rows = Mock()
-        history._move = Mock()
+        paint = patch.object(history, "_paint_rows")
+        paint.start()
+        self.addCleanup(paint.stop)
+        move = patch.object(history, "_move")
+        move_mock = move.start()
+        self.addCleanup(move.stop)
         initialise_history_fixture(history)
         record_before = self.objects["Person"].serialize()
 
@@ -4637,8 +4684,8 @@ class RecordWorkspaceTest(unittest.TestCase):
         self.assertEqual(history.undo_button.get_label(), "_Undo 1 change")
         self.assertTrue(history.undo_button.get_sensitive())
         history._response(None, Gtk.ResponseType.REJECT)
-        history._move.assert_called_once_with(-1)
-        history._move.reset_mock()
+        move_mock.assert_called_once_with(-1)
+        move_mock.reset_mock()
 
         for index, action, count, response, steps in (
             (0, "Undo", 4, Gtk.ResponseType.REJECT, -4),
@@ -4659,8 +4706,8 @@ class RecordWorkspaceTest(unittest.TestCase):
             self.assertTrue(button.get_sensitive())
             self.assertFalse(other.get_sensitive())
             history._response(None, response)
-            history._move.assert_called_once_with(steps)
-            history._move.reset_mock()
+            move_mock.assert_called_once_with(steps)
+            move_mock.reset_mock()
             self.assertEqual(self.objects["Person"].serialize(), record_before)
 
         history.undodb.undo_history_timestamp = 0
@@ -4793,6 +4840,8 @@ class RecordWorkspaceTest(unittest.TestCase):
                         break
                     GLib.MainContext.default().iteration(False)
 
+            if desk.search_query is None:
+                self.fail("Missing search field")
             desk.search_query.set_text("Fictional")
             settle()
             desk.search_query.grab_focus()
@@ -5183,8 +5232,7 @@ class RecordWorkspaceTest(unittest.TestCase):
 class UndoHistoryRangeRecoveryTest(unittest.TestCase):
     """Verify safe stop, uncertainty and display-only recovery for ranges."""
 
-    @staticmethod
-    def make_history(readonly: bool = False) -> UndoHistory:
+    def make_history(self, readonly: bool = False) -> UndoHistory:
         """Build the history response surface with a fictional database."""
         history = UndoHistory.__new__(UndoHistory)
         history.undodb = SimpleNamespace(
@@ -5201,7 +5249,9 @@ class UndoHistoryRangeRecoveryTest(unittest.TestCase):
             get_dbid=lambda: "fictional-range",
         )
         history.dbstate = SimpleNamespace(db=history.db, is_open=lambda: True)
-        history._selected_action_counts = Mock(return_value=(3, 0))
+        counts = patch.object(history, "_selected_action_counts", return_value=(3, 0))
+        counts.start()
+        self.addCleanup(counts.stop)
         history.undo_button = Gtk.Button()
         history.redo_button = Gtk.Button()
         history.clear_button = Gtk.Button()
@@ -5221,7 +5271,9 @@ class UndoHistoryRangeRecoveryTest(unittest.TestCase):
             history._update_action_buttons()
 
         cb_refresh_fixture()
-        history.update = Mock(side_effect=cb_refresh_fixture)
+        update = patch.object(history, "update", side_effect=cb_refresh_fixture)
+        self.update_history = update.start()
+        self.addCleanup(update.stop)
         return history
 
     def test_success_then_refusal_stops_remaining_range(self) -> None:
@@ -5245,7 +5297,7 @@ class UndoHistoryRangeRecoveryTest(unittest.TestCase):
             "1 change completed of 3 changes requested", history.status_label.get_text()
         )
         self.assertIn("later changes were not run", history.status_label.get_text())
-        history.update.assert_called_once_with()
+        self.update_history.assert_called_once_with()
 
     def test_success_then_exception_marks_range_uncertain(self) -> None:
         """An exception stops dispatch and disables further history mutation."""
@@ -5301,15 +5353,15 @@ class UndoHistoryRangeRecoveryTest(unittest.TestCase):
     def test_refresh_retry_only_rebuilds_display(self) -> None:
         """A failed display refresh can retry without repeating a completed step."""
         history = self.make_history()
-        refresh = history.update.side_effect
+        refresh = self.update_history.side_effect
 
         def cb_retry_refresh() -> None:
             """Fail only the display once, then recapture without redispatch."""
-            if history.update.call_count == 1:
+            if self.update_history.call_count == 1:
                 raise RuntimeError("Refresh <failed> &")
             refresh()
 
-        history.update.side_effect = cb_retry_refresh
+        self.update_history.side_effect = cb_retry_refresh
 
         history._move(-1)
 
@@ -5326,7 +5378,7 @@ class UndoHistoryRangeRecoveryTest(unittest.TestCase):
         history._refresh_history()
 
         history.db.undo.assert_called_once_with(False)
-        self.assertEqual(history.update.call_count, 2)
+        self.assertEqual(self.update_history.call_count, 2)
         self.assertFalse(history.refresh_button.get_visible())
         self.assertIn("No additional Undo or Redo", history.status_label.get_text())
 

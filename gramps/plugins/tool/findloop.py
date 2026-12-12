@@ -26,6 +26,7 @@
 # ------------------------------------------------------------------------
 import logging
 from time import monotonic
+from collections.abc import Generator
 from typing import Any
 
 # ------------------------------------------------------------------------
@@ -87,12 +88,12 @@ class FindLoop(ManagedWindow):
         self._retired = False
         self._in_batch = False
         self._reading = False
-        self._pending: list[object] = []
+        self._pending: list[Generator[tuple[str, Any], None, None]] = []
         self._source = 0
         self._generation = 0
         self._revision = 0
         self._run: dict[str, Any] | None = None
-        self._handlers: list[tuple[object, int]] = []
+        self._handlers: list[tuple[Any, int]] = []
         self.progress: ProgressMeter | None = None
 
         top_dialog = Glade()
@@ -267,7 +268,7 @@ class FindLoop(ManagedWindow):
                 except StopIteration:
                     self.finish_search()
                     return False
-                if self._run is not run or self._closed:
+                if self._run is not run or self._closed or self.progress is None:
                     return False
                 if kind == "row":
                     node = run["model"].append(value)
@@ -283,6 +284,8 @@ class FindLoop(ManagedWindow):
                 if monotonic() >= deadline:
                     break
             scanner = run["scanner"]
+            if self.progress is None:
+                return False
             self.progress.set_header(
                 _(
                     "%(roots)d/%(total)d roots; %(links)d child links; %(loops)d loop groups"

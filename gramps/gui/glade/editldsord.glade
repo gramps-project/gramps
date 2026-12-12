@@ -394,6 +394,11 @@
                         <property name="can-focus">False</property>
                       </object>
                     </child>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="add_del_place-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Add or remove the linked place</property>
+                      </object>
+                    </child>
                   </object>
                   <packing>
                     <property name="left-attach">2</property>
@@ -411,6 +416,11 @@
                       <attributes>
                         <attribute name="text">0</attribute>
                       </attributes>
+                    </child>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="type-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Ordinance type</property>
+                      </object>
                     </child>
                   </object>
                   <packing>

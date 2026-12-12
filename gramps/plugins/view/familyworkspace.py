@@ -239,9 +239,9 @@ class FamilyWorkspaceView(FamilyInspector):
         self.layout_mode = "horizontal"
         self.selected_handle: PersonHandle | None = None
         self.anchor: PersonHandle | None = None
-        self.chart_database: Any = None
-        self.name_drafts: dict[Any, Any] = {}
-        self.lead_handles: set[Any] = set()
+        self.chart_database = None
+        self.name_drafts = {}
+        self.lead_handles = set()
         self.review_idle = 0
         self.centre_idle = 0
         self.review_observer = lifecycle.observe(self.cb_queue_changed)
@@ -872,11 +872,11 @@ class FamilyWorkspaceView(FamilyInspector):
                     context.move_to(px + pw / 2, py + ph / 2)
                     context.line_to(cx + cw / 2, cy + ch / 2)
                 else:
-                    y1, y2 = py + ph / 2, cy + ch / 2
-                    x1, x2 = (px + pw, cx) if cx > px else (px, cx + cw)
-                    mid = (x1 + x2) / 2
-                    context.move_to(x1, y1)
-                    context.curve_to(mid, y1, mid, y2, x2, y2)
+                    start_y, end_y = py + ph / 2, cy + ch / 2
+                    start_x, end_x = (px + pw, cx) if cx > px else (px, cx + cw)
+                    mid = (start_x + end_x) / 2
+                    context.move_to(start_x, start_y)
+                    context.curve_to(mid, start_y, mid, end_y, end_x, end_y)
                 context.stroke()
         return False
 

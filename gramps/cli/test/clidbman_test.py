@@ -19,14 +19,15 @@
 
 """Focused fictional-filesystem coverage for CLI tree management."""
 
+from email.message import Message
 from io import BytesIO
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
 from threading import Event
-from typing import Any
 import unittest
 from unittest.mock import Mock, patch
+from urllib.response import addinfo
 
 from gramps.cli.arghandler import ArgHandler
 from gramps.cli.clidbman import CLIDbManager
@@ -287,17 +288,19 @@ class DatabaseLockRemovalTest(unittest.TestCase):
         lock_file.write_text("legacy@host", encoding="utf-8")
         handler = ArgHandler.__new__(ArgHandler)
         handler.dbman = manager
-        handler._ArgHandler__error = Mock()
-        self.assertTrue(handler.check_db(str(self.tree_dir)))
-        handler._ArgHandler__error.assert_not_called()
+        with patch.object(handler, "_ArgHandler__error") as error:
+            self.assertTrue(handler.check_db(str(self.tree_dir)))
+            error.assert_not_called()
 
         cli_manager = CLIManager.__new__(CLIManager)
-        cli_manager._errordialog = Mock()
         cli_manager.db_loader = Mock()
         cli_manager.db_loader.read_file.return_value = True
-        cli_manager._post_load_newdb = Mock()
-        cli_manager._read_recent_file(str(self.tree_dir))
-        cli_manager._errordialog.assert_not_called()
+        with (
+            patch.object(cli_manager, "_errordialog") as dialog,
+            patch.object(cli_manager, "_post_load_newdb"),
+        ):
+            cli_manager._read_recent_file(str(self.tree_dir))
+            dialog.assert_not_called()
         cli_manager.db_loader.read_file.assert_called_once_with(
             str(self.tree_dir), None, None
         )
@@ -421,17 +424,15 @@ class DatabaseLockRemovalTest(unittest.TestCase):
     def test_downloaded_import_preserves_bytes_and_cleans_up_on_failure(self) -> None:
         """A failing plug-in must not keep a database or downloaded file open."""
         manager = CLIDbManager.__new__(CLIDbManager)
-        manager._create_new_db = Mock(return_value=(str(self.tree_dir), "Fictional"))
-        manager._CLIDbManager__start_cursor = Mock()
-        manager._CLIDbManager__end_cursor = Mock()
         user = Mock()
         database = Mock()
         data = b"\xff\x00\r\nFictional record"
-        response = BytesIO(data)
-        response.headers = {"Content-Length": str(len(data))}
-        paths = []
+        headers = Message()
+        headers["Content-Length"] = str(len(data))
+        response = addinfo(BytesIO(data), headers)
+        paths: list[Path] = []
 
-        def fail_import(target: Any, path: str, owner: Any) -> None:
+        def fail_import(target: object, path: str, owner: object) -> None:
             """Check that the complete file is closed before the plug-in reads it."""
             paths.append(Path(path))
             self.assertIs(target, database)
@@ -443,6 +444,13 @@ class DatabaseLockRemovalTest(unittest.TestCase):
         plugin.get_extension.return_value = "gpkg"
         plugin.get_import_function.return_value = fail_import
         with (
+            patch.object(
+                manager,
+                "_create_new_db",
+                return_value=(str(self.tree_dir), "Fictional"),
+            ),
+            patch.object(manager, "_CLIDbManager__start_cursor") as start_cursor,
+            patch.object(manager, "_CLIDbManager__end_cursor") as end_cursor,
             patch("gramps.cli.clidbman.BasePluginManager.get_instance") as plugins,
             patch("gramps.cli.clidbman.make_database", return_value=database),
             patch("gramps.cli.clidbman.urlopen", return_value=response),
@@ -453,18 +461,20 @@ class DatabaseLockRemovalTest(unittest.TestCase):
         self.assertTrue(response.closed)
         self.assertFalse(paths[0].exists())
         database.close.assert_called_once()
-        manager._CLIDbManager__end_cursor.assert_called_once()
+        start_cursor.assert_called_once()
+        end_cursor.assert_called_once()
 
     def test_short_download_never_creates_a_tree(self) -> None:
         """Reject incomplete transfers and avoid fetching unsupported extensions."""
         manager = CLIDbManager.__new__(CLIDbManager)
-        manager._create_new_db = Mock()
         user = Mock()
-        response = BytesIO(b"short")
-        response.headers = {"Content-Length": "80"}
+        headers = Message()
+        headers["Content-Length"] = "80"
+        response = addinfo(BytesIO(b"short"), headers)
         plugin = Mock()
         plugin.get_extension.return_value = "ged"
         with (
+            patch.object(manager, "_create_new_db") as create,
             patch("gramps.cli.clidbman.BasePluginManager.get_instance") as plugins,
             patch("gramps.cli.clidbman.urlopen", return_value=response) as fetch,
         ):
@@ -475,6 +485,6 @@ class DatabaseLockRemovalTest(unittest.TestCase):
                 )
                 self.assertEqual(result, (None, None))
         fetch.assert_called_once_with("https://example.invalid/in.ged", timeout=30)
-        manager._create_new_db.assert_not_called()
+        create.assert_not_called()
         user.notify_error.assert_called_once()
         self.assertTrue(response.closed)

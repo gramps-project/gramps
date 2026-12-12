@@ -32,7 +32,7 @@ import subprocess
 import threading
 import sys
 import importlib
-from typing import Any
+from typing import TYPE_CHECKING, Any
 import weakref
 from copy import deepcopy
 from dataclasses import dataclass
@@ -114,6 +114,10 @@ from gramps.gen.utils.pypi import (
 from gramps.gen.const import USER_PLUGINS, LIB_PATH
 from gramps.gen.constfunc import win
 from gramps.version import major_version
+
+if TYPE_CHECKING:
+    from gramps.gen.dbstate import DbState
+    from ..displaystate import DisplayState
 
 
 def _addon_has_newer_version(addon: dict[str, Any]) -> bool:
@@ -290,6 +294,15 @@ class ProjectRow(Gtk.ListBoxRow):
 # -------------------------------------------------------------------------
 class AddonPreparation:
     """Share native preparation between catalogue rows and retained update batches."""
+
+    dbstate: "DbState"
+    uistate: "DisplayState"
+    req: Requirements
+    _addon_preg: PluginRegister
+    _addon_pmgr: GuiPluginManager
+    _addon_window_open: bool
+    _addon_operation: object | None
+    _addon_completed: dict[tuple[str | None, str], tuple[Any, ...]]
 
     def _current_operation(self, token: object) -> None:
         """Stop further side effects when the native operation owner retires."""
@@ -1102,7 +1115,7 @@ class AddonManager(ManagedWindow, AddonPreparation):
         self.window.get_content_area().pack_start(book, True, True, 0)
 
         self.lb.set_sort_func(self.__sort_func)
-        self.lb.set_filter_func(self.__filter_func)
+        self.lb.set_filter_func(self.cb_filter_addon)
 
         self.show()
 
@@ -1442,7 +1455,7 @@ class AddonManager(ManagedWindow, AddonPreparation):
         else:
             return 0
 
-    def __filter_func(self, row):
+    def cb_filter_addon(self, row: Gtk.ListBoxRow) -> bool:
         """
         Filter the addons list according to the user selection.
         """
@@ -1866,7 +1879,7 @@ class PluginStatus(ManagedWindow):
 
         self.__pmgr = GuiPluginManager.get_instance()
         self.__preg = PluginRegister.get_instance()
-        self._diagnostic_readers = []
+        self._diagnostic_readers: list[PluginTrace] = []
         self._metadata_connections = []
         dialog = Gtk.Dialog(
             title="", transient_for=uistate.window, destroy_with_parent=True
@@ -2762,7 +2775,7 @@ class PluginTrace(ManagedWindow):
 
     def __init__(self, uistate: Any, track: list[int], data: Any, name: str) -> None:
         """Read a complete retained diagnostic and offer a separate safe report draft."""
-        self.diagnostic = (
+        self.diagnostic: PluginDiagnostic | None = (
             data
             if isinstance(data, PluginDiagnostic)
             else PluginDiagnostic.capture("load", name, None, failure=data)
@@ -2796,6 +2809,8 @@ class PluginTrace(ManagedWindow):
 
     def cb_response(self, dialog: Gtk.Dialog, response: int) -> None:
         """Keep report creation explicit and retain the local reader's original text."""
+        if self.diagnostic is None:
+            return
         if response == Gtk.ResponseType.APPLY:
             from ..logger._errorreportassistant import ErrorReportAssistant
 

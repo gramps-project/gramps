@@ -376,7 +376,7 @@ class ListView(NavigationView):
         node = bar.search_list.get_active_iter()
         choice = tuple(bar.search_model[node][:4]) if node is not None else None
         visible_columns = [column for column in self.column_order() if column[0]]
-        expanded = []
+        expanded: list[Any] = []
         if hasattr(getattr(self, "model", None), "get_node_from_iter"):
             self.list.map_expanded_rows(self.cb_capture_expanded_group, expanded)
         return {
@@ -1177,9 +1177,13 @@ class ListView(NavigationView):
                 with DbTxn("", _db) as trans:
                     try:
                         total = len(handles)
-                        for indx, item in enumerate(handles):
+                        for indx, (object_type, handle) in enumerate(handles):
                             result = self.remove_object_from_handle(
-                                *item, trans, in_use_prompt=False, parent=parent
+                                object_type,
+                                handle,
+                                trans,
+                                in_use_prompt=False,
+                                parent=parent,
                             )
                             if total:
                                 self.uistate.pulse_progressbar((indx + 1) / total)

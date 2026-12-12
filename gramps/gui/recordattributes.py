@@ -25,6 +25,7 @@
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 # -------------------------------------------------------------------------
@@ -152,7 +153,7 @@ def record_attribute_panel(
     page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
     kind = record.__class__.__name__
     database = manager.dbstate.db if manager is not None else None
-    if manager is not None:
+    if manager is not None and database is not None:
         controls = Gtk.FlowBox()
         controls.set_selection_mode(Gtk.SelectionMode.NONE)
         controls.set_column_spacing(8)
@@ -164,8 +165,13 @@ def record_attribute_panel(
             controls.add(
                 action_button(
                     label,
-                    lambda action=action: edit_record_attribute(
-                        manager, database, kind, record.handle, action=action
+                    partial(
+                        edit_record_attribute,
+                        manager,
+                        database,
+                        kind,
+                        record.handle,
+                        action=action,
                     ),
                     database.readonly,
                 )
@@ -197,7 +203,7 @@ def record_attribute_panel(
             card.pack_start(event_label(_("Private attribute")), False, False, 0)
         if kind not in ("Source", "Citation"):
             card.pack_start(event_evidence(attribute, links), False, False, 0)
-        if manager is not None:
+        if manager is not None and database is not None:
             target = RecordAttributeTarget(kind, record.handle, index - 1, snapshot)
             controls = Gtk.FlowBox()
             controls.set_selection_mode(Gtk.SelectionMode.NONE)
@@ -211,8 +217,14 @@ def record_attribute_panel(
             ):
                 control = action_button(
                     label,
-                    lambda target=target, action=action: edit_record_attribute(
-                        manager, database, kind, record.handle, target, action
+                    partial(
+                        edit_record_attribute,
+                        manager,
+                        database,
+                        kind,
+                        record.handle,
+                        target,
+                        action,
                     ),
                     database.readonly or unavailable,
                 )

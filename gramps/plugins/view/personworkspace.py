@@ -26,6 +26,7 @@
 #
 # -------------------------------------------------------------------------
 from collections.abc import Iterator
+from functools import partial
 from copy import deepcopy
 from dataclasses import dataclass
 import math
@@ -714,7 +715,7 @@ class PersonWorkspaceView(NavigationView):
         if manager is None or person is None:
             return
         if not hasattr(self, "_research_dialogs"):
-            self._research_dialogs = {}
+            self._research_dialogs: dict[tuple[int, PersonHandle], Gtk.Dialog] = {}
         key = (id(database), handle)
         existing = self._research_dialogs.get(key)
         if existing is not None:
@@ -1753,11 +1754,9 @@ class PersonWorkspaceView(NavigationView):
                         participation_card(
                             entry.participation,
                             database,
-                            lambda refs, database=database: self.detail_links(
-                                database, refs
-                            ),
-                            lambda target, database=database: edit_participation(
-                                self.uistate.viewmanager, database, target
+                            partial(self.detail_links, database),
+                            partial(
+                                edit_participation, self.uistate.viewmanager, database
                             ),
                             database.readonly,
                             self.uistate.viewmanager,

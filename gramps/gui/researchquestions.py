@@ -251,7 +251,7 @@ def question_context_panel(
             widget.show_all()
             return
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        seen = set()
+        seen: set[tuple[str, AnyHandle]] = set()
         try:
             current = database.get_note_from_handle(note.handle)
             if current is None or current.serialize() != snapshot:
@@ -287,7 +287,7 @@ def question_context_panel(
                 if owner is None:
                     text = _("Linked record unavailable: %s") % handle
                 else:
-                    notes = getattr(owner, "get_note_list", lambda: [])()
+                    notes: list[NoteHandle] = getattr(owner, "get_note_list", list)()
                     count = notes.count(note.handle)
                     text = (
                         glocale.translation.ngettext(

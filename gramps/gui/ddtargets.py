@@ -50,6 +50,10 @@ drag_dest_set(Gtk.DestDefaults.ALL,
 #
 # -------------------------------------------------------------------------
 import logging
+import pickle
+from typing import Any, cast
+
+from gramps.gen.types import AnyHandle
 
 log = logging.getLogger(".DdTargets")
 
@@ -62,7 +66,13 @@ class _DdType:
 
     _APP_ID_OFFSET = 40  # Starting value of app_ids
 
-    def __init__(self, container, drag_type, target_flags=0, app_id=None):
+    def __init__(
+        self,
+        container: "_DdTargets",
+        drag_type: str,
+        target_flags: int = Gtk.TargetFlags.SAME_APP,
+        app_id: int | None = None,
+    ) -> None:
         """Create a new DdType:
 
         drag_type: string holding the name of the type.
@@ -273,6 +283,70 @@ class _DdTargets:
 # Create the singleton instance.
 
 DdTargets = _DdTargets()
+
+
+def native_drop_rows(
+    context: Gdk.DragContext,
+    selection: Gtk.SelectionData,
+    *targets: _DdType | None,
+) -> list[tuple[str, int, Any, int | tuple[int, int]]]:
+    """Decode only a matching in-process record drag, before editing any rows."""
+    if not selection or not context or Gtk.drag_get_source_widget(context) is None:
+        return []
+    target = selection.get_target().name()
+    if not any(
+        entry is not None
+        and entry.target_flags & Gtk.TargetFlags.SAME_APP
+        and entry.drag_type == target
+        for entry in targets
+    ):
+        return []
+    payload = selection.get_data()
+    if not payload:
+        return []
+    try:
+        data = pickle.loads(payload)
+        rows = (
+            [pickle.loads(item) for item in data] if isinstance(data, list) else [data]
+        )
+    except (
+        pickle.UnpicklingError,
+        EOFError,
+        TypeError,
+        ValueError,
+        AttributeError,
+        ImportError,
+        IndexError,
+        OverflowError,
+    ):
+        return []
+    if any(
+        not isinstance(row, tuple)
+        or len(row) != 4
+        or row[0] != target
+        or not isinstance(row[1], int)
+        or not (
+            isinstance(row[3], int)
+            or (
+                isinstance(row[3], tuple)
+                and len(row[3]) == 2
+                and all(isinstance(index, int) for index in row[3])
+            )
+        )
+        for row in rows
+    ):
+        return []
+    return rows
+
+
+def native_drop_handle(
+    context: Gdk.DragContext, selection: Gtk.SelectionData, target: _DdType
+) -> AnyHandle | None:
+    """Accept one non-empty record handle, never a batch or a foreign type."""
+    rows = native_drop_rows(context, selection, target)
+    if len(rows) == 1 and isinstance(rows[0][2], str) and rows[0][2]:
+        return cast(AnyHandle, rows[0][2])
+    return None
 
 
 #

@@ -53,6 +53,10 @@ from gramps.gen.lib import (
     DNAAttribute,
     DNAMatch,
     DNATest,
+    Event,
+    EventRef,
+    EventRoleType,
+    EventType,
     Media,
     MediaRef,
     Note,
@@ -141,6 +145,44 @@ class PortableGedcomTest(unittest.TestCase):
         )
         return destination
 
+    def test_nested_exports_link_adoptions_per_person(self) -> None:
+        """A nested writer must not consume another person's adoption links."""
+        person = Person()
+        with DbTxn("Fictional adoptions", self.database) as transaction:
+            for role in (
+                EventRoleType.WITNESS,
+                EventRoleType.PRIMARY,
+                EventRoleType.PRIMARY,
+            ):
+                event = Event()
+                event.set_type(EventType.ADOPT)
+                reference = EventRef()
+                reference.set_reference_handle(
+                    self.database.add_event(event, transaction)
+                )
+                reference.set_role(role)
+                person.add_event_ref(reference)
+        writer = exportgedcom.GedcomWriter(self.database, self.user)
+        nested = exportgedcom.GedcomWriter(self.database, self.user)
+        output = io.StringIO()
+        writer.gedcom_file = output
+        nested.gedcom_file = io.StringIO()
+        with (
+            patch.object(
+                writer,
+                "_dump_event_stats",
+                side_effect=lambda *_args: nested._remaining_events(person),
+            ),
+            patch.object(writer, "_adoption_records") as links,
+        ):
+            writer._remaining_events(person)
+            links.assert_called_once_with(person, True)
+            self.assertEqual(output.getvalue().count("1 ADOP"), 2)
+            links.reset_mock()
+            no_events = Person()
+            writer._remaining_events(no_events)
+            links.assert_called_once_with(no_events, False)
+
     def test_gedcom_options_include_media_by_default(self) -> None:
         """Show the media option checked until the user deliberately clears it."""
         options = object.__new__(exportgedcom.GedcomOptionBox)
@@ -150,6 +192,7 @@ class PortableGedcomTest(unittest.TestCase):
             widget = options.get_option_box()
         self.addCleanup(widget.destroy)
         self.assertTrue(options.includes_media())
+        assert options.media_check is not None
         options.media_check.set_active(False)
         self.assertFalse(options.includes_media())
 
@@ -253,10 +296,10 @@ class PortableGedcomTest(unittest.TestCase):
                 """Keep the fixture database unfiltered."""
 
             def get_filtered_database(
-                self, database: SQLite, _progress: object
+                self, dbase: SQLite, progress: object = None, preview: bool = False
             ) -> SQLite:
                 """Return the fixture database unchanged."""
-                return database
+                return dbase
 
             def includes_media(self) -> bool:
                 """Simulate clearing Include copies of all local media files."""

@@ -171,6 +171,11 @@
                       <object class="GtkEntry" id="type-entry">
                         <property name="can-focus">True</property>
                         <property name="overwrite-mode">True</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="type-entry-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Internet address type</property>
+                          </object>
+                        </child>
                       </object>
                     </child>
                   </object>

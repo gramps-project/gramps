@@ -41,6 +41,7 @@ from ..const import PLACE_FORMATS, GRAMPS_LOCALE as glocale
 _ = glocale.translation.gettext
 from ..config import config
 from ..utils.location import get_location_list
+from ..utils.file import read_data_tree
 from ..lib import PlaceType
 from ..errors import ValidationError
 
@@ -160,24 +161,24 @@ class PlaceDisplay:
 
     def load_formats(self) -> None:
         """Publish a complete XML catalogue after every format has been read."""
-        dom = xml.dom.minidom.parse(PLACE_FORMATS)
-        try:
-            top = dom.getElementsByTagName("place_formats")
-            if not top:
-                raise ValidationError(_("Place format catalogue is missing."))
-            formats = []
-            for fmt in top[0].getElementsByTagName("format"):
-                name = fmt.attributes["name"].value
-                levels = fmt.attributes["levels"].value
-                language = fmt.attributes["language"].value
-                street = int(fmt.attributes["street"].value)
-                reverse = fmt.attributes["reverse"].value == "True"
-                formats.append(PlaceFormat(name, levels, language, street, reverse))
-            if not formats:
-                raise ValidationError(_("Place format catalogue is empty."))
-            self.set_formats(formats)
-        finally:
-            dom.unlink()
+        catalogue = read_data_tree(PLACE_FORMATS).getroot()
+        if catalogue is None or catalogue.tag != "place_formats":
+            raise ValidationError(_("Place format catalogue is missing."))
+        formats = []
+        for fmt in catalogue.iter("format"):
+            values = fmt.attrib
+            formats.append(
+                PlaceFormat(
+                    values["name"],
+                    values["levels"],
+                    values["language"],
+                    int(values["street"]),
+                    values["reverse"] == "True",
+                )
+            )
+        if not formats:
+            raise ValidationError(_("Place format catalogue is empty."))
+        self.set_formats(formats)
 
     @staticmethod
     def get_format_file_state() -> bytes | None:

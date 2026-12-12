@@ -40,7 +40,6 @@ import copy
 # SAX interface
 #
 # -------------------------------------------------------------------------
-from xml.sax import make_parser, SAXParseException
 from xml.sax.saxutils import escape
 
 # ------------------------------------------------------------------------
@@ -67,8 +66,9 @@ from .. import MenuOptions
 from ...utils.cast import get_type_converter
 
 
-def escxml(word):
-    return escape(word, {'"': "&quot;"})
+def escxml(word: str) -> str:
+    """Escape attribute values without normalising embedded line breaks or tabs."""
+    return escape(word, {'"': "&quot;", "\r": "&#13;", "\n": "&#10;", "\t": "&#9;"})
 
 
 # -------------------------------------------------------------------------
@@ -513,18 +513,9 @@ class OptionListCollection(_options.OptionListCollection):
                 % escxml(os.path.basename(option_list.get_output()))
             )
 
-    def parse(self):
-        """
-        Loads the :class:`OptionList` from the associated file, if it exists.
-        """
-        try:
-            if os.path.isfile(self.filename):
-                parser = make_parser()
-                parser.setContentHandler(OptionParser(self))
-                with open(self.filename, encoding="utf-8") as the_file:
-                    parser.parse(the_file)
-        except (IOError, OSError, SAXParseException):
-            pass
+    def parse(self) -> None:
+        """Read common settings and report modules together."""
+        self._read_options(OptionParser)
 
 
 # -------------------------------------------------------------------------
@@ -1054,18 +1045,9 @@ class DocOptionListCollection(_options.OptionListCollection):
     def init_common(self):
         pass
 
-    def parse(self):
-        """
-        Loads the :class:`OptionList` from the associated file, if it exists.
-        """
-        try:
-            if os.path.isfile(self.filename):
-                parser = make_parser()
-                parser.setContentHandler(DocOptionParser(self))
-                with open(self.filename, encoding="utf-8") as the_file:
-                    parser.parse(the_file)
-        except (IOError, OSError, SAXParseException):
-            pass
+    def parse(self) -> None:
+        """Read document generator options without report layout settings."""
+        self._read_options(DocOptionParser)
 
 
 # ------------------------------------------------------------------------

@@ -29,6 +29,7 @@
 # ------------------------------------------------------------------------
 import logging
 from time import monotonic
+from collections.abc import Generator
 from typing import Any
 
 # ------------------------------------------------------------------------
@@ -100,7 +101,7 @@ class NotRelated(tool.ActivePersonTool, ManagedWindow):
         self._source = 0
         self._in_batch = False
         self._reading = False
-        self._pending_iterators: list[object] = []
+        self._pending_iterators: list[Generator[tuple[str, Any], None, None]] = []
         self._run: dict[str, Any] | None = None
         self._revision = 0
         self._results_revision: int | None = None
@@ -282,7 +283,7 @@ class NotRelated(tool.ActivePersonTool, ManagedWindow):
             LOG.warning("Could not open the exact Not Related record")
             self.status.set_text(_("The selected record could not be opened."))
 
-    def selected_row(self) -> object | None:
+    def selected_row(self) -> Gtk.TreeModelRow | None:
         """Return one exact selected leaf without inferring a group action."""
         model, paths = self.treeSelection.get_selected_rows()
         return model[paths[0]] if len(paths) == 1 and model[paths[0]][5] else None
@@ -400,7 +401,7 @@ class NotRelated(tool.ActivePersonTool, ManagedWindow):
                 except StopIteration:
                     self.finish_search()
                     return False
-                if self._run is not run or self._closed:
+                if self._run is not run or self._closed or self.progress is None:
                     return False
                 if kind == "phase":
                     headers = {
@@ -430,7 +431,7 @@ class NotRelated(tool.ActivePersonTool, ManagedWindow):
                                 run["model"], run["model"].get_path(node)
                             )
                         )
-                if self._run is not run or self._closed:
+                if self._run is not run or self._closed or self.progress is None:
                     return False
                 self.progress.step()
                 # Native progress dispatches GTK events. Recheck all lifetimes

@@ -37,6 +37,11 @@
                         <property name="can-focus">True</property>
                         <property name="editable">False</property>
                         <property name="wrap-mode">word</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="gvtextview-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Research widget text</property>
+                          </object>
+                        </child>
                       </object>
                     </child>
                   </object>

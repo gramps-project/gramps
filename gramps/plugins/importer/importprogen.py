@@ -479,11 +479,24 @@ class ProgenOptions(ManagedWindow):
         """The menu name"""
         return (_("Main window"), _("Import Pro-Gen"))
 
+    @staticmethod
+    def name_tag_controls(builder: Glade) -> None:
+        """Distinguish each record type's import options for assistive tools."""
+        fields = {
+            "obj": _("Tag imported records"),
+            "text": _("Tag text"),
+            "fname": _("Include the import filename in the tag"),
+            "date": _("Include the import date in the tag"),
+        }
+        for kind in libprogen.TAGOBJECTS:
+            builder.name_control_row(f"tag_{kind}", fields)
+
     def _display(self) -> None:
         """organize Glade 'Import Pro-Gen' window"""
 
         # get the main window from glade
         self.glade = Glade("importprogen.glade")
+        self.name_tag_controls(self.glade)
         self.set_window(
             self.glade.toplevel, self.glade.get_object("title"), _("Import Pro-Gen")
         )
@@ -545,7 +558,6 @@ class ProgenOptions(ManagedWindow):
         )
 
         for obj in libprogen.TAGOBJECTS:
-            # populate object fields with values
             widget = self.glade.get_object("tag_%s_obj" % obj)
             self.tagobj_methods[obj] = MonitoredCheckbox(
                 widget,

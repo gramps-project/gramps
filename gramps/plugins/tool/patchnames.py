@@ -261,7 +261,7 @@ class PatchNames(NameBatchReview):
 
     def analyse_name(self, name: Any) -> dict[int, Any]:
         """Retain original extraction precedence and all surname components."""
-        actions = {}
+        actions: dict[int, tuple[Any, ...]] = {}
         first = name.get_first_name()
 
         old_prefix = []

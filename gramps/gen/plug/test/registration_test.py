@@ -101,11 +101,42 @@ class RegistrationIssueTest(unittest.TestCase):
         for version in ("6.1", "6.1.0", "7.0", "7.0.0"):
             with self.subTest(version=version):
                 self.assertTrue(valid_plugin_version(version))
-        for version in (None, "7.x", "7..0", "6.0", "6.1.99", "7.0.99", "7.1"):
-            with self.subTest(version=version):
-                self.assertFalse(valid_plugin_version(version))
+        for unsupported in (None, "7.x", "7..0", "6.0", "6.1.99", "7.0.99", "7.1"):
+            with self.subTest(version=unsupported):
+                self.assertFalse(valid_plugin_version(unsupported))
         self.scan(self.registration(gramps_target_version="6.1"))
         self.assertIsNotNone(self.registry.get_plugin("Fixture"))
+
+    def test_startup_order_and_blocked_dependencies(self) -> None:
+        """Respect registration order on each pass and reject partial activation."""
+        with patch.object(BasePluginManager, "_BasePluginManager__instance", 1):
+            manager = BasePluginManager()
+        entries = [
+            SimpleNamespace(id=key, depends_on=dependencies)
+            for key, dependencies in (
+                ("Last", ["First", "Middle"]),
+                ("Middle", ["First"]),
+                ("First", ["External"]),
+                ("Other", []),
+                ("After", ["Middle"]),
+            )
+        ]
+        selected = {entry.id for entry in entries}
+        with (
+            patch.object(self.registry, "filter_load_on_reg", return_value=entries),
+            patch.object(manager, "is_loaded", side_effect={"External"}.__contains__),
+            patch.object(manager, "load_plugin", return_value=object()) as load,
+        ):
+            manager.reg_plugins(str(self.root), load_on_reg=True, load_ids=selected)
+            self.assertEqual(
+                [call.args[0].id for call in load.call_args_list],
+                ["First", "Other", "Middle", "After", "Last"],
+            )
+            load.reset_mock()
+            entries[2].depends_on = ["Middle"]
+            with self.assertRaisesRegex(ImportError, "Last, Middle, First, After"):
+                manager.reg_plugins(str(self.root), load_on_reg=True, load_ids=selected)
+            load.assert_not_called()
 
     def test_install_supported_archive_formats(self) -> None:
         """Install valid base and desktop registrations into a temporary profile."""

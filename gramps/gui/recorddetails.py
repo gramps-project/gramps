@@ -24,6 +24,7 @@
 # -------------------------------------------------------------------------
 from copy import deepcopy
 from dataclasses import dataclass
+from functools import partial
 from typing import Any, Literal
 
 # -------------------------------------------------------------------------
@@ -165,15 +166,17 @@ def detail_controls(
     controls.set_selection_mode(Gtk.SelectionMode.NONE)
     controls.set_column_spacing(8)
     controls.set_row_spacing(6)
-    for title, action, unavailable in (
+    actions: tuple[tuple[str, DetailAction, bool], ...] = (
         (_("Edit detail"), "edit", False),
         (_("Remove from owner"), "remove", False),
         (_("Move earlier"), "up", target.index == 0),
         (_("Move later"), "down", target.index == len(target.values) - 1),
-    ):
+    )
+    for title, action, unavailable in actions:
         control = action_button(
             title,
-            lambda action=action: maintain_record_detail(
+            partial(
+                maintain_record_detail,
                 manager,
                 database,
                 target.kind,

@@ -22,7 +22,7 @@
 # -------------------------------------------------------------------------
 # Standard Python modules
 # -------------------------------------------------------------------------
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from copy import deepcopy
 import logging
 from time import monotonic
@@ -38,11 +38,13 @@ from gi.repository import Gdk, Gtk
 # -------------------------------------------------------------------------
 from gramps.gen.config import config
 from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.db import DbReadBase
 from gramps.gen.errors import HandleError, WindowActiveError
 from gramps.gen.plug import Gramplet
 from gramps.gen.proxy.cache import CacheProxyDb
 from gramps.gen.types import PrimaryObjectHandle
 from gramps.gen.utils.db import navigation_label
+from gramps.gui.listmodel import ListModel
 from gramps.gui.mediaattachments import attachment_edit_error
 from gramps.gui.utils import edit_object
 
@@ -60,19 +62,22 @@ class ReferenceGramplet(Gramplet):
     record_kind = "Person"
     edit_label = ""
     reference_label = ""
-    observed_kinds = ("person", "family", "event", "place")
+    observed_kinds: tuple[str, ...] = ("person", "family", "event", "place")
+    model: ListModel
+    build_gui: Callable[[], Gtk.TreeView]
+    get_has_data: Callable[[Any], bool]
 
     def init(self) -> None:
         """Keep original persistent columns beside explicit reference actions."""
         self._closed = False
-        self._owner_db = None
+        self._owner_db: DbReadBase | None = None
         self._revision = 0
-        self._run = None
-        self._snapshot = None
-        self._menu = None
+        self._run: dict[str, Any] | None = None
+        self._snapshot: dict[str, Any] | None = None
+        self._menu: Gtk.Menu | None = None
         self._publishing = False
-        self._config_signals = []
-        self.db = None
+        self._config_signals: list[int] = []
+        self.db: CacheProxyDb | None = None
         self.tree = self.build_gui()
         self.tree.set_search_column(1)
         self.tree.get_selection().connect("changed", self.cb_selection)
@@ -228,12 +233,15 @@ class ReferenceGramplet(Gramplet):
                 )
             )
         finally:
-            if reader is not None:
-                reader.close()
-            if self._run is run:
-                self._run = None
-                self.db = None
-            self.update_actions()
+            try:
+                close = getattr(reader, "close", None)
+                if close is not None:
+                    close()
+            finally:
+                if self._run is run:
+                    self._run = None
+                    self.db = None
+                self.update_actions()
 
     def append_row(
         self, run: dict[str, Any], values: list[str], entry: dict[str, Any]
@@ -278,7 +286,12 @@ class ReferenceGramplet(Gramplet):
             self.model.idmap = {}
             self.model.sel_iter = None
             self.model.connect_model()
-            if old is not None and old["root"] == run["root"] and key in run["rows"]:
+            if (
+                selected is not None
+                and old is not None
+                and old["root"] == run["root"]
+                and key in run["rows"]
+            ):
                 node = run["rows"][key]
                 replacement = run["model"].get_value(node, self.model.data_index)
                 if self.selection_signature(selected) == self.selection_signature(
@@ -604,7 +617,7 @@ class ReferenceGramplet(Gramplet):
         """Erase old-tree private readings before reconnecting native observers."""
         if self._closed:
             return
-        if self._owner_db is not db or not db.is_open():
+        if db is None or not db.is_open() or self._owner_db is not db:
             self.retire_results()
         self.disconnect_all()
         self._owner_db = db

@@ -103,13 +103,11 @@ def is_quartz():
     return False
 
 
-def has_display():
+def has_display() -> bool:
     """
     Tests to see if Python is currently running with gtk
     """
-    # FIXME: currently, Gtk.init_check() requires all strings
-    # in argv, and we might have unicode.
-    temp, sys.argv = sys.argv, sys.argv[:1]
+    arguments, sys.argv = sys.argv, sys.argv[:1]
     try:
         import gi
 
@@ -117,16 +115,14 @@ def has_display():
         gi.require_version("Gdk", "3.0")
         from gi.repository import Gtk
         from gi.repository import Gdk
-    except ImportError:
-        return False
 
-    try:
-        test = Gtk.init_check(temp) and Gdk.Display.get_default()
-        sys.argv = temp
-        return bool(test)
-    except:
-        sys.argv = temp
+        result = Gtk.init_check(arguments[:])
+        available = result[0] if isinstance(result, tuple) else result
+        return bool(available and Gdk.Display.get_default())
+    except Exception:
         return False
+    finally:
+        sys.argv = arguments
 
 
 # A couple of places add menu accelerators using <alt>, which doesn't

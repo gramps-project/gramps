@@ -215,6 +215,11 @@
                       </object>
                     </child>
                     <accelerator key="a" signal="activate" modifiers="GDK_CONTROL_MASK"/>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="add_del_place-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Add or remove the linked place</property>
+                      </object>
+                    </child>
                   </object>
                   <packing>
                     <property name="left-attach">4</property>
@@ -297,6 +302,11 @@
                         <property name="can-focus">True</property>
                         <property name="hexpand">True</property>
                         <property name="overwrite-mode">True</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="personal_events-entry-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Event type</property>
+                          </object>
+                        </child>
                       </object>
                     </child>
                   </object>
@@ -417,6 +427,11 @@
                         <property name="receives-default">True</property>
                         <property name="margin-end">1</property>
                         <property name="image-position">right</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="tag_button-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Edit tags</property>
+                          </object>
+                        </child>
                       </object>
                       <packing>
                         <property name="expand">False</property>

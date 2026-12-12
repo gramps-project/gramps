@@ -61,6 +61,8 @@ class DbReadBase:
     and must be implemented in the derived class as required.
     """
 
+    readonly: bool
+
     def __init__(self):
         """
         Create a new DbReadBase instance.

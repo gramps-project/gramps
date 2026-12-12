@@ -52,7 +52,7 @@ LOG = logging.getLogger(".Book")
 # SAX interface
 #
 # -------------------------------------------------------------------------
-from xml.sax import make_parser, handler
+from xml.sax import handler
 from xml.sax.saxutils import quoteattr
 from xml.sax.xmlreader import AttributesImpl
 
@@ -65,6 +65,7 @@ from ...const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
 from ...const import USER_DATA
+from ...utils.file import settings_parser
 from ...utils.configmanager import preserve_config_permissions, replace_config_file
 from ...utils.cast import get_type_converter_by_name, type_name
 from ..docgen import StyleSheet, StyleSheetList
@@ -241,7 +242,7 @@ class Book:
         self.paper_margins = None
         self.paper_format = None
         self.paper_output = None
-        self.item_list = []
+        self.item_list: list[BookItem] = []
         if obj:
             if exact_copy:
                 self.item_list = obj.item_list
@@ -794,8 +795,7 @@ class BookList:
                 text = content.decode(locale.getpreferredencoding(False))
             staged = copy.copy(self)
             staged.bookmap = {}
-            parser = make_parser()
-            parser.setFeature(handler.feature_external_ges, False)
+            parser = settings_parser()
             reader = BookParser(staged, self.dbase)
             parser.setContentHandler(reader)
             parser.parse(StringIO(text))

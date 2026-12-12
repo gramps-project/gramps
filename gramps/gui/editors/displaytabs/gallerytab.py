@@ -59,7 +59,7 @@ from gramps.gen.utils.file import (
 from gramps.gen.utils.thumbnails import get_thumbnail_image
 from gramps.gen.errors import HandleError, WindowActiveError
 from gramps.gen.mime import get_type, is_valid_type
-from ...ddtargets import DdTargets
+from ...ddtargets import DdTargets, native_drop_rows
 from .buttontab import ButtonTab
 from gramps.gen.const import THUMBSCALE
 from gramps.gen.const import GRAMPS_LOCALE as glocale
@@ -588,21 +588,11 @@ class GalleryTab(ButtonTab, DbGUIElement):
         If the selection data is define, extract the value from sel_data.data,
         and decide if this is a move or a reorder.
         """
-        if sel_data and sel_data.get_data():
-            sel_list = []
-            try:
-                rets = pickle.loads(sel_data.get_data())
-
-                # single dnd item
-                if isinstance(rets, tuple):
-                    sel_list.append(rets)
-
-                # multiple dnd items
-                elif isinstance(rets, list):
-                    for ret in rets:
-                        sel_list.append(pickle.loads(ret))
-
-                for sel in sel_list:
+        if sel_data and sel_data.get_data() and not self.dbstate.db.readonly:
+            if sel_data.get_target().name() != DdTargets.URI_LIST.drag_type:
+                for sel in native_drop_rows(
+                    context, sel_data, self._DND_TYPE, DdTargets.MEDIAOBJ
+                ):
                     mytype, selfid, obj, row_from = sel
 
                     # make sure this is the correct DND type for this object
@@ -635,21 +625,29 @@ class GalleryTab(ButtonTab, DbGUIElement):
                         self.get_data().append(oref)
                         self.changed = True
                         self.rebuild()
-                    elif self._DND_EXTRA and mytype == self._DND_EXTRA.drag_type:
-                        self.handle_extra_type(mytype, obj)
-            except pickle.UnpicklingError:
-                files = sel_data.get_uris()
+            else:
+                files = sel_data.get_uris() or []
                 for file in files:
-                    protocol, site, mfile, j, k, l = urlparse(file)
-                    if protocol == "file":
-                        name = url2pathname(mfile)
+                    try:
+                        parsed = urlparse(file)
+                        if parsed.scheme != "file" or parsed.netloc.lower() not in (
+                            "",
+                            "localhost",
+                        ):
+                            continue
+                        name = url2pathname(parsed.path)
+                    except (ValueError, OSError):
+                        continue
+                    if os.path.isabs(name) and os.path.isfile(name):
                         mime = get_type(name)
                         if not is_valid_type(mime):
-                            return
+                            continue
                         photo = Media()
                         self.uistate.set_busy_cursor(True)
-                        photo.set_checksum(create_checksum(name))
-                        self.uistate.set_busy_cursor(False)
+                        try:
+                            photo.set_checksum(create_checksum(name))
+                        finally:
+                            self.uistate.set_busy_cursor(False)
                         base_dir = str(media_path(self.dbstate.db))
                         if os.path.exists(base_dir):
                             name = relative_path(name, base_dir)
@@ -660,11 +658,11 @@ class GalleryTab(ButtonTab, DbGUIElement):
                         photo.set_description(root)
                         with DbTxn(_("Drag Media Object"), self.dbstate.db) as trans:
                             self.dbstate.db.add_media(photo, trans)
-                            oref = MediaRef()
-                            oref.set_reference_handle(photo.get_handle())
-                            self.get_data().append(oref)
-                            self.changed = True
-                    self.rebuild()
+                        oref = MediaRef()
+                        oref.set_reference_handle(photo.get_handle())
+                        self.get_data().append(oref)
+                        self.changed = True
+                        self.rebuild()
 
     def handle_extra_type(self, objtype, obj):
         pass

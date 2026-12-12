@@ -23,7 +23,7 @@
 # Standard Python modules
 # -------------------------------------------------------------------------
 from collections import Counter
-from collections.abc import Generator, Iterator
+from collections.abc import Generator
 from copy import deepcopy
 import hashlib
 import logging
@@ -85,19 +85,19 @@ class IdReorderReview(ManagedWindow):
         self._writing = False
         self._revision = 0
         self._source = 0
-        self._run = None
-        self._reader = None
-        self._plan = None
+        self._run: dict[str, Any] | None = None
+        self._reader: Generator[None, None, None] | None = None
+        self._plan: dict[str, Any] | None = None
         self._valid = False
-        self._handlers = []
+        self._handlers: list[tuple[Any, int]] = []
         self._config_handlers = []
         self._settings_retry = False
-        self._saved_formats = None
-        self._settings_context = None
+        self._saved_formats: tuple[tuple[str, str], ...] | None = None
+        self._settings_context: tuple[str, ...] | None = None
         self._persisting = False
         self._question = None
         self._recovery_required = False
-        self._outcomes = {}
+        self._outcomes: dict[str, str] = {}
         window = Gtk.Dialog(transient_for=owner.window)
         content = window.get_content_area()
         content.set_spacing(6)
@@ -351,7 +351,8 @@ class IdReorderReview(ManagedWindow):
             or self._settings_retry
         ):
             return
-        if compare and not self.current_plan():
+        plan = self._plan
+        if compare and (plan is None or not self.current_plan()):
             return
         self.cancel_read()
         self._outcomes.clear()
@@ -359,7 +360,9 @@ class IdReorderReview(ManagedWindow):
             "revision": self._revision,
             "options": self.options(),
             "prefixes": self.prefixes(),
-            "choices": deepcopy(self._plan["choices"]) if compare else {},
+            "choices": (
+                deepcopy(plan["choices"]) if compare and plan is not None else {}
+            ),
             "compare": compare,
             "categories": {},
             "rows": [],
@@ -409,7 +412,9 @@ class IdReorderReview(ManagedWindow):
                         self.update_actions()
                         return False
                     if run["compare"]:
-                        if self.fingerprint(run) != self.fingerprint(self._plan):
+                        if self._plan is None or self.fingerprint(
+                            run
+                        ) != self.fingerprint(self._plan):
                             self._valid = False
                             self.status.set_text(
                                 _(
@@ -490,7 +495,7 @@ class IdReorderReview(ManagedWindow):
             else _("Unchanged ID; native commit retained")
         )
 
-    def read_plan(self, run: dict[str, Any]) -> Iterator[None]:
+    def read_plan(self, run: dict[str, Any]) -> Generator[None, None, None]:
         """Reproduce handle order, exceptional rules, number formatting and duplicates."""
         for values in run["options"]:
             (
@@ -837,7 +842,8 @@ class IdReorderReview(ManagedWindow):
             and not self._recovery_required
             and not self._settings_retry
             and self.current(self._plan)
-            and bool(self._plan and self._plan["unsupported"])
+            and self._plan is not None
+            and bool(self._plan["unsupported"])
             and not self._plan["conflicts"]
         )
 
@@ -854,7 +860,8 @@ class IdReorderReview(ManagedWindow):
         """Retain custom backends through their explicitly chosen original route."""
         plan = self._plan
         if (
-            not self.current(plan)
+            plan is None
+            or not self.current(plan)
             or self._run is not None
             or self._writing
             or self._recovery_required
@@ -1107,7 +1114,7 @@ class IdReorderReview(ManagedWindow):
                 raise HandleError(_("Prefix preferences changed during this save."))
             if changed:
                 saved = config.save_with_result()
-                if not self.settings_owned():
+                if self._settings_context is None or not self.settings_owned():
                     raise HandleError(_("Prefix preferences changed during this save."))
                 preferences = self._settings_context[len(PREFIX_KEYS) :]
                 database_prefixes = tuple(
@@ -1246,7 +1253,7 @@ class IdReorderReview(ManagedWindow):
         if self._run is not None:
             self._run["cancelled"] = True
             self._run = None
-        if reader is not None and not reader.gi_running:
+        if reader is not None and not getattr(reader, "gi_running", False):
             reader.close()
 
     def close(self, *args: Any) -> bool:

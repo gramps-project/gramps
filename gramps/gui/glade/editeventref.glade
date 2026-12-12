@@ -164,6 +164,11 @@
                       <object class="GtkEntry" id="eer_role_combo-entry">
                         <property name="can-focus">True</property>
                         <property name="overwrite-mode">True</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="eer_role_combo-entry-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Event role</property>
+                          </object>
+                        </child>
                       </object>
                     </child>
                   </object>
@@ -369,6 +374,11 @@
                             <property name="can-focus">False</property>
                           </object>
                         </child>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="add_del_place-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Add or remove the linked place</property>
+                          </object>
+                        </child>
                       </object>
                       <packing>
                         <property name="left-attach">2</property>
@@ -450,6 +460,11 @@
                           <object class="GtkEntry" id="eer_type_combo-entry">
                             <property name="can-focus">True</property>
                             <property name="overwrite-mode">True</property>
+                            <child internal-child="accessible">
+                              <object class="AtkObject" id="eer_type_combo-entry-atkobject">
+                                <property name="AtkObject::accessible-name" translatable="yes">Event type</property>
+                              </object>
+                            </child>
                           </object>
                         </child>
                       </object>
@@ -503,6 +518,11 @@
                         <property name="receives-default">True</property>
                         <property name="margin-end">1</property>
                         <property name="image-position">right</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="tag_button-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Edit tags</property>
+                          </object>
+                        </child>
                       </object>
                       <packing>
                         <property name="left-attach">2</property>

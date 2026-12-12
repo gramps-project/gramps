@@ -39,6 +39,7 @@ from gi.repository import Gdk, Gtk
 # -------------------------------------------------------------------------
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.lib.datebase import DateBase
+from gramps.gen.types import PrimaryObjectHandle
 from gramps.gen.datehandler import displayer
 from gramps.gen.utils.db import navigation_label
 from gramps.gui.clipboard import obj2icon, obj2target
@@ -89,8 +90,8 @@ class Backlinks(ReferenceGramplet):
         """Keep the existing root-type constructor and nine native registrations."""
         self.__classname = classname
         self.root_kind = classname
-        self.date_column = None
-        self._drag_entry = None
+        self.date_column: Gtk.TreeViewColumn | None = None
+        self._drag_entry: dict[str, Any] | None = None
         super().__init__(gui, nav_group)
 
     def build_gui(self) -> PersistentTreeView:
@@ -125,7 +126,7 @@ class Backlinks(ReferenceGramplet):
         run["have_dates"] = False
         if root is None:
             return
-        occurrences = {}
+        occurrences: dict[tuple[str, PrimaryObjectHandle], int] = {}
         reader = iter(run["db"].find_backlink_handles(run["root"]))
         try:
             for kind, handle in reader:
@@ -196,7 +197,8 @@ class Backlinks(ReferenceGramplet):
 
     def publish_content(self, run: dict[str, Any]) -> None:
         """Show the original Date column only after complete dated-owner discovery."""
-        self.date_column.set_visible(run["have_dates"])
+        if self.date_column is not None:
+            self.date_column.set_visible(run["have_dates"])
 
     def get_has_data(self, active: Any) -> bool:
         """Retain native inactive-instance visibility without collecting all owners."""

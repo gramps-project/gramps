@@ -317,6 +317,11 @@
                         <property name="can-focus">True</property>
                         <property name="hexpand">True</property>
                         <property name="overwrite-mode">True</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="genome_build-entry-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Genome build</property>
+                          </object>
+                        </child>
                       </object>
                     </child>
                   </object>

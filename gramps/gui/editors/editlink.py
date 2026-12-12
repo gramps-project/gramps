@@ -95,12 +95,12 @@ class EditLink(ManagedWindow):
         self.dbstate = dbstate
         self.db = dbstate.db
         self._db_path = self.db.get_dbname()
-        self.simple_access = SimpleAccess(self.db)
-        self.callback = callback
+        self.simple_access: SimpleAccess | None = SimpleAccess(self.db)
+        self.callback: Callable[[str], bool | None] | None = callback
         self._retired = False
         self._publishing = False
         self._publication_uncertain = False
-        self._drafts = {}
+        self._drafts: dict[int, str] = {}
         self._draft_type = WEB
         self._revision = 0
         self._setting_fields = False
@@ -240,6 +240,8 @@ class EditLink(ManagedWindow):
                 try:
                     target = self._target(uri)
                     if target is not None:
+                        if self.simple_access is None:
+                            return
                         message = self.simple_access.display(*parsed)
                         valid = True
                     else:
@@ -399,7 +401,7 @@ class EditLink(ManagedWindow):
         if not self.ok_button.get_sensitive():
             return
         token = self._token()
-        if not self._token_current(token):
+        if not self._token_current(token) or self.callback is None:
             return
         self._publishing = True
         try:

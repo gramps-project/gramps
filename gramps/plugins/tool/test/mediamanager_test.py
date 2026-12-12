@@ -43,8 +43,9 @@ from gi.repository import Gtk
 #
 # -------------------------------------------------------------------------
 from gramps.gen.db import DbTxn
-from gramps.gen.errors import HandleError
 from gramps.gen.lib import Media
+from gramps.gen.types import MediaHandle
+from gramps.gui.managedwindow import ManagedWindow
 from gramps.plugins.db.dbapi.sqlite import SQLite
 from gramps.plugins.tool.mediamanager import (
     BatchAbortedError,
@@ -53,6 +54,7 @@ from gramps.plugins.tool.mediamanager import (
     Convert2Rel,
     ImagesNotIncluded,
     MediaMan,
+    MediaManOptions,
     PathChange,
     PostCommitRefreshError,
     ReviewedPlanError,
@@ -63,9 +65,10 @@ class FakeDbState:
     """Provide a current-tree identity for the isolated tool fixture."""
 
     def __init__(self, db: SQLite) -> None:
-        self.db = db
+        self.db: object = db
 
-    def is_open(self):
+    def is_open(self) -> bool:
+        """Keep the fixture open when swapping the active database."""
         return True
 
 
@@ -86,7 +89,7 @@ class MediaManagerReviewTest(unittest.TestCase):
         media_id: str,
         path: str,
         description: str = "Fictional description",
-    ) -> str:
+    ) -> MediaHandle:
         """Insert one fictional media record and return its handle."""
         media = Media()
         media.set_gramps_id(media_id)
@@ -115,12 +118,41 @@ class MediaManagerReviewTest(unittest.TestCase):
         operation = ImagesNotIncluded(self.db, None, dbstate=self.dbstate)
         return operation, image_directory
 
-    def media(self, handle: str) -> Media | None:
-        """Return a media record, or None if it no longer exists."""
-        try:
-            return self.db.get_media_from_handle(handle)
-        except HandleError:
-            return None
+    def media(self, handle: MediaHandle) -> Media:
+        """Require a surviving fictional media record."""
+        record = self.db.get_media_from_handle(handle)
+        if record is None:
+            self.fail("Missing fictional media record")
+        return record
+
+    def test_assistant_retires_review_when_tree_changes(self) -> None:
+        """Exercise the real assistant and operations without registering a window."""
+        state = Mock(db=self.db)
+        state.is_open.return_value = True
+        user = SimpleNamespace(uistate=Mock(busy=False))
+        with (
+            patch.object(ManagedWindow, "__init__", return_value=None),
+            patch.object(ManagedWindow, "set_window"),
+            patch.object(ManagedWindow, "setup_configs"),
+            patch.object(ManagedWindow, "show"),
+            patch.object(ManagedWindow, "clean_up"),
+        ):
+            manager = MediaMan(state, user, MediaManOptions, "MediaMan")
+            try:
+                self.assertTrue(manager.same_tree())
+                self.assertEqual(len(manager.batch_ops), 4)
+                for operation in manager.batch_ops:
+                    self.assertIs(operation.dbstate, state)
+                    operation.prepared = True
+                state.db = object()
+                manager.cb_tree_changed()
+                self.assertFalse(manager.same_tree())
+                self.assertFalse(
+                    any(operation.prepared for operation in manager.batch_ops)
+                )
+            finally:
+                manager.clean_up()
+                manager.assistant.destroy()
 
     def test_preview_applies_literal_path_and_keeps_file_and_metadata(self) -> None:
         """The reviewed destination changes only the media record path."""
@@ -566,13 +598,13 @@ class MediaManagerReviewTest(unittest.TestCase):
         tool._applying = False
         tool._closed = False
         tool._retired = False
-        tool.same_tree = lambda: True
         tool.assistant = Mock()
         tool.conclusion = Mock()
         operation = Mock()
         operation.run_tool.side_effect = RuntimeError("fictional scan failure")
 
-        MediaMan.execute_apply(tool, operation)
+        with patch.object(tool, "same_tree", return_value=True):
+            MediaMan.execute_apply(tool, operation)
 
         self.assertEqual(
             events,

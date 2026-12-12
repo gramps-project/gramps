@@ -30,15 +30,21 @@ General option handling, including saving and parsing.
 # Python modules
 #
 # -------------------------------------------------------------------------
+from copy import copy
+import hashlib
+from io import BytesIO
+import logging
 import os
 import sys
+from tempfile import TemporaryDirectory
+from typing import Any
 
 # -------------------------------------------------------------------------
 #
 # SAX interface
 #
 # -------------------------------------------------------------------------
-from xml.sax import make_parser, handler, SAXParseException
+from xml.sax import handler, SAXException
 from xml.sax.saxutils import quoteattr
 
 # -------------------------------------------------------------------------
@@ -49,9 +55,12 @@ from xml.sax.saxutils import quoteattr
 from ..const import GRAMPS_LOCALE as glocale
 from ..plug import BasePluginManager
 from ..utils.cast import get_type_converter
+from ..utils.configmanager import preserve_config_permissions, replace_config_file
+from ..utils.file import settings_parser
 from .menu import Menu
 
 PLUGMAN = BasePluginManager.get_instance()
+LOG = logging.getLogger(__name__)
 
 _ = glocale.translation.gettext
 
@@ -140,6 +149,8 @@ class OptionListCollection:
         """
 
         self.filename = os.path.expanduser(filename)
+        self.load_error: Exception | None = None
+        self._signature: bytes | None = None
         self.option_list_map = {}
         self.docgen_names = PLUGMAN.get_docgen_names()
         self.init_common()
@@ -201,11 +212,46 @@ class OptionListCollection:
         Stub function for common options. Overridden by reports.
         """
 
-    def save(self):
-        """
-        Saves the current OptionListCollection to the associated file.
-        """
-        with open(self.filename, "w", encoding="utf-8") as file:
+    def save(self) -> None:
+        """Publish only complete settings without overwriting unreadable or stale files."""
+        if self.load_error is not None:
+            LOG.warning(
+                "Preserving an unreadable options file; settings were not saved"
+            )
+            return
+        target = os.path.realpath(self.filename)
+        with TemporaryDirectory(
+            prefix=".gramps-options-", dir=os.path.dirname(target)
+        ) as folder:
+            staged = os.path.join(folder, "options.xml")
+            with open(staged, "xb"):
+                pass
+            preserve_config_permissions(staged, target)
+            self._write_options(staged)
+            with open(staged, "rb") as stream:
+                payload = stream.read()
+            try:
+                settings_parser().parse(BytesIO(payload))
+            except SAXException as error:
+                raise ValueError(
+                    _("The options contain invalid XML characters.")
+                ) from error
+            try:
+                with open(target, "rb") as stream:
+                    current = hashlib.sha256(stream.read()).digest()
+            except FileNotFoundError:
+                current = None
+            if current != self._signature:
+                LOG.warning(
+                    "Preserving externally changed options; reopen before saving"
+                )
+                return
+            replace_config_file(staged, target)
+            self._signature = hashlib.sha256(payload).digest()
+
+    def _write_options(self, filename: str) -> None:
+        """Serialise the collection to a private, same-filesystem staging file."""
+        with open(filename, "w", encoding="utf-8") as file:
             file.write('<?xml version="1.0" encoding="utf-8"?>\n')
             file.write("<options>\n")
 
@@ -213,7 +259,7 @@ class OptionListCollection:
 
             for module_name in sorted(self.get_module_names()):  # enable a diff
                 option_list = self.get_option_list(module_name)
-                module_docgen_opts = {}
+                module_docgen_opts: dict[str, list[tuple[str, Any]]] = {}
                 for docgen_name in self.docgen_names:
                     module_docgen_opts[docgen_name] = []
                 file.write(f"<module name={quoteattr(module_name)}>\n")
@@ -255,17 +301,41 @@ class OptionListCollection:
 
             file.write("</options>\n")
 
-    def parse(self):
-        """
-        Loads the OptionList from the associated file, if it exists.
-        """
+    def parse(self) -> None:
+        """Load the tool options with their native parser."""
+        self._read_options(OptionParser)
+
+    def _read_options(self, reader_type: type["OptionParser"]) -> None:
+        """Publish both common and per-module choices only after a complete read."""
         try:
-            if os.path.isfile(self.filename):
-                parser = make_parser()
-                parser.setContentHandler(OptionParser(self))
-                parser.parse(self.filename)
-        except (IOError, OSError, SAXParseException):
-            pass
+            try:
+                with open(self.filename, "rb") as stream:
+                    payload = stream.read()
+            except FileNotFoundError:
+                payload = None
+            staged = copy(self)
+            staged.option_list_map = {}
+            staged.init_common()
+            if payload is not None:
+                parser = settings_parser()
+                parser.setContentHandler(reader_type(staged))
+                parser.parse(BytesIO(payload))
+            staged._signature = (
+                hashlib.sha256(payload).digest() if payload is not None else None
+            )
+            staged.load_error = None
+            self.__dict__.update(vars(staged))
+        except (
+            OSError,
+            SAXException,
+            ValueError,
+            TypeError,
+            LookupError,
+            AttributeError,
+            OverflowError,
+        ) as error:
+            self.load_error = error
+            LOG.warning("Could not load all plug-in options (%s)", type(error).__name__)
 
 
 # -------------------------------------------------------------------------
@@ -293,12 +363,19 @@ class OptionParser(handler.ContentHandler):
         self.odict = None
         self.an_o = None
         self.list_class = OptionList
+        self.root_seen = False
 
     def startElement(self, name, attrs):
         """
         Overridden class that handles the start of a XML element
         """
         tag = name
+        if not self.root_seen:
+            if tag not in ("options", "reports", "report", "module"):
+                raise SAXException(
+                    _("The options file has an unexpected root element.")
+                )
+            self.root_seen = True
         if tag in ("report", "module"):
             self.mname = attrs["name"]
             self.option_list = self.list_class()

@@ -63,7 +63,7 @@ class EditPlaceFormat(ManagedWindow):
         """Open detached global format drafts for explicit acceptance or discard."""
         self.title = _("Place Format Editor")
         ManagedWindow.__init__(self, uistate, track, EditPlaceFormat)
-        self.callback = callback
+        self.callback: Callable[[], None] | None = callback
         self.dbstate = dbstate
         self._db = dbstate.db
         self._db_path = self._db.get_dbname()
@@ -113,7 +113,7 @@ class EditPlaceFormat(ManagedWindow):
         self.top.get_object("levels").connect("validate", self.cb_validate)
         self.window.connect("response", self.cb_response)
         self.window.connect("destroy", self.cb_retire)
-        self.model = None
+        self.model: ListModel
         self.current_format = None
         try:
             self._file_baseline = _pd.get_format_file_state()

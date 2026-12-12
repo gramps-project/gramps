@@ -27,6 +27,8 @@
 #
 # -------------------------------------------------------------------------
 from __future__ import annotations
+from typing import Literal, overload
+
 from ..const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
@@ -352,6 +354,26 @@ def __convert_float_val(val: str, typedeg: str = "lat") -> float | None:
 # conversion function
 #
 # -------------------------------------------------------------------------
+
+
+@overload
+def conv_lat_lon(
+    latitude: str,
+    longitude: str,
+    format: Literal["D.D4", "D.D8", "RT90", "DEG", "DEG-:", "GEDCOM"] = "D.D4",
+) -> tuple[str, str] | tuple[None, None]: ...
+
+
+@overload
+def conv_lat_lon(
+    latitude: str, longitude: str, format: Literal["ISO-D", "ISO-DM", "ISO-DMS"]
+) -> str | None: ...
+
+
+@overload
+def conv_lat_lon(
+    latitude: str, longitude: str, format: str
+) -> str | None | tuple[str, str] | tuple[None, None]: ...
 
 
 def conv_lat_lon(

@@ -42,6 +42,7 @@ from gi.repository import GLib
 #
 # -------------------------------------------------------------------------
 from ...utils import is_right_click
+from ...ddtargets import native_drop_rows
 from .embeddedlist import EmbeddedList, TEXT_COL, MARKUP_COL, ICON_COL
 
 
@@ -182,13 +183,9 @@ class GroupEmbeddedList(EmbeddedList):
         If the selection data is define, extract the value from sel_data.data,
         and decide if this is a move or a reorder.
         """
-        if sel_data and sel_data.get_data():
-            # make sure data = 1 row
-            # pickle.loads(sel_data.data)[3] = 0
-            try:
-                mytype, selfid, obj, row_from = pickle.loads(sel_data.get_data())
-            except ValueError:
-                return
+        rows = native_drop_rows(context, sel_data, self._DND_TYPE, self._DND_EXTRA)
+        if len(rows) == 1:
+            mytype, selfid, obj, row_from = rows[0]
 
             # make sure this is the correct DND type for this object
             if mytype == self._DND_TYPE.drag_type:

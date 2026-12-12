@@ -308,6 +308,11 @@
                     <property name="visible">True</property>
                     <property name="can-focus">True</property>
                     <property name="receives-default">True</property>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="tag_button-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Edit tags</property>
+                      </object>
+                    </child>
                   </object>
                   <packing>
                     <property name="left-attach">2</property>

@@ -23,7 +23,7 @@
 # Standard Python modules
 # -------------------------------------------------------------------------
 import logging
-from collections.abc import Generator, Iterator
+from collections.abc import Callable, Generator, Iterator
 from time import monotonic
 from typing import Any
 
@@ -37,6 +37,7 @@ from gi.repository import Gdk, GLib, Gtk
 # -------------------------------------------------------------------------
 from gramps.gen.config import config
 from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.db import DbReadBase
 from gramps.gen.datehandler import get_date
 from gramps.gen.display.name import displayer as name_displayer
 from gramps.gen.errors import HandleError, WindowActiveError
@@ -61,15 +62,15 @@ class LineageGramplet(Gramplet):
     def init(self) -> None:
         """Reuse native tree columns and expose complete reading actions."""
         self._closed = False
-        self._owner_db = None
+        self._owner_db: DbReadBase | None = None
         self._revision = 0
-        self._run = None
-        self._snapshot = None
-        self._readers = []
-        self._copy = None
+        self._run: dict[str, Any] | None = None
+        self._snapshot: dict[str, Any] | None = None
+        self._readers: list[LineageOccurrence] = []
+        self._copy: dict[str, Any] | None = None
         self._copy_source = 0
         self.menu = None
-        self._config_signals = []
+        self._config_signals: list[int] = []
         self.gui.WIDGET = self.build_gui()
         container = self.gui.get_container_widget()
         container.remove(self.gui.textview)
@@ -231,7 +232,7 @@ class LineageGramplet(Gramplet):
                 self._run = None
             self.update_actions()
 
-    def read_tree(self, run: dict[str, Any]) -> Iterator[None]:
+    def read_tree(self, run: dict[str, Any]) -> Generator[None, None, None]:
         """Traverse branch-local paths iteratively, preserving repeated people."""
         if not run["root"] or (run["limit"] is not None and run["limit"] < 1):
             return
@@ -504,7 +505,12 @@ class LineageGramplet(Gramplet):
         self.edit_button.set_sensitive(person)
         self.active_button.set_sensitive(person)
         self.copy_button.set_sensitive(
-            bool(same_tree and self._snapshot["count"] and self._copy is None)
+            bool(
+                same_tree
+                and self._snapshot
+                and self._snapshot["count"]
+                and self._copy is None
+            )
         )
         for reader in tuple(self._readers):
             reader.update_actions()
@@ -526,6 +532,7 @@ class LineageGramplet(Gramplet):
         if (
             entry is None
             or "Person" not in entry["targets"]
+            or self._snapshot is None
             or not self.current(self._snapshot)
             or self.uistate.busy
         ):
@@ -562,6 +569,7 @@ class LineageGramplet(Gramplet):
         if (
             entry is not None
             and "Person" in entry["targets"]
+            and self._snapshot is not None
             and self.current(self._snapshot)
             and not self.uistate.busy
         ):
@@ -777,7 +785,7 @@ class LineageGramplet(Gramplet):
             self._run = None
         super().interrupt(*args)
         generator = getattr(self, "_generator", None)
-        if getattr(generator, "gi_running", True) is False:
+        if generator is not None and getattr(generator, "gi_running", True) is False:
             generator.close()
         if not self._closed:
             self.update_actions()
@@ -812,6 +820,8 @@ class LineageGramplet(Gramplet):
             self.update_actions()
             super().update(*args)
 
+    get_has_data: Callable[[PersonHandle | None], bool]
+
     def update_has_data(self) -> None:
         """Retain the registered native has-data behaviour for inactive instances."""
         self.set_has_data(self.get_has_data(self.get_active("Person")))
@@ -820,7 +830,7 @@ class LineageGramplet(Gramplet):
         """Erase private old-tree content before reconnecting a new database."""
         if self._closed:
             return
-        if self._owner_db is not db or not db.is_open():
+        if db is None or not db.is_open() or self._owner_db is not db:
             self.retire_results()
         self.disconnect_all()
         self._owner_db = db
@@ -984,8 +994,8 @@ class LineageOccurrence(ManagedWindow):
             return
         self._closed = True
         self.detail.get_buffer().set_text("")
-        self.entry = None
-        self.snapshot = None
+        self.entry = {}
+        self.snapshot = {}
         if self in self.owner._readers:
             self.owner._readers.remove(self)
         ManagedWindow.close(self, *args)

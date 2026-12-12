@@ -88,7 +88,7 @@ class Children(ReferenceGramplet):
         """Visit every Family/ChildRef in saved order without biological filtering."""
         if root is None:
             return
-        if self.root_kind == "Family":
+        if isinstance(root, Family):
             owner = self.capture_owner(run, "Family", root, None)
             yield from self.read_family(run, root, owner, None)
             return
@@ -114,11 +114,11 @@ class Children(ReferenceGramplet):
         spouse: Person | None,
     ) -> Iterator[None]:
         """Capture exact parent slots and ordered references, retaining repeated children."""
-        references = []
+        snapshots = []
         for reference in family.get_child_ref_list():
-            references.append(deepcopy(reference.serialize()))
+            snapshots.append(deepcopy(reference.serialize()))
             yield None
-        references = tuple(references)
+        references = tuple(snapshots)
         for index, reference in enumerate(family.get_child_ref_list()):
             target = FamilyChild.capture(family, index, references)
             child = self.record(self.db, "Person", reference.ref)
@@ -239,7 +239,7 @@ class Children(ReferenceGramplet):
         """Keep native tab visibility based on actual saved ChildRefs."""
         if active is None:
             return False
-        if self.root_kind == "Family":
+        if isinstance(active, Family):
             return bool(active.get_child_ref_list())
         for handle in active.get_family_handle_list():
             family = self.record(self.dbstate.db, "Family", handle)

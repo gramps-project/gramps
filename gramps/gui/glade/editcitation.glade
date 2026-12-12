@@ -274,6 +274,11 @@
                 <property name="can-focus">True</property>
                 <property name="receives-default">True</property>
                 <property name="relief">none</property>
+                <child internal-child="accessible">
+                  <object class="AtkObject" id="add_del_source-atkobject">
+                    <property name="AtkObject::accessible-name" translatable="yes">Add or remove the citation source</property>
+                  </object>
+                </child>
               </object>
               <packing>
                 <property name="left-attach">2</property>
@@ -310,6 +315,11 @@
                     <property name="can-focus">True</property>
                     <property name="receives-default">True</property>
                     <property name="relief">none</property>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="select_source-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Select an existing source</property>
+                      </object>
+                    </child>
                   </object>
                   <packing>
                     <property name="expand">False</property>
@@ -382,6 +392,11 @@
                 <property name="visible">True</property>
                 <property name="can-focus">True</property>
                 <property name="receives-default">True</property>
+                <child internal-child="accessible">
+                  <object class="AtkObject" id="tag_button-atkobject">
+                    <property name="AtkObject::accessible-name" translatable="yes">Edit tags</property>
+                  </object>
+                </child>
               </object>
               <packing>
                 <property name="left-attach">2</property>

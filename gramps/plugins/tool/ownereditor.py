@@ -115,12 +115,14 @@ class OwnerEditor(tool.Tool, ManagedWindow):
         self._db_path = self.db.get_save_path()
         original = self.db.get_researcher()
         self._owner_baseline = copy.deepcopy(original.serialize())
-        self.owner = Researcher(original)
+        self.owner: Researcher | None = Researcher(original)
         self.display()
         self._db_signal = dbstate.connect("database-changed", self.cb_tree_changed)
 
     def display(self) -> None:
         """Bind the original nine controls and separate tree/preference actions."""
+        if self.owner is None:
+            return
         # get the main window from glade
         topDialog = Glade()
 
@@ -207,7 +209,7 @@ class OwnerEditor(tool.Tool, ManagedWindow):
         """Apply only a fresh writable-tree draft through the native metadata API."""
         if self._prefs_busy or self._apply_uncertain:
             return
-        if not self._current(writable=True):
+        if self.owner is None or not self._current(writable=True):
             ErrorDialog(
                 _("Cannot update database owner"),
                 _(
@@ -311,6 +313,8 @@ class OwnerEditor(tool.Tool, ManagedWindow):
 
     def copy_preferences(self) -> None:
         """Save the nine captured draft fields separately with bounded rollback."""
+        if self.owner is None:
+            return
         try:
             before = tuple(config.get(key) for key in config_keys)
             values = tuple(self.owner.get())

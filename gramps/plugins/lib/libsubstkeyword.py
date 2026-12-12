@@ -1308,7 +1308,7 @@ if __name__ == "__main__":
             if main.is_a():
                 main.parse_format(_in)
             elif sepa.is_a():
-                sepa.parse_format(main)
+                sepa.parse_format()
             elif _in.this == "$":
                 _in.step()
                 main.add_variable(test.parse_format(testing_what))

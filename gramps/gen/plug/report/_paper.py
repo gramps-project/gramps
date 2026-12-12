@@ -32,13 +32,14 @@ from __future__ import annotations
 # -------------------------------------------------------------------------
 from ..docgen import PaperSize
 from ...const import PAPERSIZE
+from ...utils.file import settings_parser
 
 # -------------------------------------------------------------------------
 #
 # Try to abstract SAX1 from SAX2
 #
 # -------------------------------------------------------------------------
-from xml.sax import make_parser, handler, SAXParseException
+from xml.sax import handler, SAXException
 
 # -------------------------------------------------------------------------
 #
@@ -78,12 +79,12 @@ class PageSizeParser(handler.ContentHandler):
 #
 # -------------------------------------------------------------------------
 try:
-    parser = make_parser()
+    parser = settings_parser()
     parser.setContentHandler(PageSizeParser(paper_sizes))
-    with open(PAPERSIZE) as the_file:
+    with open(PAPERSIZE, "rb") as the_file:
         parser.parse(the_file)
     paper_sizes.append(PaperSize("Custom Size", -1, -1))  # always in English
-except (IOError, OSError, SAXParseException):
+except (OSError, SAXException, KeyError, ValueError):
     paper_sizes = [
         PaperSize("Letter", 27.94, 21.59),
         PaperSize("Legal", 35.56, 21.59),

@@ -781,7 +781,7 @@
               </packing>
             </child>
             <child>
-              <object class="GtkLabel" id="evant_lbl">
+              <object class="GtkLabel" id="event_lbl">
                 <property name="visible">True</property>
                 <property name="can-focus">False</property>
                 <property name="halign">start</property>

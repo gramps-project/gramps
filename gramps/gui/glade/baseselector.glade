@@ -105,6 +105,11 @@
                     <child internal-child="selection">
                       <object class="GtkTreeSelection" id="treeview-selection1"/>
                     </child>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="plist-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Available records</property>
+                      </object>
+                    </child>
                   </object>
                 </child>
               </object>

@@ -340,16 +340,15 @@ class Bookmarks(metaclass=ABCMeta):
 
     def label_details(self, handle: PrimaryObjectHandle) -> tuple[str, Any]:
         """Render an unavailable target or dependent label without editing bookmarks."""
-        if not getattr(self, "record_type", None):
+        record_type = getattr(self, "record_type", None)
+        if not record_type:
             try:
                 label, record = self.make_label(handle)
                 return label or _("Unnamed bookmark"), record
             except Exception:
                 return _("Unavailable bookmark (%s)") % handle, None
         try:
-            record = self._database.method("get_%s_from_handle", self.record_type)(
-                handle
-            )
+            record = self._database.method("get_%s_from_handle", record_type)(handle)
         except HandleError:
             record = None
         except Exception:

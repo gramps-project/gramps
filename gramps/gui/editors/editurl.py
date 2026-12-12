@@ -76,7 +76,7 @@ class EditUrl(EditSecondary):
         callback: Callable[[Url], bool | None] | None,
     ) -> None:
         """Author a detached URL while preserving the native constructor contract."""
-        self._original_url = url
+        self._original_url: Url | None = url
         self._original_state = deepcopy(url.serialize())
         self._url_db = dbstate.db
         self._url_db_path = self._url_db.get_dbname()
@@ -176,6 +176,7 @@ class EditUrl(EditSecondary):
             or not self._url_db.is_open()
             or self._url_db.readonly
             or self._url_db.get_dbname() != self._url_db_path
+            or self._original_url is None
             or self._original_url.serialize() != self._original_state
         ):
             return False
@@ -184,7 +185,7 @@ class EditUrl(EditSecondary):
 
     def cb_save(self, *args: Any) -> None:
         """Accept once, keeping rejected drafts separate from their owner."""
-        if not self._url_owner_current():
+        if not self._url_owner_current() or self._original_url is None:
             if not self._url_retired:
                 self.status.set_text(
                     _(
@@ -193,6 +194,8 @@ class EditUrl(EditSecondary):
                     )
                 )
             return
+        original = self._original_url
+        baseline = self._original_state
         candidate = Url(self.obj)
         self._url_publishing = True
         self.ok_button.set_sensitive(False)
@@ -201,12 +204,12 @@ class EditUrl(EditSecondary):
             if detached_callback:
                 accepted = self.callback(candidate)
             else:
-                self._original_url.unserialize(deepcopy(candidate.serialize()))
-                accepted = self.callback(self._original_url) if self.callback else None
+                original.unserialize(deepcopy(candidate.serialize()))
+                accepted = self.callback(original) if self.callback else None
                 if accepted is False:
-                    if self._original_url.serialize() != candidate.serialize():
+                    if original.serialize() != candidate.serialize():
                         raise RuntimeError("URL callback changed the rejected proposal")
-                    self._original_url.unserialize(deepcopy(self._original_state))
+                    original.unserialize(deepcopy(baseline))
         except Exception:
             LOG.exception("Internet Address acceptance completion is unconfirmed")
             self._url_uncertain = True

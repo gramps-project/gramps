@@ -320,7 +320,7 @@ class AgeStatsGramplet(Gramplet):
         self, db: Any, person: Any, run: dict[str, Any]
     ) -> Generator[None, None, dict[str, Any]]:
         """Select each biological slot through original parent-family/ChildRef order."""
-        slots = {"mother": None, "father": None}
+        slots: dict[str, dict[str, Any] | None] = {"mother": None, "father": None}
         for family_handle in person.get_parent_family_handle_list():
             family = db.get_family_from_handle(family_handle)
             yield None
@@ -351,7 +351,7 @@ class AgeStatsGramplet(Gramplet):
             yield None
         return slots
 
-    def read_occurrences(self, run: dict[str, Any]) -> Iterator[None]:
+    def read_occurrences(self, run: dict[str, Any]) -> Generator[None, None, None]:
         """Retain every counted lifespan or parent-child occurrence and its sources."""
         db = run["db"]
         for person in db.iter_people():
@@ -764,7 +764,7 @@ class AgeStatsGramplet(Gramplet):
         minval = min(keys)
         maxval = max(keys)
         median = 0
-        average = 0
+        average = 0.0
         if count > 0:
             current = 0
             for k in keys:
@@ -1158,6 +1158,7 @@ class AgeStatsOccurrences(ManagedWindow):
             return
         db = self.snapshot["db"]
         handle: PersonHandle | FamilyHandle | EventHandle
+        editor: type[EditFamily] | type[EditPerson] | type[EditEvent]
         if key == "family":
             if entry["slot"] is None:
                 return

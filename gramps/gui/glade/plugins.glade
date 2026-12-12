@@ -98,6 +98,11 @@
                     <child internal-child="selection">
                       <object class="GtkTreeSelection" id="treeview-selection1"/>
                     </child>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="tree-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Installed plug-ins</property>
+                      </object>
+                    </child>
                   </object>
                 </child>
               </object>

@@ -101,7 +101,7 @@ class PluginCatalogueTest(unittest.TestCase):
             lambda: self.hidden.copy()
         )
         self.plugin_manager.get_fail_list.return_value = []
-        self.manager = SimpleNamespace(dbstate=Mock(), uistate=Mock())
+        self.manager = SimpleNamespace(dbstate=Mock(), uistate=Mock(), pages=[])
         self.manager.dbstate.is_open.return_value = True
         self.manager.dbstate.db.readonly = False
         self.manager.uistate.get_active.return_value = "fictional-person"
@@ -186,13 +186,12 @@ class PluginCatalogueTest(unittest.TestCase):
     def test_enter_does_nothing_after_catalogue_closes(self) -> None:
         """A late search activation does not refilter or focus a closed view."""
         self.panel.closed = True
-        self.panel.cb_filter = Mock()
         self.panel.tree.grab_focus = Mock()
         self.panel.search.grab_focus = Mock()
 
-        self.panel.cb_search_activate()
-
-        self.panel.cb_filter.assert_not_called()
+        with patch.object(self.panel, "cb_filter") as filter_callback:
+            self.panel.cb_search_activate()
+            filter_callback.assert_not_called()
         self.panel.tree.grab_focus.assert_not_called()
         self.panel.search.grab_focus.assert_not_called()
         self.plugin_manager.load_plugin.assert_not_called()

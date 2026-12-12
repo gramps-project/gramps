@@ -143,6 +143,16 @@ class MergeWorkspaceTest(unittest.TestCase):
                 dialog = self.open_merge(kind)
                 panel = dialog.merge_workspace
                 self.assertTrue(panel.fields)
+                for number in (1, 2):
+                    identity = dialog.get_widget(f"handle_btn{number}")
+                    self.assertIn(str(number), identity.get_accessible().get_name())
+                for title, choice, left, right in panel.fields:
+                    self.assertIn(title, choice.get_accessible().get_name())
+                    for number, widget in enumerate((left, right), start=1):
+                        if isinstance(widget, (Gtk.Entry, Gtk.TextView)):
+                            name = widget.get_accessible().get_name()
+                            self.assertIn(title, name)
+                            self.assertIn(str(number), name)
                 if kind in ("DNATest", "DNAMatch"):
                     self.assertEqual(len(panel.fields), 10)
                 panel_id = id(panel)

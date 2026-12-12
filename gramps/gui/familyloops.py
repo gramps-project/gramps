@@ -25,7 +25,7 @@
 # Standard Python modules
 #
 # -------------------------------------------------------------------------
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from dataclasses import dataclass
 
 # -------------------------------------------------------------------------
@@ -54,7 +54,7 @@ class LoopFrame:
     """Keep one actual descendant path and its incoming native family edge."""
 
     person: Person
-    edges: Iterator[Edge | None]
+    edges: Generator[Edge | None, None, None]
     incoming: Edge | None
     contains_loop: bool = False
 
@@ -85,7 +85,7 @@ class FamilyLoopScan:
             raise HandleError(_("A Person needed by the loop search is missing."))
         return person
 
-    def edges(self, person: Person) -> Iterator[Edge | None]:
+    def edges(self, person: Person) -> Generator[Edge | None, None, None]:
         """Yield between native family reads and individual child references."""
         for family_handle in person.get_family_handle_list():
             family = self.database.get_family_from_handle(family_handle)

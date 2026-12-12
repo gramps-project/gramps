@@ -69,8 +69,11 @@ class ToDoGramplet(Notes):
         """Capture all native To Do Notes and every returned backlink owner."""
         run["ordered"] = []
         run["root_label"] = _("Whole-tree To Do Notes")
-        for index, handle in enumerate(self.db.get_note_handles()):
-            note = self.record(self.db, "Note", handle)
+        database = self.db
+        if database is None:
+            return
+        for index, handle in enumerate(database.get_note_handles()):
+            note = self.record(database, "Note", handle)
             if note is None or note.get_type() != NoteType.TODO:
                 yield None
                 continue
@@ -81,9 +84,9 @@ class ToDoGramplet(Notes):
             context_lines = []
             try:
                 for occurrence, (kind, owner_handle) in enumerate(
-                    self.db.find_backlink_handles(handle)
+                    database.find_backlink_handles(handle)
                 ):
-                    linked = self.record(self.db, kind, owner_handle)
+                    linked = self.record(database, kind, owner_handle)
                     if linked is None:
                         context_lines.append(
                             _("Linked owner unavailable: %(type)s %(handle)s")

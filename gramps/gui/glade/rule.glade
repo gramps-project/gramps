@@ -95,6 +95,11 @@
                         <child internal-child="selection">
                           <object class="GtkTreeSelection" id="treeview-selection2"/>
                         </child>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="filters-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Saved filters</property>
+                          </object>
+                        </child>
                       </object>
                     </child>
                   </object>
@@ -125,6 +130,11 @@
                             <property name="icon-name">list-add</property>
                           </object>
                         </child>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="filter_list_add-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Add a filter</property>
+                          </object>
+                        </child>
                       </object>
                       <packing>
                         <property name="expand">False</property>
@@ -146,6 +156,11 @@
                             <property name="visible">True</property>
                             <property name="can-focus">False</property>
                             <property name="icon-name">gtk-edit</property>
+                          </object>
+                        </child>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="filter_list_edit-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Edit the selected filter</property>
                           </object>
                         </child>
                       </object>
@@ -171,6 +186,11 @@
                             <property name="icon-name">edit-copy</property>
                           </object>
                         </child>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="filter_list_clone-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Duplicate the selected filter</property>
+                          </object>
+                        </child>
                       </object>
                       <packing>
                         <property name="expand">False</property>
@@ -190,6 +210,11 @@
                             <property name="visible">True</property>
                             <property name="can-focus">False</property>
                             <property name="icon-name">system-run</property>
+                          </object>
+                        </child>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="filter_list_test-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Test the selected filter</property>
                           </object>
                         </child>
                       </object>
@@ -213,6 +238,11 @@
                             <property name="visible">True</property>
                             <property name="can-focus">False</property>
                             <property name="icon-name">list-remove</property>
+                          </object>
+                        </child>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="filter_list_delete-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Delete the selected filter</property>
                           </object>
                         </child>
                       </object>
@@ -577,6 +607,11 @@
                         <child internal-child="selection">
                           <object class="GtkTreeSelection" id="treeview-selection1"/>
                         </child>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="rule_list-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Rules in this filter</property>
+                          </object>
+                        </child>
                       </object>
                     </child>
                   </object>
@@ -614,6 +649,11 @@
                       <attributes>
                         <attribute name="text">0</attribute>
                       </attributes>
+                    </child>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="rule_apply-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">How to combine the rules</property>
+                      </object>
                     </child>
                   </object>
                   <packing>
@@ -847,6 +887,11 @@
                                 <child internal-child="selection">
                                   <object class="GtkTreeSelection" id="treeview-selection4"/>
                                 </child>
+                                <child internal-child="accessible">
+                                  <object class="AtkObject" id="ruletree-atkobject">
+                                    <property name="AtkObject::accessible-name" translatable="yes">Available rules</property>
+                                  </object>
+                                </child>
                               </object>
                               <packing>
                                 <property name="expand">True</property>
@@ -1050,6 +1095,11 @@
                 <property name="can-focus">True</property>
                 <child internal-child="selection">
                   <object class="GtkTreeSelection" id="treeview-selection3"/>
+                </child>
+                <child internal-child="accessible">
+                  <object class="AtkObject" id="list-atkobject">
+                    <property name="AtkObject::accessible-name" translatable="yes">Filter results</property>
+                  </object>
                 </child>
               </object>
             </child>

@@ -38,7 +38,7 @@ class _Renderer:
     """Capture renderer properties set by the GTK cell-data callback."""
 
     def __init__(self) -> None:
-        self.properties = {}
+        self.properties: dict[str, object] = {}
 
     def set_property(self, name: str, value: object) -> None:
         """Store a property update for assertion without creating a window."""
@@ -69,7 +69,7 @@ class PlaceSelectionOriginTest(unittest.TestCase):
         self.assertEqual(rows[2][:5], geocoding)
         self.assertEqual(rows[3][:5], ("Create empty place", "", "...", "", None))
 
-        rows.sort(key=lambda row: row[0])
+        rows.sort(key=lambda row: row[0] or "")
         self.assertEqual(
             {row[0]: row[5] for row in rows},
             {

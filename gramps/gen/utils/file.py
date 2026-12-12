@@ -34,6 +34,9 @@ import shutil
 import tempfile
 import hashlib
 import logging
+from xml.etree import ElementTree
+from xml.sax import SAXException, handler, make_parser
+from xml.sax.xmlreader import XMLReader
 
 LOG = logging.getLogger(".gen.utils.file")
 
@@ -45,6 +48,8 @@ LOG = logging.getLogger(".gen.utils.file")
 from ..constfunc import win, mac, get_env_var
 from ..const import USER_HOME, USER_PICTURES, ENV, GRAMPS_LOCALE as glocale
 
+_ = glocale.translation.gettext
+
 # -------------------------------------------------------------------------
 #
 #  Constants
@@ -55,9 +60,46 @@ _NEW_NAME_PATTERN = "%s%sUntitled_%d.%s"
 
 # -------------------------------------------------------------------------
 #
-#  Functions
+#  Local XML readers
 #
 # -------------------------------------------------------------------------
+class _SettingsHandler(handler.LexicalHandler):
+    """Keep DTDs out of local preference and catalogue formats."""
+
+    def startDTD(self, name: str, public_id: str | None, system_id: str | None) -> None:
+        """Reject declarations before resolving or expanding any entity."""
+        raise SAXException(_("Document type declarations are not allowed in settings."))
+
+
+def settings_parser() -> XMLReader:
+    """Create a separate local-only SAX reader for each settings document."""
+    reader = make_parser()
+    reader.setFeature(handler.feature_external_ges, False)
+    reader.setFeature(handler.feature_external_pes, False)
+    reader.setProperty(handler.property_lexical_handler, _SettingsHandler())
+    return reader
+
+
+# -------------------------------------------------------------------------
+# _DataTreeBuilder
+# -------------------------------------------------------------------------
+class _DataTreeBuilder(ElementTree.TreeBuilder):
+    """Build a local data tree without a DTD or entity definitions."""
+
+    def doctype(self, name: str, pubid: str | None, system: str | None) -> None:
+        """Stop before the parser processes the internal subset."""
+        raise ElementTree.ParseError(
+            _("Document type declarations are not allowed in this file.")
+        )
+
+
+def read_data_tree(filename: str) -> "ElementTree.ElementTree[ElementTree.Element]":
+    """Read place formats or a KML layer, never a genealogy interchange file."""
+    parser = ElementTree.XMLParser(target=_DataTreeBuilder())
+    with open(filename, "rb") as source:
+        return ElementTree.parse(source, parser=parser)
+
+
 def find_file(filename):
     # try the filename we got
     try:

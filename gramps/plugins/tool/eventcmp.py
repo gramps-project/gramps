@@ -153,7 +153,8 @@ class EventComparison(tool.Tool, ManagedWindow):
         self._handlers: list[tuple[Any, int]] = []
         self._run: dict[str, Any] | None = None
         self.progress: ProgressMeter | None = None
-        self.results = []
+        self.results: list[EventComparisonResults] = []
+        self.filter_model: Gtk.ListStore | None = None
         self.all_filter = GenericFilter()
         self.all_filter.set_name(_("Entire Database"))
         self.all_filter.add_rule(rules.person.Everyone([]))
@@ -256,7 +257,7 @@ class EventComparison(tool.Tool, ManagedWindow):
         if name_space != "Person":
             return
         old = None
-        if hasattr(self, "filter_model") and self.filters.get_active() >= 0:
+        if self.filter_model is not None and self.filters.get_active() >= 0:
             old = self.filter_model[self.filters.get_active()][1]
         self.filter_model = build_filter_model("Person", [self.all_filter])
         self.filters.set_model(self.filter_model)
@@ -292,6 +293,8 @@ class EventComparison(tool.Tool, ManagedWindow):
 
     def resolve_filter(self, snapshot: dict[str, Any]) -> Any:
         """Resolve the captured filter without silently substituting another filter."""
+        if self.filter_model is None:
+            return None
         exact = [row[1] for row in self.filter_model if row[1] is snapshot["filter"]]
         if exact:
             return exact[0]
@@ -322,7 +325,7 @@ class EventComparison(tool.Tool, ManagedWindow):
     def on_apply_clicked(self, obj: Any) -> None:
         """Create a new complete comparison for the selected native Person filter."""
         index = self.filters.get_active()
-        if index < 0:
+        if self.filter_model is None or not 0 <= index < len(self.filter_model):
             self.status.set_text(_("Select the intended Person filter before Apply."))
             return
         self.options.handler.options_dict["filter"] = index
@@ -456,7 +459,7 @@ class EventComparison(tool.Tool, ManagedWindow):
         run["titles"] = titles
         run["model"] = Gtk.ListStore(*([str] * len(titles) + [int]))
         for record in run["records"]:
-            buckets = defaultdict(deque)
+            buckets: defaultdict[str, deque[dict[str, Any]]] = defaultdict(deque)
             for event in record["events"]:
                 buckets[event["type"]].append(event)
             first = True
@@ -542,7 +545,7 @@ class EventComparison(tool.Tool, ManagedWindow):
                 except StopIteration:
                     self.finish_comparison()
                     return False
-                if self._run is not run or self._closed:
+                if self._run is not run or self._closed or self.progress is None:
                     return False
                 if stage == "person":
                     self.progress.step()
@@ -550,6 +553,8 @@ class EventComparison(tool.Tool, ManagedWindow):
                     return False
                 if monotonic() >= deadline:
                     break
+            if self.progress is None:
+                return False
             self.progress.set_header(
                 _("%(people)d people read; %(rows)d comparison rows prepared")
                 % {"people": len(run["records"]), "rows": len(run["rows"])}
@@ -725,8 +730,8 @@ class EventComparisonResults(ManagedWindow):
         self._save_chooser: Gtk.FileChooserDialog | None = None
         self._replace_question: Gtk.MessageDialog | None = None
         self.snapshot: dict[str, Any] | None = None
-        self.row_data = []
-        self.table_titles = []
+        self.row_data: list[list[str]] = []
+        self.table_titles: list[str] = []
         self._columns: dict[Any, str] = {}
         self._row: dict[str, Any] | None = None
         self.topDialog = Glade(toplevel="eventcmp")
@@ -830,7 +835,7 @@ class EventComparisonResults(ManagedWindow):
         old_key = self.row_key(self._row) if self._row is not None else None
         old_sort = None
         old_model = self.eventlist.get_model()
-        if old_model is not None:
+        if old_model is not None and self.snapshot is not None:
             column, order = old_model.get_sort_column_id()
             if column is not None and 0 <= column < len(self.table_titles):
                 old_sort = (
@@ -969,6 +974,7 @@ class EventComparisonResults(ManagedWindow):
             self.saved_records_changed()
             return
         try:
+            editor: type[EditPerson] | type[EditEvent]
             if category == "Person":
                 record, editor = self.db.get_person_from_handle(handle), EditPerson
             else:
@@ -1090,6 +1096,8 @@ class EventComparisonResults(ManagedWindow):
         if not self.current_snapshot():
             return
         snapshot = self.snapshot
+        if snapshot is None:
+            return
         chooser = Gtk.FileChooserDialog(
             _("Select filename"),
             transient_for=self.window,

@@ -174,6 +174,11 @@
                         <property name="can-focus">False</property>
                       </object>
                     </child>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="add_del_subject_test-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Add or remove the subject kit</property>
+                      </object>
+                    </child>
                   </object>
                   <packing>
                     <property name="left-attach">4</property>
@@ -267,6 +272,11 @@
                         <property name="can-focus">False</property>
                       </object>
                     </child>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="add_del_match_test-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Add or remove the match kit</property>
+                      </object>
+                    </child>
                   </object>
                   <packing>
                     <property name="left-attach">4</property>
@@ -300,6 +310,11 @@
                         <property name="can-focus">True</property>
                         <property name="hexpand">True</property>
                         <property name="overwrite-mode">True</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="provider-entry-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Matching service</property>
+                          </object>
+                        </child>
                       </object>
                     </child>
                   </object>
@@ -546,6 +561,11 @@
                         <property name="receives-default">True</property>
                         <property name="margin-end">1</property>
                         <property name="image-position">right</property>
+                        <child internal-child="accessible">
+                          <object class="AtkObject" id="tag_button-atkobject">
+                            <property name="AtkObject::accessible-name" translatable="yes">Edit tags</property>
+                          </object>
+                        </child>
                       </object>
                       <packing>
                         <property name="expand">False</property>

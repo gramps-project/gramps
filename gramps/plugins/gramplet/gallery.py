@@ -76,7 +76,7 @@ class Gallery(ReferenceGramplet):
 
     def init(self) -> None:
         """Retain the original thumbnail strip and add an optional keyboard table."""
-        self.image_list = []
+        self.image_list: list[Gtk.Widget] = []
         self.top = Gtk.Box(spacing=3)
         self._orientation = Gtk.Orientation.HORIZONTAL
         super().init()
@@ -154,11 +154,11 @@ class Gallery(ReferenceGramplet):
                 completed = True
                 return
             owner = self.capture_owner(run, self.root_kind, root, None)
-            references = []
+            snapshots = []
             for reference in root.get_media_list():
-                references.append(deepcopy(reference.serialize()))
+                snapshots.append(deepcopy(reference.serialize()))
                 yield None
-            references = tuple(references)
+            references = tuple(snapshots)
             for index, reference in enumerate(root.get_media_list()):
                 media = self.record(self.db, "Media", reference.ref)
                 stored_path = media.get_path() if media is not None else ""

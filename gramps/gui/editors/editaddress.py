@@ -95,7 +95,7 @@ class EditAddress(EditSecondary):
         parent - The class that called the Address editor.
         addr - The address that is to be edited
         """
-        self._original_address = addr
+        self._original_address: Address | None = addr
         self._original_state = deepcopy(addr.serialize())
         self._address_db = dbstate.db
         self._address_db_path = self._address_db.get_dbname()
@@ -246,6 +246,7 @@ class EditAddress(EditSecondary):
             or not self._address_db.is_open()
             or self._address_db.readonly
             or self._address_db.get_dbname() != self._address_db_path
+            or self._original_address is None
             or self._original_address.serialize() != self._original_state
         ):
             return False
@@ -254,7 +255,7 @@ class EditAddress(EditSecondary):
 
     def cb_save(self, *args: Any) -> None:
         """Stage a complete accepted Address once without leaking unaccepted edits."""
-        if not self._address_owner_current():
+        if not self._address_owner_current() or self._original_address is None:
             if not self._address_retired:
                 self.status.set_text(
                     _(
@@ -264,6 +265,8 @@ class EditAddress(EditSecondary):
                     )
                 )
             return
+        original = self._original_address
+        baseline = self._original_state
         candidate = deepcopy(self.obj)
         self._address_publishing = True
         self.ok_button.set_sensitive(False)
@@ -271,16 +274,14 @@ class EditAddress(EditSecondary):
             if getattr(self.callback, "accepts_detached", False):
                 accepted = self.callback(candidate)
             else:
-                self._original_address.unserialize(deepcopy(candidate.serialize()))
-                accepted = (
-                    self.callback(self._original_address) if self.callback else None
-                )
+                original.unserialize(deepcopy(candidate.serialize()))
+                accepted = self.callback(original) if self.callback else None
                 if accepted is False:
-                    if self._original_address.serialize() != candidate.serialize():
+                    if original.serialize() != candidate.serialize():
                         raise RuntimeError(
                             "Address callback changed the rejected proposal"
                         )
-                    self._original_address.unserialize(deepcopy(self._original_state))
+                    original.unserialize(deepcopy(baseline))
         except Exception:
             LOG.exception("Address acceptance completion is unconfirmed")
             self._address_uncertain = True

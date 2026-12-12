@@ -937,7 +937,7 @@ class DuplicatePeopleToolMatches(ManagedWindow):
         self.map = dict(the_map)
         self.length = len(the_list)
         self.update = callback
-        self.dellist = set()
+        self.dellist: set[PersonHandle] = set()
         self.stale = not bool(search)
         self.retired = False
         self.searching = False
@@ -945,7 +945,7 @@ class DuplicatePeopleToolMatches(ManagedWindow):
         self.notice = ""
         self.connections = []
         self._refresh_source = 0
-        self._selected_pair = None
+        self._selected_pair: tuple[PersonHandle, PersonHandle] | None = None
         self._family_limits = [20, 20]
 
         top = Glade(toplevel="mergelist")

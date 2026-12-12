@@ -35,7 +35,7 @@ import stat
 from contextlib import closing
 from enum import Enum
 from pathlib import Path
-from threading import Event
+from threading import Event as _CancellationEvent
 from typing import TYPE_CHECKING
 
 # ------------------------------------------------------------------------
@@ -88,10 +88,12 @@ def _storage_identity(path: Path) -> tuple[int, int, int, int]:
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
 
 
-def check_sqlite_tree(directory: str, cancelled: Event | None = None) -> TreeCheck:
+def check_sqlite_tree(
+    directory: str, cancelled: _CancellationEvent | None = None
+) -> TreeCheck:
     """Check SQLite storage without loading a plug-in or deserialising records."""
     if cancelled is None:
-        cancelled = Event()
+        cancelled = _CancellationEvent()
     if cancelled.is_set():
         return TreeCheck.CANCELLED
     folder = Path(directory)

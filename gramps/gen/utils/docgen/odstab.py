@@ -319,6 +319,12 @@ _META = """\
 #
 # -------------------------------------------------------------------------
 class ODSTab(TabbedDoc):
+    content_xml: str
+    styles_xml: str
+    manifest_xml: str
+    meta_xml: str
+    mimetype: str
+
     def __init__(self, columns):
         TabbedDoc.__init__(self, columns)
         self.f = None

@@ -289,21 +289,13 @@ class AddonManagerVersionOrderingTest(unittest.TestCase):
         update_manager = self.make_manager(plug_windows._("Updates"))
         all_manager = self.make_manager(plug_windows._("All addons"))
         installed_manager = self.make_manager(plug_windows._("Installed"))
-        self.assertTrue(
-            update_manager._AddonManager__filter_func(SimpleNamespace(addon=newer))
-        )
+        self.assertTrue(update_manager.cb_filter_addon(SimpleNamespace(addon=newer)))
+        self.assertFalse(update_manager.cb_filter_addon(SimpleNamespace(addon=older)))
         self.assertFalse(
-            update_manager._AddonManager__filter_func(SimpleNamespace(addon=older))
+            update_manager.cb_filter_addon(SimpleNamespace(addon=equivalent))
         )
-        self.assertFalse(
-            update_manager._AddonManager__filter_func(SimpleNamespace(addon=equivalent))
-        )
-        self.assertTrue(
-            all_manager._AddonManager__filter_func(SimpleNamespace(addon=older))
-        )
-        self.assertTrue(
-            installed_manager._AddonManager__filter_func(SimpleNamespace(addon=older))
-        )
+        self.assertTrue(all_manager.cb_filter_addon(SimpleNamespace(addon=older)))
+        self.assertTrue(installed_manager.cb_filter_addon(SimpleNamespace(addon=older)))
 
 
 @unittest.skipUnless(Gtk.init_check()[0], "A GTK display is required")
@@ -475,13 +467,13 @@ class AddonCatalogueLoadingTest(unittest.TestCase):
             "destroy", manager._AddonManager__on_window_destroyed  # type: ignore[attr-defined]
         )
         manager.search = Gtk.Entry()
-        manager.scroll_view = Gtk.ScrolledWindow()
-        manager.scroll_view.add(manager.lb)
-        manager.contents = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        manager.contents.pack_start(manager.search, False, False, 0)
-        manager.contents.pack_start(manager.scroll_view, True, True, 0)
-        manager.window.add(manager.contents)
-        manager.adjustment = Gtk.Adjustment(
+        scroll_view = Gtk.ScrolledWindow()
+        scroll_view.add(manager.lb)
+        contents = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        contents.pack_start(manager.search, False, False, 0)
+        contents.pack_start(scroll_view, True, True, 0)
+        manager.window.add(contents)
+        adjustment = Gtk.Adjustment(
             value=0,
             lower=0,
             upper=200,
@@ -489,8 +481,10 @@ class AddonCatalogueLoadingTest(unittest.TestCase):
             page_increment=20,
             page_size=50,
         )
-        manager.scroller = SimpleNamespace(get_vadjustment=lambda: manager.adjustment)
-        manager.req = SimpleNamespace(check_addon=lambda *_args, **_kwargs: True)
+        manager.scroller = SimpleNamespace(get_vadjustment=lambda: adjustment)
+        manager.req = Mock(
+            spec=plug_windows.Requirements, check_addon=Mock(return_value=True)
+        )
         manager._addon_list = []
         manager.addon_combo = Gtk.ComboBoxText()
         manager.addon_combo.append_text("All addons")
@@ -680,7 +674,7 @@ class AddonCatalogueLoadingTest(unittest.TestCase):
             row for row in manager.lb.get_children() if row.addon["i"] == target["i"]
         )
         manager.lb.select_row(selected)
-        manager.adjustment.set_value(37)
+        manager.scroller.get_vadjustment().set_value(37)
         callbacks = []
         with patch.object(
             plug_windows,
@@ -702,7 +696,7 @@ class AddonCatalogueLoadingTest(unittest.TestCase):
         self.assertIsNotNone(restored)
         self.assertEqual(restored.addon["i"], target["i"])
         self.assertEqual(restored.addon["_u"], target["_u"])
-        self.assertEqual(manager.adjustment.get_value(), 37)
+        self.assertEqual(manager.scroller.get_vadjustment().get_value(), 37)
 
     def test_filtered_out_selection_does_not_match_same_id_from_other_project(
         self,

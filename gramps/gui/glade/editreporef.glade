@@ -159,6 +159,11 @@
                           <object class="GtkEntry" id="media_type-entry">
                             <property name="can-focus">True</property>
                             <property name="overwrite-mode">True</property>
+                            <child internal-child="accessible">
+                              <object class="AtkObject" id="media_type-entry-atkobject">
+                                <property name="AtkObject::accessible-name" translatable="yes">Media type</property>
+                              </object>
+                            </child>
                           </object>
                         </child>
                       </object>
@@ -435,6 +440,11 @@
                               <object class="GtkEntry" id="repo_type-entry">
                                 <property name="can-focus">True</property>
                                 <property name="overwrite-mode">True</property>
+                                <child internal-child="accessible">
+                                  <object class="AtkObject" id="repo_type-entry-atkobject">
+                                    <property name="AtkObject::accessible-name" translatable="yes">Repository type</property>
+                                  </object>
+                                </child>
                               </object>
                             </child>
                           </object>

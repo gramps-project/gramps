@@ -637,7 +637,9 @@ class UndoHistory(ManagedWindow):
             return
         allowed, reason = self._can_dispatch_history()
         if not allowed:
-            self._set_operation_status(reason, refresh_available=True)
+            self._set_operation_status(
+                reason or _("History is unavailable."), refresh_available=True
+            )
             return
         undo = steps < 0
         func = self.db.undo if undo else self.db.redo

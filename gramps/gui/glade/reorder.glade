@@ -178,6 +178,11 @@
                     <child internal-child="selection">
                       <object class="GtkTreeSelection" id="treeview-selection1"/>
                     </child>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="ptree-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Parent relationships</property>
+                      </object>
+                    </child>
                   </object>
                 </child>
               </object>
@@ -215,6 +220,11 @@
                     <property name="can-focus">True</property>
                     <child internal-child="selection">
                       <object class="GtkTreeSelection" id="treeview-selection2"/>
+                    </child>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="ftree-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Family relationships</property>
+                      </object>
                     </child>
                   </object>
                 </child>

@@ -1328,7 +1328,7 @@ class RecordInspector(Gtk.Box):
                 self.place_history = HistoricalPlaceBrowser(
                     self.manager,
                     database,
-                    handle,
+                    record.handle,
                     lambda refs: question_record_links(self.manager, database, refs),
                     lambda: self.target == ("Place", handle),
                     event_date=event_date,

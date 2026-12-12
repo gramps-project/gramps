@@ -456,7 +456,7 @@ def activity_for(dbstate: DbState) -> ActivityLog:
     journal = getattr(dbstate, "_native_activity", None)
     if journal is None:
         journal = ActivityLog(dbstate)
-        dbstate._native_activity = journal
+        setattr(dbstate, "_native_activity", journal)
     return journal
 
 

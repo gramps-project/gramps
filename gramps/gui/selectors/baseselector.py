@@ -111,13 +111,13 @@ class BaseSelector(ManagedWindow):
         self._retired = False
         self._building = False
         self._request_serial = 0
-        self._pending_request = None
-        self._applied_search = None
-        self._prepared_search = None
+        self._pending_request: tuple[tuple, int, Gtk.SortType] | None = None
+        self._applied_search: tuple | None = None
+        self._prepared_search: tuple | None = None
         self._applied_text = ""
         self._publishing_model = False
         self._db_signals = []
-        self.tree = None
+        self.tree: PersistentTreeView | None = None
         self.model = None
 
         self.glade = Glade()
@@ -138,6 +138,7 @@ class BaseSelector(ManagedWindow):
         scrolledwindow = self.glade.get_object("scrolledwindow33")
         scrolledwindow.remove(objectlist)
         scrolledwindow.add(self.tree)
+        self.tree.get_accessible().set_name(self.title)
         self.tree.set_headers_visible(True)
         self.tree.set_headers_clickable(True)
         self.tree.connect("row-activated", self._on_row_activated)
@@ -151,7 +152,7 @@ class BaseSelector(ManagedWindow):
         self.tree.connect("key-press-event", self.searchbox.treeview_keypress)
 
         # add the search bar
-        self.search_bar = SearchBar(
+        self.search_bar: SearchBar | None = SearchBar(
             dbstate,
             uistate,
             self.cb_apply_search,
@@ -169,7 +170,7 @@ class BaseSelector(ManagedWindow):
             self.search_bar.search_text.set_text(search_or_filter[1])
         vbox.pack_start(search_box, False, False, 0)
         vbox.reorder_child(search_box, 1)
-        self._initial_search = self._capture_search()
+        self._initial_search: tuple | None = self._capture_search()
 
         self.status = Gtk.Label()
         self.status.set_line_wrap(True)
@@ -303,7 +304,14 @@ class BaseSelector(ManagedWindow):
                 continue
             try:
                 identities = self._selected_identities()
-                results = [self.resolve_identity(identity) for identity in identities]
+                results: list[TableObject] = []
+                for identity in identities:
+                    record = self.resolve_identity(identity)
+                    if record is None:
+                        raise HandleError(
+                            _("A selected record is no longer available.")
+                        )
+                    results.append(record)
                 if not self._tree_available():
                     self.close()
                     return None
@@ -311,8 +319,6 @@ class BaseSelector(ManagedWindow):
                     raise HandleError(
                         _("The selection changed while records were read.")
                     )
-                if any(result is None for result in results):
-                    raise HandleError(_("A selected record is no longer available."))
             except Exception:
                 if self._retired:
                     return None
@@ -402,6 +408,8 @@ class BaseSelector(ManagedWindow):
 
     def _capture_search(self) -> tuple:
         """Capture the full native Find value, including exact-match policy."""
+        if self.search_bar is None:
+            raise HandleError(_("The selector is closed."))
         search = self.search_bar.get_value()
         if search[0]:
             return search
@@ -409,11 +417,13 @@ class BaseSelector(ManagedWindow):
 
     def cb_prepare_search(self) -> bool:
         """Capture Find before native status updates can service other events."""
-        if self._retired:
+        if self._retired or self.search_bar is None:
             return False
         try:
             self._prepared_search = self._capture_search()
         except Exception:
+            if self._retired or self.search_bar is None:
+                return False
             self.search_bar.apply_text = self._applied_text
             self.search_bar.find_button.set_sensitive(True)
             self._show_failure(
@@ -484,7 +494,14 @@ class BaseSelector(ManagedWindow):
 
     def _capture_view(self) -> dict:
         """Capture all marks, expanded groups, cursor and viewport anchor."""
-        state = {"selected": [], "expanded": [], "cursor": None, "top": None}
+        if self.tree is None:
+            raise HandleError(_("The selector is closed."))
+        state: dict[str, Any] = {
+            "selected": [],
+            "expanded": [],
+            "cursor": None,
+            "top": None,
+        }
         state["horizontal"] = self.tree.get_hadjustment().get_value()
         state["vertical"] = self.tree.get_vadjustment().get_value()
         if self.model is None:
@@ -508,6 +525,8 @@ class BaseSelector(ManagedWindow):
 
     def _restore_view(self, state: dict) -> None:
         """Restore every surviving mark independently of the keyboard cursor."""
+        if self.tree is None:
+            return
         for key in state["expanded"]:
             path = self._path_for_key(self.model, key)
             if path is not None:
@@ -541,6 +560,8 @@ class BaseSelector(ManagedWindow):
 
     def _set_sort_display(self, show: bool) -> None:
         """Publish sort arrows and typeahead's native model column together."""
+        if self.tree is None:
+            return
         for column in self.columns:
             column.set_sort_indicator(False)
         if show:
@@ -550,10 +571,15 @@ class BaseSelector(ManagedWindow):
         self.tree.set_search_column(self.column_order()[self.sort_col][1])
 
     def _replace_results(
-        self, search: tuple, sort_col: int, order: Gtk.SortType
+        self, search: tuple | None, sort_col: int, order: Gtk.SortType
     ) -> bool:
         """Prepare a complete replacement before publishing query/sort/marks."""
-        if not self._tree_available():
+        if (
+            not self._tree_available()
+            or search is None
+            or self.tree is None
+            or self.search_bar is None
+        ):
             return False
         self._request_serial += 1
         request = self._request_serial
@@ -700,11 +726,12 @@ class BaseSelector(ManagedWindow):
         self.clear_model()
         self.db = None
         self.tree = None
-        self.columns = None
-        self.search_bar.destroy()
-        self.search_bar.search_model.clear()
-        self.search_bar.search_text.set_text("")
-        self.search_bar = None
+        self.columns.clear()
+        if self.search_bar is not None:
+            self.search_bar.destroy()
+            self.search_bar.search_model.clear()
+            self.search_bar.search_text.set_text("")
+            self.search_bar = None
         self.dbstate = None
         self._original_path = None
         self._applied_text = ""

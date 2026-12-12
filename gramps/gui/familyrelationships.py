@@ -23,6 +23,7 @@
 # Standard Python modules
 # -------------------------------------------------------------------------
 from copy import deepcopy
+from functools import partial
 from typing import Any
 
 # -------------------------------------------------------------------------
@@ -109,8 +110,14 @@ def family_relationship_controls(
     for reuse, label in enumerate(labels[role]):
         action = action_button(
             label,
-            lambda reuse=bool(reuse): add_family_relationship(
-                manager, database, family.handle, role, reuse, snapshot
+            partial(
+                add_family_relationship,
+                manager,
+                database,
+                family.handle,
+                role,
+                bool(reuse),
+                snapshot,
             ),
             database.readonly or bool(occupied),
         )
@@ -300,6 +307,8 @@ def review_relationship(
         if operation == "parents":
             return slot.get_active_id()
         if family.handle:
+            if focus is None:
+                return None
             return "mother" if family.get_father_handle() == focus.handle else "father"
         focus_slot = slot.get_active_id()
         return (
@@ -315,7 +324,7 @@ def review_relationship(
             return
         family = families[target.get_active()]
         show_slot = needs_slot and (operation == "parents" or not family.handle)
-        if needs_slot:
+        if slot_label is not None:
             slot.set_visible(show_slot)
             slot_label.set_visible(show_slot)
         role = selected_role(family)
@@ -343,7 +352,7 @@ def review_relationship(
             _("Mother slot: %s")
             % relationship_identity(database, family.get_mother_handle()),
             _("Recorded child references: %d") % len(family.get_child_ref_list()),
-            _("Relationship to add: %s") % labels.get(role, _("Choose a slot")),
+            _("Relationship to add: %s") % labels.get(role or "", _("Choose a slot")),
         ]
         if focus is not None:
             lines.insert(
@@ -388,9 +397,10 @@ def review_relationship(
         if focus is None or focus.serialize() != focus_snapshot:
             return _("The focus person's relationships changed. Refresh the record.")
     if family.handle:
-        family = relationship_family(database, family.handle)
-        if family is None or family.serialize() != snapshots[index]:
+        current = relationship_family(database, family.handle)
+        if current is None or current.serialize() != snapshots[index]:
             return _("This family changed during the review. Refresh the record.")
+        family = current
     elif focus is not None:
         if operation == "parents":
             reference = ChildRef()

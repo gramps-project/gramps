@@ -317,6 +317,11 @@
                           <object class="GtkEntry" id="ntype-entry">
                             <property name="can-focus">True</property>
                             <property name="overwrite-mode">True</property>
+                            <child internal-child="accessible">
+                              <object class="AtkObject" id="ntype-entry-atkobject">
+                                <property name="AtkObject::accessible-name" translatable="yes">Name type</property>
+                              </object>
+                            </child>
                           </object>
                         </child>
                       </object>
@@ -549,6 +554,11 @@ Indicate that the surname consists of different parts. Every surname has its own
                               <object class="GtkEntry" id="cmborigin-entry">
                                 <property name="can-focus">True</property>
                                 <property name="overwrite-mode">True</property>
+                                <child internal-child="accessible">
+                                  <object class="AtkObject" id="cmborigin-entry-atkobject">
+                                    <property name="AtkObject::accessible-name" translatable="yes">Surname origin</property>
+                                  </object>
+                                </child>
                               </object>
                             </child>
                           </object>

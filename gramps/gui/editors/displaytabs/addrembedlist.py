@@ -101,7 +101,7 @@ class AddrEmbedList(EmbeddedList):
         self.data = data
         self._address_live = True
         self._address_database = dbstate.db
-        self._address_scroll_sources = set()
+        self._address_scroll_sources: set[int] = set()
         EmbeddedList.__init__(
             self,
             dbstate,
@@ -129,7 +129,7 @@ class AddrEmbedList(EmbeddedList):
     def _queue_address_scroll(self, address: Address) -> None:
         """Resolve a new Address identity only in its surviving original owner."""
         data = self.get_data()
-        source_id = []
+        source_id: list[int] = []
 
         def cb_scroll() -> bool:
             """Locate the accepted Address in the current visible model once."""

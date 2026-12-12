@@ -336,7 +336,7 @@ class FamilyFactImportTest(unittest.TestCase):
             with self.subTest(reader=reader_type.__name__):
                 outcomes = []
                 for peek in (False, True):
-                    messages = []
+                    messages: list[str] = []
                     reader = reader_type(BytesIO(fixture), messages.append, *args)
                     lexer = libgedcom.Lexer(reader, messages.append)
                     fact = lexer.readline()

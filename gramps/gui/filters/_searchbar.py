@@ -57,7 +57,7 @@ class SearchBar:
         apply_prepare: Callable[[], bool] | None = None,
     ) -> None:
         """Retain native apply hooks with optional preparation before GTK events."""
-        self.on_apply_callback = on_apply
+        self.on_apply_callback: Callable[[], Any] | None = on_apply
         self.apply_done_callback = apply_done
         self.apply_clear_callback = apply_clear
         self.apply_prepare_callback = apply_prepare

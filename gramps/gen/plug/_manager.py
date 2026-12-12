@@ -38,6 +38,7 @@ import importlib
 import logging
 import os
 import sys
+from heapq import heappop, heappush
 from typing import Any
 
 # -------------------------------------------------------------------------
@@ -48,7 +49,7 @@ from typing import Any
 from ..config import config
 from ..const import GRAMPS_LOCALE as glocale
 from ..constfunc import win
-from . import PluginRegister, ImportPlugin, ExportPlugin, DocGenPlugin
+from . import PluginData, PluginRegister, ImportPlugin, ExportPlugin, DocGenPlugin
 
 LOG = logging.getLogger("._manager")
 LOG.propagate = True
@@ -105,7 +106,51 @@ class BasePluginManager:
 
         self.__pgr = PluginRegister.get_instance()
         self.__loaded_plugins = {}
-        self.__scanned_dirs = []
+        self.__scanned_dirs: set[str] = set()
+
+    def _startup_order(self, load_ids: set[str] | None) -> list[PluginData]:
+        """Resolve once per dependency, retaining registry order within each pass."""
+        hidden = set(config.get("plugin.hiddenplugins"))
+        entries = [
+            plugin
+            for plugin in self.__pgr.filter_load_on_reg()
+            if (load_ids is None or plugin.id in load_ids) and plugin.id not in hidden
+        ]
+        waiting: dict[str, list[int]] = {}
+        remaining: list[int] = []
+        ready: list[tuple[int, int]] = []
+        for index, plugin in enumerate(entries):
+            dependencies = {
+                name
+                for name in plugin.depends_on
+                if load_ids is None or name in load_ids or not self.is_loaded(name)
+            }
+            remaining.append(len(dependencies))
+            for name in dependencies:
+                waiting.setdefault(name, []).append(index)
+            if not dependencies:
+                heappush(ready, (0, index))
+
+        ordered: list[PluginData] = []
+        while ready:
+            current_pass, index = heappop(ready)
+            plugin = entries[index]
+            ordered.append(plugin)
+            for dependent in waiting.pop(plugin.id, []):
+                remaining[dependent] -= 1
+                if not remaining[dependent]:
+                    next_pass = current_pass + (dependent < index)
+                    heappush(ready, (next_pass, dependent))
+
+        if len(ordered) != len(entries):
+            blocked = [plugin for plugin, count in zip(entries, remaining) if count]
+            message = _("Cannot activate unresolved add-on dependencies: ") + ", ".join(
+                plugin.id for plugin in blocked
+            )
+            if load_ids is not None:
+                raise ImportError(message)
+            LOG.warning("%s", message)
+        return ordered
 
     def reg_plugin_dir(
         self,
@@ -119,8 +164,7 @@ class BasePluginManager:
         """
         Register plugins in a given directory.
         """
-        if direct in self.__scanned_dirs:
-            self.__scanned_dirs.remove(direct)
+        self.__scanned_dirs.discard(direct)
         self.reg_plugins(direct, dbstate, uistate, load_on_reg, rescan, load_ids)
 
     def reg_plugins(
@@ -147,16 +191,10 @@ class BasePluginManager:
             self.__export_plugins = []
             self.__docgen_plugins = []
             self.__docgen_names = []
-            self.__scanned_dirs = []
+            self.__scanned_dirs.clear()
             self.__pgr._PluginRegister__plugindata = []
             self.__pgr._PluginRegister__id_to_pdata = {}
             self.__pgr.clear_registration_issues()
-        # if we've already scanned this directory or if the directory does not
-        # exist, we are done.  Should only happen in tests.
-
-        # LOG.warning("\nPlugin manager registration: %s, load_on_reg=%s,"
-        #             " been_here=%s, pahte exists:%s", direct, load_on_reg,
-        #             direct in self.__scanned_dirs, os.path.isdir(direct))
 
         if os.path.isdir(direct):
             # Follow symlinks so users can organize plugins by symlinking
@@ -182,60 +220,10 @@ class BasePluginManager:
                 # LOG.warning("Plugin dir scanned: %s", dirpath)
                 if dirpath not in self.__scanned_dirs:
                     self.__pgr.scan_dir(dirpath, filenames, uistate=uistate)
-                    self.__scanned_dirs.append(dirpath)
+                    self.__scanned_dirs.add(dirpath)
 
         if load_on_reg:
-            # Run plugins that request to be loaded on startup and
-            # have a load_on_reg callable.
-            # first, remove hidden
-            plugins_to_load = []
-            for plugin in self.__pgr.filter_load_on_reg():
-                if load_ids is not None and plugin.id not in load_ids:
-                    continue
-                # LOG.warning("\nFound %s at registration", plugin.id)
-                if plugin.id in config.get("plugin.hiddenplugins"):
-                    continue
-                plugins_to_load.append(plugin)
-            # next, sort on dependencies
-            # Probably a more efficient method to get dependency graph:
-            plugins_sorted = []
-            count = 0
-            max_count = len(plugins_to_load)
-            while plugins_to_load:
-                for plugin in plugins_to_load[:]:  # copy of list
-                    # LOG.warning("\nDependencies for %s at registration",
-                    #             plugin.id)
-                    delay = False
-                    for depend in plugin.depends_on:
-                        if (
-                            load_ids is not None
-                            and depend not in load_ids
-                            and self.is_loaded(depend)
-                        ):
-                            continue
-                        if depend not in [p.id for p in plugins_sorted]:
-                            delay = True
-                            break
-                    if delay:
-                        pass  # wait till next loop
-                    else:
-                        if plugin not in plugins_sorted:
-                            plugins_sorted.append(plugin)
-                        if plugin in plugins_to_load:
-                            plugins_to_load.remove(plugin)
-                count += 1
-                if count > max_count:
-                    if load_ids is not None:
-                        raise ImportError(
-                            _("Cannot activate unresolved add-on dependencies: ")
-                            + ", ".join(plugin.id for plugin in plugins_to_load)
-                        )
-                    print("Cannot resolve the following plugin dependencies:")
-                    for plugin in plugins_to_load:
-                        print(f"   Plugin '{plugin.id}' requires: {plugin.depends_on}")
-                    break
-            # now load them:
-            for plugin in plugins_sorted:
+            for plugin in self._startup_order(load_ids):
                 # next line shouldn't be necessary, but this gets called a lot
                 # of times during Travis test; so avoid multiple copies
                 plugin.data = []
@@ -246,18 +234,15 @@ class BasePluginManager:
                     # LOG.warning("\nRun %s at registration", plugin.id)
                     try:
                         results = mod.load_on_reg(dbstate, uistate, plugin)
-                    except:
+                    except Exception:
                         if load_ids is not None:
                             raise
-                        import traceback
-
-                        traceback.print_exc()
-                        print(f"Plugin '{plugin.name}' did not run; continuing...")
+                        LOG.exception(_("Could not load add-on: %s"), plugin.name)
                         continue
                     try:
                         iter(results)
                         plugin.data += results
-                    except:
+                    except TypeError:
                         plugin.data = results
         # Get the addon rules and import them and make them findable
         for plugin in self.__pgr.rule_plugins():

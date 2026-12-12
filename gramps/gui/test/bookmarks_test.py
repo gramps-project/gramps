@@ -24,7 +24,7 @@
 #
 # -------------------------------------------------------------------------
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 # -------------------------------------------------------------------------
 #
@@ -75,14 +75,26 @@ class BookmarksDialogCloseTest(unittest.TestCase):
         dialog.modified = False
         dialog.finalized = False
         dialog.opened = True
-        dialog.close = Mock(side_effect=lambda: setattr(dialog, "opened", False))
-        dialog.help_clicked = Mock()
+        close = patch.object(
+            dialog, "close", side_effect=lambda: setattr(dialog, "opened", False)
+        )
+        self.close_dialog = close.start()
+        self.addCleanup(close.stop)
+        help_clicked = patch.object(dialog, "help_clicked")
+        help_clicked.start()
+        self.addCleanup(help_clicked.stop)
         dialog.namemodel.get_selected.return_value = (None, object())
         dialog.namemodel.get_selected_row.return_value = 0
         dialog.namemodel.move_up.return_value = True
         dialog.namemodel.move_down.return_value = True
         dialog.namemodel.row_handles = list(handles or ["person-handle"])
-        dialog.get_row_handle = lambda row: dialog.namemodel.row_handles[row]
+        row_handle = patch.object(
+            dialog,
+            "get_row_handle",
+            side_effect=lambda row: dialog.namemodel.row_handles[row],
+        )
+        row_handle.start()
+        self.addCleanup(row_handle.stop)
 
         def cb_managed_delete(_top: Gtk.Dialog, response_id: int) -> None:
             """Model ManagedWindow closing on a title-bar delete response."""
@@ -130,9 +142,9 @@ class BookmarksDialogCloseTest(unittest.TestCase):
                 dialog.bm_class.redraw_and_report_change.assert_called_once_with()
                 self.assertEqual(dialog.namemodel.remove.call_count, 1)
                 if response_id == Gtk.ResponseType.DELETE_EVENT:
-                    dialog.close.assert_not_called()
+                    self.close_dialog.assert_not_called()
                 else:
-                    dialog.close.assert_called_once_with()
+                    self.close_dialog.assert_called_once_with()
 
     def test_reorder_is_reported_and_no_edit_is_silent(self) -> None:
         """Reordering refreshes the menu; an unchanged list emits no report."""

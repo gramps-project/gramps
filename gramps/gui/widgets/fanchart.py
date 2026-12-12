@@ -92,7 +92,7 @@ from gramps.gen.const import (
 )
 from .reorderfam import Reorder
 from ..utils import color_graph_box, hex_to_rgb, is_right_click
-from ..ddtargets import DdTargets
+from ..ddtargets import DdTargets, native_drop_handle
 from ..editors import EditPerson, EditFamily
 from ..utilscairo import warpPath
 from gramps.gen.utils.symbols import Symbols
@@ -1384,10 +1384,8 @@ class FanChartBaseWidget(Gtk.DrawingArea):
         radius, dummy_rads = self.cursor_to_polar(pos_x, pos_y)
 
         if radius < self.CENTER:
-            if sel_data and sel_data.get_data():
-                dummy_drag_type, dummy_idval, handle, dummy_val = pickle.loads(
-                    sel_data.get_data()
-                )
+            handle = native_drop_handle(context, sel_data, DdTargets.PERSON_LINK)
+            if handle:
                 self.goto(self, handle)
 
     def edit_person_cb(self, obj, person_handle):
@@ -1983,10 +1981,12 @@ class FanChartWidget(FanChartBaseWidget):
 class FanChartGrampsGUI:
     """class for functions fanchart GUI elements will need in Gramps"""
 
+    scrolledwindow: Gtk.ScrolledWindow
+
     def __init__(self, on_childmenu_changed):
         """
         Common part of GUI that shows Fan Chart, needs to know what to do if
-        one moves via Fan Ch    def set_fan(self, fan):art to a new person
+        one moves via Fan Chart to a new person
         on_childmenu_changed: in popup, function called on moving
                               to a new person
         """

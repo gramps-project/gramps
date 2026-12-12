@@ -22,7 +22,7 @@
 # ------------------------------------------------------------------------
 import os
 import logging
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from time import monotonic
 from typing import Any
 
@@ -47,6 +47,7 @@ from gramps.gui.managedwindow import ManagedWindow
 from gramps.gui.utils import edit_object
 from gramps.gui.plug.quick import run_quick_report_by_name
 from gramps.gen.const import COLON, GRAMPS_LOCALE as glocale
+from gramps.gen.db import DbReadBase
 
 _ = glocale.translation.sgettext
 
@@ -73,11 +74,11 @@ class StatsGramplet(Gramplet):
     def init(self) -> None:
         """Keep original report links beside retained keyboard-accessible counts."""
         self._closed = False
-        self._owner_db = None
+        self._owner_db: DbReadBase | None = None
         self._revision = 0
-        self._run = None
-        self._snapshot = None
-        self._readers = []
+        self._run: dict[str, Any] | None = None
+        self._snapshot: dict[str, Any] | None = None
+        self._readers: list[StatsOccurrences] = []
         self.gui.WIDGET = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         container = self.gui.get_container_widget()
         container.remove(self.gui.textview)
@@ -204,7 +205,7 @@ class StatsGramplet(Gramplet):
             "targets": {"Person": person.handle},
         }
 
-    def read_occurrences(self, run: dict[str, Any]) -> Iterator[None]:
+    def read_occurrences(self, run: dict[str, Any]) -> Generator[None, None, None]:
         """Preserve original counting arithmetic, multiplicity and file-size meaning."""
         db = run["db"]
         keys = (
@@ -636,7 +637,7 @@ class StatsGramplet(Gramplet):
         self.refresh_button.set_sensitive(opened and self._run is None)
         self.cancel_button.set_sensitive(self._run is not None)
         self.inspect_button.set_sensitive(
-            bool(same_tree and key in self._snapshot["items"])
+            bool(same_tree and self._snapshot and key in self._snapshot["items"])
         )
         self.report_button.set_sensitive(
             bool(same_tree and key is not None and not self.uistate.busy)
@@ -651,6 +652,7 @@ class StatsGramplet(Gramplet):
         if (
             self._closed
             or snapshot is None
+            or key is None
             or key not in snapshot["items"]
             or not self.dbstate.is_open()
             or snapshot["db"] is not self.dbstate.db
@@ -717,7 +719,7 @@ class StatsGramplet(Gramplet):
                 )
         super().interrupt(*args)
         generator = getattr(self, "_generator", None)
-        if getattr(generator, "gi_running", True) is False:
+        if generator is not None and getattr(generator, "gi_running", True) is False:
             generator.close()
         if not self._closed:
             self.update_actions()
@@ -737,7 +739,7 @@ class StatsGramplet(Gramplet):
         """Erase old private summaries before reconnecting to another native tree."""
         if self._closed:
             return
-        if self._owner_db is not db or not db.is_open():
+        if db is None or not db.is_open() or self._owner_db is not db:
             self.retire_results()
         self.disconnect_all()
         self._owner_db = db
@@ -976,7 +978,7 @@ class StatsOccurrences(ManagedWindow):
         self.model.clear()
         self.detail.get_buffer().set_text("")
         self.entries = []
-        self.snapshot = None
+        self.snapshot = {}
         if self in self.owner._readers:
             self.owner._readers.remove(self)
         ManagedWindow.close(self, *args)

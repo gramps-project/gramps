@@ -55,6 +55,7 @@ from gi.repository import GLib
 from gramps.gen.const import URL_MANUAL_PAGE, ICON, SPLASH
 from gramps.gui.display import display_help
 from gramps.gen.lib import Media
+from gramps.gen.types import MediaHandle
 
 from gramps.gen.lib.json_utils import data_to_object
 from gramps.gen.db import DbTxn
@@ -84,7 +85,16 @@ LOG = logging.getLogger(__name__)
 #
 # -------------------------------------------------------------------------
 class MediaMan(ManagedWindow, tool.Tool):
-    def __init__(self, dbstate, user, options_class, name, callback=None):
+    def __init__(
+        self,
+        dbstate: Any,
+        user: Any,
+        options_class: Any,
+        name: str,
+        callback: Any = None,
+    ) -> None:
+        """Bind the assistant and its review operations to the opening tree."""
+        self.dbstate = dbstate
         uistate = user.uistate
 
         tool.Tool.__init__(self, dbstate, options_class, name)
@@ -96,12 +106,12 @@ class MediaMan(ManagedWindow, tool.Tool):
         self._revision = 0
         self._review_source = 0
         self._review_run: dict[str, Any] | None = None
-        self._reviewed_operation = None
+        self._reviewed_operation: BatchOp | None = None
         self._read_active = False
-        self._pending_readers = []
+        self._pending_readers: list[Generator[None, None, None]] = []
         self._handlers = []
 
-        self.batch_ops = []
+        self.batch_ops: list[BatchOp] = []
         self.build_batch_ops()
 
         self.assistant = Gtk.Assistant()
@@ -218,7 +228,9 @@ class MediaMan(ManagedWindow, tool.Tool):
         index = self.selection.get_index()
         operation = self.batch_ops[index]
         if mode == "apply" and (
-            operation is not self._reviewed_operation or not operation.prepared
+            self._reviewed_operation is None
+            or operation is not self._reviewed_operation
+            or not operation.prepared
         ):
             self.confirmation.review_status.set_text(
                 _("Refresh the complete media review before applying.")
@@ -835,9 +847,9 @@ class BatchOp(UpdateCallback):
         self.review_rows: list[tuple[str, str, str]] = []
         self.planned_changes: list[tuple[str, str, str, str]] = []
         self.unchanged_count = 0
-        self.review_context = None
-        self.handle_list = []
-        self.path_list = []
+        self.review_context: tuple[Any, Any, tuple[Any, ...]] | None = None
+        self.handle_list: list[MediaHandle] = []
+        self.path_list: list[str] = []
         self.read_phase = _("Reading media records")
         self.read_count = 0
         self.preapply_review = None
@@ -1157,6 +1169,8 @@ class PathChange(BatchOp):
 
     def copy_review_settings(self, review: BatchOp) -> None:
         """Read the exact existing substring controls without copying GTK objects."""
+        if not isinstance(review, PathChange):
+            raise TypeError(_("A matching path change review is required."))
         review.from_entry = self.from_entry
         review.to_entry = self.to_entry
 
@@ -1179,7 +1193,7 @@ class PathChange(BatchOp):
         return (str(self.from_entry.get_text()), str(self.to_entry.get_text()))
 
     def _add_path_change(
-        self, handle: str, obj: Any, old_path: str, new_path: str
+        self, handle: MediaHandle, obj: Any, old_path: str, new_path: str
     ) -> None:
         """Keep only actual changes while retaining exact reviewed values."""
         if old_path == new_path:
@@ -1240,7 +1254,7 @@ class Convert2Abs(BatchOp):
         return (media_path(self.db),)
 
     def _add_path_change(
-        self, handle: str, obj: Any, old_path: str, new_path: str
+        self, handle: MediaHandle, obj: Any, old_path: str, new_path: str
     ) -> None:
         if old_path == new_path:
             self.unchanged_count += 1
@@ -1299,7 +1313,7 @@ class Convert2Rel(BatchOp):
         return (media_path(self.db),)
 
     def _add_path_change(
-        self, handle: str, obj: Any, old_path: str, new_path: str
+        self, handle: MediaHandle, obj: Any, old_path: str, new_path: str
     ) -> None:
         if old_path == new_path:
             self.unchanged_count += 1
@@ -1347,7 +1361,7 @@ class ImagesNotIncluded(BatchOp):
     def clear_review(self) -> None:
         """Erase image candidates, file signatures and paths at tree retirement."""
         super().clear_review()
-        self.dir_list = set()
+        self.dir_list: set[str] = set()
         self.image_candidates = ()
         self.existing_media_paths = ()
         self.scan_errors = []

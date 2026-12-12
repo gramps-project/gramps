@@ -222,6 +222,11 @@
                     <property name="hscroll-policy">natural</property>
                     <property name="vscroll-policy">natural</property>
                     <property name="editable">False</property>
+                    <child internal-child="accessible">
+                      <object class="AtkObject" id="infoview-atkobject">
+                        <property name="AtkObject::accessible-name" translatable="yes">Message details</property>
+                      </object>
+                    </child>
                   </object>
                 </child>
               </object>

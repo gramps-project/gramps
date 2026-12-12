@@ -50,6 +50,11 @@
               <object class="GtkTextView" id="msg">
                 <property name="visible">True</property>
                 <property name="can-focus">True</property>
+                <child internal-child="accessible">
+                  <object class="AtkObject" id="msg-atkobject">
+                    <property name="AtkObject::accessible-name" translatable="yes">Application log</property>
+                  </object>
+                </child>
               </object>
             </child>
           </object>

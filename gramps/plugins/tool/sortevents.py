@@ -592,7 +592,7 @@ class SortEvents(PluginWindows.ToolManagedWindowBatch):
                 except StopIteration:
                     self.finish_read()
                     return False
-                if self._run is not run or self._closed:
+                if self._run is not run or self._closed or self.progress is None:
                     return False
                 self.progress.step()
                 if self._run is not run:
@@ -658,8 +658,11 @@ class SortEvents(PluginWindows.ToolManagedWindowBatch):
             self.update_actions()
             return
         if run["mode"] == "compare":
-            if not self.current_plan() or self.plan_identity(run) != self.plan_identity(
-                self._plan
+            plan = self._plan
+            if (
+                plan is None
+                or not self.current_plan()
+                or self.plan_identity(run) != self.plan_identity(plan)
             ):
                 self.status.set_text(
                     _(
@@ -669,7 +672,7 @@ class SortEvents(PluginWindows.ToolManagedWindowBatch):
                 self._valid = False
                 self.update_actions()
                 return
-            self.apply_plan(self._plan)
+            self.apply_plan(plan)
             return
         selected = self.selected_operation()
         identity = self.operation_identity(selected) if selected is not None else None
@@ -1083,7 +1086,10 @@ class SortEventOptions(MenuToolOptions):
         gid = self.__pid.get_value()
         person = self.__db.get_person_from_gramps_id(gid)
         filter_list = utils.get_person_filters(person, include_single=False)
-        builtin_count = len(filter_list) - len(CustomFilters.get_filters("Person"))
+        custom = (
+            CustomFilters.get_filters("Person") if CustomFilters is not None else []
+        )
+        builtin_count = len(filter_list) - len(custom)
         builtin_choice = next(
             (
                 index

@@ -26,8 +26,8 @@
 # -------------------------------------------------------------------------
 import os
 import logging
-import xml.etree.ElementTree as ETree
 from gi.repository import GObject
+from gramps.gen.utils.file import read_data_tree
 
 # ------------------------------------------------------------------------
 #
@@ -67,7 +67,7 @@ class Kml(GObject.GObject):
         self.markers = []
         self.paths = []
         self.polygons = []
-        self.tree = ETree.parse(kml_file)
+        self.tree = read_data_tree(kml_file)
         root = self.tree.getroot()
         self.tag = root.tag.replace("}kml", "}")
         _LOG.debug("Tag version of kml file %s is %s", kml_file, self.tag)

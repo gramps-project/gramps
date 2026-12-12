@@ -30,6 +30,7 @@ import sys
 import os
 import platform
 import signal
+import time
 import logging
 
 LOG = logging.getLogger(".")
@@ -424,10 +425,20 @@ def show_settings():
     # print("os.environ: %s " % os.environ)
     try:
         if win():
-            _RCS_FOUND = os.system("rcs -V >nul 2>nul") == 0
-            rcs_ver = _("installed")
-            # print("rcs -V : " + os.system("rcs -V"))
-            if _RCS_FOUND and "TZ" not in os.environ:
+            import subprocess
+
+            found = (
+                subprocess.run(
+                    ["rcs", "-V"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=5,
+                    check=False,
+                ).returncode
+                == 0
+            )
+            rcs_ver = _("installed") if found else _("not found")
+            if found and "TZ" not in os.environ:
                 # RCS requires the "TZ" variable be set.
                 os.environ["TZ"] = str(time.timezone)
         else:
@@ -581,8 +592,8 @@ def run():
     except OSError as msg:
         error += [(_("Configuration error:"), str(msg))]
         return error
-    except msg:
-        LOG.error("Could not read configuration.", exc_info=True)
+    except Exception as msg:
+        logging.getLogger(__name__).exception("Could not read configuration.")
         return [(_("Could not read configuration"), str(msg))]
 
     if not mime_type_is_defined(APP_GRAMPS):
