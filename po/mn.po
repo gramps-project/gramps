@@ -9,7 +9,7 @@ msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-09-13 00:06+0100\n"
-"PO-Revision-Date: 2026-12-10 03:11+0000\n"
+"PO-Revision-Date: 2026-12-11 12:51+0000\n"
 "Last-Translator: \"Batsaihan P.\" "
 "<batsaihanp@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Mongolian <https://hosted.weblate.org/projects/gramps-project/"
@@ -4550,7 +4550,7 @@ msgstr "Хүний ID:"
 
 #: ../gramps/gen/filters/rules/family/_childhasidof.py:54
 msgid "Families having child with Id containing <text>"
-msgstr "<text> орсон ID дугаартай хүүхэд бүхий гэр бүлүүд"
+msgstr "<text> орсон ID-тай хүүхэдтэй гэр бүлүүд"
 
 #: ../gramps/gen/filters/rules/family/_childhasidof.py:55
 msgid "Matches families where child has a specified Gramps ID"
@@ -4582,7 +4582,7 @@ msgstr "Хувийн гэж тэмдэглэсэн гэр бүлүүдийг ш�
 
 #: ../gramps/gen/filters/rules/family/_fatherhasidof.py:54
 msgid "Families having father with Id containing <text>"
-msgstr "<text> орсон ID дугаартай эцэг бүхий гэр бүлүүд"
+msgstr "<text> орсон ID-тай эцэгтэй гэр бүлүүд"
 
 #: ../gramps/gen/filters/rules/family/_fatherhasidof.py:55
 msgid "Matches families whose father has a specified Gramps ID"
@@ -4763,7 +4763,7 @@ msgstr "Заасан шошготой гэр бүлүүд"
 
 #: ../gramps/gen/filters/rules/family/_hastwins.py:55
 msgid "Families with twins"
-msgstr "Ихэр хүүхэдтэй гэр бүлүүд"
+msgstr "Ихэртэй гэр бүлүүд"
 
 #: ../gramps/gen/filters/rules/family/_hastwins.py:56
 msgid "Matches families with twins"
@@ -4869,7 +4869,7 @@ msgstr ""
 
 #: ../gramps/gen/filters/rules/family/_regexpidof.py:48
 msgid "Families with Id containing <text>"
-msgstr "<text> орсон ID дугаартай гэр бүлүүд"
+msgstr "<text> агуулсан ID-тай гэр бүлүүд"
 
 #: ../gramps/gen/filters/rules/family/_regexpidof.py:50
 msgid "Matches families whose Gramps ID matches the regular expression"
@@ -4935,7 +4935,7 @@ msgstr ""
 
 #: ../gramps/gen/filters/rules/media/_hascitation.py:50
 msgid "Media with the <citation>"
-msgstr "Медиагийн тоо"
+msgstr "<citation> сурвалжийн заалттай медиа"
 
 #: ../gramps/gen/filters/rules/media/_hascitation.py:51
 msgid "Matches media with a citation of a particular value"
@@ -4943,7 +4943,7 @@ msgstr ""
 
 #: ../gramps/gen/filters/rules/media/_hasidof.py:46
 msgid "Media object with <Id>"
-msgstr "Медиагийн тоо"
+msgstr "<Id>-тай медиа объект"
 
 #: ../gramps/gen/filters/rules/media/_hasidof.py:47
 msgid "Matches a media object with a specified Gramps ID"
@@ -5030,7 +5030,7 @@ msgstr ""
 
 #: ../gramps/gen/filters/rules/media/_hassourceof.py:47
 msgid "Media with the <source>"
-msgstr "GeneWeb сурвалж файл"
+msgstr "<source> эх сурвалжтай медиа"
 
 #: ../gramps/gen/filters/rules/media/_hassourceof.py:49
 msgid "Matches media who have a particular source"
@@ -5229,7 +5229,7 @@ msgstr ""
 
 #: ../gramps/gen/filters/rules/person/_familywithincompleteevent.py:51
 msgid "Families with incomplete events"
-msgstr "Гэр бүлийн тоо"
+msgstr "Дутуу үйл явдалтай гэр бүлүүд"
 
 #: ../gramps/gen/filters/rules/person/_familywithincompleteevent.py:53
 msgid "Matches people with missing date or place in an event of the family"
@@ -5371,7 +5371,7 @@ msgstr ""
 
 #: ../gramps/gen/filters/rules/person/_hasgallery.py:43
 msgid "People with <count> media"
-msgstr "Медиагийн тоо"
+msgstr "<count> медиатай хүмүүс"
 
 #: ../gramps/gen/filters/rules/person/_hasgallery.py:44
 msgid "Matches people with a certain number of items in the gallery"
@@ -5562,7 +5562,7 @@ msgstr ""
 #: ../gramps/gen/filters/rules/person/_multiplemarriages.py:53
 #: ../gramps/gen/filters/rules/person/_nevermarried.py:53
 msgid "Family filters"
-msgstr "Гэр бүлийг хасах"
+msgstr "Гэр бүлийн шүүлтүүрүүд"
 
 #: ../gramps/gen/filters/rules/person/_hassoundexname.py:56
 #: ../gramps/plugins/gramplet/soundgen.py:67
@@ -5589,7 +5589,7 @@ msgstr ""
 
 #: ../gramps/gen/filters/rules/person/_hassourceof.py:47
 msgid "People with the <source>"
-msgstr "GeneWeb сурвалж файл"
+msgstr "<source> эх сурвалжтай хүмүүс"
 
 #: ../gramps/gen/filters/rules/person/_hassourceof.py:49
 msgid "Matches people who have a particular source"
@@ -6094,7 +6094,7 @@ msgstr ""
 
 #: ../gramps/gen/filters/rules/place/_hasgallery.py:46
 msgid "Places with <count> media"
-msgstr "Медиагийн тоо"
+msgstr "<count> медиатай байршлууд"
 
 #: ../gramps/gen/filters/rules/place/_hasgallery.py:47
 msgid "Matches places with a certain number of items in the gallery"
@@ -6212,7 +6212,7 @@ msgstr ""
 
 #: ../gramps/gen/filters/rules/place/_hassourceof.py:47
 msgid "Places with the <source>"
-msgstr "GeneWeb сурвалж файл"
+msgstr "<source> эх сурвалжтай байршлууд"
 
 #: ../gramps/gen/filters/rules/place/_hassourceof.py:49
 msgid "Matches places who have a particular source"
@@ -6487,7 +6487,7 @@ msgstr ""
 
 #: ../gramps/gen/filters/rules/source/_allsources.py:45
 msgid "Every source"
-msgstr "GeneWeb сурвалж файл"
+msgstr "Эх сурвалж бүр"
 
 #: ../gramps/gen/filters/rules/source/_allsources.py:46
 msgid "Matches every source in the database"
@@ -6525,7 +6525,7 @@ msgstr ""
 
 #: ../gramps/gen/filters/rules/source/_hasidof.py:46
 msgid "Source with <Id>"
-msgstr "GeneWeb сурвалж файл"
+msgstr "<Id>-тай эх сурвалж"
 
 #: ../gramps/gen/filters/rules/source/_hasidof.py:47
 msgid "Matches a source with a specified Gramps ID"
@@ -7473,7 +7473,7 @@ msgstr ""
 
 #: ../gramps/gen/lib/childref.py:105 ../gramps/gui/editors/editchildref.py:201
 msgid "Child Reference"
-msgstr "Гэр бүлд хүүхэд нэмэх"
+msgstr "Хүүхдийн лавлагаа"
 
 #: ../gramps/gen/lib/childref.py:122 ../gramps/gen/lib/citation.py:112
 #: ../gramps/gen/lib/event.py:181 ../gramps/gen/lib/family.py:163
@@ -7659,7 +7659,7 @@ msgstr "Медиа"
 #: ../gramps/gen/lib/citation.py:141 ../gramps/gen/lib/src.py:131
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:789
 msgid "Source Attributes"
-msgstr "GeneWeb сурвалж файл"
+msgstr "Эх сурвалжийн шинж чанарууд"
 
 #: ../gramps/gen/lib/citation.py:143 ../gramps/gen/lib/event.py:212
 #: ../gramps/gen/lib/family.py:211 ../gramps/gen/lib/media.py:170
@@ -7889,7 +7889,7 @@ msgstr ""
 
 #: ../gramps/gen/lib/date.py:798
 msgid "New year begins"
-msgstr "Шинэ Зеланд"
+msgstr "Шинэ жил эхэлнэ"
 
 #: ../gramps/gen/lib/date.py:2037
 msgctxt "date-quality"
@@ -8902,7 +8902,7 @@ msgstr ""
 
 #: ../gramps/gen/lib/mediaref.py:95 ../gramps/gui/clipboard.py:666
 msgid "Media ref"
-msgstr "Медиагийн тоо"
+msgstr "Медиа лавлагаа"
 
 #: ../gramps/gen/lib/mediaref.py:129 ../gramps/gen/lib/placetype.py:82
 #: ../gramps/plugins/view/geoplaces.py:619
@@ -9121,7 +9121,7 @@ msgstr ""
 
 #: ../gramps/gen/lib/notetype.py:89
 msgid "Source text"
-msgstr "GeneWeb сурвалж файл"
+msgstr "Эх сурвалжийн бичвэр"
 
 #: ../gramps/gen/lib/notetype.py:91 ../gramps/gen/plug/_pluginreg.py:118
 #: ../gramps/gui/logger/_errorview.py:188
@@ -9185,7 +9185,7 @@ msgstr ""
 
 #: ../gramps/gen/lib/notetype.py:108
 msgid "Source Reference Note"
-msgstr "GeneWeb сурвалж файл"
+msgstr "Эх сурвалжийн лавлагааны тэмдэглэл"
 
 #: ../gramps/gen/lib/notetype.py:109
 msgid "Place Note"
@@ -9201,15 +9201,15 @@ msgstr ""
 
 #: ../gramps/gen/lib/notetype.py:112
 msgid "Media Note"
-msgstr "Медиагийн тоо"
+msgstr "Медиагийн тэмдэглэл"
 
 #: ../gramps/gen/lib/notetype.py:113
 msgid "Media Reference Note"
-msgstr "Медиагийн тоо"
+msgstr "Медиа лавлагааны тэмдэглэл"
 
 #: ../gramps/gen/lib/notetype.py:114
 msgid "Child Reference Note"
-msgstr "Гэр бүлд хүүхэд нэмэх"
+msgstr "Хүүхдийн лавлагааны тэмдэглэл"
 
 #: ../gramps/gen/lib/person.py:201 ../gramps/gui/editors/editfamily.py:140
 #: ../gramps/gui/filters/sidebar/_personsidebarfilter.py:161
@@ -9243,7 +9243,7 @@ msgstr ""
 
 #: ../gramps/gen/lib/person.py:230
 msgid "Parent families"
-msgstr "Гэр бүлийн тоо"
+msgstr "Эцэг эхийн гэр бүлүүд"
 
 #: ../gramps/gen/lib/person.py:240 ../gramps/gen/lib/repo.py:113
 #: ../gramps/gui/merge/mergeperson.py:291
@@ -9401,7 +9401,7 @@ msgstr ""
 #: ../gramps/gen/lib/reporef.py:111
 #: ../gramps/gui/editors/displaytabs/repoembedlist.py:68
 msgid "Call Number"
-msgstr "Медиагийн тоо"
+msgstr "Хадгалалтын дугаар"
 
 #: ../gramps/gen/lib/repotype.py:63
 msgid "Library"
@@ -9725,7 +9725,7 @@ msgstr "Гэр бүл нэгтгэх"
 #: ../gramps/gen/merge/mergemediaquery.py:61
 #: ../gramps/gui/merge/mergemedia.py:69
 msgid "Merge Media Objects"
-msgstr "Медиагийн тоо"
+msgstr "Медиа объектуудыг нэгтгэх"
 
 #: ../gramps/gen/merge/mergenotequery.py:69 ../gramps/gui/merge/mergenote.py:67
 msgid "Merge Notes"
@@ -9753,7 +9753,7 @@ msgstr "Сан хөмрөгүүд нэгтгэх"
 
 #: ../gramps/gen/merge/mergesourcequery.py:63
 msgid "Merge Source"
-msgstr "GeneWeb сурвалж файл"
+msgstr "Эх сурвалж нэгтгэх"
 
 #: ../gramps/gen/plug/_gramplet.py:351
 #, python-format
@@ -9902,7 +9902,7 @@ msgstr ""
 
 #: ../gramps/gen/plug/docbackend/docbackend.py:140
 msgid "Close file first"
-msgstr "GeneWeb сурвалж файл"
+msgstr "Эхлээд файлыг хаах"
 
 #: ../gramps/gen/plug/docbackend/docbackend.py:150
 msgid "No filename given"
@@ -10208,7 +10208,7 @@ msgstr ""
 
 #: ../gramps/gen/plug/docgen/graphdoc.py:324
 msgid "Note to add to the graph"
-msgstr "Гэр бүлд хүүхэд нэмэх"
+msgstr "Зураглалд нэмэх тэмдэглэл"
 
 #: ../gramps/gen/plug/docgen/graphdoc.py:325
 msgid "This text will be added to the graph."
@@ -10268,7 +10268,7 @@ msgstr ""
 
 #: ../gramps/gen/plug/docgen/graphdoc.py:1269
 msgid "Graphviz File"
-msgstr "GeneWeb сурвалж файл"
+msgstr "Graphviz файл"
 
 #: ../gramps/gen/plug/docgen/paperstyle.py:81
 msgctxt "paper size"
