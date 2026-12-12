@@ -35,7 +35,7 @@ from gramps.cli.grampscli import CLIManager
 from gramps.gen.config import config
 from gramps.gen.db import DbTxn
 from gramps.gen.db.dbconst import DBMODE_R
-from gramps.gen.db.exceptions import DbVersionError
+from gramps.gen.db.exceptions import DbVersionError, DbWriteFailure
 from gramps.gen.db.utils import (
     TreeCheck,
     check_sqlite_tree,
@@ -172,6 +172,33 @@ class DatabaseLockRemovalTest(unittest.TestCase):
             self.assertEqual(verify.get_number_of_people(), 2)
         finally:
             verify.close()
+
+    def test_undo_cannot_overwrite_a_newer_connection_edit(self) -> None:
+        """Roll back the whole journal if another connection changed one row."""
+        first = make_database("sqlite")
+        first.load(str(self.tree_dir))
+        self.addCleanup(first.close, update=False)
+        second = make_database("sqlite")
+        second.load(str(self.tree_dir))
+        self.addCleanup(second.close, update=False)
+        with DbTxn("Two fictional people", first) as transaction:
+            handle = first.add_person(Person(), transaction)
+            first.add_person(Person(), transaction)
+        changed = second.get_person_from_handle(handle)
+        changed.primary_name.set_first_name("Newer")
+        with DbTxn("Independent edit", second) as transaction:
+            second.commit_person(changed, transaction)
+        with self.assertRaises(DbWriteFailure):
+            first.undo()
+        self.assertEqual(first.get_number_of_people(), 2)
+        self.assertEqual(
+            first.get_person_from_handle(handle).primary_name.first_name, "Newer"
+        )
+        self.assertEqual(first.undodb.undo_count, 1)
+        self.assertEqual(first.undodb.redo_count, 0)
+        self.assertTrue(second.undo())
+        self.assertTrue(first.undo())
+        self.assertEqual(first.get_number_of_people(), 0)
 
     def test_read_only_tree_cannot_write_or_clear_a_marker(self) -> None:
         """Enforce read-only access for tree writes and URI characters."""

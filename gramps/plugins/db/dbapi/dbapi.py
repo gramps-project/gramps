@@ -68,6 +68,7 @@ from gramps.gen.lib import (
     Tag,
 )
 from gramps.gen.lib.genderstats import GenderStats
+from gramps.gen.lib.tableobj import TableObject
 from gramps.gen.updatecallback import UpdateCallback
 
 from gramps.gen.const import GRAMPS_LOCALE as glocale
@@ -420,7 +421,9 @@ class DBAPI(DbGeneric):
                     continue
                 excluded = deleted.get(kind, ())
                 handles = [
-                    handle for handle, _data in changes if handle not in excluded
+                    handle
+                    for handle, _data in changes
+                    if not isinstance(handle, tuple) and handle not in excluded
                 ]
                 if operation == TXNDEL:
                     deleted[kind] = set(handles)
@@ -796,42 +799,32 @@ class DBAPI(DbGeneric):
         Commit the specified object to the database, storing the changes as
         part of the transaction.
         """
-        old_data = None
         obj.change = int(change_time or time.time())
         table = KEY_TO_NAME_MAP[obj_key]
-
-        if self._has_handle(obj_key, obj.handle):
-            old_data = self._get_raw_data(obj_key, obj.handle)
+        old_data = self._get_raw_data(obj_key, obj.handle)
+        payload = self.serializer.object_to_string(obj)
+        if old_data is not None:
             # update the object:
             self.dbapi.execute(
                 f"UPDATE {table} SET {self.serializer.data_field} = ? WHERE handle = ?",
-                [self.serializer.object_to_string(obj), obj.handle],
+                [payload, obj.handle],
             )
         else:
             # Insert the object:
             self.dbapi.execute(
                 f"INSERT INTO {table} (handle, {self.serializer.data_field}) VALUES (?, ?)",
-                [obj.handle, self.serializer.object_to_string(obj)],
+                [obj.handle, payload],
             )
         self._update_secondary_values(obj)
         self._update_backlinks(obj, trans)
         if not trans.batch:
-            if old_data:
-                trans.add(
-                    obj_key,
-                    TXNUPD,
-                    obj.handle,
-                    old_data,
-                    self.serializer.object_to_data(obj),
-                )
-            else:
-                trans.add(
-                    obj_key,
-                    TXNADD,
-                    obj.handle,
-                    None,
-                    self.serializer.object_to_data(obj),
-                )
+            trans.add(
+                obj_key,
+                TXNUPD if old_data is not None else TXNADD,
+                obj.handle,
+                old_data,
+                self.serializer.string_to_data(payload),
+            )
 
         return old_data
 
@@ -870,70 +863,55 @@ class DBAPI(DbGeneric):
                 copy.deepcopy(new_data),
             )
 
-    def _update_backlinks(self, obj, transaction):
-        if not transaction.batch:
-            # Find existing references
+    def _update_backlinks(self, obj: TableObject, transaction: DbTxn) -> None:
+        """Update this owner's edges without rewriting unchanged relationships."""
+        self._replace_backlinks(
+            type(obj).__name__,
+            obj.handle,
+            set(obj.get_referenced_handles_recursively()),
+            transaction,
+        )
+
+    def _replace_backlinks(
+        self,
+        owner: str,
+        handle: AnyHandle,
+        current: set[tuple[str, AnyHandle]],
+        transaction: DbTxn,
+    ) -> None:
+        """Scope bulk changes, journal deltas and duplicate repair to one owner."""
+        if transaction.batch:
             self.dbapi.execute(
-                "SELECT ref_class, ref_handle FROM reference WHERE obj_handle = ?",
-                [obj.handle],
+                "DELETE FROM reference WHERE obj_handle = ? AND obj_class = ?",
+                [handle, owner],
             )
-            existing_references = set(self.dbapi.fetchall())
+            for target, related in current:
+                self._insert_reference((handle, owner, related, target))
+            return
 
-            # Once we have the list of rows that already have a reference
-            # we need to compare it with the list of objects that are
-            # still references from the primary object.
-            current_references = set(obj.get_referenced_handles_recursively())
-            no_longer_required_references = existing_references.difference(
-                current_references
-            )
-            new_references = current_references.difference(existing_references)
-
-            # Delete the existing references
-            self.dbapi.execute(
-                "DELETE FROM reference WHERE obj_handle = ?", [obj.handle]
-            )
-
-            # Now, add the current ones
-            for ref_class_name, ref_handle in current_references:
-                self.dbapi.execute(
-                    "INSERT INTO reference "
-                    "(obj_handle, obj_class, ref_handle, ref_class) "
-                    "VALUES(?, ?, ?, ?)",
-                    [obj.handle, obj.__class__.__name__, ref_handle, ref_class_name],
-                )
-
-            # Add new references to the transaction
-            for ref_class_name, ref_handle in new_references:
-                key = (obj.handle, ref_handle)
-                data = (obj.handle, obj.__class__.__name__, ref_handle, ref_class_name)
-                transaction.add(REFERENCE_KEY, TXNADD, key, None, data)
-
-            # Add old references to the transaction
-            for ref_class_name, ref_handle in no_longer_required_references:
-                key = (obj.handle, ref_handle)
-                old_data = (
-                    obj.handle,
-                    obj.__class__.__name__,
-                    ref_handle,
-                    ref_class_name,
-                )
-                transaction.add(REFERENCE_KEY, TXNDEL, key, old_data, None)
-        else:  # batch mode
-            current_references = set(obj.get_referenced_handles_recursively())
-
-            # Delete the existing references
-            self.dbapi.execute(
-                "DELETE FROM reference WHERE obj_handle = ?", [obj.handle]
-            )
-
-            # Now, add the current ones
-            for ref_class_name, ref_handle in current_references:
-                self.dbapi.execute(
-                    "INSERT INTO reference "
-                    "(obj_handle, obj_class, ref_handle, ref_class) "
-                    "VALUES(?, ?, ?, ?)",
-                    [obj.handle, obj.__class__.__name__, ref_handle, ref_class_name],
-                )
+        self.dbapi.execute(
+            "SELECT ref_class, ref_handle FROM reference WHERE obj_handle = ? AND obj_class = ?",
+            [handle, owner],
+        )
+        existing: set[tuple[str, AnyHandle]] = set()
+        duplicates: set[tuple[str, AnyHandle]] = set()
+        for target, related in self.dbapi.fetchall():
+            edge = (target, related)
+            if edge in existing:
+                duplicates.add(edge)
+            existing.add(edge)
+        for target, related in existing - current:
+            data = (handle, owner, related, target)
+            self.remove_exact_reference(data)
+            transaction.add(REFERENCE_KEY, TXNDEL, (handle, related), data, None)
+        for target, related in current - existing:
+            data = (handle, owner, related, target)
+            self._insert_reference(data)
+            transaction.add(REFERENCE_KEY, TXNADD, (handle, related), None, data)
+        for target, related in duplicates & current:
+            data = (handle, owner, related, target)
+            self.remove_exact_reference(data)
+            self._insert_reference(data)
 
     def _do_remove(self, handle, transaction, obj_key):
         if self.readonly or not handle:
@@ -947,24 +925,11 @@ class DBAPI(DbGeneric):
             if not transaction.batch:
                 transaction.add(obj_key, TXNDEL, handle, data, None)
 
-    def _remove_backlinks(self, obj_class, obj_handle, transaction):
-        """
-        Removes all references from this object (backlinks).
-        """
-        # collect backlinks from this object for undo
-        self.dbapi.execute(
-            "SELECT ref_class, ref_handle FROM reference WHERE obj_handle = ?",
-            [obj_handle],
-        )
-        rows = self.dbapi.fetchall()
-        # Now, delete backlinks from this object:
-        self.dbapi.execute("DELETE FROM reference WHERE obj_handle = ?;", [obj_handle])
-        # Add old references to the transaction
-        if not transaction.batch:
-            for ref_class_name, ref_handle in rows:
-                key = (obj_handle, ref_handle)
-                old_data = (obj_handle, obj_class, ref_handle, ref_class_name)
-                transaction.add(REFERENCE_KEY, TXNDEL, key, old_data, None)
+    def _remove_backlinks(
+        self, obj_class: str, obj_handle: AnyHandle, transaction: DbTxn
+    ) -> None:
+        """Remove only the links belonging to the deleted object."""
+        self._replace_backlinks(obj_class, obj_handle, set(), transaction)
 
     def find_backlink_handles(self, handle, include_classes=None):
         """
@@ -1237,22 +1202,53 @@ class DBAPI(DbGeneric):
                 [key, female, male, unknown],
             )
 
-    def undo_reference(self, data, handle):
-        """
-        Helper method to undo a reference map entry
-        """
-        if data is None:
-            self.dbapi.execute(
-                "DELETE FROM reference WHERE obj_handle = ? AND ref_handle = ?",
-                [handle[0], handle[1]],
+    def check_history_record(self, kind: int, handle: AnyHandle, expected: Any) -> None:
+        """Reject a stale history entry inside the active write transaction."""
+        if self._get_raw_data(kind, handle) != expected:
+            raise DbWriteFailure(
+                _(
+                    "This record has changed since the edit. Reopen the tree to review it."
+                )
             )
-        else:
-            self.dbapi.execute(
-                "INSERT INTO reference "
-                "(obj_handle, obj_class, ref_handle, ref_class) "
-                "VALUES(?, ?, ?, ?)",
-                data,
-            )
+
+    def _insert_reference(self, data: tuple[AnyHandle, str, AnyHandle, str]) -> None:
+        """Insert one fully typed edge."""
+        self.dbapi.execute(
+            "INSERT INTO reference (obj_handle, obj_class, ref_handle, ref_class) "
+            "VALUES(?, ?, ?, ?)",
+            data,
+        )
+
+    def remove_exact_reference(
+        self, data: tuple[AnyHandle, str, AnyHandle, str]
+    ) -> None:
+        """Retain other classes even when both handles coincide."""
+        self.dbapi.execute(
+            "DELETE FROM reference WHERE obj_handle = ? AND obj_class = ? "
+            "AND ref_handle = ? AND ref_class = ?",
+            data,
+        )
+
+    def undo_reference(
+        self,
+        data: tuple[AnyHandle, str, AnyHandle, str] | None,
+        handle: tuple[AnyHandle, AnyHandle],
+    ) -> None:
+        """Support older callers only when the handle pair is unambiguous."""
+        if data is not None:
+            self._insert_reference(data)
+            return
+        self.dbapi.execute(
+            "SELECT DISTINCT obj_class, ref_class FROM reference "
+            "WHERE obj_handle = ? AND ref_handle = ?",
+            handle,
+        )
+        rows = self.dbapi.fetchall()
+        if len(rows) > 1:
+            raise DbWriteFailure(_("More than one record type uses this link."))
+        if rows:
+            owner, target = rows[0]
+            self.remove_exact_reference((handle[0], owner, handle[1], target))
 
     def undo_data(self, data, handle, obj_key):
         """

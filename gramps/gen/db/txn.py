@@ -27,22 +27,41 @@ database.
 # Python modules
 #
 # -------------------------------------------------------------------------
-import inspect
+from __future__ import annotations
+
 import logging
-import os
 import pickle
 import time
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from types import TracebackType
+from typing import TYPE_CHECKING, Any, Literal
 
 # -------------------------------------------------------------------------
 #
 # Gramps modules
 #
 # -------------------------------------------------------------------------
-from .dbconst import DBLOGNAME
+from ..const import GRAMPS_LOCALE as glocale
+from ..lib.json_utils import DataDict, remove_object
+from ..lib.serialize import read_legacy_value
+from ..types import AnyHandle
+from .dbconst import DBLOGNAME, KEY_TO_NAME_MAP, REFERENCE_KEY, TXNADD, TXNDEL, TXNUPD
+
+if TYPE_CHECKING:
+    from .base import DbWriteBase
 
 _LOG = logging.getLogger(DBLOGNAME)
+_ = glocale.translation.gettext
+_Key = AnyHandle | tuple[AnyHandle, AnyHandle]
+_Change = tuple[int, int, _Key, Any, Any]
+
+
+def _snapshot(data: Any) -> Any:
+    """Discard cached objects without changing legacy tuple or reference layouts."""
+    if isinstance(data, dict):
+        return remove_object(data) if "_object" in data else dict(data)
+    return data
 
 
 # -------------------------------------------------------------------------
@@ -50,7 +69,7 @@ _LOG = logging.getLogger(DBLOGNAME)
 # Gramps transaction class
 #
 # -------------------------------------------------------------------------
-class DbTxn(defaultdict):
+class DbTxn(defaultdict[tuple[int, int], list[tuple[_Key, Any]]]):
     """
     Define a group of database commits that define a single logical operation.
     """
@@ -66,7 +85,9 @@ class DbTxn(defaultdict):
         "__dict__",
     )
 
-    def __enter__(self):
+    timestamp: float
+
+    def __enter__(self) -> DbTxn:
         """
         Context manager entry method
         """
@@ -75,7 +96,12 @@ class DbTxn(defaultdict):
         self.db.transaction_begin(self)
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb):
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> Literal[False]:
         """
         Context manager exit method
         """
@@ -84,24 +110,17 @@ class DbTxn(defaultdict):
         else:
             self.db.transaction_abort(self)
 
-        elapsed_time = time.time() - self.start_time
-        if __debug__ and _LOG.isEnabledFor(logging.DEBUG):
-            frame = inspect.currentframe()
-            c_frame = frame.f_back
-            c_code = c_frame.f_code
-            _LOG.debug(
-                "    **** DbTxn %s exited. Called from file %s, "
-                "line %s, in %s **** %.2f seconds",
-                hex(id(self)),
-                c_code.co_filename,
-                c_frame.f_lineno,
-                c_code.co_name,
-                elapsed_time,
-            )
-
+        _LOG.debug(
+            "DbTxn %s exited in %.2f seconds",
+            hex(id(self)),
+            time.time() - self.start_time,
+            stacklevel=2,
+        )
         return False
 
-    def __init__(self, msg, grampsdb, batch=False, **kwargs):
+    def __init__(
+        self, msg: str, grampsdb: DbWriteBase, batch: bool = False, **kwargs: object
+    ) -> None:
         """
         Create a new transaction.
 
@@ -134,30 +153,8 @@ class DbTxn(defaultdict):
                 data = pickled representation of the object
         """
 
-        # Conditional on __debug__ because all that frame stuff may be slow
-        if __debug__ and _LOG.isEnabledFor(logging.DEBUG):
-            caller_frame = inspect.stack()[1]
-            # If the call comes from gramps.gen.db.generic.DbGenericTxn.__init__
-            # then it is just a dummy redirect, so we need to go back another
-            # frame to get any real information. The test does not accurately
-            # check this, but seems to be good enough for the current diagnostic
-            # purposes.
-            if (
-                os.path.split(caller_frame[1])[1] == "generic.py"
-                and caller_frame[3] == "__init__"
-            ):
-                caller_frame = inspect.stack()[2]
-            _LOG.debug(
-                "%sDbTxn %s instantiated for '%s'. Called from file %s, "
-                "line %s, in %s",
-                ("Batch " if batch else ""),
-                hex(id(self)),
-                msg,
-                os.path.split(caller_frame[1])[1],
-                caller_frame[2],
-                caller_frame[3],
-            )
-        defaultdict.__init__(self, list, {})
+        _LOG.debug("DbTxn %s created, batch=%s", hex(id(self)), batch, stacklevel=2)
+        super().__init__(list)
 
         self.msg = msg
         self.commitdb = grampsdb.get_undodb()
@@ -165,9 +162,9 @@ class DbTxn(defaultdict):
         self.batch = batch
         for key, value in kwargs.items():
             setattr(self, key, value)
-        self.first = None
-        self.last = None
-        self.start_time = 0
+        self.first: int | None = None
+        self.last: int | None = None
+        self.start_time = 0.0
         self._completion: list[Callable[[bool], None]] = []
 
     def on_completion(self, callback: Callable[[bool], None]) -> None:
@@ -185,21 +182,23 @@ class DbTxn(defaultdict):
             except Exception:
                 _LOG.warning("Transaction completion observer failed")
 
-    def get_description(self):
+    def get_description(self) -> str:
         """
         Return the text string that describes the logical operation performed
         by the Transaction.
         """
         return self.msg
 
-    def set_description(self, msg):
+    def set_description(self, msg: str) -> None:
         """
         Set the text string that describes the logical operation performed by
         the Transaction.
         """
         self.msg = msg
 
-    def add(self, obj_type, trans_type, handle, old_data, new_data):
+    def add(
+        self, obj_type: int, trans_type: int, handle: _Key, old_data: Any, new_data: Any
+    ) -> None:
         """
         Add a commit operation to the Transaction.
 
@@ -207,17 +206,21 @@ class DbTxn(defaultdict):
         is being added. The handle is the object's database handle, and the
         data is the tuple returned by the object's serialize method.
         """
-        self.last = self.commitdb.append(
-            pickle.dumps((obj_type, trans_type, handle, old_data, new_data), 1)
+        record = (
+            obj_type,
+            trans_type,
+            handle,
+            _snapshot(old_data),
+            _snapshot(new_data),
         )
+        self.last = self.commitdb.append(pickle.dumps(record, protocol=4))
         if self.last is None:
             self.last = len(self.commitdb) - 1
         if self.first is None:
             self.first = self.last
-        _LOG.debug("added to trans: %d %d %s", obj_type, trans_type, handle)
-        self[(obj_type, trans_type)] += [(handle, new_data)]
+        self[(obj_type, trans_type)].append((handle, new_data))
 
-    def get_recnos(self, reverse=False):
+    def get_recnos(self, reverse: bool = False) -> Sequence[int]:
         """
         Return a list of record numbers associated with the transaction.
 
@@ -231,15 +234,51 @@ class DbTxn(defaultdict):
             return range(self.first, self.last + 1)
         return range(self.last, self.first - 1, -1)
 
-    def get_record(self, recno):
-        """
-        Return a tuple representing the PrimaryObject type, database handle
-        for the PrimaryObject, and a tuple representing the data created by
-        the object's serialize method.
-        """
-        return pickle.loads(self.commitdb[recno])
+    def get_record(self, recno: int) -> _Change:
+        """Read an owned change without restoring executable application objects."""
+        if (
+            self.first is None
+            or self.last is None
+            or not self.first <= recno <= self.last
+        ):
+            raise IndexError(recno)
+        record = read_legacy_value(self.commitdb[recno])
+        if not isinstance(record, tuple) or len(record) != 5:
+            raise pickle.UnpicklingError(_("Invalid transaction record."))
+        kind, operation, handle, before, after = record
+        if (
+            type(kind) is not int
+            or (kind not in KEY_TO_NAME_MAP and kind != REFERENCE_KEY)
+            or type(operation) is not int
+            or operation not in (TXNADD, TXNDEL, TXNUPD)
+            or (before is None) != (operation == TXNADD)
+            or (after is None) != (operation == TXNDEL)
+        ):
+            raise pickle.UnpicklingError(_("Invalid transaction record."))
+        for value in (before, after):
+            if value is None:
+                continue
+            if kind == REFERENCE_KEY:
+                valid = (
+                    isinstance(value, tuple)
+                    and len(value) == 4
+                    and handle == (value[0], value[2])
+                )
+            elif isinstance(value, dict):
+                valid = value.get("handle") == handle and "_object" not in value
+            else:
+                valid = isinstance(value, tuple) and bool(value) and value[0] == handle
+            if not valid:
+                raise pickle.UnpicklingError(_("Invalid transaction record."))
+        return (
+            kind,
+            operation,
+            handle,
+            DataDict(before) if isinstance(before, dict) else before,
+            DataDict(after) if isinstance(after, dict) else after,
+        )
 
-    def __len__(self):
+    def __len__(self) -> int:
         """
         Return the number of commits associated with the Transaction.
         """

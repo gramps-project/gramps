@@ -43,6 +43,7 @@ from ..lib.childref import ChildRef
 from ..lib.childreftype import ChildRefType
 from .exceptions import DbTransactionCancel
 from .txn import DbTxn
+from .undoredo import DbUndo
 
 _ = glocale.translation.gettext
 
@@ -1911,7 +1912,7 @@ class DbWriteBase(DbReadBase):
         """
         raise NotImplementedError
 
-    def get_undodb(self):
+    def get_undodb(self) -> DbUndo:
         """
         Return the database that keeps track of Undo/Redo operations.
         """
@@ -2037,7 +2038,7 @@ class DbWriteBase(DbReadBase):
         """
         raise NotImplementedError
 
-    def transaction_begin(self, transaction):
+    def transaction_begin(self, transaction: DbTxn) -> DbTxn:
         """
         Prepare the database for the start of a new transaction.
 
@@ -2056,14 +2057,14 @@ class DbWriteBase(DbReadBase):
         """
         raise NotImplementedError
 
-    def transaction_commit(self, transaction):
+    def transaction_commit(self, transaction: DbTxn) -> None:
         """
         Make the changes to the database final and add the content of the
         transaction to the undo database.
         """
         raise NotImplementedError
 
-    def transaction_abort(self, transaction):
+    def transaction_abort(self, transaction: DbTxn) -> None:
         """
         Revert the changes made to the database so far during the transaction.
         """

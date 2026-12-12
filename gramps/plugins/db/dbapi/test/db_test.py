@@ -22,7 +22,9 @@
 # Standard python modules
 #
 # -------------------------------------------------------------------------
+import pickle
 import unittest
+from unittest.mock import patch
 
 # -------------------------------------------------------------------------
 #
@@ -30,6 +32,8 @@ import unittest
 #
 # -------------------------------------------------------------------------
 from gramps.gen.db import DbTxn
+from gramps.gen.db.dbconst import PERSON_KEY, TXNADD
+from gramps.gen.lib.json_utils import DataDict
 from gramps.gen.db.utils import make_database
 from gramps.gen.lib import (
     Person,
@@ -45,6 +49,145 @@ from gramps.gen.lib import (
     Researcher,
     Surname,
 )
+from gramps.gen.types import FamilyHandle, PersonHandle
+
+
+# -------------------------------------------------------------------------
+# HistoryIsolationTest
+# -------------------------------------------------------------------------
+class HistoryIsolationTest(unittest.TestCase):
+    """Keep undo branches, record kinds and retained snapshots independent."""
+
+    def setUp(self) -> None:
+        """Use an independent in-memory family tree for each history."""
+        self.tree = make_database("sqlite")
+        self.tree.load(":memory:")
+        self.addCleanup(self.tree.close)
+
+    def test_new_edit_retires_only_the_unreachable_redo_branch(self) -> None:
+        """Discard obsolete data without losing older undo or failed edits."""
+        with DbTxn("First", self.tree) as first:
+            self.tree.add_person(Person(), first)
+        with DbTxn("Second", self.tree) as second:
+            self.tree.add_person(Person(), second)
+            self.tree.add_person(Person(), second)
+        history = self.tree.undodb
+        self.assertTrue(self.tree.undo())
+        with DbTxn("No edits", self.tree):
+            pass
+        self.assertEqual((history.undo_count, history.redo_count), (1, 1))
+        with self.assertRaises(ValueError):
+            with DbTxn("Aborted", self.tree) as aborted:
+                self.tree.add_person(Person(), aborted)
+                raise ValueError("Cancelled")
+        self.assertEqual((history.undo_count, history.redo_count), (1, 1))
+        with DbTxn("Replacement", self.tree) as replacement:
+            self.tree.add_person(Person(), replacement)
+        self.assertFalse(self.tree.redo())
+        self.assertEqual(len(history), 2)
+        self.assertFalse(second.get_recnos())
+        self.assertTrue(self.tree.undo())
+        self.assertTrue(self.tree.undo())
+        self.assertEqual(self.tree.get_number_of_people(), 0)
+        self.assertTrue(self.tree.redo())
+        self.assertTrue(self.tree.redo())
+        self.assertEqual(self.tree.get_number_of_people(), 2)
+        history.clear()
+        self.assertEqual(len(history), 0)
+        with self.assertRaises(IndexError):
+            replacement.get_record(0)
+
+    def test_batch_is_a_history_boundary_only_after_commit(self) -> None:
+        """A non-reversible change must not leave an obsolete undo action."""
+        with DbTxn("Initial edit", self.tree) as first:
+            self.tree.add_person(Person(), first)
+        with self.assertRaises(ValueError):
+            with DbTxn("Cancelled", self.tree, batch=True):
+                raise ValueError("Cancelled")
+        self.assertTrue(self.tree.undo())
+        self.assertTrue(self.tree.redo())
+        with DbTxn("Batch", self.tree, batch=True) as batch:
+            self.tree.add_person(Person(), batch)
+        self.assertFalse(self.tree.undo())
+        self.assertFalse(self.tree.redo())
+        self.assertEqual(len(self.tree.undodb), 0)
+        self.assertEqual(self.tree.get_number_of_people(), 2)
+
+    def test_undo_uses_plain_snapshots_and_rejects_invalid_records(self) -> None:
+        """Never load application objects or accept trailing journal bytes."""
+        person = Person()
+        person.primary_name.set_first_name("Original")
+        with DbTxn("Add", self.tree) as transaction:
+            handle = self.tree.add_person(person, transaction)
+        person.primary_name.set_first_name("Later")
+        (position,) = transaction.get_recnos()
+        kind, operation, saved_handle, before, after = transaction.get_record(position)
+        self.assertEqual((kind, operation, saved_handle), (PERSON_KEY, TXNADD, handle))
+        self.assertIsNone(before)
+        self.assertIsInstance(after, DataDict)
+        self.assertNotIn("_object", after)
+        self.assertEqual(after.primary_name.first_name, "Original")
+        history = self.tree.undodb
+        original = history[position]
+        for broken in (original + b"trailing", pickle.dumps(Person), pickle.dumps(())):
+            history[position] = broken
+            with self.assertRaises(pickle.UnpicklingError):
+                self.tree.undo()
+            self.assertEqual(history.undo_count, 1)
+        history[position] = original
+        self.assertTrue(self.tree.undo())
+        self.assertTrue(self.tree.redo())
+        restored = self.tree.get_person_from_handle(handle)
+        self.assertEqual(restored.primary_name.first_name, "Original")
+
+    def test_shared_handles_keep_distinct_links(self) -> None:
+        """Qualify both ends of the reference by class, not just the handle."""
+        person = Person()
+        family = Family()
+        person.handle = PersonHandle("same-owner")
+        family.handle = FamilyHandle("same-owner")
+        person.add_note("shared-target")
+        person.add_citation("shared-target")
+        family.add_note("shared-target")
+        with DbTxn("Shared identifiers", self.tree) as transaction:
+            self.tree.add_person(person, transaction)
+            self.tree.add_family(family, transaction)
+
+        def links() -> set[tuple[str, str]]:
+            """Read the stored record kinds for the shared pair of handles."""
+            self.tree.dbapi.execute("SELECT obj_class, ref_class FROM reference")
+            return set(self.tree.dbapi.fetchall())
+
+        all_links = {("Person", "Note"), ("Person", "Citation"), ("Family", "Note")}
+        self.assertEqual(links(), all_links)
+        with patch.object(
+            self.tree.dbapi, "execute", wraps=self.tree.dbapi.execute
+        ) as query:
+            with DbTxn("Unrelated edit", self.tree) as transaction:
+                self.tree.commit_person(person, transaction)
+        reference_commands = [
+            call.args[0].split()[0]
+            for call in query.call_args_list
+            if "reference" in call.args[0]
+        ]
+        self.assertEqual(reference_commands, ["SELECT"])
+        person.set_note_list([])
+        with DbTxn("Remove one link", self.tree) as transaction:
+            self.tree.commit_person(person, transaction)
+        remaining = all_links - {("Person", "Note")}
+        self.assertEqual(links(), remaining)
+        self.assertTrue(self.tree.undo())
+        self.assertEqual(links(), all_links)
+        self.assertTrue(self.tree.redo())
+        self.assertEqual(links(), remaining)
+        with DbTxn("Remove family", self.tree) as transaction:
+            self.tree.remove_family(family.handle, transaction)
+        self.assertEqual(links(), {("Person", "Citation")})
+        self.assertTrue(self.tree.undo())
+        self.assertEqual(links(), remaining)
+        with DbTxn("Bulk edit", self.tree, batch=True) as transaction:
+            self.tree.commit_person(person, transaction)
+        self.assertEqual(links(), remaining)
 
 
 # -------------------------------------------------------------------------

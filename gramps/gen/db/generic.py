@@ -33,7 +33,6 @@ from __future__ import annotations
 import bisect
 import logging
 import os
-import pickle
 import random
 import re
 import time
@@ -158,43 +157,71 @@ class DbGenericUndo(DbUndo):
     Generic undo/redo handler
     """
 
-    def __init__(self, grampsdb, path):
+    def __init__(self, grampsdb: DbWriteBase, path: str | None) -> None:
+        """Start a separate in-memory journal for this tree."""
         super().__init__(grampsdb)
-        self.undodb = []
+        self.undodb: list[bytes] = []
+        self.history_result: dict[str, Any] = {}
 
-    def open(self, value=None):
+    def open(self, value: str | None = None) -> None:
         """
         Open the backing storage.  Needs to be overridden in the derived
         class.
         """
 
-    def close(self):
-        """
-        Close the backing storage.  Needs to be overridden in the derived
-        class.
-        """
+    def close(self) -> None:
+        """Release retained snapshots on close."""
+        self.clear()
 
-    def append(self, value):
+    def clear(self) -> None:
+        """Invalidate old record numbers before freeing the backing store."""
+        for queue in (self.undoq, self.redoq):
+            for transaction in queue:
+                transaction.first = transaction.last = None
+        super().clear()
+        self.undodb.clear()
+        self.history_result = {}
+
+    def commit(self, txn: DbTxn, msg: str) -> None:
+        """Retire the abandoned branch only after the write has succeeded."""
+        if txn.batch:
+            self.clear()
+            return
+        if txn.first is None or txn.last is None:
+            return
+        if self.redoq:
+            start = self.redoq[-1].first
+            if start is not None and start < txn.first:
+                del self.undodb[start : txn.first]
+                txn.last -= txn.first - start
+                txn.first = start
+            for discarded in self.redoq:
+                discarded.first = discarded.last = None
+            self.redoq.clear()
+            self.history_result = {}
+        super().commit(txn, msg)
+
+    def append(self, value: bytes) -> None:
         """
         Add a new entry on the end.  Needs to be overridden in the derived
         class.
         """
         self.undodb.append(value)
 
-    def __getitem__(self, index):
+    def __getitem__(self, index: int) -> bytes:
         """
         Returns an entry by index number.  Needs to be overridden in the
         derived class.
         """
         return self.undodb[index]
 
-    def __setitem__(self, index, value):
+    def __setitem__(self, index: int, value: bytes) -> None:
         """
         Set an entry to a value.  Needs to be overridden in the derived class.
         """
         self.undodb[index] = value
 
-    def __len__(self):
+    def __len__(self) -> int:
         """
         Returns the number of entries.  Needs to be overridden in the derived
         class.
@@ -227,7 +254,7 @@ class DbGenericUndo(DbUndo):
         origin, destination = (
             (self.undoq, self.redoq) if undo else (self.redoq, self.undoq)
         )
-        if not origin:
+        if not origin or self.db.transaction is not None:
             return False
         transaction = origin[-1]
         self.history_busy = True
@@ -246,15 +273,22 @@ class DbGenericUndo(DbUndo):
                 self.db._txn_begin()
                 began = True
                 for record_id in transaction.get_recnos(reverse=undo):
-                    key, operation, handle, old_data, new_data = pickle.loads(
-                        self.undodb[record_id]
+                    key, operation, handle, old_data, new_data = transaction.get_record(
+                        record_id
                     )
                     data = old_data if undo else new_data
+                    expected = new_data if undo else old_data
                     if key == REFERENCE_KEY:
-                        self.db.undo_reference(data, handle)
+                        if data is None and hasattr(self.db, "remove_exact_reference"):
+                            self.db.remove_exact_reference(expected)
+                        else:
+                            self.db.undo_reference(data, handle)
                     else:
+                        if hasattr(self.db, "check_history_record"):
+                            self.db.check_history_record(key, handle, expected)
                         self.db.undo_data(data, handle, key)
-                        sigs[key][operation].append(handle)
+                        if not isinstance(handle, tuple):
+                            sigs[key][operation].append(handle)
                 commit_attempted = True
                 self.db._txn_commit()
             except Exception:
@@ -310,7 +344,7 @@ class DbGenericUndo(DbUndo):
         finally:
             self.history_busy = False
 
-    def undo_sigs(self, sigs, undo):
+    def undo_sigs(self, sigs: list[list[list[AnyHandle]]], undo: bool) -> None:
         """
         Helper method to undo/redo the signals for changes made
         We want to do deletes and adds first
@@ -331,10 +365,9 @@ class DbGenericUndo(DbUndo):
                         # don't update a handle if its been deleted, and note
                         # that 'deleted' handles are in the 'add' list if we
                         # are undoing
+                        removed = set(sigs[obj_type][TXNADD if undo else TXNDEL])
                         handles = [
-                            handle
-                            for handle in handles
-                            if handle not in sigs[obj_type][TXNADD if undo else TXNDEL]
+                            handle for handle in handles if handle not in removed
                         ]
                         if ((not undo) and trans_type == TXNADD) or (
                             undo and trans_type == TXNDEL
@@ -966,6 +999,8 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
         else:
             self._close()
 
+        if isinstance(self.undodb, DbGenericUndo):
+            self.undodb.close()
         self.db_is_open = False
         self._directory = None
 
@@ -1087,7 +1122,7 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
         Executes a db ROLLBACK;
         """
 
-    def transaction_begin(self, transaction):
+    def transaction_begin(self, transaction: DbTxn) -> DbTxn:
         """
         Transactions are handled automatically by the db layer.
         """
@@ -2634,10 +2669,14 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
         Post-transaction commit processing
         """
         # Reset callbacks if necessary
-        if transaction.batch or not len(transaction):
+        if not transaction.batch and not len(transaction):
             return
         if self.undo_callback:
-            self.undo_callback(_("_Undo %s") % transaction.get_description())
+            self.undo_callback(
+                None
+                if transaction.batch
+                else _("_Undo %s") % transaction.get_description()
+            )
         if self.redo_callback:
             self.redo_callback(None)
         if self.undo_history_callback:
