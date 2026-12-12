@@ -113,6 +113,39 @@ from gramps.gui.workspace import (
 class NativeFormAccessibilityTest(unittest.TestCase):
     """Check native control names and keyboard targets using the shipped builders."""
 
+    def test_builder_lookup_stays_in_selected_subtree(self) -> None:
+        """Keep separately loaded controls isolated, including after reparenting."""
+        from gramps.gui.glade import Glade, require_toplevel
+
+        with TemporaryDirectory() as folder:
+            filename = Path(folder) / "primary.glade"
+            filename.write_text(
+                '<interface><object class="GtkBox" id="primary">'
+                '<child><object class="GtkButton" id="first"/></child></object>'
+                '<object class="GtkBox" id="other">'
+                '<child><object class="GtkButton" id="second"/></child></object>'
+                '<object class="GtkAdjustment" id="limit"/></interface>',
+                encoding="utf-8",
+            )
+            partial = Glade(filename.name, folder, "primary", ("limit",))
+            self.assertIsNotNone(partial.get_object("limit"))
+            self.assertIsNone(partial.get_object("other"))
+            builder = Glade(filename.name, folder)
+            self.assertIs(builder.toplevel, builder.get_object("primary"))
+            self.assertIsNone(builder.get_child_object("second"))
+            self.assertIsNone(builder.get_child_object("second", "missing"))
+            second = builder.get_child_object("second", "other")
+            self.assertIsNotNone(second)
+            other = builder.get_object("other")
+            other.remove(second)
+            builder.get_object("primary").add(second)
+            self.assertIsNone(builder.get_child_object("second", other))
+            self.assertIs(builder.get_child_object("second"), second)
+            self.assertIs(require_toplevel(builder), builder.get_object("primary"))
+            builder.toplevel = "missing"
+            with self.assertRaisesRegex(ValueError, "primary.glade"):
+                require_toplevel(builder)
+
     def test_portable_startup_is_local_to_the_instance(self) -> None:
         """The portable session must not receive or redirect another desktop's files."""
         from gramps.gui import grampsgui

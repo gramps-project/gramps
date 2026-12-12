@@ -35,6 +35,8 @@ This module exports the Glade class.
 # Python modules
 #
 # ------------------------------------------------------------------------
+from collections import deque
+from collections.abc import Sequence
 import sys
 import os
 from gi.repository import Gtk
@@ -70,12 +72,19 @@ class Glade(Gtk.Builder):
         "_Glade__dirname",
     }
 
-    def __setattr__(self, name, value):
+    def __setattr__(self, name: str, value: object) -> None:
+        """Keep the builder's allowed attribute set closed."""
         if not hasattr(self, name) and name not in self._ALLOWED_ATTRIBUTES:
             raise AttributeError(f"Ad-hoc attribute {name} is not permitted.")
         super().__setattr__(name, value)
 
-    def __init__(self, filename=None, dirname=None, toplevel=None, also_load=[]):
+    def __init__(
+        self,
+        filename: str | None = None,
+        dirname: str | None = None,
+        toplevel: str | None = None,
+        also_load: Sequence[str] = (),
+    ) -> None:
         """
         Class Constructor: Returns a new instance of the Glade class
 
@@ -109,67 +118,27 @@ class Glade(Gtk.Builder):
         Gtk.Builder.__init__(self)
         self.set_translation_domain(glocale.get_localedomain())
 
-        filename_given = filename is not None
-        dirname_given = dirname is not None
-
-        # if filename not given, use module name to derive it
-
-        if not filename_given:
-            filename = sys._getframe(1).f_code.co_filename
-            filename = os.path.basename(filename)
-            filename = filename.rpartition(".")[0] + ".glade"
-            filename = filename.lstrip("_").lower()
-
-        # if dirname not given, use current directory
-
-        if not dirname_given:
-            dirname = sys._getframe(1).f_code.co_filename
-            dirname = os.path.dirname(dirname)
-
-        # try to find the glade file
-
-        if filename_given and dirname_given:  # both given -- use them
-            path = os.path.join(dirname, filename)
-
-        elif filename_given:  # try default directory first
-            path = os.path.join(GLADE_DIR, filename)
-            if not os.path.exists(path):  # then module directory
-                path = os.path.join(dirname, filename)
-
-        elif dirname_given:  # dirname given -- use it
-            path = os.path.join(dirname, filename)
-
-        # neither filename nor dirname given.  Try:
-        # 1. derived filename in default directory
-        # 2. derived filename in module directory
-
-        else:
+        if filename is None:
+            module = os.path.basename(sys._getframe(1).f_code.co_filename)
+            filename = (module.rpartition(".")[0] + ".glade").lstrip("_").lower()
+        if dirname is None:
             path = os.path.join(GLADE_DIR, filename)
             if not os.path.exists(path):
+                dirname = os.path.dirname(sys._getframe(1).f_code.co_filename)
                 path = os.path.join(dirname, filename)
-
-        # try to build Gtk objects from glade file.  Let exceptions happen
+        else:
+            path = os.path.join(dirname, filename)
 
         self.__dirname, self.__filename = os.path.split(path)
-
-        # try to find the toplevel widget
-
-        # toplevel is given
+        with open(path, "r", encoding="utf-8") as builder_file:
+            data = builder_file.read()
+        if is_quartz():
+            data = data.replace("GDK_CONTROL_MASK", "GDK_META_MASK")
         if toplevel:
-            loadlist = [toplevel] + also_load
-            with open(path, "r", encoding="utf-8") as builder_file:
-                data = builder_file.read()
-                if is_quartz():
-                    data = data.replace("GDK_CONTROL_MASK", "GDK_META_MASK")
-                self.add_objects_from_string(data, loadlist)
+            self.add_objects_from_string(data, [toplevel, *also_load])
             self.__toplevel = self.get_object(toplevel)
-        # toplevel not given
         else:
-            with open(path, "r", encoding="utf-8") as builder_file:
-                data = builder_file.read()
-                if is_quartz():
-                    data = data.replace("GDK_CONTROL_MASK", "GDK_META_MASK")
-                self.add_from_string(data)
+            self.add_from_string(data)
             # first, use filename as possible toplevel widget name
             self.__toplevel = self.get_object(filename.rpartition(".")[0])
 
@@ -187,7 +156,7 @@ class Glade(Gtk.Builder):
                         self.__toplevel = None
 
     @property
-    def filename(self):
+    def filename(self) -> str:
         """
         filename: return filename of glade file
         :rtype:   string
@@ -196,7 +165,7 @@ class Glade(Gtk.Builder):
         return self.__filename
 
     @property
-    def dirname(self):
+    def dirname(self) -> str:
         """
         dirname: return directory where glade file found
         :rtype:   string
@@ -205,7 +174,7 @@ class Glade(Gtk.Builder):
         return self.__dirname
 
     @property
-    def toplevel(self):
+    def toplevel(self) -> Gtk.Widget | None:
         """
         toplevel: return toplevel object
         :rtype:   object
@@ -214,7 +183,8 @@ class Glade(Gtk.Builder):
         return self.__toplevel
 
     @toplevel.setter
-    def toplevel(self, toplevel):
+    def toplevel(self, toplevel: str) -> None:
+        """Select a named object from the existing builder."""
         self.__toplevel = self.get_object(toplevel)
 
     def name_control_row(self, prefix: str, fields: dict[str, str]) -> None:
@@ -226,7 +196,9 @@ class Glade(Gtk.Builder):
                 _("%(row)s: %(column)s") % {"row": row, "column": column}
             )
 
-    def get_child_object(self, value, toplevel=None):
+    def get_child_object(
+        self, value: str, toplevel: str | Gtk.Widget | None = None
+    ) -> Gtk.Widget | None:
         """
         get_child_object: search for a child object, by name, within a given
                           toplevel.  If no toplevel argument is supplied, use
@@ -245,16 +217,26 @@ class Glade(Gtk.Builder):
 
         if isinstance(toplevel, str):
             toplevel = self.get_object(toplevel)
+            if toplevel is None:
+                return None
 
         # Simple Breadth-First Search
 
-        queue = [toplevel]
+        queue = deque([toplevel])
         while queue:
-            obj = queue.pop(0)
+            obj = queue.popleft()
             obj_id = Gtk.Buildable.get_name(obj)
             if obj_id == value:
                 return obj
             if hasattr(obj, "get_children"):
-                queue += obj.get_children()
+                queue.extend(obj.get_children())
 
         return None
+
+
+def require_toplevel(builder: Glade) -> Gtk.Widget:
+    """Require a root only for callers that need a visible form."""
+    root = builder.toplevel
+    if root is None:
+        raise ValueError(_("No top-level widget was found in %s.") % builder.filename)
+    return root

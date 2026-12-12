@@ -151,6 +151,24 @@ class SortKeyTest(unittest.TestCase):
 
         self.glocale = glocale
 
+    def test_regional_date_parser_uses_language_without_changing_default(self) -> None:
+        """Prefer a regional parser and then its language before the fallback."""
+        from ...datehandler import LANG_TO_PARSER
+        from ..grampslocale import GrampsLocale
+
+        language, region, fallback = Mock(), Mock(), Mock()
+        parsers = {"fr": language, "fr_CA": region, "C": fallback}
+        with patch.dict(LANG_TO_PARSER, parsers, clear=True):
+            for key, factory in (("fr_CA", region), ("fr_BE", language)):
+                with self.subTest(calendar=key):
+                    requested = object.__new__(GrampsLocale)
+                    requested.calendar = key
+                    requested._dp = None
+                    self.assertIs(requested.date_parser, factory.return_value)
+                    self.assertIs(requested.date_parser, factory.return_value)
+                    factory.assert_called_once_with()
+            fallback.assert_not_called()
+
     def test_return_type_is_bytes_when_icu_available(self):
         """sort_key() must return bytes when ICU is present (not str)."""
         if not HAVE_ICU:

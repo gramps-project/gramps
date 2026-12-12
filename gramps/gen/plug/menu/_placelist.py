@@ -35,13 +35,13 @@ from . import Option
 # PlaceListOption class
 #
 # -------------------------------------------------------------------------
-class PlaceListOption(Option):
+class PlaceListOption(Option[str]):
     """
     This class describes a widget that allows multiple places from the
     database to be selected.
     """
 
-    def __init__(self, label):
+    def __init__(self, label: str) -> None:
         """
         :param label: A label to be applied to this option.
             Example: "Places"

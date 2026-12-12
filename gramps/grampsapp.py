@@ -491,8 +491,7 @@ def show_settings() -> None:
     dotversion_str = tool_version("dot", "-V")
     gsversion_str = tool_version("gswin64c" if win() else "gs", "--version")
 
-    os_path = get_env_var("PATH", "not set")
-    os_path = os_path.split(os.pathsep)
+    os_path = get_env_var("PATH", "not set").split(os.pathsep)
 
     print("Gramps Settings:")
     print("----------------")

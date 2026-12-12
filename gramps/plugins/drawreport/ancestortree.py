@@ -861,8 +861,8 @@ class AncestorTreeOptions(MenuReportOptions):
         )
         menu.add_option(category_name, "fill_out", self.fillout)
 
-        self.max_gen.connect("value-changed", self.__fillout_vals)
-        self.__fillout_vals()
+        self.max_gen.connect("value-changed", self.cb_fillout_values)
+        self.cb_fillout_values()
 
         compress = BooleanOption(_("Compress tree"), True)
         compress.set_help(
@@ -1085,26 +1085,27 @@ class AncestorTreeOptions(MenuReportOptions):
         off = value and (self.scale.get_value() != 2)
         self.__blank.set_available(off)
 
-    def __fillout_vals(self):
-        max_gen = self.max_gen.get_value()
+    def cb_fillout_values(self) -> None:
+        """Preserve a valid fill depth when the generation limit changes."""
+        max_gen = int(self.max_gen.get_value())
         old_val = self.fillout.get_value()
         item_list = []
         item_list.append(
-            [0, _("No generations of empty boxes " "for unknown ancestors")]
+            (0, _("No generations of empty boxes " "for unknown ancestors"))
         )
         if max_gen > 1:
             item_list.append(
-                [1, _("One Generation of empty boxes " "for unknown ancestors")]
+                (1, _("One Generation of empty boxes " "for unknown ancestors"))
             )
 
         item_list.extend(
-            [itr, str(itr) + _(" Generations of empty boxes for unknown ancestors")]
+            (itr, str(itr) + _(" Generations of empty boxes for unknown ancestors"))
             for itr in range(2, max_gen)
         )
 
         self.fillout.set_items(item_list)
-        if old_val + 2 > len(item_list):
-            self.fillout.set_value(len(item_list) - 2)
+        if old_val >= len(item_list):
+            self.fillout.set_value(len(item_list) - 1)
 
     def make_default_style(self, default_style):
         """Make the default output style for the Ancestor Tree."""

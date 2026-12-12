@@ -44,7 +44,7 @@ class DestinationOption(StringOption):
 
     __signals__ = {"options-changed": None}
 
-    def __init__(self, label, value):
+    def __init__(self, label: str, value: str) -> None:
         """
         :param label: A friendly label to be applied to this option.
             Example: "File Name"
@@ -53,16 +53,13 @@ class DestinationOption(StringOption):
             Example: "/home/username/Desktop/"
             Example: "/home/username/Desktop/report.pdf"
         :type value: string
-        :param is_directory: Specifies whether the destination is a directory
-                             or a file.
-        :type is_directory: bool
         :return: nothing
         """
         StringOption.__init__(self, label, value)
         self.__is_directory = False
         self.__extension = ""
 
-    def set_directory_entry(self, is_directory):
+    def set_directory_entry(self, is_directory: bool) -> None:
         """
         :param is_directory: Specifies whether the destination is a directory
                              or a file.
@@ -72,7 +69,7 @@ class DestinationOption(StringOption):
         self.__is_directory = is_directory
         self.emit("options-changed")
 
-    def get_directory_entry(self):
+    def get_directory_entry(self) -> bool:
         """
         :return: True if the destination is a directory. False if the
                  destination is a file.
@@ -80,7 +77,7 @@ class DestinationOption(StringOption):
         """
         return self.__is_directory
 
-    def set_extension(self, extension):
+    def set_extension(self, extension: str) -> None:
         """
         :param extension: Specifies the extension for the destination file.
         :type extension: str
@@ -88,7 +85,7 @@ class DestinationOption(StringOption):
         """
         self.__extension = extension
 
-    def get_extension(self):
+    def get_extension(self) -> str:
         """
         :return: The extension for the destination file.
         """

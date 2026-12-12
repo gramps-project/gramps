@@ -22,6 +22,8 @@
 The base option class for all other option classes.
 """
 
+from typing import Generic, TypeVar
+
 # -------------------------------------------------------------------------
 #
 # gramps modules
@@ -29,13 +31,15 @@ The base option class for all other option classes.
 # -------------------------------------------------------------------------
 from ...utils.callback import Callback
 
+OptionValue = TypeVar("OptionValue")
+
 
 # -------------------------------------------------------------------------
 #
 # Option class
 #
 # -------------------------------------------------------------------------
-class Option(Callback):
+class Option(Callback, Generic[OptionValue]):
     """
     This class serves as a base class for all options. All Options must
     minimally provide the services provided by this class. Options are allowed
@@ -44,7 +48,7 @@ class Option(Callback):
 
     __signals__ = {"value-changed": None, "avail-changed": None}
 
-    def __init__(self, label, value):
+    def __init__(self, label: str, value: OptionValue) -> None:
         """
         :param label: A friendly label to be applied to this option.
             Example: "Exclude living people"
@@ -60,7 +64,7 @@ class Option(Callback):
         self.__help_str = ""
         self.__available = True
 
-    def get_label(self):
+    def get_label(self) -> str:
         """
         Get the friendly label for this option.
 
@@ -68,7 +72,7 @@ class Option(Callback):
         """
         return self.__label
 
-    def set_label(self, label):
+    def set_label(self, label: str) -> None:
         """
         Set the friendly label for this option.
 
@@ -79,7 +83,7 @@ class Option(Callback):
         """
         self.__label = label
 
-    def get_value(self):
+    def get_value(self) -> OptionValue:
         """
         Get the value of this option.
 
@@ -87,7 +91,7 @@ class Option(Callback):
         """
         return self.__value
 
-    def set_value(self, value):
+    def set_value(self, value: OptionValue) -> None:
         """
         Set the value of this option.
 
@@ -99,7 +103,7 @@ class Option(Callback):
         self.__value = value
         self.emit("value-changed")
 
-    def get_help(self):
+    def get_help(self) -> str:
         """
         Get the help information for this option.
 
@@ -107,7 +111,7 @@ class Option(Callback):
         """
         return self.__help_str
 
-    def set_help(self, help_text):
+    def set_help(self, help_text: str) -> None:
         """
         Set the help information for this option.
 
@@ -119,7 +123,7 @@ class Option(Callback):
         """
         self.__help_str = help_text
 
-    def set_available(self, avail):
+    def set_available(self, avail: bool) -> None:
         """
         Set the availability of this option.
 
@@ -133,7 +137,7 @@ class Option(Callback):
             self.__available = avail
             self.emit("avail-changed")
 
-    def get_available(self):
+    def get_available(self) -> bool:
         """
         Get the availability of this option.
 

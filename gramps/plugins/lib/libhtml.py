@@ -31,12 +31,18 @@ This module exports the Html class
 # ------------------------------------------------------------------------
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
+from types import TracebackType
+from typing import Any
+
 # ------------------------------------------------------------------------
 #
 # Gramps modules
 #
 # ------------------------------------------------------------------------
 from gramps.gen.const import GRAMPS_LOCALE as glocale
+
+_ = glocale.translation.gettext
 
 # ------------------------------------------------------------------------
 #
@@ -105,16 +111,21 @@ _START_CLOSE = set(
 # ------------------------------------------------------------------------
 
 
-class Html(list):
+class Html(list[Any]):
     """
     HTML class: Manages a rooted tree of HTML objects
     """
 
     __slots__ = ["items", "indent", "inline", "close", "cms"]
+    indent: bool | None
+    inline: bool | None
+    close: bool | None
 
     #
     @staticmethod
-    def xmldecl(version=1.0, encoding="UTF-8", standalone="no"):
+    def xmldecl(
+        version: float | str = 1.0, encoding: str = "UTF-8", standalone: str = "no"
+    ) -> str:
         """
         Build and return an XML declaration statement
 
@@ -133,7 +144,7 @@ class Html(list):
 
     #
     @staticmethod
-    def doctype(name="HTML", public="", external_id=_HTML5):
+    def doctype(name: str = "HTML", public: str = "", external_id: str = _HTML5) -> str:
         """
         Build and return a DOCTYPE statement
 
@@ -159,7 +170,13 @@ class Html(list):
 
     #
     @staticmethod
-    def html(xmlns=_XMLNS, lang="en", php_session=None, *args, **keywargs):
+    def html(
+        xmlns: str = _XMLNS,
+        lang: str = "en",
+        php_session: str | None = None,
+        *args: object,
+        **keywargs: Any,
+    ) -> Html:
         """
         Build and return a properly-formated <html> object
 
@@ -185,7 +202,13 @@ class Html(list):
 
     #
     @staticmethod
-    def head(title=None, encoding="utf-8", html5=True, *args, **keywargs):
+    def head(
+        title: str | None = None,
+        encoding: str = "utf-8",
+        html5: bool = True,
+        *args: object,
+        **keywargs: Any,
+    ) -> Html:
         """
         Build and return a properly-formated <head> object
 
@@ -216,15 +239,15 @@ class Html(list):
     #
     @staticmethod
     def page(
-        title=None,
-        encoding="utf-8",
-        lang="en",
-        html5=True,
-        cms=False,
-        php_session=None,
-        *args,
-        **keywargs,
-    ):
+        title: str | None = None,
+        encoding: str = "utf-8",
+        lang: str = "en",
+        html5: bool = True,
+        cms: bool = False,
+        php_session: str | None = None,
+        *args: object,
+        **keywargs: Any,
+    ) -> tuple[Html, Html, Html]:
         """
         This function prepares a new Html class based page and returns
 
@@ -241,7 +264,9 @@ class Html(list):
         :returns:        references to the newly-created Html instances for
                          page, head and body
         """
-        page = Html.html(lang=lang, php_session=php_session, *args, **keywargs)
+        attributes = keywargs.copy()
+        namespace = attributes.pop("xmlns", _XMLNS)
+        page = Html.html(namespace, lang, php_session, *args, **attributes)
         if html5:
             page.addDOCTYPE(external_id=_HTML5)
         else:
@@ -249,12 +274,12 @@ class Html(list):
             page.addDOCTYPE(external_id=_XHTML10_STRICT)
         #
         head = Html.head(
-            title=title,
-            encoding=encoding,
-            lang=lang,
-            html5=html5,
-            indent=False,
+            title,
+            encoding,
+            html5,
             *args,
+            lang=lang,
+            indent=False,
             **keywargs,
         )
         #
@@ -266,7 +291,7 @@ class Html(list):
         return page, head, body
 
     #
-    def __init__(self, tag="html", *args, **keywargs):
+    def __init__(self, tag: str = "html", *args: object, **keywargs: Any) -> None:
         """
         Class Constructor: Returns a new instance of the Html class
 
@@ -353,7 +378,7 @@ class Html(list):
                 self[len(self) :] = ["</%s>" % tag]  # add it on the end
 
     #
-    def __add(self, value) -> Html:
+    def __add(self, value: object) -> Html:
         """
         Helper function for +, +=, operators and append() and extend()
         methods
@@ -374,14 +399,16 @@ class Html(list):
         self[index:index] = value
         return self
 
-    def __iadd__(self, value):
+    def __iadd__(self, value: object) -> Html:
+        """Insert before the closing tag and return this node."""
         return self.__add(value)
 
-    def __add__(self, value):
+    def __add__(self, value: object) -> Html:
+        """Retain the report API's in-place addition semantics."""
         return self.__add(value)
 
     #
-    def append(self, value):
+    def append(self, value: object) -> None:
         """
         Append a new value
         """
@@ -391,7 +418,7 @@ class Html(list):
     extend = append
 
     #
-    def replace(self, cur_value, value):
+    def replace(self, cur_value: object, value: object) -> None:
         """
         Replace current value with new value
 
@@ -406,7 +433,7 @@ class Html(list):
         self[self.index(cur_value)] = value
 
     #
-    def __sub__(self, value):
+    def __sub__(self, value: object) -> Html:
         """
         Overload function for - and -= operators
         :type  value: object
@@ -419,36 +446,67 @@ class Html(list):
         return self
 
     #
-    __isub__ = remove = __sub__
+    __isub__ = __sub__
+
+    def remove(self, value: object) -> Any:
+        """Preserve the legacy chainable result, unlike list.remove's None."""
+        return self.__sub__(value)
 
     #
-    def __str__(self):
-        """
-        Returns string representation
+    def __str__(self) -> str:
+        """Render the document without recursively formatting child lists."""
+        return "".join(map(str, self))
 
-        :rtype:   string
-        :returns: string representation of object
-        """
-        return "%s" * len(self) % tuple(self[:])
+    def _walk(self, indent: str | None, tabs: str) -> Iterator[tuple[str, object]]:
+        """Walk snapshots in document order; only an active ancestor is a cycle."""
+        active: set[int] = set()
+        stack: list[tuple[Html, Iterator[object], str, int]] = []
 
-    #
-    def __iter__(self):
-        """
-        Iterator function: returns a generator that performs an
-        insertion-order tree traversal and yields each item found.
-        """
-        for item in self[:]:  # loop through all list elements
-            if isinstance(item, Html):  # if nested list found
-                for sub_item in item:  #     recurse
-                    yield sub_item
+        def descend(node: Html, base: str, depth: int) -> None:
+            """Apply the node's own indentation and snapshot its immediate children."""
+            if id(node) in active:
+                raise ValueError(_("An HTML report element contains itself."))
+            active.add(id(node))
+            if indent is not None:
+                if node.indent is None:
+                    base, depth = "", 0
+                elif node.indent:
+                    depth += 1
+                if node.inline:
+                    stack.append((node, iter((str(node),)), base, depth))
+                    return
+            stack.append((node, iter(node[:]), base, depth))
+
+        descend(self, tabs, 0)
+        while stack:
+            node, children, base, depth = stack[-1]
+            try:
+                child = next(children)
+            except StopIteration:
+                active.remove(id(node))
+                stack.pop()
+                continue
+            if isinstance(child, Html):
+                descend(child, base, depth)
             else:
-                yield item
+                prefix = base + indent * depth if indent else base
+                yield prefix, child
+
+    def __iter__(self) -> Iterator[Any]:
+        """Yield each original leaf, including repeated shared subtrees."""
+        for _prefix, item in self._walk(None, ""):
+            yield item
 
     #
     iterkeys = itervalues = iteritems = __iter__
 
     #
-    def write(self, method=print, indent="\t", tabs=""):
+    def write(
+        self,
+        method: Callable[[str], object] = print,
+        indent: str = "\t",
+        tabs: str = "",
+    ) -> None:
         """
         Output function: performs an insertion-order tree traversal and
                          calls supplied method for each item found.
@@ -460,22 +518,16 @@ class Html(list):
         :type  tabs:     string
         :param tabs:     starting indentation
         """
-        if self.indent is None:
-            tabs = ""
-        elif self.indent:
-            tabs += indent
-        if self.inline:  # if inline, write all list and
-            method(str("%s%s" % (tabs, self)))  # nested list elements
-        #
-        else:
-            for item in self[:]:  # else write one at a time
-                if isinstance(item, Html):  # recurse if nested Html class
-                    item.write(method=method, indent=indent, tabs=tabs)
-                else:
-                    method(str("%s%s" % (tabs, item)))  # else write the line
+        for prefix, item in self._walk(indent, tabs):
+            method(prefix + str(item))
 
     #
-    def addXML(self, version=1.0, encoding="UTF-8", standalone="no"):
+    def addXML(
+        self,
+        version: float | str = 1.0,
+        encoding: str = "UTF-8",
+        standalone: str = "no",
+    ) -> None:
         """
         Add an XML statement to the start of the list for this object
 
@@ -492,7 +544,13 @@ class Html(list):
         self[0:0] = [xmldecl]
 
     #
-    def addDOCTYPE(self, name="html", public="PUBLIC", external_id=_HTML5, *args):
+    def addDOCTYPE(
+        self,
+        name: str = "html",
+        public: str = "PUBLIC",
+        external_id: str = _HTML5,
+        *args: object,
+    ) -> None:
         """
         Add a DOCTYPE statement to the start of the list
 
@@ -524,18 +582,19 @@ class Html(list):
 
     #
     @property
-    def tag(self):
+    def tag(self) -> str:
         """
         The HTML tag for this object.
 
         :rtype:   string
         :returns: HTML tag
         """
-        return self[0].split()[0].strip("< >")
+        return str(self[0]).split()[0].strip("< >")
 
     #
     @tag.setter
-    def tag(self, newtag):
+    def tag(self, newtag: str) -> None:
+        """Rename a paired or self-closing element."""
         curtag = self.tag
 
         # Replace closing tag, if any
@@ -549,19 +608,20 @@ class Html(list):
 
     #
     @property
-    def attr(self):
+    def attr(self) -> str:
         """
         The HTML attributes for this object.
 
         :rtype:   string
         :returns: HTML attributes
         """
-        attr = self[0].strip("<!?/>").split(None, 1)
+        attr = str(self[0]).strip("<!?/>").split(None, 1)
         return attr[1] if len(attr) > 1 else ""
 
     #
     @attr.setter
-    def attr(self, value):
+    def attr(self, value: str) -> None:
+        """Replace the opening element's attribute text."""
         beg = len(self.tag) + 1
 
         # See if self-closed or normal
@@ -571,7 +631,8 @@ class Html(list):
 
     #
     @attr.deleter
-    def attr(self):
+    def attr(self) -> None:
+        """Remove attributes while preserving the closing delimiter."""
         self[0] = (
             "<"
             + self.tag
@@ -582,7 +643,7 @@ class Html(list):
 
     #
     @property
-    def inside(self):
+    def inside(self) -> list[Any]:
         """
         The list of items between opening and closing tags.
 
@@ -593,7 +654,8 @@ class Html(list):
 
     #
     @inside.setter
-    def inside(self, value):
+    def inside(self, value: object) -> None:
+        """Replace only the contents between the existing tags."""
         if len(self) < 2:
             raise AttributeError("No closing tag. Cannot set inside value")
         if (
@@ -606,16 +668,24 @@ class Html(list):
 
     #
     @inside.deleter
-    def inside(self):
+    def inside(self) -> None:
+        """Clear content without changing the outer tags."""
         if len(self) > 2:
             self[:] = self[:1] + self[-1:]
 
     #
-    def __enter__(self):
+    def __enter__(self) -> Html:
+        """Expose this element to a report context manager."""
         return self
 
     #
-    def __exit__(self, exc_type, exc_val, exc_tb):
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> bool:
+        """Let rendering exceptions propagate to the report writer."""
         return exc_type is None
 
 
@@ -624,22 +694,6 @@ class Html(list):
 # Functions
 #
 # ------------------------------------------------------------------------
-def xml_lang():
+def xml_lang() -> str:
+    """Return the active locale's language tag for an HTML report."""
     return glocale.lang[:5].replace("_", "-")
-
-
-# -------------------------------------------
-#
-#           Unit tests
-#
-# -------------------------------------------
-
-
-def htmltest():
-    pass
-
-
-if __name__ == "__main__":
-    # from libhtmltest import htmltest
-    # htmltest()
-    pass

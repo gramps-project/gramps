@@ -34,12 +34,12 @@ from . import Option
 # BooleanListOption class
 #
 # -------------------------------------------------------------------------
-class BooleanListOption(Option):
+class BooleanListOption(Option[str]):
     """
     This class describes an option that provides a list of check buttons.
     """
 
-    def __init__(self, heading):
+    def __init__(self, heading: str) -> None:
         """
         :param heading: A heading for the entire list of check buttons.
             Example: "Event groups"
@@ -47,9 +47,9 @@ class BooleanListOption(Option):
         :return: nothing
         """
         Option.__init__(self, heading, "")
-        self.__descriptions = []
+        self.__descriptions: list[str] = []
 
-    def add_button(self, description, default):
+    def add_button(self, description: str, default: bool) -> None:
         """
         Add a check button to the list.
 
@@ -69,7 +69,7 @@ class BooleanListOption(Option):
             value = value + "," + str(default)
         self.set_value(value)
 
-    def get_descriptions(self):
+    def get_descriptions(self) -> list[str]:
         """
         Get a list of check button descriptions for this option.
 
@@ -77,7 +77,7 @@ class BooleanListOption(Option):
         """
         return self.__descriptions
 
-    def get_selected(self):
+    def get_selected(self) -> list[str]:
         """
         Get a list of descriptions where the check button is selected.
 
@@ -85,4 +85,4 @@ class BooleanListOption(Option):
         """
         descriptions = self.__descriptions
         values = self.get_value().split(",")
-        return [x[0] for x in zip(descriptions, values) if x[1] == "True"]
+        return [name for name, value in zip(descriptions, values) if value == "True"]

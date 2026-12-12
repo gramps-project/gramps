@@ -35,12 +35,12 @@ from . import Option
 # StringOption class
 #
 # -------------------------------------------------------------------------
-class StringOption(Option):
+class StringOption(Option[str]):
     """
     This class describes an option that is a simple one-line string.
     """
 
-    def __init__(self, label, value):
+    def __init__(self, label: str, value: str) -> None:
         """
         :param label: A friendly label to be applied to this option.
             Example: "Page header"

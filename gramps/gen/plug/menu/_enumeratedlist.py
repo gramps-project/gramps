@@ -27,7 +27,10 @@ Option class representing an enumerated list of possible values.
 # gramps modules
 #
 # -------------------------------------------------------------------------
-from . import Option
+from collections.abc import Iterable
+import logging
+
+from ._option import Option, OptionValue
 from ...const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.sgettext
@@ -37,7 +40,7 @@ _ = glocale.translation.sgettext
 # set up logging
 #
 # -------------------------------------------------------------------------
-import logging
+LOG = logging.getLogger(__name__)
 
 
 # -------------------------------------------------------------------------
@@ -45,7 +48,7 @@ import logging
 # EnumeratedListOption class
 #
 # -------------------------------------------------------------------------
-class EnumeratedListOption(Option):
+class EnumeratedListOption(Option[OptionValue]):
     """
     This class describes an option that provides a finite number of values.
     Each possible value is assigned a value and a description.
@@ -53,7 +56,7 @@ class EnumeratedListOption(Option):
 
     __signals__ = {"options-changed": None}
 
-    def __init__(self, label, value):
+    def __init__(self, label: str, value: OptionValue) -> None:
         """
         :param label: A friendly label to be applied to this option.
             Example: "Paper Size"
@@ -65,10 +68,12 @@ class EnumeratedListOption(Option):
         """
         self.ini_value = value
         Option.__init__(self, label, value)
-        self.__items = []
-        self.__xml_items = []
+        self.__items: list[tuple[OptionValue, str]] = []
+        self.__xml_items: list[tuple[OptionValue, str]] = []
 
-    def add_item(self, value, description, xml_item=False):
+    def add_item(
+        self, value: OptionValue, description: str, xml_item: bool = False
+    ) -> None:
         """
         Add an item to the list of possible values.
 
@@ -82,16 +87,17 @@ class EnumeratedListOption(Option):
         :type _xml_item: Boolean
         :return: nothing
         """
-        if not xml_item:  # localized item description is being passed in
-            self.__items.append((value, description))
-        else:  # English item description is being passed in
+        label = _(description) if xml_item else description
+        if xml_item:
             self.__xml_items.append((value, description))
-            self.__items.append((value, _(description)))
+        self.__items.append((value, label))
         self.emit("options-changed")
 
-    def set_items(self, items, xml_items=False):
+    def set_items(
+        self, items: Iterable[tuple[OptionValue, str]], xml_items: bool = False
+    ) -> None:
         """
-        Add a list of items to the list of possible values.
+        Replace both sets of descriptions before notifying the controls.
 
         :param items: A list of tuples containing value, description pairs.
             Example: [ (5,"8.5 x 11"), (6,"11 x 17")]
@@ -100,15 +106,17 @@ class EnumeratedListOption(Option):
         :type _xml_items: Boolean
         :return: nothing
         """
-        if not xml_items:  # localized item descriptions are being passed in
-            self.__items = items
-        else:  # English item descriptions are being passed in
-            self.__xml_items = items
-            for value, description in items:
-                self.__items.append((value, _(description)))
+        choices = list(items)
+        labels = (
+            [(value, _(description)) for value, description in choices]
+            if xml_items
+            else choices
+        )
+        self.__items = labels
+        self.__xml_items = choices if xml_items else []
         self.emit("options-changed")
 
-    def get_items(self, xml_items=False):
+    def get_items(self, xml_items: bool = False) -> list[tuple[OptionValue, str]]:
         """
         Get all the possible values for this option.
 
@@ -120,16 +128,15 @@ class EnumeratedListOption(Option):
             return self.__items
         return self.__xml_items  # English item descriptions are wanted
 
-    def clear(self):
+    def clear(self) -> None:
         """
         Clear all possible values from this option.
 
         :return: nothing.
         """
-        self.__items = []
-        self.emit("options-changed")
+        self.set_items([])
 
-    def set_value(self, value):
+    def set_value(self, value: OptionValue) -> None:
         """
         Set the value of this option.
 
@@ -138,13 +145,7 @@ class EnumeratedListOption(Option):
         :type value: The type will depend on the type of option.
         :return: nothing
         """
-        if value in (v for v, d in self.__items):
+        if value in (choice for choice, _label in self.__items):
             Option.set_value(self, value)
-        elif value == self.ini_value:
-            return
-        else:
-            logging.warning(
-                _("Value '%(val)s' not found for option '%(opt)s'")
-                % {"val": str(value), "opt": self.get_label()}
-            )
-            logging.warning(_("Valid values: ") + str(self.__items))
+        elif value != self.ini_value:
+            LOG.warning(_("The selected value is unavailable for this report option."))

@@ -28,6 +28,7 @@ the create/deletion of dialog windows.
 # Standard python modules
 #
 # -------------------------------------------------------------------------
+from collections.abc import Callable, Sequence
 import os
 from io import StringIO
 import html
@@ -52,7 +53,7 @@ from gi.repository import Gdk
 # Gramps modules
 #
 # -------------------------------------------------------------------------
-from gramps.gen.const import GLADE_FILE, ICON
+from gramps.gen.const import ICON
 from gramps.gen.errors import WindowActiveError
 from gramps.gen.config import config
 from gramps.gen.constfunc import is_quartz
@@ -458,13 +459,13 @@ class ManagedWindow:
         """
         window_key = self.build_window_key(obj)
         menu_label, submenu_label = self.build_menu_names(obj)
-        self._gladeobj = None
+        self._gladeobj: Glade | None = None
         self.isWindow = None
         self.width_key = None
         self.height_key = None
         self.horiz_position_key = None
         self.vert_position_key = None
-        self.__refs_for_deletion = []
+        self.__refs_for_deletion: list[str] = []
         self.modal = modal
         self.other_modal_window = None
 
@@ -579,26 +580,31 @@ class ManagedWindow:
     def build_window_key(self, obj):
         return id(obj)
 
-    def define_glade(self, top_module, glade_file=None, also_load=[]):
+    def define_glade(
+        self,
+        top_module: str,
+        glade_file: str | None = None,
+        also_load: Sequence[str] = (),
+    ) -> Glade:
+        """Load only the requested dialog and its named dependencies."""
         if glade_file is None:
             raise TypeError("ManagedWindow.define_glade: no glade file")
-            glade_file = GLADE_FILE
         self._gladeobj = Glade(glade_file, None, top_module, also_load)
         return self._gladeobj
 
-    def get_widget(self, name):
+    def get_widget(self, name: str) -> Gtk.Widget:
+        """Find a widget inside the managed subtree, not a sibling dialog."""
         assert self._gladeobj
-        object = self._gladeobj.get_child_object(name)
-        if object is not None:
-            return object
+        widget = self._gladeobj.get_child_object(name)
+        if widget is not None:
+            return widget
         raise ValueError(
             'ManagedWindow.get_widget: "%s" widget not found in "%s/%s"'
             % (name, self._gladeobj.dirname, self._gladeobj.filename)
         )
-        return object
 
-    def connect_button(self, button_name, function):
-        assert self._gladeobj
+    def connect_button(self, button_name: str, function: Callable[..., object]) -> None:
+        """Connect a named action in the current managed window."""
         self.get_widget(button_name).connect("clicked", function)
 
     def show(self) -> None:
@@ -745,7 +751,7 @@ class ManagedWindow:
         self._set_size()
         self._set_position()
 
-    def track_ref_for_deletion(self, ref):
+    def track_ref_for_deletion(self, ref: str) -> None:
         """
         Record references of instance variables that need to be removed
         from scope so that the class can be garbage collected
@@ -753,7 +759,7 @@ class ManagedWindow:
         if ref not in self.__refs_for_deletion:
             self.__refs_for_deletion.append(ref)
 
-    def clean_up(self):
+    def clean_up(self) -> None:
         """
         Remove any instance variables from scope which point to non-glade
         GTK objects so that the class can be garbage collected.

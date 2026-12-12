@@ -1636,7 +1636,7 @@ class DescendTreeOptions(MenuReportOptions):
                 self.title.add_item(3, _("Cousin Chart for [names of children]"))
         self.title.set_help(_("Choose a title for the report"))
         menu.add_option(category_name, "report_title", self.title)
-        self.showparents.connect("value-changed", self.__Title_enum)
+        self.showparents.connect("value-changed", self.cb_title_choices)
 
         border = BooleanOption(_("Include a border"), False)
         border.set_help(_("Whether to make a border around the report."))
@@ -1798,15 +1798,16 @@ class DescendTreeOptions(MenuReportOptions):
         off = value and (self.scale.get_value() != 2)
         self.__blank.set_available(off)
 
-    def __Title_enum(self):
+    def cb_title_choices(self) -> None:
+        """Offer only titles supported by the selected chart and scope."""
         item_list = [
-            [0, _("Do not include a title")],
-            [1, _("Descendant Chart for [selected person(s)]")],
+            (0, _("Do not include a title")),
+            (1, _("Descendant Chart for [selected person(s)]")),
         ]
         if self.name.split(",")[0] != _RPT_NAME:
-            item_list.append([2, _("Family Chart for [names of chosen family]")])
+            item_list.append((2, _("Family Chart for [names of chosen family]")))
             if self.showparents.get_value():
-                item_list.append([3, _("Cousin Chart for [names of children]")])
+                item_list.append((3, _("Cousin Chart for [names of children]")))
         self.title.set_items(item_list)
 
     def make_default_style(self, default_style):

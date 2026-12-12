@@ -28,7 +28,7 @@ Option class representing a document style.
 #
 # -------------------------------------------------------------------------
 from . import EnumeratedListOption
-from ..docgen import StyleSheetList
+from ..docgen import StyleSheet, StyleSheetList
 
 
 # -------------------------------------------------------------------------
@@ -36,12 +36,12 @@ from ..docgen import StyleSheetList
 # StyleOption class
 #
 # -------------------------------------------------------------------------
-class StyleOption(EnumeratedListOption):  # TODO this is likely dead code
+class StyleOption(EnumeratedListOption[str]):
     """
     This class describes an option that allows the use to select a style sheet.
     """
 
-    def __init__(self, label, default_style, module_name):
+    def __init__(self, label: str, default_style: StyleSheet, module_name: str) -> None:
         """
         :param label: A friendly label to be applied to this option.
             Example: "Style"
@@ -63,15 +63,15 @@ class StyleOption(EnumeratedListOption):  # TODO this is likely dead code
         for style_name in style_list.get_style_names():
             self.add_item(style_name, style_name)
 
-    def get_default_style(self):
+    def get_default_style(self) -> StyleSheet:
         """Get the default style"""
         return self.__default_style
 
-    def get_style_file(self):
+    def get_style_file(self) -> str:
         """Get the name of the style file"""
         return self.__style_file
 
-    def get_style(self):
+    def get_style(self) -> StyleSheet:
         """Get the selected style"""
         style_list = StyleSheetList(self.__style_file, self.__default_style)
         name = self.get_value()

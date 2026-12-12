@@ -25,6 +25,7 @@
 import sys
 import html
 import logging
+import os
 import unicodedata
 from collections.abc import Callable
 from typing import Any
@@ -53,7 +54,7 @@ _ = glocale.translation.gettext
 from gramps.gen.const import ICON as ICON_PATH, URL_BUGHOME
 from gramps.gen.config import config
 from gramps.gen.constfunc import is_quartz
-from .glade import Glade
+from .glade import Glade, require_toplevel
 from .display import display_url
 
 try:
@@ -62,11 +63,49 @@ except:
     ICON = None
 
 
+def choose_destination(
+    parent: Gtk.Window | None, title: str, current: str, directory: bool
+) -> str | None:
+    """Propose an existing parent without changing the target on cancellation."""
+    action = (
+        Gtk.FileChooserAction.SELECT_FOLDER if directory else Gtk.FileChooserAction.SAVE
+    )
+    dialog = Gtk.FileChooserDialog(title=title, transient_for=parent, action=action)
+    try:
+        dialog.add_buttons(
+            _("_Cancel"),
+            Gtk.ResponseType.CANCEL,
+            _("_Select") if directory else _("_Save"),
+            Gtk.ResponseType.OK,
+        )
+        if current:
+            try:
+                folder = os.path.abspath(current)
+                if not directory:
+                    folder, filename = os.path.split(folder)
+                    if filename:
+                        dialog.set_current_name(filename)
+                while not os.path.isdir(folder):
+                    parent_folder = os.path.dirname(folder)
+                    if parent_folder == folder:
+                        break
+                    folder = parent_folder
+                else:
+                    dialog.set_current_folder(folder)
+            except (OSError, ValueError):
+                _LOG.debug("Unable to initialise the report destination folder.")
+        if dialog.run() == Gtk.ResponseType.OK:
+            return dialog.get_filename() or None
+        return None
+    finally:
+        dialog.destroy()
+
+
 class SaveDialog:
     def __init__(self, msg1, msg2, task1, task2, parent=None):
         self.xml = Glade(toplevel="savedialog")
 
-        self.top = self.xml.toplevel
+        self.top = require_toplevel(self.xml)
         self.top.set_icon(ICON)
         self.top.set_title("%s - Gramps" % msg1)
 
@@ -101,7 +140,7 @@ class SaveDialog:
 
 def _prepare_confirmation(builder: Glade, default: str) -> None:
     """Keep the decision, consequences and safe keyboard choice together."""
-    dialog = builder.toplevel
+    dialog = require_toplevel(builder)
     heading = builder.get_object("qd_label1")
     details = builder.get_object("qd_label2")
     dialog.get_accessible().set_name(heading.get_text())
@@ -154,7 +193,7 @@ class QuestionDialog:
         """Invoke the supplied action only after an explicit acceptance."""
         self.xml = Glade(toplevel="questiondialog")
 
-        self.top = self.xml.toplevel
+        self.top = require_toplevel(self.xml)
         self.top.set_icon(ICON)
         self.top.set_title("%s - Gramps" % msg1)
 
@@ -203,7 +242,7 @@ class QuestionDialog2:
         """Build an accept-or-decline prompt with a safe initial choice."""
         self.xml = Glade(toplevel="questiondialog")
 
-        self.top = self.xml.toplevel
+        self.top = require_toplevel(self.xml)
         self.top.set_icon(ICON)
         self.top.set_title("%s - Gramps" % msg1)
 
@@ -260,7 +299,7 @@ class QuestionDialog3:
         """Keep cancellation distinct from both choices."""
         self.xml = Glade(toplevel="questiondialog")
 
-        self.top = self.xml.toplevel
+        self.top = require_toplevel(self.xml)
         self.top.set_icon(ICON)
         self.top.set_title("%s - Gramps" % msg1)
 
@@ -308,7 +347,7 @@ class OptionDialog:
     def __init__(self, msg1, msg2, btnmsg1, task1, btnmsg2, task2, parent=None):
         self.xml = Glade(toplevel="optiondialog")
 
-        self.top = self.xml.toplevel
+        self.top = require_toplevel(self.xml)
         self.top.set_icon(ICON)
         self.top.set_title("%s - Gramps" % msg1)
 
@@ -473,7 +512,7 @@ class InfoDialog:
         """Display selectable information with optional structured rows."""
         self.xml = Glade(toplevel="infodialog")
 
-        self.top = self.xml.toplevel
+        self.top = require_toplevel(self.xml)
         self.top.set_icon(ICON)
         self.top.set_title("%s - Gramps" % msg1)
 
@@ -538,7 +577,7 @@ class MissingMediaDialog:
         """Resolve missing media and restore modal ownership on every exit."""
         self.xml = Glade(toplevel="missmediadialog")
 
-        self.top = self.xml.toplevel
+        self.top = require_toplevel(self.xml)
         self.top.set_icon(ICON)
         self.top.set_title("%s - Gramps" % msg1)
 
@@ -632,7 +671,7 @@ class MultiSelectDialog:
         """
         self.xml = Glade(toplevel="multiselectdialog")
 
-        self.top = self.xml.toplevel
+        self.top = require_toplevel(self.xml)
         self.top.set_icon(ICON)
 
         self.msg1_func = msg1_func
@@ -715,7 +754,7 @@ class MessageHideDialog:
     def __init__(self, title, message, key, parent=None):
         self.xml = Glade(toplevel="hidedialog")
 
-        self.top = self.xml.toplevel
+        self.top = require_toplevel(self.xml)
         self.top.set_icon(ICON)
         self.top.set_title("%s - Gramps" % title)
 

@@ -42,7 +42,8 @@ _ = glocale.translation.sgettext
 
 
 # _T_ is a gramps-defined keyword -- see po/update_po.py and po/genpot.sh
-def _T_(value, context=""):  # enable deferred translations
+def _T_(value: str, context: str = "") -> str:
+    """Preserve message context for translation in the report's locale."""
     return "%s\x04%s" % (context, value) if context else value
 
 

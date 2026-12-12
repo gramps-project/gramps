@@ -154,6 +154,9 @@ class GrampsLocale:
     """
 
     DEFAULT_TRANSLATION_STR = "default"
+    lang: str
+    calendar: str | None
+    collation: str | None
     translation: GrampsTranslations | GrampsNullTranslations
     __first_instance = None
     encoding = None
@@ -625,7 +628,7 @@ class GrampsLocale:
         if self.calendar in parsers:
             self._dp = parsers[self.calendar]()
         elif self.calendar and self.calendar[:2] in parsers:
-            self._dp = parsers[self.calendar]()
+            self._dp = parsers[self.calendar[:2]]()
         elif self != _first and _first.calendar in parsers:
             self._dp = parsers[_first.calendar]()
         elif self != _first and _first.calendar and _first.calendar[:2] in parsers:

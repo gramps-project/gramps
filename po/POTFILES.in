@@ -868,6 +868,7 @@ gramps/plugins/importer/importxml.py
 gramps/plugins/lib/libcairodoc.py
 gramps/plugins/lib/libgedcom.py
 gramps/plugins/lib/libholiday.py
+gramps/plugins/lib/libhtml.py
 gramps/plugins/lib/libhtmlbackend.py
 gramps/plugins/lib/libhtmlconst.py
 gramps/plugins/lib/libmetadata.py

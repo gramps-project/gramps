@@ -35,12 +35,12 @@ from . import Option
 # BooleanOption class
 #
 # -------------------------------------------------------------------------
-class BooleanOption(Option):
+class BooleanOption(Option[bool]):
     """
     This class describes an option that is a boolean (True or False).
     """
 
-    def __init__(self, label, value):
+    def __init__(self, label: str, value: bool) -> None:
         """
         :param label: A friendly label to be applied to this option.
             Example: "Exclude living people"

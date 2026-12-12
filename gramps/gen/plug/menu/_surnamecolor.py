@@ -35,14 +35,14 @@ from . import Option
 # SurnameColorOption class
 #
 # -------------------------------------------------------------------------
-class SurnameColorOption(Option):
+class SurnameColorOption(Option[str]):
     """
     This class describes a widget that allows multiple surnames to be
     selected from the database, and to assign a color (not necessarily
     unique) to each one.
     """
 
-    def __init__(self, label):
+    def __init__(self, label: str) -> None:
         """
         :param label: A friendly label to be applied to this option.
             Example: "Family lines"

@@ -24,6 +24,94 @@ from ..callback import Callback, capture_callback_errors
 
 
 class TestCallback(unittest.TestCase):
+    def test_disconnecting_while_notifying(self) -> None:
+        """Keep an adjacent listener and retire a pending one before its turn."""
+
+        class Changes(Callback):
+            """Simulate editors subscribed to a tree change."""
+
+            __signals__ = {"changed": (str,)}
+
+        source = Changes()
+        events: list[str] = []
+
+        def cb_once(value: str) -> None:
+            """Remove two listeners and add another during delivery."""
+            events.append("first:" + value)
+            source.disconnect(once)
+            source.disconnect(pending)
+            source.connect("changed", events.append)
+
+        def cb_middle(value: str) -> None:
+            """Keep a subscription active through both rounds."""
+            events.append("middle:" + value)
+
+        once = source.connect("changed", cb_once)
+        source.connect("changed", cb_middle)
+        pending = source.connect("changed", events.append)
+        source.emit("changed", ("one",))
+        source.disconnect(once)
+        source.emit("changed", ("two",))
+        self.assertEqual(events, ["first:one", "middle:one", "middle:two", "two"])
+
+    def test_disconnect_all_during_nested_emission(self) -> None:
+        """Leave no stale listeners after a tree transition in a nested callback."""
+
+        class Changes(Callback):
+            """Model a write that can cause a nested tree change."""
+
+            __signals__ = {"saved": None, "closed": None}
+
+        source = Changes()
+        events: list[str] = []
+
+        def cb_close() -> None:
+            """Rebind only after retiring both in-flight listener lists."""
+            source.disconnect_all()
+            source.connect("saved", cb_new)
+            events.append("close")
+
+        def cb_new() -> None:
+            """Receive only the next explicit emission."""
+            events.append("new")
+
+        def cb_old() -> None:
+            """Record any incorrectly delivered stale callback."""
+            events.append("stale")
+
+        def cb_saved() -> None:
+            """Trigger the nested signal."""
+            source.emit("closed")
+
+        old = source.connect("saved", cb_saved)
+        source.connect("saved", cb_old)
+        source.connect("closed", cb_close)
+        source.connect("closed", cb_old)
+        source.emit("saved", None)
+        source.disconnect(old)
+        source.emit("saved")
+        source.emit("closed")
+        self.assertEqual(events, ["close", "new"])
+
+    def test_invalid_arguments_do_not_expose_values(self) -> None:
+        """Reject missing or malformed data without losing the next emission."""
+
+        class Changes(Callback):
+            """Declare one required argument."""
+
+            __signals__ = {"row": (int,)}
+
+        source = Changes()
+        seen: list[int] = []
+        source.connect("row", seen.append)
+        with patch.object(source, "_warn") as warning:
+            source.emit("row")
+            source.emit("row", ("private fictional name",))
+            source.emit("row", (12,))
+            self.assertEqual(warning.call_count, 2)
+            self.assertNotIn("private fictional name", str(warning.call_args_list))
+        self.assertEqual(seen, [12])
+
     def test_scoped_error_observer(self) -> None:
         """Observers retain normal dispatch and do not leak past their scope."""
 

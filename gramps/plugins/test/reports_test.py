@@ -27,6 +27,7 @@ from gramps.test.test_util import Gramps
 from gramps.gen.user import User
 from gramps.gen.const import TEST_DIR
 from gramps.plugins.lib.libholiday import _Element, _Holidays
+from gramps.plugins.lib.libhtml import Html
 
 # ddir = os.path.dirname(__file__)
 # example = os.path.join(ddir, "..", "..", "..",
@@ -36,6 +37,93 @@ from gramps.plugins.lib.libholiday import _Element, _Holidays
 example = os.path.join(TEST_DIR, "data.gramps")
 
 TREE_NAME = "Test_reporttest"
+
+
+class HtmlReportTest(unittest.TestCase):
+    """Check report output, shared fragments and pathological nesting."""
+
+    def test_deep_tree_keeps_document_order(self) -> None:
+        """Output and iteration must not depend on the interpreter recursion limit."""
+        document = Html("b", "Fictional &amp; text", inline=True)
+        for _index in range(1500):
+            document = Html("div", document, indent=False)
+        lines: list[str] = []
+        document.write(lines.append, indent=" ")
+        self.assertEqual(len(lines), 3001)
+        self.assertEqual(lines[1500], " <b>Fictional &amp; text</b>")
+        expected = "<div>" * 1500 + "<b>Fictional &amp; text</b>" + "</div>" * 1500
+        self.assertEqual(str(document), expected)
+        self.assertEqual("".join(document), expected)
+
+    def test_shared_inline_and_unindented_content(self) -> None:
+        """Retain shared fragments, indentation resets and non-string leaves."""
+        name = Html("span", "Zoë", inline=True, class_="person")
+        section = Html("div", name, Html("hr", indent=None), 1802, name)
+        output: list[str] = []
+        section.write(output.append, indent="  ", tabs="-")
+        self.assertEqual(
+            output,
+            [
+                "-  <div>",
+                '-    <span class="person">Zoë</span>',
+                "<hr />",
+                "-  1802",
+                '-    <span class="person">Zoë</span>',
+                "-  </div>",
+            ],
+        )
+        self.assertIn(1802, list(section))
+        self.assertIs(section.remove(1802), section)
+        self.assertNotIn("1802", str(section))
+
+    def test_cycles_are_not_shared_subtrees(self) -> None:
+        """Reject a reference to an active ancestor instead of looping forever."""
+        for inline in (True, False):
+            child = Html("strong", inline=inline)
+            parent = Html("div", child)
+            child.append(parent)
+            with self.assertRaises(ValueError):
+                str(parent)
+            with self.assertRaises(ValueError):
+                parent.write(lambda line: None)
+            del child.inside
+            self.assertEqual(str(parent), "<div><strong></strong></div>")
+
+    def test_page_and_nested_tags_remain_editable(self) -> None:
+        """Keep both document headers and the live body returned to add-ons."""
+        for html5 in (True, False):
+            page, head, body = Html.page("Fictional 50%", lang="en-AU", html5=html5)
+            head.append(Html("meta", name="description", content="Fictional report"))
+            body += Html("i", "Text")
+            self.assertIn("<body><i>Text</i></body>", str(page))
+            self.assertIn("<title>Fictional 50%</title>", str(page))
+            self.assertIn('lang="en-AU"', str(page))
+            if html5:
+                self.assertTrue(str(page).startswith("<!DOCTYPE html>"))
+            else:
+                self.assertTrue(str(page).startswith("<?xml "))
+                self.assertIn("?><!DOCTYPE html PUBLIC", str(page))
+
+
+class ChartOptionsTest(unittest.TestCase):
+    """Exercise changing generation limits without drawing a tree."""
+
+    def test_fill_depth_tracks_last_available_generation(self) -> None:
+        """Keep the last valid selection, including zero at one generation."""
+        from gramps.gen.plug.menu import EnumeratedListOption, NumberOption
+        from gramps.plugins.drawreport.ancestortree import AncestorTreeOptions
+
+        settings = object.__new__(AncestorTreeOptions)
+        settings.max_gen = NumberOption("Depth", 5, 1, 50)
+        settings.fillout = EnumeratedListOption("Empty boxes", 0)
+        settings.max_gen.connect("value-changed", settings.cb_fillout_values)
+        settings.max_gen.set_value(5)
+        settings.fillout.set_value(3)
+        for limit, expected in ((4, 3), (3, 2), (1, 0), (10, 0)):
+            with self.subTest(limit=limit):
+                settings.max_gen.set_value(limit)
+                self.assertEqual(settings.fillout.get_value(), expected)
+                self.assertEqual(len(settings.fillout.get_items()), limit)
 
 
 class CalendarRuleTest(unittest.TestCase):

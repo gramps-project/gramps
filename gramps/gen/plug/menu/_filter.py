@@ -27,7 +27,12 @@ Option class representing a list of filters.
 # gramps modules
 #
 # -------------------------------------------------------------------------
+from typing import TYPE_CHECKING
+
 from . import EnumeratedListOption
+
+if TYPE_CHECKING:
+    from ...filters import GenericFilter
 
 
 # -------------------------------------------------------------------------
@@ -35,13 +40,13 @@ from . import EnumeratedListOption
 # FilterOption class
 #
 # -------------------------------------------------------------------------
-class FilterOption(EnumeratedListOption):
+class FilterOption(EnumeratedListOption[int]):
     """
     This class describes an option that provides a list of person filters.
     Each possible value represents one of the possible filters.
     """
 
-    def __init__(self, label, value):
+    def __init__(self, label: str, value: int) -> None:
         """
         :param label: A friendly label to be applied to this option.
             Example: "Filter"
@@ -52,9 +57,9 @@ class FilterOption(EnumeratedListOption):
         :return: nothing
         """
         EnumeratedListOption.__init__(self, label, value)
-        self.__filters = []
+        self.__filters: list[GenericFilter] = []
 
-    def set_filters(self, filter_list):
+    def set_filters(self, filter_list: list["GenericFilter"]) -> None:
         """
         Set the list of filters available to be chosen from.
 
@@ -66,12 +71,11 @@ class FilterOption(EnumeratedListOption):
         items = [(value, filt.get_name()) for value, filt in enumerate(filter_list)]
 
         self.__filters = filter_list
-        self.clear()
         self.set_items(items)
 
         self.set_value(curval)
 
-    def get_filter(self):
+    def get_filter(self) -> "GenericFilter":
         """
         Return the currently selected filter object.
 

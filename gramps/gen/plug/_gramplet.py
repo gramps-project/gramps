@@ -29,6 +29,7 @@ Base class for Gramplet plugins
 # -------------------------------------------------------------------------
 import types
 import logging
+from typing import TYPE_CHECKING, Any
 
 # ------------------------------------------------------------------------
 #
@@ -37,6 +38,9 @@ import logging
 # ------------------------------------------------------------------------
 from ...gui.dbguielement import DbGUIElement
 from ..const import GRAMPS_LOCALE as glocale
+
+if TYPE_CHECKING:
+    from .menu import Option
 
 LOG = logging.getLogger(".Gramplets")
 
@@ -429,13 +433,14 @@ class Gramplet:
         """
         return self.option_dict[label][1]
 
-    def add_option(self, option):
+    def add_option(self, option: "Option[Any]") -> None:
         """
         Add an option to the GUI gramplet.
         """
         widget, _ = self.gui.add_gui_option(option)
-        self.option_dict.update({option.get_label(): [widget, option]})
-        self.option_order.append(option.get_label())
+        label = option.get_label()
+        self.option_dict[label] = [widget, option]
+        self.option_order.append(label)
 
     def save_update_options(self, obj):
         """

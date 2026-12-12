@@ -62,6 +62,7 @@ from .optimizer import Optimizer
 from typing import cast, Dict, List, Literal, Set, Tuple
 from ..db import Database
 from ..types import PrimaryObjectHandle
+from ..utils.grampslocale import GrampsLocale
 
 _ = glocale.translation.gettext
 LOG = logging.getLogger(".filter.results")
@@ -77,6 +78,7 @@ class GenericFilter:
 
     logical_functions = ["and", "or", "one"]
     logical_op: Literal["and", "or", "one"]
+    name: str
 
     def __init__(self, source=None):
         if source:
@@ -126,10 +128,12 @@ class GenericFilter:
     def get_invert(self):
         return self.invert
 
-    def get_name(self, ulocale=glocale):
+    def get_name(self, ulocale: GrampsLocale = glocale) -> str:
+        """Return the stored name; deferred filters supply a localised one."""
         return self.name
 
-    def set_name(self, name):
+    def set_name(self, name: str) -> None:
+        """Name the filter without changing any of its criteria."""
         self.name = name
 
     def set_comment(self, comment):
@@ -611,7 +615,7 @@ class DeferredFilter(GenericFilter):
         GenericFilter.__init__(self, None)
         self.name_pair = [filter_name, person_name]
 
-    def get_name(self, ulocale=glocale):
+    def get_name(self, ulocale: GrampsLocale = glocale) -> str:
         """
         return the filter name, possibly translated
 
@@ -622,9 +626,8 @@ class DeferredFilter(GenericFilter):
         :type ulocale: a :class:`.GrampsLocale` instance
         """
         self._ = ulocale.translation.gettext
-        if self.name_pair[1]:
-            return self._(self.name_pair[0]) % self.name_pair[1]
-        return self._(self.name_pair[0])
+        template: str = self._(self.name_pair[0])
+        return template % self.name_pair[1] if self.name_pair[1] else template
 
 
 class DeferredFamilyFilter(GenericFamilyFilter):
@@ -636,7 +639,7 @@ class DeferredFamilyFilter(GenericFamilyFilter):
         GenericFamilyFilter.__init__(self, None)
         self.name_pair = [filter_name, family_name]
 
-    def get_name(self, ulocale=glocale):
+    def get_name(self, ulocale: GrampsLocale = glocale) -> str:
         """
         return the filter name, possibly translated
 
@@ -647,6 +650,5 @@ class DeferredFamilyFilter(GenericFamilyFilter):
         :type ulocale: a :class:`.GrampsLocale` instance
         """
         self._ = ulocale.translation.gettext
-        if self.name_pair[1]:
-            return self._(self.name_pair[0]) % self.name_pair[1]
-        return self._(self.name_pair[0])
+        template: str = self._(self.name_pair[0])
+        return template % self.name_pair[1] if self.name_pair[1] else template

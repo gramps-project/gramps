@@ -114,7 +114,7 @@ class StyleSheetList:
     styles are loaded from a specified XML file if it exists.
     """
 
-    def __init__(self, filename, defstyle):
+    def __init__(self, filename: str, defstyle: "StyleSheet") -> None:
         """
         Create a new StyleSheetList from the specified default style and
         any other styles that may be defined in the specified file.
@@ -125,8 +125,8 @@ class StyleSheetList:
         defstyle.set_name("default")
         self.map = {"default": defstyle}
         self.__file = filename
-        self._load_error = None
-        self._file_signature = None
+        self._load_error: str | None = None
+        self._file_signature: tuple[str, bytes | None] | None = None
         self.parse()
 
     def get_load_error(self) -> str | None:
@@ -148,7 +148,7 @@ class StyleSheetList:
         self._file_signature = draft._file_signature
         self._load_error = None
 
-    def delete_style_sheet(self, name):
+    def delete_style_sheet(self, name: str) -> None:
         """
         Remove a style from the list. Since each style must have a
         unique name, the name is used to delete the stylesheet.
@@ -157,13 +157,13 @@ class StyleSheetList:
         """
         del self.map[name]
 
-    def get_style_sheet_map(self):
+    def get_style_sheet_map(self) -> dict[str, "StyleSheet"]:
         """
         Return the map of names to styles.
         """
         return self.map
 
-    def get_style_sheet(self, name):
+    def get_style_sheet(self, name: str) -> "StyleSheet":
         """
         Return the StyleSheet associated with the name
 
@@ -171,11 +171,11 @@ class StyleSheetList:
         """
         return self.map[name]
 
-    def get_style_names(self):
+    def get_style_names(self) -> list[str]:
         "Return a list of all the style names in the StyleSheetList"
         return list(self.map.keys())
 
-    def set_style_sheet(self, name, style):
+    def set_style_sheet(self, name: str, style: "StyleSheet") -> None:
         """
         Add or replaces a StyleSheet in the StyleSheetList. The
         default style may not be replaced.
@@ -415,29 +415,29 @@ class StyleSheet:
     A collection of named paragraph styles.
     """
 
-    def __init__(self, obj=None):
+    def __init__(self, obj: "StyleSheet | None" = None) -> None:
         """
         Create a new empty StyleSheet.
 
         :param obj: if not None, creates the StyleSheet from the values in
                     obj, instead of creating an empty StyleSheet
         """
-        self.para_styles = {}
-        self.draw_styles = {}
-        self.table_styles = {}
-        self.cell_styles = {}
+        self.para_styles: dict[str, ParagraphStyle] = {}
+        self.draw_styles: dict[str, GraphicsStyle] = {}
+        self.table_styles: dict[str, TableStyle] = {}
+        self.cell_styles: dict[str, TableCellStyle] = {}
         self.name = ""
         if obj is not None:
-            for style_name, style in obj.para_styles.items():
-                self.para_styles[style_name] = ParagraphStyle(style)
-            for style_name, style in obj.draw_styles.items():
-                self.draw_styles[style_name] = GraphicsStyle(style)
-            for style_name, style in obj.table_styles.items():
-                self.table_styles[style_name] = TableStyle(style)
-            for style_name, style in obj.cell_styles.items():
-                self.cell_styles[style_name] = TableCellStyle(style)
+            for style_name, paragraph in obj.para_styles.items():
+                self.para_styles[style_name] = ParagraphStyle(paragraph)
+            for style_name, drawing in obj.draw_styles.items():
+                self.draw_styles[style_name] = GraphicsStyle(drawing)
+            for style_name, table in obj.table_styles.items():
+                self.table_styles[style_name] = TableStyle(table)
+            for style_name, cell in obj.cell_styles.items():
+                self.cell_styles[style_name] = TableCellStyle(cell)
 
-    def set_name(self, name):
+    def set_name(self, name: str) -> None:
         """
         Set the name of the StyleSheet
 
@@ -445,33 +445,29 @@ class StyleSheet:
         """
         self.name = name
 
-    def get_name(self):
+    def get_name(self) -> str:
         """
         Return the name of the StyleSheet
         """
         return self.name
 
-    def clear(self):
+    def clear(self) -> None:
         "Remove all styles from the StyleSheet"
         self.para_styles = {}
         self.draw_styles = {}
         self.table_styles = {}
         self.cell_styles = {}
 
-    def is_empty(self):
+    def is_empty(self) -> bool:
         "Checks if any styles are defined"
-        style_count = (
-            len(self.para_styles)
-            + len(self.draw_styles)
-            + len(self.table_styles)
-            + len(self.cell_styles)
+        return not (
+            self.para_styles
+            or self.draw_styles
+            or self.table_styles
+            or self.cell_styles
         )
-        if style_count > 0:
-            return False
-        else:
-            return True
 
-    def add_paragraph_style(self, name, style):
+    def add_paragraph_style(self, name: str, style: ParagraphStyle) -> None:
         """
         Add a paragraph style to the style sheet.
 
@@ -480,7 +476,7 @@ class StyleSheet:
         """
         self.para_styles[name] = ParagraphStyle(style)
 
-    def get_paragraph_style(self, name):
+    def get_paragraph_style(self, name: str) -> ParagraphStyle:
         """
         Return the :class:`.ParagraphStyle` associated with the name
 
@@ -488,11 +484,11 @@ class StyleSheet:
         """
         return ParagraphStyle(self.para_styles[name])
 
-    def get_paragraph_style_names(self):
+    def get_paragraph_style_names(self) -> list[str]:
         "Return the list of paragraph names in the StyleSheet"
         return list(self.para_styles.keys())
 
-    def add_draw_style(self, name, style):
+    def add_draw_style(self, name: str, style: GraphicsStyle) -> None:
         """
         Add a draw style to the style sheet.
 
@@ -501,7 +497,7 @@ class StyleSheet:
         """
         self.draw_styles[name] = GraphicsStyle(style)
 
-    def get_draw_style(self, name):
+    def get_draw_style(self, name: str) -> GraphicsStyle:
         """
         Return the :class:`.GraphicsStyle` associated with the name
 
@@ -509,11 +505,11 @@ class StyleSheet:
         """
         return GraphicsStyle(self.draw_styles[name])
 
-    def get_draw_style_names(self):
+    def get_draw_style_names(self) -> list[str]:
         "Return the list of draw style names in the StyleSheet"
         return list(self.draw_styles.keys())
 
-    def add_table_style(self, name, style):
+    def add_table_style(self, name: str, style: TableStyle) -> None:
         """
         Add a table style to the style sheet.
 
@@ -522,7 +518,7 @@ class StyleSheet:
         """
         self.table_styles[name] = TableStyle(style)
 
-    def get_table_style(self, name):
+    def get_table_style(self, name: str) -> TableStyle:
         """
         Return the :class:`.TableStyle` associated with the name
 
@@ -530,11 +526,11 @@ class StyleSheet:
         """
         return TableStyle(self.table_styles[name])
 
-    def get_table_style_names(self):
+    def get_table_style_names(self) -> list[str]:
         "Return the list of table style names in the StyleSheet"
         return list(self.table_styles.keys())
 
-    def add_cell_style(self, name, style):
+    def add_cell_style(self, name: str, style: TableCellStyle) -> None:
         """
         Add a cell style to the style sheet.
 
@@ -543,7 +539,7 @@ class StyleSheet:
         """
         self.cell_styles[name] = TableCellStyle(style)
 
-    def get_cell_style(self, name):
+    def get_cell_style(self, name: str) -> TableCellStyle:
         """
         Return the :class:`.TableCellStyle` associated with the name
 
@@ -551,7 +547,7 @@ class StyleSheet:
         """
         return TableCellStyle(self.cell_styles[name])
 
-    def get_cell_style_names(self):
+    def get_cell_style_names(self) -> list[str]:
         "Return the list of cell style names in the StyleSheet"
         return list(self.cell_styles.keys())
 

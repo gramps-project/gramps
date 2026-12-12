@@ -33,6 +33,7 @@ import platform
 import sys
 import os
 from pathlib import Path
+from typing import overload
 
 # -------------------------------------------------------------------------
 #
@@ -56,27 +57,21 @@ def lin() -> bool:
     Return True if a linux system
     Note: Normally do as linux in else statement of a check !
     """
-    if platform.system() in LINUX:
-        return True
-    return False
+    return platform.system() in LINUX
 
 
 def mac() -> bool:
     """
     Return True if a Macintosh system
     """
-    if platform.system() in MACOS:
-        return True
-    return False
+    return platform.system() in MACOS
 
 
 def win() -> bool:
     """
     Return True if a windows system
     """
-    if platform.system() in WINDOWS:
-        return True
-    return False
+    return platform.system() in WINDOWS
 
 
 ## The following functions do import gtk, but only when called. They
@@ -84,7 +79,7 @@ def win() -> bool:
 ## initialized!
 
 
-def is_quartz():
+def is_quartz() -> bool:
     """
     Tests to see if Python is currently running with gtk and
     windowing system is Mac OS-X's "quartz".
@@ -99,7 +94,7 @@ def is_quartz():
             from gi.repository import Gdk
         except ImportError:
             return False
-        return Gdk.Display.get_default().__class__.__name__.endswith("QuartzDisplay")
+        return type(Gdk.Display.get_default()).__name__.endswith("QuartzDisplay")
     return False
 
 
@@ -131,7 +126,7 @@ def has_display() -> bool:
 # (a mac feature), so we'll use control instead.
 
 
-def mod_key():
+def mod_key() -> str:
     """
     Returns a string to pass to an accelerator map.
     """
@@ -142,17 +137,22 @@ def mod_key():
     return "<alt>"
 
 
-def get_env_var(name, default=None):
+@overload
+def get_env_var(name: str | None, default: str) -> str: ...
+
+
+@overload
+def get_env_var(name: str | None, default: None = None) -> str | None: ...
+
+
+def get_env_var(name: str | None, default: str | None = None) -> str | None:
     """
     Returns the value of the specified environment variable, or default if the variable is not defined.
     """
-    if not name or name not in os.environ:
-        return default
-
-    return os.environ[name]
+    return os.environ.get(name, default) if name else default
 
 
-def get_curr_dir():
+def get_curr_dir() -> str:
     """
     Returns the current working directory.
     """
@@ -165,14 +165,14 @@ def get_curr_dir():
 # specification.
 #
 # -------------------------------------------------------------------------
-def get_user_home_dir():
+def get_user_home_dir() -> str:
     """
     Returns the user's home directory.
     """
     return str(Path.home())
 
 
-def get_user_data_dir():
+def get_user_data_dir() -> str:
     """
     Returns a base directory in which to store user-specific application data.
     """
@@ -180,25 +180,23 @@ def get_user_data_dir():
         return get_env_var(
             "APPDATA", os.path.join(get_user_home_dir(), "AppData", "Roaming")
         )
-    else:
-        if "XDG_DATA_HOME" in os.environ:
-            return get_env_var("XDG_DATA_HOME")
-        return os.path.join(get_user_home_dir(), ".local", "share")
+    if "XDG_DATA_HOME" in os.environ:
+        return os.environ["XDG_DATA_HOME"]
+    return os.path.join(get_user_home_dir(), ".local", "share")
 
 
-def get_user_config_dir():
+def get_user_config_dir() -> str:
     """
     Returns a base directory in which to store user-specific configuration settings.
     """
     if win():
         return get_user_data_dir()
-    else:
-        if "XDG_CONFIG_HOME" in os.environ:
-            return get_env_var("XDG_CONFIG_HOME")
-        return os.path.join(get_user_home_dir(), ".config")
+    if "XDG_CONFIG_HOME" in os.environ:
+        return os.environ["XDG_CONFIG_HOME"]
+    return os.path.join(get_user_home_dir(), ".config")
 
 
-def get_user_cache_dir():
+def get_user_cache_dir() -> str:
     """
     Returns a base directory in which to store temporary cached data.
     """
@@ -206,7 +204,6 @@ def get_user_cache_dir():
         return os.path.join(
             get_user_home_dir(), "AppData", "Local", "Microsoft", "Windows", "INetCache"
         )
-    else:
-        if "XDG_CACHE_HOME" in os.environ:
-            return get_env_var("XDG_CACHE_HOME")
-        return os.path.join(get_user_home_dir(), ".cache")
+    if "XDG_CACHE_HOME" in os.environ:
+        return os.environ["XDG_CACHE_HOME"]
+    return os.path.join(get_user_home_dir(), ".cache")

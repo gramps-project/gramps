@@ -509,6 +509,37 @@ cache. The verification tool scopes its separate person and family caches to
 weak references to their source database. A successful ``LRU`` lookup promotes
 the entry; membership checks do not. Iteration uses an ordered snapshot.
 
+Report and notification contracts
+---------------------------------
+
+``Callback.connect`` returns a subscription key for a declared signal.
+An emission snapshots keys in registration order, not the bound methods.
+Disconnecting a key before its turn cancels that delivery. Adding a listener
+does not extend the current emission. ``disconnect_all`` also retires keys
+on nested dispatch stacks. Ordinary callback exceptions remain observable
+through ``capture_callback_errors``; successful notification is not proof
+that a transaction committed. This is synchronous dispatch, not a thread
+marshalling mechanism.
+
+``EnumeratedListOption.set_items`` replaces the available choices. With
+``xml_items=True`` it prepares both the source descriptions and the local
+labels before emitting ``options-changed``. Read the source descriptions
+with ``get_items(xml_items=True)`` when translating in the report locale.
+Use ``add_item`` to append. Clearing the choices clears both descriptions.
+
+``choose_destination`` returns the confirmed path or ``None``. It does not
+open the target for writing. The report dialog owns destination validation
+and replacement consent. A format-specific option additionally checks that
+its mode, extension, current value and availability survived the modal loop.
+
+``Html`` iteration yields the original leaves in document order. ``str``
+renders those leaves as one string. ``write`` calls its sink once per leaf
+or inline fragment, preserving indentation resets. The traversal stores
+depth rather than retaining increasingly long indentation strings. Reusing
+a fragment in different branches is valid. A reference to an active
+ancestor raises ``ValueError``. A sink may already have received earlier
+lines, so keep output staged until rendering succeeds.
+
 Windows test isolation
 ----------------------
 
@@ -521,6 +552,8 @@ set absolute process-local paths before importing Gramps. For example::
     $env:XDG_CONFIG_HOME = Join-Path $env:GRAMPSHOME 'config'
     $env:XDG_DATA_HOME = Join-Path $env:GRAMPSHOME 'data'
     $env:XDG_CACHE_HOME = Join-Path $env:GRAMPSHOME 'cache'
+    $env:TEMP = $env:TMP = Join-Path $env:GRAMPSHOME 'tmp'
+    New-Item -ItemType Directory -Path $env:TEMP -Force | Out-Null
     $env:PYTHONNOUSERSITE = '1'
     .\scripts\run-gtk-tests.ps1 -TestModule gramps.cli.test.clidbman_test
 
@@ -533,6 +566,9 @@ module requires access to the public package index.
 
 Run ``python -m unittest discover -s test -p test_familysearch_sync_schema.py``
 in another isolated profile to cover the standalone schema migration tests.
+Use separate ``unittest discover`` invocations for ``test`` (``*_test.py``),
+``test/GrampsLogger`` (``*_Test.py``) and ``po/test`` (``*_test.py``).
+Discovering only lower-case suffixes misses both legacy logger modules.
 The merge-reference suite needs the separate CliMerge and ExportRaw add-ons.
 Do not use a real profile to make optional dependencies available.
 

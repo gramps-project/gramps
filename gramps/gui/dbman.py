@@ -89,7 +89,7 @@ from gramps.gen.recentfiles import (
     rename_filename,
     remove_filename,
 )
-from .glade import Glade
+from .glade import Glade, require_toplevel
 from gramps.gen.db.exceptions import DbException
 from gramps.gen.dbstate import DbState
 from gramps.gen.db.utils import (
@@ -485,7 +485,7 @@ class DbManager(CLIDbManager, ManagedWindow):
         ManagedWindow.__init__(self, uistate, [], window_id, modal=True)
         CLIDbManager.__init__(self, dbstate)
         self.glade = Glade(toplevel="dbmanager")
-        self.top = self.glade.toplevel
+        self.top = require_toplevel(self.glade)
         self.set_window(self.top, None, None)
         self.setup_configs("interface.dbmanager", 780, 350)
         self.viewmanager = viewmanager
@@ -2588,7 +2588,7 @@ def _check_in(
     archive_name = filename + ",v"
 
     glade = Glade(toplevel="comment")
-    top = glade.toplevel
+    top = require_toplevel(glade)
     text = glade.get_object("description")
     top.set_transient_for(parent)
     try:

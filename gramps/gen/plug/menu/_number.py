@@ -35,13 +35,20 @@ from . import Option
 # NumberOption class
 #
 # -------------------------------------------------------------------------
-class NumberOption(Option):
+class NumberOption(Option[int | float]):
     """
     This class describes an option that is a simple number with defined maximum
     and minimum values.
     """
 
-    def __init__(self, label, value, min_val, max_val, step=1):
+    def __init__(
+        self,
+        label: str,
+        value: int | float,
+        min_val: int | float,
+        max_val: int | float,
+        step: int | float = 1,
+    ) -> None:
         """
         :param label: A friendly label to be applied to this option.
             Example: "Number of generations to include"
@@ -65,7 +72,7 @@ class NumberOption(Option):
         self.__max = max_val
         self.__step = step
 
-    def get_min(self):
+    def get_min(self) -> int | float:
         """
         Get the minimum value for this option.
 
@@ -73,7 +80,7 @@ class NumberOption(Option):
         """
         return self.__min
 
-    def get_max(self):
+    def get_max(self) -> int | float:
         """
         Get the maximum value for this option.
 
@@ -81,7 +88,7 @@ class NumberOption(Option):
         """
         return self.__max
 
-    def get_step(self):
+    def get_step(self) -> int | float:
         """
         Get the step size for this option.
 

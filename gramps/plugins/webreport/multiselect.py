@@ -34,7 +34,7 @@ from gramps.plugins.webreport.common import get_surname_from_person
 #
 # ------------------------------------------------------------------------
 from gramps.gen.lib import EventType  # type: ignore
-from gramps.gen.plug.menu import Option as PlugOption  # type: ignore
+from gramps.gen.plug.menu import Option as PlugOption
 from gramps.gui.widgets.multitreeview import MultiTreeView
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
@@ -50,11 +50,8 @@ _ = _trans.gettext
 # MultiSelectOption Class for events
 #
 # ------------------------------------------------------------------------
-class MultiSelectEvents(PlugOption):
-    """Extending gramps.gen.plug.menu._option.Option"""
-
-    def __init__(self, label, value):
-        PlugOption.__init__(self, label, value)
+class MultiSelectEvents(PlugOption[list[str]]):
+    """Store the selected event rows for the heatmap."""
 
 
 # ------------------------------------------------------------------------
@@ -62,11 +59,8 @@ class MultiSelectEvents(PlugOption):
 # MultiSelectOption Class for surnames
 #
 # ------------------------------------------------------------------------
-class MultiSelectSurnames(PlugOption):
-    """Extending gramps.gen.plug.menu._option.Option"""
-
-    def __init__(self, label, value):
-        PlugOption.__init__(self, label, value)
+class MultiSelectSurnames(PlugOption[list[str]]):
+    """Store the selected surname rows for the heatmap."""
 
 
 # ------------------------------------------------------------------------
@@ -74,11 +68,8 @@ class MultiSelectSurnames(PlugOption):
 # MultiSelectOption Class for tags
 #
 # ------------------------------------------------------------------------
-class MultiSelectTags(PlugOption):
-    """Extending gramps.gen.plug.menu._option.Option"""
-
-    def __init__(self, label, value):
-        PlugOption.__init__(self, label, value)
+class MultiSelectTags(PlugOption[list[str]]):
+    """Store the selected tag rows for the heatmap."""
 
 
 # ------------------------------------------------------------------------

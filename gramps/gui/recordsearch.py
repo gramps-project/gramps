@@ -126,12 +126,29 @@ def _actions() -> Gtk.FlowBox:
     return flow
 
 
+def _wrap_action(button: Gtk.Button) -> None:
+    """Keep a full text label and usable target at narrow widths and high zoom."""
+    button.set_size_request(-1, 44)
+    caption = button.get_child()
+    if isinstance(caption, Gtk.Label):
+        caption.set_line_wrap(True)
+        caption.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        caption.set_justify(Gtk.Justification.CENTER)
+
+
 def _button(title: str, callback: Callable[..., None], *args: Any) -> Gtk.Button:
     """Provide a full-size keyboard action."""
     button = Gtk.Button(label=title)
-    button.set_size_request(-1, 44)
+    _wrap_action(button)
     button.connect("clicked", callback, *args)
     return button
+
+
+def _link(url: str, title: str) -> Gtk.LinkButton:
+    """Share action sizing without changing native link behaviour."""
+    link = Gtk.LinkButton.new_with_label(url, title)
+    _wrap_action(link)
+    return link
 
 
 def _combo(title: str) -> Gtk.ComboBoxText:
@@ -339,17 +356,9 @@ class RecordSearch(Gtk.Box):
             0,
         )
         links = _actions()
-        help_link = Gtk.LinkButton.new_with_label(
-            _ACCESS_LINKS[method], _("API access and terms")
-        )
-        help_link.set_size_request(-1, 44)
-        links.add(help_link)
+        links.add(_link(_ACCESS_LINKS[method], _("API access and terms")))
         if method == "trove":
-            trove = Gtk.LinkButton.new_with_label(
-                "https://trove.nla.gov.au/", _("Data sourced from Trove")
-            )
-            trove.set_size_request(-1, 44)
-            links.add(trove)
+            links.add(_link("https://trove.nla.gov.au/", _("Data sourced from Trove")))
         elif method == "nara":
             self.access_box.pack_start(
                 _label(
@@ -784,8 +793,7 @@ class RecordSearch(Gtk.Box):
             comparison.add(self.column(self.review.local))
         comparison.add(self.column(hit.record))
         self.detail.pack_start(comparison, False, False, 0)
-        link = Gtk.LinkButton.new_with_label(hit.locator, _("Inspect original listing"))
-        link.set_size_request(-1, 44)
+        link = _link(hit.locator, _("Inspect original listing"))
         self.detail.pack_start(link, False, False, 0)
         if self.review is None:
             self.detail.pack_start(
@@ -1221,11 +1229,7 @@ class ServiceDirectory(Gtk.Box):
         self.details.pack_start(_label(service.name, True), False, False, 0)
         self.details.pack_start(_label(service.guidance), False, False, 0)
         actions = _actions()
-        link = Gtk.LinkButton.new_with_label(
-            "https://" + service.site, _("Open website")
-        )
-        link.set_size_request(-1, 44)
-        actions.add(link)
+        actions.add(_link("https://" + service.site, _("Open website")))
         if service.search:
             actions.add(_button(_("Search records"), self.cb_search, service.search))
             if service.search == "archives":
@@ -1237,6 +1241,7 @@ class ServiceDirectory(Gtk.Box):
                 )
         if service.name == "Gramps Web":
             addons = Gtk.Button(label=_("Manage add-ons"))
+            _wrap_action(addons)
             addons.set_action_name("win.AddonManager")
             actions.add(addons)
         self.details.pack_start(actions, False, False, 0)
@@ -1271,7 +1276,7 @@ class ServiceDirectory(Gtk.Box):
                     0,
                 )
                 load = Gtk.Button(label=_("Import downloaded file"))
-                load.set_size_request(-1, 44)
+                _wrap_action(load)
                 load.set_action_name("win.Import")
                 files.add(load)
             if Transfer.EXPORT in service.files:

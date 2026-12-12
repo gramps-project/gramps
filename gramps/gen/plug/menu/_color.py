@@ -35,12 +35,12 @@ from . import Option
 # ColorOption class
 #
 # -------------------------------------------------------------------------
-class ColorOption(Option):
+class ColorOption(Option[str]):
     """
     This class describes an option that allows the selection of a color.
     """
 
-    def __init__(self, label, value):
+    def __init__(self, label: str, value: str) -> None:
         """
         :param label: A friendly label to be applied to this option.
             Example: "Males"

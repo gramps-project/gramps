@@ -34,6 +34,8 @@ Workflow contracts
    ``utils_test`` and ``mergeworkspace_test`` cover monitor loss, negative
    coordinates, invalid Windows positions and preserving saved dialog positions
    when the desktop cannot report a usable display.
+    ``workspace_test`` also checks that a form cannot return a similarly
+    named control from another top-level object in the same builder.
    ``aio/test/startup_test.py`` covers the Windows instance lock, pinned
    runtime inputs, package collisions and local library integrity. Exercise
    first launch separately, including failure to save initial settings.
@@ -56,7 +58,8 @@ Workflow contracts
    link from using it as a lookup key. ``date_test`` covers partial numeric
    constructors, tuple input and copying qualified dates without aliasing.
 6. **Trees and charts.** ``fanchart_test`` checks independent chart data slots;
-   ``graphdoc_test`` checks rendering and output failure. These are not screen
+   ``graphdoc_test`` checks rendering and output failure. ``ChartOptionsTest``
+   checks fill depths when the generation limit shrinks or grows. These are not screen
    reader or keyboard traversal tests of every chart.
 7. **Evidence.** ``evidenceworkspace_test`` separates pending and empty search
    states. ``recordworkspace_test`` covers shared citation attachment, retry,
@@ -64,6 +67,8 @@ Workflow contracts
 8. **Events and timelines.** ``personworkspace_test``, ``event_rules_test``
    and ``recordworkspace_test`` cover participant roles, filtering, qualified
    dates and preserving the historical context when opening a place.
+    ``grampslocale_test`` checks exact regional parser selection and fallback
+    to the first two characters of the requested calendar code.
 9. **Sources, citations and repositories.** ``recordworkspace_test`` covers
    reuse versus creation; ``repository_rules_test`` covers filters.
    ``tools_test`` distinguishes a short handle from a legacy media citation.
@@ -87,6 +92,12 @@ Workflow contracts
 15. **Reports, books and publishing.** ``reportpreview_test``, ``bookworkspace_test``
     and ``reports_test`` cover output options, native report identity and
     calendar selectors. Check rendered pages separately from return codes.
+    ``HtmlReportTest`` covers 1,500 nested elements, reused fragments,
+    cycles, indentation and editable HTML and XHTML headers. The chooser
+    cases in ``reportpresets_test`` exercise real GTK entries and buttons
+    with a simulated modal response, including a missing drive root,
+    cancelled and stale choices, empty extensions, multi-part suffixes and
+    replacement of translated choices. They do not write to a network drive.
 16. **Tools.** ``removeunused_test`` checks stale selections and protected
     records. ``tools_test`` exercises generated repair cases and checks
     idempotence of the citation and duplicate-link repairs.
@@ -112,6 +123,9 @@ Workflow contracts
     service changes, header isolation, rejection and echo handling, cursor
     loops, provenance and private citation undo. They use fictional replies
     without an account or a live provider key.
+    ``test_zoomed_actions_keep_labels_and_keyboard_targets`` checks wrapping,
+    focusability and minimum height for import, export and attribution
+    controls at 26 px within a 320 px minimum-width budget.
     ``recordhints_test`` covers the FamilySearch deployment, account, link,
     redirect and tree boundaries using a simulated transport. The directory
     checks do not establish account access or completed website transfers.
@@ -127,6 +141,8 @@ Workflow contracts
 22. **History, clipboard and recovery.** ``clipboard_test``, ``taskstate_test``
     and ``db_undo_and_signals_test`` separate clipboard actions, task state and
     database undo. Test recovery from a backup on a disposable tree.
+    ``callback_test`` covers self-disconnection, late subscription, nested
+    cancellation and invalid argument diagnostics without argument values.
     ``StorageContractTest`` checks both serialisers, field collisions, Unicode,
     numeric boundaries, the owner envelope and mismatched types. The SQLite
     history tests reject a mismatched handle before any write and check
@@ -192,9 +208,11 @@ the captured tree. The display probe checks actual GTK availability rather
 than assuming that an X11 environment variable represents a usable display.
 
 The desktop compatibility workflow runs the two plug-in directory-link tests,
-three standalone storage tests and five legacy imports on Linux. It treats
-skips as incomplete coverage. A Windows account without directory-link rights
-must not be elevated to make the tests pass.
+three standalone storage tests and five legacy imports on Linux. It also
+exercises callback dispatch, regional parser selection and ICU collation
+with the system ICU bindings. It treats skips as incomplete coverage. A
+Windows account without directory-link rights must not be elevated to make
+the tests pass.
 
 ``LegacyConversionTest`` exercises a standalone source, pre-existing SQLite
 files and journals, concurrent changes, interrupted publication, historical

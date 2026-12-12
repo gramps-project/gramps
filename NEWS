@@ -1,4 +1,22 @@
 Desktop edition 7.0.0 — development update, 13 December 2026
+* fix(locale): Use the language parser when a regional calendar has no
+  parser of its own. Prefer an exact regional match when available.
+* fix(charts): Keep valid empty-box depths when generation limits change.
+  Populate each What Next tag selector once, skipping removed tags.
+* fix(reports): Keep a folder path when no extension is configured, start
+  from the edited destination and stop searching at a missing drive root.
+  Ignore cancelled and superseded choices. Replace translated report options
+  and their source descriptions together instead of accumulating stale rows.
+* fix(reports): Render deeply nested HTML without exhausting the call stack.
+  Preserve inline fragments, shared elements and document order. Reject a
+  cycle instead of looping or treating a repeated fragment as an error.
+* fix(desktop): Keep later listeners active when a callback disconnects
+  itself. Retire pending subscriptions on close and delay newly added
+  listeners until the next emission. Scope widget lookup to the active form.
+* feat(accessibility): Wrap service and attribution actions at high zoom.
+  Name the report file and folder controls and enlarge the chooser targets.
+* refactor(core): Type report option values, platform paths and callbacks.
+  Index subscriptions by key instead of scanning every other listener.
 * feat(connections): Search Trove newspapers and gazettes, Europeana and
   the US National Archives with a provider-specific, unsaved API key. Keep
   publication details distinct from personal facts. No automatic requests.

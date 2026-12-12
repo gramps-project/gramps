@@ -21,10 +21,10 @@
 
 import os
 from gi.repository import Gtk
-from gi.repository import GObject
 
 from gramps.gen.constfunc import get_curr_dir
 from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gui.dialog import choose_destination
 
 _ = glocale.translation.gettext
 
@@ -32,16 +32,15 @@ _ = glocale.translation.gettext
 class FileEntry(Gtk.Box):
     """A widget that allows the user to select a file from the file system"""
 
-    def __init__(self, defname, title, parent=None):
+    def __init__(
+        self, defname: str, title: str, parent: Gtk.Window | None = None
+    ) -> None:
+        """Create a labelled destination entry and keyboard-accessible chooser."""
         Gtk.Box.__init__(self)
 
         self.title = title
         self.parent = parent
-        self.dir = False
-        self.__base_path = ""
-        self.__file_name = ""
         self.entry = Gtk.Entry()
-        self.entry.set_text(defname)
         self.set_filename(defname)
         self.set_spacing(6)
         self.set_homogeneous(False)
@@ -49,59 +48,42 @@ class FileEntry(Gtk.Box):
         image = Gtk.Image()
         image.set_from_icon_name("document-open", Gtk.IconSize.BUTTON)
         self.button.add(image)
-        self.button.connect("clicked", self.__select_file)
+        self.button.set_size_request(44, 44)
+        self.button.connect("clicked", self.cb_select_file)
+        self.set_directory_entry(False)
         self.pack_start(self.entry, True, True, 0)
         self.pack_end(self.button, False, False, 0)
 
-    def __select_file(self, obj):
-        """Call back function to handle the open button press"""
-        if self.dir:
-            my_action = Gtk.FileChooserAction.SELECT_FOLDER
-        else:
-            my_action = Gtk.FileChooserAction.SAVE
-
-        dialog = Gtk.FileChooserDialog(
-            title=self.title, transient_for=self.parent, action=my_action
+    def cb_select_file(self, button: Gtk.Button) -> None:
+        """Start from the current text, including edits made since the last choice."""
+        path = choose_destination(
+            self.parent, self.title, self.entry.get_text(), self.dir
         )
-        dialog.add_buttons(
-            _("_Cancel"), Gtk.ResponseType.CANCEL, _("_Open"), Gtk.ResponseType.OK
-        )
+        if path:
+            self.set_filename(path)
 
-        name = os.path.basename(self.entry.get_text())
-        if self.dir:
-            if os.path.isdir(name):
-                dialog.set_current_name(name)
-            elif os.path.isdir(os.path.basename(name)):
-                dialog.set_current_name(os.path.basename(name))
-        else:
-            dialog.set_current_name(name)
-        dialog.set_current_folder(self.__base_path)
-        dialog.present()
-        status = dialog.run()
-        if status == Gtk.ResponseType.OK:
-            self.set_filename(dialog.get_filename())
-        dialog.destroy()
-
-    def set_filename(self, path):
+    def set_filename(self, path: str) -> None:
         """Set the currently selected dialog."""
         if not path:
             return
-        if os.path.dirname(path):
-            self.__base_path = os.path.dirname(path)
-            self.__file_name = os.path.basename(path)
-        else:
-            self.__base_path = get_curr_dir()
-            self.__file_name = path
-        self.entry.set_text(os.path.join(self.__base_path, self.__file_name))
+        if not os.path.dirname(path):
+            path = os.path.join(get_curr_dir(), path)
+        self.entry.set_text(path)
 
-    def get_full_path(self, val):
+    def get_full_path(self, val: object) -> str:
         """Get the full path of the currently selected file."""
-        return self.entry.get_text()
+        return str(self.entry.get_text())
 
-    def set_directory_entry(self, opt):
+    def set_directory_entry(self, opt: bool) -> None:
         """
         Configure the FileEntry to either select a directory or a file.
         Set it to True to select a directory.
         Set it to False to select a file.
         """
         self.dir = opt
+        label = _("Choose report folder") if opt else _("Choose report file")
+        self.entry.get_accessible().set_name(
+            _("Report folder") if opt else _("Report filename")
+        )
+        self.button.get_accessible().set_name(label)
+        self.button.set_tooltip_text(label)

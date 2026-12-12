@@ -93,7 +93,7 @@ from gramps.gen.utils.file import create_checksum
 from gramps.gui.plug import tool
 from gramps.gui.dialog import OkDialog, MissingMediaDialog
 from gramps.gen.display.name import displayer as _nd
-from gramps.gui.glade import Glade
+from gramps.gui.glade import Glade, require_toplevel
 from gramps.gen.errors import HandleError
 from gramps.gen.types import (
     AnyHandle,
@@ -3627,7 +3627,7 @@ class CheckReport(ManagedWindow):
 
             topdialog = Glade()
             topdialog.get_object("close").connect("clicked", self.close)
-            window = topdialog.toplevel
+            window = require_toplevel(topdialog)
             textwindow = topdialog.get_object("textwindow")
             textwindow.set_editable(False)
             textwindow.get_buffer().set_text(text)

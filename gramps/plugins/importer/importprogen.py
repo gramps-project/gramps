@@ -49,7 +49,7 @@ from gramps.gen.utils.libformatting import ImportInfo
 
 from gramps.gui.dialog import InfoDialog
 from gramps.gui.display import display_help
-from gramps.gui.glade import Glade
+from gramps.gui.glade import Glade, require_toplevel
 from gramps.gui.managedwindow import ManagedWindow
 from gramps.gui.widgets import (
     MonitoredCheckbox,
@@ -498,7 +498,9 @@ class ProgenOptions(ManagedWindow):
         self.glade = Glade("importprogen.glade")
         self.name_tag_controls(self.glade)
         self.set_window(
-            self.glade.toplevel, self.glade.get_object("title"), _("Import Pro-Gen")
+            require_toplevel(self.glade),
+            self.glade.get_object("title"),
+            _("Import Pro-Gen"),
         )
 
         # calculate all entries and update Glade window
@@ -637,7 +639,7 @@ class ProgenOptions(ManagedWindow):
 
         # creates a modal window and display immediatly!
         self.show()
-        self.glade.toplevel.run()
+        require_toplevel(self.glade).run()
 
     def _collect(self):
         """collect all options"""

@@ -32,7 +32,7 @@ Specific option handling for a GUI.
 # python modules
 #
 # ------------------------------------------------------------------------
-import os
+from typing import Any
 
 # -------------------------------------------------------------------------
 #
@@ -53,13 +53,12 @@ from ..utils import ProgressMeter
 from ..pluginmanager import GuiPluginManager
 from .. import widgets
 from ..managedwindow import ManagedWindow
-from ..dialog import OptionDialog
+from ..dialog import OptionDialog, choose_destination
 from ..selectors import SelectorFactory
 from gramps.gen.errors import HandleError
 from gramps.gen.display.name import displayer as _nd
 from gramps.gen.display.place import displayer as _pd
 from gramps.gen.filters import GenericFilterFactory, GenericFilter, rules
-from gramps.gen.constfunc import get_curr_dir
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
@@ -1694,134 +1693,121 @@ class GuiSurnameColorOption(Gtk.Box):
 #
 # -------------------------------------------------------------------------
 class GuiDestinationOption(Gtk.Box):
-    """
-    This class displays an option that allows the user to select a
-    DestinationOption.
-    """
+    """Edit a report file or folder without committing a chooser's draft."""
 
-    def __init__(self, option, dbstate, uistate, track, override):
-        """
-        @param option: The option to display.
-        @type option: gen.plug.menu.DestinationOption
-        @return: nothing
-        """
-        Gtk.Box.__init__(self)
+    def __init__(
+        self,
+        option: "menu.DestinationOption",
+        dbstate: object,
+        uistate: Any,
+        track: object,
+        override: bool,
+    ) -> None:
+        """Bind the entry, chooser and their accessible names to one option."""
+        Gtk.Box.__init__(self, spacing=6)
         self.__option = option
         self.__uistate = uistate
+        self._closed = False
         self.__entry = Gtk.Entry()
-        self.__entry.set_text(self.__option.get_value())
-
-        self.__button = Gtk.Button()
-        img = Gtk.Image()
-        img.set_from_icon_name("document-open", Gtk.IconSize.BUTTON)
-        self.__button.add(img)
-        self.__button.connect("clicked", self.__select_file)
-
+        self.__entry.set_text(option.get_value())
+        self.__entry.get_accessible().set_name(option.get_label() or _("Destination"))
+        self.__button = Gtk.Button.new_from_icon_name(
+            "document-open", Gtk.IconSize.BUTTON
+        )
+        self.__button.set_size_request(44, 44)
+        self._name_chooser()
         self.pack_start(self.__entry, True, True, 0)
         self.pack_end(self.__button, False, False, 0)
+        self._choose_key = self.__button.connect("clicked", self.cb_select_file)
+        self.changekey = self.__entry.connect("changed", self.cb_text_changed)
+        self.valuekey = option.connect("value-changed", self.cb_value_changed)
+        self.conkey1 = option.connect("options-changed", self.cb_option_changed)
+        self.conkey2 = option.connect("avail-changed", self.cb_update_avail)
+        self.cb_update_avail()
+        self.set_tooltip_text(option.get_help())
 
-        # Set up signal handlers when the widget value is changed
-        # from user interaction or programmatically.  When handling
-        # a specific signal, we need to temporarily block the signal
-        # that would call the other signal handler.
-        self.changekey = self.__entry.connect("changed", self.__text_changed)
-        self.valuekey = self.__option.connect("value-changed", self.__value_changed)
+    def _name_chooser(self) -> None:
+        """Expose the current action even when only the icon is visible."""
+        label = (
+            _("Choose destination folder")
+            if self.__option.get_directory_entry()
+            else _("Choose destination file")
+        )
+        self.__button.get_accessible().set_name(label)
+        self.__button.set_tooltip_text(label)
 
-        self.conkey1 = self.__option.connect("options-changed", self.__option_changed)
-        self.conkey2 = self.__option.connect("avail-changed", self.__update_avail)
-        self.__update_avail()
-
-        self.set_tooltip_text(self.__option.get_help())
-
-    def __option_changed(self):
-        """
-        Handle a change of the option.
-        """
+    def cb_option_changed(self) -> None:
+        """Change an actual suffix only, never clear a path for an empty suffix."""
+        self._name_chooser()
         extension = self.__option.get_extension()
         directory = self.__option.get_directory_entry()
         value = self.__option.get_value()
+        if not extension or not value:
+            return
+        if directory and value.endswith(extension):
+            self.__option.set_value(value.removesuffix(extension))
+        elif not directory and not value.endswith(extension):
+            self.__option.set_value(value + extension)
 
-        if not directory and not value.endswith(extension):
-            value = value + extension
-            self.__option.set_value(value)
-        elif directory and value.endswith(extension):
-            value = value[: -len(extension)]
-            self.__option.set_value(value)
-
-        self.__entry.set_text(self.__option.get_value())
-
-    def __select_file(self, obj):
-        """
-        Handle the user's request to select a file (or directory).
-        """
-        if self.__option.get_directory_entry():
-            my_action = Gtk.FileChooserAction.SELECT_FOLDER
-        else:
-            my_action = Gtk.FileChooserAction.SAVE
-
-        fcd = Gtk.FileChooserDialog(
-            title=_("Save As"), action=my_action, transient_for=self.__uistate.window
+    def cb_select_file(self, button: Gtk.Button) -> None:
+        """Apply one confirmed destination only if the option is still current."""
+        option = self.__option
+        directory = option.get_directory_entry()
+        extension = option.get_extension()
+        current = self.__entry.get_text()
+        path = choose_destination(
+            self.__uistate.window,
+            _("Choose destination folder") if directory else _("Save As"),
+            current,
+            directory,
         )
-        fcd.add_buttons(
-            _("_Cancel"), Gtk.ResponseType.CANCEL, _("_Open"), Gtk.ResponseType.OK
-        )
+        if (
+            not path
+            or self._closed
+            or not option.get_available()
+            or option.get_directory_entry() != directory
+            or option.get_extension() != extension
+            or option.get_value() != current
+        ):
+            return
+        if not directory and not path.endswith(extension):
+            path += extension
+        option.set_value(path)
 
-        name = os.path.abspath(self.__option.get_value())
-        if self.__option.get_directory_entry():
-            while not os.path.isdir(name):
-                # Keep looking up levels to find a valid drive.
-                name, tail = os.path.split(name)
-                if not name:
-                    # Avoid infinite loops
-                    name = get_curr_dir
-            fcd.set_current_folder(name)
-        else:
-            fcd.set_current_name(os.path.basename(name))
-            fcd.set_current_folder(os.path.dirname(name))
+    def cb_text_changed(self, entry: Gtk.Entry) -> None:
+        """Keep edits local without lifting an existing signal block."""
+        enabled = self.__option.signals_enabled()
+        if enabled:
+            self.__option.disable_signals()
+        try:
+            self.__option.set_value(entry.get_text())
+        finally:
+            if enabled:
+                self.__option.enable_signals()
 
-        status = fcd.run()
-        if status == Gtk.ResponseType.OK:
-            path = fcd.get_filename()
-            if path:
-                if not self.__option.get_directory_entry() and not path.endswith(
-                    self.__option.get_extension()
-                ):
-                    path = path + self.__option.get_extension()
-                self.__entry.set_text(path)
-                self.__option.set_value(path)
-        fcd.destroy()
+    def cb_update_avail(self) -> None:
+        """Keep sensitivity aligned with the output mode."""
+        self.set_sensitive(self.__option.get_available())
 
-    def __text_changed(self, obj):  # IGNORE:W0613 - obj is unused
-        """
-        Handle the change of the value made by the user.
-        """
-        self.__option.disable_signals()
-        self.__option.set_value(self.__entry.get_text())
-        self.__option.enable_signals()
-
-    def __update_avail(self):
-        """
-        Update the availability (sensitivity) of this widget.
-        """
-        avail = self.__option.get_available()
-        self.set_sensitive(avail)
-
-    def __value_changed(self):
-        """
-        Handle the change made programmatically
-        """
+    def cb_value_changed(self) -> None:
+        """Update the entry without feeding changes back to the option."""
         self.__entry.handler_block(self.changekey)
-        self.__entry.set_text(self.__option.get_value())
-        self.__entry.handler_unblock(self.changekey)
+        try:
+            self.__entry.set_text(self.__option.get_value())
+        finally:
+            self.__entry.handler_unblock(self.changekey)
 
-    def clean_up(self):
-        """
-        remove stuff that blocks garbage collection
-        """
+    def clean_up(self) -> None:
+        """Release subscriptions and retire any pending chooser response."""
+        if self._closed:
+            return
+        self._closed = True
         self.__option.disconnect(self.valuekey)
         self.__option.disconnect(self.conkey1)
         self.__option.disconnect(self.conkey2)
-        self.__option = None
+        self.__entry.disconnect(self.changekey)
+        self.__button.disconnect(self._choose_key)
+        del self.__option
 
 
 # -------------------------------------------------------------------------

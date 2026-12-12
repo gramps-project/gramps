@@ -87,6 +87,13 @@ file in place rather than replacing it with defaults. If another window saved
 changes first, reopen the report or tool to read those choices before editing.
 The verification tool also protects unreadable or externally changed marks.
 
+When preparing a report, type a destination or use **Choose report file**.
+The chooser starts from the edited path. If a folder no longer exists, it
+tries the nearest existing parent. Cancelling leaves the original entry
+alone. Choosing a name does not generate a report or approve overwriting
+an existing document. Review the destination and privacy options before
+generating the report.
+
 ### Research without changing a tree
 
 Open **Connections → Services** to filter the directory by name. A website
@@ -216,6 +223,14 @@ flowchart TD
         Safe -->|Yes| Delete[Recheck each entry and remove name marker last]
         Delete -->|Interrupted| Recovery[Report partial result and require fresh consent]
         Delete -->|Removed| Recent[Update recent trees]
+    end
+    subgraph Reports
+        Entry[Edit destination] --> Picker{Confirm a current choice?}
+        Picker -->|No| Unchanged[Keep current entry]
+        Picker -->|Yes| Target[Update destination only]
+        Target --> Options[Review scope and privacy]
+        Options --> Generate[Request report generation]
+        Generate --> Validate[Validate destination and replacement consent]
     end
     subgraph Add-ons
         Archive[Local archive] --> Review[Worker verifies and counts members]

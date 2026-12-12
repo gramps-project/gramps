@@ -49,6 +49,8 @@ from gramps.gen.plug import _options as tool_options
 from gramps.gen.plug.report import _options as report_options
 from gramps.gen.plug.menu import (
     BooleanListOption,
+    DestinationOption,
+    EnumeratedListOption,
     FilterOption,
     Menu,
     NumberOption,
@@ -57,10 +59,12 @@ from gramps.gen.plug.menu import (
 )
 from gramps.gui.plug._guioptions import (
     GuiBooleanListOption,
+    GuiDestinationOption,
     GuiPersonOption,
     GuiTextOption,
 )
 from gramps.gui.plug.report._papermenu import PaperFrame
+from gramps.gui.plug.report._fileentry import FileEntry
 from gramps.gui.plug.report._presets import (
     PresetStore,
     ReportPresets,
@@ -217,6 +221,116 @@ class ReportPresetsTest(unittest.TestCase):
         self.window.destroy()
         self.database.close()
         self.directory.cleanup()
+
+    def test_destination_mode_preserves_path_and_blocked_signals(self) -> None:
+        """Folder mode with no extension must not erase a website destination."""
+        target = str(Path(self.directory.name) / "Fictional Zoë")
+        option = DestinationOption("Website", target)
+        widget = GuiDestinationOption(option, self.state, self.uistate, [], True)
+        self.widgets.append(widget)
+        entry, button = widget.get_children()
+        option.set_directory_entry(True)
+        self.assertEqual(option.get_value(), target)
+        self.assertEqual(entry.get_text(), target)
+        self.assertEqual(entry.get_accessible().get_name(), "Website")
+        folder_label = button.get_accessible().get_name()
+        self.assertTrue(folder_label)
+        option.set_extension(".tar.gz")
+        option.set_directory_entry(False)
+        self.assertNotEqual(button.get_accessible().get_name(), folder_label)
+        self.assertEqual(entry.get_text(), target + ".tar.gz")
+        option.set_directory_entry(True)
+        self.assertEqual(entry.get_text(), target)
+        option.disable_signals()
+        entry.set_text("")
+        self.assertFalse(option.signals_enabled())
+        option.enable_signals()
+        option.set_directory_entry(False)
+        self.assertEqual(option.get_value(), "")
+        widget.clean_up()
+
+    def test_destination_confirmation_and_stale_response(self) -> None:
+        """Notify exactly once, and never accept a response for a replaced target."""
+        option = DestinationOption("Website", "Before.tar.gz")
+        option.set_extension(".tar.gz")
+        widget = GuiDestinationOption(option, self.state, self.uistate, [], True)
+        self.widgets.append(widget)
+        entry, button = widget.get_children()
+        changed = Mock()
+        option.connect("value-changed", changed)
+        with patch("gramps.gui.dialog.Gtk.FileChooserDialog") as chooser:
+            dialog = chooser.return_value
+            dialog.run.return_value = Gtk.ResponseType.CANCEL
+            button.clicked()
+            dialog.get_filename.assert_not_called()
+            changed.assert_not_called()
+            dialog.run.return_value = Gtk.ResponseType.OK
+            dialog.get_filename.return_value = "Chosen"
+            button.clicked()
+            self.assertEqual(entry.get_text(), "Chosen.tar.gz")
+            changed.assert_called_once_with()
+
+            def cb_replace_target() -> str:
+                """Simulate a different report being selected during the modal loop."""
+                option.set_value("Newer.tar.gz")
+                return "Stale"
+
+            dialog.get_filename.side_effect = cb_replace_target
+            button.clicked()
+            self.assertEqual(entry.get_text(), "Newer.tar.gz")
+            self.assertEqual(dialog.destroy.call_count, 3)
+        widget.clean_up()
+
+    def test_report_chooser_uses_current_directory_and_bounds_parent_walk(self) -> None:
+        """A missing root must terminate, even if no ancestor is accessible."""
+        widget = FileEntry("initial.pdf", "Report", self.window)
+        self.widgets.append(widget)
+        edited = Path(self.directory.name) / "missing" / "edited.pdf"
+        widget.entry.set_text(str(edited))
+        with patch("gramps.gui.dialog.Gtk.FileChooserDialog") as chooser:
+            dialog = chooser.return_value
+            dialog.run.return_value = Gtk.ResponseType.CANCEL
+            widget.button.clicked()
+            dialog.set_current_folder.assert_called_once_with(self.directory.name)
+            dialog.set_current_name.assert_called_once_with("edited.pdf")
+            self.assertEqual(widget.get_full_path(0), str(edited))
+            widget.set_directory_entry(True)
+            dialog.reset_mock()
+            with patch("gramps.gui.dialog.os.path.isdir", side_effect=[False] * 2):
+                widget.entry.set_text(edited.anchor)
+                widget.cb_select_file(widget.button)
+            dialog.set_current_folder.assert_not_called()
+            dialog.set_current_name.assert_not_called()
+            dialog.destroy.assert_called_once_with()
+            dialog.run.side_effect = RuntimeError("Chooser unavailable")
+            with self.assertRaises(RuntimeError):
+                widget.cb_select_file(widget.button)
+            self.assertEqual(dialog.destroy.call_count, 2)
+            self.assertEqual(widget.get_full_path(0), edited.anchor)
+
+    def test_translated_options_are_replaced_together(self) -> None:
+        """Keep report-language descriptions in sync with the displayed choices."""
+        option = EnumeratedListOption("Privacy", 0)
+        changed = Mock()
+        option.connect("options-changed", changed)
+        translation = "gramps.gen.plug.menu._enumeratedlist._"
+        with patch(translation, side_effect=lambda text: "Translated " + text):
+            option.add_item(0, "First", xml_item=True)
+            option.set_items(iter([(1, "Second")]), xml_items=True)
+        self.assertEqual(option.get_items(), [(1, "Translated Second")])
+        self.assertEqual(option.get_items(True), [(1, "Second")])
+        with patch(translation, side_effect=ValueError("Translation unavailable")):
+            with self.assertRaises(ValueError):
+                option.set_items([(2, "Third")], xml_items=True)
+        self.assertEqual(option.get_items(), [(1, "Translated Second")])
+        self.assertEqual(option.get_items(True), [(1, "Second")])
+        self.assertEqual(changed.call_count, 2)
+        option.set_items([(3, "Local")])
+        self.assertEqual(option.get_items(True), [])
+        option.add_item(4, "Fourth", xml_item=True)
+        option.clear()
+        self.assertEqual(option.get_items(), [])
+        self.assertEqual(option.get_items(True), [])
 
     def test_typed_codec(self) -> None:
         """Nested values retain exact scalar, list and tuple types."""

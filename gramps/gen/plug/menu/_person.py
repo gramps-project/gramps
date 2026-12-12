@@ -41,7 +41,7 @@ class PersonOption(StringOption):
     database to be selected.
     """
 
-    def __init__(self, label):
+    def __init__(self, label: str) -> None:
         """
         :param label: A friendly label to be applied to this option.
             Example: "Center Person"

@@ -616,7 +616,6 @@ gramps/plugins/importer/test/import_safety_test.py
 #
 gramps/plugins/lib/__init__.py
 gramps/plugins/lib/libgrampsxml.py
-gramps/plugins/lib/libhtml.py
 gramps/plugins/lib/libmapservice.py
 gramps/plugins/lib/libmixin.py
 gramps/plugins/lib/libodfbackend.py

@@ -33,7 +33,7 @@ from unittest.mock import Mock, patch
 # -------------------------------------------------------------------------
 # GTK/Gnome modules
 # -------------------------------------------------------------------------
-from gi.repository import GLib, Gtk
+from gi.repository import Gdk, GLib, Gtk
 
 # -------------------------------------------------------------------------
 # Gramps modules
@@ -458,6 +458,34 @@ class CatalogueTest(unittest.TestCase):
             self.assertFalse(panel.viewer)
             launch.assert_not_called()
             request.assert_called_once()
+
+    def test_zoomed_actions_keep_labels_and_keyboard_targets(self) -> None:
+        """Fit import and attribution actions without shrinking the text or hit area."""
+        screen = Gdk.Screen.get_default()
+        style = Gtk.CssProvider()
+        style.load_from_data(b"* { font-size: 26px; }")
+        Gtk.StyleContext.add_provider_for_screen(
+            screen, style, Gtk.STYLE_PROVIDER_PRIORITY_USER
+        )
+        self.addCleanup(Gtk.StyleContext.remove_provider_for_screen, screen, style)
+        directory = ServiceDirectory(self.state, self.ui, Mock())
+        self.addCleanup(directory.destroy)
+        directory.show_all()
+        directory.choice.set_active_id("Gramps Web")
+        self.panel.method.set_active_id("trove")
+        for view, title in (
+            (directory, "Import downloaded file"),
+            (directory, "Prepare Gramps XML"),
+            (self.panel, "Data sourced from Trove"),
+        ):
+            with self.subTest(title=title):
+                control = action(view, title)
+                self.assertTrue(control.get_can_focus())
+                self.assertTrue(control.get_child().get_line_wrap())
+                self.assertGreaterEqual(
+                    control.get_preferred_height_for_width(260)[0], 44
+                )
+                self.assertLessEqual(view.get_preferred_width()[0], 320)
 
     def test_directory_does_not_imply_remote_access(self) -> None:
         """Every service is reachable without probing, including conditional names."""

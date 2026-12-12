@@ -39,79 +39,80 @@ _ = glocale.translation.sgettext
 #
 # ------------------------------------------------------------------------
 class WhatNextGramplet(Gramplet):
+    __person_complete_tag: str
+    __family_complete_tag: str
+    __ignore_tag: str
+
     def init(self):
         self.set_tooltip(_("Double-click name for details"))
         self.set_text(_("No Family Tree loaded."))
 
-    def build_options(self):
+    def build_options(self) -> None:
         """
         Build the configuration options.
         """
         from gramps.gen.plug.menu import NumberOption, EnumeratedListOption
 
-        self.opts = []
+        self.opts: list[NumberOption | EnumeratedListOption[str]] = []
 
         # Minimum number of lines we want to see. Further lines with the same
         # distance to the main person will be added on top of this.
         name = _("Minimum number of items to display")
-        opt = NumberOption(name, self.__todos_wanted, 1, 300)
-        self.opts.append(opt)
+        self.opts.append(NumberOption(name, self.__todos_wanted, 1, 300))
 
         # How many generations of descendants to process before we go up to the
         # next level of ancestors.
         name = _("Descendant generations per ancestor generation")
-        opt = NumberOption(name, self.__downs_per_up, 1, 20)
-        self.opts.append(opt)
+        self.opts.append(NumberOption(name, self.__downs_per_up, 1, 20))
 
         # After an ancestor was processed, how many extra rounds to delay until
         # the descendants of this ancestor are processed.
         name = _("Delay before descendants of an ancestor is processed")
-        opt = NumberOption(name, self.__ancestor_delay, 1, 10)
-        self.opts.append(opt)
+        self.opts.append(NumberOption(name, self.__ancestor_delay, 1, 10))
 
         # Tag to use to indicate that this person has no further marriages, if
         # the person is not tagged, warn about this at the time the marriages
         # for the person are processed.
         name = _("Tag to indicate that a person is complete")
-        opt = EnumeratedListOption(name, self.__person_complete_tag)
-        self.opts.append(opt)
+        person_tag = EnumeratedListOption(name, self.__person_complete_tag)
 
         # Tag to use to indicate that there are no further children in this
         # family, if this family is not tagged, warn about this at the time the
         # children of this family are processed.
         name = _("Tag to indicate that a family is complete")
-        opt = EnumeratedListOption(name, self.__family_complete_tag)
-        self.opts.append(opt)
+        family_tag = EnumeratedListOption(name, self.__family_complete_tag)
 
         # Tag to use to specify people and families to ignore. In his way,
         # hopeless cases can be marked separately and don't clutter up the list.
         name = _("Tag to indicate that a person or family should be ignored")
-        opt = EnumeratedListOption(name, self.__ignore_tag)
-        self.opts.append(opt)
+        ignore_tag = EnumeratedListOption(name, self.__ignore_tag)
 
-        self.opts[3].add_item("", "")
-        self.opts[4].add_item("", "")
-        self.opts[5].add_item("", "")
+        choices = [("", "")]
         if self.dbstate.db.is_open():
             for tag_handle in self.dbstate.db.get_tag_handles(sort_handles=True):
                 tag = self.dbstate.db.get_tag_from_handle(tag_handle)
-                tag_name = tag.get_name()
-                self.opts[3].add_item(tag_name, tag_name)
-                self.opts[4].add_item(tag_name, tag_name)
-                self.opts[5].add_item(tag_name, tag_name)
+                if tag is not None:
+                    tag_name = tag.get_name()
+                    choices.append((tag_name, tag_name))
 
-        list(map(self.add_option, self.opts))
+        self._tag_options = (person_tag, family_tag, ignore_tag)
+        for selector in self._tag_options:
+            selector.set_items(choices)
+            self.opts.append(selector)
+        for option in self.opts:
+            self.add_option(option)
 
-    def save_options(self):
+    def save_options(self) -> None:
         """
         Save gramplet configuration data.
         """
         self.__todos_wanted = int(self.opts[0].get_value())
         self.__downs_per_up = int(self.opts[1].get_value())
         self.__ancestor_delay = int(self.opts[2].get_value())
-        self.__person_complete_tag = self.opts[3].get_value()
-        self.__family_complete_tag = self.opts[4].get_value()
-        self.__ignore_tag = self.opts[5].get_value()
+        person_tag, family_tag, ignore_tag = self._tag_options
+        self.__person_complete_tag = person_tag.get_value()
+        self.__family_complete_tag = family_tag.get_value()
+        self.__ignore_tag = ignore_tag.get_value()
 
     def save_update_options(self, obj):
         """

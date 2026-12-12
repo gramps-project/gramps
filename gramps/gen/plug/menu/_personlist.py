@@ -35,13 +35,13 @@ from . import Option
 # PersonListOption class
 #
 # -------------------------------------------------------------------------
-class PersonListOption(Option):
+class PersonListOption(Option[str]):
     """
     This class describes a widget that allows multiple people from the
     database to be selected.
     """
 
-    def __init__(self, label):
+    def __init__(self, label: str) -> None:
         """
         :param label: A friendly label to be applied to this option.
             Example: "People of interest"

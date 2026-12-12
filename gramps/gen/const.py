@@ -45,7 +45,7 @@ LOG = logging.getLogger(".")
 # -------------------------------------------------------------------------
 from .git_revision import get_git_revision
 from .constfunc import (
-    get_env_var,
+    get_env_var as get_env_var,
     get_user_home_dir,
     get_user_cache_dir,
     get_user_config_dir,
@@ -109,7 +109,7 @@ APP_VCARD = ["text/x-vcard", "text/x-vcalendar"]
 #
 # -------------------------------------------------------------------------
 if "GRAMPSHOME" in os.environ:
-    USER_HOME = get_env_var("GRAMPSHOME")
+    USER_HOME = os.environ["GRAMPSHOME"]
     USER_DATA = os.path.join(USER_HOME, "gramps")
     USER_CONFIG = USER_DATA
     USER_CACHE = os.path.join(USER_HOME, "cache", "gramps")
@@ -138,7 +138,7 @@ else:
                     shutil.copytree(db_dir, os.path.join(USER_DATA, "grampsdb"))
 
 if "SAFEMODE" in os.environ:
-    USER_CONFIG = get_env_var("SAFEMODE")
+    USER_CONFIG = os.environ["SAFEMODE"]
 
 USER_PICTURES = os.path.join(USER_HOME, "Pictures")
 if not USER_PICTURES:

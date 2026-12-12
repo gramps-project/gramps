@@ -34,13 +34,11 @@ or the UI code.
 """
 
 import sys
-import types
 import traceback
 import inspect
-import copy
 from contextlib import contextmanager
 from contextvars import ContextVar
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 log = sys.stderr.write
 _captured_errors: ContextVar[list[bool] | None] = ContextVar(
@@ -221,284 +219,175 @@ class Callback:
     __BLOCK_ALL_SIGNALS = False
     __LOG_ALL = False
 
-    def __init__(self):
-        self.__enable_logging = False  # controls whether lots of debug
-        # information will be produced.
-        self.__block_instance_signals = False  # controls the blocking of
-        # signals from this instance
-        self.__callback_map = {}  # dictionary containing all the connected
-        # callback functions. The keys are the
-        # signal names and the values are tuples
-        # of the form (key, bound_method), where
-        # the key is unique within the instance
-        # and the bound_method is the callback
-        # that will be called when the signal is
-        # emitted
-        self.__signal_map = {}  # dictionary contains all the signals that
-        # this instance can emit. The keys are the
-        # signal names and the values are tuples
-        # containing the list of types of the arguments
-        # that the callback methods must accept.
-        self._current_key = 0  # counter to give a unique key to each callback
-        self._current_signals = []  # list of all the signals that are currently
-        # being emitted by this instance. This is
-        # used to prevent recursive emittion of the
-        # same signal.
+    def __init__(self) -> None:
+        """Resolve inherited declarations once and index subscriptions by key."""
+        self.__enable_logging = False
+        self.__block_instance_signals = False
+        self.__callback_map: dict[str, dict[int, Callable[..., object]]] = {}
+        self.__connections: dict[int, str] = {}
+        self.__signal_map: dict[str, tuple[type | tuple[type, ...], ...] | None] = {}
+        self._current_key = 0
+        self._current_signals: set[str] = set()
+        for base in type(self).__mro__:
+            for name, signature in vars(base).get("__signals__", {}).items():
+                if name in self.__signal_map:
+                    self._warn("Signal name clash: %s\n" % name)
+                self.__signal_map[name] = signature
+        if self.__LOG_ALL:
+            self._log("registered signals: %s\n" % self.__signal_map)
 
-        # To speed up the signal type checking the signals declared by
-        # each of the classes in the inheritance tree of this instance
-        # are consolidated into a single dictionary.
-        # The signals can't change so we only need to do this once.
-
-        def trav(cls):
-            """A traversal function to walk through all the classes in
-            the inheritance tree. The return is a list of all the
-            __signals__ dictionaries."""
-            if "__signals__" in cls.__dict__:
-                signal_list = [cls.__signals__]
-            else:
-                signal_list = []
-
-            for base_cls in cls.__bases__:
-                base_list = trav(base_cls)
-                if len(base_list) > 0:
-                    signal_list = signal_list + base_list
-
-            return signal_list
-
-        # Build a signal dict from the list of signal dicts
-        for s in trav(self.__class__):
-            for k, v in s.items():
-                if k in self.__signal_map:
-                    # signal name clash
-                    sys.stderr.write("Warning: signal name clash: %s\n" % str(k))
-                self.__signal_map[k] = v
-        # Set to None to prevent a memory leak in this recursive function
-        trav = None
-
-        # self.__signal_map now contains the connonical list
-        # of signals that this instance can emit.
-
-        self._log(
-            "registered signals: \n   %s\n"
-            % "\n   ".join(
-                ["%s: %s" % (k, v) for (k, v) in list(self.__signal_map.items())]
-            )
-        )
-
-    def connect(self, signal_name, callback):
-        """
-        Connect a callable to a signal_name. The callable will be called
-        with the signal is emitted. The callable must accept the argument
-        types declared in the signals signature.
-
-        returns a unique key that can be passed to :meth:`disconnect`.
-        """
-        # Check that signal exists.
+    def connect(self, signal_name: str, callback: Callable[..., object]) -> int | None:
+        """Return a unique subscription key, or None for an unknown signal."""
         if signal_name not in self.__signal_map:
             self._log(
-                "Warning: attempt to connect to unknown signal: %s\n" % str(signal_name)
+                "Warning: attempt to connect to unknown signal: %s\n" % signal_name
             )
-            return
-
-        # Add callable to callback_map
-        if signal_name not in self.__callback_map:
-            self.__callback_map[signal_name] = []
-
+            return None
+        if not callable(callback):
+            self._warn("Badly formed entry in callback map.\n")
+            return None
         self._current_key += 1
+        key = self._current_key
+        self.__callback_map.setdefault(signal_name, {})[key] = callback
+        self.__connections[key] = signal_name
         self._log(
-            "Connecting callback to signal: "
-            "%s with key: %s\n" % (signal_name, str(self._current_key))
+            "Connecting callback to signal: %s with key: %s\n" % (signal_name, key)
         )
-        self.__callback_map[signal_name].append((self._current_key, callback))
+        return key
 
-        return self._current_key
+    def disconnect(self, key: int | None) -> None:
+        """Remove one subscription without disturbing neighbouring listeners."""
+        if key is None:
+            return
+        signal_name = self.__connections.pop(key, None)
+        if signal_name is None:
+            return
+        callbacks = self.__callback_map[signal_name]
+        del callbacks[key]
+        if not callbacks:
+            del self.__callback_map[signal_name]
+        self._log(
+            "Disconnecting callback from signal: %s with key: %s\n" % (signal_name, key)
+        )
 
-    def disconnect(self, key):
-        """
-        Disconnect a callback.
-        """
+    def disconnect_all(self) -> None:
+        """Retire all keys, including pending callbacks on the dispatch stack."""
+        self.__connections.clear()
+        for callbacks in self.__callback_map.values():
+            callbacks.clear()
+        self.__callback_map.clear()
 
-        # Find the key in the callback map.
-        for signal_name in self.__callback_map:
-            for cb in self.__callback_map[signal_name]:
-                skey, fn = cb
-                if skey == key:
-                    # delete the callback from the map.
-                    self._log(
-                        "Disconnecting callback from signal"
-                        ": %s with key: %s\n" % (signal_name, str(key))
-                    )
-                    self.__callback_map[signal_name].remove(cb)
+    def _signal_warning(self, signal_name: str, reason: str) -> None:
+        """Locate a rejected emission without printing potentially private values."""
+        frame = inspect.currentframe()
+        try:
+            caller = frame.f_back.f_back if frame and frame.f_back else None
+            location = ""
+            if caller:
+                code = caller.f_code
+                location = (
+                    "         from: file: %s\n               line: %d\n               func: %s\n"
+                    % (code.co_filename, caller.f_lineno, code.co_name)
+                )
+            self._warn("%s: %s\n%s" % (reason, signal_name, location))
+        finally:
+            del frame
 
-    def disconnect_all(self):  # Find the key in the callback map.
-        for signal_name in self.__callback_map:
-            keymap = copy.copy(self.__callback_map[signal_name])
-            for key in keymap:
-                self.__callback_map[signal_name].remove(key)
-            self.__callback_map[signal_name] = None
-        self.__callback_map = {}
-
-    def emit(self, signal_name, args=tuple()):
-        """
-        Emit the signal called signal_name. The args must be a tuple of
-        arguments that match the types declared for the signals signature.
-        """
-        # Check that signals are not blocked
+    def emit(self, signal_name: str, args: tuple[object, ...] | None = ()) -> None:
+        """Notify still-connected listeners in their original registration order."""
         if self.__BLOCK_ALL_SIGNALS or self.__block_instance_signals:
             return
-
-        # Check signal exists
-        frame = inspect.currentframe()
-        c_frame = frame.f_back
-        c_code = c_frame.f_code
-        frame_info = (c_code.co_filename, c_frame.f_lineno, c_code.co_name)
         if signal_name not in self.__signal_map:
-            self._warn(
-                "Attempt to emit to unknown signal: %s\n"
-                "         from: file: %s\n"
-                "               line: %d\n"
-                "               func: %s\n" % ((str(signal_name),) + frame_info)
-            )
+            self._signal_warning(signal_name, "Attempt to emit to unknown signal")
             return
-
-        # check that the signal is not already being emitted. This prevents
-        # against recursive signal emissions.
         if signal_name in self._current_signals:
-            self._warn(
-                "Signal recursion blocked. "
-                "Signals was : %s\n"
-                "        from: file: %s\n"
-                "              line: %d\n"
-                "              func: %s\n" % ((str(signal_name),) + frame_info)
+            self._signal_warning(signal_name, "Signal recursion blocked")
+            return
+        if args is None:
+            args = ()
+        if not isinstance(args, tuple):
+            self._signal_warning(
+                signal_name, "Signal emitted with argument that is not a tuple"
             )
             return
-
+        expected = self.__signal_map[signal_name] or ()
+        if len(args) != len(expected):
+            self._signal_warning(
+                signal_name, "Signal emitted with wrong number of args"
+            )
+            return
+        for index, (value, kind) in enumerate(zip(args, expected)):
+            if not isinstance(value, kind):
+                self._signal_warning(
+                    signal_name,
+                    "Signal emitted with wrong argument type at index %d: %s instead of %s"
+                    % (index, type(value), kind),
+                )
+                return
+        callbacks = self.__callback_map.get(signal_name)
+        if not callbacks:
+            return
+        self._current_signals.add(signal_name)
         try:
-            self._current_signals.append(signal_name)
-
-            # check that args is a tuple. This is a common programming error.
-            if not (isinstance(args, tuple) or args is None):
-                self._warn(
-                    "Signal emitted with argument that is not a tuple.\n"
-                    "  emit() takes two arguments, the signal name and a \n"
-                    "  tuple that contains the arguments that are to be \n"
-                    "  passed to the callbacks. If you are passing a signal \n"
-                    "  argument it must be done as a single element tuple \n"
-                    "  e.g. emit('my-signal', (1, )) \n"
-                    "         signal was: %s\n"
-                    "         from: file: %s\n"
-                    "               line: %d\n"
-                    "               func: %s\n" % ((str(signal_name),) + frame_info)
-                )
-                return
-
-            # type check arguments
-            arg_types = self.__signal_map[signal_name]
-            if arg_types is None and len(args) > 0:
-                self._warn(
-                    "Signal emitted with "
-                    "wrong number of args: %s\n"
-                    "         from: file: %s\n"
-                    "               line: %d\n"
-                    "               func: %s\n" % ((str(signal_name),) + frame_info)
-                )
-                return
-
-            if len(args) > 0:
-                if len(args) != len(arg_types):
+            self._log("emitting signal: %s\n" % signal_name)
+            for key in tuple(callbacks):
+                callback = callbacks.get(key)
+                if callback is None:
+                    continue
+                self._log("Calling callback with key: %s\n" % key)
+                try:
+                    callback(*args)
+                except Exception:
+                    captured = _captured_errors.get()
+                    if captured is not None:
+                        captured.append(True)
                     self._warn(
-                        "Signal emitted with "
-                        "wrong number of args: %s\n"
-                        "         from: file: %s\n"
-                        "               line: %d\n"
-                        "               func: %s\n" % ((str(signal_name),) + frame_info)
+                        "Exception occurred in callback function.\n%s"
+                        % traceback.format_exc()
                     )
-                    return
-
-                if arg_types is not None:
-                    for i in range(0, len(arg_types)):
-                        if not isinstance(args[i], arg_types[i]):
-                            self._warn(
-                                "Signal emitted with "
-                                "wrong arg types: %s\n"
-                                "         from: file: %s\n"
-                                "               line: %d\n"
-                                "               func: %s\n"
-                                "    arg passed was: %s, type of arg passed %s,  type should be: %s\n"
-                                % (
-                                    (str(signal_name),)
-                                    + frame_info
-                                    + (args[i], repr(type(args[i])), repr(arg_types[i]))
-                                )
-                            )
-                            return
-            if signal_name in self.__callback_map:
-                self._log("emitting signal: %s\n" % (signal_name,))
-                # Don't bother if there are no callbacks.
-                for key, fn in self.__callback_map[signal_name]:
-                    self._log("Calling callback with key: %s\n" % (key,))
-                    try:
-                        if isinstance(fn, types.FunctionType) or isinstance(
-                            fn, types.MethodType
-                        ):  # call func
-                            fn(*args)
-                        else:
-                            self._warn("Badly formed entry in callback map.\n")
-                    except:
-                        captured = _captured_errors.get()
-                        if captured is not None:
-                            captured.append(True)
-                        self._warn(
-                            "Exception occurred in callback function.\n"
-                            "%s"
-                            % ("".join(traceback.format_exception(*sys.exc_info())),)
-                        )
         finally:
             self._current_signals.remove(signal_name)
 
-        del frame  # Needed for garbage collection
-
-    #
-    # instance signals control methods
-    #
-    def disable_signals(self):
+    def disable_signals(self) -> None:
+        """Suppress future emissions on this instance."""
         self.__block_instance_signals = True
 
-    def enable_signals(self):
+    def enable_signals(self) -> None:
+        """Resume emissions without replaying suppressed signals."""
         self.__block_instance_signals = False
 
     def signals_enabled(self) -> bool:
         """Return the instance signal state without changing global suppression."""
         return not self.__block_instance_signals
 
-    # logging methods
-
-    def disable_logging(self):
+    def disable_logging(self) -> None:
+        """Disable instance-level dispatch tracing."""
         self.__enable_logging = False
 
-    def enable_logging(self):
+    def enable_logging(self) -> None:
+        """Enable instance-level dispatch tracing."""
         self.__enable_logging = True
 
-    def _log(self, msg):
+    def _log(self, msg: str) -> None:
+        """Report enabled trace messages."""
         if self.__LOG_ALL or self.__enable_logging:
-            log("%s: %s" % (self.__class__.__name__, str(msg)))
+            log("%s: %s" % (self.__class__.__name__, msg))
 
-    def _warn(self, msg):
-        log("Warning: %s: %s" % (self.__class__.__name__, str(msg)))
-
-    #
-    # Class methods
-    #
+    def _warn(self, msg: str) -> None:
+        """Report signal misuse irrespective of tracing preferences."""
+        log("Warning: %s: %s" % (self.__class__.__name__, msg))
 
     @classmethod
-    def log_all(cls, enable):
+    def log_all(cls, enable: bool) -> None:
+        """Change tracing for all instances of this class."""
         cls.__LOG_ALL = enable
 
     @classmethod
-    def disable_all_signals(cls):
+    def disable_all_signals(cls) -> None:
+        """Block emissions across instances."""
         cls.__BLOCK_ALL_SIGNALS = True
 
     @classmethod
-    def enable_all_signals(cls):
+    def enable_all_signals(cls) -> None:
+        """Remove the class-wide emission block."""
         cls.__BLOCK_ALL_SIGNALS = False
