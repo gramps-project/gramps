@@ -115,6 +115,33 @@ class Test(unittest.TestCase):
             g = re.search("INDI", content)
             self.assertTrue(g, "found 'INDI' in output file")
 
+    def test_failed_report_stops_dependent_export(self) -> None:
+        """A failed report must not return success or publish the next export."""
+        with tempfile.TemporaryDirectory() as folder:
+            destination = os.path.join(folder, "missing", "tree.gv")
+            export = os.path.join(folder, "should-not-exist.ged")
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "Gramps.py",
+                    "-i",
+                    min1r,
+                    "-a",
+                    "report",
+                    "-p",
+                    f"name=hourglass_graph,pid=I1,off=dot,of={destination}",
+                    "-e",
+                    export,
+                ],
+                capture_output=True,
+                check=False,
+                timeout=90,
+            )
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn(b"Failed to write report", result.stderr)
+            self.assertNotIn(b"Traceback", result.stderr)
+            self.assertFalse(os.path.exists(export))
+
 
 class UnicodeTest(unittest.TestCase):
     def setUp(self):

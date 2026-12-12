@@ -35,6 +35,7 @@
 # -------------------------------------------------------------------------
 from abc import ABCMeta, abstractmethod
 from collections.abc import Callable
+from contextlib import nullcontext
 import os
 from io import BytesIO
 from pathlib import Path
@@ -128,7 +129,8 @@ else:
     _GS_CMD = where_is("gs")
 
 
-def esc(id_txt):
+def esc(id_txt: str) -> str:
+    """Escape quotes inside a Graphviz identifier."""
     return id_txt.replace('"', '\\"')
 
 
@@ -149,17 +151,37 @@ def _check_rc(rc: int, target: str) -> None:
 
 
 def _run_renderer(
-    arguments: list[str], target: str, source: bytes | None = None
+    arguments: list[str],
+    target: str,
+    source: bytes | None = None,
+    *,
+    output: Path | None = None,
+    directory: Path | None = None,
 ) -> None:
-    """Pass arguments directly to the renderer and handle launch and exit errors."""
+    """Keep Unicode paths out of legacy renderers' narrow filename interfaces."""
+    environment = None
+    root = os.environ.get("GRAMPS_PORTABLE_ROOT")
+    if root and Path(__file__).is_relative_to(Path(root) / "app"):
+        library = Path(root) / "runtime" / "lib"
+        executable = library / ("dot.exe" if arguments[0] == "dot" else arguments[0])
+        if executable.is_file():
+            if arguments[0] == "dot":
+                directory = library
+                environment = dict(os.environ, GVBINDIR=".")
+            arguments = [str(executable), *arguments[1:]]
     try:
-        process = subprocess.run(
-            arguments,
-            input=source,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
+        with (
+            output.open("xb") if output is not None else nullcontext(subprocess.DEVNULL)
+        ) as stream:
+            process = subprocess.run(
+                arguments,
+                input=source,
+                stdout=stream,
+                stderr=subprocess.DEVNULL,
+                cwd=directory,
+                env=environment,
+                check=False,
+            )
     except OSError as error:
         raise ReportError(_("Could not create %s") % target) from error
     _check_rc(process.returncode, target)
@@ -655,10 +677,13 @@ class GVDocBase(BaseDoc, GVDoc):
                     output.write_bytes(self._dot.getvalue())
                 else:
                     _run_renderer(
-                        ["dot", "-T" + renderer, "-o", str(graph)],
+                        ["dot", "-T" + renderer],
                         self._filename,
                         self._dot.getvalue(),
+                        output=graph,
                     )
+                    if not graph.stat().st_size:
+                        raise ReportError(_("Could not create %s") % self._filename)
                 if convert is not None:
                     convert(graph, output)
                 if not output.stat().st_size:
@@ -984,10 +1009,11 @@ class GVPdfGsDoc(GVDocBase):
                     *common,
                     f"-dDEVICEWIDTHPOINTS={width}",
                     f"-dDEVICEHEIGHTPOINTS={height}",
-                    f"-sOutputFile={output}",
-                    str(graph),
+                    f"-sOutputFile={output.name}",
+                    graph.name,
                 ],
                 target,
+                directory=graph.parent,
             )
             return
         top = int(28.345 * self._paper.get_top_margin())
@@ -1015,17 +1041,24 @@ class GVPdfGsDoc(GVDocBase):
                     f"-dDEVICEWIDTHPOINTS={width + 10}",
                     f"-dDEVICEHEIGHTPOINTS={height + 10}",
                     "-dFIXEDMEDIA",
-                    f"-sOutputFile={piece}",
+                    f"-sOutputFile={piece.name}",
                     "-c",
                     f"<</.HWMargins [{left} {bottom} {right} {top}] "
                     f"/PageOffset [{offset_x} {offset_y}]>> setpagedevice",
                     "-f",
-                    str(graph),
+                    graph.name,
                 ],
                 target,
+                directory=graph.parent,
             )
-            pieces.append(str(piece))
-        _run_renderer([*common, f"-sOutputFile={output}", *pieces], target)
+            if not piece.stat().st_size:
+                raise ReportError(_("Could not create %s") % target)
+            pieces.append(piece.name)
+        _run_renderer(
+            [*common, f"-sOutputFile={output.name}", *pieces],
+            target,
+            directory=graph.parent,
+        )
 
 
 # ------------------------------------------------------------------------------

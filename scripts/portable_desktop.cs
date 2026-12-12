@@ -3,20 +3,66 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 internal static class GrampsDesktop {
-    [DllImport("kernel32", CharSet=CharSet.Unicode)]
+    [DllImport("kernel32", CharSet=CharSet.Unicode, SetLastError=true)]
     private static extern bool SetDllDirectory(string path);
-    [DllImport("libpython3.14.dll", CallingConvention=CallingConvention.Cdecl, CharSet=CharSet.Unicode)]
-    private static extern void Py_SetPath(string path);
     [DllImport("libpython3.14.dll", CallingConvention=CallingConvention.Cdecl)]
-    private static extern void Py_Initialize();
+    private static extern IntPtr PyInitConfig_Create();
+    [DllImport("libpython3.14.dll", CallingConvention=CallingConvention.Cdecl)]
+    private static extern void PyInitConfig_Free(IntPtr config);
+    [DllImport("libpython3.14.dll", CallingConvention=CallingConvention.Cdecl)]
+    private static extern int PyInitConfig_SetInt(IntPtr config, string option, long value);
+    [DllImport("libpython3.14.dll", CallingConvention=CallingConvention.Cdecl)]
+    private static extern int PyInitConfig_SetStrList(IntPtr config, string option, UIntPtr length, [In] IntPtr[] items);
+    [DllImport("libpython3.14.dll", CallingConvention=CallingConvention.Cdecl)]
+    private static extern int PyInitConfig_GetError(IntPtr config, out IntPtr message);
+    [DllImport("libpython3.14.dll", CallingConvention=CallingConvention.Cdecl)]
+    private static extern int Py_InitializeFromInitConfig(IntPtr config);
     [DllImport("libpython3.14.dll", CallingConvention=CallingConvention.Cdecl)]
     private static extern int PyRun_SimpleString([MarshalAs(UnmanagedType.LPUTF8Str)] string code);
     [DllImport("libpython3.14.dll", CallingConvention=CallingConvention.Cdecl)]
     private static extern int Py_FinalizeEx();
+
+    private static void CheckConfig(IntPtr config, int result) {
+        if (result == 0) return;
+        IntPtr message;
+        PyInitConfig_GetError(config, out message);
+        if (message == IntPtr.Zero) throw new InvalidOperationException("Python initialisation failed.");
+        int length = 0;
+        while (Marshal.ReadByte(message, length) != 0) length++;
+        byte[] bytes = new byte[length];
+        Marshal.Copy(message, bytes, 0, length);
+        throw new InvalidOperationException(Encoding.UTF8.GetString(bytes));
+    }
+
+    private static void InitialisePython(string root, string runtime) {
+        string[] paths = {
+            Path.Combine(root, "app"), Path.Combine(runtime, "stdlib"),
+            Path.Combine(runtime, "lib", "library.zip"), Path.Combine(runtime, "lib"), runtime
+        };
+        IntPtr[] items = new IntPtr[paths.Length];
+        IntPtr config = PyInitConfig_Create();
+        if (config == IntPtr.Zero) throw new OutOfMemoryException();
+        try {
+            for (int index = 0; index < paths.Length; index++) {
+                byte[] bytes = Encoding.UTF8.GetBytes(paths[index] + "\0");
+                items[index] = Marshal.AllocHGlobal(bytes.Length);
+                Marshal.Copy(bytes, 0, items[index], bytes.Length);
+            }
+            CheckConfig(config, PyInitConfig_SetInt(config, "write_bytecode", 0));
+            CheckConfig(config, PyInitConfig_SetInt(config, "site_import", 0));
+            CheckConfig(config, PyInitConfig_SetStrList(config, "module_search_paths", (UIntPtr)items.Length, items));
+            CheckConfig(config, PyInitConfig_SetInt(config, "module_search_paths_set", 1));
+            CheckConfig(config, Py_InitializeFromInitConfig(config));
+        } finally {
+            PyInitConfig_Free(config);
+            foreach (IntPtr item in items) Marshal.FreeHGlobal(item);
+        }
+    }
 
     [STAThread]
     private static int Main(string[] args) {
@@ -29,7 +75,6 @@ internal static class GrampsDesktop {
             Environment.SetEnvironmentVariable("GRAMPS_PORTABLE_ROOT", root);
             Environment.SetEnvironmentVariable("GRAMPS_PORTABLE_ARGUMENTS", new JavaScriptSerializer().Serialize(args));
             Environment.SetEnvironmentVariable("GRAMPSHOME", profile);
-            Environment.SetEnvironmentVariable("PYTHONDONTWRITEBYTECODE", "1");
             Environment.SetEnvironmentVariable("USERPROFILE", profile);
             Environment.SetEnvironmentVariable("APPDATA", Path.Combine(profile, "AppData", "Roaming"));
             Environment.SetEnvironmentVariable("LOCALAPPDATA", Path.Combine(profile, "AppData", "Local"));
@@ -39,11 +84,15 @@ internal static class GrampsDesktop {
             Environment.SetEnvironmentVariable("GTK_DATA_PREFIX", root);
             Environment.SetEnvironmentVariable("XDG_DATA_DIRS", Path.Combine(root, "share"));
             Environment.SetEnvironmentVariable("PATH", runtime + ";" + Path.Combine(runtime, "lib") + ";" + Environment.GetEnvironmentVariable("PATH"));
-            SetDllDirectory(runtime);
-            Py_SetPath(Path.Combine(root, "app") + ";" + Path.Combine(runtime, "stdlib") + ";" + Path.Combine(runtime, "lib", "library.zip") + ";" + Path.Combine(runtime, "lib") + ";" + runtime);
-            Py_Initialize();
-            int result = PyRun_SimpleString(File.ReadAllText(Path.Combine(root, "launch.py")));
-            int cleanup = Py_FinalizeEx();
+            string script = File.ReadAllText(Path.Combine(root, "launch.py"));
+            if (!SetDllDirectory(runtime)) throw new System.ComponentModel.Win32Exception();
+            InitialisePython(root, runtime);
+            int result, cleanup;
+            try {
+                result = PyRun_SimpleString(script);
+            } finally {
+                cleanup = Py_FinalizeEx();
+            }
             if (result != 0 || cleanup != 0) {
                 MessageBox.Show("Gramps stopped with an error. Details are in profile\\desktop.log.", "Gramps", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }

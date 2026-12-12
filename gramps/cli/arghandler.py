@@ -61,7 +61,7 @@ from gramps.gen.config import config
 # private functions
 #
 # -------------------------------------------------------------------------
-def _split_options(options_str):
+def _split_options(options_str: str) -> dict[str, str]:
     """
     Split the options for the action.
 
@@ -408,13 +408,13 @@ class ArgHandler:
         self.__import_action()
         return None
 
-    def handle_args_cli(self, cleanup=True):
+    def handle_args_cli(self, cleanup: bool = True) -> bool:
         """
         Depending on the given arguments, import or open data, launch
         session, write files, and/or perform actions.
 
-        :param: climan: the manager of a CLI session
-        :type: :class:`.CLIManager` object
+        Return False when a plug-in reports a failure. Do not run later
+        actions against an incomplete import or report.
         """
         # Handle the "-l" List Family Trees option.
         if self.list:
@@ -433,25 +433,25 @@ class ArgHandler:
                         _('%(full_DB_path)s with name "%(f_t_name)s"')
                         % {"full_DB_path": dirname, "f_t_name": name}
                     )
-            return
+            return True
 
         # Handle the "--remove" Family Tree
         if self.removes:
             for name in self.removes:
                 self.dbman.remove_database(name, self.user)
-            return
+            return True
 
         # Handle the "-L" List Family Trees in detail option.
         if self.list_more:
             self.dbman.print_family_tree_summaries(self.database_names)
-            return
+            return True
 
         # Handle the "-t" List Family Trees, tab delimited option.
         if self.list_table:
             print(_("Gramps Family Trees:"))
             summary_list = self.dbman.family_tree_summary(self.database_names)
             if not summary_list:
-                return
+                return True
             # We have to construct the line elements together, to avoid
             # insertion of blank spaces when print on the same line is used
             line_list = [_("Family Tree")]
@@ -468,29 +468,32 @@ class ArgHandler:
                         # Translators: used in French+Russian, ignore otherwise
                         line_list += [_('"%s"') % summary[item]]
                 print("\t".join(line_list))
-            return
+            return True
 
         self.__open_action()
-        self.__import_action()
+        try:
+            if self.__import_action() is False:
+                return False
+            for action, op_string in self.actions:
+                print(_("Performing action: %s.") % action, file=sys.stderr)
+                if op_string:
+                    print(_("Using options string: %s") % op_string, file=sys.stderr)
+                if self.cl_action(action, op_string) is False:
+                    return False
+            for filename, file_format in self.exports:
+                print(
+                    _("Exporting: file %(filename)s, format %(format)s.")
+                    % {"filename": filename, "format": file_format},
+                    file=sys.stderr,
+                )
+                if self.cl_export(filename, file_format) is False:
+                    return False
+            return True
+        finally:
+            if cleanup:
+                self.cleanup()
 
-        for action, op_string in self.actions:
-            print(_("Performing action: %s.") % action, file=sys.stderr)
-            if op_string:
-                print(_("Using options string: %s") % op_string, file=sys.stderr)
-            self.cl_action(action, op_string)
-
-        for expt in self.exports:
-            print(
-                _("Exporting: file %(filename)s, format %(format)s.")
-                % {"filename": expt[0], "format": expt[1]},
-                file=sys.stderr,
-            )
-            self.cl_export(expt[0], expt[1])
-
-        if cleanup:
-            self.cleanup()
-
-    def cleanup(self):
+    def cleanup(self) -> None:
         """clean up any remaining files"""
         print(_("Cleaning up."), file=sys.stderr)
         # remove files in import db subdir after use
@@ -498,7 +501,7 @@ class ArgHandler:
         if self.imp_db_path:
             rm_tempdir(self.imp_db_path)
 
-    def __import_action(self):
+    def __import_action(self) -> bool:
         """
         Take action for all given import files.
 
@@ -542,7 +545,9 @@ class ArgHandler:
                     "format": imp[1],
                 }
                 print(msg, file=sys.stderr)
-                self.cl_import(imp[0], imp[1])
+                if self.cl_import(imp[0], imp[1]) is False and not self.gui:
+                    return False
+        return True
 
     def __open_action(self):
         """
@@ -582,7 +587,7 @@ class ArgHandler:
     # Import handler
     #
     # -------------------------------------------------------------------------
-    def cl_import(self, filename, family_tree_format):
+    def cl_import(self, filename: str, family_tree_format: str) -> bool:
         """
         Command-line import routine.
         Try to import filename using the family_tree_format.
@@ -591,14 +596,18 @@ class ArgHandler:
         for plugin in pmgr.get_import_plugins():
             if family_tree_format == plugin.get_extension():
                 import_function = plugin.get_import_function()
-                import_function(self.dbstate.db, filename, self.user)
+                return (
+                    import_function(self.dbstate.db, filename, self.user) is not False
+                )
+        self.__error(_("No importer is available for %s.") % family_tree_format)
+        return False
 
     # -------------------------------------------------------------------------
     #
     # Export handler
     #
     # -------------------------------------------------------------------------
-    def cl_export(self, filename, family_tree_format):
+    def cl_export(self, filename: str, family_tree_format: str) -> bool:
         """
         Command-line export routine.
         Try to write into filename using the family_tree_format.
@@ -607,24 +616,24 @@ class ArgHandler:
         for plugin in pmgr.get_export_plugins():
             if family_tree_format == plugin.get_extension():
                 export_function = plugin.get_export_function()
-                export_function(self.dbstate.db, filename, self.user)
+                return (
+                    export_function(self.dbstate.db, filename, self.user) is not False
+                )
+        self.__error(_("No exporter is available for %s.") % family_tree_format)
+        return False
 
     # -------------------------------------------------------------------------
     #
     # Action handler
     #
     # -------------------------------------------------------------------------
-    def cl_action(self, action, options_str):
+    def cl_action(self, action: str, options_str: str | None) -> bool:
         """
         Command-line action routine. Try to perform specified action.
         """
         pmgr = BasePluginManager.get_instance()
         if action == "report":
-            try:
-                options_str_dict = _split_options(options_str)
-            except:
-                options_str_dict = {}
-                print(_("Ignoring invalid options string."), file=sys.stderr)
+            options_str_dict = _split_options(options_str or "")
 
             name = options_str_dict.pop("name", None)
             _cl_list = pmgr.get_reg_reports(gui=False)
@@ -633,8 +642,7 @@ class ArgHandler:
                     if name == pdata.id:
                         mod = pmgr.load_plugin(pdata)
                         if not mod:
-                            # import of plugin failed
-                            return
+                            return False
                         category = pdata.category
                         report_class = getattr(mod, pdata.reportclass)
                         options_class = getattr(mod, pdata.optionclass)
@@ -643,7 +651,8 @@ class ArgHandler:
                                 self.dbstate.db, name, category, options_str_dict
                             )
                         else:
-                            cl_report(
+                            showing_options = bool(options_str_dict.get("show"))
+                            report = cl_report(
                                 self.dbstate.db,
                                 name,
                                 category,
@@ -651,7 +660,8 @@ class ArgHandler:
                                 options_class,
                                 options_str_dict,
                             )
-                        return
+                            return showing_options or report is not None
+                        return True
                 # name exists, but is not in the list of valid report names
                 msg = _("Unknown report name.")
             else:
@@ -672,14 +682,16 @@ class ArgHandler:
                 else:
                     print("   %s\t- %s" % (pdata.id, pdata.name), file=sys.stderr)
 
+            return not name
+
         elif action == "tool":
             from gramps.gui.plug import tool
 
             try:
                 options_str_dict = dict(
-                    [tuple(chunk.split("=")) for chunk in options_str.split(",")]
+                    chunk.split("=", 1) for chunk in (options_str or "").split(",")
                 )
-            except:
+            except ValueError:
                 options_str_dict = {}
                 print(_("Ignoring invalid options string."), file=sys.stderr)
 
@@ -690,8 +702,7 @@ class ArgHandler:
                     if name == pdata.id:
                         mod = pmgr.load_plugin(pdata)
                         if not mod:
-                            # import of plugin failed
-                            return
+                            return False
                         category = pdata.category
                         tool_class = getattr(mod, pdata.toolclass)
                         options_class = getattr(mod, pdata.optionclass)
@@ -704,7 +715,7 @@ class ArgHandler:
                             options_str_dict=options_str_dict,
                             user=self.user,
                         )
-                        return
+                        return True
                 msg = _("Unknown tool name.")
             else:
                 msg = _(
@@ -724,12 +735,10 @@ class ArgHandler:
                 else:
                     print("   %s\t- %s" % (pdata.id, pdata.name), file=sys.stderr)
 
+            return not name
+
         elif action == "book":
-            try:
-                options_str_dict = _split_options(options_str)
-            except:
-                options_str_dict = {}
-                print(_("Ignoring invalid options string."), file=sys.stderr)
+            options_str_dict = _split_options(options_str or "")
 
             name = options_str_dict.pop("name", None)
             book_list = BookList("books.xml", self.dbstate.db)
@@ -748,7 +757,7 @@ class ArgHandler:
                         book_list.get_book(name),
                         options_str_dict,
                     )
-                    return
+                    return True
                 msg = _("Unknown book name.")
             else:
                 msg = _(
@@ -757,8 +766,9 @@ class ArgHandler:
                 ) % {"donottranslate": "[-p|--options] name"}
 
             print(_("%s\n Available names are:") % msg, file=sys.stderr)
-            for name in sorted(book_list.get_book_names()):
-                print("   %s" % name, file=sys.stderr)
+            for book_name in sorted(book_list.get_book_names()):
+                print("   %s" % book_name, file=sys.stderr)
+            return not name
 
         else:
             print(_("Unknown action: %s.") % action, file=sys.stderr)

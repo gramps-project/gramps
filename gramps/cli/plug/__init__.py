@@ -789,17 +789,13 @@ def cl_report(database, name, category, report_class, options_class, options_str
         print(msg1, file=sys.stderr)
         if msg2:
             print(msg2, file=sys.stderr)
-    except:
-        if len(LOG.handlers) > 0:
+    except Exception:
+        if LOG.handlers:
             LOG.error(err_msg, exc_info=True)
         else:
             print(err_msg, file=sys.stderr)
-            ## Something seems to eat the exception above.
-            ## Hack to re-get the exception:
-            try:
-                raise
-            except:
-                traceback.print_exc()
+            traceback.print_exc()
+    return None
 
 
 def run_report(db, name, **options_str_dict):

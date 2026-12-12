@@ -36,6 +36,7 @@ from io import BytesIO
 from pathlib import Path
 from subprocess import CompletedProcess
 from tempfile import TemporaryDirectory
+from typing import BinaryIO, cast
 import unittest
 from unittest.mock import patch
 
@@ -99,11 +100,11 @@ class GraphdocRenderingTest(unittest.TestCase):
             """Emulate a partial renderer failure using an actual staged file."""
             self.assertIsInstance(arguments, list)
             self.assertFalse(options.get("shell"))
-            self.assertEqual(arguments[:3], ["dot", "-Tpng", "-o"])
+            self.assertEqual(arguments, ["dot", "-Tpng"])
             self.assertEqual(
                 options["input"], b"digraph Family { First -> Second; }\n\n"
             )
-            Path(arguments[-1]).write_bytes(b"partial")
+            cast(BinaryIO, options["stdout"]).write(b"partial")
             return CompletedProcess(arguments, 1, b"")
 
         with patch.object(graphdoc.subprocess, "run", side_effect=fail):
@@ -120,6 +121,31 @@ class GraphdocRenderingTest(unittest.TestCase):
                     self.report.close()
         self.assertEqual(self.output.read_bytes(), b"previous")
         self.assertEqual(list(self.output.parent.iterdir()), [self.output])
+
+    def test_bundled_renderer_uses_local_plugins_and_output_stream(self) -> None:
+        """A non-ASCII installation and output path need no ANSI conversion."""
+        root = self.output.parent / "Łódź 家族"
+        library = root / "runtime" / "lib"
+        library.mkdir(parents=True)
+        (library / "dot.exe").touch()
+        destination = root / "Résumé & family.png"
+        self.report.open(str(destination))
+
+        def render(arguments: list[str], **options: object) -> CompletedProcess[bytes]:
+            """Capture the exact child process boundary without invoking a shell."""
+            self.assertEqual(arguments, [str(library / "dot.exe"), "-Tpng"])
+            self.assertEqual(options["cwd"], library)
+            self.assertEqual(cast(dict[str, str], options["env"])["GVBINDIR"], ".")
+            cast(BinaryIO, options["stdout"]).write(b"complete")
+            return CompletedProcess(arguments, 0, b"")
+
+        with (
+            patch.dict(graphdoc.os.environ, GRAMPS_PORTABLE_ROOT=str(root)),
+            patch.object(graphdoc, "__file__", str(root / "app" / "graphdoc.py")),
+            patch.object(graphdoc.subprocess, "run", side_effect=render),
+        ):
+            self.report.close()
+        self.assertEqual(destination.read_bytes(), b"complete")
 
 
 if __name__ == "__main__":

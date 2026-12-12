@@ -367,7 +367,7 @@ def startcli(errors, argparser):
     handler = ArgHandler(dbstate, argparser, climanager)
     # create a manager to manage the database
 
-    handler.handle_args_cli()
+    success = handler.handle_args_cli()
     if handler.dbstate.is_open():
         handler.dbstate.db.close()
-    sys.exit(0)
+    sys.exit(1 if success is False else 0)
