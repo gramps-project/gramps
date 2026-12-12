@@ -22,7 +22,7 @@
 # -------------------------------------------------------------------------
 # Standard Python modules
 # -------------------------------------------------------------------------
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from copy import deepcopy
 from dataclasses import dataclass
 import logging
@@ -346,7 +346,7 @@ def evidence_action_error(manager: Any, database: DbReadBase) -> str:
 
 
 def new_source_citation(
-    manager: Any, database: DbReadBase, handle: SourceHandle
+    manager: Any, database: DbReadBase, handle: SourceHandle | None
 ) -> str:
     """Stage a new citation through its native editor while reusing the source."""
     error = evidence_action_error(manager, database)
@@ -572,6 +572,7 @@ def direct_evidence_panel(
     for evidence_kind in EVIDENCE_TABS[kind]:
         if evidence_kind_filter is not None and evidence_kind != evidence_kind_filter:
             continue
+        handles: Sequence[AnyHandle]
         if evidence_kind == "Citation":
             title = _("Record citations")
             handles = record.get_citation_list()
@@ -605,7 +606,7 @@ def direct_evidence_panel(
                     )
                 )
             page.pack_start(controls, False, False, 0)
-        snapshot = tuple(handles)
+        snapshot: tuple[AnyHandle, ...] = tuple(handles)
         for index, handle in enumerate(snapshot):
             description = (
                 _("Citation attachment %d")
@@ -685,8 +686,16 @@ def citation_details(citation: Citation, database: DbReadBase, links: Links) -> 
         ]
     )
     box.pack_start(evidence_label(_("Source"), True), False, False, 0)
+    source_handle = citation.get_reference_handle()
     box.pack_start(
-        links([("Source", citation.get_reference_handle())]), False, False, 0
+        (
+            links([("Source", source_handle)])
+            if source_handle
+            else evidence_label(_("No source assigned"))
+        ),
+        False,
+        False,
+        0,
     )
     box.pack_start(evidence_label(_("Formatted citation"), True), False, False, 0)
     formatted = citation_text(database, citation)
@@ -879,7 +888,16 @@ def source_repositories(
     snapshot = source_repository_snapshot(source)
     for index, reference in enumerate(source.get_reporef_list(), 1):
         card = evidence_card(_("Repository reference %d") % index)
-        card.pack_start(links([("Repository", reference.ref)]), False, False, 0)
+        card.pack_start(
+            (
+                links([("Repository", reference.ref)])
+                if reference.ref
+                else evidence_label(_("No repository assigned"))
+            ),
+            False,
+            False,
+            0,
+        )
         card.pack_start(
             evidence_fields(
                 [
@@ -1148,7 +1166,7 @@ def evidence_pages(
                 lambda: new_source_citation(
                     manager, database, record.get_reference_handle()
                 ),
-                readonly,
+                readonly or not record.get_reference_handle(),
             ),
             False,
             False,

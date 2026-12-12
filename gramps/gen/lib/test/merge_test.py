@@ -20,9 +20,17 @@
 """Unittest that tests the code involved in merging"""
 
 import unittest
+from unittest.mock import patch
 
 from ...const import GRAMPS_LOCALE as glocale
-from ...types import PersonGrampsID
+from ...types import (
+    CitationHandle,
+    MediaHandle,
+    NoteHandle,
+    PersonGrampsID,
+    RepositoryHandle,
+    TagHandle,
+)
 from .. import (
     Address,
     Attribute,
@@ -839,6 +847,43 @@ class LdsordBaseCheck(unittest.TestCase):
 
 
 class MediaBaseCheck(unittest.TestCase):
+    def test_incoming_crops_merge_without_mutating_the_donor(self) -> None:
+        """Merge duplicate incoming crops with their evidence in encounter order."""
+        first, second = MediaRef(), MediaRef()
+        first.ref = second.ref = MediaHandle("shared")
+        first.add_citation(CitationHandle("one"))
+        second.add_citation(CitationHandle("two"))
+        second.set_privacy(True)
+        receiver, donor = MediaBase(), MediaBase()
+        donor.set_media_list([first, second])
+        receiver._merge_media_list(donor)
+        (merged,) = receiver.get_media_list()
+        self.assertEqual(merged.get_citation_list(), ["one", "two"])
+        self.assertTrue(merged.get_privacy())
+        self.assertFalse(first.get_privacy())
+        self.assertEqual(first.get_citation_list(), ["one"])
+
+    def test_match_later_region_preserves_sources_and_privacy(self) -> None:
+        """Retain different crops and merge metadata with the matching destination."""
+        old, new = MediaHandle("old"), MediaHandle("new")
+        first, second, moving = MediaRef(), MediaRef(), MediaRef()
+        first.ref = second.ref = new
+        moving.ref = old
+        first.set_rectangle((1, 2, 30, 40))
+        second.set_rectangle((2, 3, 70, 80))
+        moving.set_rectangle(second.get_rectangle())
+        moving.add_citation(CitationHandle("crop evidence"))
+        moving.set_privacy(True)
+        owner = Source()
+        owner.set_media_list([moving, first, second])
+        owner.replace_media_references(new, new)
+        self.assertEqual(len(owner.get_media_list()), 3)
+        owner.replace_media_references(old, new)
+        self.assertEqual(owner.get_media_list(), [first, second])
+        self.assertFalse(first.get_privacy())
+        self.assertTrue(second.get_privacy())
+        self.assertEqual(second.get_citation_list(), ["crop evidence"])
+
     def setUp(self):
         self.phoenix = MediaBase()
         self.titanic = MediaBase()
@@ -1108,6 +1153,24 @@ class NoteCheck(unittest.TestCase, PrivacyBaseTest):
 
 
 class NoteBaseCheck(unittest.TestCase):
+    def test_note_handle_dispatch_and_duplicates(self) -> None:
+        """Direct and media-owned note handles stay with the correct owner."""
+        owner = Citation()
+        link = MediaRef()
+        owner.add_media_reference(link)
+        old, new, other = NoteHandle("old"), NoteHandle("new"), NoteHandle("other")
+        owner.set_note_list([old, old, other])
+        link.set_note_list([old, other, new])
+        self.assertTrue(owner.has_handle_reference("Note", old))
+        owner.replace_handle_reference("Note", old, new)
+        self.assertEqual(owner.get_note_list(), [new, other])
+        self.assertEqual(link.get_note_list(), [other, new])
+        owner.replace_note_references(new, new)
+        self.assertEqual(owner.get_note_list(), [new, other])
+        owner.remove_handle_references("Note", owner.get_note_list())
+        self.assertFalse(owner.get_note_list())
+        self.assertFalse(link.get_note_list())
+
     def setUp(self):
         self.phoenix = NoteBase()
         self.titanic = NoteBase()
@@ -1766,6 +1829,44 @@ class RepoRefCheck(unittest.TestCase, PrivacyBaseTest, NoteBaseTest):
 
 
 class SourceCheck(unittest.TestCase, PrivacyBaseTest, NoteBaseTest, MediaBaseTest):
+    def test_repeated_relinked_call_numbers_keep_both_notes(self) -> None:
+        """Coalesce identical destinations even when the new repository is absent."""
+        old, new = RepositoryHandle("old"), RepositoryHandle("new")
+        first, second = RepoRef(), RepoRef()
+        first.ref = second.ref = old
+        first.add_note(NoteHandle("first"))
+        second.add_note(NoteHandle("second"))
+        second.set_privacy(True)
+        source = Source()
+        source.set_reporef_list([first, second])
+        source.replace_repo_references(old, new)
+        (merged,) = source.get_reporef_list()
+        self.assertEqual(merged.ref, new)
+        self.assertTrue(merged.get_privacy())
+        self.assertEqual(merged.get_note_list(), ["first", "second"])
+
+    def test_repository_call_numbers_survive_relink(self) -> None:
+        """Do not collapse distinct call numbers or drop private link notes."""
+        source = Source()
+        old, new = RepositoryHandle("former"), RepositoryHandle("current")
+        for handle, code in ((new, "001"), (new, "002"), (old, "002"), (old, "003")):
+            link = RepoRef()
+            link.ref = handle
+            link.set_call_number(code)
+            source.add_repo_reference(link)
+        source.reporef_list[2].add_note(NoteHandle("shelf"))
+        source.reporef_list[2].set_privacy(True)
+        source.replace_repo_references(new, new)
+        self.assertEqual(len(source.reporef_list), 4)
+        source.replace_handle_reference("Repository", old, new)
+        self.assertEqual(
+            [link.get_call_number() for link in source.reporef_list],
+            ["001", "002", "003"],
+        )
+        self.assertTrue(source.reporef_list[1].get_privacy())
+        self.assertEqual(source.reporef_list[1].get_note_list(), ["shelf"])
+        self.assertTrue(all(link.ref == new for link in source.reporef_list))
+
     def setUp(self):
         self.phoenix = Source()
         self.phoenix.set_title("Source 1")
@@ -1899,6 +2000,68 @@ class SourceCheck(unittest.TestCase, PrivacyBaseTest, NoteBaseTest, MediaBaseTes
 
 
 class CitationBaseCheck(unittest.TestCase):
+    def test_shared_citation_contexts_and_cycles(self) -> None:
+        """Visit a shared child twice without following a cycle back into its parent."""
+        owner, shared = CitationBase(), CitationBase()
+        original, updated = CitationHandle("original"), CitationHandle("updated")
+        shared.add_citation(original)
+        with (
+            patch.object(
+                owner, "get_citation_child_list", return_value=[shared, shared]
+            ),
+            patch.object(shared, "get_citation_child_list", return_value=[owner]),
+        ):
+            self.assertEqual(owner.get_all_citation_lists(), [original, original])
+            owner.replace_citation_references(original, updated)
+            self.assertFalse(owner.has_citation_reference(original))
+            self.assertEqual(owner.get_all_citation_lists(), [updated, updated])
+            owner.remove_citation_references(shared.get_citation_list())
+            self.assertFalse(owner.get_all_citation_lists())
+
+    def test_nested_reads_never_promote_evidence(self) -> None:
+        """Repeated searches cannot make name and region citations direct links."""
+        person = Person()
+        direct = CitationHandle("direct")
+        detail = CitationHandle("detail")
+        person.add_citation(direct)
+        person.get_primary_name().add_citation(detail)
+        region = MediaRef()
+        region.add_citation(direct)
+        attribute = Attribute()
+        attribute.add_citation(detail)
+        region.add_attribute(attribute)
+        person.add_media_reference(region)
+        for _ in range(3):
+            snapshot = person.get_all_citation_lists()
+            self.assertEqual(snapshot, [direct, detail, direct, detail])
+            snapshot.clear()
+            self.assertEqual(person.get_citation_list(), [direct])
+            self.assertEqual(attribute.get_citation_list(), [detail])
+        person.remove_citation_references(person.get_citation_list())
+        self.assertEqual(person.get_all_citation_lists(), [detail, detail])
+
+    def test_indirect_citations_and_repeated_old_links(self) -> None:
+        """Search, replace and remove nested links without retaining stale IDs."""
+        source = Source()
+        old, new, other = (
+            CitationHandle("old"),
+            CitationHandle("new"),
+            CitationHandle("other"),
+        )
+        first, last = MediaRef(), MediaRef()
+        first.set_citation_list([old, other, old])
+        last.set_citation_list([old, other, new])
+        source.set_media_list([first, last])
+        self.assertTrue(source.has_handle_reference("Citation", old))
+        source.replace_handle_reference("Citation", old, new)
+        self.assertEqual(first.get_citation_list(), [new, other])
+        self.assertEqual(last.get_citation_list(), [other, new])
+        first.replace_citation_references(new, new)
+        self.assertEqual(first.get_citation_list(), [new, other])
+        source.remove_handle_references("Citation", iter([new, other]))
+        self.assertFalse(source.has_handle_reference("Citation", new))
+        self.assertFalse(last.get_citation_list())
+
     def setUp(self):
         self.phoenix = CitationBase()
         citation = Citation()
@@ -2065,6 +2228,19 @@ class SurnameBaseCheck(unittest.TestCase):
 
 
 class TagBaseCheck(unittest.TestCase):
+    def test_tag_replacement_keeps_order_and_live_list(self) -> None:
+        """Preserve the existing destination and remove all stale references."""
+        person = Person()
+        old, new, other = TagHandle("old"), TagHandle("new"), TagHandle("other")
+        tags = [old, other, old, new]
+        person.set_tag_list(tags)
+        person.replace_tag_references(old, old)
+        self.assertEqual(tags, [old, other, old, new])
+        person.replace_handle_reference("Tag", old, new)
+        self.assertEqual(tags, [other, new])
+        person.remove_handle_references("Tag", tags)
+        self.assertFalse(person.get_tag_list())
+
     def setUp(self):
         self.phoenix = TagBase()
         tag_handle = "123456"

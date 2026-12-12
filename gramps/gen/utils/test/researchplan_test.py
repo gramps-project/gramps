@@ -43,7 +43,7 @@ from unittest.mock import patch
 # -------------------------------------------------------------------------
 from gramps.gen.db import DbTxn
 from gramps.gen.db.utils import make_database
-from gramps.gen.types import PersonHandle
+from gramps.gen.types import CitationHandle, PersonHandle
 from gramps.gen.lib import (
     ChildRef,
     Date,
@@ -300,7 +300,7 @@ class ResearchPlanTest(unittest.TestCase):
                     name.set_first_name(first)
                     name.add_surname(surname)
                     if cited:
-                        name.add_citation("cit-name")
+                        name.add_citation(CitationHandle("cit-name"))
                     person = Person()
                     person.set_primary_name(name)
                     ev = Event()
@@ -309,7 +309,7 @@ class ResearchPlanTest(unittest.TestCase):
                     d.set_yr_mon_day(year, 6, 1)
                     ev.set_date_object(d)
                     if cited:
-                        ev.add_citation("cit-birth")
+                        ev.add_citation(CitationHandle("cit-birth"))
                     eh = db.add_event(ev, txn)
                     er = EventRef()
                     er.set_reference_handle(eh)
@@ -322,13 +322,13 @@ class ResearchPlanTest(unittest.TestCase):
                 h3 = make_person("Other", "Fictional", 1880, False)
                 mar = Event()
                 mar.set_type(EventType(EventType.MARRIAGE))
-                mar.add_citation("cit-mar")
+                mar.add_citation(CitationHandle("cit-mar"))
                 mh = db.add_event(mar, txn)
                 fam = Family()
                 fam.set_mother_handle(h1)
                 cr = ChildRef()
                 cr.set_reference_handle(h3)
-                cr.add_citation("cit-child")
+                cr.add_citation(CitationHandle("cit-child"))
                 fam.add_child_ref(cr)
                 mer = EventRef()
                 mer.set_reference_handle(mh)

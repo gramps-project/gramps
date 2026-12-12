@@ -28,18 +28,19 @@ Proxy class for the Gramps databases. Filter out all data marked private.
 # Python libraries
 #
 # -------------------------------------------------------------------------
-from ..const import GRAMPS_LOCALE as glocale
+from __future__ import annotations
 
-_ = glocale.translation.gettext
-import logging
-
-LOG = logging.getLogger(".citation")
+from collections.abc import Callable, Iterable, Iterator
+from typing import TYPE_CHECKING, Generic, TypeVar
 
 # -------------------------------------------------------------------------
 #
 # Gramps libraries
 #
 # -------------------------------------------------------------------------
+from ..const import GRAMPS_LOCALE as glocale
+from ..db.bookmarks import DbBookmarks
+from ..errors import HandleError
 from ..lib import (
     MediaRef,
     Attribute,
@@ -52,6 +53,7 @@ from ..lib import (
     RepoRef,
     Media,
     Place,
+    PlaceRef,
     Event,
     Family,
     ChildRef,
@@ -61,9 +63,81 @@ from ..lib import (
     Citation,
     SrcAttribute,
     Note,
-    Tag,
+    StyledTextTagType,
+)
+from ..types import (
+    CitationHandle,
+    EventHandle,
+    FamilyHandle,
+    MediaHandle,
+    NoteHandle,
+    PersonHandle,
+    PlaceHandle,
+    RepositoryHandle,
+    SourceHandle,
+    TagHandle,
 )
 from .proxybase import ProxyDbBase
+
+if TYPE_CHECKING:
+    from ..db import DbReadBase
+    from ..lib.primaryobj import BasicPrimaryObject
+    from ..types import AnyHandle, CitationGrampsID, NoteGrampsID
+
+_ = glocale.translation.gettext
+Record = TypeVar("Record", bound="BasicPrimaryObject")
+Link = TypeVar("Link", bound="AnyHandle")
+
+
+def _public_link(
+    lookup: Callable[[Link], Record | None], handle: Link | None
+) -> Record | None:
+    """Resolve a linked record in the active view, excluding incomplete links."""
+    if not isinstance(handle, str) or not handle:
+        return None
+    try:
+        record = lookup(handle)
+    except HandleError:
+        return None
+    return record if record is not None and not record.get_privacy() else None
+
+
+def _public_records(
+    db: DbReadBase,
+    records: Iterable[Record],
+    sanitize: Callable[[DbReadBase, Record], Record],
+) -> Iterator[Record]:
+    """Project visible owners and their nested details, not raw database objects."""
+    for record in records:
+        if record and not record.get_privacy():
+            yield sanitize(db, record)
+
+
+def _public_citation(db: DbReadBase, citation: Citation | None) -> bool:
+    """Hide citations whose source is private, missing or filtered out."""
+    if citation is None or citation.get_privacy():
+        return False
+    return (
+        _public_link(db.get_source_from_handle, citation.get_reference_handle())
+        is not None
+    )
+
+
+# -------------------------------------------------------------------------
+# _VisibleBookmarks
+# -------------------------------------------------------------------------
+class _VisibleBookmarks(DbBookmarks, Generic[Link]):
+    """Read a live projection without sharing the writable bookmark list."""
+
+    def __init__(self, original: DbBookmarks, include: Callable[[Link], bool]) -> None:
+        """Keep the original order and recheck privacy at read time."""
+        super().__init__()
+        self._original = original
+        self._include = include
+
+    def get(self) -> list[Link]:
+        """Omit stale and filtered targets, including newly restricted records."""
+        return [handle for handle in self._original.get() if self._include(handle)]
 
 
 class PrivateProxyDb(ProxyDbBase):
@@ -72,11 +146,82 @@ class PrivateProxyDb(ProxyDbBase):
     but all data marked private will be hidden from the user.
     """
 
-    def __init__(self, db):
+    def __init__(self, db: DbReadBase) -> None:
         """
         Create a new PrivateProxyDb instance.
         """
         ProxyDbBase.__init__(self, db)
+        self.bookmarks = _VisibleBookmarks(self.bookmarks, self.include_person)
+        self.family_bookmarks = _VisibleBookmarks(
+            self.family_bookmarks, self.include_family
+        )
+        self.event_bookmarks = _VisibleBookmarks(
+            self.event_bookmarks, self.include_event
+        )
+        self.place_bookmarks = _VisibleBookmarks(
+            self.place_bookmarks, self.include_place
+        )
+        self.source_bookmarks = _VisibleBookmarks(
+            self.source_bookmarks, self.include_source
+        )
+        self.citation_bookmarks = _VisibleBookmarks(
+            self.citation_bookmarks, self.include_citation
+        )
+        self.repo_bookmarks = _VisibleBookmarks(
+            self.repo_bookmarks, self.include_repository
+        )
+        self.media_bookmarks = _VisibleBookmarks(
+            self.media_bookmarks, self.include_media
+        )
+        self.note_bookmarks = _VisibleBookmarks(self.note_bookmarks, self.include_note)
+
+    def _visible_url(self, url: str) -> bool:
+        """Resolve internal note links without expanding linked notes recursively."""
+        if not url.casefold().startswith("gramps://"):
+            return True
+        kind, separator, handle = url[9:].partition("/handle/")
+        if not separator or not handle:
+            return False
+        match kind.casefold():
+            case "person":
+                return self.include_person(PersonHandle(handle))
+            case "family":
+                return self.include_family(FamilyHandle(handle))
+            case "event":
+                return self.include_event(EventHandle(handle))
+            case "place":
+                return self.include_place(PlaceHandle(handle))
+            case "source":
+                return self.include_source(SourceHandle(handle))
+            case "citation":
+                return self.include_citation(CitationHandle(handle))
+            case "repository":
+                return self.include_repository(RepositoryHandle(handle))
+            case "media":
+                return self.include_media(MediaHandle(handle))
+            case "note":
+                return self.include_note(NoteHandle(handle))
+            case "tag":
+                try:
+                    return bool(self.has_tag_handle(TagHandle(handle)))
+                except HandleError:
+                    return False
+        return False
+
+    def _project_note(self, note: Note) -> Note:
+        """Remove private link destinations without rewriting text or formatting."""
+        clean = Note()
+        clean.unserialize(note.serialize())
+        text = clean.get_styledtext()
+        text.set_tags(
+            [
+                tag
+                for tag in text.get_tags()
+                if int(tag.name) != StyledTextTagType.LINK
+                or (isinstance(tag.value, str) and self._visible_url(tag.value))
+            ]
+        )
+        return clean
 
     def get_person_from_handle(self, handle):
         """
@@ -98,13 +243,13 @@ class PrivateProxyDb(ProxyDbBase):
             return sanitize_source(self.db, source)
         return None
 
-    def get_citation_from_handle(self, handle):
+    def get_citation_from_handle(self, handle: CitationHandle) -> Citation | None:
         """
         Finds a Citation in the database from the passed Gramps ID.
         If no such Citation exists, None is returned.
         """
         citation = self.db.get_citation_from_handle(handle)
-        if citation and not citation.get_privacy():
+        if citation and _public_citation(self.db, citation):
             return sanitize_citation(self.db, citation)
         return None
 
@@ -158,15 +303,14 @@ class PrivateProxyDb(ProxyDbBase):
             return sanitize_repository(self.db, repository)
         return None
 
-    def get_note_from_handle(self, handle):
+    def get_note_from_handle(self, handle: NoteHandle) -> Note | None:
         """
         Finds a Note in the database from the passed Gramps ID.
         If no such Note exists, None is returned.
         """
         note = self.db.get_note_from_handle(handle)
         if note and not note.get_privacy():
-            # Nothing to sanitize in note object:
-            return note
+            return self._project_note(note)
         return None
 
     def get_person_from_gramps_id(self, val):
@@ -219,13 +363,13 @@ class PrivateProxyDb(ProxyDbBase):
             return sanitize_source(self.db, source)
         return None
 
-    def get_citation_from_gramps_id(self, val):
+    def get_citation_from_gramps_id(self, val: CitationGrampsID) -> Citation | None:
         """
         Finds a Citation in the database from the passed Gramps ID.
         If no such Citation exists, None is returned.
         """
         citation = self.db.get_citation_from_gramps_id(val)
-        if citation and not citation.get_privacy():
+        if citation and _public_citation(self.db, citation):
             return sanitize_citation(self.db, citation)
         return None
 
@@ -249,80 +393,55 @@ class PrivateProxyDb(ProxyDbBase):
             return sanitize_repository(self.db, repository)
         return None
 
-    def get_note_from_gramps_id(self, val):
+    def get_note_from_gramps_id(self, val: NoteGrampsID) -> Note | None:
         """
         Finds a Note in the database from the passed Gramps ID.
         If no such Note exists, None is returned.
         """
         note = self.db.get_note_from_gramps_id(val)
         if note and not note.get_privacy():
-            return note
+            return self._project_note(note)
         return None
 
     # Define predicate functions for use by default iterator methods
 
-    def include_person(self, handle):
-        """
-        Predicate returning True if object is to be included, else False
-        """
-        obj = self.get_unfiltered_person(handle)
-        return obj and not obj.get_privacy()
+    def include_person(self, handle: PersonHandle) -> bool:
+        """Return whether the person is present and visible in this view."""
+        return _public_link(self.db.get_person_from_handle, handle) is not None
 
-    def include_family(self, handle):
-        """
-        Predicate returning True if object is to be included, else False
-        """
-        obj = self.get_unfiltered_family(handle)
-        return obj and not obj.get_privacy()
+    def include_family(self, handle: FamilyHandle) -> bool:
+        """Return whether the family is present and visible in this view."""
+        return _public_link(self.db.get_family_from_handle, handle) is not None
 
-    def include_event(self, handle):
-        """
-        Predicate returning True if object is to be included, else False
-        """
-        obj = self.get_unfiltered_event(handle)
-        return obj and not obj.get_privacy()
+    def include_event(self, handle: EventHandle) -> bool:
+        """Return whether the event is present and visible in this view."""
+        return _public_link(self.db.get_event_from_handle, handle) is not None
 
-    def include_source(self, handle):
-        """
-        Predicate returning True if object is to be included, else False
-        """
-        obj = self.get_unfiltered_source(handle)
-        return obj and not obj.get_privacy()
+    def include_source(self, handle: SourceHandle) -> bool:
+        """Return whether the source is present and visible in this view."""
+        return _public_link(self.db.get_source_from_handle, handle) is not None
 
-    def include_citation(self, handle):
-        """
-        Predicate returning True if object is to be included, else False
-        """
-        obj = self.get_unfiltered_citation(handle)
-        return obj and not obj.get_privacy()
+    def include_citation(self, handle: CitationHandle) -> bool:
+        """Apply the same source check to counts, cursors and handle iteration."""
+        return _public_citation(
+            self.db, _public_link(self.db.get_citation_from_handle, handle)
+        )
 
-    def include_place(self, handle):
-        """
-        Predicate returning True if object is to be included, else False
-        """
-        obj = self.get_unfiltered_place(handle)
-        return obj and not obj.get_privacy()
+    def include_place(self, handle: PlaceHandle) -> bool:
+        """Return whether the place is present and visible in this view."""
+        return _public_link(self.db.get_place_from_handle, handle) is not None
 
-    def include_media(self, handle):
-        """
-        Predicate returning True if object is to be included, else False
-        """
-        obj = self.get_unfiltered_media(handle)
-        return obj and not obj.get_privacy()
+    def include_media(self, handle: MediaHandle) -> bool:
+        """Return whether the media is present and visible in this view."""
+        return _public_link(self.db.get_media_from_handle, handle) is not None
 
-    def include_repository(self, handle):
-        """
-        Predicate returning True if object is to be included, else False
-        """
-        obj = self.get_unfiltered_repository(handle)
-        return obj and not obj.get_privacy()
+    def include_repository(self, handle: RepositoryHandle) -> bool:
+        """Return whether the repository is present and visible in this view."""
+        return _public_link(self.db.get_repository_from_handle, handle) is not None
 
-    def include_note(self, handle):
-        """
-        Predicate returning True if object is to be included, else False
-        """
-        obj = self.get_unfiltered_note(handle)
-        return obj and not obj.get_privacy()
+    def include_note(self, handle: NoteHandle) -> bool:
+        """Return whether the note is present and visible in this view."""
+        return _public_link(self.db.get_note_from_handle, handle) is not None
 
     def get_default_person(self):
         """returns the default Person of the database"""
@@ -340,88 +459,91 @@ class PrivateProxyDb(ProxyDbBase):
                 return handle
         return None
 
-    def has_person_handle(self, handle):
-        """
-        returns True if the handle exists in the current Person database.
-        """
-        person = self.db.get_person_from_handle(handle)
-        if person and not person.get_privacy():
-            return True
-        return False
+    def has_person_handle(self, handle: PersonHandle) -> bool:
+        """Return whether the person is present and visible in this view."""
+        return self.include_person(handle)
 
-    def has_event_handle(self, handle):
-        """
-        returns True if the handle exists in the current Event database.
-        """
-        event = self.db.get_event_from_handle(handle)
-        if event and not event.get_privacy():
-            return True
-        return False
+    def has_event_handle(self, handle: EventHandle) -> bool:
+        """Return whether the event is present and visible in this view."""
+        return self.include_event(handle)
 
-    def has_source_handle(self, handle):
-        """
-        returns True if the handle exists in the current Source database.
-        """
-        source = self.db.get_source_from_handle(handle)
-        if source and not source.get_privacy():
-            return True
-        return False
+    def has_source_handle(self, handle: SourceHandle) -> bool:
+        """Return whether the source is present and visible in this view."""
+        return self.include_source(handle)
 
-    def has_citation_handle(self, handle):
-        """
-        returns True if the handle exists in the current Citation database.
-        """
-        citation = self.db.get_citation_from_handle(handle)
-        if citation and not citation.get_privacy():
-            return True
-        return False
+    def has_citation_handle(self, handle: CitationHandle) -> bool:
+        """Do not disclose the existence of restricted citations."""
+        return self.include_citation(handle)
 
-    def has_place_handle(self, handle):
-        """
-        returns True if the handle exists in the current Place database.
-        """
-        place = self.db.get_place_from_handle(handle)
-        if place and not place.get_privacy():
-            return True
-        return False
+    def has_place_handle(self, handle: PlaceHandle) -> bool:
+        """Return whether the place is present and visible in this view."""
+        return self.include_place(handle)
 
-    def has_family_handle(self, handle):
-        """
-        Return True if the handle exists in the current Family database.
-        """
-        family = self.db.get_family_from_handle(handle)
-        if family and not family.get_privacy():
-            return True
-        return False
+    def has_family_handle(self, handle: FamilyHandle) -> bool:
+        """Return whether the family is present and visible in this view."""
+        return self.include_family(handle)
 
-    def has_object_handle(self, handle):
-        """
-        Return True if the handle exists in the current Mediadatabase.
-        """
-        object = self.db.get_media_from_handle(handle)
-        if object and not object.get_privacy():
-            return True
-        return False
+    def has_object_handle(self, handle: MediaHandle) -> bool:
+        """Return whether the media is present and visible in this view."""
+        return self.include_media(handle)
 
-    def has_repository_handle(self, handle):
-        """
-        Return True if the handle exists in the current Repository database.
-        """
-        repository = self.db.get_repository_from_handle(handle)
-        if repository and not repository.get_privacy():
-            return True
-        return False
+    def has_media_handle(self, handle: MediaHandle) -> bool:
+        """Treat stale media handles as absent, just like the legacy alias."""
+        return self.include_media(handle)
 
-    def has_note_handle(self, handle):
-        """
-        Return True if the handle exists in the current Note database.
-        """
-        note = self.db.get_note_from_handle(handle)
-        if note and not note.get_privacy():
-            return True
-        return False
+    def has_repository_handle(self, handle: RepositoryHandle) -> bool:
+        """Return whether the repository is present and visible in this view."""
+        return self.include_repository(handle)
 
-    def find_backlink_handles(self, handle, include_classes=None):
+    def has_note_handle(self, handle: NoteHandle) -> bool:
+        """Return whether the note is present and visible in this view."""
+        return self.include_note(handle)
+
+    def iter_people(self) -> Iterator[Person]:
+        """Exclude private names, events and evidence during person iteration."""
+        return _public_records(self.db, self.db.iter_people(), sanitize_person)
+
+    def iter_families(self) -> Iterator[Family]:
+        """Filter relatives and child details when iterating families."""
+        return _public_records(self.db, self.db.iter_families(), sanitize_family)
+
+    def iter_events(self) -> Iterator[Event]:
+        """Filter nested event data before returning records."""
+        return _public_records(self.db, self.db.iter_events(), sanitize_event)
+
+    def iter_places(self) -> Iterator[Place]:
+        """Filter nested place data before returning records."""
+        return _public_records(self.db, self.db.iter_places(), sanitize_place)
+
+    def iter_sources(self) -> Iterator[Source]:
+        """Filter nested attributes, media and repositories in source lists."""
+        return _public_records(self.db, self.db.iter_sources(), sanitize_source)
+
+    def iter_citations(self) -> Iterator[Citation]:
+        """Apply direct lookup privacy to every returned citation."""
+        for citation in self.db.iter_citations():
+            if _public_citation(self.db, citation):
+                yield sanitize_citation(self.db, citation)
+
+    def iter_media(self) -> Iterator[Media]:
+        """Exclude private media metadata, notes and evidence."""
+        return _public_records(self.db, self.db.iter_media(), sanitize_media)
+
+    def iter_repositories(self) -> Iterator[Repository]:
+        """Exclude private contact and address data from repository lists."""
+        return _public_records(
+            self.db, self.db.iter_repositories(), sanitize_repository
+        )
+
+    def iter_notes(self) -> Iterator[Note]:
+        """Use the same link projection for listings as for direct note access."""
+        for note in self.db.iter_notes():
+            if note and not note.get_privacy():
+                yield self._project_note(note)
+
+    def find_backlink_handles(
+        self, handle: AnyHandle, include_classes: Iterable[str] | None = None
+    ) -> Iterator[tuple[str, AnyHandle]]:
         """
         Find all objects that hold a reference to the object handle.
         Returns an iterator over a list of (class_name, handle) tuples.
@@ -443,31 +565,32 @@ class PrivateProxyDb(ProxyDbBase):
         >    result_list = list(find_backlink_handles(handle))
         """
 
-        # This isn't done yet because it doesn't check if references are
-        # private (like a MediaRef). It only checks if the
-        # referenced object is private.
-
         objects = {
-            "Person": self.db.get_person_from_handle,
-            "Family": self.db.get_family_from_handle,
-            "Event": self.db.get_event_from_handle,
-            "Source": self.db.get_source_from_handle,
-            "Citation": self.db.get_citation_from_handle,
-            "Place": self.db.get_place_from_handle,
-            "Media": self.db.get_media_from_handle,
-            "Note": self.db.get_note_from_handle,
-            "Repository": self.db.get_repository_from_handle,
+            "Person": self.get_person_from_handle,
+            "Family": self.get_family_from_handle,
+            "Event": self.get_event_from_handle,
+            "Source": self.get_source_from_handle,
+            "Citation": self.get_citation_from_handle,
+            "Place": self.get_place_from_handle,
+            "Media": self.get_media_from_handle,
+            "Note": self.get_note_from_handle,
+            "Repository": self.get_repository_from_handle,
         }
 
         handle_itr = self.db.find_backlink_handles(handle, include_classes)
-        for class_name, handle in handle_itr:
-            if class_name in objects:
-                obj = objects[class_name](handle)
-                if obj and not obj.get_privacy():
-                    yield (class_name, handle)
-            else:
-                raise NotImplementedError
-        return
+        for class_name, owner_handle in handle_itr:
+            lookup = objects.get(class_name)
+            if lookup is None:
+                continue
+            try:
+                owner = lookup(owner_handle)
+            except HandleError:
+                continue
+            if owner and any(
+                target == handle
+                for kind, target in owner.get_referenced_handles_recursively()
+            ):
+                yield class_name, owner_handle
 
 
 def copy_media_ref_list(db, original_obj, clean_obj):
@@ -485,8 +608,10 @@ def copy_media_ref_list(db, original_obj, clean_obj):
     """
     for media_ref in original_obj.get_media_list():
         if media_ref and not media_ref.get_privacy():
-            handle = media_ref.get_reference_handle()
-            media = db.get_media_from_handle(handle)
+            try:
+                media = db.get_media_from_handle(media_ref.require_reference_handle())
+            except HandleError:
+                continue
             if media and not media.get_privacy():
                 clean_obj.add_media_reference(sanitize_media_ref(db, media_ref))
 
@@ -506,12 +631,14 @@ def copy_citation_ref_list(db, original_obj, clean_obj):
     :returns: Nothing
     """
     for citation_handle in original_obj.get_citation_list():
-        citation = db.get_citation_from_handle(citation_handle)
-        if citation and not citation.get_privacy():
-            handle = citation.get_reference_handle()
-            source = db.get_source_from_handle(handle)
-            if source and not source.get_privacy():
-                clean_obj.add_citation(citation_handle)
+        if not isinstance(citation_handle, str):
+            continue
+        try:
+            citation = db.get_citation_from_handle(citation_handle)
+        except HandleError:
+            continue
+        if _public_citation(db, citation):
+            clean_obj.add_citation(citation_handle)
 
 
 def copy_notes(db, original_obj, clean_obj):
@@ -528,7 +655,10 @@ def copy_notes(db, original_obj, clean_obj):
     :returns: Nothing
     """
     for note_handle in original_obj.get_note_list():
-        note = db.get_note_from_handle(note_handle)
+        try:
+            note = db.get_note_from_handle(note_handle)
+        except HandleError:
+            continue
         if note and not note.get_privacy():
             clean_obj.add_note(note_handle)
 
@@ -549,8 +679,7 @@ def copy_associations(db, original_obj, clean_obj):
     new_person_ref_list = []
     for person_ref in original_obj.get_person_ref_list():
         if person_ref and not person_ref.get_privacy():
-            associated_person = db.get_person_from_handle(person_ref.ref)
-            if associated_person and not associated_person.get_privacy():
+            if _public_link(db.get_person_from_handle, person_ref.ref) is not None:
                 new_person_ref = sanitize_person_ref(db, person_ref)
                 new_person_ref_list.append(new_person_ref)
     clean_obj.set_person_ref_list(new_person_ref_list)
@@ -674,18 +803,14 @@ def sanitize_lds_ord(db, lds_ord):
     new_lds_ord.set_temple(lds_ord.get_temple())
 
     fam_handle = lds_ord.get_family_handle()
-    if fam_handle:
-        fam = db.get_family_from_handle(fam_handle)
-        if fam and not fam.get_privacy():
-            new_lds_ord.set_family_handle(fam_handle)
+    if _public_link(db.get_family_from_handle, fam_handle) is not None:
+        new_lds_ord.set_family_handle(fam_handle)
 
     new_lds_ord.set_date_object(lds_ord.get_date_object())
 
     place_handle = lds_ord.get_place_handle()
-    if place_handle:
-        place = db.get_place_from_handle(place_handle)
-        if place and not place.get_privacy():
-            new_lds_ord.set_place_handle(place_handle)
+    if _public_link(db.get_place_from_handle, place_handle) is not None:
+        new_lds_ord.set_place_handle(place_handle)
 
     copy_citation_ref_list(db, lds_ord, new_lds_ord)
     copy_notes(db, lds_ord, new_lds_ord)
@@ -814,7 +939,7 @@ def sanitize_citation(db, citation):
     return new_citation
 
 
-def sanitize_event_ref(db, event_ref):
+def sanitize_event_ref(db: DbReadBase, event_ref: EventRef) -> EventRef:
     """
     Create a new EventRef instance based off the passed EventRef
     instance. The returned instance has all private records
@@ -830,7 +955,7 @@ def sanitize_event_ref(db, event_ref):
     """
     new_ref = EventRef()
 
-    new_ref.set_reference_handle(event_ref.get_reference_handle())
+    new_ref.set_reference_handle(event_ref.require_reference_handle())
     new_ref.set_role(event_ref.get_role())
     copy_citation_ref_list(db, event_ref, new_ref)
     copy_notes(db, event_ref, new_ref)
@@ -839,7 +964,20 @@ def sanitize_event_ref(db, event_ref):
     return new_ref
 
 
-def sanitize_person(db, person):
+def _public_events(
+    db: DbReadBase, references: Iterable[EventRef]
+) -> Iterator[tuple[int, EventRef]]:
+    """Retain each surviving role and its original position, including duplicates."""
+    for index, link in enumerate(references):
+        if (
+            link
+            and not link.get_privacy()
+            and _public_link(db.get_event_from_handle, link.ref)
+        ):
+            yield index, sanitize_event_ref(db, link)
+
+
+def sanitize_person(db: DbReadBase, person: Person) -> Person:
     """
     Create a new Person instance based off the passed Person
     instance. The returned instance has all private records
@@ -864,7 +1002,7 @@ def sanitize_person(db, person):
 
     # copy names if not private
     name = person.get_primary_name()
-    if (name and name.get_privacy()) or (person and person.get_privacy()):
+    if not name or name.get_privacy() or person.get_privacy():
         # Do this so a person always has a primary name of some sort.
         name = Name()
         surn = Surname()
@@ -877,49 +1015,28 @@ def sanitize_person(db, person):
 
     # copy Family reference list
     for handle in person.get_family_handle_list():
-        family = db.get_family_from_handle(handle)
-        if family and not family.get_privacy():
+        if _public_link(db.get_family_from_handle, handle) is not None:
             new_person.add_family_handle(handle)
 
     # copy Family reference list
     for handle in person.get_parent_family_handle_list():
-        family = db.get_family_from_handle(handle)
-        if not family:
-            continue
-        elif family.get_privacy():
-            continue
-        child_ref_list = family.get_child_ref_list()
-        for child_ref in child_ref_list:
-            if child_ref.get_reference_handle() == person.get_handle():
-                if child_ref and not child_ref.get_privacy():
-                    new_person.add_parent_family_handle(handle)
-                break
+        family = _public_link(db.get_family_from_handle, handle)
+        if family and any(
+            child and not child.get_privacy() and child.ref == person.handle
+            for child in family.get_child_ref_list()
+        ):
+            new_person.add_parent_family_handle(handle)
 
     for name in person.get_alternate_names():
         if name and not name.get_privacy():
             new_person.add_alternate_name(sanitize_name(db, name))
 
-    # copy event list
-    for event_ref in person.get_event_ref_list():
-        if event_ref and not event_ref.get_privacy():
-            event = db.get_event_from_handle(event_ref.ref)
-            if event and not event.get_privacy():
-                new_person.add_event_ref(sanitize_event_ref(db, event_ref))
-
-    # Copy birth and death after event list to maintain the order.
-    # copy birth event
-    event_ref = person.get_birth_ref()
-    if event_ref and not event_ref.get_privacy():
-        event = db.get_event_from_handle(event_ref.ref)
-        if event and not event.get_privacy():
-            new_person.set_birth_ref(sanitize_event_ref(db, event_ref))
-
-    # copy death event
-    event_ref = person.get_death_ref()
-    if event_ref and not event_ref.get_privacy():
-        event = db.get_event_from_handle(event_ref.ref)
-        if event and not event.get_privacy():
-            new_person.set_death_ref(sanitize_event_ref(db, event_ref))
+    for index, link in _public_events(db, person.get_event_ref_list()):
+        if index == person.birth_ref_index:
+            new_person.birth_ref_index = len(new_person.event_ref_list)
+        if index == person.death_ref_index:
+            new_person.death_ref_index = len(new_person.event_ref_list)
+        new_person.event_ref_list.append(link)
 
     copy_addresses(db, person, new_person)
     copy_attributes(db, person, new_person)
@@ -960,10 +1077,17 @@ def sanitize_source(db, source):
 
     for repo_ref in source.get_reporef_list():
         if repo_ref and not repo_ref.get_privacy():
-            handle = repo_ref.get_reference_handle()
-            repo = db.get_repository_from_handle(handle)
+            try:
+                repo = db.get_repository_from_handle(
+                    repo_ref.require_reference_handle()
+                )
+            except HandleError:
+                continue
             if repo and not repo.get_privacy():
-                new_source.add_repo_reference(RepoRef(repo_ref))
+                link = RepoRef(repo_ref)
+                link.set_note_list([])
+                copy_notes(db, repo_ref, link)
+                new_source.add_repo_reference(link)
 
     copy_srcattributes(db, source, new_source)
     copy_media_ref_list(db, source, new_source)
@@ -1032,7 +1156,13 @@ def sanitize_place(db, place):
     new_place.set_alternative_names(place.get_alternative_names())
     new_place.set_type(place.get_type())
     new_place.set_code(place.get_code())
-    new_place.set_placeref_list(place.get_placeref_list())
+    new_place.set_placeref_list(
+        [
+            PlaceRef(link)
+            for link in place.get_placeref_list()
+            if link and _public_link(db.get_place_from_handle, link.ref) is not None
+        ]
+    )
     new_place.set_tag_list(place.get_tag_list())
 
     copy_citation_ref_list(db, place, new_place)
@@ -1073,10 +1203,8 @@ def sanitize_event(db, event):
     copy_attributes(db, event, new_event)
 
     place_handle = event.get_place_handle()
-    if place_handle:
-        place = db.get_place_from_handle(place_handle)
-        if place and not place.get_privacy():
-            new_event.set_place_handle(place_handle)
+    if _public_link(db.get_place_from_handle, place_handle) is not None:
+        new_event.set_place_handle(place_handle)
 
     return new_event
 
@@ -1105,25 +1233,20 @@ def sanitize_family(db, family):
 
     # Copy the father handle.
     father_handle = family.get_father_handle()
-    if father_handle:
-        father = db.get_person_from_handle(father_handle)
-        if father and not father.get_privacy():
-            new_family.set_father_handle(father_handle)
+    if _public_link(db.get_person_from_handle, father_handle) is not None:
+        new_family.set_father_handle(father_handle)
 
     # Copy the mother handle.
     mother_handle = family.get_mother_handle()
-    if mother_handle:
-        mother = db.get_person_from_handle(mother_handle)
-        if mother and not mother.get_privacy():
-            new_family.set_mother_handle(mother_handle)
+    if _public_link(db.get_person_from_handle, mother_handle) is not None:
+        new_family.set_mother_handle(mother_handle)
 
     # Copy child references.
     for child_ref in family.get_child_ref_list():
-        if child_ref and child_ref.get_privacy():
+        if not child_ref or child_ref.get_privacy():
             continue
         child_handle = child_ref.get_reference_handle()
-        child = db.get_person_from_handle(child_handle)
-        if child and child.get_privacy():
+        if _public_link(db.get_person_from_handle, child_handle) is None:
             continue
         # Copy this reference
         new_ref = ChildRef()
@@ -1135,11 +1258,9 @@ def sanitize_family(db, family):
         new_family.add_child_ref(new_ref)
 
     # Copy event ref list.
-    for event_ref in family.get_event_ref_list():
-        if event_ref and not event_ref.get_privacy():
-            event = db.get_event_from_handle(event_ref.ref)
-            if event and not event.get_privacy():
-                new_family.add_event_ref(sanitize_event_ref(db, event_ref))
+    new_family.set_event_ref_list(
+        [link for index, link in _public_events(db, family.get_event_ref_list())]
+    )
 
     copy_citation_ref_list(db, family, new_family)
     copy_notes(db, family, new_family)

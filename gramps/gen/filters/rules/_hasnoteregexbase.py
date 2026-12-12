@@ -33,6 +33,7 @@ _ = glocale.translation.gettext
 #
 # -------------------------------------------------------------------------
 from . import Rule
+from ._rule import resolve_link
 
 # -------------------------------------------------------------------------
 #
@@ -59,8 +60,9 @@ class HasNoteRegexBase(Rule):
     allow_regex = True
 
     def apply_to_one(self, db: Database, obj: NoteBase) -> bool:
+        """Search only the notes visible through the active database view."""
         for handle in obj.note_list:
-            note = db.get_note_from_handle(handle)
-            if self.match_substring(0, str(note.text)):
+            note = resolve_link(db.get_note_from_handle, handle)
+            if note is not None and self.match_substring(0, str(note.text)):
                 return True
         return False

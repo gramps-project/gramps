@@ -41,6 +41,7 @@ _ = glocale.translation.gettext
 #
 # -------------------------------------------------------------------------
 from .. import MatchesFilterBase
+from .._rule import resolve_link
 
 
 # -------------------------------------------------------------------------
@@ -65,13 +66,12 @@ class MatchesRepositoryFilter(MatchesFilterBase):
         self.MRF_filt = self.find_filter()
 
     def apply_to_one(self, db: Database, object: Source) -> bool:
+        """Match visible repositories, including those after an unassigned link."""
         if self.MRF_filt is None:
             return False
 
-        repolist = [x.ref for x in object.reporef_list]
-        for repohandle in repolist:
-            # check if repo in repository filter
-            repo = db.get_repository_from_handle(repohandle)
-            if self.MRF_filt.apply_to_one(db, repo):
+        for reference in object.get_reporef_list():
+            repo = resolve_link(db.get_repository_from_handle, reference.ref)
+            if repo is not None and self.MRF_filt.apply_to_one(db, repo):
                 return True
         return False

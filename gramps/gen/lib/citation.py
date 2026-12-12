@@ -29,7 +29,9 @@ Citation object for Gramps.
 # Python modules
 #
 # -------------------------------------------------------------------------
-import logging
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
 
 # -------------------------------------------------------------------------
 #
@@ -37,6 +39,7 @@ import logging
 #
 # -------------------------------------------------------------------------
 from ..const import GRAMPS_LOCALE as glocale
+from ..errors import HandleError
 from .attrbase import SrcAttributeBase
 from .citationbase import IndirectCitationBase
 from .datebase import DateBase
@@ -47,7 +50,8 @@ from .tagbase import TagBase
 
 _ = glocale.translation.gettext
 
-LOG = logging.getLogger(".citation")
+if TYPE_CHECKING:
+    from ..types import AnyHandle, SourceHandle
 
 
 # -------------------------------------------------------------------------
@@ -77,13 +81,13 @@ class Citation(
     CONF_LOW = 1
     CONF_VERY_LOW = 0
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Create a new Citation instance."""
         PrimaryObject.__init__(self)
         MediaBase.__init__(self)  #  7
         NoteBase.__init__(self)  #  6
         DateBase.__init__(self)  #  2
-        self.source_handle = None  #  5
+        self.source_handle: SourceHandle | None = None  #  5
         self.page = ""  #  3
         self.confidence = Citation.CONF_NORMAL  #  4
         SrcAttributeBase.__init__(self)  #  8
@@ -196,7 +200,7 @@ class Citation(
         SrcAttributeBase.unserialize(self, srcattr_list)
         return self
 
-    def _has_handle_reference(self, classname, handle):
+    def _has_handle_reference(self, classname: str, handle: AnyHandle) -> bool:
         """
         Return True if the object has reference to a given handle of given
         primary object type.
@@ -209,13 +213,7 @@ class Citation(
                   this object type.
         :rtype: bool
         """
-        if classname == "Note":
-            return handle in [ref.ref for ref in self.note_list]
-        if classname == "Media":
-            return handle in [ref.ref for ref in self.media_list]
-        if classname == "Source":
-            return handle == self.get_reference_handle()
-        return False
+        return classname == "Source" and handle == self.get_reference_handle()
 
     def _remove_handle_references(self, classname, handle_list):
         """
@@ -304,7 +302,7 @@ class Citation(
             ret += [("Source", self.get_reference_handle())]
         return ret
 
-    def merge(self, acquisition):
+    def merge(self, acquisition: Citation) -> None:
         """
         Merge the content of acquisition into this citation.
 
@@ -326,26 +324,32 @@ class Citation(
         # N.B. a Citation can refer to only one 'Source', so the
         # 'Source' from acquisition cannot be merged in
 
-    def set_confidence_level(self, val):
+    def set_confidence_level(self, val: int) -> None:
         """Set the confidence level."""
         self.confidence = val
 
-    def get_confidence_level(self):
+    def get_confidence_level(self) -> int:
         """Return the confidence level."""
         return self.confidence
 
-    def set_page(self, page):
+    def set_page(self, page: str) -> None:
         """Set the page indicator of the Citation."""
         self.page = page
 
-    def get_page(self):
+    def get_page(self) -> str:
         """Get the page indicator of the Citation."""
         return self.page
 
-    def set_reference_handle(self, val):
+    def set_reference_handle(self, val: SourceHandle | None) -> None:
         """Set the source handle."""
         self.source_handle = val
 
-    def get_reference_handle(self):
+    def get_reference_handle(self) -> SourceHandle | None:
         """Get the source handle."""
+        return self.source_handle
+
+    def require_reference_handle(self) -> SourceHandle:
+        """Require an assigned source when the operation cannot use an empty link."""
+        if not self.source_handle:
+            raise HandleError(_("No source is assigned to this citation."))
         return self.source_handle

@@ -1000,7 +1000,9 @@ class ReviewedImportTest(unittest.TestCase):
         citation = self.db.get_citation_from_handle(
             assertions[0].get_citation_list()[0]
         )
-        media = self.db.get_media_from_handle(citation.get_media_list()[0].ref)
+        media = self.db.get_media_from_handle(
+            citation.get_media_list()[0].require_reference_handle()
+        )
         managed_file = Path(media_path_full(self.db, media.get_path()))
         self.assertEqual(managed_file.read_bytes(), item.path.read_bytes())
         self.assertTrue(item.path.is_file())
@@ -1024,7 +1026,7 @@ class ReviewedImportTest(unittest.TestCase):
             restored_assertion.get_citation_list()[0]
         )
         restored_media = self.db.get_media_from_handle(
-            restored_citation.get_media_list()[0].ref
+            restored_citation.get_media_list()[0].require_reference_handle()
         )
         self.assertEqual(
             Path(media_path_full(self.db, restored_media.get_path())).read_bytes(),
@@ -2987,7 +2989,9 @@ class ReviewedImportTest(unittest.TestCase):
         self.assertEqual(self.db.get_number_of_media(), 1)
         self.assertEqual(len(first.get_media_list()), 1)
         self.assertEqual(first.get_media_list()[0].ref, second.get_media_list()[0].ref)
-        record = self.db.get_media_from_handle(first.get_media_list()[0].ref)
+        record = self.db.get_media_from_handle(
+            first.get_media_list()[0].require_reference_handle()
+        )
         record.set_description("My retained description")
         record.set_privacy(True)
         with DbTxn("Keep local metadata", self.db) as txn:
@@ -3156,7 +3160,7 @@ class ReviewedImportTest(unittest.TestCase):
                     person.get_citation_list()[0]
                 )
                 linked = restored.get_media_from_handle(
-                    citation.get_media_list()[0].ref
+                    citation.get_media_list()[0].require_reference_handle()
                 )
                 self.assertEqual(
                     Path(media_path_full(restored, linked.get_path())).read_bytes(),

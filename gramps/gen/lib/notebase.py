@@ -27,9 +27,18 @@ NoteBase class for Gramps.
 # Python modules
 #
 # -------------------------------------------------------------------------
-import logging
+from __future__ import annotations
 
-LOG = logging.getLogger(".note")
+from collections.abc import Iterable
+from typing import TYPE_CHECKING
+
+# -------------------------------------------------------------------------
+# Gramps modules
+# -------------------------------------------------------------------------
+from .refbase import merge_handles, replace_handle
+
+if TYPE_CHECKING:
+    from ..types import NoteHandle
 
 
 # -------------------------------------------------------------------------
@@ -46,28 +55,28 @@ class NoteBase:
     as a note_list attribute of the NoteBase object.
     """
 
-    def __init__(self, source=None):
+    def __init__(self, source: NoteBase | None = None) -> None:
         """
         Create a new NoteBase, copying from source if not None.
 
         :param source: Object used to initialize the new object
         :type source: NoteBase
         """
-        self.note_list = list(source.note_list) if source else []
+        self.note_list: list[NoteHandle] = list(source.note_list) if source else []
 
-    def serialize(self):
+    def serialize(self) -> list[NoteHandle]:
         """
         Convert the object to a serialized tuple of data.
         """
         return self.note_list
 
-    def unserialize(self, data):
+    def unserialize(self, data: Iterable[NoteHandle]) -> None:
         """
         Convert a serialized tuple of data to an object.
         """
         self.note_list = list(data)
 
-    def add_note(self, handle):
+    def add_note(self, handle: NoteHandle) -> bool:
         """
         Add the :class:`~.note.Note` handle to the list of note handles.
 
@@ -82,7 +91,7 @@ class NoteBase:
         self.note_list.append(handle)
         return True
 
-    def remove_note(self, handle):
+    def remove_note(self, handle: NoteHandle) -> None:
         """
         Remove the specified handle from the list of note handles, and all
         secondary child objects.
@@ -91,12 +100,9 @@ class NoteBase:
                        notes
         :type handle: str
         """
-        if handle in self.note_list:
-            self.note_list.remove(handle)
-        for item in self.get_note_child_list():
-            item.remove_note(handle)
+        self.remove_note_references((handle,))
 
-    def get_note_child_list(self):
+    def get_note_child_list(self) -> list[NoteBase]:
         """
         Return the list of child secondary objects that may refer notes.
 
@@ -110,7 +116,7 @@ class NoteBase:
         """
         return []
 
-    def get_note_list(self):
+    def get_note_list(self) -> list[NoteHandle]:
         """
         Return the list of :class:`~.note.Note` handles associated with the
         object.
@@ -120,7 +126,7 @@ class NoteBase:
         """
         return self.note_list
 
-    def has_note_reference(self, note_handle):
+    def has_note_reference(self, note_handle: NoteHandle) -> bool:
         """
         Return True if the object or any of its child objects has reference
         to this note handle.
@@ -131,39 +137,22 @@ class NoteBase:
                   reference to this note handle.
         :rtype: bool
         """
-        for note_ref in self.note_list:
-            if note_ref == note_handle:
-                return True
-
-        for item in self.get_note_child_list():
-            if item.has_note_reference(note_handle):
-                return True
-
-        return False
-
-    def remove_note_references(self, handle_list):
-        """
-        Remove the specified handles from the list of note handles, and all
-        secondary child objects.
-
-        :param citation_handle_list: The list of note handles to be removed
-        :type handle: list
-        """
-        LOG.debug(
-            "enter remove_note handle: %s self: %s note_list: %s",
-            handle_list,
-            self,
-            self.note_list,
+        return note_handle in self.note_list or any(
+            item.has_note_reference(note_handle) for item in self.get_note_child_list()
         )
-        for handle in handle_list:
-            if handle in self.note_list:
-                LOG.debug("remove handle %s from note_list %s", handle, self.note_list)
-                self.note_list.remove(handle)
-        LOG.debug("get_note_child_list %s", self.get_note_child_list())
-        for item in self.get_note_child_list():
-            item.remove_note_references(handle_list)
 
-    def set_note_list(self, note_list):
+    def remove_note_references(self, handle_list: Iterable[NoteHandle]) -> None:
+        """Remove all occurrences using the same snapshot for every child."""
+        removed = frozenset(handle_list)
+        if not removed:
+            return
+        self.note_list[:] = [
+            handle for handle in self.note_list if handle not in removed
+        ]
+        for item in self.get_note_child_list():
+            item.remove_note_references(removed)
+
+    def set_note_list(self, note_list: list[NoteHandle]) -> None:
         """
         Assign the passed list to be object's list of :class:`~.note.Note`
         handles.
@@ -174,7 +163,7 @@ class NoteBase:
         """
         self.note_list = note_list
 
-    def _merge_note_list(self, acquisition):
+    def _merge_note_list(self, acquisition: NoteBase) -> None:
         """
         Merge the list of notes from acquisition with our own.
 
@@ -182,10 +171,9 @@ class NoteBase:
                             the current note list.
         :rtype acquisition: NoteBase
         """
-        for addendum in acquisition.note_list:
-            self.add_note(addendum)
+        merge_handles(self.note_list, acquisition.note_list)
 
-    def get_referenced_note_handles(self):
+    def get_referenced_note_handles(self) -> list[tuple[str, NoteHandle]]:
         """
         Return the list of (classname, handle) tuples for all referenced notes.
 
@@ -197,7 +185,9 @@ class NoteBase:
         """
         return [("Note", handle) for handle in self.note_list]
 
-    def replace_note_references(self, old_handle, new_handle):
+    def replace_note_references(
+        self, old_handle: NoteHandle, new_handle: NoteHandle
+    ) -> None:
         """
         Replace references to note handles in the list of this object and
         all child objects and merge equivalent entries.
@@ -207,18 +197,8 @@ class NoteBase:
         :param new_handle: The note handle to replace the old one with.
         :type new_handle: str
         """
-        refs_list = self.note_list[:]
-        new_ref = None
-        if new_handle in self.note_list:
-            new_ref = new_handle
-        n_replace = refs_list.count(old_handle)
-        for _ in range(n_replace):
-            idx = refs_list.index(old_handle)
-            if new_ref:
-                self.note_list.pop(idx)
-                refs_list.pop(idx)
-            else:
-                self.note_list[idx] = new_handle
-
+        if old_handle == new_handle:
+            return
+        replace_handle(self.note_list, old_handle, new_handle)
         for item in self.get_note_child_list():
             item.replace_note_references(old_handle, new_handle)

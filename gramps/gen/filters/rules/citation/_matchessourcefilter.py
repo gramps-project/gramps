@@ -34,6 +34,7 @@ _ = glocale.translation.gettext
 #
 # -------------------------------------------------------------------------
 from .. import MatchesFilterBase
+from .._rule import resolve_link
 
 # -------------------------------------------------------------------------
 #
@@ -69,9 +70,9 @@ class MatchesSourceFilter(MatchesFilterBase):
         self.MRF_filt = self.find_filter()
 
     def apply_to_one(self, db: Database, object: Citation) -> bool:
+        """Never pass a missing source into a nested filter."""
         if self.MRF_filt is None:
             return False
 
-        source_handle = object.source_handle
-        source = db.get_source_from_handle(source_handle)
-        return self.MRF_filt.apply_to_one(db, source)
+        source = resolve_link(db.get_source_from_handle, object.source_handle)
+        return source is not None and self.MRF_filt.apply_to_one(db, source)

@@ -2372,13 +2372,19 @@ class PersonWorkspaceView(NavigationView):
                         self.text(_("Private shared media record")), False, False, 0
                     )
                 row.pack_start(
-                    self.detail_links(database, [("Media", ref.ref)]), False, False, 0
+                    self.detail_links(database, [("Media", media.handle)]),
+                    False,
+                    False,
+                    0,
                 )
             else:
                 row.pack_start(
                     self.text(_("Linked media unavailable")), False, False, 0
                 )
-                row.pack_start(event_field(_("Media handle"), ref.ref), False, False, 0)
+                if ref.ref:
+                    row.pack_start(
+                        event_field(_("Media handle"), ref.ref), False, False, 0
+                    )
             rectangle = ref.get_rectangle()
             crop = (
                 _("Whole image")

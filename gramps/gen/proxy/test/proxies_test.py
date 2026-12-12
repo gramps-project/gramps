@@ -23,8 +23,47 @@ Unittest that tests person-specific filter rules
 """
 
 import unittest
+from tempfile import TemporaryDirectory
 from typing import ClassVar
+from unittest.mock import patch
 
+from ...db import DbTxn
+from ...db.utils import make_database
+from ...filters._genericfilter import GenericCitationFilter
+from ...filters.rules.citation import (
+    HasSourceIdOf,
+    HasSourceNoteRegexp,
+    RegExpSourceIdOf,
+)
+from ...filters.rules.person import HasSourceOf, HasTextMatchingSubstringOf
+from ...lib import (
+    Attribute,
+    ChildRef,
+    Citation,
+    Event,
+    EventRef,
+    Family,
+    Note,
+    PersonRef,
+    Place,
+    PlaceRef,
+    RepoRef,
+    Repository,
+    Source,
+    SrcAttribute,
+    StyledText,
+    StyledTextTag,
+    StyledTextTagType,
+)
+from ...types import (
+    CitationHandle,
+    EventHandle,
+    MediaHandle,
+    NoteHandle,
+    PersonHandle,
+    PlaceHandle,
+    SourceHandle,
+)
 from ...utils.unittest import load_example_tree
 from ...lib.person import Person
 from ...lib.json_utils import remove_object
@@ -110,6 +149,259 @@ class PrivateProxyTest(unittest.TestCase):
         # Unfiltered person has three attributes
         person = self.db.basedb.get_person_from_handle(handle)
         self.assertTrue(len(person.attribute_list) == 3)
+
+
+# -------------------------------------------------------------------------
+# EvidenceProjectionTest
+# -------------------------------------------------------------------------
+class EvidenceProjectionTest(unittest.TestCase):
+    """Use a disposable tree with both public and private evidence paths."""
+
+    def setUp(self) -> None:
+        """Connect two people to a public index through different visibility levels."""
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.db = make_database("sqlite")
+        self.db.load(folder.name)
+        self.addCleanup(self.db.close)
+        self.visible = Source()
+        self.visible.set_title("Fictional civil index")
+        self.hidden = Source()
+        self.hidden.set_privacy(True)
+        self.listing = Citation()
+        self.restricted = Citation()
+        self.person = Person()
+        self.secondary = Person()
+        self.private_note = Note()
+        self.private_note.set_privacy(True)
+        self.public_note = Note()
+        self.public_note.set("Fictional text")
+        with DbTxn("Fictional evidence projection", self.db) as transaction:
+            self.db.add_note(self.private_note, transaction)
+            self.db.add_note(self.public_note, transaction)
+            repository = Repository()
+            self.db.add_repository(repository, transaction)
+            link = RepoRef()
+            link.ref = repository.handle
+            link.set_note_list([self.private_note.handle, self.public_note.handle])
+            self.visible.add_repo_reference(link)
+            private_field = SrcAttribute()
+            private_field.set_privacy(True)
+            private_field.set_value("restricted index text")
+            self.visible.add_attribute(private_field)
+            self.db.add_source(self.visible, transaction)
+            self.db.add_source(self.hidden, transaction)
+            self.listing.set_page("Fictional page 41")
+            self.listing.set_reference_handle(self.visible.handle)
+            self.restricted.set_reference_handle(self.hidden.handle)
+            self.db.add_citation(self.listing, transaction)
+            self.db.add_citation(self.restricted, transaction)
+            self.person.add_citation(self.listing.handle)
+            self.person.add_citation(self.restricted.handle)
+            detail = Attribute()
+            detail.set_privacy(True)
+            detail.set_value("restricted owner text")
+            detail.add_citation(self.listing.handle)
+            self.secondary.add_attribute(detail)
+            self.db.add_person(self.person, transaction)
+            self.db.add_person(self.secondary, transaction)
+        self.public = PrivateProxyDb(self.db)
+
+    def test_nested_iteration_and_backlinks_match_direct_lookups(self) -> None:
+        """A private attachment must not imply that its owner has public evidence."""
+        people = {person.handle: person for person in self.public.iter_people()}
+        self.assertFalse(people[self.secondary.handle].get_attribute_list())
+        self.assertEqual(
+            people[self.person.handle].get_citation_list(), [self.listing.handle]
+        )
+        self.assertEqual(
+            list(self.public.find_backlink_handles(self.listing.handle, ["Person"])),
+            [("Person", self.person.handle)],
+        )
+        self.assertFalse(
+            list(self.public.find_backlink_handles(self.restricted.handle))
+        )
+        self.assertEqual(
+            len(list(self.db.find_backlink_handles(self.listing.handle))), 2
+        )
+        (source,) = self.public.iter_sources()
+        self.assertFalse(source.get_attribute_list())
+        self.assertEqual(
+            source.reporef_list[0].get_note_list(), [self.public_note.handle]
+        )
+        self.assertEqual(len(self.visible.reporef_list[0].get_note_list()), 2)
+        self.assertFalse(
+            list(self.public.find_backlink_handles(self.private_note.handle))
+        )
+
+    def test_private_sources_are_hidden_on_all_citation_paths(self) -> None:
+        """A public citation cannot expose its private source through a second API."""
+        self.assertIsNone(self.public.get_citation_from_handle(self.restricted.handle))
+        self.assertIsNone(
+            self.public.get_citation_from_gramps_id(self.restricted.gramps_id)
+        )
+        self.assertIsNone(self.public.get_raw_citation_data(self.restricted.handle))
+        self.assertFalse(self.public.has_citation_handle(self.restricted.handle))
+        self.assertEqual(self.public.get_number_of_citations(), 1)
+        self.assertEqual(self.public.get_citation_handles(), [self.listing.handle])
+        self.assertEqual(
+            [item.handle for item in self.public.iter_citations()],
+            [self.listing.handle],
+        )
+        self.assertEqual(self.db.get_number_of_citations(), 2)
+
+    def test_identifiers_and_cursors_respect_visibility(self) -> None:
+        """A hidden source cannot be enumerated through a secondary index."""
+        self.assertEqual(self.public.get_source_gramps_ids(), [self.visible.gramps_id])
+        self.assertEqual(
+            self.public.get_citation_gramps_ids(), [self.listing.gramps_id]
+        )
+        self.assertFalse(self.public.has_citation_gramps_id(self.restricted.gramps_id))
+        self.assertTrue(self.public.has_citation_gramps_id(self.listing.gramps_id))
+        self.assertIsNone(self.public.citation_map[self.restricted.handle])
+        with self.public.get_citation_cursor() as cursor:
+            self.assertEqual([handle for handle, data in cursor], [self.listing.handle])
+        with patch.object(self.db, "find_initial_person", return_value=self.secondary):
+            self.assertFalse(self.public.find_initial_person().get_attribute_list())
+
+    def test_note_links_are_projected_without_following_cycles(self) -> None:
+        """Keep public, external and self links; remove hidden targets and stale links."""
+        links = [
+            "gramps://Note/handle/" + self.public_note.handle,
+            "gramps://Source/handle/" + self.visible.handle,
+            "https://example.invalid/fictional",
+            "gramps://Note/handle/" + self.private_note.handle,
+            "gramps://Citation/handle/" + self.restricted.handle,
+            "gramps://Person/handle/missing",
+        ]
+        tags = [StyledTextTag(StyledTextTagType.LINK, link, [(0, 3)]) for link in links]
+        self.public_note.set_styledtext(StyledText("Fictional text", tags))
+        with DbTxn("Fictional note links", self.db) as transaction:
+            self.db.commit_note(self.public_note, transaction)
+        for note in (
+            self.public.get_note_from_handle(self.public_note.handle),
+            self.public.get_note_from_gramps_id(self.public_note.gramps_id),
+            next(self.public.iter_notes()),
+        ):
+            assert note is not None
+            self.assertEqual(
+                [tag.value for tag in note.get_styledtext().get_tags()], links[:3]
+            )
+            self.assertEqual(note.get(), "Fictional text")
+        self.assertFalse(
+            list(self.public.find_backlink_handles(self.private_note.handle))
+        )
+        self.assertEqual(
+            len(self.db.get_note_from_handle(self.public_note.handle).get_links()), 6
+        )
+
+    def test_private_enclosures_and_missing_links_preserve_public_events(self) -> None:
+        """Keep the original birth association even after earlier events disappear."""
+        hidden_place, visible_place, town = Place(), Place(), Place()
+        hidden_place.set_privacy(True)
+        event, hidden_event = Event(), Event()
+        hidden_event.set_privacy(True)
+        with DbTxn("Fictional linked places", self.db) as transaction:
+            self.db.add_place(hidden_place, transaction)
+            self.db.add_place(visible_place, transaction)
+            for handle in (
+                hidden_place.handle,
+                PlaceHandle("absent"),
+                visible_place.handle,
+            ):
+                parent = PlaceRef()
+                parent.ref = handle
+                town.add_placeref(parent)
+            self.db.add_place(town, transaction)
+            event.set_place_handle(hidden_place.handle)
+            self.db.add_event(event, transaction)
+            self.db.add_event(hidden_event, transaction)
+        clean = self.public.get_place_from_handle(town.handle)
+        self.assertEqual(
+            [link.ref for link in clean.get_placeref_list()], [visible_place.handle]
+        )
+        self.assertFalse(list(self.public.find_backlink_handles(hidden_place.handle)))
+        refs = [EventRef() for _ in range(4)]
+        refs[1].ref = EventHandle("missing")
+        refs[2].ref = hidden_event.handle
+        refs[3].ref = event.handle
+        self.person.set_event_ref_list(refs)
+        self.person.set_birth_ref(refs[3])
+        self.person.set_death_ref(refs[2])
+        self.person.set_person_ref_list([PersonRef()])
+        with patch.object(self.db, "iter_people", return_value=[self.person]):
+            person = next(self.public.iter_people())
+        self.assertEqual(
+            [link.ref for link in person.get_event_ref_list()], [event.handle]
+        )
+        self.assertIs(person.get_birth_ref(), person.get_event_ref_list()[0])
+        self.assertIsNone(person.get_death_ref())
+        self.assertFalse(person.get_person_ref_list())
+        family = Family()
+        family.set_event_ref_list(refs)
+        family.set_father_handle(PersonHandle("missing"))
+        child = ChildRef()
+        child.ref = self.person.handle
+        family.set_child_ref_list([ChildRef(), child])
+        with patch.object(self.db, "iter_families", return_value=[family]):
+            projected = next(self.public.iter_families())
+        self.assertEqual(
+            [ref.ref for ref in projected.get_child_ref_list()], [self.person.handle]
+        )
+        self.assertEqual(
+            [ref.ref for ref in projected.get_event_ref_list()], [event.handle]
+        )
+        self.assertIsNone(projected.get_father_handle())
+
+    def test_source_id_filter_uses_citation_namespace(self) -> None:
+        """The optimiser must not intersect citation candidates with source handles."""
+        query = GenericCitationFilter()
+        query.add_rule(HasSourceIdOf([self.visible.gramps_id]))
+        self.assertEqual(list(query.apply(self.db)), [self.listing.handle])
+        self.assertEqual(list(query.apply(self.public)), [self.listing.handle])
+        hidden = GenericCitationFilter()
+        hidden.add_rule(HasSourceIdOf([self.hidden.gramps_id]))
+        self.assertEqual(list(hidden.apply(self.db)), [self.restricted.handle])
+        self.assertFalse(list(hidden.apply(self.public)))
+
+    def test_incomplete_links_do_not_hide_later_matches(self) -> None:
+        """Missing links do not mutate owners or stand in for visible evidence."""
+        name = self.secondary.get_primary_name()
+        name.set_citation_list([CitationHandle("missing"), self.listing.handle])
+        rule = HasSourceOf([self.visible.gramps_id])
+        rule.prepare(self.db, None)
+        self.assertTrue(rule.apply_to_one(self.db, self.secondary))
+        self.assertFalse(self.secondary.get_citation_list())
+        citation = Citation()
+        source_id = RegExpSourceIdOf(["S"])
+        self.assertFalse(source_id.apply_to_one(self.db, citation))
+        citation.set_reference_handle(SourceHandle("missing"))
+        self.assertFalse(source_id.apply_to_one(self.db, citation))
+        self.visible.set_note_list([NoteHandle("missing"), self.public_note.handle])
+        notes = HasSourceNoteRegexp(["Fictional"])
+        with patch.object(self.db, "get_source_from_handle", return_value=self.visible):
+            self.assertTrue(notes.apply_to_one(self.db, self.listing))
+
+    def test_search_cache_is_scoped_and_never_promotes_private_details(self) -> None:
+        """A miss must not scan all backlinks or leak hidden terms across views."""
+        search = HasTextMatchingSubstringOf(["restricted index text", "0"])
+        with patch.object(self.public, "find_backlink_handles") as backlinks:
+            search.prepare(self.public, None)
+            backlinks.assert_not_called()
+        self.assertFalse(search.person_map)
+        with patch.object(
+            self.public, "get_media_from_handle", return_value=None
+        ) as media:
+            for _ in range(3):
+                self.assertFalse(search.search_media(MediaHandle("missing")))
+            media.assert_called_once()
+        search.reset()
+        search.prepare(self.db, None)
+        self.assertEqual(search.person_map, {self.person.handle, self.secondary.handle})
+        search.reset()
+        public_search = HasTextMatchingSubstringOf(["Fictional page 41", "0"])
+        public_search.prepare(self.public, None)
+        self.assertEqual(public_search.person_map, {self.person.handle})
 
 
 class LivingProxyTest(unittest.TestCase):

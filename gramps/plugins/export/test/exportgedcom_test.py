@@ -61,6 +61,9 @@ from gramps.gen.lib import (
     MediaRef,
     Note,
     Person,
+    StyledText,
+    StyledTextTag,
+    StyledTextTagType,
     Tag,
 )
 from gramps.gen.proxy import PrivateProxyDb
@@ -702,14 +705,33 @@ class PortableGedcomTest(unittest.TestCase):
         self.assertIn("DNA", self.messages.getvalue())
 
     def test_filtered_non_dna_bookmarks_still_export(self) -> None:
-        """Empty DNA tables do not break an otherwise filtered bookmarked tree."""
+        """The companion keeps public bookmarks without exposing private targets."""
         person = Person()
+        private = Person()
+        private.set_privacy(True)
+        note = Note()
         with DbTxn("Synthetic bookmark", self.database) as transaction:
             handle = self.database.add_person(person, transaction)
+            hidden = self.database.add_person(private, transaction)
+            tag = StyledTextTag(
+                StyledTextTagType.LINK, "gramps://Person/handle/" + hidden, [(0, 4)]
+            )
+            note.set_styledtext(StyledText("Test reference", [tag]))
+            self.database.add_note(note, transaction)
+            person.add_note(note.handle)
+            self.database.commit_person(person, transaction)
         self.database.bookmarks.append(handle)
         options = Mock()
         options.get_filtered_database.return_value = PrivateProxyDb(self.database)
-        self.export(options)
+        self.database.bookmarks.append(hidden)
+        xml = self.package_xml(self.export(options))
+        self.assertEqual(
+            [node.get("hlink") for node in xml.findall(".//{*}bookmark")],
+            ["_" + handle],
+        )
+        self.assertNotIn(hidden, ET.tostring(xml, encoding="unicode"))
+        self.assertNotIn(hidden, self.filename.read_text(encoding="utf-8"))
+        self.assertEqual(self.database.bookmarks.get(), [handle, hidden])
 
     def test_repeated_exports_preserve_previous_media(self) -> None:
         """Re-exporting uses a new companion and keeps previous copies intact."""

@@ -29,6 +29,7 @@
 #
 # -------------------------------------------------------------------------
 from ._hastextmatchingsubstringof import HasTextMatchingSubstringOf
+from ....db import DbReadBase
 
 
 # -------------------------------------------------------------------------
@@ -43,15 +44,9 @@ class HasTextMatchingRegexpOf(HasTextMatchingSubstringOf):
     def __init__(self, list, use_regex=False, use_case=False):
         HasTextMatchingSubstringOf.__init__(self, list, use_regex, use_case)
 
-    def prepare(self, db, user):
-        self.db = db
-        self.person_map = set()
-        self.event_map = set()
-        self.source_map = set()
-        self.repo_map = set()
-        self.family_map = set()
-        self.place_map = set()
-        self.media_map = set()
+    def prepare(self, db: DbReadBase, user: object) -> None:
+        """Keep legacy expression scope while using the shared search caches."""
+        self._init_maps(db)
         self.case_sensitive = False
         self.regexp_match = True
         self.cache_sources()

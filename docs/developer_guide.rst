@@ -282,6 +282,45 @@ The service may receive the diagram even if the response is discarded. The
 provider describes a 24-hour link and up to seven days of storage. Only the
 mock transport was exercised; no live upload was made in development.
 
+Local registration index review
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``FreeBMDIndex.load(path)`` in ``gramps.gen.utils.recordsearch`` reads a
+regular file on a worker. The desktop accepts one UTF-8 CSV or TSV, optional
+BOM, up to 256 KiB, 2–32 distinct headings and 1–50 complete result rows.
+These are desktop input limits, not a guarantee about every provider layout.
+The user supplies the file; there is no remote FreeBMD request or inferred
+column schema. A GEDCOM download belongs in the existing importer.
+
+``index.compare(name, given=None)`` takes zero-based column positions and
+returns a ``SearchPage``. A row identifier hashes the heading/value pairs.
+Its version also covers the ordered name mapping, so swapping identical
+values in different roles requires a new decision. Reordering the columns
+with the same mapping does not. Identical rows collapse within the page.
+Only names enter screening. The reference shows populated fields as plain
+text, not a URL. The selected file path is not part of the evidence.
+``SearchReview.cite`` rechecks the active person and revision, then writes
+a private source, low-confidence citation and person link in one transaction.
+It neither verifies the underlying record nor infers a life event.
+
+Evidence and private-data exclusion
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``CitationBase.get_citation_list()`` exposes the direct, live list.
+``get_all_citation_lists()`` returns a detached, depth-first snapshot;
+shared children contribute once per path, but cycles are not followed.
+Removing references snapshots the requested handles before mutating lists.
+Media regions and repository call numbers remain distinct when relinking.
+
+``PrivateProxyDb`` projects records before returning them to callers. A
+citation needs a visible source. Backlinks must survive in the projected
+owner; source ID filters compare source handles, not citation handles.
+An internal link in a public note loses its destination if the target is
+unavailable. The text remains public. This is an export and reporting view,
+not a permissions boundary for plug-ins with access to the underlying tree.
+Filtered native recovery still refuses trees containing DNA data rather
+than silently dropping it or consulting unfiltered identifiers.
+
 Public catalogue queries
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -548,6 +587,7 @@ Run tests from the repository root with the existing GTK environment and
 set absolute process-local paths before importing Gramps. For example::
 
     $env:GDK_BACKEND = 'win32'
+    $env:GSETTINGS_BACKEND = 'memory'
     $env:GRAMPSHOME = Join-Path $PWD ('build/test-' + [guid]::NewGuid())
     $env:XDG_CONFIG_HOME = Join-Path $env:GRAMPSHOME 'config'
     $env:XDG_DATA_HOME = Join-Path $env:GRAMPSHOME 'data'

@@ -27,16 +27,61 @@ Base Reference class for Gramps.
 #
 # -------------------------------------------------------------------------
 from abc import ABCMeta, abstractmethod
+from collections.abc import Iterable
 from typing import TYPE_CHECKING, Generic, TypeVar
 
 from ..const import GRAMPS_LOCALE as glocale
 from ..errors import HandleError
+from .const import EQUAL, IDENTICAL
 
 if TYPE_CHECKING:
     from ..types import AnyHandle
+    from .mediaref import MediaRef
+    from .reporef import RepoRef
 
 _ = glocale.translation.gettext
 ReferenceHandle = TypeVar("ReferenceHandle", bound="AnyHandle")
+LinkedReference = TypeVar("LinkedReference", "MediaRef", "RepoRef")
+
+
+def merge_handles(
+    target: list[ReferenceHandle], incoming: Iterable[ReferenceHandle]
+) -> None:
+    """Append new links in encounter order without changing existing positions."""
+    present = {handle for handle in target if isinstance(handle, str)}
+    for handle in incoming:
+        if isinstance(handle, str):
+            if handle in present:
+                continue
+            present.add(handle)
+        elif handle in target:
+            continue
+        target.append(handle)
+
+
+def replace_handle(
+    handles: list[ReferenceHandle], old: ReferenceHandle, new: ReferenceHandle
+) -> None:
+    """Retain a destination's position or replace the first old link in place."""
+    if old == new or old not in handles:
+        return
+    if new not in handles:
+        handles[handles.index(old)] = new
+    handles[:] = [handle for handle in handles if handle != old]
+
+
+def merge_equivalent(
+    candidates: Iterable[LinkedReference], link: LinkedReference
+) -> bool:
+    """Merge only matching media regions or repository call numbers and media."""
+    for candidate in candidates:
+        equivalent = candidate.is_equivalent(link)
+        if equivalent == IDENTICAL:
+            return True
+        if equivalent == EQUAL:
+            candidate.merge(link)
+            return True
+    return False
 
 
 # -------------------------------------------------------------------------

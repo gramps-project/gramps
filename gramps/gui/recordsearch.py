@@ -25,6 +25,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 from threading import BoundedSemaphore, Event, Thread
 from time import monotonic
 from typing import TYPE_CHECKING, Any
@@ -60,6 +61,7 @@ from gramps.gen.utils.recordsearch import (
     KEYED_METHODS,
     PAGE_SIZE,
     CatalogueKey,
+    FreeBMDIndex,
     SearchHit,
     SearchPage,
     SearchQuery,
@@ -171,15 +173,19 @@ def _clear(container: Gtk.Container) -> None:
 def _fetch(
     target: ReferenceType[RecordSearch],
     token: Event,
-    query: SearchQuery | str,
+    query: SearchQuery | str | Path,
     offset: int,
     access: CatalogueKey | None = None,
 ) -> None:
-    """Run the network operation without accessing GTK, a tree or a session."""
-    page = None
+    """Read a single file or service reply without accessing GTK or the tree."""
+    page: SearchPage | FreeBMDIndex | None = None
     error = ""
     try:
-        if isinstance(query, str):
+        if token.is_set():
+            return
+        if isinstance(query, Path):
+            page = FreeBMDIndex.load(query)
+        elif isinstance(query, str):
             page = load_participants(query, token)
         elif access is None:
             page = search_records(query, offset, token)
@@ -188,7 +194,11 @@ def _fetch(
     except ValidationError as failure:
         error = str(failure)
     except Exception:
-        error = _("Search could not be completed. No records were changed.")
+        error = (
+            _("The index file could not be read. No records were changed.")
+            if isinstance(query, Path)
+            else _("Search could not be completed. No records were changed.")
+        )
     finally:
         _WORKERS.release()
     if not token.is_set():
@@ -198,7 +208,7 @@ def _fetch(
 def _deliver(
     target: ReferenceType[RecordSearch],
     token: Event,
-    page: SearchPage | None,
+    page: SearchPage | FreeBMDIndex | None,
     error: str,
 ) -> bool:
     """Resolve the widget only on the GTK thread."""
@@ -229,20 +239,14 @@ class RecordSearch(Gtk.Box):
         self.offset = 0
         self.cursors: dict[int, str] = {}
         self.rows: list[tuple[SearchHit, dict[str, Any], str]] = []
-        self.pack_start(_label(_("Search public records"), True), False, False, 0)
-        self.pack_start(
-            _label(
-                _(
-                    "Enter only details you may share. No tree fields are filled in or uploaded. Do not enter private, living-person or restricted information."
-                )
-            ),
-            False,
-            False,
-            0,
-        )
+        self.chooser: Gtk.FileChooserDialog | None = None
+        self.pack_start(_label(_("Find and compare records"), True), False, False, 0)
+        self.instructions = _label("")
+        self.pack_start(self.instructions, False, False, 0)
         self.method = _combo(_("Search service"))
         for code, title in _METHODS.items():
             self.method.append(code, title)
+        self.method.append("freebmd", _("FreeBMD · local CSV or TSV"))
         self.pack_start(self.method, False, False, 0)
         self.fields = _actions()
         self.pack_start(self.fields, False, False, 0)
@@ -250,11 +254,13 @@ class RecordSearch(Gtk.Box):
         self.key_field: tuple[str, Gtk.Entry] | None = None
         self.access_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.pack_start(self.access_box, False, False, 0)
+        self.network = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.pack_start(self.network, False, False, 0)
         self.consent = Gtk.CheckButton()
         self.consent.set_size_request(-1, 44)
         self.consent_text = _label("")
         self.consent.add(self.consent_text)
-        self.pack_start(self.consent, False, False, 0)
+        self.network.pack_start(self.consent, False, False, 0)
         bar = _actions()
         self.search = _button(_("Search"), self.cb_search, 0)
         self.search.get_style_context().add_class("suggested-action")
@@ -264,7 +270,7 @@ class RecordSearch(Gtk.Box):
         bar.add(self.search)
         bar.add(self.cancel)
         bar.add(_button(_("Clear search"), self.cb_clear))
-        self.pack_start(bar, False, False, 0)
+        self.network.pack_start(bar, False, False, 0)
         self.status = _label("")
         self.status.get_accessible().set_role(Atk.Role.STATUSBAR)
         self.pack_start(self.status, False, False, 0)
@@ -306,6 +312,7 @@ class RecordSearch(Gtk.Box):
     def cb_destroy(self, widget: Gtk.Widget) -> None:
         """Detach listeners and prevent late requests from reaching another tree."""
         self.closed = True
+        self.close_chooser()
         self.clear_key()
         self.cursors.clear()
         if self.token is not None:
@@ -318,8 +325,14 @@ class RecordSearch(Gtk.Box):
         self.rows.clear()
 
     def cb_unmap(self, widget: Gtk.Widget) -> None:
-        """Forget authenticated searches when the researcher leaves this panel."""
-        if self.key_field and not self.closed:
+        """Forget local downloads and authenticated searches on leaving the panel."""
+        if self.closed:
+            return
+        if self.method.get_active_id() == "freebmd":
+            self.close_chooser()
+            _clear(self.access_box)
+            self.invalidate("")
+        elif self.key_field:
             self.clear_key()
             self.invalidate("")
 
@@ -375,6 +388,7 @@ class RecordSearch(Gtk.Box):
 
     def cb_method(self, combo: Gtk.ComboBoxText) -> None:
         """Create only the fields submitted for this exact search method."""
+        self.close_chooser()
         self.clear_key()
         self.key_field = None
         _clear(self.access_box)
@@ -382,6 +396,24 @@ class RecordSearch(Gtk.Box):
         _clear(self.fields)
         self.entries.clear()
         method = combo.get_active_id()
+        self.network.set_no_show_all(method == "freebmd")
+        if method == "freebmd":
+            self.network.hide()
+            self.instructions.set_text(
+                _(
+                    "Choose one downloaded FreeBMD CSV or TSV with headings and up to 50 results. Nothing is sent. Registration periods and districts do not establish birth or death dates or places."
+                )
+            )
+            self.fields.add(_button(_("Choose results file"), self.cb_choose_file))
+            self.fields.add(_button(_("Clear file"), self.cb_clear))
+            self.fields.show_all()
+            return
+        self.network.show_all()
+        self.instructions.set_text(
+            _(
+                "Enter only details you may share. No tree fields are filled in or uploaded. Do not enter private, living-person or restricted information."
+            )
+        )
         if method not in _METHODS:
             return
         names = {
@@ -439,7 +471,127 @@ class RecordSearch(Gtk.Box):
     def cb_clear(self, button: Gtk.Button) -> None:
         """Remove search fields, consent and all provider content."""
         self.cb_method(self.method)
-        self.entries["terms"].grab_focus()
+        self.entries.get("terms", self.method).grab_focus()
+
+    def close_chooser(self) -> None:
+        """Retire a file selection belonging to an earlier person or tree."""
+        chooser, self.chooser = self.chooser, None
+        if chooser is not None:
+            chooser.destroy()
+
+    def cb_choose_file(self, button: Gtk.Button) -> None:
+        """Open the file picker only after an explicit request."""
+        if self.closed or self.chooser or self.method.get_active_id() != "freebmd":
+            return
+        parent = self.get_toplevel()
+        chooser = Gtk.FileChooserDialog(
+            title=_("Choose FreeBMD results"),
+            transient_for=parent if isinstance(parent, Gtk.Window) else None,
+            action=Gtk.FileChooserAction.OPEN,
+            modal=True,
+        )
+        chooser.set_local_only(True)
+        chooser.add_buttons(
+            _("_Cancel"), Gtk.ResponseType.CANCEL, _("_Open"), Gtk.ResponseType.OK
+        )
+        formats = Gtk.FileFilter()
+        formats.set_name(_("CSV and tab-separated results"))
+        for pattern in ("*.csv", "*.CSV", "*.tsv", "*.TSV", "*.txt", "*.TXT"):
+            formats.add_pattern(pattern)
+        chooser.add_filter(formats)
+        chooser.connect("response", self.cb_file_chosen)
+        self.chooser = chooser
+        chooser.show()
+
+    def cb_file_chosen(self, chooser: Gtk.FileChooserDialog, response: int) -> None:
+        """Preserve the previous comparison on cancellation, never on replacement."""
+        if self.closed or self.chooser is None or chooser is not self.chooser:
+            return
+        path = self.chooser.get_filename() if response == Gtk.ResponseType.OK else None
+        self.close_chooser()
+        if not path or self.method.get_active_id() != "freebmd":
+            return
+        _clear(self.access_box)
+        self.invalidate("")
+        self.context = self.scope()
+        if not _WORKERS.acquire(blocking=False):
+            self.status.set_text(
+                _("A previous search is still finishing. Try again shortly.")
+            )
+            return
+        self.start_loading(Path(path))
+
+    def show_columns(self, table: FreeBMDIndex) -> None:
+        """Let the researcher assign names rather than guessing a file schema."""
+        self.status.set_text(_("Select the name columns, then compare the results."))
+        fields = _actions()
+        choices = []
+        for optional, title in enumerate(
+            (_("Full name or surname"), _("Given names (if separate)"))
+        ):
+            column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            combo = _combo(title)
+            combo.append("", _("Not separate") if optional else _("Choose a column"))
+            for index, heading in enumerate(table.headings):
+                combo.append(str(index), heading)
+            combo.set_active(0)
+            combo.connect("changed", self.cb_column)
+            caption = _label(title)
+            caption.set_mnemonic_widget(combo)
+            column.pack_start(caption, False, False, 0)
+            column.pack_start(combo, False, False, 0)
+            fields.add(column)
+            choices.append(combo)
+        self.access_box.pack_start(fields, False, False, 0)
+        compare = _button(
+            _("Compare results"), self.cb_compare, table, self.scope(), *choices
+        )
+        self.access_box.pack_start(compare, False, False, 0)
+        self.access_box.show_all()
+        choices[0].grab_focus()
+
+    def cb_column(self, combo: Gtk.ComboBoxText) -> None:
+        """Discard reviews and confirmations if the name mapping changes."""
+        self.invalidate("")
+
+    def cb_compare(
+        self,
+        button: Gtk.Button,
+        table: FreeBMDIndex,
+        original: tuple[Any, PersonHandle | None],
+        name: Gtk.ComboBoxText,
+        given: Gtk.ComboBoxText,
+    ) -> None:
+        """Screen this immutable snapshot without constructing a network request."""
+        if (
+            self.closed
+            or not button.is_ancestor(self.access_box)
+            or self.method.get_active_id() != "freebmd"
+        ):
+            return
+        self.invalidate("")
+        try:
+            database, active = self.scope()
+            if original != (database, active):
+                _clear(self.access_box)
+                self.status.set_text(_("Selection changed. Reopen the index file."))
+                return
+            name_id, given_id = name.get_active_id(), given.get_active_id()
+            if not name_id:
+                raise ValidationError(_("Choose the full name or surname column."))
+            page = table.compare(int(name_id), int(given_id) if given_id else None)
+            self.review = SearchReview.capture(database, active) if active else None
+        except ValidationError as failure:
+            self.status.set_text(str(failure))
+            return
+        except Exception:
+            self.invalidate(
+                _("The selected record could not be read. No records were changed.")
+            )
+            return
+        self.context = database, active
+        self.page = page
+        self.render()
 
     def cb_edit(self, entry: Gtk.Entry) -> None:
         """Do not transfer previous consent to new data."""
@@ -464,6 +616,7 @@ class RecordSearch(Gtk.Box):
         if self.token is not None:
             self.token.set()
         self.token = self.review = self.context = self.page = None
+        self.offset = 0
         self.cursors.clear()
         self.listing = None
         self.selection = ""
@@ -492,7 +645,12 @@ class RecordSearch(Gtk.Box):
 
     def cb_search(self, button: Gtk.Button, offset: int) -> None:
         """Snapshot the local review on GTK; send only the separate query."""
-        if self.closed or self.token is not None or not self.consent.get_active():
+        if (
+            self.closed
+            or self.token is not None
+            or self.method.get_active_id() not in _METHODS
+            or not self.consent.get_active()
+        ):
             return
         try:
             if not offset:
@@ -575,7 +733,7 @@ class RecordSearch(Gtk.Box):
         self.render()
 
     def start_loading(
-        self, query: SearchQuery | str, access: CatalogueKey | None = None
+        self, query: SearchQuery | str | Path, access: CatalogueKey | None = None
     ) -> None:
         """Use a reserved worker for one request, never an automatic follow-up."""
         self.token, self.page = Event(), None
@@ -585,9 +743,12 @@ class RecordSearch(Gtk.Box):
         self.all_results.hide()
         self.search.set_sensitive(False)
         self.cancel.set_sensitive(True)
-        self.status.set_text(
-            _("Loading participants…") if self.listing else _("Searching…")
-        )
+        if isinstance(query, Path):
+            self.status.set_text(_("Reading index locally…"))
+        else:
+            self.status.set_text(
+                _("Loading participants…") if self.listing else _("Searching…")
+            )
         try:
             Thread(
                 target=_fetch,
@@ -618,13 +779,18 @@ class RecordSearch(Gtk.Box):
         )
         return False
 
-    def finish(self, token: Event, page: SearchPage | None, error: str) -> None:
+    def finish(
+        self, token: Event, page: SearchPage | FreeBMDIndex | None, error: str
+    ) -> None:
         """Receive one still-current result from the worker."""
         if token is not self.token or token.is_set() or not self.current():
             return
         self.token = None
         self.cancel.set_sensitive(False)
-        self.search.set_sensitive(True)
+        if isinstance(page, FreeBMDIndex):
+            self.show_columns(page)
+            return
+        self.search.set_sensitive(self.consent.get_active())
         self.page = page
         if page is None:
             if self.listing:
@@ -793,12 +959,22 @@ class RecordSearch(Gtk.Box):
             comparison.add(self.column(self.review.local))
         comparison.add(self.column(hit.record))
         self.detail.pack_start(comparison, False, False, 0)
-        link = _link(hit.locator, _("Inspect original listing"))
-        self.detail.pack_start(link, False, False, 0)
+        if hit.local_index:
+            self.detail.pack_start(
+                _label(_("Index row · private citation preview"), True), False, False, 0
+            )
+            reference = _label(hit.locator)
+            reference.set_selectable(True)
+            self.detail.pack_start(reference, False, False, 0)
+        else:
+            link = _link(hit.locator, _("Inspect original listing"))
+            self.detail.pack_start(link, False, False, 0)
         if self.review is None:
             self.detail.pack_start(
                 _label(
-                    _(
+                    _("Select a person and reopen the file to compare or cite a row.")
+                    if hit.local_index
+                    else _(
                         "Select a person and search again to compare or cite this result."
                     )
                 ),
@@ -819,6 +995,10 @@ class RecordSearch(Gtk.Box):
             self.detail.pack_start(
                 _label(
                     _(
+                        "Check every field. Adding a private citation copies the displayed index row, including any third-party details, but does not change personal facts. Decisions stay local."
+                    )
+                    if hit.local_index
+                    else _(
                         "A lead is not proof of identity. A private citation adds the catalogue link, not facts. Reject, ignore and defer only affect this person's local review."
                     )
                 ),
@@ -897,7 +1077,12 @@ class RecordSearch(Gtk.Box):
 
     def cb_decide(self, button: Gtk.Button, hit: SearchHit, action: str) -> None:
         """Apply only to the visible record, without changing the tree."""
-        if self.review and button.get_parent() and self.current():
+        if (
+            self.review
+            and self.selection == hit.record.identifier
+            and button.is_ancestor(self.detail)
+            and self.current()
+        ):
             try:
                 self.review.decide(*self.scope(), hit, action)
                 self.render()
@@ -911,8 +1096,9 @@ class RecordSearch(Gtk.Box):
         """Retire the snapshot after a write; never retry an ambiguous commit."""
         if not (
             self.review
+            and self.selection == hit.record.identifier
             and confirm.get_active()
-            and button.get_parent()
+            and button.is_ancestor(self.detail)
             and self.current()
         ):
             return
@@ -1230,6 +1416,8 @@ class ServiceDirectory(Gtk.Box):
         self.details.pack_start(_label(service.guidance), False, False, 0)
         actions = _actions()
         actions.add(_link("https://" + service.site, _("Open website")))
+        if service.name == "FreeBMD":
+            actions.add(_button(_("Review CSV or TSV"), self.cb_search, "freebmd"))
         if service.search:
             actions.add(_button(_("Search records"), self.cb_search, service.search))
             if service.search == "archives":
@@ -1275,7 +1463,13 @@ class ServiceDirectory(Gtk.Box):
                     False,
                     0,
                 )
-                load = Gtk.Button(label=_("Import downloaded file"))
+                load = Gtk.Button(
+                    label=(
+                        _("Import GEDCOM")
+                        if service.name == "FreeBMD"
+                        else _("Import downloaded file")
+                    )
+                )
                 _wrap_action(load)
                 load.set_action_name("win.Import")
                 files.add(load)

@@ -21,7 +21,7 @@
 # -------------------------------------------------------------------------
 # Standard Python modules
 # -------------------------------------------------------------------------
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from copy import deepcopy
 from dataclasses import dataclass
 import logging
@@ -2282,13 +2282,13 @@ class RecordInspector(Gtk.Box):
             pass
 
     def links(
-        self, references: list[tuple[str, AnyHandle]], numbered: bool = False
+        self, references: Iterable[tuple[str, AnyHandle | None]], numbered: bool = False
     ) -> Gtk.Box:
         """Keep distinct record types and handles when showing shared references."""
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         for index, (kind, handle) in enumerate(dict.fromkeys(references), 1):
             record = record_object(self.manager.dbstate.db, kind, handle)
-            if record is None:
+            if record is None or not handle:
                 box.pack_start(
                     text_label(_("Linked record unavailable")), False, False, 0
                 )

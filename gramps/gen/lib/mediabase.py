@@ -23,12 +23,23 @@ MediaBase class for Gramps.
 """
 
 # -------------------------------------------------------------------------
+# Standard Python modules
+# -------------------------------------------------------------------------
+from __future__ import annotations
+
+from collections.abc import Iterable
+from typing import TYPE_CHECKING
+
+# -------------------------------------------------------------------------
 #
 # Gramps modules
 #
 # -------------------------------------------------------------------------
-from .const import DIFFERENT, EQUAL, IDENTICAL
 from .mediaref import MediaRef
+from .refbase import merge_equivalent
+
+if TYPE_CHECKING:
+    from ..types import MediaHandle
 
 
 # -------------------------------------------------------------------------
@@ -41,14 +52,16 @@ class MediaBase:
     Base class for storing media references.
     """
 
-    def __init__(self, source=None):
+    def __init__(self, source: MediaBase | None = None) -> None:
         """
         Create a new MediaBase, copying from source if not None.
 
         :param source: Object used to initialize the new object
         :type source: MediaBase
         """
-        self.media_list = list(map(MediaRef, source.media_list)) if source else []
+        self.media_list: list[MediaRef] = (
+            list(map(MediaRef, source.media_list)) if source else []
+        )
 
     def serialize(self):
         """
@@ -63,7 +76,7 @@ class MediaBase:
         self.media_list = [MediaRef().unserialize(item) for item in data]
         return self
 
-    def add_media_reference(self, media_ref):
+    def add_media_reference(self, media_ref: MediaRef) -> None:
         """
         Add a :class:`~.mediaref.MediaRef` instance to the object's media list.
 
@@ -73,7 +86,7 @@ class MediaBase:
         """
         self.media_list.append(media_ref)
 
-    def get_media_list(self):
+    def get_media_list(self) -> list[MediaRef]:
         """
         Return the list of :class:`~.mediaref.MediaRef` instances associated
         with the object.
@@ -84,7 +97,7 @@ class MediaBase:
         """
         return self.media_list
 
-    def set_media_list(self, media_ref_list):
+    def set_media_list(self, media_ref_list: list[MediaRef]) -> None:
         """
         Set the list of :class:`~.mediaref.MediaRef` instances associated with
         the object. It replaces the previous list.
@@ -95,7 +108,7 @@ class MediaBase:
         """
         self.media_list = media_ref_list
 
-    def _merge_media_list(self, acquisition):
+    def _merge_media_list(self, acquisition: MediaBase) -> None:
         """
         Merge the list of media references from acquisition with our own.
 
@@ -103,19 +116,17 @@ class MediaBase:
                             the current media reference list.
         :rtype acquisition: MediaBase
         """
-        media_list = self.media_list[:]
+        existing: dict[MediaHandle | None, list[MediaRef]] = {}
+        for media in self.media_list:
+            existing.setdefault(media.ref, []).append(media)
         for addendum in acquisition.get_media_list():
-            for obj in media_list:
-                equi = obj.is_equivalent(addendum)
-                if equi == IDENTICAL:
-                    break
-                if equi == EQUAL:
-                    obj.merge(addendum)
-                    break
-            else:
-                self.media_list.append(addendum)
+            candidates = existing.setdefault(addendum.ref, [])
+            if not merge_equivalent(candidates, addendum):
+                added = MediaRef(addendum)
+                self.media_list.append(added)
+                candidates.append(added)
 
-    def has_media_reference(self, obj_handle):
+    def has_media_reference(self, obj_handle: MediaHandle) -> bool:
         """
         Return True if the object or any of it's child objects has reference
         to this media object handle.
@@ -126,23 +137,23 @@ class MediaBase:
                   reference to this media handle.
         :rtype: bool
         """
-        return obj_handle in [media_ref.ref for media_ref in self.media_list]
+        return any(media.ref == obj_handle for media in self.media_list)
 
-    def remove_media_references(self, obj_handle_list):
+    def remove_media_references(self, obj_handle_list: Iterable[MediaHandle]) -> None:
         """
         Remove references to all media handles in the list.
 
         :param obj_handle_list: The list of media handles to be removed.
         :type obj_handle_list: list
         """
-        new_media_list = [
-            media_ref
-            for media_ref in self.media_list
-            if media_ref.ref not in obj_handle_list
+        removed = frozenset(obj_handle_list)
+        self.media_list[:] = [
+            media for media in self.media_list if media.ref not in removed
         ]
-        self.media_list = new_media_list
 
-    def replace_media_references(self, old_handle, new_handle):
+    def replace_media_references(
+        self, old_handle: MediaHandle, new_handle: MediaHandle
+    ) -> None:
         """
         Replace all references to old media handle with the new handle and
         merge equivalent entries.
@@ -152,20 +163,15 @@ class MediaBase:
         :param new_handle: The media handle to replace the old one with.
         :type new_handle: str
         """
-        refs_list = [media_ref.ref for media_ref in self.media_list]
-        new_ref = None
-        if new_handle in refs_list:
-            new_ref = self.media_list[refs_list.index(new_handle)]
-        n_replace = refs_list.count(old_handle)
-        for _ in range(n_replace):
-            idx = refs_list.index(old_handle)
-            self.media_list[idx].ref = new_handle
-            refs_list[idx] = new_handle
-            if new_ref:
-                media_ref = self.media_list[idx]
-                equi = new_ref.is_equivalent(media_ref)
-                if equi != DIFFERENT:
-                    if equi == EQUAL:
-                        new_ref.merge(media_ref)
-                    self.media_list.pop(idx)
-                    refs_list.pop(idx)
+        if old_handle == new_handle:
+            return
+        targets = [media for media in self.media_list if media.ref == new_handle]
+        retained = []
+        for media in self.media_list:
+            if media.ref == old_handle:
+                media.ref = new_handle
+                if merge_equivalent(targets, media):
+                    continue
+                targets.append(media)
+            retained.append(media)
+        self.media_list[:] = retained

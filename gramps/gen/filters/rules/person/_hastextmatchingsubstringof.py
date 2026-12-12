@@ -26,32 +26,31 @@
 from ....const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
-import logging
-
-LOG = logging.getLogger(".citationfilter")
 
 # -------------------------------------------------------------------------
 #
 # Gramps modules
 #
 # -------------------------------------------------------------------------
-from ....utils.db import get_source_and_citation_referents
 from .. import Rule
+from .._rule import resolve_link
 
 # -------------------------------------------------------------------------
 #
 # Typing modules
 #
 # -------------------------------------------------------------------------
-from typing import Set
 from ....lib import Person
-from ....db import Database
+from ....lib.baseobj import BaseObject
+from ....db import DbReadBase
 from ....types import (
     PersonHandle,
     EventHandle,
     PlaceHandle,
     MediaHandle,
     FamilyHandle,
+    RepositoryHandle,
+    SourceHandle,
 )
 
 
@@ -67,26 +66,29 @@ class HasTextMatchingSubstringOf(Rule):
     category = _("General filters")
     allow_regex = True
 
-    def prepare(self, db: Database, user):
+    def _init_maps(self, db: DbReadBase) -> None:
+        """Scope both positive and negative lookups to a single filter run."""
         self.db = db
-        self.person_map: Set[str] = set()
-        self.event_map: Set[str] = set()
-        self.source_map: Set[str] = set()
-        self.repo_map: Set[str] = set()
-        self.family_map: Set[str] = set()
-        self.place_map: Set[str] = set()
-        self.media_map: Set[str] = set()
+        self.person_map: set[PersonHandle] = set()
+        self.event_map: dict[EventHandle, bool] = {}
+        self.source_map: set[SourceHandle] = set()
+        self.repo_map: set[RepositoryHandle] = set()
+        self.family_map: dict[FamilyHandle, bool] = {}
+        self.place_map: dict[PlaceHandle, bool] = {}
+        self.media_map: dict[MediaHandle, bool] = {}
+
+    def prepare(self, db: DbReadBase, user: object) -> None:
+        """Preselect records connected to matching catalogue evidence."""
+        self._init_maps(db)
         try:
-            if int(self.list[1]):
-                self.case_sensitive = True
-            else:
-                self.case_sensitive = False
-        except IndexError:
+            self.case_sensitive = bool(int(self.list[1]))
+        except (IndexError, TypeError, ValueError):
             self.case_sensitive = False
         self.cache_repos()
         self.cache_sources()
 
-    def reset(self):
+    def reset(self) -> None:
+        """Drop cached results before searching another tree or expression."""
         self.person_map.clear()
         self.event_map.clear()
         self.source_map.clear()
@@ -95,7 +97,8 @@ class HasTextMatchingSubstringOf(Rule):
         self.place_map.clear()
         self.media_map.clear()
 
-    def apply_to_one(self, db: Database, person: Person) -> bool:
+    def apply_to_one(self, db: DbReadBase, person: Person) -> bool:
+        """Check the person and shared records without editing their evidence."""
         if person.handle in self.person_map:  # Cached by matching Source?
             return True
         if self.match_object(person):  # first match the person itself
@@ -116,137 +119,97 @@ class HasTextMatchingSubstringOf(Rule):
             return True
         return False
 
-    def search_family(self, family_handle: FamilyHandle):
+    def search_family(self, family_handle: FamilyHandle | None) -> bool:
+        """Cache a family match, including its events and attachments."""
         if not family_handle:
             return False
-        # search inside the family and cache the result to not search a family twice
         if family_handle not in self.family_map:
-            match = 0
-            family = self.db.get_family_from_handle(family_handle)
-            if self.match_object(family):
-                match = 1
-            else:
-                if any(
-                    self.search_event(event_ref.ref)
-                    for event_ref in family.event_ref_list
-                ):
-                    match = 1
-                if any(
-                    self.search_media(media_ref.ref) for media_ref in family.media_list
-                ):
-                    return True
-            if match:
-                self.family_map.add(family_handle)
-        return family_handle in self.family_map
+            family = resolve_link(self.db.get_family_from_handle, family_handle)
+            self.family_map[family_handle] = family is not None and (
+                self.match_object(family)
+                or any(self.search_event(link.ref) for link in family.event_ref_list)
+                or any(self.search_media(link.ref) for link in family.media_list)
+            )
+        return self.family_map[family_handle]
 
     def search_event(self, event_handle: EventHandle | None) -> bool:
-        """Search an assigned event and reuse positive matches."""
+        """Read a shared event at most once, even when only its media matches."""
         if not event_handle:
             return False
-        # search inside the event and cache the result (event sharing)
-        if not event_handle in self.event_map:
-            match = 0
-            event = self.db.get_event_from_handle(event_handle)
-            if self.match_object(event):
-                match = 1
-            elif event:
-                place_handle = event.place
-                if place_handle and self.search_place(place_handle):
-                    match = 1
-                if any(
-                    self.search_media(media_ref.ref) for media_ref in event.media_list
-                ):
-                    return True
-            if match:
-                self.event_map.add(event_handle)
-        return event_handle in self.event_map
+        if event_handle not in self.event_map:
+            event = resolve_link(self.db.get_event_from_handle, event_handle)
+            self.event_map[event_handle] = event is not None and (
+                self.match_object(event)
+                or self.search_place(event.place)
+                or any(self.search_media(link.ref) for link in event.media_list)
+            )
+        return self.event_map[event_handle]
 
-    def search_place(self, place_handle: PlaceHandle) -> bool:
+    def search_place(self, place_handle: PlaceHandle | None) -> bool:
+        """Cache matches and misses for shared places."""
         if not place_handle:
             return False
-        # search inside the place and cache the result
         if place_handle not in self.place_map:
-            place = self.db.get_place_from_handle(place_handle)
-            if self.match_object(place):
-                self.place_map.add(place_handle)
-        return place_handle in self.place_map
+            self.place_map[place_handle] = self.match_object(
+                resolve_link(self.db.get_place_from_handle, place_handle)
+            )
+        return self.place_map[place_handle]
 
-    def search_media(self, media_handle: MediaHandle) -> bool:
+    def search_media(self, media_handle: MediaHandle | None) -> bool:
+        """Ignore missing media links without discarding other search results."""
         if not media_handle:
             return False
-        # search inside the media object and cache the result
         if media_handle not in self.media_map:
-            media = self.db.get_media_from_handle(media_handle)
-            if self.match_object(media):
-                self.media_map.add(media_handle)
-        return media_handle in self.media_map
+            self.media_map[media_handle] = self.match_object(
+                resolve_link(self.db.get_media_from_handle, media_handle)
+            )
+        return self.media_map[media_handle]
 
-    def cache_repos(self):
-        # search all matching repositories
+    def cache_repos(self) -> None:
+        """Index matching repositories in the current database view."""
         self.repo_map.update(
             repo.handle
             for repo in self.db.iter_repositories()
             if repo and self.match_object(repo)
         )
 
-    def cache_sources(self):
-        # search all sources and match all referents of a matching source
+    def cache_sources(self) -> None:
+        """Scan visible evidence once and look up backlinks only for matches."""
+        visible: set[SourceHandle] = set()
         for source in self.db.iter_sources():
-            match = self.match_object(source)
-            LOG.debug(
-                "cache_sources match %s string %s source %s"
-                % (match, self.list[0], source.gramps_id)
-            )
-            if not match:
-                if any(reporef.ref in self.repo_map for reporef in source.reporef_list):
-                    match = True
-                    LOG.debug(
-                        "cache_sources repomatch %s string %s source %s"
-                        % (match, self.list[0], source.gramps_id)
-                    )
-            (
-                citation_list,
-                citation_referents_list,
-            ) = get_source_and_citation_referents(source.handle, self.db)
-            LOG.debug("the_lists %s %s" % (citation_list, citation_referents_list))
-            for citation_handle, refs in citation_referents_list:
-                citation = self.db.get_citation_from_handle(citation_handle)
-                LOG.debug(
-                    "cache_sources match %s matchcitation %s string %s"
-                    " source %s citation %s"
-                    % (
-                        match,
-                        self.match_object(citation),
-                        self.list[0],
-                        source.gramps_id,
-                        citation.gramps_id,
-                    )
-                )
-                if match or self.match_object(citation):
-                    # Update the maps to reflect the reference.  Referent
-                    # classes beyond those used here are absorbed by the
-                    # starred name, so adding a new primary object type to
-                    # get_citation_referents does not break this unpacking.
-                    (
-                        person_list,
-                        family_list,
-                        event_list,
-                        place_list,
-                        _source_list,
-                        media_list,
-                        repo_list,
-                        *_,
-                    ) = refs
-                    self.person_map.update(person_list)
-                    self.family_map.update(family_list)
-                    self.event_map.update(event_list)
-                    self.place_map.update(place_list)
-                    self.media_map.update(media_list)
-                    self.repo_map.update(repo_list)
+            if not source or not source.handle:
+                continue
+            visible.add(source.handle)
+            if self.match_object(source) or any(
+                link.ref in self.repo_map for link in source.get_reporef_list()
+            ):
+                self.source_map.add(source.handle)
+        if not visible:
+            return
+        classes = ["Person", "Family", "Event", "Place", "Media"]
+        for citation in self.db.iter_citations():
+            if not citation or citation.source_handle not in visible:
+                continue
+            if citation.source_handle not in self.source_map and not self.match_object(
+                citation
+            ):
+                continue
+            for kind, handle in self.db.find_backlink_handles(citation.handle, classes):
+                if kind == "Person":
+                    self.person_map.add(handle)
+                elif kind == "Family":
+                    self.family_map[handle] = True
+                elif kind == "Event":
+                    self.event_map[handle] = True
+                elif kind == "Place":
+                    self.place_map[handle] = True
+                elif kind == "Media":
+                    self.media_map[handle] = True
 
-    def match_object(self, obj):
+    def match_object(self, obj: BaseObject | None) -> bool:
+        """Apply the chosen text search only to visible records."""
         if not obj:
             return False
         if self.use_regex:
-            return obj.matches_regexp(self.list[0], self.case_sensitive)
-        return obj.matches_string(self.list[0], self.case_sensitive)
+            return bool(obj.matches_regexp(self.list[0], self.case_sensitive))
+        return bool(obj.matches_string(self.list[0], self.case_sensitive))

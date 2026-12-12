@@ -260,7 +260,9 @@ SERVICES = (
         "FreeBMD",
         "www.freebmd.org.uk",
         _IN,
-        _("Choose a GEDCOM result file rather than a spreadsheet."),
+        _(
+            "Review downloaded CSV or TSV results locally. Use Import only for a GEDCOM file, not a results spreadsheet."
+        ),
     ),
     Service(
         "UK National Archives / Discovery",

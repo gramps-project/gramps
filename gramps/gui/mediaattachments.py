@@ -289,7 +289,16 @@ def media_attachment_panel(
         card.pack_start(
             event_label(_("Media reference %d") % index, True, False), False, False, 0
         )
-        card.pack_start(links([("Media", reference.ref)]), False, False, 0)
+        card.pack_start(
+            (
+                links([("Media", reference.ref)])
+                if reference.ref
+                else event_label(_("No media record assigned"))
+            ),
+            False,
+            False,
+            0,
+        )
         if reference.get_privacy():
             card.pack_start(event_label(_("Private media reference")), False, False, 0)
         rectangle = reference.get_rectangle()

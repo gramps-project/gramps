@@ -28,9 +28,52 @@ CitationBase class for Gramps.
 # Python modules
 #
 # -------------------------------------------------------------------------
-import logging
+from __future__ import annotations
 
-LOG = logging.getLogger(".citation")
+from collections.abc import Iterable, Iterator
+from typing import TYPE_CHECKING
+
+# -------------------------------------------------------------------------
+# Gramps modules
+# -------------------------------------------------------------------------
+from .refbase import merge_handles, replace_handle
+
+if TYPE_CHECKING:
+    from ..types import CitationHandle
+
+
+def _citation_lists(
+    owner: CitationBase | IndirectCitationBase,
+) -> Iterator[list[CitationHandle]]:
+    """Walk in encounter order, skipping cycles but preserving shared contexts."""
+    active: set[int] = set()
+    pending = [(owner, False)]
+    while pending:
+        item, leaving = pending.pop()
+        if leaving:
+            active.remove(id(item))
+        elif id(item) not in active:
+            yield item.get_citation_list()
+            children = item.get_citation_child_list()
+            if children:
+                active.add(id(item))
+                pending.append((item, True))
+                pending.extend((child, False) for child in reversed(children))
+
+
+def _remove_citations(
+    owner: CitationBase | IndirectCitationBase, handles: Iterable[CitationHandle]
+) -> None:
+    """Snapshot removals before editing any aliased list; keep legacy source data."""
+    removed = {handle for handle in handles if isinstance(handle, (str, bytes))}
+    if removed:
+        for links in _citation_lists(owner):
+            if links:
+                links[:] = [
+                    handle
+                    for handle in links
+                    if not isinstance(handle, (str, bytes)) or handle not in removed
+                ]
 
 
 # -------------------------------------------------------------------------
@@ -54,28 +97,30 @@ class CitationBase:
     class. I.e. SourceRef = CitationBase + Citation
     """
 
-    def __init__(self, source=None):
+    def __init__(self, source: CitationBase | None = None) -> None:
         """
         Create a new CitationBase, copying from source if not None.
 
         :param source: Object used to initialize the new object
         :type source: CitationBase
         """
-        self.citation_list = list(source.citation_list) if source else []
+        self.citation_list: list[CitationHandle] = (
+            list(source.citation_list) if source else []
+        )
 
-    def serialize(self):
+    def serialize(self) -> list[CitationHandle]:
         """
         Convert the object to a serialized tuple of data.
         """
         return self.citation_list
 
-    def unserialize(self, data):
+    def unserialize(self, data: Iterable[CitationHandle]) -> None:
         """
         Convert a serialized tuple of data to an object.
         """
         self.citation_list = list(data)
 
-    def add_citation(self, handle):
+    def add_citation(self, handle: CitationHandle) -> bool:
         """
         Add the :class:`~.citation.Citation` handle to the list of citation
         handles.
@@ -92,33 +137,13 @@ class CitationBase:
         self.citation_list.append(handle)
         return True
 
-    def remove_citation_references(self, citation_handle_list):
-        """
-        Remove the specified handles from the list of citation handles, and all
-        secondary child objects.
+    def remove_citation_references(
+        self, citation_handle_list: Iterable[CitationHandle]
+    ) -> None:
+        """Remove every requested link, even when passed our own live list."""
+        _remove_citations(self, citation_handle_list)
 
-        :param citation_handle_list: The list of citation handles to be removed
-        :type handle: list
-        """
-        LOG.debug(
-            "enter remove_citation handle: %s self: %s citation_list: %s",
-            citation_handle_list,
-            self,
-            self.citation_list,
-        )
-        for handle in citation_handle_list:
-            if handle in self.citation_list:
-                LOG.debug(
-                    "remove handle %s from citation_list %s",
-                    handle,
-                    self.citation_list,
-                )
-                self.citation_list.remove(handle)
-        LOG.debug("get_citation_child_list %s", self.get_citation_child_list())
-        for item in self.get_citation_child_list():
-            item.remove_citation_references(citation_handle_list)
-
-    def get_citation_child_list(self):
+    def get_citation_child_list(self) -> list[CitationBase]:
         """
         Return the list of child secondary objects that may refer citations.
 
@@ -132,7 +157,7 @@ class CitationBase:
         """
         return []
 
-    def get_citation_list(self):
+    def get_citation_list(self) -> list[CitationHandle]:
         """
         Return the list of :class:`~.citation.Citation` handles associated with
         the object.
@@ -142,7 +167,7 @@ class CitationBase:
         """
         return self.citation_list
 
-    def has_citations(self):
+    def has_citations(self) -> bool:
         """
         Return True if citations exist for this object.
 
@@ -151,7 +176,7 @@ class CitationBase:
         """
         return bool(self.get_citation_list())
 
-    def get_all_citation_lists(self):
+    def get_all_citation_lists(self) -> list[CitationHandle]:
         """
         Return the list of :class:`~.citation.Citation` handles associated with
         the object or with child objects.
@@ -159,15 +184,9 @@ class CitationBase:
         :returns: The list of :class:`~.citation.Citation` handles
         :rtype: list
         """
-        all_citations = self.citation_list
+        return [link for links in _citation_lists(self) for link in links]
 
-        for item in self.get_citation_child_list():
-            all_citations += item.get_citation_list()
-            for subitem in item.get_citation_child_list():
-                all_citations += subitem.get_citation_list()
-        return all_citations
-
-    def has_citation_reference(self, citation_handle):
+    def has_citation_reference(self, citation_handle: CitationHandle) -> bool:
         """
         Return True if the object or any of its child objects has reference
         to this citation handle.
@@ -178,18 +197,9 @@ class CitationBase:
                   reference to this citation handle.
         :rtype: bool
         """
-        for citation_ref in self.citation_list:
-            if citation_ref == citation_handle:
-                return True
+        return any(citation_handle in links for links in _citation_lists(self))
 
-        LOG.debug("citation child list %s", self.get_citation_child_list())
-        for item in self.get_citation_child_list():
-            if item.has_citation_reference(citation_handle):
-                return True
-
-        return False
-
-    def set_citation_list(self, citation_list):
+    def set_citation_list(self, citation_list: list[CitationHandle]) -> None:
         """
         Assign the passed list to be object's list of
         :class:`~.citation.Citation` handles.
@@ -200,7 +210,7 @@ class CitationBase:
         """
         self.citation_list = citation_list
 
-    def _merge_citation_list(self, acquisition):
+    def _merge_citation_list(self, acquisition: CitationBase) -> None:
         """
         Merge the list of citations from acquisition with our own.
 
@@ -208,10 +218,9 @@ class CitationBase:
                             with the current citation list.
         :type acquisition: CitationBase
         """
-        for addendum in acquisition.citation_list:
-            self.add_citation(addendum)
+        merge_handles(self.citation_list, acquisition.citation_list)
 
-    def get_referenced_citation_handles(self):
+    def get_referenced_citation_handles(self) -> list[tuple[str, CitationHandle]]:
         """
         Return the list of (classname, handle) tuples for all referenced
         citations.
@@ -224,7 +233,9 @@ class CitationBase:
         """
         return [("Citation", handle) for handle in self.citation_list]
 
-    def replace_citation_references(self, old_handle, new_handle):
+    def replace_citation_references(
+        self, old_handle: CitationHandle, new_handle: CitationHandle
+    ) -> None:
         """
         Replace references to citation handles in the list of this object and
         all child objects and merge equivalent entries.
@@ -234,21 +245,10 @@ class CitationBase:
         :param new_handle: The citation handle to replace the old one with.
         :type new_handle: str
         """
-        refs_list = self.citation_list[:]
-        new_ref = None
-        if new_handle in self.citation_list:
-            new_ref = new_handle
-        n_replace = refs_list.count(old_handle)
-        for _ in range(n_replace):
-            idx = refs_list.index(old_handle)
-            if new_ref:
-                self.citation_list.pop(idx)
-                refs_list.pop(idx)
-            else:
-                self.citation_list[idx] = new_handle
-
-        for item in self.get_citation_child_list():
-            item.replace_citation_references(old_handle, new_handle)
+        if old_handle == new_handle:
+            return
+        for links in _citation_lists(self):
+            replace_handle(links, old_handle, new_handle)
 
 
 class IndirectCitationBase:
@@ -265,7 +265,7 @@ class IndirectCitationBase:
               objects.
     """
 
-    def has_citation_reference(self, citation_handle):
+    def has_citation_reference(self, citation_handle: CitationHandle) -> bool:
         """
         Return True if any of the child objects has reference to this citation
         handle.
@@ -276,13 +276,11 @@ class IndirectCitationBase:
                   this citation handle.
         :rtype: bool
         """
-        for item in self.get_citation_child_list():
-            if item.has_citation_reference(citation_handle):
-                return True
+        return any(citation_handle in links for links in _citation_lists(self))
 
-        return False
-
-    def replace_citation_references(self, old_handle, new_handle):
+    def replace_citation_references(
+        self, old_handle: CitationHandle, new_handle: CitationHandle
+    ) -> None:
         """
         Replace references to citation handles in all child objects and merge
         equivalent entries.
@@ -292,10 +290,13 @@ class IndirectCitationBase:
         :param new_handle: The citation handle to replace the old one with.
         :type new_handle: str
         """
-        for item in self.get_citation_child_list():
-            item.replace_citation_references(old_handle, new_handle)
+        if old_handle != new_handle:
+            for links in _citation_lists(self):
+                replace_handle(links, old_handle, new_handle)
 
-    def remove_citation_references(self, citation_handle_list):
+    def remove_citation_references(
+        self, citation_handle_list: Iterable[CitationHandle]
+    ) -> None:
         """
         Remove references to all citation handles in the list in all child
         objects.
@@ -303,10 +304,9 @@ class IndirectCitationBase:
         :param citation_handle_list: The list of citation handles to be removed.
         :type citation_handle_list: list
         """
-        for item in self.get_citation_child_list():
-            item.remove_citation_references(citation_handle_list)
+        _remove_citations(self, citation_handle_list)
 
-    def get_citation_list(self):
+    def get_citation_list(self) -> list[CitationHandle]:
         """
         Return the list of :class:`~gen.lib.citation.Citation` handles
         associated with the object. For an IndirectCitationBase this is always
@@ -316,7 +316,7 @@ class IndirectCitationBase:
         """
         return []
 
-    def get_citation_child_list(self):
+    def get_citation_child_list(self) -> list[CitationBase]:
         """
         Return the list of child secondary objects that may refer citations.
 

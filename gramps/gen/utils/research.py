@@ -148,14 +148,24 @@ class SearchReview:
                 )
         source = Source()
         source.set_privacy(True)
-        source.set_title(
-            _("Trove · newspaper article %s") % hit.record.identifier
-            if hit.record.provider == "Trove"
-            else "%s · %s" % (hit.record.provider, hit.title)
-        )
-        source.set_publication_info(
-            _("Catalogue entry retrieved %s; original not verified.") % hit.retrieved
-        )
+        if hit.local_index:
+            source.set_title(
+                _("FreeBMD · civil registration index (www.freebmd.org.uk)")
+            )
+            source.set_publication_info(
+                _("Index row read locally %s; original record not verified.")
+                % hit.retrieved
+            )
+        else:
+            source.set_title(
+                _("Trove · newspaper article %s") % hit.record.identifier
+                if hit.record.provider == "Trove"
+                else "%s · %s" % (hit.record.provider, hit.title)
+            )
+            source.set_publication_info(
+                _("Catalogue entry retrieved %s; original not verified.")
+                % hit.retrieved
+            )
         citation = Citation()
         citation.set_privacy(True)
         citation.set_confidence_level(Citation.CONF_LOW)

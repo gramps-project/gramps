@@ -28,6 +28,7 @@ Proxy class for the Gramps databases. Filter out all data marked private.
 #
 # -------------------------------------------------------------------------
 import types
+from collections.abc import Callable
 
 # -------------------------------------------------------------------------
 #
@@ -48,6 +49,28 @@ from ..lib import (
     Tag,
 )
 from ..lib.json_utils import object_to_data
+from ..types import (
+    PersonGrampsID,
+    PersonHandle,
+    FamilyGrampsID,
+    FamilyHandle,
+    EventGrampsID,
+    EventHandle,
+    PlaceGrampsID,
+    PlaceHandle,
+    SourceGrampsID,
+    SourceHandle,
+    CitationGrampsID,
+    CitationHandle,
+    MediaGrampsID,
+    MediaHandle,
+    RepositoryGrampsID,
+    RepositoryHandle,
+    NoteGrampsID,
+    NoteHandle,
+    DNATestGrampsID,
+    DNAMatchGrampsID,
+)
 from ..const import GRAMPS_LOCALE as glocale
 
 
@@ -129,6 +152,9 @@ class ProxyDbBase(DbReadBase):
             self, self.get_raw_family_data, self.get_family_handles
         )
         self.event_map = ProxyMap(self, self.get_raw_event_data, self.get_event_handles)
+        self.citation_map = ProxyMap(
+            self, self.get_raw_citation_data, self.get_citation_handles
+        )
         self.place_map = ProxyMap(self, self.get_raw_place_data, self.get_place_handles)
         self.source_map = ProxyMap(
             self, self.get_raw_source_data, self.get_source_handles
@@ -163,11 +189,16 @@ class ProxyDbBase(DbReadBase):
 
     # Define default predicates for each object type
 
-    include_person = include_family = include_event = include_source = (
-        include_citation
-    ) = include_place = include_media = include_repository = include_note = (
-        include_tag
-    ) = None
+    include_person: Callable[[PersonHandle], bool] | None = None
+    include_family: Callable[[FamilyHandle], bool] | None = None
+    include_event: Callable[[EventHandle], bool] | None = None
+    include_place: Callable[[PlaceHandle], bool] | None = None
+    include_source: Callable[[SourceHandle], bool] | None = None
+    include_citation: Callable[[CitationHandle], bool] | None = None
+    include_media: Callable[[MediaHandle], bool] | None = None
+    include_repository: Callable[[RepositoryHandle], bool] | None = None
+    include_note: Callable[[NoteHandle], bool] | None = None
+    include_tag = None
 
     def get_person_cursor(self):
         return ProxyCursor(self.get_raw_person_data, self.get_person_handles)
@@ -560,6 +591,90 @@ class ProxyDbBase(DbReadBase):
         If no such Tag exists, None is returned.
         """
         return self.gfilter(self.include_tag, self.db.get_tag_from_handle(handle))
+
+    def get_person_gramps_ids(self) -> list[PersonGrampsID]:
+        """List IDs from visible people rather than the underlying index."""
+        return [obj.get_gramps_id() for obj in self.iter_people() if obj is not None]
+
+    def has_person_gramps_id(self, gramps_id: PersonGrampsID) -> bool:
+        """Check the person ID against this view."""
+        return self.get_person_from_gramps_id(gramps_id) is not None
+
+    def get_family_gramps_ids(self) -> list[FamilyGrampsID]:
+        """List IDs from visible families rather than the underlying index."""
+        return [obj.get_gramps_id() for obj in self.iter_families() if obj is not None]
+
+    def has_family_gramps_id(self, gramps_id: FamilyGrampsID) -> bool:
+        """Check the family ID against this view."""
+        return self.get_family_from_gramps_id(gramps_id) is not None
+
+    def get_event_gramps_ids(self) -> list[EventGrampsID]:
+        """List IDs from visible events rather than the underlying index."""
+        return [obj.get_gramps_id() for obj in self.iter_events() if obj is not None]
+
+    def has_event_gramps_id(self, gramps_id: EventGrampsID) -> bool:
+        """Check the event ID against this view."""
+        return self.get_event_from_gramps_id(gramps_id) is not None
+
+    def get_place_gramps_ids(self) -> list[PlaceGrampsID]:
+        """List IDs from visible places rather than the underlying index."""
+        return [obj.get_gramps_id() for obj in self.iter_places() if obj is not None]
+
+    def has_place_gramps_id(self, gramps_id: PlaceGrampsID) -> bool:
+        """Check the place ID against this view."""
+        return self.get_place_from_gramps_id(gramps_id) is not None
+
+    def get_source_gramps_ids(self) -> list[SourceGrampsID]:
+        """List IDs from visible sources rather than the underlying index."""
+        return [obj.get_gramps_id() for obj in self.iter_sources() if obj is not None]
+
+    def has_source_gramps_id(self, gramps_id: SourceGrampsID) -> bool:
+        """Check the source ID against this view."""
+        return self.get_source_from_gramps_id(gramps_id) is not None
+
+    def get_citation_gramps_ids(self) -> list[CitationGrampsID]:
+        """List IDs from visible citations rather than the underlying index."""
+        return [obj.get_gramps_id() for obj in self.iter_citations() if obj is not None]
+
+    def has_citation_gramps_id(self, gramps_id: CitationGrampsID) -> bool:
+        """Check the citation ID against this view."""
+        return self.get_citation_from_gramps_id(gramps_id) is not None
+
+    def get_media_gramps_ids(self) -> list[MediaGrampsID]:
+        """List IDs from visible media rather than the underlying index."""
+        return [obj.get_gramps_id() for obj in self.iter_media() if obj is not None]
+
+    def has_media_gramps_id(self, gramps_id: MediaGrampsID) -> bool:
+        """Check the media ID against this view."""
+        return self.get_media_from_gramps_id(gramps_id) is not None
+
+    def get_repository_gramps_ids(self) -> list[RepositoryGrampsID]:
+        """List IDs from visible repositories rather than the underlying index."""
+        return [
+            obj.get_gramps_id() for obj in self.iter_repositories() if obj is not None
+        ]
+
+    def has_repository_gramps_id(self, gramps_id: RepositoryGrampsID) -> bool:
+        """Check the repository ID against this view."""
+        return self.get_repository_from_gramps_id(gramps_id) is not None
+
+    def get_note_gramps_ids(self) -> list[NoteGrampsID]:
+        """List IDs from visible notes rather than the underlying index."""
+        return [obj.get_gramps_id() for obj in self.iter_notes() if obj is not None]
+
+    def has_note_gramps_id(self, gramps_id: NoteGrampsID) -> bool:
+        """Check the note ID against this view."""
+        return self.get_note_from_gramps_id(gramps_id) is not None
+
+    def get_dnatest_gramps_ids(self) -> list[DNATestGrampsID]:
+        """List IDs from visible dnatests rather than the underlying index."""
+        return [obj.get_gramps_id() for obj in self.iter_dnatests() if obj is not None]
+
+    def get_dnamatch_gramps_ids(self) -> list[DNAMatchGrampsID]:
+        """List IDs from visible dnamatches rather than the underlying index."""
+        return [
+            obj.get_gramps_id() for obj in self.iter_dnamatches() if obj is not None
+        ]
 
     def get_person_from_gramps_id(self, val):
         """
@@ -978,10 +1093,7 @@ class ProxyDbBase(DbReadBase):
         available.
         """
         person = self.basedb.find_initial_person()
-        if person and self.has_person_handle(person.handle):
-            return person
-        else:
-            return None
+        return self.get_person_from_handle(person.handle) if person else None
 
     def get_dbid(self):
         """

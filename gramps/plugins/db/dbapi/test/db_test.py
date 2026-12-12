@@ -49,7 +49,7 @@ from gramps.gen.lib import (
     Researcher,
     Surname,
 )
-from gramps.gen.types import FamilyHandle, PersonHandle
+from gramps.gen.types import CitationHandle, FamilyHandle, NoteHandle, PersonHandle
 from gramps.plugins.db.dbapi.sqlite import SQLite
 
 
@@ -175,9 +175,9 @@ class HistoryIsolationTest(unittest.TestCase):
         family = Family()
         person.handle = PersonHandle("same-owner")
         family.handle = FamilyHandle("same-owner")
-        person.add_note("shared-target")
-        person.add_citation("shared-target")
-        family.add_note("shared-target")
+        person.add_note(NoteHandle("shared-target"))
+        person.add_citation(CitationHandle("shared-target"))
+        family.add_note(NoteHandle("shared-target"))
         with DbTxn("Shared identifiers", self.tree) as transaction:
             self.tree.add_person(person, transaction)
             self.tree.add_family(family, transaction)

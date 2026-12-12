@@ -33,6 +33,10 @@ from unittest.mock import Mock, patch
 # -------------------------------------------------------------------------
 # GTK/Gnome modules
 # -------------------------------------------------------------------------
+import gi
+
+gi.require_version("Gdk", "3.0")
+gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GLib, Gtk
 
 # -------------------------------------------------------------------------
@@ -45,6 +49,7 @@ from gramps.gen.dbstate import DbState
 from gramps.gen.lib import Date, Event as LifeEvent, EventRef, EventType, Person
 from gramps.gen.utils.hints import HintHistory
 from gramps.gen.utils.recordsearch import (
+    FreeBMDIndex,
     SearchPage,
     SearchQuery,
     parse_page,
@@ -410,6 +415,131 @@ class CatalogueTest(unittest.TestCase):
             self.assertNotIn("private text", self.panel.status.get_text())
             self.assertFalse(self.panel.rows)
 
+    def choose_index(self, path: Path) -> None:
+        """Complete a fictional chooser response through the production handler."""
+        with patch("gramps.gui.recordsearch.Gtk.FileChooserDialog") as dialog:
+            action(self.panel, "Choose results file").clicked()
+            chooser = dialog.return_value
+            chooser.set_local_only.assert_called_once_with(True)
+            chooser.get_filename.return_value = str(path)
+            chooser.connect.call_args.args[1](chooser, Gtk.ResponseType.OK)
+            chooser.destroy.assert_called_once()
+
+    def test_local_index_review_cannot_become_a_remote_search(self) -> None:
+        """Exercise file selection, changing columns and local evidence decisions."""
+        with (
+            TemporaryDirectory() as folder,
+            patch("gramps.gui.recordsearch.search_records") as request,
+            patch("gramps.gui.recordsearch.load_participants") as participants,
+        ):
+            path = Path(folder, "Private Δ.csv")
+            path.write_text(
+                "Surname,First,District,Page\nFictionalzz,Local-only,<b>Vale</b>,007",
+                encoding="utf-8-sig",
+            )
+            self.panel.method.set_active_id("trove")
+            key = self.panel.key_field
+            assert key is not None
+            key[1].set_text("fictional-access")
+            self.panel.method.set_active_id("freebmd")
+            self.panel.show_all()
+            self.assertFalse(self.panel.network.get_visible())
+            self.assertIsNone(self.panel.key_field)
+            self.assertFalse(self.panel.entries)
+            self.choose_index(path)
+            self.wait()
+            fields = [
+                item
+                for item in descendants(self.panel.access_box)
+                if isinstance(item, Gtk.ComboBoxText)
+            ]
+            self.assertEqual(len(fields), 2, self.panel.status.get_text())
+            name, given = fields
+            compare = action(self.panel, "Compare results")
+            compare.clicked()
+            self.assertFalse(self.panel.rows)
+            name.set_active_id("0")
+            given.set_active_id("0")
+            compare.clicked()
+            self.assertFalse(self.panel.rows)
+            given.set_active_id("1")
+            compare.clicked()
+            hit = self.panel.rows[0][0]
+            self.assertEqual(hit.record.names, ("Local-only Fictionalzz",))
+            self.assertFalse(hit.record.facts)
+            self.assertFalse(
+                any(
+                    isinstance(item, Gtk.LinkButton)
+                    for item in descendants(self.panel.detail)
+                )
+            )
+            preview = next(
+                item
+                for item in descendants(self.panel.detail)
+                if isinstance(item, Gtk.Label) and item.get_text() == hit.locator
+            )
+            self.assertTrue(preview.get_selectable())
+            self.assertIn("<b>Vale</b>", preview.get_text())
+            self.assertFalse(preview.get_use_markup())
+            self.assertLessEqual(self.panel.get_preferred_width()[0], 320)
+            action(self.panel, "Ignore").clicked()
+            self.assertFalse(self.panel.rows)
+            self.panel.all_results.set_active(True)
+            action(self.panel, "Reopen").clicked()
+            action(self.panel, "I reviewed this source").clicked()
+            stale = action(self.panel, "Add private citation")
+            given.set_active(0)
+            stale.clicked()
+            self.assertFalse(self.panel.rows)
+            self.assertEqual(self.state.db.get_number_of_citations(), 0)
+            given.set_active_id("1")
+            compare.clicked()
+            self.assertFalse(action(self.panel, "Add private citation").get_sensitive())
+            action(self.panel, "I reviewed this source").clicked()
+            action(self.panel, "Add private citation").clicked()
+            self.assertEqual(self.state.db.get_number_of_citations(), 1)
+            self.state.db.undo()
+            self.assertEqual(self.state.db.get_number_of_citations(), 0)
+            self.panel.cb_unmap(self.panel)
+            self.assertFalse(self.panel.access_box.get_children())
+            self.panel.method.set_active_id("wiki")
+            self.assertTrue(self.panel.network.get_visible())
+            self.assertFalse(self.panel.consent.get_active())
+            request.assert_not_called()
+            participants.assert_not_called()
+
+    def test_index_scope_change_and_late_reads(self) -> None:
+        """Never retain a file or accept a chooser response across a scope change."""
+        self.panel.method.set_active_id("freebmd")
+        with patch("gramps.gui.recordsearch.Gtk.FileChooserDialog") as dialog:
+            action(self.panel, "Choose results file").clicked()
+            chooser = dialog.return_value
+            self.panel.cb_scope()
+            self.panel.cb_file_chosen(chooser, Gtk.ResponseType.OK)
+            chooser.get_filename.assert_not_called()
+            chooser.destroy.assert_called_once()
+        complete = Event()
+        started = Event()
+
+        def read(path: Path) -> FreeBMDIndex:
+            """Model a pending local read that completes after clearing the form."""
+            started.set()
+            complete.wait(5)
+            return FreeBMDIndex.parse(b"Name,Page\nFictionalzz,0231")
+
+        with patch.object(FreeBMDIndex, "load", side_effect=read):
+            try:
+                self.choose_index(Path("fictional.csv"))
+                self.assertTrue(started.wait(3))
+                token = self.panel.token
+                assert token is not None
+                action(self.panel, "Clear file").clicked()
+                self.assertTrue(token.is_set())
+                self.assertFalse(self.panel.rows)
+                self.assertFalse(self.panel.access_box.get_children())
+            finally:
+                complete.set()
+
     def test_family_echo_preview_consent_and_stale_reply(self) -> None:
         """A click approves one reviewed projection, not automatic browser access."""
         with DbTxn("Fictional death", self.state.db) as transaction:
@@ -505,6 +635,12 @@ class CatalogueTest(unittest.TestCase):
             directory.filter.set_text("archieven")
             action(directory, "Find matches").clicked()
             switch.assert_called_once_with("match")
+            directory.filter.set_text("FreeBMD")
+            action(directory, "Review CSV or TSV").clicked()
+            switch.assert_called_with("freebmd")
+            self.assertEqual(
+                action(directory, "Import GEDCOM").get_action_name(), "win.Import"
+            )
             directory.filter.set_text("Unlisted fictional service")
             self.assertFalse(directory.details.get_children())
             self.assertTrue(directory.status.get_text())

@@ -28,9 +28,10 @@ Base class for filter rules.
 #
 # -------------------------------------------------------------------------
 from __future__ import annotations
+from collections.abc import Callable
 import re
 
-from ...errors import FilterError
+from ...errors import FilterError, HandleError
 from ...const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
@@ -50,8 +51,24 @@ LOG = logging.getLogger(".")
 # Typing modules
 #
 # -------------------------------------------------------------------------
-from typing import Any, List
+from typing import Any, List, TypeVar
 from ...db import Database
+from ...types import AnyHandle
+
+LinkHandle = TypeVar("LinkHandle", bound=AnyHandle)
+LinkedRecord = TypeVar("LinkedRecord")
+
+
+def resolve_link(
+    lookup: Callable[[LinkHandle], LinkedRecord], handle: LinkHandle | None
+) -> LinkedRecord | None:
+    """Read a visible filter input without failing on unassigned or dangling links."""
+    if not handle:
+        return None
+    try:
+        return lookup(handle)
+    except HandleError:
+        return None
 
 
 # -------------------------------------------------------------------------

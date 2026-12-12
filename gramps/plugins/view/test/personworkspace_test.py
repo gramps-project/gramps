@@ -256,13 +256,13 @@ class PersonWorkspaceDataTest(PersonWorkspaceFixture):
 
     def test_nested_citations_keep_attachment_context_and_do_not_mutate(self) -> None:
         """Repeated reads must not append name citations to the person's own list."""
-        self.person.add_citation("direct")
-        self.person.get_primary_name().add_citation("name")
+        self.person.add_citation(CitationHandle("direct"))
+        self.person.get_primary_name().add_citation(CitationHandle("name"))
         ref = self.event("birth", 1880)
-        ref.add_citation("reference")
+        ref.add_citation(CitationHandle("reference"))
         self.person.add_event_ref(ref)
         event = cast(Event, self.records["Event", "birth"])
-        event.add_citation("direct")
+        event.add_citation(CitationHandle("direct"))
         before = copy.deepcopy(self.person.serialize())
         events = workspace_events(self.database, self.person)
         first = workspace_citations(self.database, self.person, events)

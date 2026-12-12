@@ -26,6 +26,14 @@ Source object for Gramps.
 """
 
 # -------------------------------------------------------------------------
+# Standard Python modules
+# -------------------------------------------------------------------------
+from __future__ import annotations
+
+from collections.abc import Iterable
+from typing import TYPE_CHECKING
+
+# -------------------------------------------------------------------------
 #
 # Gramps modules
 #
@@ -33,12 +41,15 @@ Source object for Gramps.
 from ..const import GRAMPS_LOCALE as glocale
 from .attrbase import SrcAttributeBase
 from .citationbase import IndirectCitationBase
-from .const import DIFFERENT, EQUAL, IDENTICAL
 from .mediabase import MediaBase
 from .notebase import NoteBase
 from .primaryobj import PrimaryObject
+from .refbase import merge_equivalent
 from .reporef import RepoRef
 from .tagbase import TagBase
+
+if TYPE_CHECKING:
+    from ..types import RepositoryHandle
 
 _ = glocale.translation.gettext
 
@@ -55,7 +66,7 @@ class Source(
     A record of a source of information.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Create a new Source instance."""
         PrimaryObject.__init__(self)
         MediaBase.__init__(self)
@@ -65,7 +76,7 @@ class Source(
         self.author = ""
         self.pubinfo = ""
         self.abbrev = ""
-        self.reporef_list = []
+        self.reporef_list: list[RepoRef] = []
 
     def serialize(self):
         """
@@ -186,7 +197,7 @@ class Source(
         :rtype: bool
         """
         if classname == "Repository":
-            return handle in [ref.ref for ref in self.reporef_list]
+            return self.has_repo_reference(handle)
         return False
 
     def _remove_handle_references(self, classname, handle_list):
@@ -199,8 +210,7 @@ class Source(
         :type handle_list: str
         """
         if classname == "Repository":
-            new_list = [ref for ref in self.reporef_list if ref.ref not in handle_list]
-            self.reporef_list = new_list
+            self.remove_repo_references(handle_list)
 
     def _replace_handle_reference(self, classname, old_handle, new_handle):
         """
@@ -214,11 +224,7 @@ class Source(
         :type new_handle: str
         """
         if classname == "Repository":
-            handle_list = [ref.ref for ref in self.reporef_list]
-            while old_handle in handle_list:
-                idx = handle_list.index(old_handle)
-                self.reporef_list[idx].ref = new_handle
-                handle_list[idx] = ""
+            self.replace_repo_references(old_handle, new_handle)
 
     def get_text_data_list(self):
         """
@@ -284,7 +290,7 @@ class Source(
         """
         return self.get_referenced_note_handles() + self.get_referenced_tag_handles()
 
-    def merge(self, acquisition):
+    def merge(self, acquisition: Source) -> None:
         """
         Merge the content of acquisition into this source.
 
@@ -298,7 +304,7 @@ class Source(
         self._merge_attribute_list(acquisition)
         self._merge_reporef_list(acquisition)
 
-    def set_title(self, title):
+    def set_title(self, title: str) -> None:
         """
         Set the descriptive title of the Source object.
 
@@ -307,40 +313,35 @@ class Source(
         """
         self.title = title
 
-    def get_title(self):
-        """
-        Return the descriptive title of the Place object.
-
-        :returns: Returns the descriptive title of the Place
-        :rtype: str
-        """
+    def get_title(self) -> str:
+        """Return the source title."""
         return self.title
 
-    def set_author(self, author):
+    def set_author(self, author: str) -> None:
         """Set the author of the Source."""
         self.author = author
 
-    def get_author(self):
+    def get_author(self) -> str:
         """Return the author of the Source."""
         return self.author
 
-    def set_publication_info(self, text):
+    def set_publication_info(self, text: str) -> None:
         """Set the publication information of the Source."""
         self.pubinfo = text
 
-    def get_publication_info(self):
+    def get_publication_info(self) -> str:
         """Return the publication information of the Source."""
         return self.pubinfo
 
-    def set_abbreviation(self, abbrev):
+    def set_abbreviation(self, abbrev: str) -> None:
         """Set the title abbreviation of the Source."""
         self.abbrev = abbrev
 
-    def get_abbreviation(self):
+    def get_abbreviation(self) -> str:
         """Return the title abbreviation of the Source."""
         return self.abbrev
 
-    def add_repo_reference(self, repo_ref):
+    def add_repo_reference(self, repo_ref: RepoRef) -> None:
         """
         Add a :class:`~.reporef.RepoRef` instance to the Source's reporef list.
 
@@ -350,7 +351,7 @@ class Source(
         """
         self.reporef_list.append(repo_ref)
 
-    def get_reporef_list(self):
+    def get_reporef_list(self) -> list[RepoRef]:
         """
         Return the list of :class:`~.reporef.RepoRef` instances associated with
         the Source.
@@ -361,7 +362,7 @@ class Source(
         """
         return self.reporef_list
 
-    def set_reporef_list(self, reporef_list):
+    def set_reporef_list(self, reporef_list: list[RepoRef]) -> None:
         """
         Set the list of :class:`~.reporef.RepoRef` instances associated with
         the Source. It replaces the previous list.
@@ -372,28 +373,26 @@ class Source(
         """
         self.reporef_list = reporef_list
 
-    def _merge_reporef_list(self, acquisition):
+    def _merge_reporef_list(self, acquisition: Source) -> None:
         """
         Merge the list of repository references from acquisition with our own.
 
         :param acquisition: the repository references list of this object will
                             be merged with the current repository references
                             list.
-        :type acquisition: RepoRef
+        :type acquisition: Source
         """
-        reporef_list = self.reporef_list[:]
+        existing: dict[RepositoryHandle | None, list[RepoRef]] = {}
+        for link in self.reporef_list:
+            existing.setdefault(link.ref, []).append(link)
         for addendum in acquisition.get_reporef_list():
-            for reporef in reporef_list:
-                equi = reporef.is_equivalent(addendum)
-                if equi == IDENTICAL:
-                    break
-                if equi == EQUAL:
-                    reporef.merge(addendum)
-                    break
-            else:
-                self.reporef_list.append(addendum)
+            candidates = existing.setdefault(addendum.ref, [])
+            if not merge_equivalent(candidates, addendum):
+                added = RepoRef(addendum)
+                self.reporef_list.append(added)
+                candidates.append(added)
 
-    def has_repo_reference(self, repo_handle):
+    def has_repo_reference(self, repo_handle: RepositoryHandle) -> bool:
         """
         Return True if the Source has reference to this Repository handle.
 
@@ -403,23 +402,25 @@ class Source(
                   handle.
         :rtype: bool
         """
-        return repo_handle in [repo_ref.ref for repo_ref in self.reporef_list]
+        return any(link.ref == repo_handle for link in self.reporef_list)
 
-    def remove_repo_references(self, repo_handle_list):
+    def remove_repo_references(
+        self, repo_handle_list: Iterable[RepositoryHandle]
+    ) -> None:
         """
         Remove references to all Repository handles in the list.
 
         :param repo_handle_list: The list of Repository handles to be removed.
         :type repo_handle_list: list
         """
-        new_reporef_list = [
-            repo_ref
-            for repo_ref in self.reporef_list
-            if repo_ref.ref not in repo_handle_list
+        removed = frozenset(repo_handle_list)
+        self.reporef_list[:] = [
+            link for link in self.reporef_list if link.ref not in removed
         ]
-        self.reporef_list = new_reporef_list
 
-    def replace_repo_references(self, old_handle, new_handle):
+    def replace_repo_references(
+        self, old_handle: RepositoryHandle, new_handle: RepositoryHandle
+    ) -> None:
         """
         Replace all references to old Repository handle with the new handle
         and merge equivalent entries.
@@ -429,20 +430,15 @@ class Source(
         :param new_handle: The Repository handle to replace the old one with.
         :type new_handle: str
         """
-        refs_list = [repo_ref.ref for repo_ref in self.reporef_list]
-        new_ref = None
-        if new_handle in refs_list:
-            new_ref = self.reporef_list[refs_list.index(new_handle)]
-        n_replace = refs_list.count(old_handle)
-        for _ in range(n_replace):
-            idx = refs_list.index(old_handle)
-            self.reporef_list[idx].ref = new_handle
-            refs_list[idx] = new_handle
-            if new_ref:
-                repo_ref = self.reporef_list[idx]
-                equi = new_ref.is_equivalent(repo_ref)
-                if equi != DIFFERENT:
-                    if equi == EQUAL:
-                        new_ref.merge(repo_ref)
-                    self.reporef_list.pop(idx)
-                    refs_list.pop(idx)
+        if old_handle == new_handle:
+            return
+        targets = [link for link in self.reporef_list if link.ref == new_handle]
+        retained = []
+        for link in self.reporef_list:
+            if link.ref == old_handle:
+                link.ref = new_handle
+                if merge_equivalent(targets, link):
+                    continue
+                targets.append(link)
+            retained.append(link)
+        self.reporef_list[:] = retained

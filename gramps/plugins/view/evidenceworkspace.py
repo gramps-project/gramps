@@ -41,7 +41,13 @@ from gramps.gen.dbstate import DbState
 from gramps.gen.errors import HandleError, ValidationError, WindowActiveError
 from gramps.gen.lib import Citation, Source
 from gramps.gen.plug._pluginreg import PluginData
-from gramps.gen.types import AnyHandle, CitationHandle, SourceGrampsID, SourceHandle
+from gramps.gen.types import (
+    AnyHandle,
+    CitationHandle,
+    NoteHandle,
+    SourceGrampsID,
+    SourceHandle,
+)
 from gramps.gen.utils.file import media_path_full
 from gramps.gen.utils.research import (
     CitationTarget,
@@ -772,7 +778,7 @@ class EvidenceWorkspaceView(NavigationView):
                 card.pack_start(
                     self.record_button(
                         "Media",
-                        ref.ref,
+                        media.handle,
                         _("Open media and original-file details"),
                         True,
                     ),
@@ -848,7 +854,7 @@ class EvidenceWorkspaceView(NavigationView):
             )
         return box
 
-    def append_notes(self, box: Gtk.Box, handles: list[AnyHandle]) -> None:
+    def append_notes(self, box: Gtk.Box, handles: list[NoteHandle]) -> None:
         """Display note content with the original styles and a full editor route."""
         for handle in handles:
             note = record_object(self.dbstate.db, "Note", handle)
@@ -874,7 +880,9 @@ class EvidenceWorkspaceView(NavigationView):
             repository = record_object(self.dbstate.db, "Repository", ref.ref)
             if repository:
                 box.pack_start(
-                    self.record_button("Repository", ref.ref, repository.get_name()),
+                    self.record_button(
+                        "Repository", repository.handle, repository.get_name()
+                    ),
                     False,
                     False,
                     0,

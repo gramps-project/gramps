@@ -33,6 +33,7 @@ _ = glocale.translation.gettext
 #
 # -------------------------------------------------------------------------
 from . import Rule
+from ._rule import resolve_link
 
 # -------------------------------------------------------------------------
 #
@@ -56,7 +57,8 @@ class HasSourceOfBase(Rule):
     category = _("Citation/source filters")
     description = "Matches objects who have a particular source"
 
-    def prepare(self, db: Database, user):
+    def prepare(self, db: Database, user: object) -> None:
+        """Resolve a supplied source once; a missing ID is not an empty filter."""
         self.nosource = self.list[0] == ""
         if self.nosource:
             self.source_handle = None
@@ -65,16 +67,15 @@ class HasSourceOfBase(Rule):
             self.source_handle = source.handle if source else None
 
     def apply_to_one(self, db: Database, object: CitationBase) -> bool:
+        """Inspect a snapshot and keep looking past unavailable evidence links."""
         if not self.source_handle:
-            if self.nosource:
-                # check whether the citation list is empty as a proxy for
-                # there being no sources
-                return len(object.get_all_citation_lists()) == 0
-            else:
-                return False
-        else:
-            for citation_handle in object.get_all_citation_lists():
-                citation = db.get_citation_from_handle(citation_handle)
-                if citation.source_handle == self.source_handle:
-                    return True
-            return False
+            return self.nosource and not object.get_all_citation_lists()
+        seen = set()
+        for citation_handle in object.get_all_citation_lists():
+            if not isinstance(citation_handle, str) or citation_handle in seen:
+                continue
+            seen.add(citation_handle)
+            citation = resolve_link(db.get_citation_from_handle, citation_handle)
+            if citation is not None and citation.source_handle == self.source_handle:
+                return True
+        return False

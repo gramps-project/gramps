@@ -118,7 +118,16 @@ The [provider](https://www.familyecho.com/?page=api) describes a 24-hour
 viewer and retention for up to seven days. Clearing the panel is not a
 request for remote deletion.
 
-In **Record search**, choose a catalogue and enter only terms you can share.
+For an offline comparison choose **Services → FreeBMD → Review CSV or TSV**.
+Choose one UTF-8 results file with column headings and up to 50 rows. Select
+the full name or surname column and, if separate, the given names. Choose
+**Compare results**. Gramps does not send the file or search the website.
+An index quarter or district is not a person's birth or death date or place.
+Check every field in the preview: the private citation includes the displayed
+row, which can name other people. **Clear file** dismisses the comparison;
+it does not delete the download. Use **Import** for a GEDCOM file instead.
+
+For an online **Record search**, choose a catalogue and enter only terms you can share.
 Check the destination and approve sending those fields. Changing a field
 withdraws consent. Cancellation discards replies but cannot recall a sent
 request. Search without a person to inspect results, or select a person first
@@ -151,10 +160,15 @@ page before relying on a fragment; excerpts are not copied into citations.
 
 Use **Include hidden and rejected results** to reconsider a decision. After
 inspecting the listing, **Add private citation** creates a private source and
-citation attached to the selected person. It does not copy names or dates,
+citation attached to the selected person. It does not edit names or dates,
 merge people or accept a website hint. Undo removes the addition. Local
 feedback is separate from tree history. The **Hints** tab keeps approved
 FamilySearch lookups separate; review and decide on FamilySearch itself.
+
+When exporting without private records, Gramps also filters bookmarks and
+internal note links to hidden records. It cannot determine whether public
+note text, media or external links contain sensitive details. Review those
+before sharing a file.
 
 The Windows installer is currently withheld. See the [developer guide](docs/developer_guide.rst)
 for the XML runtime requirement before preparing a Windows distribution.
@@ -162,11 +176,13 @@ for the XML runtime requirement before preparing a Windows distribution.
 ```mermaid
 flowchart TD
     subgraph Catalogue review
+        File[Local FreeBMD CSV or TSV] --> Columns[Choose name columns]
+        Columns --> Current
         Terms[Manual terms and destination] --> ConsentSearch{Send this page?}
         Branch[Selected public branch] --> Diagram[Local GEDCOM preview]
         Diagram --> Confirm{Permitted and reviewed?}
         Confirm -->|Send once| Viewer[Temporary Family Echo viewer]
-        ConsentSearch -->|Yes| Worker[Bounded anonymous request]
+        ConsentSearch -->|Yes| Worker[Bounded request to selected provider]
         Worker --> Current{Same person and tree revision?}
         Current -->|No| Discard[Discard reply]
         Current -->|Yes| Compare[Compare on the desktop]

@@ -7,6 +7,19 @@ on:
       - 'gramps/gen/plug/_manager.py'
       - 'gramps/gen/plug/test/_manager_symlinks_test.py'
       - 'gramps/gen/db/**'
+      - 'gramps/gen/filters/rules/**'
+      - 'gramps/gen/proxy/**'
+      - 'gramps/gen/lib/*base.py'
+      - 'gramps/gen/lib/src.py'
+      - 'gramps/gen/lib/citation.py'
+      - 'gramps/gen/lib/primaryobj.py'
+      - 'gramps/gen/lib/test/merge_test.py'
+      - 'gramps/gen/utils/recordsearch.py'
+      - 'gramps/gen/utils/research.py'
+      - 'gramps/gen/utils/test/recordsearch_test.py'
+      - 'gramps/gui/recordsearch.py'
+      - 'gramps/gui/test/recordsearch_test.py'
+      - 'gramps/plugins/export/test/exportgedcom_test.py'
       - 'gramps/gen/lib/serialize.py'
       - 'gramps/gen/lib/json_utils.py'
       - 'gramps/gen/lib/test/datadict_test.py'
@@ -57,6 +70,19 @@ jobs:
           cases = ['gramps.gen.plug.test._manager_symlinks_test.RegPluginsSymlinkTest']
           cases.append('gramps.gen.lib.test.datadict_test.StorageContractTest')
           cases.extend([
+              'gramps.gen.proxy.test.proxies_test.EvidenceProjectionTest',
+              'gramps.gen.lib.test.merge_test.CitationBaseCheck',
+              'gramps.gen.lib.test.merge_test.MediaBaseCheck',
+              'gramps.gen.lib.test.merge_test.SourceCheck',
+              'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_index_downloads_only_compare_mapped_names',
+              'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_index_versions_follow_column_meaning_not_column_position',
+              'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_index_file_limits_and_ambiguous_rows',
+              'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_index_snapshot_never_reopens_or_retains_the_path',
+              'gramps.gen.utils.test.recordsearch_test.SearchReviewTest.test_index_citation_is_private_exact_and_undoable',
+              'gramps.gui.test.recordsearch_test.CatalogueTest.test_local_index_review_cannot_become_a_remote_search',
+              'gramps.gui.test.recordsearch_test.CatalogueTest.test_index_scope_change_and_late_reads',
+              'gramps.plugins.export.test.exportgedcom_test.PortableGedcomTest.test_filtered_non_dna_bookmarks_still_export',
+              'gramps.plugins.export.test.exportgedcom_test.PortableGedcomTest.test_filtered_dna_fails_without_replacing_previous_export',
               'gramps.gen.utils.test.callback_test.TestCallback',
               'gramps.gen.utils.test.grampslocale_test.SortKeyTest',
               'gramps.gen.utils.test.grampslocale_test.SortKeyLocaleTest',

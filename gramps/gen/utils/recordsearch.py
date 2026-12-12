@@ -17,18 +17,23 @@
 # along with this program; if not, write to the Free Software
 # Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 #
-"""Explicit read-only catalogue requests without access to a tree or browser."""
+"""Read catalogue replies and local index files without access to a tree or browser."""
 
 # -------------------------------------------------------------------------
 # Standard Python modules
 # -------------------------------------------------------------------------
 from __future__ import annotations
 
+import csv
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from http.client import HTTPException, HTTPResponse
+from io import StringIO
 import json
+import os
+from pathlib import Path
 import re
+import stat
 from threading import Event, Lock
 from time import monotonic
 from typing import Any
@@ -46,6 +51,8 @@ _ = glocale.translation.gettext
 PAGE_SIZE = 10
 MAX_RESPONSE = 1024 * 1024
 MAX_OFFSET = 990
+MAX_INDEX_BYTES = 256 * 1024
+MAX_INDEX_ROWS = 50
 _ENDPOINTS = {
     "match": "https://api.openarchieven.nl/1.0/records/match.json",
     "archives": "https://api.openarchieven.nl/1.1/records/search.json",
@@ -247,8 +254,13 @@ class SearchHit:
 
     @property
     def locator(self) -> str:
-        """Return the canonical public record link, never the search URL."""
+        """Return the public link or local row reference, never the query or path."""
         return self.record.sources[0].locator
+
+    @property
+    def local_index(self) -> bool:
+        """Local index references are plain text, not links to follow."""
+        return self.record.provider == "FreeBMD"
 
     @property
     def archive_key(self) -> str:
@@ -303,6 +315,8 @@ def _hit(
     names: tuple[str, ...] = (),
     facts: tuple[HintFact, ...] = (),
     excerpts: tuple[str, ...] = (),
+    *,
+    version: str = "",
 ) -> SearchHit:
     """Version returned metadata only, without inferring a match or inspection."""
     metadata: list[Any] = [
@@ -316,7 +330,7 @@ def _hit(
     record = HintRecord(
         provider,
         identifier,
-        fingerprint(metadata),
+        version or fingerprint(metadata),
         names,
         facts,
         sources=(HintSource(identifier, url),),
@@ -327,6 +341,139 @@ def _hit(
         datetime.now(timezone.utc).isoformat(timespec="seconds"),
         excerpts,
     )
+
+
+# -------------------------------------------------------------------------
+# FreeBMDIndex
+# -------------------------------------------------------------------------
+@dataclass(frozen=True)
+class FreeBMDIndex:
+    """A bounded snapshot of a user-selected registration index download."""
+
+    headings: tuple[str, ...] = field(repr=False)
+    rows: tuple[tuple[str, ...], ...] = field(repr=False)
+
+    @classmethod
+    def load(cls, path: Path) -> FreeBMDIndex:
+        """Read only a regular file, without retaining its name or guessing encodings."""
+        try:
+            if path.drive.startswith("\\\\"):
+                raise OSError
+            before = path.lstat()
+            if not stat.S_ISREG(before.st_mode) or before.st_size > MAX_INDEX_BYTES:
+                raise OSError
+            flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
+            flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+            with os.fdopen(os.open(path, flags), "rb") as stream:
+                opened = os.fstat(stream.fileno())
+                if not stat.S_ISREG(opened.st_mode) or not os.path.samestat(
+                    before, opened
+                ):
+                    raise OSError
+                data = stream.read(MAX_INDEX_BYTES + 1)
+                after = os.fstat(stream.fileno())
+                if (
+                    len(data) != before.st_size
+                    or after.st_size != len(data)
+                    or before.st_mtime_ns != after.st_mtime_ns
+                ):
+                    raise OSError
+        except (OSError, ValueError):
+            raise ValidationError(
+                _("Choose an unchanged, readable local file no larger than 256 KiB.")
+            ) from None
+        return cls.parse(data)
+
+    @classmethod
+    def parse(cls, data: bytes) -> FreeBMDIndex:
+        """Reject ambiguous headings, truncated rows and unsupported cell content."""
+        try:
+            if len(data) > MAX_INDEX_BYTES:
+                raise ValueError
+            text = data.decode("utf-8-sig")
+            stream = StringIO(text, newline="")
+            delimiter = "\t" if "\t" in stream.readline() else ","
+            stream.seek(0)
+            reader = csv.reader(stream, delimiter=delimiter, strict=True)
+            headings = tuple(_text(value, 64) for value in next(reader, []))
+            if (
+                not 2 <= len(headings) <= 32
+                or not all(headings)
+                or len({title.casefold() for title in headings}) != len(headings)
+            ):
+                raise ValueError
+            rows: list[tuple[str, ...]] = []
+            for row in reader:
+                if not row:
+                    continue
+                if len(rows) == MAX_INDEX_ROWS:
+                    raise ValidationError(
+                        _("Choose one FreeBMD download with at most 50 results.")
+                    )
+                if len(row) != len(headings):
+                    raise ValueError
+                if any(len(value) > 256 or _CONTROL.search(value) for value in row):
+                    raise ValueError
+                if not any(value.strip() for value in row):
+                    raise ValueError
+                rows.append(tuple(row))
+        except (csv.Error, ValueError):
+            raise ValidationError(
+                _(
+                    "Choose a UTF-8 CSV or TSV with distinct column headings and complete rows. Check the delimiter and cell contents."
+                )
+            ) from None
+        if not rows:
+            raise ValidationError(_("The file contains headings but no results."))
+        return cls(headings, tuple(rows))
+
+    def compare(self, name: int, given: int | None = None) -> SearchPage:
+        """Use only mapped names; registration metadata never implies a life event."""
+        columns = (name,) if given is None else (given, name)
+        if (
+            name == given
+            or any(
+                type(index) is not int or not 0 <= index < len(self.headings)
+                for index in columns
+            )
+            or not any(row[name].strip() for row in self.rows)
+        ):
+            raise ValidationError(
+                _(
+                    "Choose a name column with values and a different column for any given names."
+                )
+            )
+        hits: dict[str, SearchHit] = {}
+        mapped = tuple(self.headings[index] for index in columns)
+        for row in self.rows:
+            fields = dict(zip(self.headings, row, strict=True))
+            identifier = fingerprint(fields)
+            if identifier in hits:
+                continue
+            full_name = " ".join(
+                row[index].strip() for index in columns if row[index].strip()
+            )
+            reference = " · ".join(
+                f"{title}: {json.dumps(value, ensure_ascii=False)}"
+                for title, value in sorted(fields.items())
+                if value
+            )
+            summary = " · ".join(
+                value
+                for title, value in sorted(fields.items())
+                if value and title not in mapped
+            )
+            hits[identifier] = _hit(
+                "FreeBMD",
+                identifier,
+                "FreeBMD · " + reference,
+                (summary[:119] + "…" if len(summary) > 120 else summary)
+                or _("Civil registration index"),
+                (full_name,) if full_name else (),
+                version=fingerprint([identifier, mapped]),
+            )
+        total = len(self.rows)
+        return SearchPage(tuple(hits.values()), total, total - len(hits), None)
 
 
 def _archive_hit(row: dict[str, Any], match: bool) -> SearchHit:

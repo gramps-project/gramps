@@ -36,6 +36,7 @@ _ = glocale.translation.gettext
 #
 # -------------------------------------------------------------------------
 from .. import MatchesFilterBase
+from .._rule import resolve_link
 
 # -------------------------------------------------------------------------
 #
@@ -71,15 +72,15 @@ class MatchesRepositoryFilter(MatchesFilterBase):
         self.MRF_filt = self.find_filter()
 
     def apply_to_one(self, db: Database, object: Citation) -> bool:
+        """Follow only visible links from the citation to its repositories."""
         if self.MRF_filt is None:
             return False
 
-        source_handle = object.source_handle
-        source = db.get_source_from_handle(source_handle)
-        repolist = [x.ref for x in source.reporef_list]
-        for repohandle in repolist:
-            # check if repo in repository filter
-            repo = db.get_repository_from_handle(repohandle)
-            if self.MRF_filt.apply_to_one(db, repo):
+        source = resolve_link(db.get_source_from_handle, object.source_handle)
+        if source is None:
+            return False
+        for reference in source.get_reporef_list():
+            repo = resolve_link(db.get_repository_from_handle, reference.ref)
+            if repo is not None and self.MRF_filt.apply_to_one(db, repo):
                 return True
         return False

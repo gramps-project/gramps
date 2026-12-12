@@ -200,7 +200,7 @@ class SourceMediaRepairTest(unittest.TestCase):
         source.add_media_reference(media)
         original = Date(1902, 5, 7)
         legacy = (original.serialize(), True, ["note"], Citation.CONF_HIGH, "src", "17")
-        media.set_citation_list(["ABC123", legacy])
+        media.unserialize((False, ["ABC123", legacy], [], [], None, None))
         repair = CheckIntegrity(Mock(), None, transaction, Mock())
         with self.assertLogs(level="WARNING"):
             repair.check_media_sourceref()

@@ -34,7 +34,7 @@ from abc import abstractmethod
 # Gramps modules
 #
 # -------------------------------------------------------------------------
-from .citationbase import CitationBase
+from .citationbase import CitationBase, IndirectCitationBase
 from .mediabase import MediaBase
 from .notebase import NoteBase
 from .privacybase import PrivacyBase
@@ -258,8 +258,14 @@ class PrimaryObject(BasicPrimaryObject):
                   of this object type.
         :rtype: bool
         """
-        if classname == "Citation" and isinstance(self, CitationBase):
+        if classname == "Citation" and isinstance(
+            self, (CitationBase, IndirectCitationBase)
+        ):
             return self.has_citation_reference(handle)
+        if classname == "Note" and isinstance(self, NoteBase):
+            return self.has_note_reference(handle)
+        if classname == "Tag":
+            return handle in self.get_tag_list()
         if classname == "Media" and isinstance(self, MediaBase):
             return self.has_media_reference(handle)
         return self._has_handle_reference(classname, handle)
@@ -273,12 +279,19 @@ class PrimaryObject(BasicPrimaryObject):
         :param handle_list: The list of handles to be removed.
         :type handle_list: str
         """
-        if classname == "Citation" and isinstance(self, CitationBase):
+        if classname == "Citation" and isinstance(
+            self, (CitationBase, IndirectCitationBase)
+        ):
             self.remove_citation_references(handle_list)
         elif classname == "Media" and isinstance(self, MediaBase):
             self.remove_media_references(handle_list)
         elif classname == "Note" and isinstance(self, NoteBase):
             self.remove_note_references(handle_list)
+        elif classname == "Tag":
+            removed = frozenset(handle_list)
+            self.tag_list[:] = [
+                handle for handle in self.tag_list if handle not in removed
+            ]
         else:
             self._remove_handle_references(classname, handle_list)
 
@@ -293,8 +306,16 @@ class PrimaryObject(BasicPrimaryObject):
         :param new_handle: The handle to replace the old one with.
         :type new_handle: str
         """
-        if classname == "Citation" and isinstance(self, CitationBase):
+        if old_handle == new_handle:
+            return
+        if classname == "Citation" and isinstance(
+            self, (CitationBase, IndirectCitationBase)
+        ):
             self.replace_citation_references(old_handle, new_handle)
+        elif classname == "Note" and isinstance(self, NoteBase):
+            self.replace_note_references(old_handle, new_handle)
+        elif classname == "Tag":
+            self.replace_tag_references(old_handle, new_handle)
         elif classname == "Media" and isinstance(self, MediaBase):
             self.replace_media_references(old_handle, new_handle)
         else:

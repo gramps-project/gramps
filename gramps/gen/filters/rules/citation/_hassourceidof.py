@@ -32,7 +32,7 @@ _ = glocale.translation.gettext
 # Gramps modules
 #
 # -------------------------------------------------------------------------
-from .._hasgrampsid import HasGrampsId
+from .. import Rule
 
 # -------------------------------------------------------------------------
 #
@@ -41,6 +41,7 @@ from .._hasgrampsid import HasGrampsId
 # -------------------------------------------------------------------------
 from ....lib import Citation
 from ....db import Database
+from ....types import SourceHandle
 
 
 # -------------------------------------------------------------------------
@@ -48,14 +49,24 @@ from ....db import Database
 # HasSourceIdOf
 #
 # -------------------------------------------------------------------------
-class HasSourceIdOf(HasGrampsId):
+class HasSourceIdOf(Rule):
     """Rule that checks for a citation with a source which has a specific
     Gramps ID"""
 
     name = _("Citation with Source <Id>")
+    labels = [_("ID:")]
     description = _("Matches a citation with a source with a specified Gramps " "ID")
     category = _("Source filters")
 
-    def apply_to_one(self, dbase: Database, citation: Citation) -> bool:  # type: ignore[override]
-        source = dbase.get_source_from_handle(citation.source_handle)
-        return HasGrampsId.apply_to_one(self, dbase, source)  # type: ignore[override]
+    def prepare(self, db: Database, user: object) -> None:
+        """Resolve a visible source without treating its handle as a citation ID."""
+        source = db.get_source_from_gramps_id(self.list[0]) if self.list[0] else None
+        self.source_handle: SourceHandle | None = source.handle if source else None
+
+    def apply_to_one(self, dbase: Database, citation: Citation) -> bool:
+        """Match citations linked to the prepared source only."""
+        return bool(self.source_handle) and citation.source_handle == self.source_handle
+
+    def reset(self) -> None:
+        """Release the previous tree's selection."""
+        self.source_handle = None

@@ -37,13 +37,14 @@ _ = glocale.translation.gettext
 #
 # -------------------------------------------------------------------------
 from .._hassourcebase import HasSourceBase
+from .._rule import resolve_link
 
 # -------------------------------------------------------------------------
 #
 # Typing modules
 #
 # -------------------------------------------------------------------------
-from typing import Any
+from ....lib import Citation
 from ....db import Database
 
 
@@ -60,6 +61,7 @@ class HasSource(HasSourceBase):
     description = _("Matches citations with a source of a particular " "value")
     category = _("Source filters")
 
-    def apply_to_one(self, dbase: Database, citation: Any) -> bool:
-        source = dbase.get_source_from_handle(citation.source_handle)
-        return HasSourceBase.apply_to_one(self, dbase, source)
+    def apply_to_one(self, dbase: Database, citation: Citation) -> bool:
+        """Match fields only on an available source."""
+        source = resolve_link(dbase.get_source_from_handle, citation.source_handle)
+        return source is not None and super().apply_to_one(dbase, source)

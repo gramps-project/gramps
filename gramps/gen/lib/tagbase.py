@@ -21,6 +21,21 @@
 TagBase class for Gramps.
 """
 
+# -------------------------------------------------------------------------
+# Standard Python modules
+# -------------------------------------------------------------------------
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+# -------------------------------------------------------------------------
+# Gramps modules
+# -------------------------------------------------------------------------
+from .refbase import merge_handles, replace_handle
+
+if TYPE_CHECKING:
+    from ..types import TagHandle
+
 
 # -------------------------------------------------------------------------
 #
@@ -32,7 +47,7 @@ class TagBase:
     Base class for tag-aware objects.
     """
 
-    def __init__(self, source=None):
+    def __init__(self, source: TagBase | None = None) -> None:
         """
         Initialize a TagBase.
 
@@ -42,25 +57,22 @@ class TagBase:
         :param source: Object used to initialize the new object
         :type source: TagBase
         """
-        if source:
-            self.tag_list = list(source.tag_list)
-        else:
-            self.tag_list = []
+        self.tag_list: list[TagHandle] = list(source.tag_list) if source else []
 
-    def serialize(self):
+    def serialize(self) -> list[TagHandle]:
         """
         Convert the object to a serialized tuple of data.
         """
         return self.tag_list
 
-    def unserialize(self, data):
+    def unserialize(self, data: list[TagHandle]) -> TagBase:
         """
         Convert a serialized tuple of data to an object.
         """
         self.tag_list = data
         return self
 
-    def add_tag(self, tag):
+    def add_tag(self, tag: TagHandle) -> None:
         """
         Add the tag to the object's list of tags.
 
@@ -70,7 +82,7 @@ class TagBase:
         if tag not in self.tag_list:
             self.tag_list.append(tag)
 
-    def remove_tag(self, tag):
+    def remove_tag(self, tag: TagHandle) -> bool:
         """
         Remove the specified tag from the tag list.
 
@@ -87,7 +99,7 @@ class TagBase:
             return True
         return False
 
-    def get_tag_list(self):
+    def get_tag_list(self) -> list[TagHandle]:
         """
         Return the list of tags associated with the object.
 
@@ -96,7 +108,7 @@ class TagBase:
         """
         return self.tag_list
 
-    def set_tag_list(self, tag_list):
+    def set_tag_list(self, tag_list: list[TagHandle]) -> None:
         """
         Assign the passed list to the objects's list of tags.
 
@@ -105,7 +117,7 @@ class TagBase:
         """
         self.tag_list = tag_list
 
-    def get_referenced_tag_handles(self):
+    def get_referenced_tag_handles(self) -> list[tuple[str, TagHandle]]:
         """
         Return the list of (classname, handle) tuples for all referenced tags.
 
@@ -117,7 +129,7 @@ class TagBase:
         """
         return [("Tag", handle) for handle in self.tag_list]
 
-    def _merge_tag_list(self, acquisition):
+    def _merge_tag_list(self, acquisition: TagBase) -> None:
         """
         Merge the list of tag from acquisition with our own.
 
@@ -125,28 +137,10 @@ class TagBase:
                             the current tag list.
         :type acquisition: TagBase
         """
-        for addendum in acquisition.get_tag_list():
-            self.add_tag(addendum)
+        merge_handles(self.tag_list, acquisition.get_tag_list())
 
-    def replace_tag_references(self, old_handle, new_handle):
-        """
-        Replace references to note handles in the list of this object and
-        merge equivalent entries.
-
-        :param old_handle: The note handle to be replaced.
-        :type old_handle: str
-        :param new_handle: The note handle to replace the old one with.
-        :type new_handle: str
-        """
-        refs_list = self.tag_list[:]
-        new_ref = None
-        if new_handle in self.tag_list:
-            new_ref = new_handle
-        n_replace = refs_list.count(old_handle)
-        for _ in range(n_replace):
-            idx = refs_list.index(old_handle)
-            if new_ref:
-                self.tag_list.pop(idx)
-                refs_list.pop(idx)
-            else:
-                self.tag_list[idx] = new_handle
+    def replace_tag_references(
+        self, old_handle: TagHandle, new_handle: TagHandle
+    ) -> None:
+        """Replace a tag link without changing unrelated tags or their order."""
+        replace_handle(self.tag_list, old_handle, new_handle)

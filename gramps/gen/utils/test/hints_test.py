@@ -43,7 +43,7 @@ from gramps.gen.utils.hints import (
 )
 from gramps.gen.fs.hints import incoming_record, local_record, year_interval
 from gramps.gen.lib import Date, Event, EventRef, EventRoleType, EventType, Person
-from gramps.gen.types import EventHandle
+from gramps.gen.types import CitationHandle, EventHandle
 
 
 # -------------------------------------------------------------------------
@@ -272,9 +272,9 @@ class HintScreeningTest(unittest.TestCase):
             reference.set_role(
                 EventRoleType.PRIMARY if event is own else EventRoleType.WITNESS
             )
-            reference.add_citation("PARTICIPATION-SOURCE")
+            reference.add_citation(CitationHandle("PARTICIPATION-SOURCE"))
             person.add_event_ref(reference)
-        own.add_citation("EVENT-SOURCE")
+        own.add_citation(CitationHandle("EVENT-SOURCE"))
         database = SimpleNamespace(
             get_event_from_handle={"OWN": own, "WITNESS": witnessed}.get
         )

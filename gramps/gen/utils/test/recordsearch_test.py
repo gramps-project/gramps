@@ -53,6 +53,7 @@ from gramps.gen.utils import recordsearch
 from gramps.gen.utils.hints import HintHistory, HintSettings, assess_hint
 from gramps.gen.utils.recordsearch import (
     CatalogueKey,
+    FreeBMDIndex,
     SearchQuery,
     load_participants,
     parse_page,
@@ -151,6 +152,91 @@ def archive_document() -> dict[str, Any]:
 # -------------------------------------------------------------------------
 class RecordContractTest(unittest.TestCase):
     """Ensure catalogue responses cannot invent facts or disclose local metadata."""
+
+    def test_index_downloads_only_compare_mapped_names(self) -> None:
+        """Keep registration periods and district names out of personal claims."""
+        csv_data = (
+            "Surname,Given,Period,District,Page\r\n"
+            'Fictionalzz,"Eléanor, May",Jun 1872,"Imaginary, Vale",0024\r\n'
+            'Fictionalzz,"Eléanor, May",Jun 1872,"Imaginary, Vale",0024\r\n'
+            "Fictionalzz,,Sep 1872,Elsewhere,0025\r\n"
+        ).encode("utf-8-sig")
+        table = FreeBMDIndex.parse(csv_data)
+        self.assertNotIn("Fictionalzz", repr(table))
+        page = table.compare(0, 1)
+        self.assertEqual((page.total, len(page.hits), page.omitted), (3, 2, 1))
+        self.assertIsNone(page.next_offset)
+        first, second = page.hits
+        self.assertTrue(first.local_index)
+        self.assertFalse(first.archive_key)
+        self.assertEqual(first.record.names, ("Eléanor, May Fictionalzz",))
+        self.assertEqual(second.record.names, ("Fictionalzz",))
+        self.assertFalse(first.record.facts)
+        self.assertIn('District: "Imaginary, Vale"', first.locator)
+        self.assertIn('Page: "0024"', first.locator)
+        self.assertNotEqual(first.record.identifier, second.record.identifier)
+        self.assertNotEqual(
+            first.record.version, table.compare(0).hits[0].record.version
+        )
+        with self.assertRaises(ValidationError):
+            SearchQuery("freebmd", "Do not send").parameters()
+
+    def test_index_versions_follow_column_meaning_not_column_position(self) -> None:
+        """Keep a stable reference while expiring decisions on reinterpretation."""
+        table = FreeBMDIndex.parse(b"Name,Other,Page\nSame,Same, 0024 ")
+        reordered = FreeBMDIndex.parse(b"Page\tOther\tName\n 0024 \tSame\tSame")
+        first, second = table.compare(0).hits[0], table.compare(1).hits[0]
+        self.assertEqual(first.record.identifier, second.record.identifier)
+        self.assertNotEqual(first.record.version, second.record.version)
+        self.assertEqual(first.record, reordered.compare(2).hits[0].record)
+        self.assertIn('Page: " 0024 "', first.locator)
+
+    def test_index_file_limits_and_ambiguous_rows(self) -> None:
+        """Refuse a malformed file rather than silently presenting a partial index."""
+        header = b"Name\tPage\n"
+        rows = b"".join(f"Fictionalzz\t{number}\n".encode() for number in range(50))
+        self.assertEqual(len(FreeBMDIndex.parse(header + rows).compare(0).hits), 50)
+        for data in (
+            b"",
+            header,
+            header + rows + b"Extra\t50\n",
+            header + rows + b"Too few columns\n",
+            b"Name,name\nPrivate,1",
+            b",Page\nPrivate,1",
+            b"Name,Page\n,",
+            b'Name,Page\n"Unclosed,1',
+            b"Name,Page\nPrivate,1,2",
+            b"Name,Page\nPrivate,\xff",
+            b"Name,Page\nPrivate,\x00",
+            "Name,Page\nPrivate,\u202e0".encode(),
+            header + b"Private\t" + b"1" * 257,
+            b"1" * (recordsearch.MAX_INDEX_BYTES + 1),
+        ):
+            with (
+                self.subTest(length=len(data)),
+                self.assertRaises(ValidationError) as failure,
+            ):
+                FreeBMDIndex.parse(data)
+            self.assertNotIn("Private", str(failure.exception))
+        table = FreeBMDIndex.parse(b"Name,Page,Other\nFictionalzz,1,")
+        for name, given in ((0, 0), (2, None), (-1, None), (0, 3), (True, 0)):
+            with self.assertRaises(ValidationError):
+                table.compare(name, given)
+
+    def test_index_snapshot_never_reopens_or_retains_the_path(self) -> None:
+        """Replacing a local download cannot change the row being reviewed."""
+        with TemporaryDirectory() as folder:
+            path = Path(folder, "Private Δ.tsv")
+            path.write_bytes(b"Name\tPage\nFictionalzz\t017")
+            table = FreeBMDIndex.load(path)
+            path.write_bytes(b"1" * (recordsearch.MAX_INDEX_BYTES + 1))
+            hit = table.compare(0).hits[0]
+            self.assertIn("017", hit.locator)
+            self.assertNotIn(str(path), repr(hit))
+            for invalid in (path, path.parent, path.with_suffix(".missing")):
+                with self.assertRaises(ValidationError) as failure:
+                    FreeBMDIndex.load(invalid)
+                self.assertNotIn("Private", str(failure.exception))
 
     def test_catalogue_key_is_scoped_to_one_unredirected_header(self) -> None:
         """A provider key cannot appear in the URL, query, result or error message."""
@@ -801,12 +887,45 @@ class SearchReviewTest(unittest.TestCase):
             history=HintHistory("fictional", self.directory / "decisions"),
         )
 
+    def test_index_citation_is_private_exact_and_undoable(self) -> None:
+        """Reopening the same reference cannot attach a duplicate or replace facts."""
+        table = FreeBMDIndex.parse(b"Name,Volume,Page\nQuintus Fictionalzz,03,0012")
+        hit = table.compare(0).hits[0]
+        handle = self.review.cite(self.database, self.active, hit)
+        citation = self.database.get_citation_from_handle(handle)
+        source = self.database.get_source_from_handle(
+            citation.require_reference_handle()
+        )
+        self.assertEqual(citation.get_page(), hit.locator)
+        self.assertIn('Volume: "03"', citation.get_page())
+        self.assertTrue(citation.get_privacy() and source.get_privacy())
+        self.assertNotIn("Quintus", source.get_title())
+        self.assertIn("not verified", source.get_publication_info())
+        person = self.database.get_person_from_handle(self.active)
+        self.assertFalse(person.get_event_ref_list())
+        second = FreeBMDIndex.parse(
+            b"Volume\tPage\tName\n03\t0012\tQuintus Fictionalzz"
+        )
+        again = second.compare(2).hits[0]
+        self.assertEqual(again.record.identifier, hit.record.identifier)
+        with self.assertRaises(ValidationError):
+            SearchReview.capture(self.database, self.active).cite(
+                self.database, self.active, again
+            )
+        self.database.undo()
+        self.assertEqual(self.database.get_number_of_sources(), 0)
+        self.assertEqual(self.database.get_number_of_citations(), 0)
+        self.database.redo()
+        self.assertEqual(self.database.get_number_of_citations(), 1)
+
     def test_trove_citation_keeps_locator_without_caching_heading(self) -> None:
         """Link the issue without persisting Trove catalogue text in the source."""
         article = parse_page("trove", newspaper_page()).hits[0]
         handle = self.review.cite(self.database, self.active, article)
         citation = self.database.get_citation_from_handle(handle)
-        source = self.database.get_source_from_handle(citation.get_reference_handle())
+        source = self.database.get_source_from_handle(
+            citation.require_reference_handle()
+        )
         self.assertEqual(citation.get_page(), article.locator)
         self.assertTrue(citation.get_privacy() and source.get_privacy())
         self.assertNotIn("Gazette", source.get_title())
@@ -936,7 +1055,7 @@ class SearchReviewTest(unittest.TestCase):
         self.assertEqual(person.get_citation_list(), [handle])
         self.assertFalse(person.get_event_ref_list())
         citation = database.get_citation_from_handle(handle)
-        source = database.get_source_from_handle(citation.get_reference_handle())
+        source = database.get_source_from_handle(citation.require_reference_handle())
         self.assertTrue(source.get_privacy() and citation.get_privacy())
         self.assertIn("WikiTree", source.get_title())
         self.assertIn(self.hit.retrieved, source.get_publication_info())

@@ -37,6 +37,7 @@ _ = glocale.translation.gettext
 #
 # -------------------------------------------------------------------------
 from .._hasnoteregexbase import HasNoteRegexBase
+from .._rule import resolve_link
 
 # -------------------------------------------------------------------------
 #
@@ -44,6 +45,7 @@ from .._hasnoteregexbase import HasNoteRegexBase
 #
 # -------------------------------------------------------------------------
 from ....lib import Citation
+from ....lib.notebase import NoteBase
 from ....db import Database
 
 
@@ -65,6 +67,9 @@ class HasSourceNoteRegexp(HasNoteRegexBase):
     )
     category = _("Source filters")
 
-    def apply_to_one(self, db: Database, citation: Citation) -> bool:  # type: ignore[override]
-        source = db.get_source_from_handle(citation.source_handle)
-        return HasNoteRegexBase.apply_to_one(self, db, source)
+    def apply_to_one(self, db: Database, citation: NoteBase) -> bool:
+        """Skip incomplete citation links before looking up source notes."""
+        if not isinstance(citation, Citation):
+            return False
+        source = resolve_link(db.get_source_from_handle, citation.source_handle)
+        return source is not None and super().apply_to_one(db, source)

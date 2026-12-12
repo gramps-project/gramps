@@ -33,6 +33,7 @@ _ = glocale.translation.gettext
 #
 # -------------------------------------------------------------------------
 from .._regexpidbase import RegExpIdBase
+from .._rule import resolve_link
 
 # -------------------------------------------------------------------------
 #
@@ -40,6 +41,7 @@ from .._regexpidbase import RegExpIdBase
 #
 # -------------------------------------------------------------------------
 from ....lib import Citation
+from ....lib.primaryobj import PrimaryObject
 from ....db import Database
 
 
@@ -61,6 +63,9 @@ class RegExpSourceIdOf(RegExpIdBase):
     )
     category = _("Source filters")
 
-    def apply_to_one(self, dbase: Database, citation: Citation) -> bool:  # type: ignore[override]
-        source = dbase.get_source_from_handle(citation.source_handle)
-        return RegExpIdBase.apply_to_one(self, dbase, source)
+    def apply_to_one(self, dbase: Database, citation: PrimaryObject) -> bool:
+        """Do not match an absent or hidden source as an empty ID."""
+        if not isinstance(citation, Citation):
+            return False
+        source = resolve_link(dbase.get_source_from_handle, citation.source_handle)
+        return source is not None and super().apply_to_one(dbase, source)

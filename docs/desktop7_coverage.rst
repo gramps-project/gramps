@@ -64,6 +64,9 @@ Workflow contracts
 7. **Evidence.** ``evidenceworkspace_test`` separates pending and empty search
    states. ``recordworkspace_test`` covers shared citation attachment, retry,
    rollback and undo, without duplicating the original source.
+   ``EvidenceProjectionTest`` checks visible source IDs, nested details,
+   cursor and iterator access, backlinks, note destinations, enclosing places,
+   stale links and event positions in a disposable SQLite tree.
 8. **Events and timelines.** ``personworkspace_test``, ``event_rules_test``
    and ``recordworkspace_test`` cover participant roles, filtering, qualified
    dates and preserving the historical context when opening a place.
@@ -86,6 +89,8 @@ Workflow contracts
     segment assemblies, zero measurements, evidence ownership and interchange.
 14. **Duplicate review and merge.** ``finddupes_test``, ``mergeworkspace_test``
     and ``merge_test`` exercise choices, cancellation, undo and merged IDs.
+    Reference cases cover shared and cyclic citation paths, repeated links,
+    privacy, distinct crop rectangles and repository call numbers.
     ``TreeDifferenceTest`` covers ordered matching, field symmetry, free-text
     and structured dates, opt-in DNA comparison and disposable import lifetime.
     The CLI comparison cases need the CliMerge and ExportRaw add-ons.
@@ -123,6 +128,10 @@ Workflow contracts
     service changes, header isolation, rejection and echo handling, cursor
     loops, provenance and private citation undo. They use fictional replies
     without an account or a live provider key.
+    FreeBMD cases use constructed UTF-8 downloads, not a live account. They
+    exercise file limits, duplicate rows, column roles, plain-text preview,
+    stale callbacks, decision scope and private citation undo. The GTK unit
+    cases substitute a chooser; they are not native file manager tests.
     ``test_zoomed_actions_keep_labels_and_keyboard_targets`` checks wrapping,
     focusability and minimum height for import, export and attribution
     controls at 26 px within a 320 px minimum-width budget.

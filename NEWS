@@ -1,4 +1,15 @@
 Desktop edition 7.0.0 — development update, 13 December 2026
+* feat(research): Review one downloaded FreeBMD CSV or TSV locally. Select
+  the name columns, compare the listing and optionally attach the displayed
+  reference as private evidence. Registration details do not change facts.
+* fix(privacy): Filter nested evidence, internal note links, place parents,
+  bookmarks and backlinks in the private-data exclusion view. Do not list
+  citations of restricted sources or expose their IDs in filtered exports.
+* fix(evidence): Keep nested citations on their original owners when reading,
+  searching or replacing links. Preserve distinct media regions and repository
+  call numbers. Merge equivalent evidence without dropping its privacy flags.
+* fix(filters): Match citation source IDs in the right namespace. Reuse
+  shared record lookups per search without logging the search expression.
 * fix(locale): Use the language parser when a regional calendar has no
   parser of its own. Prefer an exact regional match when available.
 * fix(charts): Keep valid empty-box depths when generation limits change.
