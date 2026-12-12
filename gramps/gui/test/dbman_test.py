@@ -40,6 +40,7 @@ from gi.repository import Gdk, GLib, Gtk
 # -------------------------------------------------------------------------
 # Gramps modules
 # -------------------------------------------------------------------------
+from gramps.gui import dbloader
 from gramps.gui.dbman import (
     BACKEND_COL,
     DATE_COL,
@@ -81,6 +82,7 @@ from gramps.gen.plug._importanalysis import (
 )
 from gramps.gen.config import config
 from gramps.gen.db import DbTxn
+from gramps.gen.db.exceptions import DbSupportedError, DbUpgradeRequiredError
 from gramps.gen.lib import Note
 from gramps.gen.user import User
 from gramps.gen.db.utils import TreeCheck, get_dbid_from_path, make_database
@@ -97,6 +99,84 @@ def mock_method(
     method = replacement.start()
     case.addCleanup(replacement.stop)
     return method
+
+
+# -------------------------------------------------------------------------
+# UpgradeReopenTest
+# -------------------------------------------------------------------------
+class UpgradeReopenTest(unittest.TestCase):
+    """Check the desktop consent, backup and reopen sequence."""
+
+    def setUp(self) -> None:
+        """Keep all tree selection and progress calls local to this test."""
+        self.state = Mock()
+        self.state.is_open.return_value = False
+        self.ui = Mock()
+        self.loader = DbLoader(self.state, self.ui)
+        self.backend = mock_method(self, dbloader, "get_dbid_from_path")
+        self.backend.return_value = "bsddb"
+        self.database = Mock()
+        self.database.requires_login.return_value = False
+        self.database.load.side_effect = [
+            DbSupportedError("BSDDB"),
+            DbUpgradeRequiredError(19, 23),
+            None,
+        ]
+
+    def test_single_backup_and_consent_across_conversion(self) -> None:
+        """The reopened SQLite tree must no longer need upgrade permission."""
+        self.backend.side_effect = ["bsddb", "bsddb", "sqlite", "sqlite"]
+        with (
+            patch(
+                "gramps.gui.dbloader.make_database", return_value=self.database
+            ) as factory,
+            patch("gramps.gui.dbloader.QuestionDialog2") as confirm,
+            patch("gramps.gui.dbloader.make_zip_backup") as backup,
+        ):
+            confirm.return_value.run.return_value = True
+            self.assertTrue(self.loader.read_file("fictional"))
+        confirm.assert_called_once()
+        backup.assert_called_once_with("fictional")
+        self.assertEqual(
+            factory.call_args_list, [call("bsddb"), call("bsddb"), call("sqlite")]
+        )
+        self.assertEqual(
+            [entry.args[3] for entry in self.database.load.call_args_list],
+            [False, True, False],
+        )
+        self.state.change_database.assert_called_once_with(self.database)
+        self.ui.progress.hide.assert_called_once()
+
+    def test_repeated_upgrade_request_without_backend_change_stops(self) -> None:
+        """Do not loop or replace the backup when no progress was made."""
+        with (
+            patch("gramps.gui.dbloader.make_database", return_value=self.database),
+            patch("gramps.gui.dbloader.QuestionDialog2") as confirm,
+            patch("gramps.gui.dbloader.make_zip_backup") as backup,
+            patch.object(self.loader, "_warn") as warn,
+        ):
+            confirm.return_value.run.return_value = True
+            self.assertFalse(self.loader.read_file("fictional"))
+        warn.assert_called_once()
+        backup.assert_called_once()
+        self.assertEqual(self.database.load.call_count, 2)
+        self.state.change_database.assert_not_called()
+        self.ui.progress.hide.assert_called_once()
+
+    def test_failed_backup_prevents_writable_retry(self) -> None:
+        """A storage failure must leave the original database unopened."""
+        with (
+            patch("gramps.gui.dbloader.make_database", return_value=self.database),
+            patch("gramps.gui.dbloader.QuestionDialog2") as confirm,
+            patch("gramps.gui.dbloader.make_zip_backup", side_effect=OSError),
+            patch.object(self.loader, "_errordialog") as error,
+        ):
+            confirm.return_value.run.return_value = True
+            self.assertFalse(self.loader.read_file("fictional"))
+        error.assert_called_once()
+        self.database.load.assert_called_once()
+        self.state.change_database.assert_not_called()
+        self.ui.progress.hide.assert_called_once()
 
 
 # -------------------------------------------------------------------------

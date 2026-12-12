@@ -121,6 +121,21 @@ and the five legacy Berkeley DB import fixtures on a Linux runner. It treats
 skips as incomplete coverage. A Windows account without directory-link rights
 must not be elevated to make the tests pass.
 
+``LegacyConversionTest`` exercises a standalone source, pre-existing SQLite
+files and journals, concurrent changes, interrupted publication, historical
+format flags, restricted value decoding and backup integrity. ``UpgradeReopenTest``
+checks that the desktop asks once, backs up once and stops if conversion makes
+no progress. The five Berkeley fixtures also compare every original file except
+the backend selector byte for byte before reopening without upgrade permission.
+
+For an actual upgrade, close all writers and make an independent backup first.
+Use a host with Berkeley DB support and enough free space for both the original
+and the staged tree on a filesystem supporting hard links. The desktop writes
+a separate verified ZIP before upgrading. The converter does not remove the
+original Berkeley files. Do not mix them with a newer SQLite tree for recovery;
+restore a complete original archive into a separate directory instead. If the
+converter finds a lock, SQLite file or journal, investigate it before retrying.
+
 Limits of the checks
 --------------------
 

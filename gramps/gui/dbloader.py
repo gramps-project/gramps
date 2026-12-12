@@ -612,9 +612,14 @@ class DbLoader(CLIDbLoader):
         self.uistate.pulse_progressbar(0)
 
         force_schema_upgrade = False
+        approved_backend = None
+        conversion_statistics = None
         try:
             while True:
                 dbid = get_dbid_from_path(filename)
+                if approved_backend is not None and dbid != approved_backend:
+                    self._warn(_("Cannot open database"), _("The tree type changed."))
+                    return False
                 if read_only and dbid != "sqlite":
                     self._warn(_("Cannot open read-only"), _("The tree type changed."))
                     return False
@@ -646,7 +651,9 @@ class DbLoader(CLIDbLoader):
                             )
                         )
                     self.dbstate.change_database(db)
-                    statistics = getattr(db, "upgrade_statistics", None)
+                    statistics = (
+                        getattr(db, "upgrade_statistics", None) or conversion_statistics
+                    )
                     if isinstance(statistics, str) and statistics:
                         InfoDialog(
                             _("Upgrade Statistics"),
@@ -659,19 +666,31 @@ class DbLoader(CLIDbLoader):
                     if mode == DBMODE_R:
                         self._warn(_("Cannot upgrade a read-only tree"), str(msg))
                         return False
-                    if (
-                        force_schema_upgrade
-                        or QuestionDialog2(
-                            _("Are you sure you want " "to upgrade this Family Tree?"),
-                            str(msg),
-                            _(
-                                "I have made a backup,\n"
-                                "please upgrade my Family Tree"
-                            ),
-                            _("Cancel"),
-                            parent=self.uistate.window,
-                        ).run()
-                    ):
+                    if force_schema_upgrade:
+                        if dbid != "bsddb" or get_dbid_from_path(filename) != "sqlite":
+                            self._warn(
+                                _("Cannot open database"),
+                                _("The database upgrade did not finish."),
+                            )
+                            return False
+                        conversion_statistics = getattr(db, "upgrade_statistics", None)
+                        approved_backend = "sqlite"
+                        force_schema_upgrade = False
+                        continue
+                    if approved_backend is not None:
+                        self._warn(
+                            _("Cannot open database"),
+                            _("The converted tree still needs an upgrade."),
+                        )
+                        return False
+                    if QuestionDialog2(
+                        _("Are you sure you want " "to upgrade this Family Tree?"),
+                        str(msg),
+                        _("I have made a backup,\n" "please upgrade my Family Tree"),
+                        _("Cancel"),
+                        parent=self.uistate.window,
+                    ).run():
+                        approved_backend = dbid
                         force_schema_upgrade = True
                         make_zip_backup(filename)
                     else:

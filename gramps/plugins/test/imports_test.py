@@ -27,6 +27,9 @@
 
 import unittest
 import os
+import pickle
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import sys
 import re
 from time import localtime, strftime, strptime, struct_time
@@ -52,9 +55,13 @@ from gramps.gen.const import USER_DATA, TEST_DIR
 from gramps.test.test_util import capture
 from gramps.plugins.export.exportxml import XmlWriter
 from gramps.gen.db.dbconst import DBBACKEND
-from gramps.gen.db.utils import make_database
+from gramps.gen.db.upgrade import make_zip_backup
+from gramps.gen.db.utils import make_database, get_dbid_from_path
+from gramps.plugins.db.bsddb.bsddb import DbBsddb, _decode_record, _source_state
+from gramps.plugins.db.dbapi.sqlite import SQLite
 from gramps.gen.errors import DbError
 from gramps.gen.db.exceptions import (
+    DbException,
     DbUpgradeRequiredError,
     DbVersionError,
     DbPythonError,
@@ -225,6 +232,168 @@ def _format_struct_path(path):
     return retval
 
 
+# -------------------------------------------------------------------------
+# LegacyConversionTest
+# -------------------------------------------------------------------------
+class LegacyConversionTest(unittest.TestCase):
+    """Exercise publication and recovery without a host Berkeley DB library."""
+
+    def setUp(self) -> None:
+        """Use a standalone tree with unrelated files and a previous backup."""
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.folder = Path(temporary.name) / "standalone" / "fictional"
+        self.folder.mkdir(parents=True)
+        self.originals = {
+            "name.txt": b"Fictional tree\n",
+            "person.db": b"original persons",
+            "meta_data.db": b"original settings",
+            "previous.zip": b"previous archive",
+            "unrelated.txt": b"keep",
+        }
+        for name, content in self.originals.items():
+            (self.folder / name).write_bytes(content)
+        self.database = DbBsddb()
+
+    def assert_preserved(self) -> None:
+        """Verify original bytes and cleanup of private staging directories."""
+        for name, content in self.originals.items():
+            self.assertEqual((self.folder / name).read_bytes(), content)
+        self.assertFalse(list(self.folder.glob(".gramps-upgrade-*")))
+        self.assertFalse(self.database.is_open())
+
+    def copy_records(self, *_args: object) -> int:
+        """Populate a real version 19 SQLite stage with legacy name formats."""
+        with self.database._atomic_write():
+            self.database._copy_setting(
+                "name_formats", [(1, "Given", "%f"), (2, "Family", "%l", False)]
+            )
+            self.database._copy_setting("gender_stats", {"Fictional": (1, 0, 2)})
+            self.database._set_metadata("version", 19, use_txn=False)
+        return 19
+
+    def test_conversion_upgrades_before_reopen(self) -> None:
+        """Publish only a current schema, preserving old and current display flags."""
+        with patch.object(self.database, "_copy_tree", self.copy_records):
+            with self.assertRaises(DbUpgradeRequiredError):
+                self.database.load(str(self.folder), force_schema_upgrade=True)
+        self.assert_preserved()
+        self.assertEqual(get_dbid_from_path(str(self.folder)), "sqlite")
+        current = SQLite()
+        current.load(str(self.folder))
+        try:
+            self.assertEqual(current.get_schema_version(), current.VERSION[0])
+            self.assertEqual(
+                [tuple(entry) for entry in current.name_formats],
+                [(1, "Given", "%f", True), (2, "Family", "%l", False)],
+            )
+            self.assertEqual(tuple(current.get_gender_stats()["Fictional"]), (1, 0, 2))
+        finally:
+            current.close()
+        self.assert_preserved()
+
+    def test_interrupted_marker_replacement_rolls_back_only_new_file(self) -> None:
+        """A failed backend switch keeps a reopenable original tree."""
+        marker = self.folder / DBBACKEND
+        marker.write_bytes(b"bsddb\n")
+        with (
+            patch.object(self.database, "_copy_tree", self.copy_records),
+            patch(
+                "gramps.plugins.db.bsddb.bsddb.os.replace",
+                side_effect=OSError("interrupted"),
+            ) as replace,
+        ):
+            with self.assertRaisesRegex(OSError, "interrupted"):
+                self.database.load(str(self.folder), force_schema_upgrade=True)
+        replace.assert_called_once()
+        self.assertEqual(marker.read_bytes(), b"bsddb\n")
+        self.assertFalse((self.folder / "sqlite.db").exists())
+        self.assert_preserved()
+
+    def test_closed_or_changed_tree_required(self) -> None:
+        """Never overwrite another database, journal or active legacy tree."""
+        for name in (
+            "sqlite.db",
+            "sqlite.db-shm",
+            "sqlite.db-wal",
+            "sqlite.db-journal",
+            "lock",
+        ):
+            with self.subTest(name=name):
+                other = self.folder / name
+                other.write_bytes(b"keep")
+                with self.assertRaises(DbException):
+                    _source_state(self.folder)
+                self.assertEqual(other.read_bytes(), b"keep")
+                other.unlink()
+        self.assert_preserved()
+
+    def test_concurrent_input_change_aborts_publication(self) -> None:
+        """Do not publish a database built from out-of-date inputs."""
+
+        def change_tree(*args: object) -> int:
+            """Simulate a newer legacy writer between read and publication."""
+            self.originals["person.db"] = b"newer version"
+            (self.folder / "person.db").write_bytes(self.originals["person.db"])
+            return self.copy_records(*args)
+
+        with patch.object(self.database, "_copy_tree", change_tree):
+            with self.assertRaises(DbException):
+                self.database.load(str(self.folder), force_schema_upgrade=True)
+        self.assert_preserved()
+        self.assertFalse((self.folder / DBBACKEND).exists())
+        self.assertFalse((self.folder / "sqlite.db").exists())
+
+    def test_upgrade_cancellation_and_read_only(self) -> None:
+        """Check consent and read-only boundaries before opening any tables."""
+        with self.assertRaises(DbSupportedError):
+            self.database.load(str(self.folder))
+        with self.assertRaises(DbException):
+            self.database.load(str(self.folder), mode="r", force_schema_upgrade=True)
+        with self.assertRaises(DbException):
+            self.database.load(
+                str(self.folder), update=False, force_schema_upgrade=True
+            )
+        with self.assertRaises(DbException):
+            self.database.load(str(self.folder), None, "w", True, False)
+        with self.assertRaises(DbException):
+            self.database.load(
+                dirname=str(self.folder), update=False, force_schema_upgrade=True
+            )
+        with patch.object(self.database, "_copy_tree", side_effect=InterruptedError):
+            with self.assertRaises(InterruptedError):
+                self.database.load(str(self.folder), force_schema_upgrade=True)
+        self.assert_preserved()
+        self.assertEqual(
+            set(self.originals), {path.name for path in self.folder.iterdir()}
+        )
+
+    def test_backup_collision_and_failed_verification(self) -> None:
+        """Preserve same-second backups and never publish a failed CRC check."""
+        with patch("gramps.gen.db.upgrade.time.strftime", return_value="_same_"):
+            first = make_zip_backup(str(self.folder))
+            second = make_zip_backup(str(self.folder))
+        self.assertNotEqual(first, second)
+        for path in (first, second):
+            with zipfile.ZipFile(path) as archive:
+                for name, content in self.originals.items():
+                    self.assertEqual(archive.read(f"fictional/{name}"), content)
+        with patch.object(zipfile.ZipFile, "testzip", return_value="person.db"):
+            with self.assertRaises(OSError):
+                make_zip_backup(str(self.folder))
+        self.assertEqual(set(first.parent.glob("*.zip")), {first, second})
+        self.assertFalse(list(first.parent.glob("*.part")))
+        self.assert_preserved()
+
+    def test_legacy_values_do_not_import_arbitrary_classes(self) -> None:
+        """Accept historical value encodings but not embedded class references."""
+        sample = ("Fictional", {"one", "two"}, b"abc\xff", [0, False, None])
+        for protocol in (2, 3, 4, 5):
+            self.assertEqual(_decode_record(pickle.dumps(sample, protocol)), sample)
+        with self.assertRaises(pickle.UnpicklingError):
+            _decode_record(pickle.dumps(Path("fictional")))
+
+
 def db_load(zipfn, self):
     """load a legacy db (typically bsddb, but sqlite allowed)
     Note: zipfn is a location for zip of the the db directory.
@@ -238,6 +407,7 @@ def db_load(zipfn, self):
     with zipfile.ZipFile(zipfn, "r") as myzip:
         myzip.extractall(path=TEMP_DIR)
     force_schema_upgrade = True
+    attempted = set()
     try:
         while True:
             dbid_path = os.path.join(tstfile, DBBACKEND)
@@ -251,6 +421,9 @@ def db_load(zipfn, self):
             if dbid == "bsddb" and win():
                 self.skipTest("bsddb not supported on Windows")
 
+            if dbid in attempted:
+                self.fail(f"Upgrade requested another reopen of {dbid}")
+            attempted.add(dbid)
             db = make_database(dbid)
             db.disable_signals()
 
@@ -262,7 +435,21 @@ def db_load(zipfn, self):
                     force_schema_upgrade=force_schema_upgrade,
                 )
                 break
-            except (DbSupportedError, DbUpgradeRequiredError) as msg:
+            except (DbSupportedError, DbUpgradeRequiredError):
+                if dbid == "bsddb":
+                    self.assertEqual(get_dbid_from_path(tstfile), "sqlite")
+                    with zipfile.ZipFile(zipfn) as original:
+                        for member in original.infolist():
+                            if (
+                                member.is_dir()
+                                or Path(member.filename).name == DBBACKEND
+                            ):
+                                continue
+                            self.assertEqual(
+                                (Path(TEMP_DIR) / member.filename).read_bytes(),
+                                original.read(member),
+                            )
+                    force_schema_upgrade = False
                 continue
         return db
     # Get here is there is an exception the while loop does not handle

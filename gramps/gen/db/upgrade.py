@@ -28,8 +28,12 @@
 # ------------------------------------------------------------------------
 import os
 import re
+import stat
 import time
 import logging
+import zipfile
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 # ------------------------------------------------------------------------
 #
@@ -2363,35 +2367,58 @@ def convert_name_14(name):
     )
 
 
-def make_zip_backup(dirname):
-    """
-    This backs up the db files so an upgrade can be (manually) undone.
-    """
-    LOG.debug("Make backup prior to schema upgrade")
-    import zipfile
+def _backup_members(folder: Path) -> dict[Path, tuple[int, int, int, int, int]]:
+    """Snapshot direct database files without following links outside the tree."""
+    members = {}
+    for path in (folder, *folder.iterdir()):
+        info = path.lstat()
+        if getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise OSError(_("Cannot back up a redirected database entry."))
+        if stat.S_ISDIR(info.st_mode):
+            continue
+        if not stat.S_ISREG(info.st_mode):
+            raise OSError(_("Cannot back up a non-regular database file."))
+        members[path] = (
+            info.st_dev,
+            info.st_ino,
+            info.st_size,
+            info.st_mtime_ns,
+            info.st_ctime_ns,
+        )
+    return members
 
-    # In Windows reserved characters is "<>:"/\|?*"
-    reserved_char = r':,<>"/\|?* '
-    replace_char = "-__________"
-    filepath = os.path.join(dirname, NAME_FILE)
-    with open(filepath, "r", encoding="utf8") as name_file:
-        title = name_file.readline().strip()
-    trans = title.maketrans(reserved_char, replace_char)
-    title = title.translate(trans)
 
-    if not os.access(dirname, os.W_OK):
-        LOG.warning("Can't write technical DB backup for %s", title)
-        return
-    grampsdb_path, db_code = os.path.split(dirname)
-    dotgramps_path = os.path.dirname(grampsdb_path)
-    zipname = title + time.strftime("_%Y-%m-%d_%H-%M-%S") + ".zip"
-    zippath = os.path.join(dotgramps_path, zipname)
-    with zipfile.ZipFile(zippath, "w") as myzip:
-        for filename in os.listdir(dirname):
-            pathname = os.path.join(dirname, filename)
-            myzip.write(pathname, os.path.join(db_code, filename))
-    LOG.warning(
-        "If upgrade and loading the Family Tree works, you can "
-        "delete the zip file at %s",
-        zippath,
-    )
+def make_zip_backup(dirname: str) -> Path:
+    """Publish a verified pre-upgrade archive without replacing older backups."""
+    folder = Path(dirname).absolute()
+    members = _backup_members(folder)
+    if folder / NAME_FILE not in members or not os.access(folder, os.W_OK):
+        raise OSError(_("Cannot back up this family tree before upgrading."))
+    with (folder / NAME_FILE).open(encoding="utf-8") as stream:
+        title = stream.readline().strip()
+    title = title.translate(str.maketrans(r':,<>"/\|?* ', "-__________"))
+    prefix = title + time.strftime("_%Y-%m-%d_%H-%M-%S_")
+    with NamedTemporaryFile(
+        dir=folder.parent.parent, prefix=prefix, suffix=".part", delete=False
+    ) as stream_out:
+        stage = Path(stream_out.name)
+    try:
+        with zipfile.ZipFile(stage, "w") as archive:
+            for path in members:
+                archive.write(path, f"{folder.name}/{path.name}")
+        with zipfile.ZipFile(stage) as archive:
+            if archive.testzip() is not None or _backup_members(folder) != members:
+                raise OSError(
+                    _("The family tree changed or the backup could not be verified.")
+                )
+        with stage.open("r+b") as completed:
+            os.fsync(completed.fileno())
+        destination = stage.with_suffix(".zip")
+        if os.name == "nt":
+            stage.rename(destination)
+        else:
+            os.link(stage, destination)
+        LOG.info("Verified pre-upgrade archive: %s", destination)
+        return destination
+    finally:
+        stage.unlink(missing_ok=True)

@@ -11,6 +11,9 @@ Desktop edition 7.0.0 — 12 December 2026
   read-only from the native Family Trees window.
 * fix(database): Recover after a blocked save, preserve earlier undo entries,
   save metadata atomically and avoid writing to refused or read-only trees.
+* fix(upgrade): Convert closed Berkeley DB trees in private staging. Retain
+  original files and display formats, verify the pre-upgrade backup and
+  reopen SQLite only after the schema and storage checks finish.
 * fix(merge): Restore the translated Merged Gramps ID attribute for new person
   merges without renaming any existing attributes.
 * perf(database): Use per-record-type sets to filter bulk notifications.
