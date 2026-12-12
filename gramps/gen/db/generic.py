@@ -36,6 +36,7 @@ import os
 import random
 import re
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Generator, Type
 
@@ -791,7 +792,7 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
         """
         raise NotImplementedError
 
-    def __check_readonly(self, name):
+    def __check_readonly(self, name: str | os.PathLike[str]) -> bool:
         """
         Return True if we don't have read/write access to the database,
         otherwise return False (that is, we DO have read/write access)
@@ -814,21 +815,22 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
 
     def load(
         self,
-        directory,
-        callback=None,
-        mode=DBMODE_W,
-        force_schema_upgrade=False,
-        force_bsddb_upgrade=False,
-        force_bsddb_downgrade=False,
-        force_python_upgrade=False,
-        update=True,
-        username=None,
-        password=None,
-        json_data=True,
-    ):
+        directory: str | os.PathLike[str],
+        callback: Callable[..., object] | None = None,
+        mode: str = DBMODE_W,
+        force_schema_upgrade: bool = False,
+        force_bsddb_upgrade: bool = False,
+        force_bsddb_downgrade: bool = False,
+        force_python_upgrade: bool = False,
+        update: bool = True,
+        username: str | None = None,
+        password: str | None = None,
+        json_data: bool = True,
+    ) -> None:
         """
         If update is False: then don't update any files
         """
+        directory = os.fspath(directory)
         if self.__check_readonly(directory):
             mode = DBMODE_R
 
@@ -974,7 +976,7 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
         """
         raise NotImplementedError
 
-    def close(self, update=True, user=None):
+    def close(self, update: bool = True, user: object | None = None) -> None:
         """
         Close the database.
         if update is False, don't change access times, etc.
@@ -1004,7 +1006,8 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
         self.db_is_open = False
         self._directory = None
 
-    def is_open(self):
+    def is_open(self) -> bool:
+        """Return whether initialisation completed and the tree remains open."""
         return self.db_is_open
 
     def _set_all_metadata(self):
@@ -1336,18 +1339,19 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
 
     def set_prefixes(
         self,
-        person,
-        media,
-        family,
-        source,
-        citation,
-        place,
-        event,
-        repository,
-        note,
-        dnatest,
-        dnamatch,
-    ):
+        person: str | None,
+        media: str | None,
+        family: str | None,
+        source: str | None,
+        citation: str | None,
+        place: str | None,
+        event: str | None,
+        repository: str | None,
+        note: str | None,
+        dnatest: str | None,
+        dnamatch: str | None,
+    ) -> None:
+        """Apply the caller's record ID conventions before an import."""
         self.set_person_id_prefix(person)
         self.set_media_id_prefix(media)
         self.set_family_id_prefix(family)

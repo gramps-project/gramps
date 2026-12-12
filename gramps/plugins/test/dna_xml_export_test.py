@@ -89,10 +89,17 @@ class TestDNARoundTrip(unittest.TestCase):
         finally:
             db.close()
         imported = import_as_dict(filename, User())
-        cls.read = {obj.handle: object_to_dict(obj) for obj in imported.iter_dnatests()}
-        cls.read.update(
-            (obj.handle, object_to_dict(obj)) for obj in imported.iter_dnamatches()
-        )
+        if imported is None:
+            raise AssertionError("Could not import the fictional DNA export")
+        try:
+            cls.read = {
+                obj.handle: object_to_dict(obj) for obj in imported.iter_dnatests()
+            }
+            cls.read.update(
+                (obj.handle, object_to_dict(obj)) for obj in imported.iter_dnamatches()
+            )
+        finally:
+            imported.close()
 
     @classmethod
     def tearDownClass(cls):

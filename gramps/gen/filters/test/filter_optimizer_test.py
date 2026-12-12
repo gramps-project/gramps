@@ -18,14 +18,18 @@
 #
 
 import tempfile
-import os
 import unittest
+from typing import ClassVar
 from unittest.mock import patch
 
-from ...const import TEST_DIR
-from ...db.utils import import_as_dict
-from ...user import User
-from ...filters import reload_custom_filters, FilterList, set_custom_filters
+from ...db.generic import DbGeneric
+from ...utils.unittest import load_example_tree
+from ...filters import (
+    GenericFilter,
+    reload_custom_filters,
+    FilterList,
+    set_custom_filters,
+)
 from ....gen import filters
 
 custom_filters_xml = """<?xml version="1.0" encoding="utf-8"?>
@@ -233,8 +237,6 @@ custom_filters_xml = """<?xml version="1.0" encoding="utf-8"?>
 </filters>
 """
 
-EXAMPLE = os.path.join(TEST_DIR, "example.gramps")
-
 
 class FilterRuleLoadTest(unittest.TestCase):
     def test_registered_and_legacy_names(self) -> None:
@@ -271,25 +273,16 @@ class FilterRuleLoadTest(unittest.TestCase):
 
 
 class OptimizerTest(unittest.TestCase):
+    db: ClassVar[DbGeneric]
+    filters: ClassVar[dict[str, GenericFilter]]
+    event_filters: ClassVar[dict[str, GenericFilter]]
+
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         """
         Import example database.
         """
-        # the test results depend on specific grampsIds, so we need to use the same prefixes as the example database
-        cls.db = import_as_dict(
-            EXAMPLE,
-            User(),
-            person_prefix="I%04d",
-            media_prefix="O%04d",
-            family_prefix="F%04d",
-            source_prefix="S%04d",
-            citation_prefix="C%04d",
-            place_prefix="P%04d",
-            event_prefix="E%04d",
-            repository_prefix="R%04d",
-            note_prefix="N%04d",
-        )
+        cls.db = load_example_tree(cls)
 
         fl = FilterList("")
         fl.loadString(custom_filters_xml)

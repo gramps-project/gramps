@@ -22,7 +22,9 @@
 import os
 import tempfile
 import unittest
+from typing import ClassVar
 
+from gramps.gen.db.generic import DbGeneric
 from gramps.gen.db.utils import import_as_dict
 from gramps.gen.lib import (
     DNAProviderType,
@@ -130,7 +132,7 @@ _DNAMATCH_XML = """\
 """
 
 
-def _import_xml_string(xml):
+def _import_xml_string(xml: str, owner: type[unittest.TestCase]) -> DbGeneric:
     """Write xml to a temp .gramps file and import it; return the database."""
     user = User()
     with tempfile.NamedTemporaryFile(
@@ -139,7 +141,11 @@ def _import_xml_string(xml):
         fh.write(xml)
         tmpfile = fh.name
     try:
-        return import_as_dict(tmpfile, user)
+        database = import_as_dict(tmpfile, user)
+        if database is None:
+            raise AssertionError("Failed to import fictional DNA records")
+        owner.addClassCleanup(database.close)
+        return database
     finally:
         os.unlink(tmpfile)
 
@@ -147,9 +153,12 @@ def _import_xml_string(xml):
 class TestDNATestImport(unittest.TestCase):
     """Import a DNATest XML document and verify all fields."""
 
+    db: ClassVar[DbGeneric]
+
     @classmethod
-    def setUpClass(cls):
-        cls.db = _import_xml_string(_DNATEST_XML)
+    def setUpClass(cls) -> None:
+        """Open a temporary tree owned by this test class."""
+        cls.db = _import_xml_string(_DNATEST_XML, cls)
 
     def test_import_succeeded(self):
         self.assertIsNotNone(self.db)
@@ -205,9 +214,12 @@ class TestDNATestImport(unittest.TestCase):
 class TestDNAMatchImport(unittest.TestCase):
     """Import a DNAMatch XML document and verify all fields."""
 
+    db: ClassVar[DbGeneric]
+
     @classmethod
-    def setUpClass(cls):
-        cls.db = _import_xml_string(_DNAMATCH_XML)
+    def setUpClass(cls) -> None:
+        """Open a temporary tree owned by this test class."""
+        cls.db = _import_xml_string(_DNAMATCH_XML, cls)
 
     def _dm(self):
         return self.db.get_dnamatch_from_handle(list(self.db.get_dnamatch_handles())[0])
@@ -301,9 +313,12 @@ _DNATEST_UNIDENTIFIED_XML = """\
 class TestDNATestUnidentified(unittest.TestCase):
     """Import a DNATest with no person handle and verify it round-trips cleanly."""
 
+    db: ClassVar[DbGeneric]
+
     @classmethod
-    def setUpClass(cls):
-        cls.db = _import_xml_string(_DNATEST_UNIDENTIFIED_XML)
+    def setUpClass(cls) -> None:
+        """Open a temporary tree owned by this test class."""
+        cls.db = _import_xml_string(_DNATEST_UNIDENTIFIED_XML, cls)
 
     def _dt(self):
         return self.db.get_dnatest_from_handle(list(self.db.get_dnatest_handles())[0])
@@ -386,9 +401,12 @@ _DNA_ATTR_REFS_XML = """\
 class TestDNAAttributeRefs(unittest.TestCase):
     """Citations and notes on DNA attributes survive import."""
 
+    db: ClassVar[DbGeneric]
+
     @classmethod
-    def setUpClass(cls):
-        cls.db = _import_xml_string(_DNA_ATTR_REFS_XML)
+    def setUpClass(cls) -> None:
+        """Open a temporary tree owned by this test class."""
+        cls.db = _import_xml_string(_DNA_ATTR_REFS_XML, cls)
 
     def _dnatest_with_attr(self):
         for handle in self.db.get_dnatest_handles():
@@ -453,9 +471,12 @@ _DNAMATCH_MISSING_TESTS_XML = """\
 class TestDNAMatchMissingTests(unittest.TestCase):
     """Import a DNAMatch whose DNATests are absent and verify placeholders."""
 
+    db: ClassVar[DbGeneric]
+
     @classmethod
-    def setUpClass(cls):
-        cls.db = _import_xml_string(_DNAMATCH_MISSING_TESTS_XML)
+    def setUpClass(cls) -> None:
+        """Open a temporary tree owned by this test class."""
+        cls.db = _import_xml_string(_DNAMATCH_MISSING_TESTS_XML, cls)
 
     def test_import_succeeded(self):
         self.assertIsNotNone(self.db)

@@ -81,7 +81,7 @@ class FamilyFactImportTest(unittest.TestCase):
         database.load(":memory:")
         self.addCleanup(database.close)
         output = StringIO()
-        user = User(error=output, callback=lambda *args: None)
+        user = User(callback=lambda *args: None)
         user._fileout = output
         stream = BytesIO(fixture)
         stage = libgedcom.GedcomStageOne(stream)

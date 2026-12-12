@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<its:rules xmlns:its="http://www.w3.org/2005/11/its"
+           xmlns:gt="https://www.gnu.org/s/gettext/ns/its/extensions/1.0"
+           version="2.0">
+    <its:translateRule selector="/*" translate="no"/>
+    <its:translateRule selector="//*[@translatable='yes' or @translatable='true' or @translatable='1']" translate="yes"/>
+    <its:locNoteRule selector="//*[@comments]" locNoteType="alert" locNotePointer="@comments"/>
+    <gt:contextRule selector="//*[@context]" contextPointer="@context"/>
+    <its:preserveSpaceRule selector="/*" space="preserve"/>
+    <gt:escapeRule selector="/* | //@comments" escape="no"/>
+</its:rules>

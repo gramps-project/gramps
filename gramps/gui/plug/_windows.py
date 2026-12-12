@@ -943,7 +943,9 @@ class AddonRow(Gtk.ListBoxRow):
         """
         label = Gtk.Label()
         label.set_tooltip_text(description)
-        label.get_accessible().set_name(_("%s: %s") % (description, text))
+        label.get_accessible().set_name(
+            _("%(label)s: %(value)s") % {"label": description, "value": text}
+        )
         label.set_line_wrap(True)
         label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
         label.set_max_width_chars(24)

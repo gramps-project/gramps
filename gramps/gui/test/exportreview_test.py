@@ -30,10 +30,14 @@ import unittest
 import io
 import tarfile
 from unittest.mock import Mock, patch
+from weakref import ref
 
 # -------------------------------------------------------------------------
 # GTK/Gnome modules
 # -------------------------------------------------------------------------
+import gi
+
+gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk
 
 # -------------------------------------------------------------------------
@@ -605,6 +609,31 @@ class ExportReviewTest(unittest.TestCase):
 
         self.assertEqual(assistant.chooser.get_current_name(), "")
         self.assertFalse(assistant.get_page_complete(assistant.chooser))
+
+    def test_closing_during_a_filename_change_releases_the_chooser(self) -> None:
+        """Pending file operations need a live, detached chooser without callbacks."""
+        assistant = self.assistant(None)
+        assistant.set_current_page(assistant.pages["fileselect"])
+        assistant.chooser.set_current_name("fictional.test")
+        chooser = assistant.chooser
+        reference = ref(chooser)
+        loop = GLib.MainLoop()
+        chooser.connect("destroy", lambda _widget: loop.quit())
+        assistant.destroy()
+        self.assertIsNone(chooser.get_parent())
+        self.assertTrue(chooser.get_children())
+        with patch.object(assistant, "set_page_complete") as complete:
+            chooser.emit("selection-changed")
+            complete.assert_not_called()
+        del chooser
+        timeout = GLib.timeout_source_new(2000)
+        timeout.set_callback(lambda *_args: loop.quit())
+        timeout.attach()
+        try:
+            loop.run()
+        finally:
+            timeout.destroy()
+        self.assertIsNone(reference())
 
     def test_exporter_change_requests_a_new_destination_suggestion(self) -> None:
         """Changing format refreshes the suggested filename and extension."""

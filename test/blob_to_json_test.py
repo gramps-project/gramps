@@ -1,40 +1,61 @@
-from gramps.gen.db.utils import open_database
+"""Compare legacy v20 blobs with converted JSON without opening a user's tree."""
+
+import unittest
+
+from gramps.gen import lib
 from gramps.gen.db.conversion_tools import convert_21
+from gramps.gen.db.upgrade import _upgrade_person_json_22
+from gramps.gen.lib.json_utils import dict_to_string, object_to_dict
+from gramps.gen.lib.serialize import BlobSerializer, JSONSerializer
+from gramps.gen.lib.tableobj import TableObject
 
-# 1. Prepare: create a database named "Example" in version 20
-#    containing the blob data
 
-# 2. Open the database in latest Gramps to convert the database
-#    to version 21
+class BlobConversionTest(unittest.TestCase):
+    """Compare both the stored fields and the reloaded object for all v20 tables."""
 
-db = open_database("Example")
+    def test_legacy_records_survive_json_conversion(self) -> None:
+        """Apply the real v21 conversion and v22 person upgrade in order."""
+        records: list[TableObject] = [
+            lib.Person(),
+            lib.Family(),
+            lib.Event(),
+            lib.Place(),
+            lib.Repository(),
+            lib.Source(),
+            lib.Citation(),
+            lib.Media(),
+            lib.Note(),
+            lib.Tag(),
+        ]
+        for record in records:
+            kind = type(record).__name__
+            with self.subTest(kind=kind):
+                record.set_handle("fixture-" + kind)
+                record.change = 42
+                if isinstance(record, lib.PrimaryObject):
+                    record.set_gramps_id("F0001")
+                    record.set_privacy(True)
+                if isinstance(record, lib.Person):
+                    record.primary_name.first_name = "Álvaro & 美"
+                elif isinstance(record, lib.Event):
+                    record.set_date_object(lib.Date(1890, 2, 12))
+                elif isinstance(record, lib.Note):
+                    record.set("Testing & <fictional>")
+                blob = BlobSerializer.object_to_string(record)
+                legacy = BlobSerializer.string_to_data(blob)
+                if isinstance(record, lib.Person):
+                    self.assertEqual(len(legacy), 22)
+                    legacy = legacy[:21]
+                converted = convert_21(kind, legacy)
+                if isinstance(record, lib.Person):
+                    self.assertTrue(_upgrade_person_json_22(converted))
+                    self.assertFalse(_upgrade_person_json_22(converted))
+                self.assertEqual(converted, object_to_dict(record))
+                restored = JSONSerializer.string_to_object(
+                    type(record), dict_to_string(converted)
+                )
+                self.assertEqual(restored.serialize(), record.serialize())
 
-# This is a version 21 database
 
-# But we tell it to use the blob data:
-
-db.set_serializer("blob")
-
-for table_name in db._get_table_func():
-    print("Testing %s..." % table_name)
-    get_array_from_handle = db._get_table_func(table_name, "raw_func")
-    iter_objects = db._get_table_func(table_name, "iter_func")
-
-    for obj in iter_objects():
-        # We convert the object into the JSON dicts:
-        json_data = db.serializer.object_to_data(obj)
-
-        # We get the blob array:
-        array = get_array_from_handle(obj.handle)
-
-        # We convert the array to JSON dict using the
-        # conversion code to convert array directly to
-        # dict
-
-        convert_data = convert_21(table_name, array)
-
-        # Now we make sure they are identical in types
-        # and values:
-        assert convert_data == json_data
-
-db.close()
+if __name__ == "__main__":
+    unittest.main()

@@ -36,7 +36,6 @@ from time import localtime, strftime, strptime, struct_time
 from unittest import SkipTest
 from unittest.mock import patch
 import zipfile
-import shutil
 
 # import logging
 
@@ -46,7 +45,10 @@ config.set("preferences.date-format", 0)
 from gramps.gen.const import GRAMPS_LOCALE as glocale, TEST_DIR, TEST_RANDOM
 from gramps.gen.constfunc import win
 from gramps.gen.db.utils import import_as_dict
-from gramps.gen.merge.diff import diff_dbs
+from gramps.gen.db import DbTxn
+from gramps.gen.lib import Date, DNAMatch, DNATest, Event
+from gramps.gen.merge.diff import diff_db_to_file, diff_dbs, diff_items
+from gramps.gen.types import DNAMatchHandle, DNATestHandle, EventHandle
 from gramps.gen.lib.json_utils import object_to_dict
 from gramps.gen.simple import SimpleAccess
 from gramps.gen.utils.id import set_det_id
@@ -162,10 +164,11 @@ class TestImports(unittest.TestCase):
                 value2 = struct2[pos] if pos < len2 else None
                 msg += self._report_diff(path + ("[%d]" % pos), value1, value2)
         elif isinstance(struct1, dict) or isinstance(struct2, dict):
-            keys = struct1.keys() if isinstance(struct1, dict) else struct2.keys()
-            for key in keys:
-                value1 = struct1[key] if struct1 is not None else None
-                value2 = struct2[key] if struct2 is not None else None
+            first = struct1 if isinstance(struct1, dict) else {}
+            second = struct2 if isinstance(struct2, dict) else {}
+            for key in dict.fromkeys((*first, *second)):
+                value1 = first.get(key)
+                value2 = second.get(key)
                 if key == "dict":  # a raw dict, not a struct
                     msg += _report_details(path, value1, value2)
                 else:
@@ -202,7 +205,7 @@ def _report_details(path, diff1, diff2):
         return ""
     # the xml exporter edits the data base by converting media path
     # to unix '/' conventions, so we have to ignore these differences
-    if path == "Media.path":
+    if path == "Media.path" and isinstance(diff1, str):
         diff1 = diff1.replace("\\", "/")
     if diff1 != diff2:
         msg = "  Diff on: %s\n    %s%s: %s\n    %s%s: %s\n" % (
@@ -216,6 +219,110 @@ def _report_details(path, diff1, diff2):
         )
         return msg
     return ""
+
+
+class TreeDifferenceTest(unittest.TestCase):
+    """Compare only disposable databases and fictional record values."""
+
+    def setUp(self) -> None:
+        """Keep the caller's database open across each comparison."""
+        self.old = SQLite()
+        self.old.load(":memory:")
+        self.addCleanup(self.old.close)
+        self.user = User()
+
+    def test_changed_fields_are_symmetric(self) -> None:
+        """An added or missing key matters even if its value is null."""
+        first = {"links": [{"change": 42}]}
+        second = {"links": [{"private": None}]}
+        self.assertTrue(diff_items("Event", first, second))
+        self.assertTrue(diff_items("Event", second, first))
+        self.assertFalse(diff_items("Event", first, {"links": [{}]}))
+        self.assertFalse(diff_items("Event", {"links": [{}]}, first))
+        self.assertTrue(diff_items("Event", {"date": {}}, {"date": {"year": 4}}))
+
+    def test_date_comparison_preserves_meaning(self) -> None:
+        """Do not hide changed years or free text behind an equal display value."""
+        first = object_to_dict(Date(1901))
+        second = object_to_dict(Date(1902))
+        self.assertTrue(diff_items("Event", {"date": first}, {"date": second}))
+        self.assertFalse(
+            diff_items("Event", {"date": first}, {"date": dict(first, text="1901")})
+        )
+        self.assertTrue(
+            diff_items("Event", {"date": first}, {"date": dict(first, newyear=1)})
+        )
+        empty = object_to_dict(Date())
+        self.assertTrue(
+            diff_items(
+                "Event",
+                {"date": dict(empty, text="spring")},
+                {"date": dict(empty, text="summer")},
+            )
+        )
+
+    def test_file_comparison_closes_only_its_import(self) -> None:
+        """Return detached results in handle order after closing the file copy."""
+        imported = SQLite()
+        imported.load(":memory:")
+        self.addCleanup(imported.close)
+        for database, handles, year in (
+            (self.old, ("E4", "E2", "E3"), 1900),
+            (imported, ("E5", "E2", "E1"), 1901),
+        ):
+            with DbTxn("Fictional dates", database) as transaction:
+                for handle in handles:
+                    event = Event()
+                    event.handle = EventHandle(handle)
+                    event.set_date_object(Date(year))
+                    database.add_event(event, transaction)
+        with patch(
+            "gramps.gen.merge.diff.import_as_dict", return_value=imported
+        ) as load:
+            result = diff_db_to_file(self.old, "fictional.gramps", self.user)
+            load.assert_called_once_with("fictional.gramps", self.user)
+        self.assertTrue(self.old.is_open())
+        self.assertFalse(imported.is_open())
+        assert result is not None
+        changed, added, removed = result
+        self.assertEqual(
+            [(kind, record.handle) for kind, _, record in changed], [("Event", "E2")]
+        )
+        self.assertEqual([record.handle for _, record in added], ["E1", "E5"])
+        self.assertEqual([record.handle for _, record in removed], ["E3", "E4"])
+
+    def test_file_comparison_error_and_rejection(self) -> None:
+        """A rejected import is not an empty tree and comparison errors propagate."""
+        with patch("gramps.gen.merge.diff.import_as_dict") as load:
+            load.return_value = None
+            self.assertIsNone(diff_db_to_file(self.old, "missing.gramps", self.user))
+            imported = SQLite()
+            imported.load(":memory:")
+            self.addCleanup(imported.close)
+            load.return_value = imported
+            with patch("gramps.gen.merge.diff.diff_dbs", side_effect=OSError):
+                with self.assertRaises(OSError):
+                    diff_db_to_file(self.old, "fictional.gramps", self.user)
+            self.assertFalse(imported.is_open())
+            self.assertTrue(self.old.is_open())
+
+    def test_dna_is_explicit(self) -> None:
+        """Preserve the ten-class default and compare both DNA tables on request."""
+        new = SQLite()
+        new.load(":memory:")
+        self.addCleanup(new.close)
+        with DbTxn("Fictional records", new) as transaction:
+            kit = DNATest()
+            kit.handle = DNATestHandle("kit")
+            new.add_dnatest(kit, transaction)
+            match = DNAMatch()
+            match.handle = DNAMatchHandle("match")
+            new.add_dnamatch(match, transaction)
+        self.assertEqual(diff_dbs(self.old, new, self.user), ([], [], []))
+        with patch.object(self.user, "step_progress") as step:
+            _, added, _ = diff_dbs(self.old, new, self.user, include_dna=True)
+            self.assertEqual(step.call_count, 12)
+        self.assertEqual([kind for kind, _ in added], ["DNATest", "DNAMatch"])
 
 
 def _format_struct_path(path):
@@ -402,11 +509,11 @@ def db_load(zipfn, self):
     zip file.  For example the "imp_413.zip" must contain a single "imp_413" dir
     (not the usual 8 hex character name).
     """
-    tstfile, _ext = os.path.splitext(zipfn)
-    tstfile = os.path.join(TEMP_DIR, os.path.basename(tstfile))
-    shutil.rmtree(tstfile, ignore_errors=True)
+    workspace = TemporaryDirectory(dir=TEMP_DIR)
+    self.addCleanup(workspace.cleanup)
+    tstfile = os.path.join(workspace.name, Path(zipfn).stem)
     with zipfile.ZipFile(zipfn, "r") as myzip:
-        myzip.extractall(path=TEMP_DIR)
+        myzip.extractall(path=workspace.name)
     force_schema_upgrade = True
     attempted = set()
     try:
@@ -447,7 +554,7 @@ def db_load(zipfn, self):
                             ):
                                 continue
                             self.assertEqual(
-                                (Path(TEMP_DIR) / member.filename).read_bytes(),
+                                (Path(workspace.name) / member.filename).read_bytes(),
                                 original.read(member),
                             )
                     force_schema_upgrade = False
@@ -538,6 +645,8 @@ def make_tst_function(tstfile, file_name):
                     repository_prefix="R%04d",
                     note_prefix="N%04d",
                 )
+            if self.database1 is not None:
+                self.addCleanup(self.database1.close, update=False)
             set_det_id(True)
             self.database2 = import_as_dict(
                 fn2,
@@ -553,6 +662,8 @@ def make_tst_function(tstfile, file_name):
                 repository_prefix="R%04d",
                 note_prefix="N%04d",
             )
+            if self.database2 is not None:
+                self.addCleanup(self.database2.close, update=False)
             msg = (
                 "\n****Captured Output****\n"
                 + str(output[0])
@@ -598,10 +709,6 @@ def make_tst_function(tstfile, file_name):
                     + self.msg
                 )
                 self.fail(self.msg)
-        if ".zip" in tstfile:
-            fn1 = self.database1.path
-            self.database1.close(update=False)
-            shutil.rmtree(fn1, ignore_errors=True)
 
     return tst
 

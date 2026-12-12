@@ -32,7 +32,9 @@ import logging
 import os
 import sqlite3
 import stat
+from collections.abc import Callable, Iterable
 from contextlib import closing
+from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 from threading import Event as _CancellationEvent
@@ -44,16 +46,17 @@ from typing import TYPE_CHECKING
 #
 # ------------------------------------------------------------------------
 from ..config import config
-from ..const import PLUGINS_DIR, USER_PLUGINS
-from ..lib import NameOriginType
+from ..const import GRAMPS_LOCALE as glocale, PLUGINS_DIR, USER_PLUGINS
+from ..lib import NameOriginType, Surname
 from ..plug import BasePluginManager
-from ..user import User
-from .dbconst import DBBACKEND, DBLOCKFN, DBLOGNAME
+from ..user import UserBase
+from .dbconst import DBBACKEND, DBLOCKFN, DBLOGNAME, NAME_FILE
 
 if TYPE_CHECKING:
     from .generic import DbGeneric
 
 _LOG = logging.getLogger(DBLOGNAME)
+_ = glocale.translation.gettext
 
 
 class TreeCheck(Enum):
@@ -84,8 +87,125 @@ def _storage_identity(path: Path) -> tuple[int, int, int, int]:
     if not stat.S_ISREG(info.st_mode) or (
         getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
     ):
-        raise OSError
+        raise OSError(_("Expected a regular Family Tree file, not a redirected entry."))
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+
+def _directory_identity(path: Path) -> tuple[int, int]:
+    """Require a direct directory, not a link, junction or mounted subtree."""
+    info = path.lstat()
+    if (
+        not stat.S_ISDIR(info.st_mode)
+        or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        or os.path.ismount(path)
+    ):
+        raise OSError(_("The Family Tree folder is not a local, direct folder."))
+    return info.st_dev, info.st_ino
+
+
+@dataclass(frozen=True)
+class TreeRemoval:
+    """Bind a removal decision to one catalogue entry, not a mutable row."""
+
+    folder: Path
+    parent_id: tuple[int, int]
+    folder_id: tuple[int, int]
+    marker_id: tuple[int, int, int, int] | None
+    name: str | None
+
+    @classmethod
+    def capture(cls, directory: str | Path) -> "TreeRemoval":
+        """Identify the folder and its name without following redirected entries."""
+        root = Path(config.get("database.path")).expanduser().absolute()
+        folder = Path(directory).absolute()
+        if folder.parent != root or folder.name in ("", ".", ".."):
+            raise OSError(_("The selected folder is outside the Family Tree list."))
+        parent_id = _directory_identity(root)
+        folder_id = _directory_identity(folder)
+        marker = folder / NAME_FILE
+        try:
+            marker_id = _storage_identity(marker)
+        except FileNotFoundError:
+            return cls(folder, parent_id, folder_id, None, None)
+        with marker.open(encoding="utf-8") as stream:
+            name = stream.readline().strip()
+        return cls(folder, parent_id, folder_id, marker_id, name)
+
+    def verify(self) -> None:
+        """Refuse a replaced folder, changed catalogue or renamed tree."""
+        if self != self.capture(self.folder):
+            raise OSError(_("The selected Family Tree has changed. Select it again."))
+
+    def member_identity(self, filename: str) -> tuple[int, int, int, int]:
+        """Identify a direct, regular file belonging to the confirmed tree."""
+        self.verify()
+        if not self.name or Path(filename).name != filename:
+            raise OSError(_("Invalid Family Tree file."))
+        return _storage_identity(self.folder / filename)
+
+    def finish_empty_retry(self, original: "TreeRemoval") -> None:
+        """Retry only the last rmdir; never unlink new or unidentified files."""
+        self.verify()
+        if (
+            self.marker_id is not None
+            or not original.name
+            or self.folder != original.folder
+            or self.parent_id != original.parent_id
+            or self.folder_id != original.folder_id
+        ):
+            raise OSError(_("The selected Family Tree has changed. Select it again."))
+        os.rmdir(self.folder)
+
+    def remove(self) -> None:
+        """Inspect every entry before removal and recheck identities before use."""
+        self.verify()
+        if not self.name or self.marker_id is None:
+            raise OSError(_("Cannot identify the selected Family Tree."))
+        directories = {self.folder: self.folder_id}
+        files: dict[Path, tuple[int, int, int, int]] = {}
+
+        def cb_walk_error(error: OSError) -> None:
+            """Do not remove anything from an incompletely inspected tree."""
+            raise error
+
+        def check_directory(path: Path) -> None:
+            """Check all parents so a replacement cannot redirect a child path."""
+            while path != self.folder.parent:
+                if (
+                    path not in directories
+                    or _directory_identity(path) != directories[path]
+                ):
+                    raise OSError(_("A Family Tree subfolder changed during removal."))
+                path = path.parent
+            if _directory_identity(path) != self.parent_id:
+                raise OSError(_("The Family Tree list changed during removal."))
+
+        for current, children, names in os.walk(
+            self.folder, topdown=True, onerror=cb_walk_error
+        ):
+            directory = Path(current)
+            check_directory(directory)
+            for child in children:
+                path = directory / child
+                directories[path] = _directory_identity(path)
+            for filename in names:
+                path = directory / filename
+                files[path] = _storage_identity(path)
+        self.verify()
+        marker = self.folder / NAME_FILE
+        for path, identity in files.items():
+            if path == marker:
+                continue
+            check_directory(path.parent)
+            if _storage_identity(path) != identity:
+                raise OSError(_("A Family Tree file changed during removal."))
+            os.unlink(path)
+        for path in reversed(directories):
+            check_directory(path)
+            if path == self.folder:
+                self.verify()
+                os.unlink(marker)
+            os.rmdir(path)
 
 
 def check_sqlite_tree(
@@ -158,7 +278,7 @@ def check_sqlite_tree(
         return TreeCheck.UNAVAILABLE
 
 
-def make_database(plugin_id):
+def make_database(plugin_id: str) -> "DbGeneric":
     """
     Make a database, given a plugin id.
     """
@@ -175,29 +295,24 @@ def make_database(plugin_id):
     if pdata:
         mod = pmgr.load_plugin(pdata)
         if mod:
-            database = getattr(mod, pdata.databaseclass)
+            database: Callable[[], DbGeneric] = getattr(mod, pdata.databaseclass)
             db = database()
-            if __debug__ and _LOG.isEnabledFor(logging.DEBUG):
-                import inspect
-
-                frame = inspect.currentframe()
-                c_frame = frame.f_back
-                c_code = c_frame.f_code
-                _LOG.debug(
-                    "Database class instance created Class:%s instance:%s. "
-                    "Called from File %s, line %s, in %s",
-                    db.__class__.__name__,
-                    hex(id(db)),
-                    c_code.co_filename,
-                    c_frame.f_lineno,
-                    c_code.co_name,
-                )
+            _LOG.debug(
+                "Database class instance created Class:%s instance:%s",
+                db.__class__.__name__,
+                hex(id(db)),
+                stacklevel=2,
+            )
             return db
         raise Exception(f"can't load database backend: '{plugin_id}'")
     raise Exception(f"no such database backend: '{plugin_id}'")
 
 
-def open_database(dbname, force_unlock=False, callback=None):
+def open_database(
+    dbname: str,
+    force_unlock: bool = False,
+    callback: Callable[..., object] | None = None,
+) -> "DbGeneric | None":
     """
     Open a database by name and return the database.
 
@@ -213,7 +328,7 @@ def open_database(dbname, force_unlock=False, callback=None):
     return database
 
 
-def lookup_family_tree(dbname):
+def lookup_family_tree(dbname: str) -> tuple[str, bool, None, str] | None:
     """
     Find a Family Tree given its name, and return properties.
     """
@@ -230,7 +345,7 @@ def lookup_family_tree(dbname):
     return None
 
 
-def get_dbid_from_path(dirpath):
+def get_dbid_from_path(dirpath: str | os.PathLike[str]) -> str:
     """
     Return a database backend from a directory path.
     """
@@ -244,7 +359,7 @@ def get_dbid_from_path(dirpath):
 
 def import_as_dict(
     filename: str,
-    user: User,
+    user: UserBase,
     skp_imp_adds: bool = True,
     person_prefix: str | None = None,
     media_prefix: str | None = None,
@@ -268,7 +383,7 @@ def import_as_dict(
     :param filename: Path to the genealogy file to import.
     :type filename: str
     :param user: User object for the database operation.
-    :type user: User
+    :type user: UserBase
     :param skp_imp_adds: Whether to skip import additions. Defaults to True.
     :type skp_imp_adds: bool
     :param person_prefix: Custom prefix format for Person IDs (e.g., 'I%05d').
@@ -298,7 +413,8 @@ def import_as_dict(
     :param note_prefix: Custom prefix format for Note IDs (e.g., 'N%05d').
         If None, uses the configured default.
     :type note_prefix: str | None
-    :returns: In-memory database with imported data, or None if import failed.
+    :returns: An open database owned by the caller, or None on rejection.
+        Call ``close(update=False)`` after consuming the imported records.
     :rtype: DbGeneric | None
     """
     # Evaluate default prefixes at function call time, not module load time
@@ -327,21 +443,21 @@ def import_as_dict(
 
     db = make_database("sqlite")
     db.load(":memory:")
-    db.set_feature("skip-import-additions", skp_imp_adds)
-    db.set_prefixes(
-        person_prefix,
-        media_prefix,
-        family_prefix,
-        source_prefix,
-        citation_prefix,
-        place_prefix,
-        event_prefix,
-        repository_prefix,
-        note_prefix,
-        dnatest_prefix,
-        dnamatch_prefix,
-    )
     try:
+        db.set_feature("skip-import-additions", skp_imp_adds)
+        db.set_prefixes(
+            person_prefix,
+            media_prefix,
+            family_prefix,
+            source_prefix,
+            citation_prefix,
+            place_prefix,
+            event_prefix,
+            repository_prefix,
+            note_prefix,
+            dnatest_prefix,
+            dnamatch_prefix,
+        )
         if import_from_filename(db, filename, user):
             return db
     except BaseException:
@@ -351,7 +467,7 @@ def import_as_dict(
     return None
 
 
-def import_from_filename(db, filename, user):
+def import_from_filename(db: "DbGeneric", filename: str, user: UserBase) -> bool:
     """
     Import a file into a database.
     """
@@ -370,7 +486,7 @@ def import_from_filename(db, filename, user):
     return False
 
 
-def find_surname_name(surname_list):
+def find_surname_name(surname_list: Iterable[Surname] | None) -> str:
     """
     Create a surname-string to use for sort and index.
 
@@ -379,21 +495,15 @@ def find_surname_name(surname_list):
 
     Returns a string.
     """
-    if surname_list:
-        surn = " ".join(
-            [
-                surname.surname
-                for surname in surname_list
-                if surname.origintype.value
-                not in [NameOriginType.PATRONYMIC, NameOriginType.MATRONYMIC]
-            ]
-        )
-    else:
-        surn = ""
-    return surn
+    excluded = (NameOriginType.PATRONYMIC, NameOriginType.MATRONYMIC)
+    return " ".join(
+        surname.surname
+        for surname in surname_list or ()
+        if surname.origintype.value not in excluded
+    )
 
 
-def clear_lock_file(name):
+def clear_lock_file(name: str | os.PathLike[str]) -> None:
     """
     Clear the lock file.
     """
@@ -403,7 +513,7 @@ def clear_lock_file(name):
         return
 
 
-def write_lock_file(name):
+def write_lock_file(name: str | os.PathLike[str]) -> None:
     """
     Compatibility no-op: application-level database lock files are disabled.
 

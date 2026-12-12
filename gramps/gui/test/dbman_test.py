@@ -85,7 +85,12 @@ from gramps.gen.db import DbTxn
 from gramps.gen.db.exceptions import DbSupportedError, DbUpgradeRequiredError
 from gramps.gen.lib import Note
 from gramps.gen.user import User
-from gramps.gen.db.utils import TreeCheck, get_dbid_from_path, make_database
+from gramps.gen.db.utils import (
+    TreeCheck,
+    TreeRemoval,
+    get_dbid_from_path,
+    make_database,
+)
 from gramps.gen.plug._import import ImportPlugin
 from gramps.plugins.export import exportxml
 from gramps.plugins.importer import importxml
@@ -1637,6 +1642,8 @@ class TreeRemovalRecoveryTest(unittest.TestCase):
     def setUp(self) -> None:
         """Create an isolated fictional tree and a selected manager row."""
         self.temporary = TemporaryDirectory()
+        self.addCleanup(config.set, "database.path", config.get("database.path"))
+        config.set("database.path", self.temporary.name)
         self.tree_path = Path(self.temporary.name, "fictional-tree")
         self.tree_path.mkdir()
         self.name_file = self.tree_path / "name.txt"
@@ -1668,6 +1675,7 @@ class TreeRemovalRecoveryTest(unittest.TestCase):
         self.manager.data_to_delete = list(self.model[self.model.get_path(self.node)])
         self.manager.active = "fictional-other-tree"
         self.manager.incomplete_tree_removals = {}
+        self.manager.removal_identities = {}
         self.manager.current_names = [tuple(self.manager.data_to_delete)]
         self.manager.dbstate = Mock(is_open=Mock(return_value=False))
         mock_method(
@@ -1678,7 +1686,7 @@ class TreeRemovalRecoveryTest(unittest.TestCase):
         self.populate = mock_method(
             self, self.manager, "_DbManager__populate", side_effect=self.rebuild_model
         )
-        self.delete_db = getattr(self.manager, "_DbManager__really_delete_db")
+        self.target = TreeRemoval.capture(self.tree_path)
         self.manager.viewmanager = Mock()
         self.manager.viewmanager.confirm_tree_change.return_value = False
         self.manager.uistate = Mock()
@@ -1708,6 +1716,61 @@ class TreeRemovalRecoveryTest(unittest.TestCase):
             self.manager.current_names = []
         with patch("gramps.gui.dbman.find_revisions", return_value=[]):
             DbManager._populate_model(self.manager)
+
+    def delete_db(self) -> None:
+        """Confirm the original selection, not a re-read of the current row."""
+        getattr(self.manager, "_DbManager__really_delete_db")(
+            self.target, "Fictional tree"
+        )
+
+    def test_renamed_while_confirming_keeps_tree_and_recents(self) -> None:
+        """The original confirmation cannot authorise removing a replacement."""
+        with patch("gramps.gui.dbman.QuestionDialog") as question:
+            getattr(self.manager, "_DbManager__remove_db")(Gtk.Button())
+        self.name_file.write_text("Different tree", encoding="utf-8")
+        with (
+            patch("gramps.gui.dbman.ErrorDialog") as error,
+            patch("gramps.gui.dbman.remove_filename") as remove_recent,
+        ):
+            question.call_args.args[3]()
+        error.assert_called_once()
+        remove_recent.assert_not_called()
+        self.assertTrue(self.record_file.exists())
+        self.assertFalse(self.manager.incomplete_tree_removals)
+
+    def test_unidentified_directory_cannot_be_removed(self) -> None:
+        """A missing catalogue marker is not permission to remove unrelated files."""
+        self.name_file.unlink()
+        unknown = TreeRemoval.capture(self.tree_path)
+        with self.assertRaises(OSError):
+            unknown.remove()
+        self.assertTrue(self.record_file.exists())
+
+    def test_replaced_archive_cannot_receive_confirmed_removal(self) -> None:
+        """A changed revision file requires another explicit choice."""
+        archive = self.tree_path / "rev.gramps,v"
+        archive.write_bytes(b"fictional archive")
+        child = self.model.append(
+            self.node,
+            ["First", "1.1", str(self.tree_path), "Today", 0, False, "", "SQLite"],
+        )
+        self.view.expand_all()
+        self.manager.selection.select_iter(child)
+        with (
+            patch("gramps.gui.dbman.QuestionDialog") as question,
+            patch(
+                "gramps.gui.dbman.find_revisions",
+                return_value=[("1.1", "Today", "First")],
+            ),
+            patch("gramps.gui.dbman.ErrorDialog") as error,
+            patch("gramps.gui.dbman._run_rcs") as rcs,
+        ):
+            getattr(self.manager, "_DbManager__remove_db")(Gtk.Button())
+            archive.write_bytes(b"changed fictional archive")
+            question.call_args.args[3]()
+        rcs.assert_not_called()
+        error.assert_called_once()
+        self.assertEqual(archive.read_bytes(), b"changed fictional archive")
 
     def test_first_unlink_failure_preserves_recent_entry_and_selection(self) -> None:
         """A failure before file changes remains visible and retry requires confirmation."""
@@ -1745,24 +1808,9 @@ class TreeRemovalRecoveryTest(unittest.TestCase):
         self.assertEqual(question.call_args.args[2], "Retry removal")
 
     def test_missing_name_file_keeps_synthetic_removal_recovery_row(self) -> None:
-        """A later unlink failure retains the tree even after its name file is gone."""
-        real_unlink = os.unlink
-        real_walk = os.walk
-
-        def unlink_metadata_then_fail(path: str) -> None:
-            if Path(path) == self.record_file:
-                raise PermissionError("Fictional data file is locked")
-            real_unlink(path)
-
-        def ordered_walk(path, topdown=False, onerror=None):
-            for root, directories, files in real_walk(
-                path, topdown=topdown, onerror=onerror
-            ):
-                yield root, directories, sorted(files)
-
+        """A last-step failure can be resumed only on the same empty folder."""
         with (
-            patch("gramps.gui.dbman.os.walk", side_effect=ordered_walk),
-            patch("gramps.gui.dbman.os.unlink", side_effect=unlink_metadata_then_fail),
+            patch("gramps.gui.dbman.os.rmdir", side_effect=PermissionError("Locked")),
             patch("gramps.gui.dbman.remove_filename") as remove_recent,
             patch("gramps.gui.dbman._show_tree_deletion_result"),
         ):
@@ -1778,6 +1826,15 @@ class TreeRemovalRecoveryTest(unittest.TestCase):
         )
         self.assertEqual(self.manager.model.get_value(node, ICON_COL), "dialog-error")
         self.assertEqual(self.manager.model.get_value(node, BACKEND_COL), UNAVAILABLE)
+        with (
+            patch("gramps.gui.dbman.QuestionDialog") as question,
+            patch("gramps.gui.dbman.remove_filename") as remove,
+            patch("gramps.gui.dbman.check_if_recent", return_value=False),
+        ):
+            getattr(self.manager, "_DbManager__remove_db")(Gtk.Button())
+            question.call_args.args[3]()
+        remove.assert_called_once_with("Fictional tree")
+        self.assertFalse(self.tree_path.exists())
 
     def test_nested_directories_are_deleted_before_recent_entry(self) -> None:
         """Confirmed removal cleans nested files without following symlinks."""
@@ -1803,6 +1860,16 @@ class TreeRemovalRecoveryTest(unittest.TestCase):
         remove.assert_called_once_with("Fictional tree")
         self.select_default.assert_called_once_with()
         self.assertEqual(self.manager.incomplete_tree_removals, {})
+
+    def test_tree_opened_during_confirmation_needs_close_consent(self) -> None:
+        """Consult the live database even when the displayed selection is stale."""
+        self.manager.dbstate.is_open.return_value = True
+        self.manager.dbstate.db.get_save_path.return_value = str(self.tree_path)
+        self.delete_db()
+        self.manager.viewmanager.confirm_tree_change.assert_called_once_with(
+            self.manager.top
+        )
+        self.assertTrue(self.record_file.exists())
 
     def test_cancelled_active_tree_close_does_not_start_removal(self) -> None:
         """Declining the existing close confirmation leaves tree and recents intact."""

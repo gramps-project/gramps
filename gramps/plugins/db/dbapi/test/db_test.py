@@ -50,6 +50,7 @@ from gramps.gen.lib import (
     Surname,
 )
 from gramps.gen.types import FamilyHandle, PersonHandle
+from gramps.plugins.db.dbapi.sqlite import SQLite
 
 
 # -------------------------------------------------------------------------
@@ -60,7 +61,7 @@ class HistoryIsolationTest(unittest.TestCase):
 
     def setUp(self) -> None:
         """Use an independent in-memory family tree for each history."""
-        self.tree = make_database("sqlite")
+        self.tree = SQLite()
         self.tree.load(":memory:")
         self.addCleanup(self.tree.close)
 

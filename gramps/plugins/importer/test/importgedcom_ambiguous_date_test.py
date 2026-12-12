@@ -99,7 +99,9 @@ class GedcomAmbiguousNumericDateWarningTest(unittest.TestCase):
 
     def _import(self):
         db = import_as_dict(self.path, self.user)
-        self.assertIsNotNone(db, "import_as_dict returned None — import failed")
+        if db is None:
+            self.fail("import_as_dict returned None — import failed")
+        self.addCleanup(db.close)
         return db, self.user.buf.getvalue()
 
     def test_silent_swap_case_emits_warning(self):

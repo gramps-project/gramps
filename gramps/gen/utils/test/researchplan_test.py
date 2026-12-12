@@ -43,6 +43,7 @@ from unittest.mock import patch
 # -------------------------------------------------------------------------
 from gramps.gen.db import DbTxn
 from gramps.gen.db.utils import make_database
+from gramps.gen.types import PersonHandle
 from gramps.gen.lib import (
     ChildRef,
     Date,
@@ -289,7 +290,10 @@ class ResearchPlanTest(unittest.TestCase):
             db.load(str(tmpdir))
             with DbTxn("fictional-fixtures", db) as txn:
 
-                def make_person(first: str, last: str, year: int, cited: bool) -> str:
+                def make_person(
+                    first: str, last: str, year: int, cited: bool
+                ) -> PersonHandle:
+                    """Return the handle assigned to the fictional person."""
                     surname = Surname()
                     surname.set_surname(last)
                     name = Name()
@@ -311,7 +315,7 @@ class ResearchPlanTest(unittest.TestCase):
                     er.set_reference_handle(eh)
                     person.set_birth_ref(er)
                     person.add_event_ref(er)
-                    return db.add_person(person, txn)
+                    return PersonHandle(db.add_person(person, txn))
 
                 h1 = make_person("Ada", "Fictional", 1880, True)
                 h2 = make_person("Ada", "Fictional", 1881, False)

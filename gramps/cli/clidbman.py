@@ -33,6 +33,7 @@ from __future__ import annotations
 from http.client import HTTPException
 import logging
 import os
+from pathlib import Path
 import re
 import shutil
 import stat
@@ -49,12 +50,12 @@ from urllib.request import url2pathname
 # -------------------------------------------------------------------------
 from gramps.gen.plug import BasePluginManager
 from gramps.gen.plug._import import ImportPlugin
-from gramps.gen.user import User
+from gramps.gen.user import UserBase
 from gramps.gen.utils.file import open_resource
 from gramps.gen.config import config
 from gramps.gen.constfunc import win
 from gramps.gen.db.dbconst import DBLOGNAME, DBBACKEND, DBMODE_R, NAME_FILE
-from gramps.gen.db.utils import make_database, get_dbid_from_path
+from gramps.gen.db.utils import TreeRemoval, make_database, get_dbid_from_path
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
@@ -82,15 +83,16 @@ UNAVAILABLE = _("Unavailable")
 # functions
 #
 # -------------------------------------------------------------------------
-def _errordialog(title, errormessage):
+def _errordialog(title: str, errormessage: str) -> None:
     """
     Show the error. A title for the error and an errormessage
     """
     print(
         _("ERROR: %(title)s \n       %(message)s")
-        % {"title": title, "message": errormessage}
+        % {"title": title, "message": errormessage},
+        file=sys.stderr,
     )
-    sys.exit()
+    sys.exit(1)
 
 
 # -------------------------------------------------------------------------
@@ -361,7 +363,9 @@ class CLIDbManager:
         """
         return self.create_new_db_cli(title, dbid=dbid)
 
-    def import_new_db(self, filename: str, user: User) -> tuple[str | None, str | None]:
+    def import_new_db(
+        self, filename: str, user: UserBase
+    ) -> tuple[str | None, str | None]:
         """
         Attempt to import the provided file into a new database.
         A new database will only be created if an appropriate importer was
@@ -418,7 +422,7 @@ class CLIDbManager:
         return None, None
 
     def _import_source(
-        self, filename: str, name: str, plugin: ImportPlugin, user: User
+        self, filename: str, name: str, plugin: ImportPlugin, user: UserBase
     ) -> tuple[str | None, str | None]:
         """Release the database and progress indicator even when an importer fails."""
         dbid = config.get("database.backend")
@@ -459,42 +463,48 @@ class CLIDbManager:
         dbid = get_dbid_from_path(dbpath)
         return self.get_backend_name_from_dbid(dbid) == UNAVAILABLE
 
-    def remove_database(self, dbname, user=None):
-        """
-        Deletes a database folder given a pattern that matches
-        its proper name.
-        """
-        dbdir = os.path.expanduser(config.get("database.path"))
-        match_list = []
-        for dpath in os.listdir(dbdir):
-            dirpath = os.path.join(dbdir, dpath)
-            path_name = os.path.join(dirpath, NAME_FILE)
-            if os.path.isfile(path_name):
-                with open(path_name, "r", encoding="utf8") as file:
-                    name = file.readline().strip()
-                if re.match("^" + dbname + "$", name) or dbname == name:
-                    match_list.append((name, dirpath))
-        if len(match_list) == 0:
+    def remove_database(self, dbname: str, user: UserBase | None = None) -> None:
+        """Confirm each complete name match and remove only that catalogue entry."""
+        try:
+            pattern = re.compile(dbname)
+            targets = []
+            with os.scandir(os.path.expanduser(config.get("database.path"))) as entries:
+                for entry in entries:
+                    if not entry.is_dir(follow_symlinks=False):
+                        continue
+                    target = TreeRemoval.capture(entry.path)
+                    name = target.name
+                    if name and (name == dbname or pattern.fullmatch(name)):
+                        targets.append(target)
+        except (OSError, UnicodeError, re.error) as error:
+            CLIDbManager.ERROR(_("Could not select Family Trees"), str(error))
+            return
+        if not targets:
             CLIDbManager.ERROR(
-                "Family tree not found", "No matching family tree found: '%s'" % dbname
+                _("Family Tree not found"),
+                _("No matching Family Tree found: '%s'") % dbname,
             )
-        # now delete them:
-        for name, directory in match_list:
+            return
+        for target in targets:
             if user is None or user.prompt(
                 _("Remove family tree warning"),
                 _("Are you sure you want to remove " 'the family tree named\n"%s"?')
-                % name,
+                % target.name,
                 _("yes"),
                 _("no"),
                 default_label=_("no"),
             ):
                 try:
-                    for top, dirs, files in os.walk(directory):
-                        for filename in files:
-                            os.unlink(os.path.join(top, filename))
-                    os.rmdir(directory)
-                except (IOError, OSError) as msg:
-                    CLIDbManager.ERROR(_("Could not delete Family Tree"), str(msg))
+                    if self.dbstate and self.dbstate.is_open():
+                        active = self.dbstate.db.get_save_path()
+                        if active and Path(active).samefile(target.folder):
+                            raise OSError(
+                                _("Close the Family Tree before removing it.")
+                            )
+                    target.remove()
+                except (OSError, UnicodeError) as error:
+                    CLIDbManager.ERROR(_("Could not delete Family Tree"), str(error))
+                    return
 
     def rename_database(
         self, filepath: str, new_text: str

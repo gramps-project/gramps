@@ -19,6 +19,7 @@
 
 """Unittest for JSON schema"""
 
+from contextlib import closing
 import json
 import os
 import unittest
@@ -134,9 +135,9 @@ def generate_case(obj, test_class):
 
 
 db = import_as_dict(EXAMPLE, User())
-tc = unittest.TestCase()
-tc.assertIsNotNone(db, "Failed to import example database")
-if db is not None:
+if db is None:
+    raise AssertionError("Failed to import example database")
+with closing(db):
     for person in db.iter_people():
         generate_case(person, PersonTest)
     for family in db.iter_families():

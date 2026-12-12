@@ -182,6 +182,19 @@ The ``DBMODE_R`` adapter uses URI escaping and SQLite query-only mode. A
 read-only review does not create a recent-file autoload target. Existing
 ``DbManager.run()`` callers still receive a path/name pair or ``None``.
 
+``TreeRemoval.capture(directory)`` identifies a single direct child of the
+configured catalogue, its parent, the name marker and its displayed name.
+Capture before asking the user. Verify the selection and close the selected
+tree before calling ``remove()``. The CLI instead refuses its active tree.
+An unnamed folder can be inspected, not recursively removed. The initial
+walk rejects redirected entries and non-regular files. Removal rechecks
+identities and leaves the marker until all other entries are removed.
+``finish_empty_retry(original)`` is restricted to the same unmarked folder
+after a failed final directory removal. It cannot delete new files. Revision
+removal also checks the selected entry against the history and compares the
+archive file identity after confirmation. These are local consistency checks,
+not a filesystem transaction, a lock against external writers or a backup.
+
 ``DbTxn`` becomes active only after the database accepts BEGIN. Aborted
 edits discard pending undo records and restore changed name counts. A saved
 edit publishes its history before view callbacks. A display callback failure
@@ -224,6 +237,33 @@ compatibility; copy cleanup uses a separate SHA-256 digest and file identity.
 result from a transfer plug-in or a failed report stops dependent steps and
 the CLI exits with status 1 after cleanup. Legacy transfer plug-ins that
 return no status remain supported. Listing report options is not a write.
+
+Comparison, prompts and translations
+-------------------------------------
+
+``gramps.gen.merge.diff.diff_dbs(old, new, user, *, include_dna=False)``
+returns ``(changed, added, removed)``. Changed entries contain the class name
+and both records. Other entries contain the class name and one record. The
+comparison orders handles within each class. It ignores ``change`` timestamps
+and display text and sort keys for equivalent structured dates, not free-text
+dates or historical new-year conventions. The default ten classes retain their
+original order. Opt in to both DNA classes only on compatible backends. Neither
+tree is closed. ``diff_db_to_file(old, filename, user, *, include_dna=False)``
+returns ``None`` on importer rejection and closes its temporary database on
+success or error. Direct callers of ``import_as_dict`` own accepted imports.
+
+Use ``with user.progress(title, message, total) as step`` to guarantee cleanup.
+A zero total represents indeterminate work. ``UserBase.prompt`` returns a
+boolean. Supply the exact ``default_label`` to request a positive default;
+omit it for destructive choices. Interactive CLI prompts reject end-of-input
+and ambiguous displayed choices. ``auto_accept`` is a separate caller choice.
+
+Run ``python po/update_po.py -t`` to locate gettext. ``-p`` rebuilds the
+template; ``-g`` and ``-x`` add GTK or XML messages. Extraction stages a
+temporary catalogue beside the target, uses explicit GTK translation rules
+and publishes only after the requested commands succeed. ``-k language.po``
+checks a language and ``-m language.po`` updates it. Both also accept ``all``.
+Do not use a successful extraction as a measure of translated language coverage.
 
 Native transfer and settings contracts
 --------------------------------------

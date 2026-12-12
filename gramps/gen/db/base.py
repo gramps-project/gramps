@@ -31,6 +31,7 @@ from this class.
 #
 # -------------------------------------------------------------------------
 import logging
+from typing import Any
 
 # -------------------------------------------------------------------------
 #
@@ -64,7 +65,7 @@ class DbReadBase:
 
     readonly: bool
 
-    def __init__(self):
+    def __init__(self) -> None:
         """
         Create a new DbReadBase instance.
 
@@ -72,16 +73,16 @@ class DbReadBase:
         derived from this class should be created.
         """
         self.basedb = self
-        self.__feature = {}  # {"feature": VALUE, ...}
+        self.__feature: dict[str, object] = {}
 
-    def get_feature(self, feature):
+    def get_feature(self, feature: str) -> object | None:
         """
         Databases can implement certain features or not. The default is
         None, unless otherwise explicitly stated.
         """
         return self.__feature.get(feature, None)  # can also be explicitly None
 
-    def set_feature(self, feature, value):
+    def set_feature(self, feature: str, value: object) -> None:
         """
         Databases can implement certain features.
         """
@@ -1651,7 +1652,7 @@ class DbReadBase:
         """
         return False
 
-    def method(self, fmt, *args):
+    def method(self, fmt: str, *args: str) -> Any:
         """
         Convenience function to return database methods.
 
@@ -1676,7 +1677,7 @@ class DbReadBase:
         .. warning::  Formats 'iter_%s' and 'get_number_of_%s' are not yet
                       implemented.
         """
-        return getattr(self, fmt % tuple([arg.lower() for arg in args]), None)
+        return getattr(self, fmt % tuple(arg.lower() for arg in args), None)
 
     def get_familysearch_person_status(self, person_handle, default=None):
         """

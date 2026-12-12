@@ -22,7 +22,9 @@ gramps/gen/datehandler/_dateutils.py
 gramps/gen/db/base.py
 gramps/gen/db/exceptions.py
 gramps/gen/db/generic.py
+gramps/gen/db/txn.py
 gramps/gen/db/upgrade.py
+gramps/gen/db/utils.py
 gramps/gen/display/name.py
 gramps/gen/display/place.py
 gramps/gen/filters/_filterlist.py
@@ -718,7 +720,6 @@ gramps/gui/selectors/selectdnamatch.py
 gramps/gui/selectors/selectdnatest.py
 gramps/gui/selectors/selectcitation.py
 gramps/gui/selectors/baseselector.py
-gramps/gui/selectors/selectdnatest.py
 gramps/gui/selectors/selectevent.py
 gramps/gui/selectors/selectfamily.py
 gramps/gui/selectors/selectnote.py
@@ -931,6 +932,7 @@ gramps/plugins/tool/eventcmp.py
 gramps/plugins/tool/eventnames.py
 gramps/plugins/tool/finddupes.glade
 gramps/plugins/tool/finddupes.py
+gramps/plugins/tool/findloop.glade
 gramps/plugins/tool/findloop.py
 gramps/plugins/tool/mediamanager.py
 gramps/plugins/tool/mergecitations.glade

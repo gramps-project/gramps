@@ -26,6 +26,8 @@ The User class provides basic interaction with the user.
 # Gramps Modules
 #
 # ------------------------------------------------------------------------
+from typing import Any
+
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
@@ -53,13 +55,13 @@ class User(user.UserBase):
 
     def __init__(
         self,
-        callback=None,
-        error=None,
-        auto_accept=False,
-        quiet=False,
-        uistate=None,
-        dbstate=None,
-    ):
+        callback: user.UserCallback | None = None,
+        error: user.UserCallback | None = None,
+        auto_accept: bool = False,
+        quiet: bool = False,
+        uistate: Any = None,
+        dbstate: Any = None,
+    ) -> None:
         """
         Init.
 
@@ -72,17 +74,15 @@ class User(user.UserBase):
         self._input = input
         self._print_func = lambda msg: self._fileout.write(msg + "\n")
 
-        def yes(*args, **kwargs):
-            return True
+        self._auto_accept = auto_accept
+        self._quiet = quiet
 
-        if auto_accept:
-            self.prompt = yes
-        if quiet:
-            self.begin_progress = self.end_progress = self.step_progress = (
-                self._default_callback
-            ) = yes
+    def _default_callback(self, percentage: float, text: str | None) -> None:
+        """Keep callback output silent in quiet mode without replacing methods."""
+        if not self._quiet:
+            super()._default_callback(percentage, text)
 
-    def begin_progress(self, title, message, steps):
+    def begin_progress(self, title: str, message: str, steps: int) -> None:
         """
         Start showing a progress indicator to the user.
 
@@ -96,25 +96,31 @@ class User(user.UserBase):
         :type steps: int
         :returns: none
         """
+        if self._quiet:
+            return
         self.steps = steps
         self.current_step = 0
         self.display_progress()
         self._fileout.write(message)
 
-    def step_progress(self):
+    def step_progress(self) -> None:
         """
         Advance the progress meter.
         """
+        if self._quiet:
+            return
         self.current_step += 1
         self.display_progress()
 
-    def end_progress(self):
+    def end_progress(self) -> None:
         """
         Stop showing the progress indicator to the user.
         """
-        self.display_progress(end=True)
+        if not self._quiet:
+            self.display_progress(end=True)
 
-    def display_progress(self, end=False):
+    def display_progress(self, end: bool = False) -> None:
+        """Render the current step or finish the terminal progress line."""
         if end:
             self.steps = self.current_step = 1
         if self.steps == 0:
@@ -128,13 +134,13 @@ class User(user.UserBase):
 
     def prompt(
         self,
-        title,
-        message,
-        accept_label,
-        reject_label,
-        parent=None,
-        default_label=None,
-    ):
+        title: str,
+        message: str,
+        accept_label: str,
+        reject_label: str,
+        parent: object | None = None,
+        default_label: str | None = None,
+    ) -> bool:
         """
         Prompt the user with a message to select an alternative.
 
@@ -154,31 +160,34 @@ class User(user.UserBase):
         :returns: the user's answer to the question
         :rtype: bool
         """
-        accept_text = accept_label.replace("_", "")
-        reject_text = reject_label.replace("_", "")
-        if default_label is None or default_label == accept_label:
+        if self._auto_accept:
+            return True
+        accept_text = (
+            accept_label.replace("__", "\0").replace("_", "").replace("\0", "_")
+        )
+        reject_text = (
+            reject_label.replace("__", "\0").replace("_", "").replace("\0", "_")
+        )
+        ambiguous = accept_text == reject_text or not accept_text
+        choices = (accept_text, accept_label)
+        default = not ambiguous and default_label == accept_label
+        if default:
             accept_text = "[%s]" % accept_text
-            default = True
         else:
             reject_text = "[%s]" % reject_text
-            default = False
         text = "{t}\n{m} ({y}/{n}): ".format(
             t=title, m=message, y=accept_text, n=reject_text
         )
-        print(text, file=self._fileout)  # TODO: python 3.3 add flush=True
+        print(text, file=self._fileout, flush=True)
         try:
             reply = self._input()
         except EOFError:
-            reply = ""
-        ### Turn response into True/False:
-        if reply == "":
-            return default == accept_label
-        elif reply == accept_label:
-            return True
-        else:
             return False
+        if reply == "":
+            return default
+        return not ambiguous and reply != reject_label and reply in choices
 
-    def warn(self, title, warning=""):
+    def warn(self, title: str, warning: str = "") -> None:
         """
         Warn the user.
 
@@ -190,7 +199,7 @@ class User(user.UserBase):
         """
         self._fileout.write("%s\n%s\n" % (title, warning))
 
-    def notify_error(self, title, error=""):
+    def notify_error(self, title: str, error: str = "") -> None:
         """
         Notify the user of an error.
 
@@ -205,7 +214,7 @@ class User(user.UserBase):
         else:
             self._fileout.write("%s\n%s\n" % (title, error))
 
-    def notify_db_error(self, error):
+    def notify_db_error(self, error: str) -> None:
         """
         Notify the user of a DB error.
 
@@ -227,7 +236,7 @@ class User(user.UserBase):
             + error,
         )
 
-    def notify_db_repair(self, error):
+    def notify_db_repair(self, error: str) -> None:
         """
         Notify the user their DB might need repair.
 
@@ -251,7 +260,13 @@ class User(user.UserBase):
             + "\n\n",
         )
 
-    def info(self, msg1, infotext, parent=None, monospaced=False):
+    def info(
+        self,
+        msg1: str,
+        infotext: str,
+        parent: object | None = None,
+        monospaced: bool = False,
+    ) -> None:
         """
         Displays information to the CLI
         """

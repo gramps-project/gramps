@@ -65,6 +65,19 @@ revision and **Extract** imports the selected revision into a separate tree.
 An archive does not replace a backup of the media files. If extraction fails,
 keep the original archive and check the error before using the new tree.
 
+**Remove Family Tree** permanently removes the selected folder, including
+files stored inside it. Back up first and close other copies of Gramps. The
+manager checks the tree identity again after confirmation. If a file is
+locked or the folder contains a link or junction, stop and inspect the folder.
+An interrupted removal can leave some files missing. **Retry removal** is a
+new decision, not an undo operation. Removing one archive version checks the
+selected archive separately and does not remove the tree.
+
+The command line matches removal patterns against the **whole tree name**.
+Read each prompt: pressing Enter takes the bracketed choice. The interactive
+removal and overwrite prompts default to no. Automated acceptance bypasses
+interactive confirmation; do not use it to explore patterns.
+
 Drag records between windows in the same Gramps session. Plain text and local
 file drops use separate formats. Drag a local file into a gallery to link it;
 use a supported import format to transfer records between separate sessions.
@@ -100,6 +113,17 @@ flowchart TD
     S --> A
     O -->|No| T[Keep original tree]
     R -->|No| T
+    subgraph Tree removal
+        Selection[Selected catalogue entry] --> Snapshot[Capture folder and name marker]
+        Snapshot --> Consent{Confirmed and unchanged?}
+        Consent -->|No| Stop[Leave tree alone]
+        Consent -->|Yes| Inspect[Close selected tree and inspect all entries]
+        Inspect --> Safe{Only direct folders and regular files?}
+        Safe -->|No| Stop
+        Safe -->|Yes| Delete[Recheck each entry and remove name marker last]
+        Delete -->|Interrupted| Recovery[Report partial result and require fresh consent]
+        Delete -->|Removed| Recent[Update recent trees]
+    end
     subgraph Add-ons
         Archive[Local archive] --> Review[Worker verifies and counts members]
         Review --> Inventory[Read-only inventory and digest]

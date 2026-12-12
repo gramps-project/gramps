@@ -19,6 +19,7 @@
 
 """Unittest for object_to_data, data_to_object"""
 
+from contextlib import closing
 import os
 import unittest
 
@@ -190,9 +191,9 @@ def generate_cases(obj, data):
 
 
 db = import_as_dict(EXAMPLE, User())
-tc = unittest.TestCase()
-tc.assertIsNotNone(db, "Failed to import example database")
-if db is not None:
+if db is None:
+    raise AssertionError("Failed to import example database")
+with closing(db):
     for obj_class in (
         "Person",
         "Family",

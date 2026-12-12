@@ -13,6 +13,12 @@ on:
       - 'data/workspace.css'
       - 'gramps/plugins/db/**'
       - 'gramps/plugins/test/imports_test.py'
+      - 'test/LosHawlos_*_test.py'
+      - 'test/blob_to_json_test.py'
+      - 'po/POTFILES.*'
+      - 'po/its/**'
+      - 'po/update_po.py'
+      - 'po/test/po_test.py'
       - 'data/tests/imp_*.zip'
 
 permissions:
@@ -29,10 +35,10 @@ jobs:
       - name: Prepare the native Python and Berkeley DB libraries
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libdb-dev python3-dev python3-venv python3-gi python3-gi-cairo python3-icu python3-lxml gir1.2-gtk-3.0 xvfb xauth dbus-x11 at-spi2-core gir1.2-atspi-2.0
+          sudo apt-get install -y --no-install-recommends gettext libdb-dev python3-dev python3-venv python3-gi python3-gi-cairo python3-icu python3-lxml gir1.2-gtk-3.0 xvfb xauth dbus-x11 at-spi2-core gir1.2-atspi-2.0
           /usr/bin/python3 -m venv --system-site-packages "$RUNNER_TEMP/desktop"
           "$RUNNER_TEMP/desktop/bin/python" -m pip install berkeleydb orjson requests 'keyring>=25.7'
-      - name: Exercise plug-in directory links and all five legacy databases
+      - name: Exercise directory links, database transactions and legacy conversions
         env:
           GDK_BACKEND: x11
           GRAMPSHOME: ${{ runner.temp }}/fictional-profile
@@ -49,9 +55,27 @@ jobs:
               for version in ('3_4_5', '4_1_3', '4_2_8', '5_0_1bsd', '5_1_2bsd')
           )
           suite = unittest.defaultTestLoader.loadTestsFromNames(cases)
+          suite.addTests(unittest.defaultTestLoader.discover('test', pattern='*_test.py'))
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if not result.wasSuccessful() or result.skipped or result.testsRun < 7:
+          if not result.wasSuccessful() or result.skipped or result.testsRun < 10:
               raise SystemExit('The platform compatibility cases must run without skips.')
+          PY
+      - name: Check native message discovery and GTK translation context
+        run: |
+          "$RUNNER_TEMP/desktop/bin/python" po/test/po_test.py
+          "$RUNNER_TEMP/desktop/bin/python" - <<'PY'
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from po.update_po import retrieve, translation_sources
+
+          with TemporaryDirectory() as folder:
+              target = Path(folder, 'gramps.pot')
+              retrieve(python=True, glade=True, xml=True, destination=target)
+              text = target.read_text(encoding='utf-8')
+              missing = [name for name in translation_sources()
+                         if name.endswith(('.glade', '.ui', '.xml', '.xml.in', '.desktop.in')) and name not in text]
+              if missing or 'msgctxt "Given names"' not in text or 'Family relationship loops' not in text:
+                  raise SystemExit(f'Missing message sources or context: {missing}')
           PY
       - name: Read command search through the native accessibility bus
         env:

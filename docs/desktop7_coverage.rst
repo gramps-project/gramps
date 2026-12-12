@@ -28,7 +28,9 @@ Workflow contracts
 
 1. **Start and tree manager.** ``dbman_test`` and ``clidbman_test`` exercise
    cancellation, changed selection, missing files, read-only access and
-   refusing an upgrade. A storage result is not a restore test.
+   refusing an upgrade. ``TreeRemovalRecoveryTest`` covers stale tree names,
+   replacement archives, unidentified folders and recovery after the final
+   directory removal fails. A storage result is not a restore test.
 2. **Research desk.** ``research_test`` and ``researchplan_test`` distinguish
    gaps in recorded evidence from identity conclusions and limit what leaves
    the local workspace in a shareable summary.
@@ -68,6 +70,8 @@ Workflow contracts
     segment assemblies, zero measurements, evidence ownership and interchange.
 14. **Duplicate review and merge.** ``finddupes_test``, ``mergeworkspace_test``
     and ``merge_test`` exercise choices, cancellation, undo and merged IDs.
+    ``TreeDifferenceTest`` covers ordered matching, field symmetry, free-text
+    and structured dates, opt-in DNA comparison and disposable import lifetime.
     The CLI comparison cases need the CliMerge and ExportRaw add-ons.
 15. **Reports, books and publishing.** ``reportpreview_test``, ``bookworkspace_test``
     and ``reports_test`` cover output options, native report identity and
@@ -77,10 +81,11 @@ Workflow contracts
     idempotence of the citation and duplicate-link repairs.
 17. **Import.** ``import_safety_test``, ``imports_test`` and ``clidbman_test``
     cover package analysis, format handling, binary streams and cleanup.
+    ``importvcard_test`` covers unavailable dates, including invalid leap days.
     Inspect the import result separately from any provider matching decision.
 18. **Export and backup.** ``exportreview_test``, ``exportgedcom_test`` and
     ``quickbackup_test`` cover scope, privacy controls, media selection,
-    output replacement and incomplete writes.
+    output replacement, incomplete writes and pending file chooser callbacks.
 19. **Integrations.** ``lifecycle_test``, ``viewmanager_fs_test`` and the
     separate ``test_familysearch_sync_schema`` suite exercise session changes,
     transactional linkage and schema compatibility without live credentials.
@@ -101,6 +106,21 @@ Workflow contracts
 
 Additional compatibility checks
 -------------------------------
+
+Run ``python -m unittest discover -s test -p '*_test.py'`` with an isolated
+profile for the cross-record rollback/reopen, Berkeley environment and legacy
+blob conversion checks. The latter compares the ten v20 object types after
+JSON conversion and the subsequent Person upgrade. These checks do not open
+a tree by name. ``python po/test/po_test.py`` checks duplicate, conflicting,
+missing and obsolete entries and skipped production messages. The Linux job
+also extracts a temporary catalogue and checks GTK context and file coverage.
+
+``user_test`` in the CLI and GUI packages covers default choices, progress,
+cancel and error paths. For keyboard and text scaling checks, exercise both
+reading directions at 13 and 26 pixel text sizes, with long prompts at narrow
+widths. Check that the last line can be reached by scrolling, action labels
+wrap, focus starts on the intended response and cancellation remains available.
+An allocation or accessible name alone does not establish spoken output.
 
 ``HistoryIsolationTest`` uses a registered collation with a quoted name
 for all seven sorted handle queries. It also compares sole-parent families
@@ -139,8 +159,8 @@ without native record decoding. The media assistant tests switch away from
 the captured tree. The display probe checks actual GTK availability rather
 than assuming that an X11 environment variable represents a usable display.
 
-The desktop compatibility workflow runs the two plug-in directory-link tests
-and the five legacy Berkeley DB import fixtures on a Linux runner. It treats
+The desktop compatibility workflow runs the two plug-in directory-link tests,
+three standalone storage tests and five legacy imports on Linux. It treats
 skips as incomplete coverage. A Windows account without directory-link rights
 must not be elevated to make the tests pass.
 
@@ -170,8 +190,47 @@ fictional command labels, edits the search field and observes the result count
 change. This tests an accessibility interface, not spoken output or every
 control on other platforms.
 
+Defensive review boundaries
+---------------------------
+
+Use the `OWASP Top 10:2025 <https://owasp.org/Top10/2025/>`_ as a set of
+review questions, not a certification scheme for this native application.
+Exercise integrations with simulated responses, never a real account. The
+following examples identify the local controls and the limits of each check.
+
+* **A01, access.** ``dbman_test`` checks read-only opening and changed tree
+  selection. Export privacy and operating-system permissions are separate.
+* **A02, configuration.** ``config_test`` and ``file_test`` exercise literal
+  settings, malformed files and local XML declaration rejection. User-selected
+  add-on directories are not a sandbox.
+* **A03, dependencies.** ``registration_test`` and ``pypi_test`` reject
+  ambiguous catalogue entries and missing or incorrect wheel digests. A valid
+  registration is executable code, not proof of publisher identity.
+* **A04, protected transfers.** ``credentials_test`` and ``file_test`` reject
+  remote cleartext and redirect downgrades. A file digest is not encryption.
+* **A05, input.** ``import_safety_test`` rejects unsafe package paths before
+  extraction. ``HistoryIsolationTest`` exercises quoted collation names. Check
+  each backend's dynamic identifiers separately from bound record values.
+* **A06, workflow design.** ``TreeRemovalRecoveryTest`` binds confirmation to
+  a selection and distinguishes incomplete deletion from a failed recent-list
+  refresh. It does not simulate an adversary replacing files concurrently.
+* **A07, identity.** ``credentials_test`` checks logout, account changes and
+  consent across asynchronous requests. No live login is required or implied.
+* **A08, data integrity.** ``LegacyConversionTest`` and ``SavedOptionsTest``
+  cover backup validation, concurrent writes and interrupted publication.
+* **A09, diagnostics.** ``errorreportassistant_test`` checks redacted report
+  copying. ``credentials_test`` checks that token errors are not logged.
+* **A10, exceptions.** ``exportreview_test`` and ``TreeDifferenceTest`` check
+  cancellation, retry and failure paths including temporary resource ownership.
+
 Limits of the checks
 --------------------
+
+Use `WCAG 2.2 <https://www.w3.org/TR/WCAG22/>`_ as the accessibility target
+and `WCAG2ICT <https://www.w3.org/TR/wcag2ict-22/>`_ for non-web context.
+``workspace_test`` checks specific text/background pairs, keyboard return,
+accessible command search and focus after a toolbar rebuild. Check controls
+in their actual native themes, including inactive, focused and selected states.
 
 Evaluate text contrast, focus visibility, sizing, motion, keyboard access and
 reflow with the selected GTK theme. The automated checks use specific colour

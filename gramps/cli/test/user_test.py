@@ -38,7 +38,8 @@ class TestUser_prompt(unittest.TestCase):
         self.real_user = user.User()
         self.user = user.User()
         self.user._fileout = Mock(spec=sys.stderr)
-        self.user._input = Mock(spec=input)
+        self.input_mock = Mock(spec=input)
+        self.user._input = self.input_mock
 
     def test_default_fileout_has_write(self):
         self.assertTrue(hasattr(self.real_user._fileout, "write"))
@@ -105,6 +106,29 @@ class TestUser_prompt(unittest.TestCase):
 
     def test_prompt_strips_underscore_in_reject(self):
         self.assert_prompt_contains_text("reJect", reject="re_Ject")
+
+    def test_displayed_choices_and_closed_input(self) -> None:
+        """Enter uses the displayed default; closed input never grants permission."""
+        for answer, default, expected in (
+            ("", None, False),
+            ("", "_Stop", False),
+            ("", "_Proceed", True),
+            ("Proceed", None, True),
+            ("_Proceed", None, True),
+            ("Stop", "_Proceed", False),
+            ("unknown", "_Proceed", False),
+            (EOFError(), "_Proceed", False),
+        ):
+            with self.subTest(answer=answer, default=default):
+                self.input_mock.side_effect = [answer]
+                self.assertEqual(
+                    self.user.prompt(
+                        "Test", "Confirm", "_Proceed", "_Stop", default_label=default
+                    ),
+                    expected,
+                )
+        self.input_mock.side_effect = ["Proceed"]
+        self.assertFalse(self.user.prompt("Test", "Confirm", "_Proceed", "Proceed"))
 
     def test_auto_accept_accepts_without_prompting(self):
         u = user.User(auto_accept=True)

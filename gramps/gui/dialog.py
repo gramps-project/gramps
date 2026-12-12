@@ -27,6 +27,7 @@ import html
 import logging
 import unicodedata
 from collections.abc import Callable
+from typing import Any
 
 _LOG = logging.getLogger(".dialog")
 
@@ -39,6 +40,7 @@ from gi.repository import GObject
 from gi.repository import Gtk
 from gi.repository import Gdk
 from gi.repository import GdkPixbuf
+from gi.repository import Pango
 
 # -------------------------------------------------------------------------
 #
@@ -97,8 +99,59 @@ class SaveDialog:
             parent.set_modal(True)
 
 
+def _prepare_confirmation(builder: Glade, default: str) -> None:
+    """Keep the decision, consequences and safe keyboard choice together."""
+    dialog = builder.toplevel
+    heading = builder.get_object("qd_label1")
+    details = builder.get_object("qd_label2")
+    dialog.get_accessible().set_name(heading.get_text())
+    dialog.get_accessible().set_description(details.get_text())
+    dialog.set_default_size(440, -1)
+    for label in (heading, details):
+        label.set_line_wrap(True)
+        label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        label.set_max_width_chars(54)
+        label.set_xalign(0)
+        label.set_selectable(True)
+    body = builder.get_object("box1")
+    parent = body.get_parent()
+    parent.remove(body)
+    scroll = Gtk.ScrolledWindow()
+    scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    scroll.set_min_content_height(78)
+    scroll.set_max_content_height(180)
+    scroll.set_propagate_natural_height(True)
+    scroll.set_propagate_natural_width(True)
+    scroll.add(body)
+    parent.pack_start(scroll, True, True, 0)
+    scroll.show_all()
+    actions = builder.get_object("hbuttonbox1")
+    for button in actions.get_children():
+        button.set_size_request(44, 44)
+        button.set_receives_default(True)
+        caption = button.get_child()
+        if isinstance(caption, Gtk.Label):
+            caption.set_line_wrap(True)
+            caption.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            caption.set_max_width_chars(28)
+    actions.set_layout(Gtk.ButtonBoxStyle.EXPAND)
+    if actions.get_preferred_width()[1] > 260:
+        actions.set_orientation(Gtk.Orientation.VERTICAL)
+    choice = builder.get_object(default)
+    choice.grab_default()
+    choice.grab_focus()
+
+
 class QuestionDialog:
-    def __init__(self, msg1, msg2, label, task, parent=None):
+    def __init__(
+        self,
+        msg1: str,
+        msg2: str,
+        label: str,
+        task: Callable[[], object],
+        parent: Gtk.Window | None = None,
+    ) -> None:
+        """Invoke the supplied action only after an explicit acceptance."""
         self.xml = Glade(toplevel="questiondialog")
 
         self.top = self.xml.toplevel
@@ -116,6 +169,7 @@ class QuestionDialog:
         label2.set_use_markup(True)
 
         self.xml.get_object("okbutton").set_label(label)
+        _prepare_confirmation(self.xml, "no")
 
         if parent:
             self.top.set_transient_for(parent)
@@ -138,7 +192,15 @@ def on_activate_link(label, uri):
 
 
 class QuestionDialog2:
-    def __init__(self, msg1, msg2, label_msg1, label_msg2, parent=None):
+    def __init__(
+        self,
+        msg1: str,
+        msg2: str,
+        label_msg1: str,
+        label_msg2: str,
+        parent: Gtk.Window | None = None,
+    ) -> None:
+        """Build an accept-or-decline prompt with a safe initial choice."""
         self.xml = Glade(toplevel="questiondialog")
 
         self.top = self.xml.toplevel
@@ -162,6 +224,7 @@ class QuestionDialog2:
         self.xml.get_object("no").set_label(label_msg2)
         self.xml.get_object("no").set_use_underline(True)
 
+        _prepare_confirmation(self.xml, "no")
         self.parent = parent
         if parent:
             self.top.set_transient_for(parent)
@@ -170,12 +233,13 @@ class QuestionDialog2:
                 parent.set_modal(False)
         self.top.show()
 
-    def run(self):
+    def run(self) -> bool:
+        """Restore parent modality and return whether the user accepted."""
         response = self.top.run()
         self.top.destroy()
         if self.parent and self.parent_modal:
             self.parent.set_modal(True)
-        return response == Gtk.ResponseType.ACCEPT
+        return bool(response == Gtk.ResponseType.ACCEPT)
 
 
 class QuestionDialog3:
@@ -185,7 +249,15 @@ class QuestionDialog3:
              -1 (cancel button)
     """
 
-    def __init__(self, msg1, msg2, label_msg1, label_msg2, parent=None):
+    def __init__(
+        self,
+        msg1: str,
+        msg2: str,
+        label_msg1: str,
+        label_msg2: str,
+        parent: Gtk.Window | None = None,
+    ) -> None:
+        """Keep cancellation distinct from both choices."""
         self.xml = Glade(toplevel="questiondialog")
 
         self.top = self.xml.toplevel
@@ -209,6 +281,7 @@ class QuestionDialog3:
         self.xml.get_object("no").set_label(label_msg2)
         self.xml.get_object("no").set_use_underline(True)
         self.xml.get_object("cancelbutton").show()
+        _prepare_confirmation(self.xml, "cancelbutton")
 
         self.parent = parent
         if parent:
@@ -218,7 +291,8 @@ class QuestionDialog3:
                 parent.set_modal(False)
         self.top.show()
 
-    def run(self):
+    def run(self) -> int:
+        """Restore parent modality and return the three-way choice."""
         response = self.top.run()
         self.top.destroy()
         if self.parent and self.parent_modal:
@@ -226,7 +300,7 @@ class QuestionDialog3:
         return (
             -1
             if response == Gtk.ResponseType.DELETE_EVENT
-            else response == Gtk.ResponseType.ACCEPT
+            else bool(response == Gtk.ResponseType.ACCEPT)
         )
 
 
@@ -272,7 +346,10 @@ class OptionDialog:
 
 
 class ErrorDialog(Gtk.MessageDialog):
-    def __init__(self, msg1, msg2="", parent=None):
+    def __init__(
+        self, msg1: object, msg2: str = "", parent: Gtk.Window | None = None
+    ) -> None:
+        """Show an error with a plain-text explanation."""
         Gtk.MessageDialog.__init__(
             self, transient_for=parent, modal=True, message_type=Gtk.MessageType.ERROR
         )
@@ -293,7 +370,8 @@ class ErrorDialog(Gtk.MessageDialog):
 
 
 class RunDatabaseRepair(ErrorDialog):
-    def __init__(self, msg, parent=None):
+    def __init__(self, msg: str, parent: Gtk.Window | None = None) -> None:
+        """Explain when the database repair tool may help."""
         ErrorDialog.__init__(
             # These exact strings are also in cli/user.py -- keep them in sync
             self,
@@ -312,7 +390,8 @@ class RunDatabaseRepair(ErrorDialog):
 
 
 class DBErrorDialog(ErrorDialog):
-    def __init__(self, msg, parent=None):
+    def __init__(self, msg: str, parent: Gtk.Window | None = None) -> None:
+        """Report a storage failure without initiating a repair."""
         ErrorDialog.__init__(
             # These exact strings are also in cli/user.py -- keep them in sync
             self,
@@ -330,7 +409,10 @@ class DBErrorDialog(ErrorDialog):
 
 
 class WarningDialog(Gtk.MessageDialog):
-    def __init__(self, msg1, msg2="", parent=None):
+    def __init__(
+        self, msg1: str, msg2: str = "", parent: Gtk.Window | None = None
+    ) -> None:
+        """Show the warning and restore the parent window."""
         Gtk.MessageDialog.__init__(
             self, transient_for=parent, modal=True, message_type=Gtk.MessageType.WARNING
         )
@@ -381,7 +463,14 @@ class InfoDialog:
     Non modal dialog to show selectable info in a scrolled window
     """
 
-    def __init__(self, msg1, infotext, parent=None, monospaced=False):
+    def __init__(
+        self,
+        msg1: str,
+        infotext: str | list[Any],
+        parent: Gtk.Window | None = None,
+        monospaced: bool = False,
+    ) -> None:
+        """Display selectable information with optional structured rows."""
         self.xml = Glade(toplevel="infodialog")
 
         self.top = self.xml.toplevel

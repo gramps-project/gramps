@@ -23,17 +23,14 @@ Unittest that tests person-specific filter rules
 """
 
 import unittest
-import os
+from typing import ClassVar
 
-from ...db.utils import import_as_dict
-from ...const import TEST_DIR
-from ...user import User
+from ...utils.unittest import load_example_tree
 from ...lib.person import Person
 from ...lib.json_utils import remove_object
 
-from ...proxy import PrivateProxyDb, LivingProxyDb
-
-EXAMPLE = os.path.join(TEST_DIR, "example.gramps")
+from ...proxy.living import LivingProxyDb
+from ...proxy.private import PrivateProxyDb
 
 
 class PrivateProxyTest(unittest.TestCase):
@@ -41,27 +38,14 @@ class PrivateProxyTest(unittest.TestCase):
     Person rule tests.
     """
 
+    db: ClassVar[PrivateProxyDb]
+
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         """
         Import example database.
         """
-        cls.db = PrivateProxyDb(
-            import_as_dict(
-                EXAMPLE,
-                User(),
-                # the test results depend on specific grampsIds, so we need to use the same prefixes as the example database
-                person_prefix="I%04d",
-                media_prefix="O%04d",
-                family_prefix="F%04d",
-                source_prefix="S%04d",
-                citation_prefix="C%04d",
-                place_prefix="P%04d",
-                event_prefix="E%04d",
-                repository_prefix="R%04d",
-                note_prefix="N%04d",
-            )
-        )
+        cls.db = PrivateProxyDb(load_example_tree(cls))
 
     def assertDataEquals(self, data1, data2):
         self.assertIsInstance(data1, dict)
@@ -133,26 +117,15 @@ class LivingProxyTest(unittest.TestCase):
     Person rule tests.
     """
 
+    db: ClassVar[LivingProxyDb]
+
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         """
         Import example database.
         """
         cls.db = LivingProxyDb(
-            import_as_dict(
-                EXAMPLE,
-                User(),
-                # the test results depend on specific grampsIds, so we need to use the same prefixes as the example database
-                person_prefix="I%04d",
-                media_prefix="O%04d",
-                family_prefix="F%04d",
-                source_prefix="S%04d",
-                citation_prefix="C%04d",
-                place_prefix="P%04d",
-                event_prefix="E%04d",
-                repository_prefix="R%04d",
-                note_prefix="N%04d",
-            ),
+            load_example_tree(cls),
             mode=LivingProxyDb.MODE_EXCLUDE_ALL,
             current_year=2006,
             years_after_death=10,
@@ -189,28 +162,15 @@ class LivingPrivateProxyTest(unittest.TestCase):
     Person rule tests.
     """
 
+    db: ClassVar[LivingProxyDb]
+
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         """
         Import example database.
         """
         cls.db = LivingProxyDb(
-            PrivateProxyDb(
-                import_as_dict(
-                    EXAMPLE,
-                    User(),
-                    # the test results depend on specific grampsIds, so we need to use the same prefixes as the example database
-                    person_prefix="I%04d",
-                    media_prefix="O%04d",
-                    family_prefix="F%04d",
-                    source_prefix="S%04d",
-                    citation_prefix="C%04d",
-                    place_prefix="P%04d",
-                    event_prefix="E%04d",
-                    repository_prefix="R%04d",
-                    note_prefix="N%04d",
-                )
-            ),
+            PrivateProxyDb(load_example_tree(cls)),
             mode=LivingProxyDb.MODE_EXCLUDE_ALL,
             current_year=2006,
             years_after_death=10,

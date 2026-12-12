@@ -22,12 +22,11 @@ Unittest that tests repository-specific filter rules
 """
 
 import unittest
-import os
+from typing import ClassVar
 
-from ....db.utils import import_as_dict
+from ....db.generic import DbGeneric
+from ....utils.unittest import load_example_tree
 from ....filters import GenericFilterFactory
-from ....const import TEST_DIR
-from ....user import User
 
 from ..repository import (
     AllRepos,
@@ -41,7 +40,6 @@ from ..repository import (
     HasTag,
 )
 
-EXAMPLE = os.path.join(TEST_DIR, "example.gramps")
 GenericRepositoryFilter = GenericFilterFactory("Repository")
 
 
@@ -50,25 +48,14 @@ class BaseTest(unittest.TestCase):
     Repository rule tests.
     """
 
+    db: ClassVar[DbGeneric]
+
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         """
         Import example database.
         """
-        # the test results depend on specific grampsIds, so we need to use the same prefixes as the example database
-        cls.db = import_as_dict(
-            EXAMPLE,
-            User(),
-            person_prefix="I%04d",
-            media_prefix="O%04d",
-            family_prefix="F%04d",
-            source_prefix="S%04d",
-            citation_prefix="C%04d",
-            place_prefix="P%04d",
-            event_prefix="E%04d",
-            repository_prefix="R%04d",
-            note_prefix="N%04d",
-        )
+        cls.db = load_example_tree(cls)
 
     def filter_with_rule(self, rule):
         """

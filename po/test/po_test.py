@@ -18,199 +18,114 @@
 # with this program; if not, see <https://www.gnu.org/licenses/>.
 #
 
-"""Unittest for testing POTFILES.in and Makefile contents"""
+"""Validate the translation manifests against the native source tree."""
 
-# PYTHONPATH=/../gramps python po_test.py
-
+import ast
+import re
 import unittest
-import os
-import glob
-from test import test_util
+from collections import Counter
+from pathlib import Path
 
-test_util.path_append_parent()
-
-
-def get_potfile(filename):
-    with open(filename, "r") as fp:
-        retvals = []
-        for line in fp:
-            if line and line[0] != "#":
-                retvals.append(line.strip())
-    return retvals
-
-
-# POTFILES.skip
-
-excluded_files = get_potfile("../POTFILES.skip")
+ROOT = Path(__file__).resolve().parents[2]
+KEYWORDS = {
+    "_",
+    "_T_",
+    "trans_text",
+    "gettext",
+    "ngettext",
+    "sgettext",
+    "pgettext",
+    "npgettext",
+}
+TRANSLATABLE = re.compile(r"""translatable\s*=\s*["'](?:yes|true|1)["']""", re.I)
 
 
-class TestPOT(unittest.TestCase):
-    potfiles = get_potfile("../POTFILES.in")
-    count = 1
+def entries(filename: str) -> list[str]:
+    """Read only non-comment catalogue entries."""
+    lines = (ROOT / "po" / filename).read_text(encoding="utf-8").splitlines()
+    return [
+        line.strip()
+        for line in lines
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
 
-    def __init__(self, method_name, dir, file, searches):
-        method_name = method_name % self.count
-        TestPOT.count += 1
-        self.__dict__[method_name] = lambda: self.helper(dir, file, searches)
-        unittest.TestCase.__init__(self, method_name)
 
-    def helper(self, dir, file, searches):
-        realpath = dir + "/" + file
-        pathfile = realpath[3:]
-        if os.path.exists(realpath):
-            with open(realpath, "r") as fp:
-                lines = fp.read()
-            found = False
-            for search in searches:
-                if search in lines:
-                    found = True
-            if found:
-                self.assertFalse(
-                    pathfile[3:] not in excluded_files
-                    and pathfile[3:] not in self.potfiles,
-                    "'%s' is not in POTFILES.in" % (pathfile[3:],),
-                )
-            else:
-                self.assertTrue(True, "'%s' doesn't contain '%s'" % (file, search))
+def has_messages(path: Path) -> bool:
+    """Recognise translated GTK properties and literal gettext messages."""
+    text = path.read_text(encoding="utf-8-sig")
+    if path.suffix != ".py":
+        return bool(TRANSLATABLE.search(text))
+    for node in ast.walk(ast.parse(text, filename=str(path))):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            for match in TRANSLATABLE.finditer(node.value):
+                label = node.value[match.end() :].partition(">")[2].partition("<")[0]
+                if label.strip() and "%s" not in label:
+                    return True
+        if not isinstance(node, ast.Call) or not node.args:
+            continue
+        function = node.func
+        if isinstance(function, ast.Name):
+            keyword = function.id
+        elif isinstance(function, ast.Attribute):
+            keyword = function.attr
         else:
-            self.assertTrue(True, "'%s' doesn't exist" % file)
+            continue
+        first = node.args[0]
+        if (
+            keyword in KEYWORDS
+            and isinstance(first, ast.Constant)
+            and isinstance(first.value, str)
+        ):
+            return True
+    return False
 
 
-class TestMake(unittest.TestCase):
-    count = 1
+class TranslationManifestTest(unittest.TestCase):
+    """Keep files in one list and prevent production messages being skipped."""
 
-    def __init__(self, method_name, dir, file):
-        method_name = method_name % self.count
-        TestMake.count += 1
-        self.__dict__[method_name] = lambda: self.helper(dir, file)
-        unittest.TestCase.__init__(self, method_name)
+    included = entries("POTFILES.in")
+    skipped = entries("POTFILES.skip")
+    native = {
+        path.relative_to(ROOT).as_posix()
+        for path in (ROOT / "gramps").rglob("*")
+        if path.suffix in {".py", ".glade", ".ui"}
+        and path.is_file()
+        and not any(part.startswith(".") for part in path.relative_to(ROOT).parts)
+    }
 
-    def helper(self, dir, file):
-        realpath = dir + "/" + file
-        pathfile = realpath[3:]
-        path, filename = realpath.rsplit("/", 1)
-        makefile = path + "/Makefile.in"
-        if pathfile[3:] in excluded_files:
-            self.assertTrue(True, "exclude '%s'" % pathfile)
-        elif os.path.exists(makefile):
-            with open(makefile, "r") as fp:
-                lines = fp.read()
-            self.assertTrue(
-                filename in lines, "'%s' not in %s/Makefile.in" % (filename, path)
-            )
-        else:
-            self.assertTrue(True, "no makefile in '%s'" % dir)
-
-
-class TestGetText(unittest.TestCase):
-    count = 1
-
-    def __init__(self, method_name, pofile, searches):
-        method_name = method_name % self.count
-        TestGetText.count += 1
-        self.__dict__[method_name] = lambda: self.helper(pofile, searches)
-        unittest.TestCase.__init__(self, method_name)
-
-    def helper(self, pofile, searches):
-        if not os.path.exists("../../" + pofile):
-            self.assertTrue(False, "'%s' is in POTFILES.in and does not exist" % pofile)
-        with open("../../" + pofile, "r") as fp:
-            lines = fp.read()
-        found = False
-        for search in searches:
-            found = (search in lines) or found
-        self.assertTrue(
-            found,
-            "'%s' is in POTFILES.in but does not contain '%s'" % (pofile, searches),
+    def test_unique(self) -> None:
+        """Report duplicates within a list and conflicts between lists."""
+        counts = Counter(self.included + self.skipped)
+        self.assertEqual(
+            sorted(name for name, count in counts.items() if count > 1), []
         )
 
-
-class TestDups(unittest.TestCase):
-    potfiles = get_potfile("../POTFILES.in")
-    count = 1
-
-    def __init__(self, method_name, potfile):
-        method_name = method_name % self.count
-        TestPOT.count += 1
-        self.__dict__[method_name] = lambda: self.helper(potfile)
-        unittest.TestCase.__init__(self, method_name)
-
-    def helper(self, potfile):
-        self.assertTrue(
-            self.potfiles.count(potfile) == 1,
-            "'%s' is in POTFILE.in more than once." % potfile,
+    def test_existing(self) -> None:
+        """Report deleted files still listed in either manifest."""
+        self.assertEqual(
+            [
+                name
+                for name in self.included + self.skipped
+                if not (ROOT / name).is_file()
+            ],
+            [],
         )
 
+    def test_complete(self) -> None:
+        """Include every native Python and GTK file in the inventory."""
+        self.assertEqual(
+            sorted(self.native.difference(self.included, self.skipped)), []
+        )
 
-def suite1():
-    """
-    Suite of tests designed to see if that if one of a set of phrases
-    is in a file, then that file better be in POTFILES.in.
-    """
-    suite = unittest.TestSuite()
-    for dir, subdir, files in os.walk("../../src"):
-        for file in files:
-            if glob.fnmatch.fnmatch(file, "*.py"):
-                suite.addTest(
-                    TestPOT(
-                        "test_pot_py_%04d",
-                        dir,
-                        file,
-                        ["import gettext", "import sgettext"],
-                    )
-                )
-            elif glob.fnmatch.fnmatch(file, "*.glade"):
-                suite.addTest(
-                    TestPOT("test_pot_glade_%04d", dir, file, ['translatable="yes"'])
-                )
-            if glob.fnmatch.fnmatch(file, "*.py"):
-                suite.addTest(TestMake("test_make_py_%04d", dir, file))
-            elif glob.fnmatch.fnmatch(file, "*.glade"):
-                suite.addTest(TestMake("test_make_glade_%04d", dir, file))
-    return suite
-
-
-def suite2():
-    """
-    Suite of tests that check for each file in POTFILES.in, then it
-    should have an import gettext or sgettext.
-    """
-    suite = unittest.TestSuite()
-    potfiles = get_potfile("../POTFILES.in")
-    for potfile in potfiles:
-        # do not call gettext
-        if glob.fnmatch.fnmatch(potfile, "*.gpr.py"):
-            continue
-        # special case
-        if glob.fnmatch.fnmatch(potfile, "src/plugins/lib/libnarrate.py"):
-            continue
-        if glob.fnmatch.fnmatch(potfile, "*.py"):
-            suite.addTest(
-                TestGetText(
-                    "test_gettext_py_%04d",
-                    potfile,
-                    ["import gettext", "from gramps.gen.ggettext", "import sgettext"],
-                )
-            )
-        elif glob.fnmatch.fnmatch(potfile, "*.glade"):
-            suite.addTest(
-                TestGetText("test_gettext_glade_%04d", potfile, ['translatable="yes"'])
-            )
-    return suite
-
-
-def suite3():
-    """
-    Looks for duplicates in POTFILES.in.
-    """
-    suite = unittest.TestSuite()
-    for potfile in set(get_potfile("../POTFILES.in")):
-        if potfile:
-            suite.addTest(TestDups("test_dups_%04d", potfile))
-    return suite
+    def test_production_messages(self) -> None:
+        """Exclude test-only assertions, not production labels, from extraction."""
+        missing = [
+            name
+            for name in sorted(self.native.difference(self.included))
+            if "test" not in Path(name).parts and has_messages(ROOT / name)
+        ]
+        self.assertEqual(missing, [])
 
 
 if __name__ == "__main__":
-    unittest.TextTestRunner().run(suite1())
-    unittest.TextTestRunner().run(suite2())
-    unittest.TextTestRunner().run(suite3())
+    unittest.main()

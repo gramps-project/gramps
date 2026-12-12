@@ -26,7 +26,7 @@ The User class provides basic interaction with the user.
 # Python modules
 #
 # -------------------------------------------------------------------------
-import sys
+from typing import Any
 import time
 
 # -------------------------------------------------------------------------
@@ -62,15 +62,16 @@ class User(user.UserBase):
 
     def __init__(
         self,
-        callback=None,
-        error=None,
-        parent=None,
-        uistate=None,
-        dbstate=None,
+        callback: user.UserCallback | None = None,
+        error: user.UserCallback | None = None,
+        parent: object | None = None,
+        uistate: Any = None,
+        dbstate: Any = None,
         activity: ActivityOperation | None = None,
-    ):  # TODO User API: gen==cli==gui
+    ) -> None:
+        """Connect GTK feedback to the active parent and optional activity."""
         user.UserBase.__init__(self, callback, error, uistate, dbstate)
-        self._progress = None
+        self._progress: ProgressMeter | None = None
         self._last_pump = 0.0
         self._pulse_progress = False
         self.activity = activity
@@ -85,19 +86,20 @@ class User(user.UserBase):
         else:
             self.parent = None
 
-    def begin_filter_progress(self):
+    def begin_filter_progress(self) -> None:
         """Start pulsing the status bar progress indicator during filter application."""
         self._pulse_progress = True
         if self.uistate is not None:
             self.uistate.progress.show()
 
-    def end_filter_progress(self):
+    def end_filter_progress(self) -> None:
         """Stop pulsing the status bar progress indicator after filter application."""
         self._pulse_progress = False
         if self.uistate is not None:
             self.uistate.progress.hide()
 
-    def _gui_print(self, msg):
+    def _gui_print(self, msg: str) -> None:
+        """Route filter messages to their owner or the configured stream."""
         if self.uistate is not None:
             hook = getattr(self.uistate, "filter_print_func", None)
             if hook is not None:
@@ -105,7 +107,7 @@ class User(user.UserBase):
                 return
         self._fileout.write(msg + "\n")
 
-    def begin_progress(self, title, message, steps):
+    def begin_progress(self, title: str, message: str, steps: int) -> None:
         """
         Start showing a progress indicator to the user.
 
@@ -127,7 +129,7 @@ class User(user.UserBase):
         else:
             self._progress.set_pass(message, mode=ProgressMeter.MODE_ACTIVITY)
 
-    def step_progress(self):
+    def step_progress(self) -> None:
         """
         Advance the progress meter.
         """
@@ -149,7 +151,7 @@ class User(user.UserBase):
                 while Gtk.events_pending():
                     Gtk.main_iteration()
 
-    def end_progress(self):
+    def end_progress(self) -> None:
         """
         Stop showing the progress indicator to the user.
         """
@@ -161,13 +163,13 @@ class User(user.UserBase):
 
     def prompt(
         self,
-        title,
-        message,
-        accept_label,
-        reject_label,
-        parent=None,
-        default_label=None,
-    ):
+        title: str,
+        message: str,
+        accept_label: str,
+        reject_label: str,
+        parent: object | None = None,
+        default_label: str | None = None,
+    ) -> bool:
         """
         Prompt the user with a message to select an alternative.
 
@@ -190,9 +192,13 @@ class User(user.UserBase):
         dialog = QuestionDialog2(
             title, message, accept_label, reject_label, parent=parent
         )
-        return dialog.run()
+        if default_label == accept_label and accept_label != reject_label:
+            choice = dialog.top.get_widget_for_response(Gtk.ResponseType.ACCEPT)
+            choice.grab_default()
+            choice.grab_focus()
+        return bool(dialog.run())
 
-    def warn(self, title, warning=""):
+    def warn(self, title: str, warning: str = "") -> None:
         """
         Warn the user.
 
@@ -206,7 +212,7 @@ class User(user.UserBase):
             self.activity.mark_problem()
         WarningDialog(title, warning, parent=self.parent)
 
-    def notify_error(self, title, error=""):
+    def notify_error(self, title: str, error: str = "") -> None:
         """
         Notify the user of an error.
 
@@ -223,7 +229,7 @@ class User(user.UserBase):
         else:
             ErrorDialog(title, error, parent=self.parent)
 
-    def notify_db_error(self, error):
+    def notify_db_error(self, error: str) -> None:
         """
         Notify the user of a DB error.
 
@@ -235,7 +241,7 @@ class User(user.UserBase):
             self.activity.mark_problem()
         DBErrorDialog(error, parent=self.parent)
 
-    def notify_db_repair(self, error):
+    def notify_db_repair(self, error: str) -> None:
         """
         Notify the user their DB might need repair.
 
@@ -247,7 +253,13 @@ class User(user.UserBase):
             self.activity.mark_problem()
         RunDatabaseRepair(error, parent=self.parent)
 
-    def info(self, msg1, infotext, parent=None, monospaced=False):
+    def info(
+        self,
+        msg1: str,
+        infotext: str,
+        parent: object | None = None,
+        monospaced: bool = False,
+    ) -> None:
         """
         Calls the GUI InfoDialog
         """

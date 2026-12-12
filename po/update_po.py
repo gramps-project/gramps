@@ -47,557 +47,258 @@ Examples:
       Checks 'de.po' file, tests to compile and generates a textual resume.
 """
 
-from __future__ import print_function
-
+import ast
+import html
+import json
 import os
-import sys
+import re
 import shutil
+import subprocess
+import sys
 from argparse import ArgumentParser
-from tokenize import tokenize, STRING, COMMENT, NL, TokenError
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-# Windows OS
-
-if sys.platform in ["linux", "linux2", "darwin", "cygwin"] or shutil.which("msgmerge"):
-    msgmergeCmd = "msgmerge"
-    msgfmtCmd = "msgfmt"
-    msgattribCmd = "msgattrib"
-    xgettextCmd = "xgettext"
-    pythonCmd = os.path.join(sys.prefix, "bin", "python3")
-elif sys.platform == "win32":
-    # GetText Win 32 obtained from http://gnuwin32.sourceforge.net/packages/gettext.htm
-    # ....\gettext\bin\msgmerge.exe needs to be on the path
-    msgmergeCmd = os.path.join(
-        "C:", "Program Files(x86)", "gettext", "bin", "msgmerge.exe"
-    )
-    msgfmtCmd = os.path.join("C:", "Program Files(x86)", "gettext", "bin", "msgfmt.exe")
-    msgattribCmd = os.path.join(
-        "C:", "Program Files(x86)", "gettext", "bin", "msgattrib.exe"
-    )
-    xgettextCmd = os.path.join(
-        "C:", "Program Files(x86)", "gettext", "bin", "xgettext.exe"
-    )
-    pythonCmd = os.path.join(sys.prefix, "bin", "python.exe")
-
-# Others OS
-
-elif sys.platform in ["linux", "linux2", "darwin", "cygwin"]:
-    msgmergeCmd = "msgmerge"
-    msgfmtCmd = "msgfmt"
-    msgattribCmd = "msgattrib"
-    xgettextCmd = "xgettext"
-    pythonCmd = os.path.join(sys.prefix, "bin", "python3")
-else:
-    print("Found platform %s, OS %s" % (sys.platform, os.name))
-    print("Update PO ERROR: unknown system, don't know msgmerge, ... commands")
-    sys.exit(0)
-
-# List of available languages, useful for grouped actions
-
-# need files with po extension
-LANG = [file for file in os.listdir(".") if file.endswith(".po")]
-# add a special 'all' argument (for 'check' and 'merge' arguments)
-LANG.append("all")
-# visual polish on the languages list
-LANG.sort()
+PO = Path(__file__).resolve().parent
+ROOT = PO.parent
+KEYWORDS = (
+    "_",
+    "_:1,2c",
+    "_T_",
+    "_T_:1,2c",
+    "trans_text",
+    "trans_text:1,2c",
+    "ngettext",
+    "sgettext",
+)
+PROPERTY = re.compile(
+    r"""translatable\s*=\s*["'](?:yes|true|1)["'][^>]*>([^<]+)<""", re.I
+)
 
 
-def tests():
-    """
-    Testing installed programs.
-    We made tests (-t flag) by displaying versions of tools if properly
-    installed. Cannot run all commands without 'gettext' and 'python'.
-    """
-    try:
-        print("\n====='msgmerge'=(merge our translation)================\n")
-        os.system("""%(program)s -V""" % {"program": msgmergeCmd})
-    except:
-        print(
-            "Please, install %(program)s for updating your translation"
-            % {"program": msgmergeCmd}
+def tool(name: str) -> str:
+    """Resolve gettext on PATH or in the legacy Windows installation."""
+    found = shutil.which(name)
+    if found:
+        return found
+    if sys.platform == "win32":
+        base = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
+        candidate = Path(base, "gettext", "bin", name + ".exe")
+        if candidate.is_file():
+            return str(candidate)
+    raise FileNotFoundError(f"Install GNU gettext and put {name} on PATH.")
+
+
+def manifest(name: str) -> set[str]:
+    """Read repository-relative paths with consistent separators."""
+    lines = (PO / name).read_text(encoding="utf-8").splitlines()
+    return {
+        line.strip()
+        for line in lines
+        if line.strip() and not line.lstrip().startswith("#")
+    }
+
+
+def translation_sources() -> list[str]:
+    """Include registered sources and unclassified native files, never skips."""
+    included = manifest("POTFILES.in")
+    skipped = manifest("POTFILES.skip")
+    if included & skipped:
+        raise ValueError(
+            f"Conflicting translation entries: {sorted(included & skipped)}"
         )
-
-    try:
-        print("\n==='msgfmt'=(format our translation for installation)==\n")
-        os.system("""%(program)s -V""" % {"program": msgfmtCmd})
-    except:
-        print(
-            "Please, install %(program)s for checking your translation"
-            % {"program": msgfmtCmd}
-        )
-
-    try:
-        print("\n===='msgattrib'==(list groups of messages)=============\n")
-        os.system("""%(program)s -V""" % {"program": msgattribCmd})
-    except:
-        print(
-            "Please, install %(program)s for listing groups of messages"
-            % {"program": msgattribCmd}
-        )
-
-    try:
-        print("\n===='xgettext' =(generate a new template)==============\n")
-        os.system("""%(program)s -V""" % {"program": xgettextCmd})
-    except:
-        print(
-            "Please, install %(program)s for generating a new template"
-            % {"program": xgettextCmd}
-        )
-
-    try:
-        print("\n=================='python'=============================\n")
-        os.system("""%(program)s -V""" % {"program": pythonCmd})
-    except:
-        print("Please, install python")
-
-
-def main():
-    """
-    The utility for handling translation stuff.
-    What is need by Gramps, nothing more.
-    """
-
-    parser = ArgumentParser(
-        description="This program generates a new template and "
-        "also provides some common features.",
-    )
-    parser.add_argument(
-        "-t",
-        "--test",
-        action="store_true",
-        dest="test",
-        default=True,
-        help="test if 'python' and 'gettext' are properly installed",
-    )
-
-    parser.add_argument(
-        "-x",
-        "--xml",
-        action="store_true",
-        dest="xml",
-        default=False,
-        help="extract messages from xml based file formats",
-    )
-    parser.add_argument(
-        "-g",
-        "--glade",
-        action="store_true",
-        dest="glade",
-        default=False,
-        help="extract messages from glade file format only",
-    )
-    parser.add_argument(
-        "-c",
-        "--clean",
-        action="store_true",
-        dest="clean",
-        default=False,
-        help="remove created files",
-    )
-    parser.add_argument(
-        "-p",
-        "--pot",
-        action="store_true",
-        dest="catalog",
-        default=False,
-        help="create a new catalog",
-    )
-
-    update = parser.add_argument_group("Update", "Maintenance around translations")
-
-    # need at least one argument (sv.po, de.po, etc ...)
-
-    # lang.po files maintenance
-    update.add_argument(
-        "-m", dest="merge", choices=LANG, help="merge lang.po files with last catalog"
-    )
-
-    update.add_argument("-k", dest="check", choices=LANG, help="check lang.po files")
-
-    # testing stage
-    trans = parser.add_argument_group(
-        "Translation", "Display content of translations file"
-    )
-
-    # need one argument (eg, de.po)
-
-    trans.add_argument(
-        "-u",
-        dest="untranslated",
-        choices=[file for file in os.listdir(".") if file.endswith(".po")],
-        help="list untranslated messages",
-    )
-    trans.add_argument(
-        "-f",
-        dest="fuzzy",
-        choices=[file for file in os.listdir(".") if file.endswith(".po")],
-        help="list fuzzy messages",
-    )
-
-    args = parser.parse_args()
-    namespace, extra = parser.parse_known_args()
-
-    if args.test:
-        tests()
-
-    if args.xml:
-        extract_xml()
-
-    if args.glade:
-        create_filesfile()
-        extract_glade()
-        if os.path.isfile("tmpfiles"):
-            os.unlink("tmpfiles")
-
-    if args.catalog:
-        retrieve()
-
-    if args.clean:
-        clean()
-
-    if args.merge:
-        # retrieve() windows os?
-        if sys.argv[2:] == ["all"]:
-            sys.argv[2:] = LANG
-        merge(sys.argv[2:])
-
-    if args.check:
-        # retrieve() windows os?
-        if sys.argv[2:] == ["all"]:
-            sys.argv[2:] = LANG
-        check(sys.argv[2:])
-
-    if args.untranslated:
-        untranslated(sys.argv[2:])
-
-    if args.fuzzy:
-        fuzzy(sys.argv[2:])
-
-
-def create_filesfile():
-    """
-    Create a file with all files that we should translate.
-    These are all python files not in POTFILES.skip added with those in
-    POTFILES.in
-    """
-    dir = os.getcwd()
-    topdir = os.path.normpath(os.path.join(dir, "..", "gramps"))
-    lentopdir = len(topdir)
-    with open("POTFILES.in") as f:
-        infiles = dict(
-            ["../" + file.strip(), None]
-            for file in f
-            if file.strip() and not file[0] == "#"
-        )
-
-    with open("POTFILES.skip") as f:
-        notinfiles = dict(
-            ["../" + file.strip(), None] for file in f if file and not file[0] == "#"
-        )
-
-    for dirpath, dirnames, filenames in os.walk(topdir):
-        root, subdir = os.path.split(dirpath)
-        if subdir.startswith("."):
-            # don't continue in this dir
-            dirnames[:] = []
-            continue
-        for dirname in dirnames:
-            # Skip hidden and system directories:
-            if dirname.startswith(".") or dirname in ["po", "locale"]:
-                dirnames.remove(dirname)
-        # add the files which are python or glade files
-        # if the directory does not exist or is a link, do nothing
-        if not os.path.isdir(dirpath) or os.path.islink(dirpath):
-            continue
-
-        for filename in os.listdir(dirpath):
-            name = os.path.split(filename)[1]
-            if name.endswith((".py", ".glade")):
-                full_filename = os.path.join(dirpath, filename)
-                # Skip the file if in POTFILES.skip
-                if full_filename[lentopdir:] in notinfiles:
-                    infiles["../gramps" + full_filename[lentopdir:]] = None
-    # now we write out all the files in form ../gramps/filename
-    with open("tmpfiles", "w") as f:
-        for file in sorted(infiles.keys()):
-            f.write(file)
-            f.write("\n")
-
-
-def listing(name, extensionlist):
-    """
-    List files according to extensions.
-    Parsing from a textual file (gramps) is faster and easy for maintenance.
-    Like POTFILES.in and POTFILES.skip
-    """
-
-    with open("tmpfiles") as f:
-        files = [file.strip() for file in f if file and not file[0] == "#"]
-
-    with open(name, "w") as temp:
-        for entry in files:
-            for ext in extensionlist:
-                if entry.endswith(ext):
-                    temp.write(entry)
-                    temp.write("\n")
-                    break
-
-
-def headers():
-    """
-    Look at existing C file format headers.
-    Generated by 'intltool-extract' but want to get rid of this
-    dependency (perl, just a set of tools).
-    """
-    headers = []
-
-    # in.h; extract_xml
-    if os.path.isfile("""fragments.pot"""):
-        headers.append("""fragments.pot""")
-
-    return headers
-
-
-def extract_xml():
-    """
-    Extract translation strings from XML based, mime and desktop files.
-    Uses custom ITS rules found in the po/its directory.
-    """
-    if not os.path.isfile("gramps.pot"):
-        create_template()
-
-    for input_file in [
-        "../data/holidays.xml",
-        "../data/tips.xml",
-        "../data/org.gramps_project.Gramps.xml.in",
-        "../data/org.gramps_project.Gramps.metainfo.xml.in",
-        "../data/org.gramps_project.Gramps.desktop.in",
-    ]:
-        os.system(
-            (
-                "GETTEXTDATADIR=. %(xgettext)s -F -j "
-                "-o gramps.pot --from-code=UTF-8 %(inputfile)s"
-            )
-            % {"xgettext": xgettextCmd, "inputfile": input_file}
-        )
-        print(input_file)
-
-
-def create_template():
-    """
-    Create a new file for template, if it does not exist.
-    """
-    with open("gramps.pot", "w") as template:
-        pass
-
-
-def extract_glade():
-    """
-    Extract messages from a temp file with all .glade
-    """
-    if not os.path.isfile("gramps.pot"):
-        create_template()
-
-    listing("glade.txt", [".glade"])
-    os.system(
-        """%(xgettext)s -F --add-comments -j -L Glade """
-        """--from-code=UTF-8 -o gramps.pot --files-from=glade.txt"""
-        % {"xgettext": xgettextCmd}
-    )
-
-
-def xml_fragments():
-    """search through the file for xml fragments that contain the
-    'translate="yes">string<' pattern.  These need to be added to the message
-    catalog"""
-    with open("tmpfiles") as __f:
-        files = [
-            file.strip()
-            for file in __f
-            if file and not (file[0] == "#") and file.endswith(".py\n")
+    for folder, subdirs, names in os.walk(ROOT / "gramps"):
+        subdirs[:] = [
+            name
+            for name in subdirs
+            if not name.startswith(".") and name not in {"po", "locale", "__pycache__"}
         ]
-        print("Checking for XML fragments in Python files")
-        modop = int(len(files) / 20)
-    wfp = open("fragments.pot", "w", encoding="utf-8")
-    wfp.write('msgid ""\n')
-    wfp.write('msgstr ""\n')
-    wfp.write('"Content-Type: text/plain; charset=UTF-8\\n"\n\n')
-    for indx, filename in enumerate(files):
-        if not indx % modop:
-            print(int(indx / len(files) * 100), end="\r")
-        fp = open(filename, "rb")
-        try:
-            tokens = tokenize(fp.readline)
-            in_string = False
-            for _token, _text, _start, _end, _line in tokens:
-                if _text.startswith(('"""', "'''")):
-                    _text = _text[3:]
-                elif _text.startswith(('"', "'")):
-                    _text = _text[1:]
-                if _text.endswith(('"""', "'''")):
-                    _text = _text[:-3]
-                elif _text.endswith(('"', "'")):
-                    _text = _text[:-1]
-                if _token == STRING and not in_string:
-                    in_string = True
-                    line_no = _start[0]
-                    text = _text
+        for name in names:
+            source = Path(folder, name)
+            if source.suffix in {".py", ".glade", ".ui"} and not source.is_symlink():
+                included.add(source.relative_to(ROOT).as_posix())
+    result = []
+    for name in sorted(included - skipped):
+        source = ROOT / name
+        if (
+            not source.is_file()
+            or not source.resolve().is_relative_to(ROOT)
+            or "\n" in name
+        ):
+            raise ValueError(f"Invalid translation source: {name}")
+        result.append("../" + name)
+    return result
+
+
+def xml_fragments(sources: list[str]) -> str:
+    """Collect literal GTK labels in Python without importing application code."""
+    messages = []
+    for name in sources:
+        source = (PO / name).read_text(encoding="utf-8-sig")
+        if "translatable" not in source:
+            continue
+        tree = ast.parse(source, filename=name)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
+                continue
+            for value in PROPERTY.findall(node.value):
+                if (
+                    not value.strip()
+                    or "%s" in value
+                    or (value.startswith("{") and value.endswith("}"))
+                ):
                     continue
-                elif _token == STRING and in_string:
-                    text += _text
-                    continue
-                elif _token == COMMENT or _token == NL and in_string:
-                    # need to ignore comments and concatinate strings
-                    _ml = True
-                    continue
-                elif in_string:
-                    in_string = False
-                    end = 0
-                    # _find_message_in_xml(text)
-                    while True:
-                        fnd = text.find('translatable="yes">', end)
-                        if fnd == -1:
-                            break
-                        end = text.find("<", fnd)
-                        if end == -1:
-                            print(
-                                "\nBad xml fragment '%s' at %s line %d"
-                                % (text[fnd:], filename, _start[0])
-                            )
-                            break
-                        msg = text[fnd + 19 : end]
-                        if "%s" in msg or (msg.startswith("{") and msg.endswith("}")):
-                            print(
-                                "\n#: %s:%d  Are you sure you want to "
-                                'translate the "%%s"???' % (filename, line_no)
-                            )
-                            break
-                        wfp.write(
-                            '#: %s:%d\nmsgid "%s"\nmsgstr ""\n'
-                            % (filename, line_no, msg)
-                        )
-        except TokenError as e:
-            print(
-                "\n%s: %s, line %d, column %d"
-                % (e.args[0], filename, e.args[1][0], e.args[1][1]),
-                file=sys.stderr,
+                label = json.dumps(html.unescape(value), ensure_ascii=False)
+                messages.append(f'#: {name}:{node.lineno}\nmsgid {label}\nmsgstr ""\n')
+    return "\n".join(messages)
+
+
+def retrieve(*, python: bool, glade: bool, xml: bool, destination: Path) -> None:
+    """Replace the catalogue only after all requested extraction passes succeed."""
+    sources = translation_sources()
+    executable = tool("xgettext")
+    with TemporaryDirectory(dir=destination.parent) as folder:
+        staged = Path(folder, "gramps.pot")
+        if not python and destination.exists():
+            shutil.copyfile(destination, staged)
+
+        def extract(*options: str, content: str | None = None) -> None:
+            """Run a checked extractor without a shell, including Windows paths."""
+            command = [
+                executable,
+                "-F",
+                "--from-code=UTF-8",
+                "--force-po",
+                "-o",
+                Path(os.path.relpath(staged, PO)).as_posix(),
+            ]
+            if staged.is_file():
+                command.append("-j")
+            subprocess.run(
+                [*command, *options],
+                input=content.encode("utf-8") if content is not None else None,
+                cwd=PO,
+                env={**os.environ, "GETTEXTDATADIR": "."},
+                check=True,
             )
-        finally:
-            fp.close()
-    wfp.close()
+
+        if python:
+            files = [name for name in sources if name.endswith((".py", ".py.in"))]
+            extract(
+                "--add-comments=Translators",
+                "-d",
+                "gramps",
+                "-L",
+                "Python",
+                "--files-from=-",
+                "--debug",
+                *(f"--keyword={key}" for key in KEYWORDS),
+                content="\n".join(files) + "\n",
+            )
+            fragments = xml_fragments(files)
+            if fragments:
+                extract(
+                    "-L",
+                    "PO",
+                    "-",
+                    content='msgid ""\nmsgstr ""\n"Content-Type: text/plain; charset=UTF-8\\n"\n\n'
+                    + fragments,
+                )
+        if glade:
+            forms = [name for name in sources if name.endswith((".glade", ".ui"))]
+            extract(
+                "--add-comments",
+                "--its=its/gramps-gtk.its",
+                "--files-from=-",
+                content="\n".join(forms) + "\n",
+            )
+        if xml:
+            for name in sources:
+                if name.endswith((".xml", ".xml.in", ".desktop.in")):
+                    extract(name)
+        if not staged.is_file() or not staged.stat().st_size:
+            raise ValueError("No translation catalogue was generated.")
+        staged.replace(destination)
 
 
-def retrieve():
-    """
-    Extract messages from all files used by Gramps (python, glade, xml)
-    """
-    create_template()
-
-    create_filesfile()
-    xml_fragments()
-
-    listing("python.txt", [".py", ".py.in"])
-
-    # additional keywords must always be kept in sync with those in genpot.sh
-    os.system(
-        """%(xgettext)s -F --add-comments=Translators -j """
-        """--directory=./ -d gramps -L Python """
-        """-o gramps.pot --files-from=python.txt --debug """
-        """--keyword=_ --keyword=_:1,2c """
-        """--keyword=_T_ --keyword=_T_:1,2c """
-        """--keyword=trans_text --keyword=trans_text:1,2c """
-        """--keyword=ngettext --keyword=sgettext """
-        """--from-code=UTF-8""" % {"xgettext": xgettextCmd}
+def main() -> None:
+    """Run the requested translation tasks from any working directory."""
+    languages = sorted(path.name for path in PO.glob("*.po") if path.is_file())
+    parser = ArgumentParser(description="Extract and maintain Gramps translations.")
+    parser.add_argument(
+        "-t", "--test", action="store_true", help="check gettext and Python versions"
     )
-
-    extract_glade()
-    extract_xml()
-
-    # C format header (.h extension)
-    for h in headers():
-        print("xgettext for %s" % h)
-        os.system(
-            """%(xgettext)s -F --add-comments=Translators -j """
-            """-o gramps.pot --keyword=N_ --from-code=UTF-8 %(head)s"""
-            % {"xgettext": xgettextCmd, "head": h}
-        )
-    clean()
-
-
-def clean():
-    """
-    Remove created files (C format headers, temp listings)
-    """
-    for h in headers():
-        if os.path.isfile(h):
-            os.unlink(h)
-            print("Remove %(head)s" % {"head": h})
-
-    if os.path.isfile("python.txt"):
-        os.unlink("python.txt")
-        print("Remove 'python.txt'")
-
-    if os.path.isfile("glade.txt"):
-        os.unlink("glade.txt")
-        print("Remove 'glade.txt'")
-
-    if os.path.isfile("tmpfiles"):
-        os.unlink("tmpfiles")
-        print("Remove 'tmpfiles'")
-
-
-def merge(args):
-    """
-    Merge messages with 'gramps.pot'
-    """
-    for arg in args:
-        if arg == "all":
-            continue
-        print("Merge %(lang)s with current template" % {"lang": arg})
-        os.system(
-            """%(msgmerge)s -U %(lang)s gramps.pot"""
-            % {"msgmerge": msgmergeCmd, "lang": arg}
-        )
-        print("Updated file: '%(lang)s'." % {"lang": arg})
-
-
-def check(args):
-    """
-    Check the translation file
-    """
-    for arg in args:
-        if arg == "all":
-            continue
-        print(
-            "Checked file: '%(lang.po)s'. See '%(txt)s.txt'."
-            % {"lang.po": arg, "txt": arg[:-3]}
-        )
-        os.system(
-            """%(python)s ./check_po -s %(lang.po)s > %(lang)s.txt"""
-            % {"python": pythonCmd, "lang.po": arg, "lang": arg[:-3]}
-        )
-        os.system(
-            """%(msgfmt)s -c -v %(lang.po)s""" % {"msgfmt": msgfmtCmd, "lang.po": arg}
-        )
-
-
-def untranslated(arg):
-    """
-    List untranslated messages
-    """
-    os.system(
-        """%(msgattrib)s --untranslated %(lang.po)s"""
-        % {"msgattrib": msgattribCmd, "lang.po": arg[0]}
+    parser.add_argument("-x", "--xml", action="store_true", help="extract XML messages")
+    parser.add_argument(
+        "-g", "--glade", action="store_true", help="extract GTK messages"
     )
-
-
-def fuzzy(arg):
-    """
-    List fuzzy messages
-    """
-    os.system(
-        """%(msgattrib)s --only-fuzzy --no-obsolete %(lang.po)s"""
-        % {"msgattrib": msgattribCmd, "lang.po": arg[0]}
+    parser.add_argument(
+        "-c", "--clean", action="store_true", help="remove legacy extraction lists"
     )
+    parser.add_argument(
+        "-p", "--pot", action="store_true", help="rebuild the catalogue"
+    )
+    parser.add_argument(
+        "-m", dest="merge", choices=[*languages, "all"], help="merge with the catalogue"
+    )
+    parser.add_argument(
+        "-k", dest="check", choices=[*languages, "all"], help="check translations"
+    )
+    parser.add_argument(
+        "-u", dest="untranslated", choices=languages, help="list untranslated messages"
+    )
+    parser.add_argument(
+        "-f", dest="fuzzy", choices=languages, help="list fuzzy messages"
+    )
+    args = parser.parse_args()
+    if args.test or not any(vars(args).values()):
+        for name in ("msgmerge", "msgfmt", "msgattrib", "xgettext"):
+            subprocess.run([tool(name), "-V"], check=True)
+        subprocess.run([sys.executable, "-V"], check=True)
+    if args.pot or args.xml or args.glade:
+        retrieve(
+            python=args.pot,
+            glade=args.glade or args.pot,
+            xml=args.xml or args.pot,
+            destination=PO / "gramps.pot",
+        )
+    if args.clean:
+        for name in ("fragments.pot", "python.txt", "glade.txt", "tmpfiles"):
+            (PO / name).unlink(missing_ok=True)
+    for language in languages:
+        if args.merge in (language, "all"):
+            subprocess.run(
+                [tool("msgmerge"), "-U", "--", language, "gramps.pot"],
+                cwd=PO,
+                check=True,
+            )
+        if args.check in (language, "all"):
+            summary = (PO / language).with_suffix(".txt")
+            with summary.open("w", encoding="utf-8") as output:
+                subprocess.run(
+                    [sys.executable, "check_po", "-s", language],
+                    stdout=output,
+                    cwd=PO,
+                    check=True,
+                )
+            subprocess.run(
+                [tool("msgfmt"), "-c", "-v", "-o", "-", "--", language],
+                cwd=PO,
+                stdout=subprocess.DEVNULL,
+                check=True,
+            )
+    if args.untranslated:
+        subprocess.run(
+            [tool("msgattrib"), "--untranslated", "--", args.untranslated],
+            cwd=PO,
+            check=True,
+        )
+    if args.fuzzy:
+        subprocess.run(
+            [tool("msgattrib"), "--only-fuzzy", "--no-obsolete", "--", args.fuzzy],
+            cwd=PO,
+            check=True,
+        )
 
 
 if __name__ == "__main__":

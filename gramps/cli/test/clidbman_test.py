@@ -23,8 +23,10 @@ from email.message import Message
 from io import BytesIO
 from pathlib import Path
 import sqlite3
+import stat
 from tempfile import TemporaryDirectory
 from threading import Event
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 from urllib.response import addinfo
@@ -46,6 +48,7 @@ from gramps.gen.db.utils import (
     write_lock_file,
 )
 from gramps.gen.lib import Person
+from gramps.plugins.db.dbapi.sqlite import SQLite
 
 
 # ------------------------------------------------------------
@@ -125,6 +128,83 @@ class DatabaseLockRemovalTest(unittest.TestCase):
         (self.tree_dir / "name.txt").write_text("Fictional Tree\n", encoding="utf-8")
         (self.tree_dir / "database.txt").write_text("sqlite", encoding="utf-8")
 
+    def removal_manager(self) -> CLIDbManager:
+        """Restrict the catalogue and all removal operations to this fixture."""
+        self.addCleanup(config.set, "database.path", config.get("database.path"))
+        config.set("database.path", str(self.db_root))
+        return CLIDbManager(None)
+
+    def test_removal_matches_the_whole_pattern_and_respects_decline(self) -> None:
+        """Alternation must not silently select additional trees by prefix."""
+        manager = self.removal_manager()
+        user = Mock()
+        other = self.db_root / "tree02"
+        other.mkdir()
+        (other / "name.txt").write_text("Fictional Tree Two", encoding="utf-8")
+        nested = self.tree_dir / "archive" / "nested"
+        nested.mkdir(parents=True)
+        (nested / "history").write_bytes(b"fixture")
+        user.prompt.return_value = False
+        manager.remove_database("Fictional Tree|Third", user)
+        user.prompt.assert_called_once()
+        self.assertTrue(nested.exists())
+        user.prompt.return_value = True
+        manager.remove_database("Fictional Tree|Third", user)
+        self.assertFalse(self.tree_dir.exists())
+        self.assertTrue((other / "name.txt").exists())
+
+    def test_removal_rechecks_name_and_open_tree_after_prompt(self) -> None:
+        """A rename or opening the tree invalidates a pending confirmation."""
+        manager = self.removal_manager()
+        user = Mock()
+        name = self.tree_dir / "name.txt"
+
+        def cb_rename(*args: object, **kwargs: object) -> bool:
+            """Simulate a second window renaming the tree before confirmation."""
+            name.write_text("Updated tree", encoding="utf-8")
+            return True
+
+        user.prompt.side_effect = cb_rename
+        with patch.object(CLIDbManager, "ERROR") as error:
+            manager.remove_database("Fictional Tree", user)
+            error.assert_called_once()
+            self.assertTrue(name.exists())
+            user.prompt.side_effect = None
+            user.prompt.return_value = True
+            manager.dbstate = Mock()
+            manager.dbstate.db.get_save_path.return_value = str(self.tree_dir)
+            manager.remove_database("Updated tree", user)
+            self.assertEqual(error.call_count, 2)
+        self.assertTrue(name.exists())
+
+    def test_removal_rejects_redirects_before_unlinking(self) -> None:
+        """Model a Windows reparse point without requiring link privileges."""
+        manager = self.removal_manager()
+        nested = self.tree_dir / "nested"
+        nested.mkdir()
+        original = Path.lstat
+        for redirected in (self.tree_dir, self.tree_dir / "name.txt", nested):
+
+            def cb_stat(path: Path) -> object:
+                """Expose the redirection bit on one entry at a time."""
+                info = original(path)
+                if path == redirected:
+                    return SimpleNamespace(
+                        st_mode=info.st_mode,
+                        st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT,
+                    )
+                return info
+
+            with (
+                self.subTest(redirected=redirected.name),
+                patch.object(Path, "lstat", cb_stat),
+                patch.object(CLIDbManager, "ERROR") as error,
+            ):
+                manager.remove_database("Fictional Tree")
+                error.assert_called_once()
+                self.assertTrue((self.tree_dir / "name.txt").exists())
+                self.assertTrue((self.tree_dir / "database.txt").exists())
+
     def test_sqlite_load_writes_no_lock_and_clears_legacy_lock(self) -> None:
         """Opening a writable SQLite tree creates no lock file and removes legacy locks."""
         lock_file = self.tree_dir / "lock"
@@ -143,7 +223,7 @@ class DatabaseLockRemovalTest(unittest.TestCase):
 
     def test_concurrent_sqlite_handles_open_and_commit_cleanly(self) -> None:
         """Two open SQLite instances share a tree without lock files and configure busy_timeout."""
-        first = make_database("sqlite")
+        first = SQLite()
         first.load(str(self.tree_dir))
         second = make_database("sqlite")
         second.load(str(self.tree_dir))
@@ -237,7 +317,7 @@ class DatabaseLockRemovalTest(unittest.TestCase):
 
     def test_busy_begin_preserves_batch_state_and_allows_retry(self) -> None:
         """A second writer cannot take ownership before BEGIN succeeds."""
-        tree = make_database("sqlite")
+        tree = SQLite()
         tree.load(str(self.tree_dir))
         self.addCleanup(tree.close, update=False)
         tree.dbapi.execute("PRAGMA busy_timeout=0")
@@ -256,7 +336,7 @@ class DatabaseLockRemovalTest(unittest.TestCase):
 
     def test_busy_commit_rolls_back_without_publishing_or_leaking_undo(self) -> None:
         """An active reader blocks COMMIT, not BEGIN, in rollback journal mode."""
-        tree = make_database("sqlite")
+        tree = SQLite()
         tree.load(str(self.tree_dir))
         self.addCleanup(tree.close, update=False)
         tree.dbapi.execute("PRAGMA journal_mode=DELETE")
@@ -340,14 +420,15 @@ class DatabaseLockRemovalTest(unittest.TestCase):
                 (str(self.tree_dir), False, None, "sqlite"),
             )
             opened = open_database("Fictional Tree")
-            self.assertIsNotNone(opened)
+            if opened is None:
+                self.fail("The fictional database was not opened")
             opened.close()
         finally:
             config.set("database.path", old_db_path)
 
     def test_metadata_save_is_atomic_and_retryable(self) -> None:
         """A late failure cannot persist an earlier part of a close or mark success."""
-        tree = make_database("sqlite")
+        tree = SQLite()
         tree.load(str(self.tree_dir))
         self.addCleanup(tree.close, update=False)
         before = tree._get_metadata("cmap_index")
@@ -447,6 +528,20 @@ class DatabaseLockRemovalTest(unittest.TestCase):
             with self.assertRaises(OSError):
                 import_as_dict("input.fictional", Mock())
             make.return_value.close.assert_called_once_with(update=False)
+
+    def test_memory_import_releases_database_on_configuration_error(self) -> None:
+        """Do not leak an open connection if initialising an import fails."""
+        for operation in ("set_feature", "set_prefixes"):
+            with (
+                self.subTest(operation=operation),
+                patch("gramps.gen.db.utils.make_database") as make,
+            ):
+                getattr(make.return_value, operation).side_effect = ValueError(
+                    operation
+                )
+                with self.assertRaisesRegex(ValueError, operation):
+                    import_as_dict("input.fictional", Mock())
+                make.return_value.close.assert_called_once_with(update=False)
 
     def test_downloaded_import_preserves_bytes_and_cleans_up_on_failure(self) -> None:
         """A failing plug-in must not keep a database or downloaded file open."""

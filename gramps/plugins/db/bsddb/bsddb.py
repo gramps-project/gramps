@@ -156,7 +156,7 @@ class DbBsddb(SQLite):
 
     def load(
         self,
-        directory: str | None = None,
+        directory: str | os.PathLike[str] | None = None,
         callback: Callable[..., Any] | None = None,
         mode: str = DBMODE_W,
         force_schema_upgrade: bool = False,

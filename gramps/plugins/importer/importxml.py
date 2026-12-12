@@ -408,7 +408,8 @@ def analyse_import(
         categories["records"] = ImportAnalysisCategory(
             ImportAnalysisStatus.COMPLETE,
             _("; ").join(
-                _("%s: %s") % (label, count) for label, count in counts.items()
+                _("%(label)s: %(count)s") % {"label": label, "count": count}
+                for label, count in counts.items()
             ),
             _(
                 "Primary record elements declared in the file; this does not predict records created or resolved during import."

@@ -94,6 +94,7 @@ from gramps.gen.db.exceptions import DbException
 from gramps.gen.dbstate import DbState
 from gramps.gen.db.utils import (
     TreeCheck,
+    TreeRemoval,
     check_sqlite_tree,
     get_dbid_from_path,
     make_database,
@@ -337,11 +338,11 @@ def _show_repair_result(
         ]
         if error is not None:
             details.append(
-                _("Error: %s: %s")
-                % (
-                    type(error).__name__,
-                    str(error).strip() or type(error).__name__,
-                )
+                _("Error: %(kind)s: %(message)s")
+                % {
+                    "kind": type(error).__name__,
+                    "message": str(error).strip() or type(error).__name__,
+                }
             )
         if moved:
             details.append(
@@ -508,6 +509,7 @@ class DbManager(CLIDbManager, ManagedWindow):
         self.column = None
         self.data_to_delete = None
         self.incomplete_tree_removals: dict[str, tuple[str, str, str]] = {}
+        self.removal_identities: dict[str, TreeRemoval] = {}
 
         self.dblist = PersistentTreeView(uistate, "dbman")
         self.dblist.set_vexpand(True)
@@ -855,12 +857,11 @@ class DbManager(CLIDbManager, ManagedWindow):
         try:
             backend = config.get("database.backend")
             database = make_database(backend)
-            credentials: dict[str, str] = {}
+            login = None
             if database.requires_login():
                 login = GrampsLoginDialog(self.uistate).run()
                 if login is None:
                     return None
-                credentials = {"username": login[0], "password": login[1]}
             if (
                 reviewed_file is not None
                 and import_file_identity(filename) != reviewed_file
@@ -902,7 +903,10 @@ class DbManager(CLIDbManager, ManagedWindow):
                 dbstate=state,
             )
             load_started = True
-            database.load(path, user.callback, **credentials)
+            if login is None:
+                database.load(path, user.callback)
+            else:
+                database.load(path, user.callback, username=login[0], password=login[1])
             state.change_database_noclose(database)
             result.capture_counts(before=True)
             information = importer(database, filename, user)
@@ -1509,7 +1513,7 @@ class DbManager(CLIDbManager, ManagedWindow):
         self.dblist.append_column(column)
         self.dblist.restore_column_size()
 
-    def __populate(self):
+    def __populate(self) -> None:
         """
         Builds the data and the display model.
         """
@@ -1818,110 +1822,124 @@ class DbManager(CLIDbManager, ManagedWindow):
         finally:
             self.__end_cursor()
 
-    def __remove_db(self, obj):
+    def __remove_db(self, obj: Gtk.Widget) -> None:
         """
         Callback associated with the Remove button. Get the selected
         row and data, then call the verification dialog.
         """
         store, node = self.selection.get_selected()
+        if node is None:
+            return
         path = store.get_path(node)
-        self.data_to_delete = store[path]
+        self.data_to_delete = tuple(store[path])
 
-        tree_path = self.data_to_delete[PATH_COL]
-        if _tree_removal_key(tree_path) in getattr(
-            self, "incomplete_tree_removals", {}
-        ):
+        tree_path = str(self.data_to_delete[PATH_COL])
+        tree_name = str(self.data_to_delete[NAME_COL])
+        if len(path.get_indices()) != 1:
+            parent = store[(path[0],)][0]
+            directory = str(self.data_to_delete[FILE_COL])
+            try:
+                owner = TreeRemoval.capture(directory)
+                archive_id = owner.member_identity(ARCHIVE_V)
+                revision = (tree_path, str(self.data_to_delete[DATE_COL]), tree_name)
+                if owner.name != parent or revision not in find_revisions(
+                    str(owner.folder / ARCHIVE_V)
+                ):
+                    raise OSError(_("The selected archive revision has changed."))
+            except (OSError, UnicodeError) as error:
+                ErrorDialog(_("Deletion failed"), str(error), parent=self.top)
+                return
             QuestionDialog(
-                _("Continue removing files from '%s'?") % self.data_to_delete[0],
+                _("Remove the '%(revision)s' version " "of '%(database)s'")
+                % {"revision": tree_name, "database": parent},
+                _(
+                    "Removing this version will prevent you from "
+                    "extracting it in the future."
+                ),
+                _("Remove version"),
+                lambda: self.__really_delete_version(owner, archive_id, tree_path),
+                parent=self.top,
+            )
+            return
+        key = _tree_removal_key(tree_path)
+        previous = self.incomplete_tree_removals.get(key)
+        try:
+            target = TreeRemoval.capture(tree_path)
+            original = self.removal_identities.get(key)
+            if (
+                previous
+                and (
+                    original is None
+                    or original.folder_id != target.folder_id
+                    or original.parent_id != target.parent_id
+                    or (target.name is not None and original != target)
+                )
+            ) or (target.name != tree_name and not (previous and target.name is None)):
+                raise OSError(
+                    _("The selected Family Tree has changed. Select it again.")
+                )
+        except (OSError, UnicodeError) as error:
+            ErrorDialog(_("Cannot remove Family Tree"), str(error), parent=self.top)
+            return
+        if previous:
+            QuestionDialog(
+                _("Continue removing files from '%s'?") % tree_name,
                 _(
                     "The earlier removal was incomplete. Some files may already "
                     "have been removed; remaining files will be permanently "
                     "removed only after you confirm again."
                 ),
                 _("Retry removal"),
-                self.__really_delete_db,
+                lambda: self.__really_delete_db(target, tree_name),
                 parent=self.top,
             )
             return
 
-        if len(path.get_indices()) == 1:
-            QuestionDialog(
-                _("Remove the '%s' Family Tree?") % self.data_to_delete[0],
-                _("Removing this Family Tree will permanently destroy " "the data."),
-                _("Remove Family Tree"),
-                self.__really_delete_db,
-                parent=self.top,
-            )
-        else:
-            rev = self.data_to_delete[0]
-            parent = store[(path[0],)][0]
-            QuestionDialog(
-                _("Remove the '%(revision)s' version " "of '%(database)s'")
-                % {"revision": rev, "database": parent},
-                _(
-                    "Removing this version will prevent you from "
-                    "extracting it in the future."
-                ),
-                _("Remove version"),
-                self.__really_delete_version,
-                parent=self.top,
-            )
+        QuestionDialog(
+            _("Remove the '%s' Family Tree?") % tree_name,
+            _("Removing this Family Tree will permanently destroy " "the data."),
+            _("Remove Family Tree"),
+            lambda: self.__really_delete_db(target, tree_name),
+            parent=self.top,
+        )
 
-    def __really_delete_db(self):
+    def __really_delete_db(self, target: TreeRemoval, tree_name: str) -> None:
         """
         Delete the confirmed tree and retain an actionable row after partial failure.
         """
 
-        tree_name = str(self.data_to_delete[NAME_COL])
-        tree_path = str(self.data_to_delete[PATH_COL])
-        name_file = str(self.data_to_delete[FILE_COL])
+        tree_path = str(target.folder)
         removal_key = _tree_removal_key(tree_path)
-        removals = getattr(self, "incomplete_tree_removals", None)
-        if removals is None:
-            removals = self.incomplete_tree_removals = {}
+        removals = self.incomplete_tree_removals
         previous_attempt = removals.get(removal_key)
         recent_name = previous_attempt[1] if previous_attempt else tree_name
-        if not previous_attempt and os.path.isfile(name_file):
-            try:
-                with open(name_file, "r", encoding="utf-8") as name_source:
-                    recent_name = name_source.readline().strip() or tree_name
-            except OSError:
-                # The displayed tree name remains a safe recent-list fallback.
-                recent_name = tree_name
+        try:
+            target.verify()
+        except (OSError, UnicodeError) as error:
+            ErrorDialog(_("Cannot remove Family Tree"), str(error), parent=self.top)
+            self.__populate()
+            return
 
         # Close the exact confirmed target before touching its files.
-        if tree_path == self.active:
+        active = (
+            self.dbstate.db.get_save_path() if self.dbstate.is_open() else self.active
+        )
+        if active and removal_key == _tree_removal_key(active):
             if not self.viewmanager.confirm_tree_change(self.top):
                 return
             if self.uistate.viewmanager.close_database() is False:
                 return
 
-        operation_path = tree_path
         try:
-            if os.path.islink(tree_path):
-                os.unlink(tree_path)
-            elif os.path.isdir(tree_path):
-
-                def raise_walk_error(error: OSError) -> None:
-                    """Make directory traversal failures explicit to the user."""
-                    raise error
-
-                for root, directories, files in os.walk(
-                    tree_path, topdown=False, onerror=raise_walk_error
-                ):
-                    for filename in files:
-                        operation_path = os.path.join(root, filename)
-                        os.unlink(operation_path)
-                    for directory_name in directories:
-                        operation_path = os.path.join(root, directory_name)
-                        if os.path.islink(operation_path):
-                            os.unlink(operation_path)
-                        else:
-                            os.rmdir(operation_path)
-                operation_path = tree_path
-                os.rmdir(tree_path)
-        except (IOError, OSError) as error:
+            original = self.removal_identities.get(removal_key)
+            if previous_attempt and original and target.name is None:
+                target.finish_empty_retry(original)
+            else:
+                target.remove()
+        except (OSError, UnicodeError) as error:
+            operation_path = getattr(error, "filename", None) or tree_path
             removals[removal_key] = (tree_name, recent_name, tree_path)
+            self.removal_identities.setdefault(removal_key, target)
             LOG.exception("Family Tree removal was incomplete")
             _show_tree_deletion_result(
                 tree_name, tree_path, operation_path, error, self.top
@@ -1931,6 +1949,7 @@ class DbManager(CLIDbManager, ManagedWindow):
             return
 
         removals.pop(removal_key, None)
+        self.removal_identities.pop(removal_key, None)
         try:
             remove_filename(recent_name)
         except Exception as error:
@@ -1967,19 +1986,22 @@ class DbManager(CLIDbManager, ManagedWindow):
         self.__populate()
         self._select_default()
 
-    def __really_delete_version(self):
+    def __really_delete_version(
+        self, owner: TreeRemoval, archive_id: tuple[int, int, int, int], rev: str
+    ) -> None:
         """Remove only the explicitly confirmed archive revision."""
-        db_dir = self.data_to_delete[FILE_COL]
-        rev = self.data_to_delete[PATH_COL]
-        archive = os.path.join(db_dir, ARCHIVE_V)
+        archive = str(owner.folder / ARCHIVE_V)
 
         cmd = ["rcs", "-x,v", "-o%s" % rev, "-q", archive]
 
         try:
-            if not _ARCHIVE_REVISION.fullmatch(rev):
+            if (
+                not _ARCHIVE_REVISION.fullmatch(rev)
+                or owner.member_identity(ARCHIVE_V) != archive_id
+            ):
                 raise OSError(_("Invalid archive revision."))
             _run_rcs(cmd)
-        except OSError as error:
+        except (OSError, UnicodeError) as error:
             ErrorDialog(
                 _("Deletion failed"),
                 _(

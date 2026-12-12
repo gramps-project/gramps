@@ -17,50 +17,54 @@
 # with this program; if not, see <https://www.gnu.org/licenses/>.
 #
 
-# test/LosHawlos_bsddbtest.py
+"""Exercise the optional Berkeley environment in a private directory."""
 
-import tempfile
-from bsddb3 import db
+import unittest
+from contextlib import closing
+from tempfile import TemporaryDirectory
 
-print("Test that db.DBEnv().open() works")
-with tempfile.TemporaryDirectory() as env_name:
-    env = db.DBEnv()
-    env.set_cachesize(0, 0x2000000)
-    env.set_lk_max_locks(25000)
-    env.set_lk_max_objects(25000)
-    # env.set_flags(db.DB_LOG_AUTOREMOVE,1)
-    """
-    BSDDB change log settings using new method with renamed attributes
-    """
-    autoremove_flag = None
-    autoremove_method = None
-    for flag in ["DB_LOG_AUTO_REMOVE", "DB_LOG_AUTOREMOVE"]:
-        if hasattr(db, flag):
-            autoremove_flag = getattr(db, flag)
-            break
-    for method in ["log_set_config", "set_flags"]:
-        if hasattr(env, method):
-            autoremove_method = getattr(env, method)
-            break
-    if autoremove_method and autoremove_flag:
-        autoremove_method(autoremove_flag, 1)
-    else:
-        print("Failed to set autoremove flag")
-    env_flags = (
-        db.DB_CREATE
-        | db.DB_RECOVER
-        | db.DB_PRIVATE
-        | db.DB_INIT_MPOOL
-        | db.DB_INIT_LOCK
-        | db.DB_INIT_LOG
-        | db.DB_INIT_TXN
-        | db.DB_THREAD
-    )
-    try:
-        env.open(env_name, env_flags)
-    except db.DBRunRecoveryError as e:
-        print("Exception: ")
-        print(e)
-        env.remove(env_name)
-        env.open(env_name, env_flags)
-    print("OK")
+
+class BerkeleyEnvironmentTest(unittest.TestCase):
+    """Require a usable transaction environment when the binding is installed."""
+
+    def test_environment_transactions(self) -> None:
+        """Open, abort and commit without touching the configured tree catalogue."""
+        try:
+            from berkeleydb import db
+        except ModuleNotFoundError as error:
+            if error.name != "berkeleydb":
+                raise
+            try:
+                from bsddb3 import db
+            except ModuleNotFoundError as fallback:
+                if fallback.name != "bsddb3":
+                    raise
+                self.skipTest("No Berkeley DB bindings installed")
+        with TemporaryDirectory() as directory, closing(db.DBEnv()) as environment:
+            environment.set_cachesize(0, 0x2000000)
+            environment.set_lk_max_locks(25000)
+            environment.set_lk_max_objects(25000)
+            if hasattr(environment, "log_set_config") and hasattr(
+                db, "DB_LOG_AUTO_REMOVE"
+            ):
+                environment.log_set_config(db.DB_LOG_AUTO_REMOVE, True)
+            else:
+                environment.set_flags(db.DB_LOG_AUTOREMOVE, True)
+            flags = (
+                db.DB_CREATE
+                | db.DB_RECOVER
+                | db.DB_PRIVATE
+                | db.DB_INIT_MPOOL
+                | db.DB_INIT_LOCK
+                | db.DB_INIT_LOG
+                | db.DB_INIT_TXN
+                | db.DB_THREAD
+            )
+            environment.open(directory, flags)
+            environment.txn_begin().abort()
+            environment.txn_begin().commit()
+            self.assertEqual(environment.txn_stat()["nactive"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

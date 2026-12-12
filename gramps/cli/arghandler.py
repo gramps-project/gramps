@@ -313,7 +313,7 @@ class ArgHandler:
                     message,
                     _("yes"),
                     _("no"),
-                    default_label=_("yes"),
+                    default_label=_("no"),
                 )
                 if accepted:
                     self.__error(_("Will overwrite the existing file: %s") % fullpath)

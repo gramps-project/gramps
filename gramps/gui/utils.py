@@ -29,6 +29,8 @@ Utility functions that depend on GUI components or for GUI components
 import os
 import sys
 import threading
+from collections.abc import Callable
+from typing import Any
 from urllib.parse import urljoin, quote as urlquote
 
 # gtk is not included here, because this file is currently imported
@@ -43,7 +45,7 @@ from urllib.parse import urljoin, quote as urlquote
 import gi
 
 gi.require_version("PangoCairo", "1.0")
-from gi.repository import PangoCairo
+from gi.repository import Pango, PangoCairo
 from gi.repository import GLib
 from gi.repository import Gdk
 from gi.repository import Gio
@@ -204,13 +206,13 @@ class ProgressMeter:
 
     def __init__(
         self,
-        title,
-        header="",
-        can_cancel=False,
-        cancel_callback=None,
-        message_area=False,
-        parent=None,
-    ):
+        title: str,
+        header: str = "",
+        can_cancel: bool = False,
+        cancel_callback: Callable[..., object] | None = None,
+        message_area: bool = False,
+        parent: object | None = None,
+    ) -> None:
         """
         Specify the title and the current pass header.
         """
@@ -222,6 +224,8 @@ class ProgressMeter:
         self.__old_val = -1
         self.__can_cancel = can_cancel
         self.__cancelled = False
+        self.__closed = False
+        self.__dialog: Any
         if cancel_callback:
             self.__cancel_callback = cancel_callback
         else:
@@ -239,7 +243,9 @@ class ProgressMeter:
         self.__dialog.set_border_width(12)
         self.__dialog.vbox.set_spacing(10)
         self.__dialog.vbox.set_border_width(24)
-        self.__dialog.set_size_request(400, 125)
+        self.__dialog.set_size_request(280, 125)
+        if isinstance(self.__dialog, Gtk.Dialog):
+            self.__dialog.set_default_size(400, 125)
         if not parent:  # if we don't have an explicit parent, try to find one
             for win in Gtk.Window.list_toplevels():
                 if win.is_active():
@@ -250,29 +256,47 @@ class ProgressMeter:
             self.__dialog.set_transient_for(parent)
             self.__dialog.set_modal(True)
 
-        tlbl = Gtk.Label(label='<span size="larger" weight="bold">%s</span>' % title)
-        tlbl.set_use_markup(True)
-        self.__dialog.vbox.add(tlbl)
-
+        tlbl = Gtk.Label()
+        tlbl.set_markup(
+            '<span size="larger" weight="bold">%s</span>'
+            % GLib.markup_escape_text(title)
+        )
         self.__lbl = Gtk.Label(label=header)
-        self.__lbl.set_use_markup(True)
-        self.__dialog.vbox.add(self.__lbl)
+        description = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        for label in (tlbl, self.__lbl):
+            label.set_line_wrap(True)
+            label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            label.set_max_width_chars(48)
+            label.set_selectable(True)
+            description.pack_start(label, False, False, 0)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_min_content_height(56)
+        scroll.set_max_content_height(146)
+        scroll.set_propagate_natural_height(True)
+        scroll.add(description)
+        self.__dialog.vbox.add(scroll)
 
         self.__pbar = Gtk.ProgressBar()
+        self.__pbar.get_accessible().set_name(title)
+        self.__pbar.get_accessible().set_description(header)
         self.__dialog.vbox.add(self.__pbar)
 
         if self.__can_cancel:
-            self.__dialog.set_size_request(350, 170)
+            self.__dialog.set_size_request(280, 170)
             self.__cancel_button = Gtk.Button.new_with_mnemonic(_("_Cancel"))
+            self.__cancel_button.set_size_request(44, 44)
             self.__cancel_button.connect("clicked", self.__cancel_callback)
             self.__dialog.vbox.add(self.__cancel_button)
 
-        self.message_area = None
+        self.message_area: Any = None
         if message_area:
             area = Gtk.ScrolledWindow()
             text = Gtk.TextView()
             text.set_border_width(6)
             text.set_editable(False)
+            text.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+            text.get_accessible().set_name(_("Progress messages"))
             self.message_area = text
             area.add(text)
             area.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
@@ -280,16 +304,16 @@ class ProgressMeter:
             self.message_area_ok = Gtk.Button.new_with_mnemonic(_("_OK"))
             self.message_area_ok.connect("clicked", self.close)
             self.message_area_ok.set_sensitive(False)
-            self.__dialog.vbox.pack_start(
-                self.message_area_ok, expand=False, fill=False
-            )
-            self.__dialog.set_size_request(500, 350)
+            self.__dialog.vbox.pack_start(self.message_area_ok, False, False, 0)
+            self.__dialog.set_size_request(280, 240)
+            if isinstance(self.__dialog, Gtk.Dialog):
+                self.__dialog.set_default_size(500, 350)
 
         self.__dialog.show_all()
         if header == "":
             self.__lbl.hide()
 
-    def append_message(self, text):
+    def append_message(self, text: str) -> None:
         """
         Method to add text to message area.
         """
@@ -300,7 +324,7 @@ class ProgressMeter:
         else:
             print("Progress:", text)
 
-    def set_message(self, text):
+    def set_message(self, text: str) -> None:
         """
         Sets the text of the message area.
         """
@@ -310,22 +334,28 @@ class ProgressMeter:
         else:
             print("Progress:", text)
 
-    def handle_cancel(self, *args, **kwargs):
+    def handle_cancel(self, *args: object, **kwargs: object) -> bool:
         """
         Default cancel handler (if enabled).
         """
-        self.__cancel_button.set_sensitive(False)
-        self.__lbl.set_label(_("Canceling..."))
+        if self.__can_cancel:
+            self.__cancel_button.set_sensitive(False)
         self.__cancelled = True
+        self.__lbl.set_text(_("Canceling..."))
+        self.__lbl.show()
+        self.__pbar.get_accessible().set_description(self.__lbl.get_text())
+        return True
 
-    def get_cancelled(self):
+    def get_cancelled(self) -> bool:
         """
         Returns cancelled setting. True if progress meter has been
         cancelled.
         """
         return self.__cancelled
 
-    def set_pass(self, header="", total=100, mode=MODE_FRACTION):
+    def set_pass(
+        self, header: str = "", total: float = 100, mode: int = MODE_FRACTION
+    ) -> None:
         """
         Reset for another pass. Provide a new header and define number
         of steps to be used.
@@ -333,27 +363,28 @@ class ProgressMeter:
 
         from gi.repository import Gtk
 
-        self.__mode = mode
-        self.__pbar_max = total
+        if self.__closed or self.__cancelled:
+            return
+        self.__mode = mode if total > 0 else ProgressMeter.MODE_ACTIVITY
+        self.__pbar_max = total if total > 0 else 100.0
         self.__pbar_index = 0.0
-
-        # If it is cancelling, don't overwite that message:
-        if not self.__cancelled:
-            self.__lbl.set_text(header)
-            if header == "":
-                self.__lbl.hide()
-            else:
-                self.__lbl.show()
-
-        if self.__mode is ProgressMeter.MODE_FRACTION:
+        self.__old_val = -1
+        self.__lbl.set_text(header)
+        self.__lbl.set_visible(bool(header))
+        self.__pbar.get_accessible().set_description(header)
+        self.__pbar.set_show_text(self.__mode == ProgressMeter.MODE_FRACTION)
+        if self.__mode == ProgressMeter.MODE_FRACTION:
+            self.__pbar.set_text("0%")
             self.__pbar.set_fraction(0.0)
         else:  # ProgressMeter.MODE_ACTIVITY
-            self.__pbar.set_pulse_step(1.0 / self.__pbar_max)
+            self.__pbar.set_text(None)
+            self.__pbar.set_pulse_step(min(1.0, 1.0 / self.__pbar_max))
+            self.__pbar.pulse()
 
         while Gtk.events_pending():
             Gtk.main_iteration()
 
-    def step(self):
+    def step(self) -> bool:
         """
         Click the progress bar over to the next value.  Be paranoid
         and insure that it doesn't go over 100%.
@@ -361,16 +392,15 @@ class ProgressMeter:
 
         from gi.repository import Gtk
 
-        if self.__mode is ProgressMeter.MODE_FRACTION:
+        if self.__closed or self.__cancelled:
+            return self.__cancelled
+        if self.__mode == ProgressMeter.MODE_FRACTION:
             self.__pbar_index = self.__pbar_index + 1.0
 
             if self.__pbar_index > self.__pbar_max:
                 self.__pbar_index = self.__pbar_max
 
-            try:
-                val = int(100 * self.__pbar_index / self.__pbar_max)
-            except ZeroDivisionError:
-                val = 0
+            val = int(100 * self.__pbar_index / self.__pbar_max)
 
             if val != self.__old_val:
                 self.__pbar.set_text("%d%%" % val)
@@ -384,10 +414,15 @@ class ProgressMeter:
 
         return self.__cancelled
 
-    def set_header(self, text):
+    def set_header(self, text: str) -> None:
+        """Expose a new pass description unless cancellation has taken priority."""
         from gi.repository import Gtk
 
+        if self.__cancelled or self.__closed:
+            return
         self.__lbl.set_text(text)
+        self.__lbl.set_visible(bool(text))
+        self.__pbar.get_accessible().set_description(text)
         while Gtk.events_pending():
             Gtk.main_iteration()
 
@@ -404,10 +439,13 @@ class ProgressMeter:
         )
         return True
 
-    def close(self, widget=None):
+    def close(self, widget: object | None = None) -> None:
         """
         Close the progress meter
         """
+        if self.__closed:
+            return
+        self.__closed = True
         del self.__cancel_callback
         self.__dialog.destroy()
 

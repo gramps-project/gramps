@@ -3,7 +3,6 @@
 #   Python files
 #
 Gramps.py
-setup.py
 aio/grampsaio.py
 aio/check_pip.py
 aio/test/startup_test.py
@@ -20,6 +19,7 @@ gramps/cli/__init__.py
 #
 # cli.test package
 #
+gramps/cli/test/__init__.py
 gramps/cli/test/argparser_test.py
 gramps/cli/test/clidbman_test.py
 gramps/cli/test/cli_test.py
@@ -74,6 +74,8 @@ gramps/gen/datehandler/_grampslocale.py
 #
 # gen.datehandler.test package
 #
+gramps/gen/datehandler/test/__init__.py
+gramps/gen/datehandler/test/date_fi_test.py
 gramps/gen/datehandler/test/datedisplay_test.py
 gramps/gen/datehandler/test/datehandler_test.py
 gramps/gen/datehandler/test/dateparser_test.py
@@ -82,7 +84,7 @@ gramps/gen/datehandler/test/datestrings_test.py
 # gen.fs.fs_import.test package
 #
 gramps/gen/fs/fs_import/test/__init__.py
-gramps/gen/fs/fs_import/test/source_dates_test.py
+gramps/gen/fs/fs_import/test/importer_test.py
 #
 # gen db API
 #
@@ -90,9 +92,7 @@ gramps/gen/db/__init__.py
 gramps/gen/db/bookmarks.py
 gramps/gen/db/dbconst.py
 gramps/gen/db/dummydb.py
-gramps/gen/db/txn.py
 gramps/gen/db/undoredo.py
-gramps/gen/db/utils.py
 #
 # gen.db.conversion_tools package
 #
@@ -155,6 +155,7 @@ gramps/gen/filters/rules/source/__init__.py
 #
 # gen.filters.rules.test package
 #
+gramps/gen/filters/rules/test/__init__.py
 gramps/gen/filters/rules/test/event_rules_test.py
 gramps/gen/filters/rules/test/family_rules_test.py
 gramps/gen/filters/rules/test/media_rules_test.py
@@ -197,10 +198,14 @@ gramps/gen/lib/urlbase.py
 #
 # gen lib test API
 #
+gramps/gen/lib/test/__init__.py
+gramps/gen/lib/test/datadict_test.py
 gramps/gen/lib/test/date_test.py
+gramps/gen/lib/test/family_referenced_handles_test.py
 gramps/gen/lib/test/grampstype_test.py
 gramps/gen/lib/test/handleref_test.py
 gramps/gen/lib/test/merge_test.py
+gramps/gen/lib/test/person_familysearchsync_test.py
 gramps/gen/lib/test/schema_test.py
 gramps/gen/lib/test/serialize_test.py
 gramps/gen/lib/test/styledtext_test.py
@@ -208,6 +213,7 @@ gramps/gen/lib/test/styledtext_test.py
 # gen.merge package
 #
 gramps/gen/merge/__init__.py
+gramps/gen/merge/test/__init__.py
 gramps/gen/merge/test/mergeperson_dna_test.py
 gramps/gen/merge/test/mergereferences_dna_test.py
 #
@@ -302,6 +308,7 @@ gramps/gen/simple/_simpledoc.py
 #
 # gen test API
 #
+gramps/gen/test/__init__.py
 gramps/gen/test/config_test.py
 gramps/gen/test/constfunc_test.py
 gramps/gen/test/recentfiles_test.py
@@ -313,6 +320,7 @@ gramps/gen/utils/callback.py
 gramps/gen/utils/callman.py
 gramps/gen/utils/config.py
 gramps/gen/utils/debug.py
+gramps/gen/utils/grampstranslation.py
 gramps/gen/utils/id.py
 gramps/gen/utils/libformatting.py
 gramps/gen/utils/location.py
@@ -330,6 +338,7 @@ gramps/gen/utils/docgen/tabbeddoc.py
 #
 # gen.utils.test
 #
+gramps/gen/utils/test/__init__.py
 gramps/gen/utils/test/alive_test.py
 gramps/gen/utils/test/callback_test.py
 gramps/gen/utils/test/db_test.py
@@ -394,6 +403,7 @@ gramps/gui/editors/displaytabs/test/gallerytab_test.py
 #
 # gui.editors.test package
 #
+gramps/gui/editors/test/__init__.py
 gramps/gui/editors/test/editreference_test.py
 #
 # gui.filters package
@@ -408,7 +418,12 @@ gramps/gui/filters/sidebar/__init__.py
 #
 # gui.fs package
 #
+gramps/gui/fs/__init__.py
+gramps/gui/fs/db_familysearch.py
+gramps/gui/fs/fs_source_image.py
+gramps/gui/fs/manager.py
 gramps/gui/fs/session.py
+gramps/gui/fs/ui.py
 #
 # gui.glade.catalog package
 #
@@ -422,6 +437,7 @@ gramps/gui/logger/_rotatehandler.py
 #
 # gui.logger.test package
 #
+gramps/gui/logger/test/__init__.py
 gramps/gui/logger/test/errorreportassistant_test.py
 gramps/gui/logger/test/rotate_handler_test.py
 #
@@ -446,6 +462,7 @@ gramps/gui/plug/quick/__init__.py
 gramps/gui/plug/report/__init__.py
 gramps/gui/plug/report/_drawreportdialog.py
 gramps/gui/plug/report/_textreportdialog.py
+gramps/gui/plug/report/_treereportdialog.py
 gramps/gui/plug/report/_webreportdialog.py
 #
 # gui.plug.test package
@@ -461,6 +478,8 @@ gramps/gui/selectors/selectorfactory.py
 #
 # gui.test package
 #
+gramps/gui/test/__init__.py
+gramps/gui/test/clipboard_test.py
 gramps/gui/test/display_test.py
 gramps/gui/test/user_test.py
 #
@@ -482,6 +501,7 @@ gramps/gui/views/treemodels/sourcemodel.py
 #
 # gui.views.treemodels.test package
 #
+gramps/gui/views/treemodels/test/__init__.py
 gramps/gui/views/treemodels/test/dnamatchmodel_test.py
 gramps/gui/views/treemodels/test/node_test.py
 gramps/gui/views/treemodels/test/treebasemodel_test.py
@@ -500,6 +520,7 @@ gramps/gui/widgets/interactivesearchbox.py
 gramps/gui/widgets/linkbox.py
 gramps/gui/widgets/menuitem.py
 gramps/gui/widgets/multitreeview.py
+gramps/gui/widgets/persistenttreeview.py
 gramps/gui/widgets/placeentry.py
 gramps/gui/widgets/selectionwidget.py
 gramps/gui/widgets/shadebox.py
@@ -526,16 +547,6 @@ gramps/plugins/cite/__init__.py
 # plugins/db/bsddb directory
 #
 gramps/plugins/db/bsddb/__init__.py
-gramps/plugins/db/bsddb/bsddbtxn.py
-gramps/plugins/db/bsddb/cursor.py
-gramps/plugins/db/bsddb/summary.py
-#
-# plugins/db/bsddb/test directory
-#
-gramps/plugins/db/bsddb/test/cursor_test.py
-gramps/plugins/db/bsddb/test/db_test.py
-gramps/plugins/db/bsddb/test/grampsdbtestbase.py
-gramps/plugins/db/bsddb/test/reference_map_test.py
 #
 # plugins/db/dbapi directory
 #
@@ -543,7 +554,10 @@ gramps/plugins/db/dbapi/__init__.py
 #
 # plugins/db/dbapi/test directory
 #
+gramps/plugins/db/dbapi/test/__init__.py
 gramps/plugins/db/dbapi/test/db_test.py
+gramps/plugins/db/dbapi/test/familysearch_status_test.py
+gramps/plugins/db/dbapi/test/upgrade_test.py
 #
 # plugins/docgen directory
 #
@@ -564,6 +578,7 @@ gramps/plugins/export/__init__.py
 #
 # plugins/export/test directory
 #
+gramps/plugins/export/test/__init__.py
 gramps/plugins/export/test/exportvcard_test.py
 #
 # plugins/gramplet directory
@@ -593,6 +608,7 @@ gramps/plugins/importer/__init__.py
 #
 # plugins/importer/test directory
 #
+gramps/plugins/importer/test/__init__.py
 gramps/plugins/importer/test/importgedcom_ambiguous_date_test.py
 gramps/plugins/importer/test/importgeneweb_test.py
 gramps/plugins/importer/test/importvcard_test.py
@@ -608,6 +624,7 @@ gramps/plugins/lib/libmixin.py
 gramps/plugins/lib/libodfbackend.py
 gramps/plugins/lib/libplaceimport.py
 gramps/plugins/lib/librecurse.py
+gramps/plugins/lib/libsourceview.py
 #
 # plugins/lib/maps directory
 #
@@ -642,6 +659,7 @@ gramps/plugins/rel/rel_ca.py
 gramps/plugins/rel/rel_cs.py
 gramps/plugins/rel/rel_da.py
 gramps/plugins/rel/rel_de.py
+gramps/plugins/rel/rel_de_AT.py
 gramps/plugins/rel/rel_es.py
 gramps/plugins/rel/rel_fi.py
 gramps/plugins/rel/rel_fr.py
@@ -669,6 +687,7 @@ gramps/plugins/sidebar/expandersidebar.py
 #
 # plugins/test directory
 #
+gramps/plugins/test/__init__.py
 gramps/plugins/test/db_undo_and_signals_test.py
 gramps/plugins/test/dna_xml_export_test.py
 gramps/plugins/test/dna_xml_test.py
@@ -702,8 +721,10 @@ gramps/plugins/view/__init__.py
 # plugins/webreport directory
 #
 gramps/plugins/webreport/__init__.py
+gramps/plugins/webreport/alphabeticindex.py
 gramps/plugins/webreport/citation.py
 gramps/plugins/webreport/common.py
+gramps/plugins/webreport/multilang.py
 #
 # plugins/webstuff directory
 #
@@ -711,11 +732,12 @@ gramps/plugins/webstuff/__init__.py
 #
 # test
 #
+gramps/gui/test/utils_test.py
+gramps/gui/test/viewmanager_fs_test.py
 gramps/gui/test/workspace_test.py
 gramps/gui/test/familyrelationships_test.py
 gramps/gui/taskstate.py
 gramps/gui/test/taskstate_test.py
-gramps/gui/test/reportpresets_test.py
 gramps/gui/test/reportpresets_test.py
 gramps/gui/test/reportpreview_test.py
 gramps/gui/test/bookworkspace_test.py
@@ -727,12 +749,20 @@ gramps/gui/test/dbman_test.py
 gramps/gui/test/quickbackup_test.py
 gramps/gui/test/displaystate_test.py
 gramps/gui/logger/test/gtkhandler_test.py
+gramps/gen/fs/__init__.py
+gramps/gen/fs/actions.py
+gramps/gen/fs/db_familysearch.py
 gramps/gen/fs/lifecycle.py
+gramps/gen/fs/tree.py
+gramps/gen/fs/test/__init__.py
 gramps/gen/fs/test/lifecycle_test.py
 gramps/gen/fs/test/credentials_test.py
+gramps/gui/fs/test/compare_gtk_test.py
+gramps/gui/fs/test/manager_test.py
 gramps/gui/fs/test/review_test.py
 gramps/gen/utils/test/research_test.py
 gramps/plugins/view/test/__init__.py
+gramps/plugins/view/test/evidenceworkspace_test.py
 gramps/plugins/view/test/relview_test.py
 gramps/plugins/view/test/personworkspace_test.py
 gramps/test/__init__.py
@@ -741,6 +771,7 @@ gramps/test/test_util.py
 #
 # test/test
 #
+gramps/test/test/__init__.py
 gramps/test/test/test_util_test.py
 #
 #   Glade files
@@ -755,11 +786,108 @@ gramps/gui/test/bookmarks_test.py
 gramps/gui/test/sidebarfilter_test.py
 gramps/gui/fs/test/sourceinspector_test.py
 gramps/gen/fs/test/policy_test.py
+gramps/gen/fs/test/tags_test.py
+gramps/gen/fs/test/tree_test.py
 gramps/gen/utils/test/hints_test.py
 gramps/gen/utils/test/researchplan_test.py
 gramps/gen/utils/packages.py
 gramps/gui/test/hintscreening_test.py
 gramps/plugins/export/test/exportgedcom_test.py
 gramps/gen/plug/_importanalysis.py
+gramps/gen/plug/_thumbnailer.py
 scripts/portable_desktop.py
 gramps/plugins/importer/test/importgedcom_family_fact_test.py
+#
+# gramps/gen/display/test
+#
+gramps/gen/display/test/name_test.py
+#
+# gramps/gen/filters/rules/dnamatch
+#
+gramps/gen/filters/rules/dnamatch/__init__.py
+#
+# gramps/gen/filters/rules/dnatest
+#
+gramps/gen/filters/rules/dnatest/__init__.py
+#
+# gramps/gen/fs/compare
+#
+gramps/gen/fs/compare/__init__.py
+gramps/gen/fs/compare/formatters.py
+#
+# gramps/gen/fs/compare/test
+#
+gramps/gen/fs/compare/test/__init__.py
+gramps/gen/fs/compare/test/comparators_test.py
+gramps/gen/fs/compare/test/datmod_attr_test.py
+#
+# gramps/gen/fs/fs_import
+#
+gramps/gen/fs/fs_import/__init__.py
+gramps/gen/fs/fs_import/deserializer.py
+gramps/gen/fs/fs_import/events.py
+gramps/gen/fs/fs_import/names.py
+gramps/gen/fs/fs_import/notes.py
+#
+# gramps/gen/fs/person
+#
+gramps/gen/fs/person/__init__.py
+#
+# gramps/gen/fs/person/mixins
+#
+gramps/gen/fs/person/mixins/__init__.py
+gramps/gen/fs/person/mixins/helpers.py
+#
+# gramps/gen/fs/person/mixins/test
+#
+gramps/gen/fs/person/mixins/test/__init__.py
+gramps/gen/fs/person/mixins/test/cache_test.py
+#
+# gramps/gen/fs/utils
+#
+gramps/gen/fs/utils/__init__.py
+gramps/gen/fs/utils/dates.py
+gramps/gen/fs/utils/events.py
+gramps/gen/fs/utils/index.py
+#
+# gramps/gen/lib/fs
+#
+gramps/gen/lib/fs/__init__.py
+gramps/gen/lib/fs/familysearchsyncbase.py
+#
+# gramps/gui/fs/compare
+#
+gramps/gui/fs/compare/__init__.py
+#
+# gramps/gui/fs/fs_import
+#
+gramps/gui/fs/fs_import/__init__.py
+#
+# gramps/gui/fs/person
+#
+gramps/gui/fs/person/__init__.py
+gramps/gui/fs/person/fsg_sync.py
+#
+# gramps/gui/fs/person/mixins
+#
+gramps/gui/fs/person/mixins/__init__.py
+#
+# gramps/gui/fs/person/mixins/test
+#
+gramps/gui/fs/person/mixins/test/__init__.py
+#
+# gramps/gui/fs/utils
+#
+gramps/gui/fs/utils/__init__.py
+#
+# gramps/plugins/db
+#
+gramps/plugins/db/__init__.py
+#
+# gramps/plugins/lib/maps/test
+#
+gramps/plugins/lib/maps/test/placeselection_test.py
+#
+# gramps/plugins/textreport
+#
+gramps/plugins/textreport/__init__.py

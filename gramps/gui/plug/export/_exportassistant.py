@@ -45,7 +45,7 @@ log = logging.getLogger(".ExportAssistant")
 # Gnome modules
 #
 # -------------------------------------------------------------------------
-from gi.repository import Gtk
+from gi.repository import GLib, Gtk
 from gi.repository import Gdk
 from gi.repository import GdkPixbuf
 
@@ -387,8 +387,10 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
         # We silently assume all options lead to accepted behavior
         self.set_page_complete(self.get_nth_page(self.pages["options"]), True)
 
-    def create_page_fileselect(self):
+    def create_page_fileselect(self) -> None:
+        """Build the destination page and retain its signal connections."""
         self.chooser = Gtk.FileChooserWidget(action=Gtk.FileChooserAction.SAVE)
+        self.connect("destroy", self.cb_release_chooser)
         self.chooser.set_homogeneous(False)  # Fix for bug #8350.
         # add border
         self.chooser.set_border_width(12)
@@ -402,11 +404,14 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
         self.destination_folder: str | None = None
         self.destination_name: str | None = None
 
-        # connect changes in filechooser with check to mark page complete
-        self.chooser.connect("selection-changed", self.check_fileselect)
-        self.chooser.connect("key-release-event", self.check_fileselect)
-        # first selection does not give a selection-changed event, grab the button
-        self.chooser.connect("button-release-event", self.check_fileselect)
+        self.chooser_handlers = [
+            self.chooser.connect(signal, self.check_fileselect)
+            for signal in (
+                "selection-changed",
+                "key-release-event",
+                "button-release-event",
+            )
+        ]
         # Note, we can induce an exotic error, delete filename,
         #  do not release button, click forward. We expect user not to do this
         #  In case he does, recheck on confirmation page!
@@ -417,6 +422,18 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
         self.append_page(page)
         self.set_page_title(page, _("Select save file"))
         self.set_page_type(page, Gtk.AssistantPageType.CONTENT)
+
+    def cb_release_chooser(self, _assistant: Gtk.Assistant) -> None:
+        """Detach before disposal and let GTK 3's 150 ms filename timeout expire."""
+        if not hasattr(self, "chooser"):
+            return
+        for handler in self.chooser_handlers:
+            self.chooser.disconnect(handler)
+        index = self.pages["fileselect"]
+        if self.get_nth_page(index) is self.chooser:
+            self.remove_page(index)
+            GLib.timeout_add(250, self.chooser.destroy, priority=GLib.PRIORITY_LOW)
+        del self.chooser
 
     def check_fileselect(self, filechooser, event=None, show=True):
         """Given a filechooser, determine if it can be marked complete in

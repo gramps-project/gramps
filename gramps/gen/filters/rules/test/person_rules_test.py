@@ -25,7 +25,7 @@ Unittest that tests person-specific filter rules
 import unittest
 import os
 from time import perf_counter
-from typing import Any, ClassVar
+from typing import ClassVar
 import inspect
 from contextlib import contextmanager
 
@@ -36,8 +36,8 @@ from ....types import PersonGrampsID
 from ....filters import GenericFilter
 from ....const import TEST_DIR
 from ....user import User
-from ....utils.unittest import localize_date
-from ....proxy import PrivateProxyDb
+from ....utils.unittest import load_example_tree, localize_date
+from ....proxy.private import PrivateProxyDb
 
 from ..person import (
     DeepRelationshipPathBetween,
@@ -152,35 +152,14 @@ class BaseTest(unittest.TestCase):
     Person rule tests.
     """
 
-    db: ClassVar[Any]
+    db: ClassVar[DbGeneric]
 
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         """
         Import example database.
         """
-        # the test results depend on specific grampsIds, so we need to use the same prefixes as the example database
-        cls.db = import_as_dict(
-            EXAMPLE,
-            User(),
-            person_prefix="I%04d",
-            media_prefix="O%04d",
-            family_prefix="F%04d",
-            source_prefix="S%04d",
-            citation_prefix="C%04d",
-            place_prefix="P%04d",
-            event_prefix="E%04d",
-            repository_prefix="R%04d",
-            note_prefix="N%04d",
-        )
-
-    @classmethod
-    def tearDownClass(cls):
-        """
-        Clean up after all tests have run.
-        """
-        cls.db.close()
-        cls.db = None
+        cls.db = load_example_tree(cls)
 
     def filter_with_rule(
         self,
@@ -205,6 +184,8 @@ class BaseTest(unittest.TestCase):
             filter_.set_logical_op(base_l_op)
             filter_.set_invert(base_invert)
             filter_.set_name(base_name)
+            if filter_registry.CustomFilters is None:
+                self.fail("The example filter catalogue was not loaded")
             filters = filter_registry.CustomFilters.get_filters_dict("Person")
             filters[base_name] = filter_
         filter_ = GenericFilter()
@@ -1405,7 +1386,8 @@ class BaseTest(unittest.TestCase):
         tags_iter = self.db.iter_tags()
         tag = next(tags_iter, None)
 
-        self.assertIsNotNone(tag, "Database should contain at least one tag")
+        if tag is None:
+            self.fail("Database should contain at least one tag")
 
         # Create a filter and apply it
         rule = HasNoteTag([tag.name])
@@ -1603,9 +1585,16 @@ class FilterMatchMissingFilterTest(unittest.TestCase):
     gracefully (i.e. return an empty result rather than raising AttributeError).
     """
 
+    db: ClassVar[DbGeneric]
+
     @classmethod
-    def setUpClass(cls):
-        cls.db = import_as_dict(EXAMPLE, User())
+    def setUpClass(cls) -> None:
+        """Retain caller preferences for the missing-filter scenario."""
+        database = import_as_dict(EXAMPLE, User())
+        if database is None:
+            raise AssertionError("Failed to import example database")
+        cls.addClassCleanup(database.close)
+        cls.db = database
 
     def _apply_rule(self, rule):
         """Apply a filter with the given rule directly, no base filter registered."""
@@ -1687,6 +1676,8 @@ class FilterMatchProxyDbTest(unittest.TestCase):
         else:
             base_filter.add_rule(baserule)
         base_filter.set_name(base_name)
+        if filter_registry.CustomFilters is None:
+            self.fail("The example filter catalogue was not loaded")
         filters = filter_registry.CustomFilters.get_filters_dict("Person")
         filters[base_name] = base_filter
 

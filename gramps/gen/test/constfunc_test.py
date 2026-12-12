@@ -22,13 +22,41 @@
 
 import sys
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
-from .. import constfunc
+from .. import constfunc, git_revision
 
 from os import environ as env
 
 
 class Test_has_display(unittest.TestCase):
+    def test_installed_version_is_independent_of_working_directory(self) -> None:
+        """Installed modules never take a version from an unrelated checkout."""
+        with (
+            TemporaryDirectory() as folder,
+            patch("gramps.gen.git_revision.subprocess.run") as run,
+        ):
+            root = Path(folder)
+            module = root / "app" / "gramps" / "gen" / "git_revision.py"
+            with patch.object(git_revision, "__file__", str(module)):
+                self.assertEqual(git_revision.get_git_revision(), "")
+                with patch.dict(env, GRAMPS_PORTABLE_ROOT=str(root)):
+                    info = root / "build-info.json"
+                    info.write_text(
+                        '{"product":"Gramps","git_commit":"0123456789ab"}',
+                        encoding="utf-8",
+                    )
+                    self.assertEqual(git_revision.get_git_revision(), "-012345678")
+                    for metadata in (
+                        "broken",
+                        "[]",
+                        '{"product":"Gramps","git_commit":"not a revision"}',
+                    ):
+                        info.write_text(metadata, encoding="utf-8")
+                        self.assertEqual(git_revision.get_git_revision(), "")
+            run.assert_not_called()
+
     def test_missing_gtk_preserves_command_line(self) -> None:
         """A failed toolkit probe cannot discard import or export arguments."""
         arguments = ["gramps", "--version"]

@@ -1,4 +1,21 @@
 Desktop edition 7.0.0 — 12 December 2026
+* fix(version): Identify the portable build from its own manifest. Do not
+  run Git in the folder where a user opened an installed copy of Gramps.
+* fix(trees): Recheck tree and archive identities after confirmation, reject
+  redirected entries and retain an explicit recovery path on partial removal.
+  Match complete names in CLI removal patterns and honour declined prompts.
+* feat(comparison): Compare added and removed fields in both directions,
+  distinguish historical dates from display text and support opt-in DNA
+  comparisons without changing the default ten record classes.
+* fix(import): Preserve invalid vCard dates as text without a numeric date.
+  Release temporary databases on failed imports and after comparisons.
+* fix(accessibility): Keep confirmation choices reachable at large text sizes,
+  expose progress and cancellation, and avoid late GTK file chooser callbacks
+  accessing destroyed widgets after leaving the export assistant.
+* fix(i18n): Extract GTK labels with their translation contexts, include
+  transaction and storage messages and preserve the catalogue on tool failure.
+* test(storage): Replace profile-dependent diagnostics with temporary database
+  transactions and conversion checks for all ten legacy record classes.
 * feat(addons): Review a local archive without loading its registrations.
   Copy the SHA-256, registration names, size and file list from Plugin Manager.
 * fix(addons): Keep the previous catalogue on errors and reject conflicting

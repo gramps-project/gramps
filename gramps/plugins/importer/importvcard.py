@@ -726,7 +726,8 @@ class VCardParser:
                     ).format(vcard_snippet=data),
                     self.line_num - 1,
                 )
-                date.set(modifier=Date.MOD_TEXTONLY, text=data)
+                date = Date()
+                date.set_as_text(data)
         else:
             if date_str:
                 # Translators: leave the {vcard_snippet} untranslated.
@@ -737,7 +738,7 @@ class VCardParser:
                     ).format(vcard_snippet=date_str),
                     self.line_num - 1,
                 )
-                date.set(modifier=Date.MOD_TEXTONLY, text=date_str)
+                date.set_as_text(date_str)
             else:  # silently ignore an empty BDAY record
                 return
         event = Event()
