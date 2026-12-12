@@ -27,9 +27,14 @@
 # ------------------------------------------------------------------------
 from __future__ import annotations
 from xml.parsers import expat
+import ast
 import datetime
+import logging
 import math
+import operator
 import os
+from calendar import monthrange
+from collections.abc import Iterator
 
 # ------------------------------------------------------------------------
 #
@@ -39,8 +44,10 @@ import os
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
-from gramps.gen.const import PLUGINS_DIR, USER_PLUGINS, DATA_DIR
+from gramps.gen.const import USER_PLUGINS, DATA_DIR
 from gramps.gen.lib.gcalendar import gregorian_ymd, hebrew_sdn
+
+LOG = logging.getLogger(__name__)
 
 
 # ------------------------------------------------------------------------
@@ -176,6 +183,78 @@ def cmp(a, b):
     return (a > b) - (a < b)
 
 
+def _calendar_value(value: str, year: int) -> str:
+    """Resolve supported moving feasts and daylight-saving selectors for one year."""
+    if not value.startswith(">") and "/" in value:
+        return value
+    key = "".join(value.removeprefix(">").split()).replace('"', "'")
+    functions = {
+        "easter(y)": easter,
+        "julian_easter(y)": julian_easter,
+        "passover(y)": passover,
+        "hanuka(y)": hanuka,
+    }
+    if key in functions:
+        return functions[key](year)
+    for area in ("us", "eu"):
+        for index in (0, 1):
+            if key == f"dst(y,'{area}')[{index}]" or (
+                area == "us" and key == f"dst(y)[{index}]"
+            ):
+                return dst(year, area)[index]
+    raise ValueError("Unsupported calendar date selector")
+
+
+def _calendar_condition(text: str, base: datetime.date, date: datetime.date) -> bool:
+    """Interpret the calendar's integer, weekday and year predicates as data."""
+    if not text:
+        return True
+    if len(text) > 512:
+        raise ValueError("Calendar condition too long")
+    values = {"y": base.year, "m": base.month, "d": base.day}
+    comparisons = {
+        ast.Eq: operator.eq,
+        ast.NotEq: operator.ne,
+        ast.Gt: operator.gt,
+        ast.GtE: operator.ge,
+        ast.Lt: operator.lt,
+        ast.LtE: operator.le,
+    }
+
+    def resolve(node: ast.expr) -> int:
+        """Accept only calendar primitives, not general Python objects or calls."""
+        match node:
+            case ast.Constant(value=int(number)):
+                return number
+            case ast.Name(id=name) if name in values:
+                return values[name]
+            case ast.Call(ast.Attribute(ast.Name("date"), "weekday"), [], []):
+                return date.weekday()
+            case ast.Call(ast.Name("dow"), [year, month, day], []):
+                return dow(resolve(year), resolve(month), resolve(day))
+            case ast.Call(ast.Name("cmp"), [left, right], []):
+                return cmp(resolve(left), resolve(right))
+            case ast.BinOp(left, ast.Sub(), right):
+                return resolve(left) - resolve(right)
+            case ast.BinOp(left, ast.Add(), right):
+                return resolve(left) + resolve(right)
+            case ast.BinOp(left, ast.Mod(), right):
+                return resolve(left) % resolve(right)
+            case ast.UnaryOp(ast.Not(), operand):
+                return not resolve(operand)
+            case ast.UnaryOp(ast.USub(), operand):
+                return -resolve(operand)
+            case ast.BoolOp(ast.And(), terms):
+                return all(resolve(term) for term in terms)
+            case ast.BoolOp(ast.Or(), terms):
+                return any(resolve(term) for term in terms)
+            case ast.Compare(left, [op], [right]) if type(op) in comparisons:
+                return comparisons[type(op)](resolve(left), resolve(right))
+        raise ValueError("Unsupported calendar predicate")
+
+    return bool(resolve(ast.parse(text.strip(), mode="eval").body))
+
+
 # ------------------------------------------------------------------------
 #
 # HolidayTable
@@ -254,7 +333,7 @@ class HolidayTable:
         """
         return HolidayTable.__countries
 
-    def load_holidays(self, year, country):
+    def load_holidays(self, year: int, country: str) -> None:
         """
         Load the holiday table for the specified year and country.
         This must be called before get_holidays().
@@ -272,12 +351,8 @@ class HolidayTable:
             parser = _Xml2Obj()
             element = parser.parse(holiday_file_path)
             calendar = _Holidays(element, country)
-            date = datetime.date(year, 1, 1)
-            while date.year == year:
-                holidays = calendar.check_date(date)
-                for text in holidays:
-                    self.__holidays[date.month][date.day].append(_(text))
-                date = date.fromordinal(date.toordinal() + 1)
+            for date, text in calendar.occurrences(year):
+                self.__holidays[date.month][date.day].append(_(text))
 
     def get_holidays(self, month, day):
         """
@@ -399,11 +474,12 @@ class _Holidays:
     WORKDAY = list(range(5))  # indexes into above
     WEEKEND = (5, 6)  # indexes into above
 
-    def __init__(self, elements, country="US"):
+    def __init__(self, elements: _Element, country: str = "US") -> None:
+        """Keep the original selectors for repeated years and country changes."""
         self.debug = 0
         self.elements = elements
         self.country = country
-        self.dates = []
+        self.dates: list[dict[str, str]] = []
         self.initialize()
 
     def set_country(self, country):
@@ -432,7 +508,7 @@ class _Holidays:
                             data[attr] = date.get_attribute(attr)
                         self.dates.append(data)
 
-    def get_daynames(self, year, month, dayname):
+    def get_daynames(self, year: int, month: int, dayname: str) -> list[int]:
         """Get the items for a particular year/month and day of week"""
         if self.debug:
             print("%s's in %d %d..." % (dayname, month, year))
@@ -452,113 +528,69 @@ class _Holidays:
 
         return retval
 
-    def check_date(self, date):
-        """Return items that match rules"""
-        retval = []
+    def _dates(self, value: str, year: int) -> Iterator[datetime.date]:
+        """Expand explicit, wildcard and ordinal weekday selectors in date order."""
+        parts = _calendar_value(value, year).split("/")
+        if len(parts) not in (3, 4):
+            raise ValueError("Invalid calendar selector")
+        base_year = year if parts[0] == "*" else int(parts[0])
+        selector = parts[1] if len(parts) == 3 else parts[3]
+        if selector == "*":
+            months = range(1, 13)
+        else:
+            month = (
+                self.MONTHS.index(selector) + 1
+                if selector in self.MONTHS
+                else int(selector)
+            )
+            months = range(month, month + 1)
+        for month in months:
+            if len(parts) == 4:
+                weekdays = self.get_daynames(base_year, month, parts[2])
+                index = int(parts[1])
+                if 0 < abs(index) < len(weekdays):
+                    yield datetime.date(base_year, month, weekdays[index])
+            elif parts[2] == "*":
+                for day in range(1, monthrange(base_year, month)[1] + 1):
+                    yield datetime.date(base_year, month, day)
+            else:
+                day = int(parts[2])
+                if day > monthrange(base_year, month)[1] and (
+                    selector == "*" or (month == 2 and day == 29)
+                ):
+                    continue
+                yield datetime.date(base_year, month, day)
+
+    def _offset(self, base: datetime.date, offset: str) -> datetime.date:
+        """Apply a signed day offset or find the nearest matching weekday."""
+        if not offset:
+            return base
+        if offset.lstrip("+-").isdigit():
+            return base + datetime.timedelta(days=int(offset))
+        direction = -1 if offset.startswith("-") else 1
+        name = offset.lstrip("+-")
+        if name == "workday":
+            eligible = self.WORKDAY
+        elif name == "weekend":
+            eligible = list(self.WEEKEND)
+        else:
+            eligible = [self.DAYS.index(name)]
+        distance = min((direction * (day - base.weekday())) % 7 for day in eligible)
+        return base + datetime.timedelta(days=direction * distance)
+
+    def occurrences(self, year: int) -> Iterator[tuple[datetime.date, str]]:
+        """Calculate each rule once in document order, isolating invalid entries."""
         for rule in self.dates:
-            if self.debug:
-                print("Checking ", rule["name"], "...")
+            try:
+                for base in self._dates(rule["value"], year):
+                    date = self._offset(base, rule["offset"])
+                    if date.year == year and _calendar_condition(
+                        rule["if"], base, date
+                    ):
+                        yield date, rule["name"]
+            except (ValueError, SyntaxError, ArithmeticError, RecursionError):
+                LOG.warning("Ignoring an invalid holiday calendar rule")
 
-            offset = 0
-            if rule["offset"] != "":
-                if rule["offset"].isdigit():
-                    offset = int(rule["offset"])
-                elif rule["offset"][0] in ["-", "+"] and rule["offset"][1:].isdigit():
-                    offset = int(rule["offset"])
-                else:
-                    # must be a dayname or "workday"
-                    offset = rule["offset"]
-
-            if rule["value"].startswith(">"):
-                # eval exp -> year/num[/day[/month]]
-                y, m, d = date.year, date.month, date.day
-                rule["value"] = eval(rule["value"][1:])
-
-            if self.debug:
-                print("rule['value']:", rule["value"])
-            if (
-                rule["value"].count("/") == 3
-            ):  # year/num/day/month, "3rd wednesday in april"
-                y, num, dayname, mon = rule["value"].split("/")
-                if y == "*":
-                    y = date.year
-                else:
-                    y = int(y)
-                if mon.isdigit():
-                    m = int(mon)
-                elif mon == "*":
-                    m = date.month
-                elif mon in self.MONTHS:
-                    m = self.MONTHS.index(mon) + 1
-                dates_of_dayname = self.get_daynames(y, m, dayname)
-
-                if self.debug:
-                    print("num =", num)
-
-                d = dates_of_dayname[int(num)]
-
-            elif rule["value"].count("/") == 2:  # year/month/day
-                y, m, d = rule["value"].split("/")
-                if y == "*":
-                    y = date.year
-                else:
-                    y = int(y)
-                if m == "*":
-                    m = date.month
-                elif m in self.MONTHS:
-                    m = self.MONTHS.index(m) + 1
-                else:
-                    m = int(m)
-                if d == "*":
-                    d = date.day
-                else:
-                    d = int(d)
-            ndate = datetime.date(y, m, d)
-
-            if self.debug:
-                print(ndate, offset, type(offset))
-
-            if isinstance(offset, int):
-                if offset != 0:
-                    ndate = ndate.fromordinal(ndate.toordinal() + offset)
-            elif isinstance(offset, str):
-                direction = 1
-                if offset[0] == "-":
-                    direction = -1
-                    offset = offset[1:]
-                elif offset[0] == "+":
-                    direction = 1
-                    offset = offset[1:]
-
-                if offset == "workday":
-                    # next workday you come to, including this one
-                    day_of_week = self.WORKDAY
-                    ordinal = ndate.toordinal()
-                    while ndate.fromordinal(ordinal).weekday() not in day_of_week:
-                        ordinal += direction
-                    ndate = ndate.fromordinal(ordinal)
-                elif offset == "weekend":
-                    # next weekend you come to, including this one
-                    day_of_week = self.WEEKEND
-                    ordinal = ndate.toordinal()
-                    while ndate.fromordinal(ordinal).weekday() not in day_of_week:
-                        ordinal += direction
-                    ndate = ndate.fromordinal(ordinal)
-                elif offset in self.DAYS:
-                    # next tuesday you come to, including this one
-                    day_of_week = self.DAYS.index(offset)
-                    ordinal = ndate.toordinal()
-                    while ndate.fromordinal(ordinal).weekday() != day_of_week:
-                        ordinal += direction
-                    ndate = ndate.fromordinal(ordinal)
-
-            if self.debug:
-                print("ndate:", ndate, "date:", date)
-
-            if ndate == date:
-                if rule["if"] != "":
-                    if not eval(rule["if"]):
-                        continue
-                retval.append(rule["name"])
-
-        return retval
+    def check_date(self, date: datetime.date) -> list[str]:
+        """Return names for one date without retaining a previous year's results."""
+        return [name for match, name in self.occurrences(date.year) if match == date]

@@ -24,6 +24,7 @@ import sys
 import codecs
 import unittest
 import random
+from unittest.mock import Mock
 
 from gramps.test.test_util import Gramps
 from gramps.gen.const import GRAMPS_LOCALE as glocale, TEST_DIR, TEST_RANDOM
@@ -72,6 +73,58 @@ def check_res(out, err, expected, do_out=True):
                 "*** End of stdout" % (err, out)
             )
     return retval
+
+
+class SourceMediaRepairTest(unittest.TestCase):
+    def test_duplicate_relationship_count(self) -> None:
+        """Count actual duplicate links without reordering distinct families."""
+        from gramps.gen.lib import Person
+        from gramps.plugins.tool.check import CheckIntegrity
+
+        transaction = Mock()
+        database = transaction.db
+        database.get_person_handles.return_value = ["person"]
+        person = Person()
+        database.get_person_from_handle.return_value = person
+        person.set_family_handle_list(["second", "first", "first", "third"])
+        repair = CheckIntegrity(Mock(), None, transaction, Mock())
+        repair.cleanup_duplicate_spouses()
+        repair.cleanup_duplicate_spouses()
+        self.assertEqual(person.get_family_handle_list(), ["second", "first", "third"])
+        self.assertEqual(repair.duplicate_links, [("person", "first")])
+        database.commit_person.assert_called_once_with(person, transaction)
+
+    def test_mixed_legacy_and_converted_references(self) -> None:
+        """Repair legacy media references once and preserve short citation handles."""
+        from gramps.gen.lib import Citation, Date, MediaRef, Source
+        from gramps.plugins.tool.check import CheckIntegrity
+
+        transaction = Mock()
+        database = transaction.db
+        database.get_source_handles.return_value = ["source"]
+        source = Source()
+        database.get_source_from_handle.return_value = source
+        media = MediaRef()
+        source.add_media_reference(media)
+        original = Date(1902, 5, 7)
+        legacy = (original.serialize(), True, ["note"], Citation.CONF_HIGH, "src", "17")
+        media.set_citation_list(["ABC123", legacy])
+        repair = CheckIntegrity(Mock(), None, transaction, Mock())
+        with self.assertLogs(level="WARNING"):
+            repair.check_media_sourceref()
+        repair.check_media_sourceref()
+        self.assertEqual(repair.build_report(announce_success=False), 1)
+        database.add_citation.assert_called_once()
+        citation, owner = database.add_citation.call_args.args
+        self.assertIs(owner, transaction)
+        self.assertEqual(media.get_citation_list(), ["ABC123", citation.handle])
+        self.assertEqual(citation.get_date_object().serialize(), original.serialize())
+        self.assertTrue(citation.get_privacy())
+        self.assertEqual(citation.get_note_list(), ["note"])
+        self.assertEqual(citation.get_confidence_level(), Citation.CONF_HIGH)
+        self.assertEqual(citation.get_reference_handle(), "src")
+        self.assertEqual(citation.get_page(), "17")
+        database.commit_source.assert_called_once_with(source, transaction)
 
 
 class ToolControl(unittest.TestCase):

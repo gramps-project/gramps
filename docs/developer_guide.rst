@@ -93,6 +93,27 @@ Gio actions, focusable controls and keyboard assignments. Desktop high
 contrast overrides the selected palette. Reduced motion applies to workspace
 CSS transitions, not global GTK settings or third-party widgets.
 
+Data-only desktop formats
+-------------------------
+
+Settings accept the simple Python literals emitted by ``ConfigManager``.
+Invalid options are skipped individually. Name formats bind translated or
+English keywords and percent codes to field readers shared by raw and live
+names. Neither format executes profile text. Custom filters resolve aliases
+and classes registered under the active object namespace. Register an add-on
+rule through the plug-in manager before loading a library that uses it.
+Unknown rules leave the previously loaded definitions intact.
+
+Holiday XML supports explicit dates, wildcard components and ordinal weekdays.
+Moving dates use ``easter(y)``, ``julian_easter(y)``, ``passover(y)``,
+``hanuka(y)`` or ``dst(y)[0]`` / ``dst(y)[1]``. The latter also accepts a
+second argument of ``'us'`` or ``'eu'``. Date predicates support integer
+comparisons, addition, subtraction, remainder, ``not``, ``and``, ``or``,
+``cmp``, ``dow(y, m, d)`` and ``date.weekday()``. The first weekday refers
+to the original date; the second refers to the date after applying the
+offset. Unsupported expressions are skipped, not run as Python. Custom
+calendars containing executable Python need to use these selectors instead.
+
 SQLite storage and transaction API
 ----------------------------------
 

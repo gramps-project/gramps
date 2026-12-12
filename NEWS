@@ -14,6 +14,14 @@ Desktop edition 7.0.0 — 12 December 2026
 * fix(merge): Restore the translated Merged Gramps ID attribute for new person
   merges without renaming any existing attributes.
 * perf(database): Use per-record-type sets to filter bulk notifications.
+* fix(repair): Preserve short citation handles and convert old media source
+  references before checking links. Report conversions and actual duplicate
+  spouse links. Index citation, media, note and tag handles during repair.
+* fix(settings): Read literal settings, registered filter rules and name
+  format fields as data. Keep defaults for invalid settings and retain the
+  current filter library when an incoming rule cannot be loaded.
+* perf(reports): Calculate holiday rules once per year without executing
+  calendar text. Support both forms of historical Easter selectors.
 * fix(import): Stream downloaded imports as binary files and release temporary
   files and database handles on failure. Restore pre-3.14 XML parser syntax.
 * fix(integrations): Respect the caller's transaction for FamilySearch links.

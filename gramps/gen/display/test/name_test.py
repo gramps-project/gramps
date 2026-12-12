@@ -19,8 +19,9 @@
 
 import unittest
 
-from gramps.gen.display.name import NameDisplay
+from gramps.gen.display.name import NameDisplay, NameDisplayError
 from gramps.gen.lib import Name
+from gramps.gen.lib.json_utils import object_to_data
 
 
 class NameTest(unittest.TestCase):
@@ -276,6 +277,33 @@ class NameTest(unittest.TestCase):
         display_name = self.name_display.display_name(name)
 
         self.assertEqual(", William", display_name)
+
+    def test_raw_and_live_formats_share_literal_and_field_rules(self) -> None:
+        """Render punctuation, quotes, Unicode initials and escapes identically."""
+        name = Name()
+        name.set_first_name("Nóra Alexis")
+        name.set_call_name("Lex")
+        for pattern, expected in (
+            ("%F, (%n)", "NÓRA ALEXIS"),
+            ('%i, "%x"', 'N.A., "Lex"'),
+            (r'"given %f \ %%"', r"given Nóra Alexis \ %"),
+            ("%f, '%c", "Nóra Alexis, 'Lex"),
+            ("!%f, (%n)", "Nóra Alexis, ()"),
+        ):
+            with self.subTest(pattern=pattern):
+                self.assertEqual(
+                    self.name_display.validate_format(name, pattern), expected
+                )
+                self.assertEqual(
+                    self.name_display.format_str_raw(object_to_data(name), pattern),
+                    expected,
+                )
+
+    def test_invalid_format_does_not_replace_saved_preview(self) -> None:
+        """Unknown and incomplete substitutions must not become format directives."""
+        for pattern in ("%f %", "%z", "%99d"):
+            with self.subTest(pattern=pattern), self.assertRaises(NameDisplayError):
+                self.name_display.validate_format(Name(), pattern)
 
     def test_display_no_name(self):
         self.assertEqual("", self.name_display.display_name(None))

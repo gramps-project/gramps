@@ -30,6 +30,7 @@ This package implements access to Gramps configuration.
 #
 # ---------------------------------------------------------------
 from __future__ import annotations
+import ast
 import configparser
 import copy
 import errno
@@ -61,9 +62,9 @@ def clean_up(parser):
     del parser._converters
 
 
-def safe_eval(exp):
-    # restrict eval to empty environment
-    return eval(exp, {})
+def safe_eval(exp: str) -> object:
+    """Decode a stored Python literal without executing configuration text."""
+    return ast.literal_eval(exp)
 
 
 # ---------------------------------------------------------------
@@ -317,7 +318,7 @@ class ConfigManager:
 
             clean_up(parser)
 
-    def _load_section(self, section, parser):
+    def _load_section(self, section: str, parser: configparser.RawConfigParser) -> None:
         """
         Load a section of an .ini file into self.data
         """
@@ -328,10 +329,9 @@ class ConfigManager:
 
             try:
                 value = safe_eval(raw_value)
-            except:
-                # most likely exception is SyntaxError but
-                # others are possible  ex: '0L' from Python2 days
-                value = None
+            except (ValueError, SyntaxError, TypeError, RecursionError, OverflowError):
+                logging.warning("Ignoring a malformed setting in the configuration")
+                continue
 
             self._load_setting(name, setting, value)
 

@@ -20,6 +20,7 @@
 import tempfile
 import os
 import unittest
+from unittest.mock import patch
 
 from ...const import TEST_DIR
 from ...db.utils import import_as_dict
@@ -233,6 +234,40 @@ custom_filters_xml = """<?xml version="1.0" encoding="utf-8"?>
 """
 
 EXAMPLE = os.path.join(TEST_DIR, "example.gramps")
+
+
+class FilterRuleLoadTest(unittest.TestCase):
+    def test_registered_and_legacy_names(self) -> None:
+        """Support registered add-on names, historical aliases and qualified names."""
+        library = FilterList("")
+        person = filters.rules.person
+        with patch.object(person, "FixtureRule", person.Everyone, create=True):
+            library.loadString(
+                '<filters><object type="Person"><filter name="Fixture">'
+                '<rule class="rules.person.Everyone"/><rule class="FixtureRule"/>'
+                '<rule class="Is default person"/></filter></object></filters>'
+            )
+        self.assertIsNone(library.load_error)
+        loaded = library.get_filters_dict("Person")["Fixture"].get_rules()
+        self.assertEqual(
+            [type(rule) for rule in loaded],
+            [person.Everyone, person.Everyone, person.IsDefaultPerson],
+        )
+
+    def test_invalid_rules_retain_loaded_library(self) -> None:
+        """Reject expressions, unregistered rules and non-rule attributes atomically."""
+        library = FilterList("")
+        library.loadString(custom_filters_xml)
+        self.assertIsNone(library.load_error)
+        previous = library.filter_namespaces
+        for name in ("MissingRule", "(rules.person.Everyone)", "editor_rule_list"):
+            with self.subTest(name=name), self.assertLogs(level="WARNING"):
+                library.loadString(
+                    '<filters><object type="Person"><filter name="Fixture">'
+                    f'<rule class="{name}"/></filter></object></filters>'
+                )
+                self.assertIsInstance(library.load_error, ValueError)
+                self.assertIs(library.filter_namespaces, previous)
 
 
 class OptimizerTest(unittest.TestCase):

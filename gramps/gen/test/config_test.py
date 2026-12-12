@@ -21,7 +21,9 @@
 """Unittest for config.py"""
 
 import os
+import tempfile
 import unittest
+from pathlib import Path
 from ..config import ConfigManager
 
 
@@ -35,6 +37,33 @@ def callback(*args):
 
 TEMP_INI = "./temp.ini"
 TEST2_INI = "./test2.ini"
+
+
+class ConfigurationDataTest(unittest.TestCase):
+    def test_nonliteral_settings_keep_defaults(self) -> None:
+        """Ignore individual invalid values without discarding neighbouring settings."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "settings.ini"
+            path.write_text(
+                "[display]\nenabled=False or False\nzoom=int('12')\n"
+                "invalid=not a literal\nlegacy=[u'café', {'pair': (-1, None)}]\n",
+                encoding="utf-8",
+            )
+            settings = ConfigManager(str(path))
+            settings.register("display.enabled", True)
+            settings.register("display.zoom", 120)
+            settings.register("display.legacy", [])
+            with self.assertLogs(level="WARNING"):
+                settings.load()
+            self.assertTrue(settings.get("display.enabled"))
+            self.assertEqual(settings.get("display.zoom"), 120)
+            self.assertNotIn("invalid", settings.data["display"])
+            self.assertTrue(settings.save_with_result())
+            settings.reset()
+            settings.load()
+            self.assertEqual(
+                settings.get("display.legacy"), ["café", {"pair": (-1, None)}]
+            )
 
 
 class CompleteCheck(unittest.TestCase):

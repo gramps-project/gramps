@@ -60,7 +60,7 @@ Specific symbols for parts of a name are defined:
 from __future__ import annotations
 import re
 import logging
-from typing import Callable
+from typing import Any, Callable
 
 LOG = logging.getLogger(".gramps.gen")
 
@@ -109,14 +109,7 @@ PAT_AS_SURN = False
 # Local functions
 #
 # -------------------------------------------------------------------------
-# Because of occurring in an exec(), this couldn't be in a lambda:
-# we sort names first on longest first, then last letter first, this to
-# avoid translations of shorter terms which appear in longer ones, eg
-# namelast may not be mistaken with name, so namelast must first be
-# converted to %k before name is converted.
-##def _make_cmp(a, b): return -cmp((len(a[1]),a[1]), (len(b[1]), b[1]))
-def _make_cmp_key(a):
-    return (len(a[1]), a[1])  # set reverse to True!!
+NameField = Callable[[dict[str, Any]], str]
 
 
 # -------------------------------------------------------------------------
@@ -596,268 +589,130 @@ class NameDisplay:
 
     # -------------------------------------------------------------------------
 
-    def _gen_raw_func(self, format_str: str, *, strict: bool = False) -> Callable:
-        """The job of building the name from a format string is rather
-        expensive and it is called lots and lots of times. So it is worth
-        going to some length to optimise it as much as possible.
-
-        This method constructs a new function that is specifically written
-        to format a name given a particular format string. This is worthwhile
-        because the format string itself rarely changes, so by caching the new
-        function and calling it directly when asked to format a name to the
-        same format string again we can be as quick as possible.
-
-        The new function is of the form::
-
-        def fn(raw_data):
-            return "%s %s %s" % (raw_data["title"],
-                   raw_data["first_name"],
-                   raw_data["suffix"])
-
-        Specific symbols for parts of a name are defined (keywords given):
-        't' : title = title
-        'f' : given = given (first names)
-        'l' : surname = full surname (lastname)
-        'c' : call = callname
-        'x' : common = nick name, call, otherwise first first name (common name)
-        'i' : initials = initials of the first names
-        'm' : primary = primary surname (main)
-        '0m': primary[pre]= prefix primary surname (main)
-        '1m': primary[sur]= surname primary surname (main)
-        '2m': primary[con]= connector primary surname (main)
-        'y' : patronymic = pa/matronymic surname (father/mother) - assumed unique
-        '0y': patronymic[pre] = prefix      "
-        '1y': patronymic[sur] = surname     "
-        '2y': patronymic[con] = connector   "
-        'o' : notpatronymic = surnames without pa/matronymic and primary
-        'r' : rest = non primary surnames
-        'p' : prefix = list of all prefixes
-        'q' : rawsurnames = surnames without prefixes and connectors
-        's' : suffix = suffix
-        'n' : nickname = nick name
-        'g' : familynick = family nick name
-
-
-        """
-
-        # we need the names of each of the variables or methods that are
-        # called to fill in each format flag.
-        # Dictionary is "code": ("expression", "keyword", "i18n-keyword")
-        d = {
-            "t": ("raw_data['title']", "title", _("title", "Person")),
-            "f": ("raw_data['first_name']", "given", _("given")),
+    def _gen_raw_func(self, format_str: str, *, strict: bool = False) -> NameField:
+        """Prepare only the requested fields, for use with serialised names."""
+        fields: dict[str, tuple[NameField, str, str]] = {
+            "t": (lambda data: data["title"], "title", _("title", "Person")),
+            "f": (lambda data: data["first_name"], "given", _("given")),
             "l": (
-                "_raw_full_surname(raw_data['surname_list'])",
+                lambda data: _raw_full_surname(data["surname_list"]),
                 "surname",
                 _("surname"),
             ),
-            "s": ("raw_data['suffix']", "suffix", _("suffix")),
-            "c": ("raw_data['call']", "call", _("call", "Name")),
+            "s": (lambda data: data["suffix"], "suffix", _("suffix")),
+            "c": (lambda data: data["call"], "call", _("call", "Name")),
             "x": (
-                "(raw_data['nick'] or raw_data['call'] or raw_data['first_name'].split(' ')[0])",
+                lambda data: data["nick"]
+                or data["call"]
+                or data["first_name"].split(" ")[0],
                 "common",
                 _("common", "Name"),
             ),
             "i": (
-                "''.join([word[0] +'.' for word in ('. ' +"
-                + " raw_data['first_name']).split()][1:])",
+                lambda data: "".join(
+                    word[0] + "." for word in data["first_name"].split()
+                ),
                 "initials",
                 _("initials"),
             ),
             "m": (
-                "_raw_primary_surname(raw_data['surname_list'])",
+                lambda data: _raw_primary_surname(data["surname_list"]),
                 "primary",
                 _("primary", "Name"),
             ),
             "0m": (
-                "_raw_primary_prefix_only(raw_data['surname_list'])",
+                lambda data: _raw_primary_prefix_only(data["surname_list"]),
                 "primary[pre]",
                 _("primary[pre]"),
             ),
             "1m": (
-                "_raw_primary_surname_only(raw_data['surname_list'])",
+                lambda data: _raw_primary_surname_only(data["surname_list"]),
                 "primary[sur]",
                 _("primary[sur]"),
             ),
             "2m": (
-                "_raw_primary_conn_only(raw_data['surname_list'])",
+                lambda data: _raw_primary_conn_only(data["surname_list"]),
                 "primary[con]",
                 _("primary[con]"),
             ),
             "y": (
-                "_raw_patro_surname(raw_data['surname_list'])",
+                lambda data: _raw_patro_surname(data["surname_list"]),
                 "patronymic",
                 _("patronymic"),
             ),
             "0y": (
-                "_raw_patro_prefix_only(raw_data['surname_list'])",
+                lambda data: _raw_patro_prefix_only(data["surname_list"]),
                 "patronymic[pre]",
                 _("patronymic[pre]"),
             ),
             "1y": (
-                "_raw_patro_surname_only(raw_data['surname_list'])",
+                lambda data: _raw_patro_surname_only(data["surname_list"]),
                 "patronymic[sur]",
                 _("patronymic[sur]"),
             ),
             "2y": (
-                "_raw_patro_conn_only(raw_data['surname_list'])",
+                lambda data: _raw_patro_conn_only(data["surname_list"]),
                 "patronymic[con]",
                 _("patronymic[con]"),
             ),
             "o": (
-                "_raw_nonpatro_surname(raw_data['surname_list'])",
+                lambda data: _raw_nonpatro_surname(data["surname_list"]),
                 "notpatronymic",
                 _("notpatronymic"),
             ),
             "r": (
-                "_raw_nonprimary_surname(raw_data['surname_list'])",
+                lambda data: _raw_nonprimary_surname(data["surname_list"]),
                 "rest",
                 _("rest", "Remaining names"),
             ),
             "p": (
-                "_raw_prefix_surname(raw_data['surname_list'])",
+                lambda data: _raw_prefix_surname(data["surname_list"]),
                 "prefix",
                 _("prefix"),
             ),
             "q": (
-                "_raw_single_surname(raw_data['surname_list'])",
+                lambda data: _raw_single_surname(data["surname_list"]),
                 "rawsurnames",
                 _("rawsurnames"),
             ),
-            "n": ("raw_data['nick']", "nickname", _("nickname")),
-            "g": ("raw_data['famnick']", "familynick", _("familynick")),
+            "n": (lambda data: data["nick"], "nickname", _("nickname")),
+            "g": (lambda data: data["famnick"], "familynick", _("familynick")),
         }
-        args = "raw_data"
-        return self._make_fn(format_str, d, args, strict=strict)
+        return self._make_fn(format_str, fields, strict=strict)
 
     def _gen_cooked_func(self, format_str: str, *, strict: bool = False) -> Callable:
-        """The job of building the name from a format string is rather
-        expensive and it is called lots and lots of times. So it is worth
-        going to some length to optimise it as much as possible.
+        """Adapt live names to the same field and punctuation rules as raw data."""
+        render = self._gen_raw_func(format_str, strict=strict)
 
-        This method constructs a new function that is specifically written
-        to format a name given a particular format string. This is worthwhile
-        because the format string itself rarely changes, so by caching the new
-        function and calling it directly when asked to format a name to the
-        same format string again we can be as quick as possible.
+        def format_name(
+            first: str,
+            raw_surname_list: list[dict[str, Any]],
+            suffix: str,
+            title: str,
+            call: str,
+            nick: str,
+            famnick: str,
+        ) -> str:
+            """Supply the seven fields expected by the native name formatter."""
+            return render(
+                {
+                    "first_name": first,
+                    "surname_list": raw_surname_list,
+                    "suffix": suffix,
+                    "title": title,
+                    "call": call,
+                    "nick": nick,
+                    "famnick": famnick,
+                }
+            )
 
-        The new function is of the form::
-
-        def fn(first, raw_surname_list, suffix, title, call, nick, famnick):
-            return "%s %s" % (first,suffix)
-
-        Specific symbols for parts of a name are defined (keywords given):
-        't' : title = title
-        'f' : given = given (first names)
-        'l' : surname = full surname (lastname)
-        'c' : call = callname
-        'x' : common = nick name, call, or otherwise first first name (common name)
-        'i' : initials = initials of the first names
-        'm' : primary = primary surname (main)
-        '0m': primary[pre]= prefix primary surname (main)
-        '1m': primary[sur]= surname primary surname (main)
-        '2m': primary[con]= connector primary surname (main)
-        'y' : patronymic = pa/matronymic surname (father/mother) - assumed unique
-        '0y': patronymic[pre] = prefix      "
-        '1y': patronymic[sur] = surname     "
-        '2y': patronymic[con] = connector   "
-        'o' : notpatronymic = surnames without pa/matronymic and primary
-        'r' : rest = non primary surnames
-        'p' : prefix = list of all prefixes
-        'q' : rawsurnames = surnames without prefixes and connectors
-        's' : suffix = suffix
-        'n' : nickname = nick name
-        'g' : familynick = family nick name
-
-        """
-
-        # we need the names of each of the variables or methods that are
-        # called to fill in each format flag.
-        # Dictionary is "code": ("expression", "keyword", "i18n-keyword")
-        d = {
-            "t": ("title", "title", _("title", "Person")),
-            "f": ("first", "given", _("given")),
-            "l": ("_raw_full_surname(raw_surname_list)", "surname", _("surname")),
-            "s": ("suffix", "suffix", _("suffix")),
-            "c": ("call", "call", _("call", "Name")),
-            "x": (
-                "(nick or call or first.split(' ')[0])",
-                "common",
-                _("common", "Name"),
-            ),
-            "i": (
-                "''.join([word[0] +'.' for word in ('. ' + first).split()][1:])",
-                "initials",
-                _("initials"),
-            ),
-            "m": (
-                "_raw_primary_surname(raw_surname_list)",
-                "primary",
-                _("primary", "Name"),
-            ),
-            "0m": (
-                "_raw_primary_prefix_only(raw_surname_list)",
-                "primary[pre]",
-                _("primary[pre]"),
-            ),
-            "1m": (
-                "_raw_primary_surname_only(raw_surname_list)",
-                "primary[sur]",
-                _("primary[sur]"),
-            ),
-            "2m": (
-                "_raw_primary_conn_only(raw_surname_list)",
-                "primary[con]",
-                _("primary[con]"),
-            ),
-            "y": (
-                "_raw_patro_surname(raw_surname_list)",
-                "patronymic",
-                _("patronymic"),
-            ),
-            "0y": (
-                "_raw_patro_prefix_only(raw_surname_list)",
-                "patronymic[pre]",
-                _("patronymic[pre]"),
-            ),
-            "1y": (
-                "_raw_patro_surname_only(raw_surname_list)",
-                "patronymic[sur]",
-                _("patronymic[sur]"),
-            ),
-            "2y": (
-                "_raw_patro_conn_only(raw_surname_list)",
-                "patronymic[con]",
-                _("patronymic[con]"),
-            ),
-            "o": (
-                "_raw_nonpatro_surname(raw_surname_list)",
-                "notpatronymic",
-                _("notpatronymic"),
-            ),
-            "r": (
-                "_raw_nonprimary_surname(raw_surname_list)",
-                "rest",
-                _("rest", "Remaining names"),
-            ),
-            "p": ("_raw_prefix_surname(raw_surname_list)", "prefix", _("prefix")),
-            "q": (
-                "_raw_single_surname(raw_surname_list)",
-                "rawsurnames",
-                _("rawsurnames"),
-            ),
-            "n": ("nick", "nickname", _("nickname")),
-            "g": ("famnick", "familynick", _("familynick")),
-        }
-        args = "first,raw_surname_list,suffix,title,call,nick,famnick"
-        return self._make_fn(format_str, d, args, strict=strict)
+        return format_name
 
     def validate_format(self, name: Name, format_str: str) -> str:
         """Preview a complete draft without caching an error fallback function."""
         if not format_str.strip():
             raise NameDisplayError(_("Enter a name format."))
         function = self._gen_cooked_func(format_str, strict=True)
-        self._gen_raw_func(format_str, strict=True)
         try:
             return function(
                 name.first_name,
@@ -1188,141 +1043,68 @@ class NameDisplay:
     def _make_fn(
         self,
         format_str: str,
-        d: dict[str, tuple[str, str, str]],
-        args: str,
+        fields: dict[str, tuple[NameField, str, str]],
         *,
         strict: bool = False,
-    ) -> Callable:
-        """
-        Create the name display function and handles dependent punctuation.
-        """
-        # d is a dict: dict[code] = (expr, word, translated word)
+    ) -> NameField:
+        """Bind a name template to known readers without compiling profile text."""
+        if not (len(format_str) > 2 and format_str[0] == format_str[-1] == '"'):
+            for keywords in (
+                [(code, field[2]) for code, field in fields.items()],
+                [(code, field[1]) for code, field in fields.items()],
+            ):
+                keywords.sort(key=lambda item: (len(item[1]), item[1]), reverse=True)
+                for code, keyword in keywords:
+                    format_str = format_str.replace(keyword, "%" + code)
+                    format_str = format_str.replace(keyword.title(), "%" + code)
+                    format_str = format_str.replace(keyword.upper(), "%" + code.upper())
 
-        # First, go through and do internationalization-based
-        # key-word replacement. Just replace ikeywords with
-        # %codes (ie, replace "irstnamefay" with "%f", and
-        # "IRSTNAMEFAY" for %F)
-
-        if len(format_str) > 2 and format_str[0] == format_str[-1] == '"':
-            pass
-        else:
-            d_keys = [(code, _tuple[2]) for code, _tuple in d.items()]
-            d_keys.sort(
-                key=_make_cmp_key, reverse=True
-            )  # reverse on length and by ikeyword
-            for code, ikeyword in d_keys:
-                exp, keyword, ikeyword = d[code]
-                format_str = format_str.replace(ikeyword, "%" + code)
-                format_str = format_str.replace(ikeyword.title(), "%" + code)
-                format_str = format_str.replace(ikeyword.upper(), "%" + code.upper())
-        # Next, go through and do key-word replacement.
-        # Just replace keywords with
-        # %codes (ie, replace "firstname" with "%f", and
-        # "FIRSTNAME" for %F)
-        if len(format_str) > 2 and format_str[0] == format_str[-1] == '"':
-            pass
-        else:
-            d_keys = [(code, _tuple[1]) for code, _tuple in d.items()]
-            d_keys.sort(
-                key=_make_cmp_key, reverse=True
-            )  # reverse sort on length and by keyword
-            # if in double quotes, just use % codes
-            for code, keyword in d_keys:
-                exp, keyword, ikeyword = d[code]
-                format_str = format_str.replace(keyword, "%" + code)
-                format_str = format_str.replace(keyword.title(), "%" + code)
-                format_str = format_str.replace(keyword.upper(), "%" + code.upper())
-        # Get lower and upper versions of codes:
-        codes = list(d.keys()) + [c.upper() for c in d]
-        # Next, list out the matching patterns:
-        # If it starts with "!" however, treat the punctuation verbatim:
-        if len(format_str) > 0 and format_str[0] == "!":
-            patterns = [
-                "%(" + ("|".join(codes)) + ")",  # %s
-            ]
+        codes = "|".join((*fields, *(code.upper() for code in fields)))
+        flag = f"%({codes})"
+        patterns = ["%%", flag]
+        if format_str.startswith("!"):
             format_str = format_str[1:]
         else:
-            patterns = [
-                ',\\W*"%(' + ("|".join(codes)) + ')"',  # ,\W*"%s"
-                ",\\W*\\(%(" + ("|".join(codes)) + ")\\)",  # ,\W*(%s)
-                ",\\W*%(" + ("|".join(codes)) + ")",  # ,\W*%s
-                '"%(' + ("|".join(codes)) + ')"',  # "%s"
-                "_%(" + ("|".join(codes)) + ")_",  # _%s_
-                "\\(%(" + ("|".join(codes)) + ")\\)",  # (%s)
-                "%(" + ("|".join(codes)) + ")",  # %s
+            patterns[1:1] = [
+                rf',[^\w%]*"{flag}"',
+                rf",[^\w%]*\({flag}\)",
+                rf",[^\w%]*{flag}",
+                f'"{flag}"',
+                f"_{flag}_",
+                rf"\({flag}\)",
             ]
-        new_fmt = format_str
+        readers: list[tuple[NameField, bool, str, str]] = []
 
-        # replace the specific format string flags with a
-        # flag that works in standard python format strings.
-        new_fmt = re.sub("|".join(patterns), "%s", new_fmt)
+        def cb_bind(match: re.Match[str]) -> str:
+            """Keep dependent punctuation only when the requested field has text."""
+            token = match.group()
+            if token == "%%":
+                return token
+            code = next(part for part in match.groups() if part is not None)
+            prefix, suffix = token.split("%" + code)
+            readers.append((fields[code.lower()][0], code.isupper(), prefix, suffix))
+            return "%s"
 
-        # replace special meaning codes we need to have verbatim in output
-        if len(new_fmt) > 2 and new_fmt[0] == new_fmt[-1] == '"':
-            new_fmt = new_fmt.replace("\\", r"\\")
-            new_fmt = new_fmt[1:-1].replace('"', r"\"")
-        else:
-            new_fmt = new_fmt.replace("\\", r"\\")
-            new_fmt = new_fmt.replace('"', '\\"')
-
-        # find each format flag in the original format string
-        # for each one we find the variable name that is needed to
-        # replace it and add this to a list. This list will be used to
-        # generate the replacement tuple.
-
-        # This compiled pattern should match all of the format codes.
-        pat = re.compile("|".join(patterns))
-        param: tuple[str, ...] = ()
-        mat = pat.search(format_str)
-        while mat:
-            match_pattern = mat.group(0)  # the matching pattern
-            # prefix, code, suffix:
-            p, code, s = re.split("%(.)", match_pattern)
-            if code in "0123456789":
-                code = code + s[0]
-                s = s[1:]
-            field = d[code.lower()][0]
-            if code.isupper():
-                field += ".upper()"
-            if p == "" and s == "":
-                param = param + (field,)
-            else:
-                param = param + ("ifNotEmpty(%s,'%s','%s')" % (field, p, s),)
-            mat = pat.search(format_str, mat.end())
-        s = """
-def fn(%s):
-    def ifNotEmpty(str,p,s):
-        if str == '':
-            return ''
-        else:
-            return p + str + s
-    return cleanup_name("%s" %% (%s))""" % (
-            args,
-            new_fmt,
-            ",".join(param),
-        )
-        try:
-            result: dict[str, Callable[..., str]] = {}
-            exec(s, globals(), result)
-            return result["fn"]
-        except SyntaxError as error:
+        template = re.sub("|".join(patterns), cb_bind, format_str)
+        if len(template) > 2 and template[0] == template[-1] == '"':
+            template = template[1:-1]
+        if "%" in re.sub("%%|%s", "", template):
             if strict:
-                raise NameDisplayError(
-                    _("Invalid or incomplete format definition.")
-                ) from error
-            LOG.error(
-                "Wrong name format string %s\n"
-                "ERROR, Edit Name format in Preferences->Display to correct\n"
-                + _("Wrong name format string %s")
-                + "\nERROR, Edit Name format in Preferences->Display to correct",
-                new_fmt,
-                new_fmt,
-            )
+                raise NameDisplayError(_("Invalid or incomplete format definition."))
+            LOG.warning("Invalid name format in display settings")
+            return lambda data: _("ERROR, Edit Name format in Preferences")
 
-            def errfn(*arg):
-                return _("ERROR, Edit Name format in Preferences")
+        def render(data: dict[str, Any]) -> str:
+            """Render only the fields selected by this cached template."""
+            values = []
+            for reader, uppercase, prefix, suffix in readers:
+                value = reader(data)
+                if uppercase:
+                    value = value.upper()
+                values.append(prefix + value + suffix if value else "")
+            return cleanup_name(template % tuple(values))
 
-            return errfn
+        return render
 
 
 displayer = NameDisplay()

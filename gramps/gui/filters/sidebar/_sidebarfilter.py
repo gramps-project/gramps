@@ -37,6 +37,7 @@ from gramps.gen.filters import reload_custom_filters
 
 _ = glocale.translation.gettext
 from bisect import insort_left
+from gi.repository import Atk
 from gi.repository import Gdk
 from gi.repository import Gtk
 from gi.repository import Pango
@@ -80,6 +81,7 @@ class SidebarFilter(DbGUIElement):
             _("This updates the view with the current filter parameters.")
         )
         self.clear_btn = Gtk.Button()
+        self.clear_btn.get_accessible().set_name(_("Reset filter fields"))
         self.clear_btn.set_tooltip_text(
             _(
                 "This resets the filter parameters to empty state.  The 'Find' "
@@ -87,7 +89,7 @@ class SidebarFilter(DbGUIElement):
                 "defaults."
             )
         )
-        self.define_filter_btn = Gtk.Button(_("Define filter"))
+        self.define_filter_btn = Gtk.Button(label=_("Define filter"))
         self.define_filter_btn.set_tooltip_text(
             _(
                 "This opens a dialog to add a new custom filter "
@@ -97,7 +99,13 @@ class SidebarFilter(DbGUIElement):
 
         self.msg_label = Gtk.Label()
         self.msg_label.set_halign(Gtk.Align.START)
-        self.msg_label.set_margin_left(12)
+        self.msg_label.set_margin_start(12)
+        self.msg_label.set_margin_end(12)
+        self.msg_label.set_line_wrap(True)
+        self.msg_label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        self.msg_label.set_max_width_chars(36)
+        self.msg_label.set_selectable(True)
+        self.msg_label.get_accessible().set_role(Atk.Role.STATUSBAR)
 
         self._init_interface()
         uistate.connect("filters-changed", self.on_filters_changed)

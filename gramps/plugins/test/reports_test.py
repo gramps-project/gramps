@@ -19,12 +19,14 @@
 #
 
 import unittest
+import datetime
 import os
 import shutil
 
 from gramps.test.test_util import Gramps
 from gramps.gen.user import User
 from gramps.gen.const import TEST_DIR
+from gramps.plugins.lib.libholiday import _Element, _Holidays
 
 # ddir = os.path.dirname(__file__)
 # example = os.path.join(ddir, "..", "..", "..",
@@ -34,6 +36,46 @@ from gramps.gen.const import TEST_DIR
 example = os.path.join(TEST_DIR, "data.gramps")
 
 TREE_NAME = "Test_reporttest"
+
+
+class CalendarRuleTest(unittest.TestCase):
+    def setUp(self) -> None:
+        """Build a small local calendar independent of the installed language."""
+        self.calendar = _Holidays(_Element("calendar", {}))
+
+    def test_moving_dates_across_years(self) -> None:
+        """Recompute both forms of the Easter selector without mutating rules."""
+        self.calendar.dates = [
+            {"value": "> easter(y)", "name": "First", "offset": "", "if": ""},
+            {"value": "easter(y)", "name": "Second", "offset": "49", "if": ""},
+        ]
+        self.assertEqual(
+            self.calendar.check_date(datetime.date(2024, 3, 31)), ["First"]
+        )
+        self.assertEqual(
+            self.calendar.check_date(datetime.date(2025, 4, 20)), ["First"]
+        )
+        self.assertEqual(
+            self.calendar.check_date(datetime.date(2025, 6, 8)), ["Second"]
+        )
+
+    def test_predicates_and_invalid_neighbours(self) -> None:
+        """Compare original and observed weekdays and retain other valid rules."""
+        self.calendar.dates = [
+            {"value": "> unknown(y)", "name": "Unknown", "offset": "", "if": ""},
+            {"value": "*/2/29", "name": "Leap", "offset": "", "if": ""},
+            {"value": "*/1/1", "name": "Invalid", "offset": "", "if": "str(y)"},
+            {
+                "value": "*/1/1",
+                "name": "Observed",
+                "offset": "workday",
+                "if": "dow(y,m,d) > 5 and date.weekday() == 0 and not(y >= 2024)",
+            },
+        ]
+        with self.assertLogs(level="WARNING") as warnings:
+            results = list(self.calendar.occurrences(2023))
+        self.assertEqual(len(warnings.records), 2)
+        self.assertEqual(results, [(datetime.date(2023, 1, 2), "Observed")])
 
 
 class ReportControl:

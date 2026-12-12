@@ -25,6 +25,17 @@ tasks, current view and inspector. **Ctrl+Shift+F6** moves backwards. Hidden
 panels are skipped. I use **Keyboard shortcuts** to check the actual keys if
 another command already uses one of these combinations.
 
+Filter messages wrap in narrow panels. I can select and copy the message.
+**Reset** clears the fields; **Find** applies them. If a custom filter cannot
+load, I keep the original library, check for a missing add-on or invalid rule
+and reopen it before saving changes. I preview a name format in Preferences
+before saving it. ``%%`` displays a percent sign.
+
+Before running **Check and Repair**, I back up the tree. The repair counts
+removed duplicate family links, keeping the first link in its original order.
+It can also convert legacy source references attached to media into citations.
+I review the report before continuing to edit the tree.
+
 If a media copy is saved but the display cannot refresh, I reopen the record
 instead of making another copy. If a graph renderer fails, I check the error
 before using an existing output file: it may still be my earlier report.

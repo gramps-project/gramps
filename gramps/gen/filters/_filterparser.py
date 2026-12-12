@@ -22,10 +22,8 @@
 # Standard Python modules
 #
 # -------------------------------------------------------------------------
+import logging
 from xml.sax import handler
-from ..const import GRAMPS_LOCALE as glocale
-
-_ = glocale.translation.gettext
 
 # -------------------------------------------------------------------------
 #
@@ -34,6 +32,29 @@ _ = glocale.translation.gettext
 # -------------------------------------------------------------------------
 from ._genericfilter import GenericFilterFactory
 from . import rules
+
+LOG = logging.getLogger(__name__)
+
+
+def resolve_rule(namespace: str, saved_name: str) -> type[rules.Rule] | None:
+    """Look up historical names and registered rules without evaluating XML."""
+    if saved_name in old_names_2_class:
+        return old_names_2_class[saved_name]
+    parts = saved_name.split(".")
+    if not all(part.isidentifier() for part in parts):
+        return None
+    name = parts[-1]
+    if name.startswith("__"):
+        return None
+    module = vars(rules).get(namespace.lower())
+    if module is None:
+        return None
+    candidate = vars(module).get(name)
+    if candidate is None and parts[:-1] == ["rules"]:
+        candidate = vars(rules).get(name)
+    if isinstance(candidate, type) and issubclass(candidate, rules.Rule):
+        return candidate
+    return None
 
 
 # -------------------------------------------------------------------------
@@ -101,29 +122,10 @@ class FilterParser(handler.ContentHandler):
             else:
                 self.use_case = False
             save_name = attrs["class"]
-            if save_name in old_names_2_class:
-                self.r = old_names_2_class[save_name]
-            else:
-                try:
-                    # First try to use fully qualified name
-                    exec("self.r = %s" % save_name)
-                except (ImportError, NameError, AttributeError):
-                    # Now try to use name from rules.namespace
-                    mc_match = save_name.split(".")
-                    last_name = mc_match[-1]
-                    try:
-                        exec(
-                            "self.r = rules.%s.%s" % (self.namespace.lower(), last_name)
-                        )
-                    except (ImportError, NameError, AttributeError):
-                        print(
-                            "ERROR: Filter rule '%s' in "
-                            "filter '%s' not found!" % (save_name, self.f.get_name())
-                        )
-                        self.r = None
-                        self.errors.append(save_name)
-                        return
             self.a = []
+            self.r = resolve_rule(self.namespace, save_name)
+            if self.r is None:
+                self.errors.append(save_name)
         elif tag == "arg":
             self.a.append(attrs["value"])
 
@@ -133,38 +135,18 @@ class FilterParser(handler.ContentHandler):
                 self.__upgrade()
             if len(self.r.labels) < len(self.a):
                 self.errors.append(self.r.__name__)
-                print(
-                    _(
-                        "WARNING: Too many arguments in filter '%s'!\n"
-                        "Trying to load with subset of arguments."
-                    )
-                    % self.f.get_name()
-                )
+                LOG.warning("Too many arguments for custom filter rule")
                 nargs = len(self.r.labels)
                 rule = self.r(self.a[0:nargs], self.use_regex, self.use_case)
                 self.f.add_rule(rule)
             else:
                 if len(self.r.labels) > len(self.a):
-                    print(
-                        _(
-                            "WARNING: Too few arguments in filter '%s'!\n"
-                            "         Trying to load anyway in the hope this "
-                            "will be upgraded."
-                        )
-                        % self.f.get_name()
-                    )
+                    LOG.warning("Too few arguments for custom filter rule")
                 try:
                     rule = self.r(self.a, self.use_regex, self.use_case)
-                except AssertionError as msg:
+                except AssertionError:
                     self.errors.append(self.r.__name__)
-                    print(msg)
-                    print(
-                        _(
-                            "ERROR: filter %s could not be correctly loaded. "
-                            "Edit the filter!"
-                        )
-                        % self.f.get_name()
-                    )
+                    LOG.warning("Could not load custom filter rule")
                     return
 
                 self.f.add_rule(rule)

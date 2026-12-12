@@ -32,7 +32,11 @@ from unittest.mock import Mock, patch
 # -------------------------------------------------------------------------
 # GTK/Gnome modules
 # -------------------------------------------------------------------------
-from gi.repository import Gtk
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Atk", "1.0")
+from gi.repository import Atk, Gtk, Pango
 
 # -------------------------------------------------------------------------
 # Gramps modules
@@ -107,6 +111,15 @@ class SidebarFilterTaskTest(unittest.TestCase):
         ):
             with self.subTest(kind=kind):
                 form = self.form(kind)
+                self.assertTrue(form.clear_btn.get_accessible().get_name())
+                self.assertEqual(
+                    form.msg_label.get_accessible().get_role(), Atk.Role.STATUSBAR
+                )
+                self.assertTrue(form.msg_label.get_selectable())
+                self.assertTrue(form.msg_label.get_line_wrap())
+                self.assertEqual(
+                    form.msg_label.get_line_wrap_mode(), Pango.WrapMode.WORD_CHAR
+                )
                 form.filter_id.set_text("draft <&> " + kind)
                 state = form.capture_task_state()
                 form.filter_id.set_text("different task")

@@ -65,6 +65,7 @@ _ = glocale.translation.gettext
 ngettext = glocale.translation.ngettext  # else "nearby" comments are ignored
 from gramps.gen.lib import (
     Citation,
+    Date,
     Event,
     EventRoleType,
     EventType,
@@ -94,6 +95,18 @@ from gramps.gui.dialog import OkDialog, MissingMediaDialog
 from gramps.gen.display.name import displayer as _nd
 from gramps.gui.glade import Glade
 from gramps.gen.errors import HandleError
+from gramps.gen.types import (
+    AnyHandle,
+    CitationHandle,
+    FamilyGrampsID,
+    FamilyHandle,
+    MediaHandle,
+    NoteHandle,
+    PersonHandle,
+    PrimaryObjectHandle,
+    SourceHandle,
+    TagHandle,
+)
 
 LOG = logging.getLogger(__name__)
 
@@ -238,14 +251,14 @@ class Check(tool.BatchTool):
         if self.fail:
             return
         cli = uistate is None
-        progress_factory = ProgressMeter
+        progress_factory: Callable[..., object] = ProgressMeter
         if uistate:
             from gramps.gui.utils import ProgressMeter as PM
 
             progress_factory = PM
 
-        self._progress = []
-        self._cleanup_errors = []
+        self._progress: list[RepairProgress] = []
+        self._cleanup_errors: list[str] = []
         self._signals_owned = False
         self._repair_entered = False
         self._repair_body_complete = False
@@ -380,6 +393,8 @@ class Check(tool.BatchTool):
         elif self._repair_confirmed and not failure and not self._cleanup_errors:
             try:
                 self._require_original_tree()
+                if checker is None:
+                    raise RuntimeError(_("The repair report is unavailable."))
                 errors = checker.build_report(uistate)
                 if not errors:
                     return
@@ -432,6 +447,7 @@ class Check(tool.BatchTool):
         checker.check_person_references()
         checker.check_family_references()
         checker.check_place_references()
+        checker.check_media_sourceref()
         checker.check_source_references()
         checker.check_citation_references()
         checker.check_media_references()
@@ -439,7 +455,6 @@ class Check(tool.BatchTool):
         checker.check_note_references()
         checker.check_tag_references()
         checker.check_checksum()
-        checker.check_media_sourceref()
         checker.check_note_links()
         checker.check_backlinks()
         checker.fix_duplicated_event_role_names()
@@ -615,30 +630,30 @@ class CheckIntegrity:
         self.trans = trans
         self._require_owner = require_owner
         self.reference_maps_rebuilt = False
-        self.bad_photo = []
-        self.replaced_photo = []
-        self.removed_photo = []
-        self.empty_family = []
-        self.broken_links = []
-        self.duplicate_links = []
-        self.broken_parent_links = []
-        self.fam_rel = []
-        self.invalid_events = set()
-        self.invalid_birth_events = set()
-        self.invalid_death_events = set()
-        self.invalid_person_references = set()
-        self.invalid_family_references = set()
-        self.invalid_place_references = set()
-        self.invalid_source_references = set()
-        self.invalid_citation_references = set()
-        self.invalid_repo_references = set()
-        self.invalid_media_references = set()
-        self.invalid_note_references = set()
-        self.invalid_tag_references = set()
-        self.invalid_dates = []
-        self.removed_name_format = []
-        self.empty_objects = defaultdict(list)
-        self.replaced_sourceref = []
+        self.bad_photo: list[MediaHandle] = []
+        self.replaced_photo: list[MediaHandle] = []
+        self.removed_photo: list[MediaHandle] = []
+        self.empty_family: list[FamilyGrampsID] = []
+        self.broken_links: list[tuple[PersonHandle, FamilyHandle]] = []
+        self.duplicate_links: list[tuple[PersonHandle, FamilyHandle]] = []
+        self.broken_parent_links: list[tuple[PersonHandle, FamilyHandle]] = []
+        self.fam_rel: list[FamilyHandle] = []
+        self.invalid_events: set[PersonHandle | FamilyHandle] = set()
+        self.invalid_birth_events: set[PersonHandle] = set()
+        self.invalid_death_events: set[PersonHandle] = set()
+        self.invalid_person_references: set[PersonHandle] = set()
+        self.invalid_family_references: set[PersonHandle] = set()
+        self.invalid_place_references: set[PrimaryObjectHandle] = set()
+        self.invalid_source_references: set[CitationHandle] = set()
+        self.invalid_citation_references: set[CitationHandle] = set()
+        self.invalid_repo_references: set[SourceHandle] = set()
+        self.invalid_media_references: set[MediaHandle] = set()
+        self.invalid_note_references: set[NoteHandle] = set()
+        self.invalid_tag_references: set[TagHandle] = set()
+        self.invalid_dates: list[Date] = []
+        self.removed_name_format: list[PersonHandle] = []
+        self.empty_objects: defaultdict[str, list[AnyHandle]] = defaultdict(list)
+        self.replaced_sourceref: list[SourceHandle] = []
         self.place_errors = 0
         self.duplicated_gramps_ids = 0
         self.bad_backlinks = 0
@@ -776,7 +791,8 @@ class CheckIntegrity:
         if len(self.removed_name_format) == 0:
             logging.info("    OK: no invalid name formats found found")
 
-    def cleanup_duplicate_spouses(self):
+    def cleanup_duplicate_spouses(self) -> None:
+        """Keep first occurrences in family order and count only removed links."""
         self.progress.set_pass(
             _("Looking for duplicate spouses"), self.db.get_number_of_people()
         )
@@ -786,13 +802,14 @@ class CheckIntegrity:
         for handle in self.db.get_person_handles():
             pers = self.db.get_person_from_handle(handle)
             splist = pers.get_family_handle_list()
-            if len(splist) != len(set(splist)):
-                new_list = []
-                for value in splist:
-                    if value not in new_list:
-                        new_list.append(value)
-                        self.duplicate_links.append((handle, value))
-                pers.set_family_handle_list(new_list)
+            unique: dict[FamilyHandle, None] = {}
+            for value in splist:
+                if value in unique:
+                    self.duplicate_links.append((handle, value))
+                else:
+                    unique[value] = None
+            if len(unique) != len(splist):
+                pers.set_family_handle_list(list(unique))
                 self.db.commit_person(pers, self.trans)
             self.progress.step()
 
@@ -2080,7 +2097,7 @@ class CheckIntegrity:
 
     def check_citation_references(self):
         """Looking for citation reference problems"""
-        known_handles = self.db.get_citation_handles()
+        known_handles = set(self.db.get_citation_handles())
 
         total = (
             self.db.get_number_of_people()
@@ -2248,7 +2265,7 @@ class CheckIntegrity:
 
     def check_media_references(self):
         """Looking for media object reference problems"""
-        known_handles = self.db.get_media_handles(False)
+        known_handles = set(self.db.get_media_handles(False))
 
         total = (
             self.db.get_number_of_people()
@@ -2378,7 +2395,7 @@ class CheckIntegrity:
         if missing_references:
             self.db.add_note(self.explanation, self.trans, set_gid=True)
 
-        known_handles = self.db.get_note_handles()
+        known_handles = set(self.db.get_note_handles())
 
         total = (
             self.db.get_number_of_people()
@@ -2538,7 +2555,7 @@ class CheckIntegrity:
 
     def check_tag_references(self):
         """Looking for tag reference problems"""
-        known_handles = self.db.get_tag_handles()
+        known_handles = set(self.db.get_tag_handles())
 
         total = (
             self.db.get_number_of_people()
@@ -2687,7 +2704,7 @@ class CheckIntegrity:
         if len(self.invalid_tag_references) == 0:
             logging.info("   OK: no tag reference problems found")
 
-    def check_media_sourceref(self):
+    def check_media_sourceref(self) -> None:
         """
         This repairs a problem with database upgrade from database schema
         version 15 to 16. Mediarefs on source primary objects can contain
@@ -2712,13 +2729,17 @@ class CheckIntegrity:
                     # Either citation_handle is a handle, in which case it has
                     # been converted, or it is a 6-tuple, in which case it now
                     # needs to be converted.
-                    if len(citation_handle) == 6:
-                        if len(citation_handle) == 6:
-                            sourceref = citation_handle
-                        else:
-                            sourceref = eval(citation_handle)
+                    if (
+                        isinstance(citation_handle, (tuple, list))
+                        and len(citation_handle) == 6
+                    ):
+                        sourceref = citation_handle
                         new_citation = Citation()
-                        new_citation.set_date_object(sourceref[0])
+                        date = sourceref[0]
+                        if isinstance(date, (tuple, list)):
+                            date = Date().unserialize(date)
+                        if date is not None:
+                            new_citation.set_date_object(date)
                         new_citation.set_privacy(sourceref[1])
                         new_citation.set_note_list(sourceref[2])
                         new_citation.set_confidence_level(sourceref[3])
@@ -2745,7 +2766,7 @@ class CheckIntegrity:
                 source.set_media_list(new_media_ref_list)
                 self.db.commit_source(source, self.trans)
 
-        if len(self.replaced_sourceref) > 0:
+        if not self.replaced_sourceref:
             logging.info("    OK: no broken source citations on mediarefs " "found")
 
     def fix_duplicated_grampsid(self):
@@ -3166,6 +3187,7 @@ class CheckIntegrity:
             + name_format
             + empty_objs
             + invalid_dates
+            + replaced_sourcerefs
             + source_references
             + dup_gramps_ids
             + self.bad_backlinks

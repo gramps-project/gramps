@@ -479,7 +479,7 @@ class ProgenOptions(ManagedWindow):
         """The menu name"""
         return (_("Main window"), _("Import Pro-Gen"))
 
-    def _display(self):
+    def _display(self) -> None:
         """organize Glade 'Import Pro-Gen' window"""
 
         # get the main window from glade
@@ -492,17 +492,15 @@ class ProgenOptions(ManagedWindow):
         # Text for Source / Citation objects
         for obj in ("source_btn", "citation_btn"):
             widget = self.glade.get_object("imp_%s" % obj)
-            set_import = eval("self.imp_values.%s.set_value" % obj)
-            get_import = eval("self.imp_values.%s.get_value" % obj)
+            field = getattr(self.imp_values, obj)
             self.import_methods[obj] = MonitoredCheckbox(
-                widget, widget, set_import, get_import, self.dbase.readonly
+                widget, widget, field.set_value, field.get_value, self.dbase.readonly
             )
         for obj in ("source_title", "source_attr", "citation_page", "citation_attr"):
             widget = self.glade.get_object("imp_%s" % obj)
-            set_import = eval("self.imp_values.%s.set_entry" % obj)
-            get_import = eval("self.imp_values.%s.get_entry" % obj)
+            field = getattr(self.imp_values, obj)
             self.import_methods[obj] = MonitoredEntry(
-                widget, set_import, get_import, self.dbase.readonly
+                widget, field.set_entry, field.get_entry, self.dbase.readonly
             )
         widget = self.glade.get_object("imp_citation_conf")
         self.import_methods["conf"] = MonitoredMenu(
@@ -519,23 +517,20 @@ class ProgenOptions(ManagedWindow):
             self.dbase.readonly,
         )
         widget = self.glade.get_object("imp_source_priv")
-        get_import = eval("self.imp_values.source_priv")
         self.import_methods["source_priv"] = PrivacyButton(
-            widget, get_import, self.dbase.readonly
+            widget, self.imp_values.source_priv, self.dbase.readonly
         )
         widget = self.glade.get_object("imp_citation_priv")
-        get_import = eval("self.imp_values.citation_priv")
         self.import_methods["citation_priv"] = PrivacyButton(
-            widget, get_import, self.dbase.readonly
+            widget, self.imp_values.citation_priv, self.dbase.readonly
         )
 
         # Text (w. Defaults) for Tags
         for obj in ("text", "fname"):
             widget = self.glade.get_object("tag_default_%s" % obj)
-            set_import = eval("self.default_values.%s.set_entry" % obj)
-            get_import = eval("self.default_values.%s.get_entry" % obj)
+            field = getattr(self.default_values, obj)
             self.default_methods[obj] = MonitoredEntry(
-                widget, set_import, get_import, self.dbase.readonly
+                widget, field.set_entry, field.get_entry, self.dbase.readonly
             )
         date = Today()
         datebase = DateBase()
@@ -583,20 +578,18 @@ class ProgenOptions(ManagedWindow):
         for obj in libprogen.PRIMOBJECTS:
             # populate pirm. Object buttons with values
             widget = self.glade.get_object("prim_%s_btn" % obj)
-            set_import = eval("self.primobj_values['%s'].set_value" % obj)
-            get_import = eval("self.primobj_values['%s'].get_value" % obj)
+            field = self.primobj_values[obj]
             self.primobj_methods[obj] = MonitoredCheckbox(
-                widget, widget, set_import, get_import, self.dbase.readonly
+                widget, widget, field.set_value, field.get_value, self.dbase.readonly
             )
 
         # button's for miscallaneous option's
         for obj in libprogen.OPTOBJECTS:
             # populate option buttons with values
             widget = self.glade.get_object("opt_%s_btn" % obj)
-            set_import = eval("self.option_values['%s'].set_value" % obj)
-            get_import = eval("self.option_values['%s'].get_value" % obj)
+            field = self.option_values[obj]
             self.option_methods[obj] = MonitoredCheckbox(
-                widget, widget, set_import, get_import, self.dbase.readonly
+                widget, widget, field.set_value, field.get_value, self.dbase.readonly
             )
 
         # connect signals
