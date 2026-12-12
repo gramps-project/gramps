@@ -46,19 +46,24 @@ drag_dest_set(Gtk.DestDefaults.ALL,
 
 # -------------------------------------------------------------------------
 #
-# set up logging
+# Standard Python modules
 #
 # -------------------------------------------------------------------------
-import logging
+from __future__ import annotations
+
 import pickle
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
+# -------------------------------------------------------------------------
+# GTK/Gnome modules
+# -------------------------------------------------------------------------
+from gi.repository import Gdk, Gtk
+
+# -------------------------------------------------------------------------
+# Gramps modules
+# -------------------------------------------------------------------------
+from gramps.gen.lib.serialize import read_native_value
 from gramps.gen.types import AnyHandle
-
-log = logging.getLogger(".DdTargets")
-
-from gi.repository import Gdk
-from gi.repository import Gtk
 
 
 class _DdType:
@@ -83,31 +88,31 @@ class _DdType:
         self.drag_type = drag_type
         self.atom_drag_type = Gdk.atom_intern(drag_type, False)
         self.target_flags = target_flags
-        self.app_id = app_id or self._calculate_id()
+        self.app_id = self._calculate_id() if app_id is None else app_id
         container.insert(self)
 
-    def _calculate_id(self):
+    def _calculate_id(self) -> int:
         """Return the next available app_id."""
 
         idval = _DdType._APP_ID_OFFSET
         _DdType._APP_ID_OFFSET += 1
         return idval
 
-    def target(self):
+    def target(self) -> Gtk.TargetEntry:
         """
         Return the full target information in the format required by the
         Gtk functions.
         """
         return Gtk.TargetEntry.new(self.drag_type, self.target_flags, self.app_id)
 
-    def target_data(self):
+    def target_data(self) -> list[str | int]:
         """
         Return the target information as a list in the format required by
         Gtk3 functions.
         """
         return [self.drag_type, self.target_flags, self.app_id]
 
-    def target_data_atom(self):
+    def target_data_atom(self) -> list[Gdk.Atom | int]:
         """
         Return the target information as a list in the format required by
         Gtk3 functions.
@@ -118,9 +123,9 @@ class _DdType:
 class _DdTargets:
     """A single class that manages all the drag and drop targets."""
 
-    _instance = None  # Singleton instance
+    _instance: ClassVar[_DdTargets | None] = None
 
-    def __new__(cls):
+    def __new__(cls) -> _DdTargets:
         """Ensure that we never have more than one instance."""
 
         if _DdTargets._instance:
@@ -128,11 +133,12 @@ class _DdTargets:
         _DdTargets._instance = object.__new__(cls)
         return _DdTargets._instance
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Set up the drag and drop targets."""
-
-        self._type_map = {}
-        self._app_id_map = {}
+        if hasattr(self, "_type_map"):
+            return
+        self._type_map: dict[str, _DdType] = {}
+        self._app_id_map: dict[int, _DdType] = {}
 
         self.ADDRESS = _DdType(self, "paddr")
         self.ATTRIBUTE = _DdType(self, "pattr")
@@ -224,7 +230,7 @@ class _DdTargets:
             self.COMPOUND_TEXT,
         )
 
-    def insert(self, dd_type):
+    def insert(self, dd_type: _DdType) -> None:
         """
         Add a target to the lookup lists. These lists are
         used purely for performance reasons.
@@ -233,51 +239,58 @@ class _DdTargets:
         self._type_map[dd_type.drag_type] = dd_type
         self._app_id_map[dd_type.app_id] = dd_type
 
-    def get_dd_type_from_type_name(self, type_name):
-        return self._type_map.get(type_name, None)
+    def get_dd_type_from_type_name(self, type_name: str) -> _DdType | None:
+        """Resolve a target name without registering an unknown target."""
+        return self._type_map.get(type_name)
 
-    def get_dd_type_from_app_id(self, app_id):
-        return self._app_id_map.get(app_id, None)
+    def get_dd_type_from_app_id(self, app_id: int) -> _DdType | None:
+        """Look up a GTK application identifier, including zero."""
+        return self._app_id_map.get(app_id)
 
-    def is_text_type(self, type_name):
-        return type_name in self.all_text_types()
+    def is_text_type(self, type_name: str | None) -> bool:
+        """Check whether a target may carry external text."""
+        return bool(type_name and self._type_map.get(type_name) in self._all_text_types)
 
-    def all_text(self):
+    def all_text(self) -> tuple[_DdType, ...]:
+        """Return all plain-text descriptors."""
         return self._all_text_types
 
-    def all_text_types(self):
+    def all_text_types(self) -> tuple[str, ...]:
         """
         Return a list of all the type names that could be
         used as the type of a string.
         """
 
-        return tuple([t.drag_type for t in self._all_text_types])
+        return tuple(entry.drag_type for entry in self._all_text_types)
 
-    def is_gramps_type(self, type_name):
-        return type_name in self.all_gramps_types()
+    def is_gramps_type(self, type_name: str | None) -> bool:
+        """Identify internal targets without building a temporary type list."""
+        return bool(
+            type_name and self._type_map.get(type_name) in self._all_gramps_types
+        )
 
-    def all_gramps_types(self):
+    def all_gramps_types(self) -> tuple[str, ...]:
         """Return a list of all the type names that are internal to gramps."""
 
-        return tuple([t.drag_type for t in self._all_gramps_types])
+        return tuple(entry.drag_type for entry in self._all_gramps_types)
 
-    def all_text_targets(self):
+    def all_text_targets(self) -> tuple[Gtk.TargetEntry, ...]:
         """Return a list of all the targets that could be used for text."""
 
-        return tuple([t.target() for t in self._all_text_types])
+        return tuple(entry.target() for entry in self._all_text_types)
 
-    def all_gramps_targets(self):
+    def all_gramps_targets(self) -> tuple[Gtk.TargetEntry, ...]:
         """Return a list off the internal gramps targets."""
 
-        return tuple([t.target() for t in self._all_gramps_types])
+        return tuple(entry.target() for entry in self._all_gramps_types)
 
-    def all_targets(self):
+    def all_targets(self) -> tuple[Gtk.TargetEntry, ...]:
         """Return a list of all the known targets."""
         return self.all_gramps_targets() + self.all_text_targets()
 
-    def all_dtype(self):
-        """Return all known Ddtype"""
-        return [x for x in self._all_gramps_types] + [x for x in self._all_text_types]
+    def all_dtype(self) -> list[_DdType]:
+        """Return all standard native and text target descriptors."""
+        return [*self._all_gramps_types, *self._all_text_types]
 
 
 # Create the singleton instance.
@@ -305,9 +318,11 @@ def native_drop_rows(
     if not payload:
         return []
     try:
-        data = pickle.loads(payload)
+        data = read_native_value(payload)
         rows = (
-            [pickle.loads(item) for item in data] if isinstance(data, list) else [data]
+            [read_native_value(item) for item in data]
+            if isinstance(data, list)
+            else [data]
         )
     except (
         pickle.UnpicklingError,
@@ -324,13 +339,13 @@ def native_drop_rows(
         not isinstance(row, tuple)
         or len(row) != 4
         or row[0] != target
-        or not isinstance(row[1], int)
+        or type(row[1]) is not int
         or not (
-            isinstance(row[3], int)
+            type(row[3]) is int
             or (
                 isinstance(row[3], tuple)
                 and len(row[3]) == 2
-                and all(isinstance(index, int) for index in row[3])
+                and all(type(index) is int for index in row[3])
             )
         )
         for row in rows

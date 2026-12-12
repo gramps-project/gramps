@@ -101,6 +101,14 @@ Workflow contracts
 Additional compatibility checks
 -------------------------------
 
+``HistoryIsolationTest`` covers branches, aborted and committed batches,
+invalid journal entries, snapshot release, two classes sharing handles,
+and the absence of writes to unchanged links. ``DatabaseLockRemovalTest``
+edits one record through a second SQLite connection and confirms that a
+conflicting Undo rolls back preceding changes. ``GraphdocRenderingTest``
+checks a non-ASCII application path. ``cli_test`` uses a missing destination
+to verify a non-zero exit and no subsequent export.
+
 ``RevisionArchiveTest`` uses GNU RCS, its diff utility and the native XML
 plug-ins to create two revisions and extract the first into a disposable
 SQLite tree. Separate failure cases cover malformed log dates, stale XML,

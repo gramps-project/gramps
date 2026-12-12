@@ -44,7 +44,7 @@ from gi.repository import Pango
 #
 # -------------------------------------------------------------------------
 from ...widgets.cellrenderertextedit import CellRendererTextEdit
-from ...ddtargets import native_drop_rows
+from ...ddtargets import _DdType, native_drop_rows
 from ...widgets.persistenttreeview import PersistentTreeView
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
@@ -76,8 +76,8 @@ class EmbeddedList(ButtonTab):
     """
 
     _HANDLE_COL = -1
-    _DND_TYPE = None
-    _DND_EXTRA = None
+    _DND_TYPE: _DdType | None = None
+    _DND_EXTRA: _DdType | None = None
 
     def __init__(
         self,

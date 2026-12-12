@@ -11,6 +11,13 @@ Desktop edition 7.0.0 — 12 December 2026
   read-only from the native Family Trees window.
 * fix(database): Recover after a blocked save, preserve earlier undo entries,
   save metadata atomically and avoid writing to refused or read-only trees.
+* fix(history): Refuse stale undo and redo when a record has changed in
+  another connection. Keep earlier edits after a failed save, discard only
+  abandoned redo entries after a new edit, and release cleared snapshots.
+* perf(database): Store detached changes, reuse encoded records and update
+  only changed links. Keep links separate even if handles match across types.
+* fix(clipboard): Restrict native transfers to supported record classes and
+  preserve GTK's plain-text target identifier zero.
 * fix(upgrade): Convert closed Berkeley DB trees in private staging. Retain
   original files and display formats, verify the pre-upgrade backup and
   reopen SQLite only after the schema and storage checks finish.
@@ -26,7 +33,11 @@ Desktop edition 7.0.0 — 12 December 2026
   metadata and refuse to overwrite unreadable or stale verification marks.
 * build(wheel): Read version literals without running application code.
 * fix(launcher): Keep Python startup caches out of the Windows programme
-  directory from the first interpreter import.
+  directory by configuring the embedded interpreter before its first import.
+  Keep ambient Python paths separate from the packaged application.
+* fix(reports): Render Graphviz and Ghostscript reports from Windows folders
+  with non-ASCII names. Return a failing CLI status after a failed report or
+  an explicit import/export failure, and stop dependent operations.
 * fix(repair): Preserve short citation handles and convert old media source
   references before checking links. Report conversions and actual duplicate
   spouse links. Index citation, media, note and tag handles during repair.

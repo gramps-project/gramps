@@ -38,7 +38,10 @@ from typing import Any, Protocol, TypeVar
 # Gramps modules
 #
 # ------------------------------------------------------------------------
+from .. import lib
 from ..const import GRAMPS_LOCALE as glocale
+from .baseobj import BaseObject
+from .grampstype import GrampsType
 from .researcher import Researcher
 from .json_utils import (
     DataDict,
@@ -92,6 +95,25 @@ class _LegacyRecord(pickle.Unpickler):
         raise pickle.UnpicklingError(_("Unsupported object in the legacy data."))
 
 
+# -------------------------------------------------------------------------
+# Native clipboard data
+# -------------------------------------------------------------------------
+class _NativeRecord(pickle.Unpickler):
+    """Resolve native record types without importing modules named by a drag."""
+
+    def find_class(self, module: str, name: str) -> type:
+        """Permit only exported data objects and their enumerated field types."""
+        record = vars(lib).get(name)
+        if (
+            isinstance(record, type)
+            and module.startswith("gramps.gen.lib.")
+            and record.__module__ == module
+            and issubclass(record, (BaseObject, GrampsType))
+        ):
+            return record
+        raise pickle.UnpicklingError(_("Unsupported clipboard object."))
+
+
 def _legacy_bytes(value: str, encoding: str) -> bytes:
     """Recover protocol 2 bytes without consulting external codecs."""
     if encoding != "latin1" or not isinstance(value, str):
@@ -100,10 +122,31 @@ def _legacy_bytes(value: str, encoding: str) -> bytes:
 
 
 def read_legacy_value(payload: bytes, *, metadata: bool = False) -> Any:
-    """Read one value, excluding extension lookups and oversized memo slots."""
+    """Read storage data, permitting owner objects only in metadata."""
+    reader = _LegacyRecord(io.BytesIO(payload), encoding="utf-8")
+    reader.metadata = metadata
+    return _read_value(payload, reader)
+
+
+def read_native_value(payload: bytes) -> Any:
+    """Read same-application GTK selections, never files or database values."""
+    return _read_value(payload, _NativeRecord(io.BytesIO(payload)))
+
+
+def _read_value(payload: bytes, reader: pickle.Unpickler) -> Any:
+    """Reject extension lookups, oversized memo slots and extra records."""
     try:
         end = 0
         for opcode, argument, position in pickletools.genops(payload):
+            if isinstance(reader, _NativeRecord) and opcode.name in (
+                "REDUCE",
+                "INST",
+                "OBJ",
+                "NEWOBJ_EX",
+                "PERSID",
+                "BINPERSID",
+            ):
+                raise pickle.UnpicklingError(_("Unsupported clipboard operation."))
             if opcode.name in ("EXT1", "EXT2", "EXT4"):
                 raise pickle.UnpicklingError(_("Unsupported legacy extension."))
             if opcode.name in ("LONG_BINPUT", "PUT") and not (
@@ -114,14 +157,14 @@ def read_legacy_value(payload: bytes, *, metadata: bool = False) -> Any:
                 end = position + 1
         if end != len(payload):
             raise pickle.UnpicklingError(_("Unexpected data after a legacy record."))
-        reader = _LegacyRecord(io.BytesIO(payload), encoding="utf-8")
-        reader.metadata = metadata
         return reader.load()
     except (
         AttributeError,
         EOFError,
         IndexError,
+        KeyError,
         OverflowError,
+        RecursionError,
         TypeError,
         ValueError,
     ) as error:

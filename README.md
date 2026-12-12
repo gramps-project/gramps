@@ -81,6 +81,10 @@ flowchart TD
     J --> K{Commit succeeds?}
     K -->|Yes| L[Publish undo and view changes]
     K -->|No| M[Roll back pending work]
+    L --> U{Undo or redo requested?}
+    U -->|Yes| V{Stored record matches the snapshot?}
+    V -->|No| W[Roll back history operation and keep newer edits]
+    V -->|Yes| X[Apply the change and move the history entry after commit]
     N[Closed Berkeley tree] --> O{User approves upgrade?}
     O -->|Yes| P[Write and verify independent ZIP]
     P --> Q[Convert and upgrade private SQLite stage]
@@ -96,6 +100,11 @@ profile isolation and builds. [`.env.example`](.env.example) lists local
 Windows source-run settings, not application credentials. Gramps does not
 load this file automatically. Set the variables in the launching process,
 using a fresh absolute `GRAMPSHOME` for fictional test trees.
+
+For automated reports, check the process exit status before using the result.
+A failed report or an explicit import or export failure stops later actions.
+If Undo reports a newer edit, reopen the tree and review the current record.
+Undo is local to an editing session, not a substitute for a backup.
 
 Windows Portable Setup
 ======================

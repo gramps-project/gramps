@@ -52,7 +52,7 @@ from .editsource import EditSource
 from .editmedia import EditMedia
 from .editnote import EditNote
 from ..selectors import SelectorFactory
-from ..ddtargets import DdTargets, native_drop_handle
+from ..ddtargets import DdTargets, _DdType, native_drop_handle
 from gramps.gen.errors import HandleError, WindowActiveError
 from gramps.gen.display.place import displayer as place_displayer
 from gramps.gen.display.name import displayer as name_displayer
@@ -76,7 +76,7 @@ class ObjEntry:
     SHARE_STR = ""
     ADD_STR = ""
     DEL_STR = ""
-    _DND_TYPE = None
+    _DND_TYPE: _DdType | None = None
     _DND_ICON = ""
 
     def __init__(
@@ -248,6 +248,8 @@ class ObjEntry:
         pass
 
     def drag_data_received(self, widget, context, x, y, selection, info, time):
+        if self._DND_TYPE is None:
+            return
         handle = native_drop_handle(context, selection, self._DND_TYPE)
         if handle:
             data = self.get_from_handle(handle)
@@ -256,7 +258,7 @@ class ObjEntry:
 
     def drag_data_get(self, widget, context, sel_data, info, time):
         # get the selected object, returning if not is defined
-        if info == self._DND_TYPE.app_id:
+        if self._DND_TYPE is not None and info == self._DND_TYPE.app_id:
             data = (self._DND_TYPE.drag_type, id(self), self.get_val(), 0)
             sel_data.set(self._DND_TYPE.atom_drag_type, 8, pickle.dumps(data))
 

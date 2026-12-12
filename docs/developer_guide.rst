@@ -150,6 +150,20 @@ is not grounds to retry a saved edit. Metadata and statistics are written in
 one transaction on close. This does not merge concurrent edits from two
 windows or synchronise their undo histories.
 
+``DbTxn.get_record(number)`` returns the record kind, operation, handle,
+before value and after value. The handle is a pair for a reference change.
+Read numbers from ``get_recnos()`` when needed; do not retain positions
+across edits. The in-memory journal keeps detached storage values rather
+than live objects. Clearing it invalidates positions and frees snapshots.
+An empty or aborted edit leaves Redo intact. A successful new edit retires
+the abandoned branch. A committed non-undoable batch clears both queues.
+
+The DBAPI backend compares primary records with the expected snapshot inside
+the history write transaction. A mismatch raises ``DbWriteFailure`` and
+rolls back the whole action before moving either queue. This guards against
+stale histories; it is not a general distributed lock. The reference map
+matches the class and handle at both ends of each link.
+
 ``DbTxn.on_completion(callback)`` registers a one-shot observer for this
 edition's DBAPI backend. It receives ``True`` after the storage commit, or
 ``False`` during abort. Commit observers run in registration order and abort
@@ -159,11 +173,18 @@ account generation before publishing cached identifiers. Media copies use
 the outcome to distinguish a failed save from a failed screen refresh.
 
 Graph reports stage output in a temporary folder beside the destination.
-Graphviz receives DOT data on standard input. Ghostscript receives individual
-page paths as separate arguments. The renderer must exit successfully and
+Graphviz receives DOT data on standard input and writes to an open file.
+The packaged renderer uses its own library directory to find plug-ins.
+Ghostscript receives separate relative page names in the staging directory.
+The renderer must exit successfully and
 produce a non-empty result before the destination is replaced. Native media
 checksums and thumbnail identifiers keep their historical MD5 format for
 compatibility; copy cleanup uses a separate SHA-256 digest and file identity.
+
+``ArgHandler.handle_args_cli()`` returns a success flag. An explicit false
+result from a transfer plug-in or a failed report stops dependent steps and
+the CLI exits with status 1 after cleanup. Legacy transfer plug-ins that
+return no status remain supported. Listing report options is not a write.
 
 Native transfer and settings contracts
 --------------------------------------
@@ -171,7 +192,9 @@ Native transfer and settings contracts
 ``DdTargets`` keeps the existing record identifiers and payload shapes for
 in-process extensions. Native targets request ``Gtk.TargetFlags.SAME_APP``.
 ``native_drop_rows(context, selection, *targets)`` checks the GTK source and
-requested atom before decoding a batch. It accepts both flat and grouped row
+requested atom before decoding a batch. ``read_native_value`` resolves only
+exported native record and field types; the separate database reader does
+not enable this class catalogue. It accepts both flat and grouped row
 indices. ``native_drop_handle`` requires exactly one non-empty handle. A gallery
 handles ``text/uri-list`` separately. The clipboard's own move token is valid
 only for the captured drag, widget, model and database. These boundaries do not
@@ -260,8 +283,10 @@ and record content hashes in ``build-info.json``. They neither launch the
 application nor run verification modes. Existing output folders are refused
 rather than replaced.
 
-The portable folder's launcher keeps profile paths and runtime environment
-changes inside the child process. Its new profile is empty; no research tree,
+The portable folder's launcher configures the embedded Python interpreter
+before its first import. It sets five local module search paths, disables
+site initialisation and bytecode writes, and keeps profile paths and runtime
+environment changes inside the child process. Its new profile is empty; no research tree,
 account credentials or old portable profile is copied. The single-file Setup
 embeds that same payload and offers a separate installation or an in-place
 update. Update stages outside the destination, swaps only managed programme

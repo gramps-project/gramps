@@ -54,6 +54,7 @@ import cairo
 # -------------------------------------------------------------------------
 from gramps.gen.const import IMAGE_DIR, URL_MANUAL_PAGE
 from gramps.gen.lib import NoteType
+from gramps.gen.lib.serialize import read_native_value
 from gramps.gen.datehandler import get_date, displayer as date_displayer
 from gramps.gen.display.name import displayer as name_displayer
 from gramps.gen.display.place import displayer as place_displayer
@@ -314,7 +315,7 @@ class ClipWrapper:
                 _("This clipboard item cannot be reused in the current tree.")
             )
         if self._objclass:
-            data = list(pickle.loads(self._pickle))
+            data = list(read_native_value(self._pickle))
             data[1], data[2], data[3] = id(self), self._handle, -1
             return pickle.dumps(tuple(data))
         if isinstance(self._obj, bytes):
@@ -402,7 +403,7 @@ class ClipHandleWrapper(ClipWrapper):
     def __init__(self, obj):
         super(ClipHandleWrapper, self).__init__(obj)
         # unpack object
-        drag_type, idval, data, val = pickle.loads(obj)
+        drag_type, idval, data, val = read_native_value(obj)
         if isinstance(data, dict):
             self.set_data(data)
         else:
@@ -430,14 +431,14 @@ class ClipObjWrapper(ClipWrapper):
     def __init__(self, obj):
         super(ClipObjWrapper, self).__init__(obj)
         # unpack object
-        drag_type, idval, self._obj, val = pickle.loads(obj)
+        drag_type, idval, self._obj, val = read_native_value(obj)
         self._pickle = obj
 
     def pack(self):
         """Publish a native copy tuple that cannot impersonate editor reordering."""
         if not self.is_valid():
             raise ValueError(_("This clipboard item has unavailable linked records."))
-        data = list(pickle.loads(self._pickle))
+        data = list(read_native_value(self._pickle))
         data[1], data[3] = id(self), -1
         return pickle.dumps(tuple(data))
 
@@ -1030,7 +1031,7 @@ class ClipDropList:
     def __init__(self, obj_list):
         # ('link-list', id, (('person-link', handle),
         #                    ('person-link', handle), ...), 0)
-        self._obj_list = pickle.loads(obj_list)
+        self._obj_list = read_native_value(obj_list)
 
     def get_objects(self):
         list_type, _id, handles, timestamp = self._obj_list
@@ -1056,7 +1057,7 @@ class ClipDropRawList(ClipDropList):
 
     def __init__(self, obj_list):
         # ('raw-list', id, (ClipObject, ClipObject, ...), 0)
-        self._obj_list = pickle.loads(obj_list)
+        self._obj_list = read_native_value(obj_list)
         if (
             isinstance(self._obj_list, tuple)
             and len(self._obj_list) == 4
@@ -1069,7 +1070,7 @@ class ClipDropRawList(ClipDropList):
         for item in self._obj_list:
             if item is None:
                 continue
-            decoded = pickle.loads(item)
+            decoded = read_native_value(item)
             target = decoded[0]
             _class = self.wrapper_class(target)
             if _class is None or issubclass(_class, ClipDropList):
@@ -1086,7 +1087,7 @@ class ClipDropHandleList(ClipDropList):
         # incoming:
         # ('handle-list', id, (('Person', '2763526751235'),
         #                      ('Source', '3786234743978'), ...), 0)
-        self._obj_list = pickle.loads(obj_list)
+        self._obj_list = read_native_value(obj_list)
         if (
             isinstance(self._obj_list, tuple)
             and len(self._obj_list) == 4
@@ -1105,7 +1106,6 @@ class ClipDropHandleList(ClipDropList):
             if _class is None:
                 raise ValueError(_("A dragged record type is not supported."))
             # outgoing:
-            # (drag_type, idval, self._handle, val) = pickle.loads(self._obj)
             data = (target, id(self), handle, 0)
             obj = _class(pickle.dumps(data))
             retval.append(obj)
@@ -1588,7 +1588,7 @@ class ClipboardListView:
         payload = item.pack()
         if isinstance(item, ClipText):
             return payload
-        data = list(pickle.loads(payload))
+        data = list(read_native_value(payload))
         if len(data) != 4:
             raise ValueError(_("The clipboard copy format is unavailable."))
         data[1], data[3] = id(item), -1

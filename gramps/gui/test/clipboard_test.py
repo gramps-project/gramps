@@ -38,7 +38,17 @@ from unittest.mock import Mock, patch
 # Gramps modules
 # -------------------------------------------------------------------------
 from gramps.gen.db import DbTxn
-from gramps.gen.lib import Citation, DNATest, Note, Person, Source
+from gramps.gen.lib import (
+    Address,
+    Citation,
+    DNATest,
+    EventRef,
+    Name,
+    Note,
+    Person,
+    Source,
+)
+from gramps.gen.lib.serialize import read_legacy_value, read_native_value
 from gramps.gui.ddtargets import DdTargets, native_drop_handle, native_drop_rows
 from gramps.gui import clipboard as clipboard_module
 from gramps.gui.clipboard import (
@@ -163,7 +173,7 @@ class ClipboardClearTest(unittest.TestCase):
         selection.get_data.return_value = pickle.dumps(person)
         with (
             patch.object(Gtk, "drag_get_source_widget", return_value=None),
-            patch.object(pickle, "loads") as decode,
+            patch("gramps.gui.ddtargets.read_native_value") as decode,
         ):
             self.assertIsNone(native_drop_handle(Mock(), selection, target))
             decode.assert_not_called()
@@ -187,9 +197,32 @@ class ClipboardClearTest(unittest.TestCase):
                 b"wrong format",
                 pickle.dumps(("unrelated", 4, "id", 0)),
                 pickle.dumps([pickle.dumps(person), b""]),
+                pickle.dumps((target.drag_type, True, self.person.handle, 0)),
+                pickle.dumps(person) + b"trailing",
+                pickle.dumps((target.drag_type, 2, Path("other"), 0)),
             ):
                 selection.get_data.return_value = broken
                 self.assertEqual(native_drop_rows(Mock(), selection, target), [])
+
+    def test_object_drags_are_distinct_from_database_values(self) -> None:
+        """Allow native record snapshots without widening the storage decoder."""
+        self.assertIs(DdTargets.get_dd_type_from_app_id(0), DdTargets.TEXT_MIME)
+        self.assertIs(type(DdTargets)().PERSON_LINK, DdTargets.PERSON_LINK)
+        for target, value in (
+            (DdTargets.NAME, Name()),
+            (DdTargets.ADDRESS, Address()),
+            (DdTargets.EVENTREF, EventRef()),
+            (DdTargets.DNATEST_LINK, DNATest()),
+        ):
+            with self.subTest(target=target.drag_type):
+                payload = pickle.dumps((target.drag_type, 2, value, -1))
+                decoded = read_native_value(payload)
+                self.assertIs(type(decoded[2]), type(value))
+                self.assertEqual(decoded[2].serialize(), value.serialize())
+                with self.assertRaises(pickle.UnpicklingError):
+                    read_legacy_value(payload)
+        with self.assertRaises(pickle.UnpicklingError):
+            read_native_value(pickle.dumps(SimpleNamespace()))
 
     def test_reorder_token_expires_after_each_drag(self) -> None:
         """Only the current local drag can move the selected retained row."""
