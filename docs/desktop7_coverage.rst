@@ -1,0 +1,116 @@
+Desktop 7 workflow coverage
+===========================
+
+This is the regression map for the native GTK edition, not a claim that every
+screen has been redesigned, every path has been exercised or every add-on has
+been audited. The test names below are module basenames in ``gramps``. They
+identify reproducible checks rather than relying on an old completion status.
+Use an isolated profile and fictional trees as described in the developer guide.
+
+Design choices
+--------------
+
+Native editors, configurable views and third-party extensions use GTK 3 and
+the existing Gramps object model. Retaining those interfaces lets a researcher
+switch views or review an existing tree without a database conversion, network
+service or second copy of the records. The shared workspace supplies keyboard
+navigation and presentation. Editors and plug-ins retain responsibility for
+record validation, permissions and their own controls.
+
+The storage check is a separate read-only operation. It returns a small set of
+outcomes to GTK; it cannot authorise a write or a schema upgrade. A transaction
+completion observer distinguishes persistence from a subsequent UI refresh.
+Report output is staged separately from the prior document. No remote service
+is required for these operations.
+
+Workflow contracts
+------------------
+
+1. **Start and tree manager.** ``dbman_test`` and ``clidbman_test`` exercise
+   cancellation, changed selection, missing files, read-only access and
+   refusing an upgrade. A storage result is not a restore test.
+2. **Research desk.** ``research_test`` and ``researchplan_test`` distinguish
+   gaps in recorded evidence from identity conclusions and limit what leaves
+   the local workspace in a shareable summary.
+3. **People and record lists.** ``sidebarfilter_test`` covers the eleven native
+   sidebar forms, including reset labelling, wrapping status text and restoring
+   unfinished input without applying a filter. ``workspace_test`` covers saved
+   column and sort identities.
+4. **Person.** ``personworkspace_test`` checks timeline roles, missing records
+   and multiple families. ``name_test`` compares live and raw rendering of
+   names, punctuation, initials, Unicode and invalid substitutions.
+5. **Family and relationships.** ``familyrelationships_test`` and
+   ``relview_test`` cover cancellation and staging in the intended family.
+   ``tools_test`` checks that duplicate removal retains family order.
+6. **Trees and charts.** ``fanchart_test`` checks independent chart data slots;
+   ``graphdoc_test`` checks rendering and output failure. These are not screen
+   reader or keyboard traversal tests of every chart.
+7. **Evidence.** ``evidenceworkspace_test`` separates pending and empty search
+   states. ``recordworkspace_test`` covers shared citation attachment, retry,
+   rollback and undo, without duplicating the original source.
+8. **Events and timelines.** ``personworkspace_test``, ``event_rules_test``
+   and ``recordworkspace_test`` cover participant roles, filtering, qualified
+   dates and preserving the historical context when opening a place.
+9. **Sources, citations and repositories.** ``recordworkspace_test`` covers
+   reuse versus creation; ``repository_rules_test`` covers filters.
+   ``tools_test`` distinguishes a short handle from a legacy media citation.
+10. **Media.** ``medialibrary_test``, ``gallerytab_test`` and
+    ``mediamanager_test`` exercise grid and list selection, gallery links and
+    media maintenance. A failed refresh must not delete a committed copy.
+11. **Notes, attributes, links and tags.** ``notedock_test``, ``tags_test``
+    and ``styledtext_test`` cover draft formatting, metadata, links, undo and
+    tag behaviour. Integration-origin restrictions are separate from tags.
+12. **Places and geography.** ``recordworkspace_test`` and ``placeselection_test``
+    cover historical names, parents, pinned map targets, missing choices and
+    retries. They do not establish live geocoding availability.
+13. **DNA.** ``dnamatchmodel_test``, ``dnasegmentembedlist_test``,
+    ``recordworkspace_test`` and ``dna_xml_export_test`` cover match labels,
+    segment assemblies, zero measurements, evidence ownership and interchange.
+14. **Duplicate review and merge.** ``finddupes_test``, ``mergeworkspace_test``
+    and ``merge_test`` exercise choices, cancellation, undo and merged IDs.
+    The CLI comparison cases need the CliMerge and ExportRaw add-ons.
+15. **Reports, books and publishing.** ``reportpreview_test``, ``bookworkspace_test``
+    and ``reports_test`` cover output options, native report identity and
+    calendar selectors. Check rendered pages separately from return codes.
+16. **Tools.** ``removeunused_test`` checks stale selections and protected
+    records. ``tools_test`` exercises generated repair cases and checks
+    idempotence of the citation and duplicate-link repairs.
+17. **Import.** ``import_safety_test``, ``imports_test`` and ``clidbman_test``
+    cover package analysis, format handling, binary streams and cleanup.
+    Inspect the import result separately from any provider matching decision.
+18. **Export and backup.** ``exportreview_test``, ``exportgedcom_test`` and
+    ``quickbackup_test`` cover scope, privacy controls, media selection,
+    output replacement and incomplete writes.
+19. **Integrations.** ``lifecycle_test``, ``viewmanager_fs_test`` and the
+    separate ``test_familysearch_sync_schema`` suite exercise session changes,
+    transactional linkage and schema compatibility without live credentials.
+20. **Add-ons.** ``registration_test`` and ``plugincatalogue_test`` cover
+    compatibility, archive preflight, local-only entries and search without
+    execution. Plug-in code remains a trust decision.
+21. **Preferences and view configuration.** ``config_test``, ``name_test`` and
+    ``workspace_test`` cover literal settings, duplicate options, format
+    preview, keyboard assignments, colour choices, text scale and reflow.
+22. **History, clipboard and recovery.** ``clipboard_test``, ``taskstate_test``
+    and ``db_undo_and_signals_test`` separate clipboard actions, task state and
+    database undo. Test recovery from a backup on a disposable tree.
+23. **Help, diagnostics and automation.** ``workspace_test``,
+    ``errorreportassistant_test`` and ``argparser_test`` cover discoverable
+    shortcuts, redacted diagnostics and CLI arguments. They do not grant
+    external automation clients permission to operate a tree.
+
+Limits of the checks
+--------------------
+
+Evaluate text contrast, focus visibility, sizing, motion, keyboard access and
+reflow with the selected GTK theme. The automated checks use specific colour
+pairs and widgets. They do not establish WCAG AAA conformance, assistive
+technology announcements, translation fit or coverage of custom views. Test
+high zoom, right-to-left text, keyboard-only use and screen readers separately
+before making any conformance claim.
+
+Static checks are not a security certification. Trusted script and add-on
+execution, legacy serialisation, XML consumers, external services, installer
+provenance and backend-specific queries remain distinct review boundaries.
+Do not load unknown binaries, add-ons, pickled records or personal profiles to
+exercise them. Retain separate records of platform skips, renderer checks,
+profile-preservation evidence and the hashes of the actual delivered packages.

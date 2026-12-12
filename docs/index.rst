@@ -13,6 +13,7 @@ Contents:
 
    user_guide
    developer_guide
+   desktop7_coverage
    api
 
 Indices and tables
