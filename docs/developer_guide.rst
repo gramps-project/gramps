@@ -190,7 +190,10 @@ account credentials or old portable profile is copied. The single-file Setup
 embeds that same payload and offers a separate installation or an in-place
 update. Update stages outside the destination, swaps only managed programme
 paths, preserves ``profile`` and unrelated user files, rolls those programme
-paths back on failure, and refuses a running destination executable. The
+paths back on failure, and checks for a running destination executable both
+before extraction and immediately before the swap. Setup rejects a linked
+destination, links within managed programme paths, and files or directories
+of the wrong kind at managed names. It does not traverse the profile. The
 setup/uninstaller sources are ``scripts/portable_setup.cs`` and
 ``scripts/portable_uninstall.cs``. Generated runtime resources come from the
 supplied resource base with current source data/artwork overlaid; missing

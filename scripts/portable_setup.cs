@@ -227,7 +227,7 @@ internal static class GrampsSetup {
                            own, StringComparison.OrdinalIgnoreCase)) {
             throw new ArgumentException("Choose a destination different from the folder containing Setup.");
         }
-        return full;
+        return full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
     }
 
     private static bool IsPortableInstall(string target, out string error) {
@@ -248,27 +248,51 @@ internal static class GrampsSetup {
         return true;
     }
 
-    private static bool IsTargetRunning(string target) {
+    private static void RequireClosed(string target) {
         foreach (string name in new string[] { AppExeName, LegacyAppExeName }) {
             string exe = Path.Combine(target, name);
             foreach (Process process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(name))) {
                 using (process) {
-                    try {
-                        if (String.Equals(process.MainModule.FileName, exe, StringComparison.OrdinalIgnoreCase)) return true;
-                    } catch { }
+                    string runningPath;
+                    try { runningPath = process.MainModule.FileName; }
+                    catch (InvalidOperationException) { continue; }
+                    if (String.Equals(runningPath, exe, StringComparison.OrdinalIgnoreCase)) {
+                        throw new InvalidOperationException(Product + " is running from that folder. Close it first, then run Setup again.");
+                    }
                 }
             }
         }
-        return false;
+    }
+
+    private static void RejectLinkedPaths(FileSystemInfo entry) {
+        if ((entry.Attributes & FileAttributes.ReparsePoint) != 0) {
+            throw new InvalidOperationException("Setup cannot replace a linked programme path: " + entry.FullName);
+        }
+        if (entry is DirectoryInfo) {
+            foreach (FileSystemInfo child in ((DirectoryInfo)entry).EnumerateFileSystemInfos()) {
+                RejectLinkedPaths(child);
+            }
+        }
+    }
+
+    private static void CheckUpdateLayout(string target) {
+        var directories = new HashSet<string>(ManagedDirectories, StringComparer.OrdinalIgnoreCase);
+        var files = new HashSet<string>(ManagedFiles, StringComparer.OrdinalIgnoreCase);
+        foreach (FileSystemInfo entry in new DirectoryInfo(target).EnumerateFileSystemInfos()) {
+            bool directory = directories.Contains(entry.Name);
+            if (!directory && !files.Contains(entry.Name)) continue;
+            if ((entry is DirectoryInfo) != directory) {
+                throw new InvalidOperationException("An unexpected file or folder occupies a programme path: " + entry.FullName);
+            }
+            RejectLinkedPaths(entry);
+        }
     }
 
     private static string Install(Options options, PayloadInfo info, ProgressHandler progress) {
         string target = NormalizeTarget(options.Target);
         string mode = options.Mode.ToLowerInvariant();
         Log("Install mode=" + mode + " target=" + target);
-        if (IsTargetRunning(target)) {
-            throw new InvalidOperationException(Product + " is running from that folder. Close it first, then run Setup again.");
-        }
+        RequireClosed(target);
         string parent = Path.GetDirectoryName(target);
         if (String.IsNullOrEmpty(parent)) throw new ArgumentException("The installation folder is not valid.");
         Directory.CreateDirectory(parent);
@@ -285,6 +309,9 @@ internal static class GrampsSetup {
             if (!IsPortableInstall(staging, out stagedError)) {
                 throw new InvalidOperationException("The prepared programme files are incomplete: " + stagedError);
             }
+            if (Directory.Exists(target) && (File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0) {
+                throw new InvalidOperationException("Choose a programme folder that is not a link or junction.");
+            }
             if (mode == "separate") {
                 if (IsExistingInstall(target)) {
                     throw new InvalidOperationException(
@@ -299,7 +326,8 @@ internal static class GrampsSetup {
                 Directory.Move(staging, target);
             } else if (mode == "update") {
                 string error;
-                if (!IsExistingInstall(target)) throw new InvalidOperationException(ExistingError(target));
+                if (!IsPortableInstall(target, out error)) throw new InvalidOperationException(error);
+                CheckUpdateLayout(target);
                 previousVersion = ReadBuildInfo(target, "product_version");
                 previousPackage = ReadBuildInfo(target, "package_name");
                 string oldSetupInfo = Path.Combine(target, "setup-info.json");
@@ -307,6 +335,7 @@ internal static class GrampsSetup {
                     oldDisplayName = ReadJsonValue(File.ReadAllText(oldSetupInfo, Encoding.UTF8), "display_name");
                 }
                 Report(progress, "Updating programme files and keeping your profile...", 82);
+                RequireClosed(target);
                 UpdateInPlace(staging, target, leaf);
             } else {
                 throw new ArgumentException("Choose Upgrade/update or Separate program.");
@@ -332,12 +361,6 @@ internal static class GrampsSetup {
     private static bool IsExistingInstall(string target) {
         string error;
         return IsPortableInstall(target, out error);
-    }
-
-    private static string ExistingError(string target) {
-        string error;
-        IsPortableInstall(target, out error);
-        return error;
     }
 
     private static void Report(ProgressHandler progress, string message, int percent) {
