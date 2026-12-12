@@ -20,6 +20,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
 """
 
 import os
+import pickle
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import sys
 import codecs
 import unittest
@@ -73,6 +76,55 @@ def check_res(out, err, expected, do_out=True):
                 "*** End of stdout" % (err, out)
             )
     return retval
+
+
+# -------------------------------------------------------------------------
+# VerificationMarkTest
+# -------------------------------------------------------------------------
+class VerificationMarkTest(unittest.TestCase):
+    """Exercise the original mark file contract without opening a GUI or tree."""
+
+    def test_stale_windows_and_repeated_saves(self) -> None:
+        """Only the editor that loaded the current bytes may replace them."""
+        from gramps.plugins.tool.verify import VerifyResults
+
+        with TemporaryDirectory() as folder:
+            filename = Path(folder) / "fictional.vfm"
+            first = VerifyResults.__new__(VerifyResults)
+            second = VerifyResults.__new__(VerifyResults)
+            for window in (first, second):
+                window.ignores_filename = str(filename)
+                window.load_ignored("fictional")
+            original = {"person": {(1, (False, 2))}}
+            updated = {"person": {(2, ())}}
+            self.assertTrue(first.save_ignored(original))
+            self.assertFalse(second.save_ignored({}))
+            second.load_ignored("fictional")
+            self.assertEqual(second.ignores, original)
+            self.assertTrue(first.save_ignored(updated))
+            self.assertFalse(second.save_ignored(original))
+            second.load_ignored("fictional")
+            self.assertEqual(second.ignores, updated)
+            self.assertEqual(list(Path(folder).iterdir()), [filename])
+
+    def test_unreadable_mark_files_are_protected(self) -> None:
+        """Refuse partial data, unknown classes and invalid mark collections."""
+        from gramps.plugins.tool.verify import VerifyResults
+
+        with TemporaryDirectory() as folder:
+            filename = Path(folder) / "fictional.vfm"
+            window = VerifyResults.__new__(VerifyResults)
+            window.ignores_filename = str(filename)
+            for payload in (
+                b"invalid",
+                pickle.dumps(filename),
+                pickle.dumps({"person": 1}),
+            ):
+                filename.write_bytes(payload)
+                window.load_ignored("fictional")
+                self.assertEqual(window.ignores, {})
+                self.assertFalse(window.save_ignored({}))
+                self.assertEqual(filename.read_bytes(), payload)
 
 
 class SourceMediaRepairTest(unittest.TestCase):

@@ -21,13 +21,56 @@
 
 # See also tests in ./serialize_test.py
 
+import pickle
 import unittest
 
 from gramps.gen.lib.json_utils import DataDict, DataList, object_to_data, data_to_object
+from gramps.gen.lib.serialize import BlobSerializer, JSONSerializer
 from gramps.gen.lib import (
     Person,
     Family,
+    Researcher,
 )
+
+
+# -------------------------------------------------------------------------
+# StorageContractTest
+# -------------------------------------------------------------------------
+class StorageContractTest(unittest.TestCase):
+    """Preserve both supported record representations across storage changes."""
+
+    def test_metadata_types_and_researcher(self) -> None:
+        """A database owner is a metadata type, not an arbitrary record class."""
+        owner = Researcher()
+        owner.set_name("Fictional Researcher")
+        for value in ({"one", "two"}, (0, False), "", None, owner):
+            blob = BlobSerializer.metadata_to_object(
+                BlobSerializer.object_to_metadata(value)
+            )
+            decoded = JSONSerializer.metadata_to_object(
+                JSONSerializer.object_to_metadata(value)
+            )
+            if isinstance(value, Researcher):
+                self.assertEqual(blob.serialize(), value.serialize())
+                self.assertEqual(decoded.serialize(), value.serialize())
+            else:
+                self.assertEqual(blob, value)
+                self.assertEqual(decoded, value)
+        with self.assertRaises(pickle.UnpicklingError):
+            BlobSerializer.string_to_data(BlobSerializer.object_to_metadata(owner))
+
+    def test_blob_rejects_incomplete_and_concatenated_values(self) -> None:
+        """Neither trailing bytes nor truncation may become a valid record."""
+        person = Person()
+        payload = BlobSerializer.object_to_string(person)
+        self.assertEqual(
+            BlobSerializer.string_to_object(Person, payload).serialize(),
+            person.serialize(),
+        )
+        self.assertEqual(BlobSerializer.object_to_data(person), person.serialize())
+        for invalid in (b"", payload[:-1], payload + payload):
+            with self.assertRaises(pickle.UnpicklingError):
+                BlobSerializer.string_to_data(invalid)
 
 
 class DataDictTest(unittest.TestCase):
@@ -55,6 +98,14 @@ class DataDictTest(unittest.TestCase):
 
 
 class DataListTest(unittest.TestCase):
+    def test_nested_iteration_is_independent(self) -> None:
+        """One relationship traversal must not advance a second traversal."""
+        rows = DataList([{"value": 1}, {"value": 2}])
+        self.assertEqual(
+            [(left.value, right.value) for left in rows for right in rows],
+            [(1, 1), (1, 2), (2, 1), (2, 2)],
+        )
+
     def test_empty_1(self):
         dl = DataList()
         self.assertIsInstance(dl, DataList)

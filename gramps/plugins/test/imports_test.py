@@ -57,7 +57,8 @@ from gramps.plugins.export.exportxml import XmlWriter
 from gramps.gen.db.dbconst import DBBACKEND
 from gramps.gen.db.upgrade import make_zip_backup
 from gramps.gen.db.utils import make_database, get_dbid_from_path
-from gramps.plugins.db.bsddb.bsddb import DbBsddb, _decode_record, _source_state
+from gramps.gen.lib.serialize import read_legacy_value
+from gramps.plugins.db.bsddb.bsddb import DbBsddb, _source_state
 from gramps.plugins.db.dbapi.sqlite import SQLite
 from gramps.gen.errors import DbError
 from gramps.gen.db.exceptions import (
@@ -389,9 +390,9 @@ class LegacyConversionTest(unittest.TestCase):
         """Accept historical value encodings but not embedded class references."""
         sample = ("Fictional", {"one", "two"}, b"abc\xff", [0, False, None])
         for protocol in (2, 3, 4, 5):
-            self.assertEqual(_decode_record(pickle.dumps(sample, protocol)), sample)
+            self.assertEqual(read_legacy_value(pickle.dumps(sample, protocol)), sample)
         with self.assertRaises(pickle.UnpicklingError):
-            _decode_record(pickle.dumps(Path("fictional")))
+            read_legacy_value(pickle.dumps(Path("fictional")))
 
 
 def db_load(zipfn, self):

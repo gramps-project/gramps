@@ -25,10 +25,8 @@
 # Python Modules
 #
 # ------------------------------------------------------------------------
-import io
 import os
 import pickle
-import pickletools
 import stat
 from collections.abc import Callable
 from contextlib import ExitStack, closing
@@ -51,6 +49,7 @@ from gramps.gen.db.exceptions import (
 )
 from gramps.gen.db.utils import TreeCheck, check_sqlite_tree, get_dbid_from_path
 from gramps.gen.lib import Researcher
+from gramps.gen.lib.serialize import read_legacy_value
 from gramps.gen.updatecallback import UpdateCallback
 from gramps.plugins.db.dbapi.sqlite import SQLite
 
@@ -74,38 +73,6 @@ _TABLES = {
 _INPUTS = (DBBACKEND, NAME_FILE, SCHVERSFN, *(name + ".db" for name in _TABLES))
 _SIDECARS = ("sqlite.db-shm", "sqlite.db-wal", "sqlite.db-journal")
 _Snapshot = dict[str, tuple[int, int, int, int, int]]
-
-
-# -------------------------------------------------------------------------
-#
-# Legacy record reader
-#
-# -------------------------------------------------------------------------
-class _LegacyRecord(pickle.Unpickler):
-    """Read serialised values without importing classes from a legacy tree."""
-
-    def find_class(self, module: str, name: str) -> Any:
-        """Allow only historical set containers and byte strings."""
-        if module in ("builtins", "__builtin__") and name in ("set", "frozenset"):
-            return set if name == "set" else frozenset
-        if (module, name) == ("_codecs", "encode"):
-            return _legacy_bytes
-        raise pickle.UnpicklingError(_("Unsupported object in the legacy tree."))
-
-
-def _legacy_bytes(value: str, encoding: str) -> bytes:
-    """Recover protocol 2 bytes without consulting external codecs."""
-    if encoding != "latin1" or not isinstance(value, str):
-        raise pickle.UnpicklingError(_("Invalid legacy byte string."))
-    return value.encode("latin1")
-
-
-def _decode_record(payload: bytes) -> Any:
-    """Reject extension references which can bypass the class lookup hook."""
-    for opcode, _argument, _position in pickletools.genops(payload):
-        if opcode.name in ("EXT1", "EXT2", "EXT4"):
-            raise pickle.UnpicklingError(_("Unsupported legacy extension."))
-    return _LegacyRecord(io.BytesIO(payload), encoding="utf-8").load()
 
 
 def _source_state(folder: Path, *, linked: bool = False) -> _Snapshot:
@@ -282,7 +249,7 @@ class DbBsddb(SQLite):
                                     [key, payload.decode("utf-8")],
                                 )
                             elif destination == "metadata":
-                                value = _decode_record(payload)
+                                value = read_legacy_value(payload)
                                 if key == "version":
                                     version = int(value) if value is not None else None
                                 else:
@@ -290,7 +257,7 @@ class DbBsddb(SQLite):
                             else:
                                 self.dbapi.execute(
                                     f"INSERT INTO {destination} (handle, blob_data) VALUES (?, ?)",
-                                    [key, pickle.dumps(_decode_record(payload))],
+                                    [key, pickle.dumps(read_legacy_value(payload))],
                                 )
                             progress.update()
                             record = cursor.next()

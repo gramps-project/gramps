@@ -427,6 +427,7 @@ gramps/gen/lib/predictedrelationship.py
 gramps/gen/lib/repo.py
 gramps/gen/lib/reporef.py
 gramps/gen/lib/repotype.py
+gramps/gen/lib/serialize.py
 gramps/gen/lib/sharedancestor.py
 gramps/gen/lib/src.py
 gramps/gen/lib/srcattribute.py

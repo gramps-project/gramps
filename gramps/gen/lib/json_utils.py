@@ -25,6 +25,8 @@
 # ------------------------------------------------------------------------
 
 from __future__ import annotations
+from collections.abc import Iterator
+from typing import Any
 import json
 import orjson
 
@@ -100,17 +102,10 @@ class DataList(list):
         else:
             return value
 
-    def __iter__(self):
-        self.index = 0
-        return self
-
-    def __next__(self):
-        if self.index >= len(self):
-            raise StopIteration
-
-        result = self[self.index]
-        self.index += 1
-        return result
+    def __iter__(self) -> Iterator[Any]:
+        """Give each traversal its own cursor, including nested traversals."""
+        for position in range(len(self)):
+            yield self[position]
 
     def __add__(self, value):
         return DataList([x for x in self] + [x for x in value])

@@ -41,6 +41,7 @@ options are defined (and read in) is not done the way it would be now.
 # ------------------------------------------------------------------------
 
 import os
+import stat
 import logging
 import tempfile
 from time import monotonic
@@ -48,7 +49,8 @@ from collections.abc import Iterator
 from typing import Any
 import pickle
 import statistics
-from hashlib import md5
+from hashlib import md5, sha256
+from pathlib import Path
 
 # ------------------------------------------------------------------------
 #
@@ -78,6 +80,7 @@ from gramps.gen.lib import (
     Person,
 )
 from gramps.gen.lib.family import Family
+from gramps.gen.lib.serialize import read_legacy_value
 from gramps.gen.lib.date import Today
 from gramps.gui.editors import EditPerson, EditFamily
 from gramps.gen.utils.db import family_name
@@ -1003,6 +1006,7 @@ class VerifyResults(ManagedWindow):
         self._result_options: dict[str, Any] = {}
         self.ignores = {}
         self._mark_load_problem = False
+        self._mark_digest: bytes | None = None
         self.closeall = closeall
         self._set_filename()
         self.top = glade
@@ -1454,7 +1458,7 @@ class VerifyResults(ManagedWindow):
             USER_DATA_VERSION, md5sum.hexdigest() + os.path.extsep + "vfm"
         )
 
-    def load_ignored(self, db_filename):
+    def load_ignored(self, db_filename: str) -> None:
         """get ready to load the file with the previously-ignored people"""
         ## a new Gramps major version means recreating the .vfm file.
         ## User can copy over old one, with name of new one, but no guarantee
@@ -1462,15 +1466,39 @@ class VerifyResults(ManagedWindow):
         if not self._load_ignored(self.ignores_filename):
             self.ignores = {}
 
-    def _load_ignored(self, filename):
-        """load the file with the people who were previously ignored"""
+    @staticmethod
+    def _mark_contents(filename: str) -> bytes | None:
+        """Read only an ordinary local mark file, never a redirected target."""
+        path = Path(filename)
         try:
-            with open(filename, "rb") as stream:
-                self.ignores = pickle.load(stream)
-            return True
+            info = path.lstat()
         except FileNotFoundError:
-            return False
-        except (OSError, EOFError, pickle.PickleError, ValueError):
+            return None
+        if not stat.S_ISREG(info.st_mode) or (
+            getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        ):
+            raise OSError(_("The verification marks are not a regular file."))
+        return path.read_bytes()
+
+    def _load_ignored(self, filename: str) -> bool:
+        """Accept legacy mark sets without resolving arbitrary stored classes."""
+        self._mark_digest = None
+        self._mark_load_problem = False
+        try:
+            payload = self._mark_contents(filename)
+            if payload is None:
+                return False
+            marks = read_legacy_value(payload)
+            if not isinstance(marks, dict) or any(
+                not isinstance(handle, str)
+                or not isinstance(rules, (set, frozenset, list, tuple))
+                for handle, rules in marks.items()
+            ):
+                raise ValueError(_("Invalid verification mark file."))
+            self.ignores = {handle: set(rules) for handle, rules in marks.items()}
+            self._mark_digest = sha256(payload).digest()
+            return True
+        except (OSError, EOFError, pickle.PickleError, TypeError, ValueError):
             self._mark_load_problem = True
             LOG.warning("Could not read original native verification marks")
             return False
@@ -1488,18 +1516,29 @@ class VerifyResults(ManagedWindow):
         """Retain the legacy pickle format and previous file on a failed replacement."""
         temporary = None
         try:
+            payload = pickle.dumps(marks, 1)
             with tempfile.NamedTemporaryFile(
                 mode="wb", dir=os.path.dirname(filename), prefix=".vfm-", delete=False
             ) as stream:
                 temporary = stream.name
-                pickle.dump(marks, stream, 1)
+                stream.write(payload)
                 stream.flush()
                 os.fsync(stream.fileno())
-            if os.path.exists(filename):
+            current = self._mark_contents(filename)
+            digest = sha256(current).digest() if current is not None else None
+            if digest != self._mark_digest:
+                LOG.warning("Verification marks changed in another window")
+                return False
+            if current is not None:
                 os.chmod(temporary, os.stat(filename).st_mode & 0o777)
-            os.replace(temporary, filename)
+                os.replace(temporary, filename)
+            elif os.name == "nt":
+                os.rename(temporary, filename)
+            else:
+                os.link(temporary, filename)
+            self._mark_digest = sha256(payload).digest()
             return True
-        except (OSError, pickle.PickleError):
+        except (OSError, pickle.PickleError, TypeError, ValueError):
             LOG.warning("Could not replace native verification marks")
             return False
         finally:
