@@ -36,7 +36,7 @@ from gramps.cli.clidbman import CLIDbManager
 from gramps.cli.grampscli import CLIManager
 from gramps.gen.config import config
 from gramps.gen.db import DbTxn
-from gramps.gen.db.dbconst import DBMODE_R
+from gramps.gen.db.dbconst import DBMODE_R, PERSON_KEY
 from gramps.gen.db.exceptions import DbVersionError, DbWriteFailure
 from gramps.gen.db.utils import (
     TreeCheck,
@@ -47,7 +47,7 @@ from gramps.gen.db.utils import (
     open_database,
     write_lock_file,
 )
-from gramps.gen.lib import Person
+from gramps.gen.lib import Family, Person
 from gramps.plugins.db.dbapi.sqlite import SQLite
 
 
@@ -279,6 +279,31 @@ class DatabaseLockRemovalTest(unittest.TestCase):
         self.assertTrue(second.undo())
         self.assertTrue(first.undo())
         self.assertEqual(first.get_number_of_people(), 0)
+
+    def test_history_validates_persisted_identity_before_writing(self) -> None:
+        """Reject a mismatched snapshot even if its cache still looks valid."""
+        database = SQLite()
+        database.load(str(self.tree_dir))
+        self.addCleanup(database.close, update=False)
+        person = Person()
+        with DbTxn("Fictional identity", database) as transaction:
+            handle = database.add_person(person, transaction)
+            other = database.add_person(Person(), transaction)
+        original = database.get_person_from_handle(handle).serialize()
+        snapshot = database.serializer.object_to_data(person)
+        snapshot["handle"] = other
+        with self.assertRaises(DbWriteFailure):
+            database.undo_data(snapshot, handle, PERSON_KEY)
+        family = Family()
+        family.set_handle(handle)
+        with self.assertRaises(ValueError):
+            database.undo_data(
+                database.serializer.object_to_data(family), handle, PERSON_KEY
+            )
+        self.assertEqual(database.get_person_from_handle(handle).serialize(), original)
+        self.assertTrue(database.undo())
+        self.assertTrue(database.redo())
+        self.assertEqual(database.get_person_from_handle(handle).serialize(), original)
 
     def test_read_only_tree_cannot_write_or_clear_a_marker(self) -> None:
         """Enforce read-only access for tree writes and URI characters."""

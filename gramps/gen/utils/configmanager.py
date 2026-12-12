@@ -41,7 +41,7 @@ import sys
 import tempfile
 import time
 from io import StringIO
-from typing import Any, Callable, Literal, overload
+from typing import Any, Callable, Literal, TextIO, overload
 
 # ---------------------------------------------------------------
 #
@@ -388,14 +388,18 @@ class ConfigManager:
             # this could be a third-party setting; add it:
             self.data[name][setting] = value
 
-    def save(self, filename=None, comments=None):
+    def save(
+        self, filename: str | os.PathLike[str] | None = None, comments: object = None
+    ) -> None:
         """
         Saves the current section/settings to an .ini file. Optional filename
         will override the default filename to save to, if given.
         """
         self._save(filename, comments)
 
-    def save_with_result(self, filename=None, comments=None) -> bool:
+    def save_with_result(
+        self, filename: str | os.PathLike[str] | None = None, comments: object = None
+    ) -> bool:
         """Save settings and report whether they were written successfully."""
         try:
             return self._save(filename, comments)
@@ -404,7 +408,9 @@ class ConfigManager:
             logging.warning("Failed to save %s because %s", target, str(err))
             return False
 
-    def _save(self, filename=None, comments=None) -> bool:
+    def _save(
+        self, filename: str | os.PathLike[str] | None = None, comments: object = None
+    ) -> bool:
         """Stage complete native settings and preserve the previous file on failure."""
         if filename is None:
             filename = self.filename
@@ -786,7 +792,7 @@ def get_raw_value(parser, section, option):
     return raw_value
 
 
-def write_comments(output_file, comments):
+def write_comments(output_file: TextIO, comments: object) -> None:
     """
     Sanity check and write comments out to a .ini file.
     """

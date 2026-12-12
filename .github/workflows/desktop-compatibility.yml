@@ -9,6 +9,7 @@ on:
       - 'gramps/gen/db/**'
       - 'gramps/gen/lib/serialize.py'
       - 'gramps/gen/lib/json_utils.py'
+      - 'gramps/gen/lib/test/datadict_test.py'
       - 'gramps/gui/workspace.py'
       - 'data/workspace.css'
       - 'gramps/plugins/db/**'
@@ -37,7 +38,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends gettext libdb-dev python3-dev python3-venv python3-gi python3-gi-cairo python3-icu python3-lxml gir1.2-gtk-3.0 xvfb xauth dbus-x11 at-spi2-core gir1.2-atspi-2.0
           /usr/bin/python3 -m venv --system-site-packages "$RUNNER_TEMP/desktop"
-          "$RUNNER_TEMP/desktop/bin/python" -m pip install berkeleydb orjson requests 'keyring>=25.7'
+          "$RUNNER_TEMP/desktop/bin/python" -m pip install berkeleydb 'requests>=2.34.2' 'certifi>=2026.11.20' 'urllib3>=2.8,<3' 'keyring>=25.7'
       - name: Exercise directory links, database transactions and legacy conversions
         env:
           GDK_BACKEND: x11
@@ -50,6 +51,7 @@ jobs:
           import unittest
 
           cases = ['gramps.gen.plug.test._manager_symlinks_test.RegPluginsSymlinkTest']
+          cases.append('gramps.gen.lib.test.datadict_test.StorageContractTest')
           cases.extend(
               'gramps.plugins.test.imports_test.TestImports.test_imp_' + version + '_zip'
               for version in ('3_4_5', '4_1_3', '4_2_8', '5_0_1bsd', '5_1_2bsd')
@@ -57,7 +59,7 @@ jobs:
           suite = unittest.defaultTestLoader.loadTestsFromNames(cases)
           suite.addTests(unittest.defaultTestLoader.discover('test', pattern='*_test.py'))
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if not result.wasSuccessful() or result.skipped or result.testsRun < 10:
+          if not result.wasSuccessful() or result.skipped or result.testsRun < 15:
               raise SystemExit('The platform compatibility cases must run without skips.')
           PY
       - name: Check native message discovery and GTK translation context

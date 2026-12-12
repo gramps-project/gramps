@@ -24,9 +24,18 @@
 import pickle
 import unittest
 
-from gramps.gen.lib.json_utils import DataDict, DataList, object_to_data, data_to_object
+from gramps.gen.lib.json_utils import (
+    DataDict,
+    DataList,
+    data_to_object,
+    dict_to_string,
+    object_to_data,
+    string_to_dict,
+    string_to_object,
+)
 from gramps.gen.lib.serialize import BlobSerializer, JSONSerializer
 from gramps.gen.lib import (
+    Date,
     Person,
     Family,
     Researcher,
@@ -38,6 +47,109 @@ from gramps.gen.lib import (
 # -------------------------------------------------------------------------
 class StorageContractTest(unittest.TestCase):
     """Preserve both supported record representations across storage changes."""
+
+    def test_historical_json(self) -> None:
+        """Read pre-upgrade dates, UTF-8 and the integer boundaries losslessly."""
+        legacy = (
+            b'{"format":null,"calendar":0,"modifier":0,"quality":0,'
+            b'"dateval":[0,0,0,false],"text":"","sortval":0,"newyear":0,'
+            b'"_class":"Date"}'
+        )
+        date = string_to_object(legacy)
+        self.assertIsInstance(date, Date)
+        self.assertEqual(JSONSerializer.object_to_string(date).encode(), legacy)
+        record = {
+            "handle": "Fictional-Ł-家-🌳",
+            "values": [-(2**63), 2**64 - 1, None, False, -0.0, 1.2e-7, 12.345],
+        }
+        encoded = dict_to_string(dict=record)
+        self.assertIn('"handle":"Fictional-Ł-家-🌳"', encoded)
+        self.assertEqual(string_to_dict(encoded.encode()), record)
+        self.assertEqual(string_to_dict(r'{"name":"\ud83c\udf33"}'), {"name": "🌳"})
+        self.assertIsNone(string_to_object("null"))
+
+    def test_json_rejects_lossy_values(self) -> None:
+        """Invalid text or numbers must not become nulls, rounded IDs or keys."""
+        for value in (
+            float("nan"),
+            float("inf"),
+            float("-inf"),
+            -(2**63) - 1,
+            2**64,
+            "\ud800",
+            {2: "ambiguous"},
+        ):
+            with self.subTest(value=value), self.assertRaises((ValueError, TypeError)):
+                dict_to_string({"nested": [value]})
+        for text in (
+            b'{"name":"\xff"}',
+            '{"a":1}'.encode("utf-16"),
+            r'{"name":["\ud800"]}',
+            r'{"\udfff":1}',
+            '{"value":NaN}',
+            '{"value":-Infinity}',
+            '{"value":1e999}',
+            '{"value":18446744073709551616}',
+            '{"value":-9223372036854775809}',
+            "{}{}",
+            "[]",
+        ):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                string_to_dict(text)
+
+    def test_json_rejects_persisted_object_cache(self) -> None:
+        """Only the in-memory wrapper may provide a preconstructed object."""
+        for payload in ('{"_object":42}', r'{"\u005fobject":false}'):
+            with self.subTest(payload=payload), self.assertRaises(ValueError):
+                string_to_object(payload)
+            with self.subTest(payload=payload), self.assertRaises(ValueError):
+                JSONSerializer.string_to_data(payload)
+        metadata = {"_object": "a metadata field, not a cache"}
+        self.assertEqual(string_to_dict(dict_to_string(metadata)), metadata)
+
+    def test_ambiguous_json_fields(self) -> None:
+        """Do not lose an earlier value when two decoded field names match."""
+        for payload in (
+            '{"handle":"first","handle":"last","_class":"Person"}',
+            r'{"name":[{"id":1,"\u0069d":2}],"_class":"Person"}',
+            '{"_class":"Person","_class":"Family"}',
+        ):
+            for decode in (
+                string_to_dict,
+                JSONSerializer.string_to_data,
+                string_to_object,
+            ):
+                with (
+                    self.subTest(payload=payload, decode=decode),
+                    self.assertRaises(ValueError),
+                ):
+                    decode(payload)
+
+    def test_wrong_record_type(self) -> None:
+        """Refuse the wrong table, cached class and fabricated researcher values."""
+        self.assertIsNone(JSONSerializer.data_to_object(None, Person))
+        with self.assertRaises(ValueError):
+            JSONSerializer.string_to_object(Person, "null")
+        family = Family()
+        encoded = JSONSerializer.object_to_string(family)
+        with self.assertRaises(ValueError):
+            JSONSerializer.string_to_object(Person, encoded)
+        for data in (object_to_data(family), JSONSerializer.string_to_data(encoded)):
+            with self.assertRaises(ValueError):
+                JSONSerializer.data_to_object(data, Person)
+            self.assertIsInstance(JSONSerializer.data_to_object(data, Family), Family)
+        for payload in ("{}", '{"_class":[]}', '{"_class":"UnknownRecord"}'):
+            with self.subTest(payload=payload), self.assertRaises(ValueError):
+                string_to_object(payload)
+        for value in (
+            None,
+            {"_object": 42},
+            {"_class": "Family"},
+            {"_class": "Researcher", "name": {"_object": 42}},
+        ):
+            payload = dict_to_string({"type": "Researcher", "value": value})
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                JSONSerializer.metadata_to_object(payload)
 
     def test_metadata_types_and_researcher(self) -> None:
         """A database owner is a metadata type, not an arbitrary record class."""

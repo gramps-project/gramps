@@ -226,14 +226,8 @@ class Gramps:
     def run(self, *args, stdin=None, bytesio=False):
         with capture(stdin, bytesio=bytesio) as output:
             try:
-                try:  # make sure we have user directories
-                    for path in USER_DIRLIST:
-                        if not os.path.isdir(path):
-                            os.makedirs(path)
-                except OSError as msg:
-                    print("Error creating user directories: " + str(msg))
-                except:
-                    print("Error reading configuration.", exc_info=True)
+                for path in USER_DIRLIST:
+                    os.makedirs(path, exist_ok=True)
                 # load the plugins
                 self.climanager.do_reg_plugins(self.dbstate, uistate=None)
                 # handle the arguments
@@ -249,7 +243,9 @@ class Gramps:
                 handler.handle_args_cli()
                 if handler.dbstate.is_open():
                     handler.dbstate.db.close()
-            except:
+            except Exception:
+                if bytesio:
+                    raise
                 print("Exception in test:")
                 print("-" * 60)
                 traceback.print_exc(file=sys.stdout)

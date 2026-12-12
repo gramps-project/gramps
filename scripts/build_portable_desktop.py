@@ -24,18 +24,25 @@
 # -------------------------------------------------------------------------
 import argparse
 import ast
+from base64 import urlsafe_b64encode
+from collections.abc import Iterable, Iterator
+import csv
 from datetime import datetime, timezone
+from email.parser import BytesHeaderParser
 import gettext
 from hashlib import sha256
 import importlib.metadata
+import io
 import json
 import logging
-from pathlib import Path
+import ntpath
+from pathlib import Path, PurePosixPath
 import re
 import shutil
+import stat
 import subprocess
 import sys
-import sysconfig
+import tarfile
 import tempfile
 import zipfile
 
@@ -52,6 +59,334 @@ SETUP_SOURCE = SOURCE / "scripts/portable_setup.cs"
 WINDOWS_ICON = SOURCE / "aio/gramps.ico"
 UNINSTALL_SOURCE = SOURCE / "scripts/portable_uninstall.cs"
 PAYLOAD_RESOURCE = "Gramps.Payload.zip"
+RUNTIME_INPUTS = SOURCE / "build/portable-inputs"
+RUNTIME_PACKAGES = {
+    "certifi": (
+        "2026.11.20",
+        "certifi-2026.11.20-py3-none-any.whl",
+        "7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f",
+    ),
+    "urllib3": (
+        "2.8.0",
+        "urllib3-2.8.0-py3-none-any.whl",
+        "0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3",
+    ),
+    "setuptools": (
+        "84.2.1",
+        "setuptools-84.2.1-py3-none-any.whl",
+        "ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2",
+    ),
+    "pillow": (
+        "13.0.0",
+        "mingw-w64-ucrt-x86_64-python-pillow-13.0.0-1-any.pkg.tar.zst",
+        "d973b13faff281e7362d1fcc54a91701bc897db10fb88c42b44960a68355c33d",
+    ),
+}
+UCRT_PACKAGES = {
+    "python-3.14.11-1": (
+        "3c41029e2900ec9336025b83d4fbe6bdddf94e84079edb11bb04d4369711ca43",
+        ("libpython3.14.dll", "libpython3.dll"),
+    ),
+    "openssl-3.6.5-1": (
+        "773e021ebad83f14b5c103db467411e8ff064663e1c7e7f730e2be72f4117064",
+        ("libcrypto-3-x64.dll", "libssl-3-x64.dll"),
+    ),
+    "openssl-4.1.1-2": (
+        "13573870b96706a91d1670f641aaf9828d471105a272f14ef01eba9c9d66dfaf",
+        ("libcrypto-4-x64.dll", "libssl-4-x64.dll"),
+    ),
+    "sqlite-3.55.0-1": (
+        "ac1a654ae3960c515bde4d9c474422847436dd13f09710e521bffb39bae27423",
+        ("libsqlite3-0.dll",),
+    ),
+    "zlib-1.4-3": (
+        "6fdf77245cf360cb487e5494178092fc6108fdc6271f8c058af84cf679be9356",
+        ("libz-1.dll", "zlib1.dll"),
+    ),
+}
+UCRT_DLLS = frozenset(
+    name for digest, names in UCRT_PACKAGES.values() for name in names
+)
+PYTHON_PREFIX = PurePosixPath("ucrt64/lib/python3.14")
+PYTHON_EXT = ".cp314-mingw_x86_64_ucrt_gnu.pyd"
+CREDENTIAL_MODULES = {
+    "keyring": "keyring",
+    "jaraco-classes": "jaraco/classes",
+    "jaraco-context": "jaraco/context",
+    "jaraco-functools": "jaraco/functools",
+    "more-itertools": "more_itertools",
+    "pywin32-ctypes": "win32ctypes",
+}
+RETIRED_MODULES = frozenset(
+    (
+        *RUNTIME_PACKAGES,
+        *(name.replace("-", "_") for name in CREDENTIAL_MODULES),
+        *(path.partition("/")[0] for path in CREDENTIAL_MODULES.values()),
+        "_distutils_hack",
+        "distutils-precedence",
+        "orjson",
+        "pil",
+        "pip",
+        "__init__pip",
+        "__main__pip",
+        "ensurepip",
+    )
+)
+
+
+def _retired(name: str) -> bool:
+    """Exclude both importable files and metadata from superseded distributions."""
+    root = name.partition("/")[0].casefold()
+    if root.endswith((".dist-info", ".egg-info")):
+        return root.partition("-")[0] in RETIRED_MODULES
+    return root.partition(".")[0] in RETIRED_MODULES or root in UCRT_DLLS
+
+
+def _ucrt_archive(package: str) -> str:
+    """Use only MSYS2 packages built for the existing 64-bit UCRT ABI."""
+    return f"mingw-w64-ucrt-x86_64-{package}-any.pkg.tar.zst"
+
+
+def _member_path(name: str, seen: set[str]) -> PurePosixPath:
+    """Reject ambiguous Windows destinations before reading an archive member."""
+    path = PurePosixPath(name)
+    identity = name.casefold()
+    if (
+        not path.parts
+        or path.is_absolute()
+        or path.as_posix() != name
+        or ".." in path.parts
+        or "\\" in name
+        or ":" in name
+        or ntpath.isreserved(name)
+        or identity in seen
+    ):
+        raise ValueError(_("Unsafe or duplicate runtime path: %s") % name)
+    seen.add(identity)
+    return path
+
+
+def _zip_files(archive: zipfile.ZipFile) -> Iterator[tuple[PurePosixPath, bytes]]:
+    """Bound expanded data and refuse aliases in both wheels and library.zip."""
+    seen: set[str] = set()
+    remaining = 128 * 1024**2
+    if len(archive.filelist) > 20000:
+        raise ValueError(_("Runtime archive exceeds the packaging limit."))
+    for member in archive.infolist():
+        if member.orig_filename != member.filename or stat.S_ISLNK(
+            member.external_attr >> 16
+        ):
+            raise ValueError(_("Invalid runtime archive entry: %s") % member.filename)
+        path = _member_path(member.filename.removesuffix("/"), seen)
+        if member.is_dir():
+            continue
+        remaining -= member.file_size
+        if remaining < 0:
+            raise ValueError(_("Runtime archive exceeds the packaging limit."))
+        yield path, archive.read(member)
+
+
+def _ucrt_files(
+    content: bytes, selected: Iterable[PurePosixPath]
+) -> Iterator[tuple[PurePosixPath, bytes]]:
+    """Stream selected files only, never following archive links or unpacking paths."""
+    seen: set[str] = set()
+    remaining = 256 * 1024**2
+    with tarfile.open(None, mode="r|zst", fileobj=io.BytesIO(content)) as archive:
+        for count, member in enumerate(archive, 1):
+            remaining -= member.size
+            if remaining < 0 or count > 12000:
+                raise ValueError(_("Runtime archive exceeds the packaging limit."))
+            if member.isdir() or not any(
+                PurePosixPath(member.name).is_relative_to(prefix) for prefix in selected
+            ):
+                continue
+            path = _member_path(member.name, seen)
+            if not member.isfile():
+                raise ValueError(_("Unexpected native runtime entry: %s") % path)
+            if "__pycache__" in path.parts or path.suffix == ".pyc":
+                continue
+            stream = archive.extractfile(member)
+            if stream is None:
+                raise ValueError(_("Unreadable native runtime entry: %s") % path)
+            with stream:
+                yield path, stream.read()
+
+
+def _verified_input(path: Path, digest: str) -> bytes:
+    """Read the same bytes that will be unpacked, without using the network."""
+    if path.is_symlink() or not path.is_file() or path.resolve() != path.absolute():
+        raise ValueError(_("Missing or redirected runtime input: %s") % path)
+    with path.open("rb") as source:
+        content = source.read(40 * 1024**2 + 1)
+    if len(content) > 40 * 1024**2 or sha256(content).hexdigest() != digest:
+        raise ValueError(_("Runtime input failed SHA-256 verification: %s") % path)
+    return content
+
+
+def _stage_native(runtime: Path, inputs: Path, extensions: set[str]) -> None:
+    """Use one CPython build for the interpreter, standard library and extensions."""
+    for package, (digest, names) in UCRT_PACKAGES.items():
+        content = _verified_input(inputs / _ucrt_archive(package), digest)
+        python = package.startswith("python-")
+        licence = "python3.14" if python else package.partition("-")[0]
+        destinations = {
+            PurePosixPath("ucrt64/bin", name): runtime
+            / ("" if python else "lib")
+            / name
+            for name in names
+        }
+        destinations[PurePosixPath("ucrt64/share/licenses", licence, "LICENSE")] = (
+            runtime / "lib" / (package + ".LICENSE")
+        )
+        roots = list(destinations)
+        if python:
+            roots.append(PYTHON_PREFIX)
+        for path, data in _ucrt_files(content, roots):
+            if path in destinations:
+                destination = destinations.pop(path)
+            elif python and path.is_relative_to(PYTHON_PREFIX):
+                relative = path.relative_to(PYTHON_PREFIX)
+                if relative.parts[0] == "lib-dynload" and path.name in extensions:
+                    extensions.remove(path.name)
+                    destination = runtime / "lib" / path.name
+                elif (
+                    relative.parts[0]
+                    in {
+                        "Tools",
+                        "config-3.14",
+                        "ensurepip",
+                        "idlelib",
+                        "lib-dynload",
+                        "site-packages",
+                        "test",
+                        "tkinter",
+                        "turtledemo",
+                    }
+                    or "test" in relative.parts
+                    or "tests" in relative.parts
+                    or relative.suffix not in {".py", ".txt", ".json"}
+                ):
+                    continue
+                else:
+                    destination = runtime / "stdlib" / relative
+            else:
+                raise ValueError(_("Unexpected native runtime entry: %s") % path)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            with destination.open("xb") as output:
+                output.write(data)
+        if destinations or (python and extensions):
+            raise ValueError(_("Incomplete native runtime package: %s") % package)
+    for required in (
+        "encodings/__init__.py",
+        "json/__init__.py",
+        "sqlite3/__init__.py",
+        "ssl.py",
+    ):
+        if not (runtime / "stdlib" / required).is_file():
+            raise ValueError(_("Missing Python runtime file: %s") % required)
+
+
+def _stage_dependencies(runtime: Path, inputs: Path) -> None:
+    """Install the pinned replacement modules into a newly created runtime."""
+    library = runtime / "lib"
+    for package, (version, filename, digest) in RUNTIME_PACKAGES.items():
+        content = _verified_input(inputs / filename, digest)
+        if package == "pillow":
+            prefix = PYTHON_PREFIX / "site-packages"
+            files = {
+                path.relative_to(prefix): data
+                for path, data in _ucrt_files(content, [prefix])
+            }
+        else:
+            with zipfile.ZipFile(io.BytesIO(content)) as archive:
+                files = dict(_zip_files(archive))
+        metadata = f"{package}-{version}.dist-info"
+        module = "PIL" if package == "pillow" else package
+        roots = {module, metadata}
+        if package == "setuptools":
+            roots.update(("_distutils_hack", "distutils-precedence.pth"))
+        headers = BytesHeaderParser().parsebytes(
+            files[PurePosixPath(metadata, "METADATA")]
+        )
+        if (
+            headers["Name"].casefold() != package
+            or headers["Version"] != version
+            or PurePosixPath(module, "__init__.py") not in files
+            or any(path.parts[0] not in roots for path in files)
+        ):
+            raise ValueError(_("Unexpected contents of runtime package: %s") % filename)
+        for path, data in files.items():
+            destination = library / path
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            with destination.open("xb") as output:
+                output.write(data)
+    shutil.copyfile(library / "certifi/cacert.pem", runtime / "etc/ssl/cert.pem")
+
+
+def _copy_runtime(source: Path, runtime: Path, inputs: Path) -> None:
+    """Refresh the frozen import archive and its unpacked packages together."""
+    library = source / "lib"
+    for required in (library, library / "library.zip", source / "etc"):
+        if required.resolve(strict=True) != required.absolute():
+            raise ValueError(_("Redirected runtime path: %s") % required)
+    excluded = shutil.ignore_patterns(
+        "__pycache__", "*.pyc", "site-packages", "ensurepip"
+    )
+    extensions = {
+        path.name
+        for path in library.glob("*" + PYTHON_EXT)
+        if path.name.removesuffix(PYTHON_EXT) in sys.stdlib_module_names
+    }
+    extensions.update(
+        name + PYTHON_EXT
+        for name in (
+            "_sqlite3",
+            "_ssl",
+            "_hashlib",
+            "_json",
+            "zlib",
+            "cmath",
+            "winsound",
+        )
+    )
+
+    def omit(directory: str, names: list[str]) -> set[str]:
+        """Only filter module roots, never unrelated nested vendor libraries."""
+        ignored = excluded(directory, names)
+        if Path(directory) == library:
+            ignored.update(
+                name for name in names if _retired(name) or name == "library.zip"
+            )
+            ignored.update(extensions)
+        for name in names:
+            path = Path(directory) / name
+            if name not in ignored and (path.is_symlink() or path.is_junction()):
+                raise ValueError(_("Redirected runtime path: %s") % path)
+        return ignored
+
+    for part in ("lib", "etc"):
+        shutil.copytree(source / part, runtime / part, ignore=omit)
+    for item in source.glob("*.dll"):
+        if item.name.lower() in UCRT_DLLS:
+            continue
+        if item.is_symlink():
+            raise ValueError(_("Redirected runtime path: %s") % item)
+        shutil.copy2(item, runtime / item.name)
+    with (
+        zipfile.ZipFile(library / "library.zip") as archive,
+        zipfile.ZipFile(
+            runtime / "lib/library.zip", "x", zipfile.ZIP_DEFLATED
+        ) as output,
+    ):
+        for path, data in _zip_files(archive):
+            if (
+                not _retired(path.as_posix())
+                and path.parts[0].partition(".")[0] not in sys.stdlib_module_names
+            ):
+                output.writestr(path.as_posix(), data)
+    _stage_native(runtime, inputs, extensions)
+    _stage_dependencies(runtime, inputs)
 
 
 def _product_version() -> str:
@@ -92,6 +427,19 @@ def _git_revision() -> tuple[str, bool]:
                 "--",
                 "gramps",
                 "scripts",
+                "Gramps.py",
+                "aio/gramps.ico",
+                "data",
+                "images",
+                "po",
+                "docs",
+                ":(exclude)docs/ux/**",
+                ":(exclude)docs/project-separation-*.json",
+                "pyproject.toml",
+                "README.md",
+                "NEWS",
+                "COPYING",
+                "AUTHORS",
             ],
             text=True,
             stderr=subprocess.DEVNULL,
@@ -142,6 +490,66 @@ def _compile_missing_translations(locale_dir: Path) -> int:
     return compiled
 
 
+def _copy_distribution(
+    distribution: importlib.metadata.Distribution, name: str, library: Path
+) -> None:
+    """Copy reviewed module roots and rebuild RECORD without host-specific paths."""
+    module = PurePosixPath(CREDENTIAL_MODULES[name])
+    metadata = PurePosixPath(
+        f"{name.replace('-', '_')}-{distribution.version}.dist-info"
+    )
+    seen: set[str] = set()
+    rows = []
+    for entry in distribution.files or ():
+        if (
+            ".." in entry.parts
+            or "__pycache__" in entry.parts
+            or entry.suffix == ".pyc"
+        ):
+            continue
+        path = _member_path(entry.as_posix(), seen)
+        if path.parent == metadata and path.name in {
+            "RECORD",
+            "INSTALLER",
+            "REQUESTED",
+            "direct_url.json",
+            "uv_cache.json",
+        }:
+            continue
+        if not path.is_relative_to(module) and not path.is_relative_to(metadata):
+            raise ValueError(_("Unexpected dependency file: %s") % path)
+        original = Path(str(distribution.locate_file(entry)))
+        if (
+            original.resolve(strict=True) != original.absolute()
+            or not original.is_file()
+        ):
+            raise ValueError(_("Redirected dependency file: %s") % path)
+        data = original.read_bytes()
+        digest = urlsafe_b64encode(sha256(data).digest()).rstrip(b"=").decode("ascii")
+        if (
+            not entry.hash
+            or entry.hash.mode != "sha256"
+            or entry.hash.value != digest
+            or entry.size != len(data)
+        ):
+            raise ValueError(_("Dependency file failed verification: %s") % path)
+        destination = library / path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with destination.open("xb") as output:
+            output.write(data)
+        rows.append((path.as_posix(), "sha256=" + digest, len(data)))
+    if (
+        not (library / module / "__init__.py").is_file()
+        or not (library / metadata / "METADATA").is_file()
+    ):
+        raise ValueError(_("Incomplete credential library: %s") % name)
+    record = metadata / "RECORD"
+    with (library / record).open("x", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerows(rows)
+        writer.writerow((record.as_posix(), "", ""))
+
+
 def copy_credentials(runtime: Path, library_directory: Path | None) -> dict[str, str]:
     """Bundle existing secret-store libraries without accessing any credentials."""
     pending, included = ["keyring"], {}
@@ -159,6 +567,8 @@ def copy_credentials(runtime: Path, library_directory: Path | None) -> dict[str,
         name = re.sub(r"[-_.]+", "-", pending.pop()).lower()
         if name in included:
             continue
+        if name not in CREDENTIAL_MODULES:
+            raise ValueError(_("Unreviewed credential library: %s") % name)
         distribution = (
             available[name]
             if available is not None
@@ -169,18 +579,7 @@ def copy_credentials(runtime: Path, library_directory: Path | None) -> dict[str,
             requirement = Requirement(requirement_text)
             if requirement.marker is None or requirement.marker.evaluate():
                 pending.append(requirement.name)
-        for relative in distribution.files or []:
-            if (
-                ".." in relative.parts
-                or "__pycache__" in relative.parts
-                or str(relative).endswith(".pyc")
-            ):
-                continue
-            original = Path(str(distribution.locate_file(relative)))
-            if original.is_file():
-                destination = runtime / "lib" / relative
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(original, destination)
+        _copy_distribution(distribution, name, runtime / "lib")
     return included
 
 
@@ -192,6 +591,7 @@ def _populate_package(
     package_name: str,
     include_uninstaller: bool = False,
     release_channel: str = "local",
+    runtime_inputs: Path = RUNTIME_INPUTS,
 ) -> Path:
     """Copy current source/resources into an already reserved package folder."""
     # Reuse a portable runtime without copying its user-owned profile.
@@ -210,17 +610,11 @@ def _populate_package(
     (target / "profile").mkdir()
     runtime = target / "runtime"
     runtime.mkdir()
-    ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "site-packages")
     LOG.info(_("Copying existing native runtime into %s"), target)
-    for part in ("lib", "etc"):
-        shutil.copytree(runtime_source / part, runtime / part, ignore=ignore)
-    for item in runtime_source.glob("*.dll"):
-        shutil.copy2(item, runtime / item.name)
-    shutil.copytree(
-        Path(sysconfig.get_path("stdlib")), runtime / "stdlib", ignore=ignore
-    )
+    _copy_runtime(runtime_source, runtime, runtime_inputs)
     credentials = copy_credentials(runtime, credential_libraries)
     source_tree = SOURCE / "gramps"
+    ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "site-packages")
 
     def source_ignore(directory: str, names: list[str]) -> set[str]:
         """Exclude scratch GEDCOM export companions from the shipped test folder."""
@@ -290,18 +684,11 @@ def _populate_package(
         check=True,
     )
     # Hash while producing the delivery manifest; no application or check is run.
-    files = {}
-    for directory in (target / "app", target / "share"):
-        for path in sorted(directory.rglob("*")):
-            if path.is_file():
-                files[path.relative_to(target).as_posix()] = sha256(
-                    path.read_bytes()
-                ).hexdigest()
-    root_files = ["launch.py", "launcher.cs", executable.name]
-    if include_uninstaller:
-        root_files.append("Gramps-Uninstall.exe")
-    for filename in root_files:
-        files[filename] = sha256((target / filename).read_bytes()).hexdigest()
+    files = {
+        path.relative_to(target).as_posix(): sha256(path.read_bytes()).hexdigest()
+        for path in sorted(target.rglob("*"))
+        if path.is_file()
+    }
     git_commit, git_dirty = _git_revision()
     locale_count = len(list((target / "share/locale").glob("*/LC_MESSAGES/gramps.mo")))
     delivery_desc = (
@@ -324,6 +711,13 @@ def _populate_package(
         "locales_bundled": locale_count,
         "profile": "Empty isolated profile; created on first launch",
         "runtime": "Gramps AIO Python 3.14 / GTK3 runtime bundled locally",
+        "runtime_inputs": {
+            filename: digest for version, filename, digest in RUNTIME_PACKAGES.values()
+        }
+        | {
+            _ucrt_archive(package): digest
+            for package, (digest, names) in UCRT_PACKAGES.items()
+        },
         "credential_libraries": credentials,
         "delivery": delivery_desc,
         "files": files,
@@ -359,6 +753,7 @@ def build(
     resource_base: Path,
     credential_libraries: Path | None,
     release_channel: str = "local",
+    runtime_inputs: Path = RUNTIME_INPUTS,
 ) -> Path:
     """Produce a fresh, separate portable package without replacing another."""
     target = _reserved_target(name)
@@ -369,6 +764,7 @@ def build(
         credential_libraries,
         name,
         release_channel=release_channel,
+        runtime_inputs=runtime_inputs,
     )
 
 
@@ -396,6 +792,7 @@ def build_setup(
     resource_base: Path,
     credential_libraries: Path | None,
     release_channel: str = "local",
+    runtime_inputs: Path = RUNTIME_INPUTS,
 ) -> Path:
     """Build one setup executable offering update and separate installation."""
     if not CSC.is_file():
@@ -417,6 +814,7 @@ def build_setup(
             _payload_package_name(name),
             True,
             release_channel=release_channel,
+            runtime_inputs=runtime_inputs,
         )
         locale_count = len(
             list((payload / "share/locale").glob("*/LC_MESSAGES/gramps.mo"))
@@ -495,6 +893,7 @@ def main() -> None:
         "--resources", type=Path, default=SOURCE / "build/native-preview/share"
     )
     parser.add_argument("--credential-libraries", type=Path)
+    parser.add_argument("--runtime-inputs", type=Path, default=RUNTIME_INPUTS)
     parser.add_argument(
         "--setup",
         action="store_true",
@@ -514,6 +913,7 @@ def main() -> None:
             options.resources,
             options.credential_libraries,
             release_channel=options.release_channel,
+            runtime_inputs=options.runtime_inputs,
         )
     else:
         build(
@@ -522,6 +922,7 @@ def main() -> None:
             options.resources,
             options.credential_libraries,
             release_channel=options.release_channel,
+            runtime_inputs=options.runtime_inputs,
         )
 
 

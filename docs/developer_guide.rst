@@ -298,6 +298,27 @@ copies of the media. Keep the source tree and media backups separately.
 Storage and cache boundaries
 ----------------------------
 
+``JSONSerializer`` in ``gramps.gen.lib.serialize`` keeps the existing
+``json_data`` column. The adapter in ``gramps.gen.lib.json_utils`` writes
+compact Unicode text with the Python standard library. A read accepts text
+or UTF-8 bytes, including escaped Unicode pairs. Compare decoded values rather
+than float spellings. No bulk rewrite or profile migration is required.
+
+``string_to_data`` returns a lazy ``DataDict``. ``data_to_string`` excludes
+the in-memory ``_object`` cache at every depth. Stored records must not
+contain that cache, even under escaped field names. ``string_to_object``
+restores the requested type; ``data_to_object(None, Person)`` still represents
+a lookup with no row. A stored JSON null is not a Person. Metadata has a
+separate envelope: sets, tuples and the database owner have explicit readers.
+An owner must be a ``Researcher`` and cannot supply a cached object.
+
+Do not silently coerce a non-text field name, unpaired surrogate, duplicate
+decoded key, non-finite number or integer outside ``[-2**63, 2**64 - 1]``.
+On a read error, preserve the original and investigate on a disposable copy.
+Undo and redo validate the encoded snapshot against the target table and
+handle before an insert or update. Secondary fields come from this same
+payload, not a potentially stale object cached by a caller.
+
 ``DbBsddb.load`` requires write access, explicit upgrade consent and a closed
 source. The desktop prepares a checked ZIP with a unique name. The converter
 streams the Berkeley tables into a private SQLite database on the same volume,
@@ -331,6 +352,10 @@ set absolute process-local paths before importing Gramps. For example::
 
     $env:GDK_BACKEND = 'win32'
     $env:GRAMPSHOME = Join-Path $PWD ('build/test-' + [guid]::NewGuid())
+    $env:XDG_CONFIG_HOME = Join-Path $env:GRAMPSHOME 'config'
+    $env:XDG_DATA_HOME = Join-Path $env:GRAMPSHOME 'data'
+    $env:XDG_CACHE_HOME = Join-Path $env:GRAMPSHOME 'cache'
+    $env:PYTHONNOUSERSITE = '1'
     .\scripts\run-gtk-tests.ps1 -TestModule gramps.cli.test.clidbman_test
 
 For the full Windows run, enumerate ``git ls-files 'gramps/*_test.py'
@@ -352,15 +377,41 @@ leaves the previous resources, test evidence and other builds intact.
 Portable Windows delivery
 -------------------------
 
-I produce a new local folder with
-``python scripts/build_portable_desktop.py <new-folder-name>``, or a setup
-programme with ``python scripts/build_portable_desktop.py <new-folder-name>
---setup``. Both builders copy the current working source, current resources,
-existing installed GTK runtime and local credential-store libraries. They
-compile only the native launcher (and, for a setup payload, its uninstaller)
-and record content hashes in ``build-info.json``. They neither launch the
-application nor run verification modes. Existing output folders are refused
-rather than replaced.
+Use Python 3.14 on 64-bit Windows with ``packaging``, a reviewed GTK 3 UCRT
+runtime, the Windows keyring libraries, the .NET Framework C# compiler and
+``msgfmt``. Supply a freshly generated resource tree and a new output name.
+For example, with local inputs under ``build``::
+
+    python scripts/build_portable_desktop.py Gramps-Setup-local --setup `
+        --runtime build/portable-base --resources build/share `
+        --runtime-inputs build/portable-inputs
+
+Omit ``--setup`` for a folder rather than an installer. The builder neither
+downloads packages nor starts Gramps. It refuses an existing output folder.
+Do not use a research profile as a source of runtime files. The runtime base
+supplies GTK, its resources, the frozen dependency archive and compatible
+extension names. The base itself must come from a trusted installation.
+
+``RUNTIME_PACKAGES`` and ``UCRT_PACKAGES`` in the builder specify exact
+filenames and SHA-256 digests. Obtain the universal Certifi, urllib3 and
+setuptools wheels from their matching PyPI release files. For Pillow, CPython,
+OpenSSL (both ABI families), SQLite and zlib use the **ucrt64** packages from
+the MSYS2 repository, not Windows CPython wheels or MSVCRT DLLs. Before
+changing a pin, compare PyPI file digests or verify the MSYS2 detached package
+signature against trusted packaging keys and compare repository metadata.
+Retain the source, signer and digest evidence independently of the payload.
+
+The builder checks the bytes it actually reads. It replaces the interpreter,
+standard library and selected native extensions as a set, filtering superseded
+modules out of ``library.zip`` and the unpacked library. It checks local
+keyring distribution files against their installed RECORD hashes, excludes
+installer-specific metadata and regenerates the packaged file lists. This
+checks consistency, not the identity of the original publisher. It never
+reads credentials. Runtime trust roots and DLL search paths are application
+local. ``build-info.json`` records the input digests and hashes of programme
+files, excluding itself. Check the setup digest independently, then compare
+fresh and upgraded programme files to the unpacked payload before and after
+launch. Only use fictional profiles for launch and round-trip checks.
 
 The portable folder's launcher configures the embedded Python interpreter
 before its first import. It sets five local module search paths, disables

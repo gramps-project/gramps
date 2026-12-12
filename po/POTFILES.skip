@@ -181,7 +181,6 @@ gramps/gen/lib/datebase.py
 gramps/gen/lib/eventbase.py
 gramps/gen/lib/gcalendar.py
 gramps/gen/lib/genderstats.py
-gramps/gen/lib/json_utils.py
 gramps/gen/lib/ldsordbase.py
 gramps/gen/lib/locationbase.py
 gramps/gen/lib/mediabase.py
@@ -795,7 +794,6 @@ gramps/gui/test/hintscreening_test.py
 gramps/plugins/export/test/exportgedcom_test.py
 gramps/gen/plug/_importanalysis.py
 gramps/gen/plug/_thumbnailer.py
-scripts/portable_desktop.py
 gramps/plugins/importer/test/importgedcom_family_fact_test.py
 #
 # gramps/gen/display/test

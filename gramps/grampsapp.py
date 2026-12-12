@@ -217,17 +217,6 @@ if not sys.version_info >= MIN_PYTHON_VERSION:
     )
     sys.exit(1)
 
-try:
-    import orjson
-except ImportError:
-    logging.warning(
-        _(
-            "The orjson package is needed to start Gramps.\n\n"
-            "Gramps will terminate now."
-        )
-    )
-    sys.exit(1)
-
 # -------------------------------------------------------------------------
 #
 # Gramps libraries
@@ -243,16 +232,16 @@ except:
 args = sys.argv
 
 
-def build_user_paths():
+def build_user_paths() -> None:
     """check/make user-dirs on each Gramps session"""
     for path in USER_DIRLIST:
         if os.path.islink(path):
             pass  # ok
         elif not os.path.isdir(path):
-            os.makedirs(path)
+            os.makedirs(path, exist_ok=True)
 
 
-def show_settings():
+def show_settings() -> None:
     """
     Shows settings of all of the major components.
     """
@@ -325,17 +314,6 @@ def show_settings():
         pangocairo_str = _("not found")
 
     try:
-        import orjson
-
-        try:
-            orjson_str = orjson.__version__
-        except:  # any failure to 'get' the version
-            orjson_str = "unknown version"
-
-    except ImportError:
-        orjson_str = "not found"
-
-    try:
         from gi import Repository
 
         repository = Repository.get_default()
@@ -395,17 +373,14 @@ def show_settings():
     try:
         import PIL
 
-        try:
-            pil_ver = PIL.__version__
-        except Exception:
-            try:
-                pil_ver = str(PIL.PILLOW_VERSION)
-            except Exception:
-                try:
-                    # print(dir(PIL))
-                    pil_ver = str(PIL.VERSION)
-                except Exception:
-                    pil_ver = _("Installed but does not supply version")
+        pil_ver = next(
+            (
+                str(vars(PIL)[key])
+                for key in ("__version__", "PILLOW_VERSION", "VERSION")
+                if key in vars(PIL)
+            ),
+            _("Installed but does not supply version"),
+        )
     except ImportError:
         pil_ver = _("not found")
 
@@ -535,7 +510,7 @@ def show_settings():
     print(" pycairo   : %s" % pycairover_str)
     print(" Pango     : %s" % pangover_str)
     print(" PangoCairo: %s" % pangocairo_str)
-    print(" orjson    : %s" % orjson_str)
+    print(" JSON      : %s" % _("Python standard library"))
     print("")
     print("Recommended:")
     print("------------")
@@ -584,8 +559,9 @@ def show_settings():
     print("")
 
 
-def run():
-    error = []
+def run(*, portable: bool = False) -> list[tuple[str, str]] | None:
+    """Start the CLI or GUI without changing the installed application class."""
+    error: list[tuple[str, str]] = []
 
     try:
         build_user_paths()
@@ -651,7 +627,7 @@ def run():
         except RuntimeError as msg:
             error += [(_("Configuration error:"), str(msg))]
             return error
-        startgramps(error, argpars)
+        startgramps(error, argpars, portable=portable)
     else:
         # CLI use of Gramps
         argpars.print_help()
@@ -659,9 +635,11 @@ def run():
         from .cli.grampscli import startcli
 
         startcli(error, argpars)
+    return None
 
 
-def main():
+def main() -> None:
+    """Launch the source or wheel entry point and report startup errors."""
     if "GRAMPS_RESOURCES" not in os.environ:
         resource_path, filename = os.path.split(os.path.abspath(__file__))
         resource_path, dirname = os.path.split(resource_path)

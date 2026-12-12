@@ -57,17 +57,6 @@ try:
 except:
     sqlite3_version_str = "not found"
 
-try:
-    import orjson
-
-    try:
-        orjson_str = orjson.__version__
-    except:  # any failure to 'get' the version
-        orjson_str = "unknown version"
-
-except ImportError:
-    orjson_str = "not found"
-
 # -------------------------------------------------------------------------
 #
 # Gramps modules
@@ -368,7 +357,7 @@ class ErrorReportAssistant(ManagedWindow, Gtk.Assistant):
             "Python version: %s \n"
             "BSDDB version: %s \n"
             "%s"
-            "orjson version: %s\n"
+            "JSON: %s\n"
             "LANG: %s\n"
             "OS: %s\n"
             "%s\n"
@@ -380,7 +369,7 @@ class ErrorReportAssistant(ManagedWindow, Gtk.Assistant):
                 platform.python_version(),
                 BSDDB_STR,
                 sqlite,
-                orjson_str,
+                _("Python standard library"),
                 get_env_var("LANG", ""),
                 platform.system(),
                 distribution,
@@ -485,7 +474,7 @@ class ErrorReportAssistant(ManagedWindow, Gtk.Assistant):
             (_("Cairo version"), ".".join(str(part) for part in cairo.version_info)),
             (_("SQLite version"), sqlite3_version_str),
             (_("BSDDB version"), BSDDB_STR),
-            (_("orjson version"), orjson_str),
+            (_("JSON"), _("Python standard library")),
             (_("Operating system family"), system),
         ]
 

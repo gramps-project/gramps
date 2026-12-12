@@ -43,8 +43,8 @@ Each build creates a separate Python virtual environment and prints its path
 on completion. I can configure its `bin/python.exe` in Visual Studio Code
 for debugging. In GitHub Actions, the path is available as `GRAMPS_AIO_VENV`.
 
-The build updates pip, Requests, Certifi and the unpinned Python dependencies,
-and uses orjson 3.12.0. Enchant, Graphviz and Gspell retain their documented
+The build updates pip, Requests, Certifi, urllib3 and the unpinned Python dependencies.
+Record storage uses Python's JSON library. Enchant, Graphviz and Gspell retain their documented
 compatibility pins until their replacements pass a complete AIO build.
 Dependency conflicts or a failed bundled-pip check stop installer creation.
 

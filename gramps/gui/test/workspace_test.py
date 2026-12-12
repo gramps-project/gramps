@@ -113,6 +113,24 @@ from gramps.gui.workspace import (
 class NativeFormAccessibilityTest(unittest.TestCase):
     """Check native control names and keyboard targets using the shipped builders."""
 
+    def test_portable_startup_is_local_to_the_instance(self) -> None:
+        """The portable session must not receive or redirect another desktop's files."""
+        from gramps.gui import grampsgui
+
+        parser = Mock()
+        with patch.object(grampsgui, "GrampsApplication") as application:
+            instance = application.return_value
+            instance.get_flags.return_value = Gio.ApplicationFlags.HANDLES_OPEN
+            instance.run.return_value = 0
+            self.assertFalse(grampsgui.startgramps([], parser, portable=True))
+            instance.set_flags.assert_called_once_with(
+                Gio.ApplicationFlags.HANDLES_OPEN | Gio.ApplicationFlags.NON_UNIQUE
+            )
+            instance.reset_mock()
+            self.assertFalse(grampsgui.startgramps([], parser))
+            instance.set_flags.assert_not_called()
+            instance.run.assert_called_once_with()
+
     def test_named_form_controls(self) -> None:
         """Load standard forms with their registered custom GTK widget types."""
         from gramps.gui.glade import Glade

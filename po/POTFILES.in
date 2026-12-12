@@ -409,6 +409,7 @@ gramps/gen/lib/family.py
 gramps/gen/lib/familyreltype.py
 gramps/gen/lib/fs/familysearchsync.py
 gramps/gen/lib/grampstype.py
+gramps/gen/lib/json_utils.py
 gramps/gen/lib/ldsord.py
 gramps/gen/lib/location.py
 gramps/gen/lib/markertype.py
@@ -1065,3 +1066,4 @@ gramps/gen/fs/hints.py
 gramps/gen/utils/hints.py
 gramps/gui/hintscreening.py
 scripts/build_portable_desktop.py
+scripts/portable_desktop.py

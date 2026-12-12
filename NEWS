@@ -1,4 +1,16 @@
 Desktop edition 7.0.0 — 12 December 2026
+* fix(storage): Read and write compact UTF-8 JSON without a binary JSON
+  extension. Reject duplicate fields, out-of-range integers, non-finite
+  numbers, unexpected record types and persisted object caches. Keep missing
+  lookups distinct from corrupt data and preserve the legacy blob reader.
+* fix(history): Check the table and handle before replaying a journal record.
+  Update secondary fields from the same snapshot as the stored row.
+* fix(startup): Isolate portable windows without replacing the application
+  class. Retry initial settings on the next launch if saving failed.
+* build(windows): Refresh the embedded Python runtime, TLS libraries, SQLite,
+  compression, imaging and HTTP dependencies from pinned offline inputs.
+  Exclude old frozen modules, host installer records and bundled pip. Record
+  the input hashes and programme manifest for independent verification.
 * fix(version): Identify the portable build from its own manifest. Do not
   run Git in the folder where a user opened an installed copy of Gramps.
 * fix(trees): Recheck tree and archive identities after confirmation, reject

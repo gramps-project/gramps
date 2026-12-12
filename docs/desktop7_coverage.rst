@@ -31,6 +31,9 @@ Workflow contracts
    refusing an upgrade. ``TreeRemovalRecoveryTest`` covers stale tree names,
    replacement archives, unidentified folders and recovery after the final
    directory removal fails. A storage result is not a restore test.
+   ``aio/test/startup_test.py`` covers the Windows instance lock, pinned
+   runtime inputs, package collisions and local library integrity. Exercise
+   first launch separately, including failure to save initial settings.
 2. **Research desk.** ``research_test`` and ``researchplan_test`` distinguish
    gaps in recorded evidence from identity conclusions and limit what leaves
    the local workspace in a shareable summary.
@@ -99,6 +102,10 @@ Workflow contracts
 22. **History, clipboard and recovery.** ``clipboard_test``, ``taskstate_test``
     and ``db_undo_and_signals_test`` separate clipboard actions, task state and
     database undo. Test recovery from a backup on a disposable tree.
+    ``StorageContractTest`` checks both serialisers, field collisions, Unicode,
+    numeric boundaries, the owner envelope and mismatched types. The SQLite
+    history tests reject a mismatched handle before any write and check
+    rollback, redo and a stale journal after another connection edits a row.
 23. **Help, diagnostics and automation.** ``workspace_test``,
     ``errorreportassistant_test`` and ``argparser_test`` cover discoverable
     shortcuts, redacted diagnostics and CLI arguments. They do not grant

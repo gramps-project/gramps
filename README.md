@@ -113,6 +113,16 @@ flowchart TD
     S --> A
     O -->|No| T[Keep original tree]
     R -->|No| T
+    subgraph Record storage
+        Row[Stored record] --> Format{Storage column}
+        Format -->|JSON| Decode[Validate UTF-8, unique fields and numeric ranges]
+        Format -->|Legacy blob| Legacy[Read one restricted legacy value]
+        Decode --> Type[Restore the expected record type]
+        Legacy --> Type
+        Type --> Editor[Native record and editor]
+        X --> Journal[Check snapshot type and handle before writing]
+        Journal --> Index[Update row and secondary fields together]
+    end
     subgraph Tree removal
         Selection[Selected catalogue entry] --> Snapshot[Capture folder and name marker]
         Snapshot --> Consent{Confirmed and unchanged?}
@@ -142,6 +152,9 @@ profile isolation and builds. [`.env.example`](.env.example) lists local
 Windows source-run settings, not application credentials. Gramps does not
 load this file automatically. Set the variables in the launching process,
 using a fresh absolute `GRAMPSHOME` for fictional test trees.
+Keep test profile, cache and temporary directories separate from any working
+tree or backup. The [23-area regression map](docs/desktop7_coverage.rst) lists
+the workflow checks and where interactive verification is still needed.
 
 For automated reports, check the process exit status before using the result.
 A failed report or an explicit import or export failure stops later actions.
@@ -188,7 +201,10 @@ The following three packages with GObject Introspection bindings (the gi package
 * [**pango**](http://www.pango.org/) - a library for laying out and rendering of text, with an emphasis on internationalization.
 * [**pangocairo**](http://www.pango.org/) - Allows you to use Pango with Cairo.
 * [**librsvg2**](http://live.gnome.org/LibRsvg) - (SVG icon view) a library to render SVG files using cairo.
-* [**orjson**](https://pypi.org/project/orjson/) - A fast JSON library for Python. Used to increase the performance of Gramps.
+
+Record storage uses Python's standard JSON library. The wheel requires Requests
+2.34.2 or newer, Certifi 2026.11.20 or newer, urllib3 2.8 or newer within 2.x,
+and keyring 25.7 or newer. These dependencies are separate from GTK bindings.
 
 The following package is needed for full translation of the interface
 to your language:
@@ -257,7 +273,8 @@ Python bindings for Oracle Berkeley database. Only needed to upgrade older Gramp
  Multiple revisions of your family trees can be managed.
  Only rcs is needed, NO python bindings are required.
 
-* [**Pillow**](https://python-pillow.org)
+* [**Pillow**](https://python-pillow.org) 13 or newer. Use Python 3.11 or newer
+  for the `image` and `all` extras; the core still supports Python 3.10.
 
  The friendly Python Image Library fork is needed to crop
  images and also to convert non-JPG images to

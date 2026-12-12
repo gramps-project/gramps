@@ -40,9 +40,9 @@ maintainers = [
 ]
 requires-python = ">= 3.10"
 dependencies = [
-    "orjson",
-    "requests",
-    "certifi",
+    "requests>=2.34.2",
+    "certifi>=2026.11.20",
+    "urllib3>=2.8,<3",
     "keyring>=25.7",
 ]
 classifiers = [
@@ -107,10 +107,10 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-image = ["Pillow"]
+image = ["Pillow>=13"]
 i18n = ["PyICU"]
 gui = ["PyGObject", "pycairo"]
-all = ["Pillow",
+all = ["Pillow>=13",
        "PyGObject",
        "PyICU",
        "imagesize",

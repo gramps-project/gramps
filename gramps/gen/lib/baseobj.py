@@ -29,6 +29,7 @@ Base Object class for Gramps
 # -------------------------------------------------------------------------
 import re
 from abc import ABCMeta, abstractmethod
+from typing import Any
 
 
 # -------------------------------------------------------------------------
@@ -57,7 +58,7 @@ class BaseObject(metaclass=ABCMeta):
         Convert a serialized tuple of data to an object.
         """
 
-    def get_object_state(self):
+    def get_object_state(self) -> dict[str, Any]:
         """
         Get the current object state as a dictionary.
 
@@ -72,15 +73,15 @@ class BaseObject(metaclass=ABCMeta):
                   of the object.
         :rtype: dict
         """
-        attr_dict = dict(
-            (key, value)
+        attr_dict = {
+            key: value
             for key, value in self.__dict__.items()
             if not key.startswith("_")
-        )
+        }
         attr_dict["_class"] = self.__class__.__name__
         return attr_dict
 
-    def set_object_state(self, attr_dict):
+    def set_object_state(self, attr_dict: dict[str, Any]) -> None:
         """
         Set the current object state using information provided in the given
         dictionary.

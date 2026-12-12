@@ -96,17 +96,6 @@ try:
 except:
     sqlite3_version_str = "not found"
 
-try:
-    import orjson
-
-    try:
-        orjson_str = orjson.__version__
-    except:  # any failure to 'get' the version
-        orjson_str = "unknown version"
-
-except ImportError:
-    orjson_str = "not found"
-
 
 # -------------------------------------------------------------------------
 #
@@ -171,7 +160,7 @@ class GrampsAboutDialog(Gtk.AboutDialog):
             + COLON
             + " %s \n"
             + sqlite
-            + "orjson"
+            + "JSON"
             + COLON
             + " %s\n"
             + "LANG"
@@ -181,7 +170,7 @@ class GrampsAboutDialog(Gtk.AboutDialog):
             + distro
         ) % (
             ellipses(platform.python_version()),
-            orjson_str,
+            _("Python standard library"),
             ellipses(get_env_var("LANG", "")),
             ellipses(platform.system()),
         )

@@ -23,6 +23,9 @@
 # -------------------------------------------------------------------------
 import ctypes
 from ctypes import wintypes
+from hashlib import sha256
+import importlib.metadata
+import io
 import os
 from pathlib import Path
 import ssl
@@ -32,11 +35,13 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 import uuid
+import zipfile
 
 # -------------------------------------------------------------------------
 # Gramps specific
 # -------------------------------------------------------------------------
 from aio import check_pip, grampsaio
+from scripts import build_portable_desktop as portable
 
 
 # -------------------------------------------------------------------------
@@ -44,6 +49,95 @@ from aio import check_pip, grampsaio
 # -------------------------------------------------------------------------
 class StartupTest(unittest.TestCase):
     """Check resources, native mutex lifetime and failure reporting."""
+
+    def test_offline_runtime_input_identity(self) -> None:
+        """Only unpack the bytes whose digest was reviewed for the build."""
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "example.whl"
+            digest = sha256(b"fixture").hexdigest()
+            with self.assertRaises(ValueError):
+                portable._verified_input(source, digest)
+            source.write_bytes(b"fixture")
+            self.assertEqual(portable._verified_input(source, digest), b"fixture")
+            source.write_bytes(b"changed")
+            with self.assertRaises(ValueError):
+                portable._verified_input(source, digest)
+
+    def test_runtime_import_precedence(self) -> None:
+        """An old frozen module or metadata must not shadow its replacement."""
+        for name in (
+            "PIL/Image.py",
+            "pillow-12.3.0.dist-info/METADATA",
+            "certifi/__init__.pyc",
+            "urllib3-2.7.0.dist-info/RECORD",
+            "orjson.orjson.cp314-mingw_x86_64_ucrt_gnu.pyd",
+            "setuptools/_vendor/packaging/__init__.py",
+            "_distutils_hack/__init__.pyc",
+            "pip/_vendor/certifi/cacert.pem",
+            "__main__pip.pyc",
+            "keyring/__init__.pyc",
+            "jaraco_context-6.0.0.dist-info/METADATA",
+            "win32ctypes/__init__.py",
+        ):
+            self.assertTrue(portable._retired(name), name)
+        for name in (
+            "urllib/request.pyc",
+            "_json.pyd",
+            "json/__init__.pyc",
+            "pipeline.py",
+        ):
+            self.assertFalse(portable._retired(name), name)
+
+    @unittest.skipUnless(sys.version_info >= (3, 14), "Python 3.14 runtime builder")
+    def test_credential_library_integrity(self) -> None:
+        """Do not ship changed library files or paths from the build environment."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            package = root / "keyring"
+            package.mkdir()
+            metadata = root / "keyring-1.0.dist-info"
+            metadata.mkdir()
+            (metadata / "METADATA").write_text(
+                "Name: keyring\nVersion: 1.0\n", encoding="utf-8"
+            )
+            (package / "__init__.py").write_bytes(b"changed")
+            distribution = importlib.metadata.PathDistribution(metadata)
+            for filename in ("keyring/__init__.py", "other/module.py", "C:/outside"):
+                (metadata / "RECORD").write_text(
+                    f"{filename},sha256=invalid,7\n", encoding="utf-8"
+                )
+                with self.subTest(filename=filename), self.assertRaises(ValueError):
+                    portable._copy_distribution(
+                        distribution, "keyring", root / "target"
+                    )
+            self.assertFalse((root / "target").exists())
+
+    @unittest.skipUnless(sys.version_info >= (3, 14), "Python 3.14 runtime builder")
+    def test_runtime_member_names(self) -> None:
+        """Reject traversal, Windows aliases, links and case-folded collisions."""
+        for name in (
+            "../outside",
+            "A/NUL",
+            "A/a:stream",
+            "C:/path",
+            "a\\b",
+            "/a",
+            "A//b",
+        ):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                portable._member_path(name, set())
+        for link in (False, True):
+            with self.subTest(link=link), io.BytesIO() as buffer:
+                with zipfile.ZipFile(buffer, "w") as archive:
+                    if link:
+                        member = zipfile.ZipInfo("package/file")
+                        member.external_attr = 0o120777 << 16
+                        archive.writestr(member, b"other")
+                    else:
+                        archive.writestr("pkg/File", b"one")
+                        archive.writestr("pkg/file", b"two")
+                with zipfile.ZipFile(buffer) as archive, self.assertRaises(ValueError):
+                    list(portable._zip_files(archive))
 
     def test_source_environment_is_unchanged(self) -> None:
         """Unfrozen source runs retain their interpreter's environment."""

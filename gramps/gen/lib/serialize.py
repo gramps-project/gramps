@@ -243,14 +243,23 @@ class JSONSerializer:
         return data[item]
 
     @staticmethod
+    def _require_type(record: Any, expected: type | None) -> Any:
+        """Keep a mismatched record out of the requested table or owner slot."""
+        if expected is not None and not isinstance(record, expected):
+            raise ValueError(_("The stored record has an unexpected type."))
+        return record
+
+    @staticmethod
     def data_to_object(data: Any, obj_class: type | None = None) -> Any:
-        """Restore a record using its stored type."""
-        return data_to_object(data)
+        """Keep absent lookup results distinct from a malformed stored record."""
+        if data is None:
+            return None
+        return JSONSerializer._require_type(data_to_object(data), obj_class)
 
     @staticmethod
     def string_to_object(obj_class: type, string: str | bytes) -> Any:
         """Decode one JSON record."""
-        return string_to_object(string)
+        return JSONSerializer._require_type(string_to_object(string), obj_class)
 
     @staticmethod
     def string_to_data(string: str | bytes) -> DataDict:
@@ -282,7 +291,9 @@ class JSONSerializer:
         if type_name == "tuple":
             return tuple(doc["value"])
         if type_name == "Researcher":
-            return data_to_object(doc["value"])
+            return JSONSerializer._require_type(
+                data_to_object(doc["value"], use_cache=False), Researcher
+            )
         return doc["value"]
 
     @staticmethod

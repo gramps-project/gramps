@@ -29,6 +29,7 @@
 import sys
 import os
 import logging
+from typing import TYPE_CHECKING
 
 LOG = logging.getLogger(".grampsgui")
 
@@ -41,6 +42,9 @@ from gramps.gen.config import config
 from gramps.gen.const import DATA_DIR, IMAGE_DIR, GTK_GETTEXT_DOMAIN
 from gramps.gen.constfunc import has_display, lin
 from gramps.gen.const import GRAMPS_LOCALE as glocale
+
+if TYPE_CHECKING:
+    from gramps.cli.argparser import ArgParser
 
 _ = glocale.translation.gettext
 
@@ -463,7 +467,7 @@ try:
     # It is important to import Pango before Gtk, or some things start to go
     # wrong in GTK3 !
     from gi.repository import Pango, PangoCairo
-    from gi.repository import Gtk, Gdk
+    from gi.repository import Gtk, Gdk, Gio
 except (ImportError, ValueError):
     print(
         _(
@@ -669,15 +673,19 @@ class Gramps:
 # -------------------------------------------------------------------------
 
 
-def startgramps(errors, argparser):
+def startgramps(
+    errors: list[tuple[str, str]], argparser: "ArgParser", *, portable: bool = False
+) -> bool:
     """
     Main startup function started via GObject.timeout_add
     First action inside the gtk loop
     """
     app = GrampsApplication(errors, argparser)
+    if portable:
+        app.set_flags(app.get_flags() | Gio.ApplicationFlags.NON_UNIQUE)
     try:
         quit_now = False
-        exit_code = 0
+        exit_code: int | str = 0
         if app.run():
             print(_("Gramps terminated because of no DISPLAY"))
 
@@ -735,7 +743,8 @@ from gramps.gen.constfunc import is_quartz
 
 
 class GrampsApplication(Gtk.Application):
-    def __init__(self, errors, argparser):
+    def __init__(self, errors: list[tuple[str, str]], argparser: "ArgParser") -> None:
+        """Keep the session's startup errors and command-line options together."""
         super().__init__(application_id="org.gramps_project.Gramps")
         self.window = None
         self.errors = errors

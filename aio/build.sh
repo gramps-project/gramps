@@ -114,7 +114,7 @@ fi
 
 ## prerequisites in pip packages
 python -m pip install --upgrade pip
-python -m pip install --upgrade orjson==3.12.0 pydot pydotplus pygraphviz requests certifi selenium
+python -m pip install --upgrade pydot pydotplus pygraphviz 'requests>=2.34.2' 'certifi>=2026.11.20' 'urllib3>=2.8,<3' selenium
 python -m pip check
 
 ## download dictionaries

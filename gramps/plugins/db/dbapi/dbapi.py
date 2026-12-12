@@ -1249,26 +1249,27 @@ class DBAPI(DbGeneric):
             owner, target = rows[0]
             self.remove_exact_reference((handle[0], owner, handle[1], target))
 
-    def undo_data(self, data, handle, obj_key):
-        """
-        Helper method to undo/redo the changes made
-        """
-        cls = KEY_TO_CLASS_MAP[obj_key]
-        table = cls.lower()
+    def undo_data(self, data: Any, handle: AnyHandle, obj_key: int) -> None:
+        """Validate the journal record against the target table before writing."""
+        table = KEY_TO_NAME_MAP[obj_key]
         if data is None:
             self.dbapi.execute(f"DELETE FROM {table} WHERE handle = ?", [handle])
         else:
+            record_type = self._get_table_func(KEY_TO_CLASS_MAP[obj_key], "class_func")
+            payload = self.serializer.data_to_string(data)
+            obj = self.serializer.string_to_object(record_type, payload)
+            if obj.handle != handle:
+                raise DbWriteFailure(_("The history record has a different handle."))
             if self._has_handle(obj_key, handle):
                 self.dbapi.execute(
                     f"UPDATE {table} SET {self.serializer.data_field} = ? WHERE handle = ?",
-                    [self.serializer.data_to_string(data), handle],
+                    [payload, handle],
                 )
             else:
                 self.dbapi.execute(
                     f"INSERT INTO {table} (handle, {self.serializer.data_field}) VALUES (?, ?)",
-                    [handle, self.serializer.data_to_string(data)],
+                    [handle, payload],
                 )
-            obj = self.serializer.data_to_object(data, cls)
             self._update_secondary_values(obj)
 
     def get_surname_list(self):

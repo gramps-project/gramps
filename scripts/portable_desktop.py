@@ -35,6 +35,7 @@ from typing import Any
 ROOT = Path(os.environ["GRAMPS_PORTABLE_ROOT"])
 RUNTIME = ROOT / "runtime"
 PROFILE = ROOT / "profile"
+RUNTIME_DLL_DIRECTORY = os.add_dll_directory(str(RUNTIME / "lib"))
 
 
 # -------------------------------------------------------------------------
@@ -92,23 +93,10 @@ def run() -> None:
         import gi
 
         gi.require_version("Gtk", "3.0")
-        from gi.repository import Gio
         from gramps.gen.config import config
-        from gramps.gui import grampsgui
+        from gramps.gen.const import GRAMPS_LOCALE as glocale
 
-        # -------------------------------------------------------------
-        # PortableApplication
-        # -------------------------------------------------------------
-        class PortableApplication(grampsgui.GrampsApplication):
-            """Keep this desktop independent of other installed application windows."""
-
-            def __init__(self, errors: Any, argparser: Any) -> None:
-                """Use a distinct non-unique application instance."""
-                super().__init__(errors, argparser)
-                self.set_application_id("org.gramps_project.Gramps")
-                self.set_flags(self.get_flags() | Gio.ApplicationFlags.NON_UNIQUE)
-
-        grampsgui.GrampsApplication = PortableApplication
+        _ = glocale.translation.gettext
         config.set("database.path", str(PROFILE / "trees"))
         config.set("database.backup-path", str(PROFILE / "backups"))
         first_start = PROFILE / "desktop-initialised"
@@ -130,13 +118,14 @@ def run() -> None:
                 config.set(key, value)
             config.register("interface.favorite-menu", "")
             config.set("interface.favorite-menu", "researchsidebar")
-            config.save()
+            if not config.save_with_result():
+                raise OSError(_("Could not save the initial desktop settings."))
             first_start.write_text("1\n", encoding="utf-8")
         arguments = json.loads(os.environ.get("GRAMPS_PORTABLE_ARGUMENTS", "[]"))
         sys.argv = [str(ROOT / "app/Gramps.py"), *arguments]
         from gramps.grampsapp import run as run_application
 
-        errors = run_application()
+        errors = run_application(portable=True)
         if errors and isinstance(errors, list):
             raise RuntimeError(str(errors))
     except SystemExit as status:
