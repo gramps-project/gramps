@@ -28,14 +28,37 @@ Tests for :class:`gramps.gen.utils.requirements.Requirements`.
 # Standard python modules
 #
 # -------------------------------------------------------------------------
+import subprocess
+import sys
 import unittest
+from unittest.mock import patch
 
 # -------------------------------------------------------------------------
 #
 # Gramps modules
 #
 # -------------------------------------------------------------------------
-from ..requirements import Requirements
+from ..requirements import Requirements, tool_version
+
+
+class ToolVersionTest(unittest.TestCase):
+    def test_no_console_and_full_version(self) -> None:
+        """Version detection does not use the terminal encoding or fixed slices."""
+        with patch.object(sys, "stdin", None), patch.object(subprocess, "run") as run:
+            run.return_value.stdout = "dot - graphviz version 12.2.1 (0)\n"
+            self.assertEqual(tool_version("dot", "-V"), "12.2.1")
+            self.assertEqual(run.call_args.kwargs["stderr"], subprocess.STDOUT)
+            self.assertEqual(run.call_args.kwargs["stdin"], subprocess.DEVNULL)
+            run.return_value.stdout = "10.07.1\n"
+            self.assertEqual(tool_version("gs", "--version"), "10.07.1")
+
+    def test_unavailable_tool_is_not_a_missing_executable(self) -> None:
+        """Distinguish an unsuccessful probe from a missing optional tool."""
+        with patch.object(subprocess, "run") as run:
+            run.side_effect = FileNotFoundError()
+            missing = tool_version("tool", "-V")
+            run.side_effect = subprocess.TimeoutExpired("tool", 5)
+            self.assertNotEqual(tool_version("tool", "-V"), missing)
 
 
 # ------------------------------------------------------------

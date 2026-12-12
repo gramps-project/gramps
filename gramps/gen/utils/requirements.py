@@ -22,6 +22,8 @@
 # Python modules
 #
 # -------------------------------------------------------------------------
+import re
+import subprocess
 from importlib import import_module
 from importlib.util import find_spec
 
@@ -33,8 +35,31 @@ from importlib.util import find_spec
 from .file import search_for
 from ..config import config
 from ..const import GRAMPS_LOCALE as glocale
+from ..constfunc import win
 
 _ = glocale.translation.sgettext
+
+
+def tool_version(command: str, option: str) -> str:
+    """Read an optional tool's full version even without a terminal attached."""
+    try:
+        result = subprocess.run(
+            [command, option],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            encoding="utf-8",
+            errors="replace",
+            timeout=5,
+            check=True,
+            creationflags=subprocess.CREATE_NO_WINDOW if win() else 0,
+        )
+    except FileNotFoundError:
+        return _("not found")
+    except (OSError, subprocess.SubprocessError):
+        return _("version unavailable")
+    match = re.search(r"\b\d+(?:\.\d+)+\b", result.stdout)
+    return match.group() if match else _("unknown version")
 
 
 # -------------------------------------------------------------------------

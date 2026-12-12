@@ -34,8 +34,6 @@ import logging
 
 LOG = logging.getLogger(".")
 
-from subprocess import Popen, PIPE
-
 # -------------------------------------------------------------------------
 # process 'safe mode'; set up for a temp directory for user data
 # actual directory paths set up in const module
@@ -145,7 +143,7 @@ if win():
 # macOS sets stderr to /dev/null when running without a terminal,
 # e.g. if Gramps.app is lauched by double-clicking on it in
 # finder. Write to a file instead.
-if mac() and not sys.stdin.isatty():
+if mac() and (sys.stdin is None or not sys.stdin.isatty()):
     from tempfile import gettempdir
 
     log_file_name = "gramps-" + str(os.getpid()) + ".log"
@@ -257,6 +255,8 @@ def show_settings():
     """
     Shows settings of all of the major components.
     """
+    from .gen.utils.requirements import tool_version
+
     py_str = "%d.%d.%d" % sys.version_info[:3]
     try:
         import gi
@@ -375,18 +375,7 @@ def show_settings():
     except ValueError as err:
         gexiv2_str = f"Version error: {err}"
 
-    try:
-        vers_str = Popen(["exiv2", "-V"], stdout=PIPE).communicate(input=None)[0]
-        try:
-            if isinstance(vers_str, bytes) and sys.stdin.encoding:
-                vers_str = vers_str.decode(sys.stdin.encoding)
-            indx = vers_str.find("exiv2 ") + 6
-            vers_str = vers_str[indx : indx + 4]
-        except Exception:
-            vers_str = _("not found")
-
-    except Exception:
-        vers_str = _("not found because exiv2 is not installed")
+    vers_str = tool_version("exiv2", "-V")
 
     try:
         import icu
@@ -513,30 +502,8 @@ def show_settings():
     grampsdir_str = get_env_var("GRAMPSDIR", "not set")
     gramps_resources_str = get_env_var("GRAMPS_RESOURCES", "not set")
 
-    try:
-        dotversion_str = Popen(["dot", "-V"], stderr=PIPE).communicate(input=None)[1]
-        if isinstance(dotversion_str, bytes) and sys.stdin.encoding:
-            dotversion_str = dotversion_str.decode(sys.stdin.encoding)
-        if dotversion_str:
-            dotversion_str = dotversion_str.replace("\n", "")[23:27]
-    except:
-        dotversion_str = "Graphviz not in system PATH"
-
-    try:
-        if win():
-            gsversion_str = Popen(["gswin64c", "--version"], stdout=PIPE).communicate(
-                input=None
-            )[0]
-        else:
-            gsversion_str = Popen(["gs", "--version"], stdout=PIPE).communicate(
-                input=None
-            )[0]
-        if isinstance(gsversion_str, bytes) and sys.stdin.encoding:
-            gsversion_str = gsversion_str.decode(sys.stdin.encoding)
-        if gsversion_str:
-            gsversion_str = gsversion_str.replace("\n", "")
-    except:
-        gsversion_str = "Ghostscript not in system PATH"
+    dotversion_str = tool_version("dot", "-V")
+    gsversion_str = tool_version("gswin64c" if win() else "gs", "--version")
 
     os_path = get_env_var("PATH", "not set")
     os_path = os_path.split(os.pathsep)

@@ -36,6 +36,8 @@ Desktop edition 7.0.0 — 12 December 2026
   Mongolian translations while preserving translator text for review.
 * fix(setup): Recheck that Gramps is closed before replacing programme files.
   Refuse linked destinations and conflicting managed paths.
+* fix(diagnostics): Identify Graphviz, Ghostscript and Exiv2 versions without
+  a console. Distinguish missing tools from unsuccessful version checks.
 
 Release 6.1.0-desktop.20261210
 * Remove Gramps's application-level database `lock` file protection so opening
