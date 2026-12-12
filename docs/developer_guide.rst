@@ -165,6 +165,34 @@ produce a non-empty result before the destination is replaced. Native media
 checksums and thumbnail identifiers keep their historical MD5 format for
 compatibility; copy cleanup uses a separate SHA-256 digest and file identity.
 
+Native transfer and settings contracts
+--------------------------------------
+
+``DdTargets`` keeps the existing record identifiers and payload shapes for
+in-process extensions. Native targets request ``Gtk.TargetFlags.SAME_APP``.
+``native_drop_rows(context, selection, *targets)`` checks the GTK source and
+requested atom before decoding a batch. It accepts both flat and grouped row
+indices. ``native_drop_handle`` requires exactly one non-empty handle. A gallery
+handles ``text/uri-list`` separately. The clipboard's own move token is valid
+only for the captured drag, widget, model and database. These boundaries do not
+make third-party plug-ins or arbitrary serialised data safe to run.
+
+``settings_parser()`` and ``read_data_tree(filename)`` are for local catalogues,
+not for importing Gramps XML. They reject document type declarations. Reports,
+document generators and tools parse into a detached collection; a failed read
+retains the previous values and sets ``load_error``. Saving stages and parses the
+new XML, checks the last read digest and uses the existing settings replacement
+helper. A stale writer leaves the newer file in place and logs a warning. This
+is optimistic conflict detection, not a cross-process lock.
+
+``find_revisions`` returns revision number, localised date and description.
+``check_out`` accepts a listed revision, not a symbolic name, branch or range.
+The archive adapter recognises separate GNU utilities and the Windows dispatcher
+with its companion command scripts. A working GNU ``diff`` is needed for later
+revisions. The XML reader receives only a successful, non-empty binary checkout
+in a disposable directory. Revisions contain records and media references, not
+copies of the media. Keep the source tree and media backups separately.
+
 Windows test isolation
 ----------------------
 

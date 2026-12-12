@@ -38,6 +38,25 @@ Desktop edition 7.0.0 — 12 December 2026
   Refuse linked destinations and conflicting managed paths.
 * fix(diagnostics): Identify Graphviz, Ghostscript and Exiv2 versions without
   a console. Distinguish missing tools from unsuccessful version checks.
+* fix(archives): Use the chosen GNU RCS revision, preserve compressed XML
+  byte-for-byte, and leave previous exports intact on failure or cancellation.
+  Support Windows distributions that ship the RCS command dispatcher.
+* fix(settings): Stage report and tool preferences beside the original file.
+  Preserve unreadable and externally changed settings. Keep XML declarations
+  for genealogy interchange separate from the local settings readers.
+* fix(clipboard): Keep record drags within the application. Process file URIs
+  separately from native records and expire row moves at the end of a drag.
+* fix(export): Isolate adoption links between nested GEDCOM writers and keep
+  recent tree names containing markup, line breaks or non-ASCII characters.
+* fix(media): Open the Media Manager with the selected database state and
+  detect actual EXIF, IPTC and XMP tags before displaying metadata.
+* perf(addons): Resolve plug-in dependencies without rescanning the whole list
+  on each pass. Preserve registration order and report unresolved dependencies.
+* feat(accessibility): Identify fields, action buttons, record choices and
+  repeated rows for assistive technology in editors, tools and selectors.
+* refactor(desktop): Type record identities and optional review state across
+  workspaces, inspectors, charts, reports and batch tools. Keep cancellation
+  and a change of active tree distinct from an accepted edit.
 
 Release 6.1.0-desktop.20261210
 * Remove Gramps's application-level database `lock` file protection so opening

@@ -98,6 +98,29 @@ Workflow contracts
     shortcuts, redacted diagnostics and CLI arguments. They do not grant
     external automation clients permission to operate a tree.
 
+Additional compatibility checks
+-------------------------------
+
+``RevisionArchiveTest`` uses GNU RCS, its diff utility and the native XML
+plug-ins to create two revisions and extract the first into a disposable
+SQLite tree. Separate failure cases cover malformed log dates, stale XML,
+cancelled saves and failed exports. ``SavedOptionsTest`` covers interrupted
+replacement, two concurrent settings readers and incomplete XML. ``file_test``
+exercises both UTF-8 and UTF-16 local readers. A GEDCOM regression nests two
+writers to distinguish person-specific adoption links.
+
+The GTK clipboard tests separate same-application record targets from plain
+text, verify complete rows before delivery, and reject old reorder tokens.
+``gallerytab_test`` checks that a local URI reaches the media transaction
+without native record decoding. The media assistant tests switch away from
+the captured tree. The display probe checks actual GTK availability rather
+than assuming that an X11 environment variable represents a usable display.
+
+The desktop compatibility workflow runs the two plug-in directory-link tests
+and the five legacy Berkeley DB import fixtures on a Linux runner. It treats
+skips as incomplete coverage. A Windows account without directory-link rights
+must not be elevated to make the tests pass.
+
 Limits of the checks
 --------------------
 

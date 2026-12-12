@@ -41,6 +41,19 @@ The check runs locally and can be cancelled. **Open read-only** opens a closed
 tree for review, without upgrading it or setting it to reopen on startup.
 Neither operation establishes that a backup can be restored.
 
+With GNU RCS and its `diff` dependency installed, **Archive** records a tree
+revision and **Extract** imports the selected revision into a separate tree.
+An archive does not replace a backup of the media files. If extraction fails,
+keep the original archive and check the error before using the new tree.
+
+Drag records between windows in the same Gramps session. Plain text and local
+file drops use separate formats. Drag a local file into a gallery to link it;
+use a supported import format to transfer records between separate sessions.
+
+If Gramps cannot read the complete report or tool settings file, it leaves the
+file in place rather than replacing it with defaults. If another window saved
+changes first, reopen the report or tool to read those choices before editing.
+
 ```mermaid
 flowchart TD
     A[Selected SQLite tree] --> B[Check storage]
