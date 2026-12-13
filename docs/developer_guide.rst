@@ -832,18 +832,49 @@ extension names. The base itself must come from a trusted installation.
 ``RUNTIME_PACKAGES`` and ``UCRT_PACKAGES`` in the builder specify exact
 filenames and SHA-256 digests. Obtain the universal Certifi, urllib3 and
 setuptools wheels from their matching PyPI release files. For Pillow, CPython,
-Expat, OpenSSL (both ABI families), SQLite and zlib use the **ucrt64** packages from
+OpenSSL (both ABI families), SQLite and zlib use the **ucrt64** packages from
 the MSYS2 repository, not Windows CPython wheels or MSVCRT DLLs. Before
 changing a pin, compare PyPI file digests or verify the MSYS2 detached package
 signature against trusted packaging keys and compare repository metadata.
 Retain the source, signer and digest evidence independently of the payload.
-The current Expat 2.11.0-1 candidate is **withheld**, not an approved input.
-The affected ranges of CVE-2026-137951, CVE-2026-137992, CVE-2026-139881,
-CVE-2026-141595 and CVE-2026-141596 include 2.11.0. The package recipe does
-not apply backports. Both portable output paths refuse this pin before
-creating an output. Review a newer signed release, its security fixes and
-licence, then replace the pin and digest together. A version increase alone
-does not demonstrate that all applicable advisories have been resolved.
+
+Windows XML dependency
+~~~~~~~~~~~~~~~~~~~~~~
+
+Do not use the unpatched MSYS2 Expat 2.11.0-1 package. R29 uses a local
+build of the upstream libexpat/libexpat post-release source at Git commit
+``28488cf1dfbf09362a2870a7ad1f1babe658e29a``. This is not a new upstream
+release. The GitHub web-flow signature covers the merge commit, **not**
+the DLL or Setup executable. Verify the commit with ``git verify-commit``
+and the independently obtained GitHub signing key fingerprint
+``968479A1AFF927E37D1A566BB5690EEEBB952194``. Use a clean checkout with
+``core.autocrlf=false``. Verify ancestry with ``git merge-base --is-ancestor``
+for each upstream fix:
+
+* CVE-2026-137951: ``e263ba0223b802e24d2541f6140f667cef505e86``
+* CVE-2026-137992: ``ae1ada35c87169f48202ac37b007c27c92cc5a61``
+* CVE-2026-139881: ``506dc1424afcfea4837f3b402aa9de0ce44e08b4``
+* CVE-2026-141595: ``d6febd894fd9e1df62af203d16bd478f7e7e50b4``
+* CVE-2026-141596: ``c878885fe8fbee8b63ab2d7068be70c83cd7f1b4``
+
+From the dependency checkout, with Visual Studio 2022 Build Tools
+(MSVC 14.44.35207, Windows SDK 10.0.26100.0) and CMake on PATH::
+
+    cmake -S expat -B out -G 'Visual Studio 17 2022' -A x64 `
+        -DEXPAT_BUILD_TOOLS=OFF -DEXPAT_BUILD_EXAMPLES=OFF `
+        -DEXPAT_BUILD_TESTS=ON -DEXPAT_SHARED_LIBS=ON `
+        -DEXPAT_BUILD_DOCS=OFF -DEXPAT_MSVC_STATIC_CRT=ON `
+        '-DCMAKE_SHARED_LINKER_FLAGS_RELEASE=/Brepro /INCREMENTAL:NO /OPT:REF /OPT:ICF'
+    cmake --build out --config Release --parallel 4
+    ctest --test-dir out -C Release --output-on-failure
+
+Repeat in a separate output directory and compare SHA-256 digests. Supply
+``out/Release/libexpat.dll`` and ``expat/COPYING`` in the runtime input
+directory as ``expat-<full-commit>.dll`` and ``expat-<full-commit>.LICENSE``.
+Both files must match ``EXPAT_INPUTS``. Do not change a pin to accommodate
+an unexplained mismatch. The library still identifies itself as 2.11.0;
+the staged DLL digest, not that string, distinguishes the patched build.
+The source revision and both input digests are recorded in build-info.json.
 The Windows builder checks the four wide position functions needed by the
 bundled ``pyexpat`` extension and the reported DLL version in a short-lived
 process so the build directory can be released. A successful build is not a substitute for

@@ -82,11 +82,14 @@ RUNTIME_PACKAGES = {
         "d973b13faff281e7362d1fcc54a91701bc897db10fb88c42b44960a68355c33d",
     ),
 }
+EXPAT_REVISION = "28488cf1dfbf09362a2870a7ad1f1babe658e29a"
+EXPAT_DLL = f"expat-{EXPAT_REVISION}.dll"
+EXPAT_LICENSE = f"expat-{EXPAT_REVISION}.LICENSE"
+EXPAT_INPUTS = {
+    EXPAT_DLL: "b15c6ff075b9135aeebf5140a4f635f6dc132f9bb2973ddee700503cb9667dfc",
+    EXPAT_LICENSE: "431dd07ea1ffce7b9e525014bbf923006f129ee28ef5cdffc048f8e3eb39191c",
+}
 UCRT_PACKAGES = {
-    "expat-2.11.0-1": (
-        "7bdbb4069fa5540252e03dd91e4914278d1f3735514da7adf45396fba071e7a7",
-        ("libexpat-1.dll",),
-    ),
     "python-3.14.11-1": (
         "3c41029e2900ec9336025b83d4fbe6bdddf94e84079edb11bb04d4369711ca43",
         ("libpython3.14.dll", "libpython3.dll"),
@@ -108,7 +111,7 @@ UCRT_PACKAGES = {
         ("libz-1.dll", "zlib1.dll"),
     ),
 }
-UCRT_DLLS = frozenset(
+UCRT_DLLS = frozenset(("libexpat-1.dll", "libexpat.dll")) | frozenset(
     name for digest, names in UCRT_PACKAGES.values() for name in names
 )
 PYTHON_PREFIX = PurePosixPath("ucrt64/lib/python3.14")
@@ -230,6 +233,12 @@ def _verified_input(path: Path, digest: str) -> bytes:
 
 def _stage_native(runtime: Path, inputs: Path, extensions: set[str]) -> None:
     """Use one CPython build for the interpreter, standard library and extensions."""
+    for name, digest in EXPAT_INPUTS.items():
+        destination = (
+            runtime / "lib" / ("libexpat-1.dll" if name == EXPAT_DLL else name)
+        )
+        with destination.open("xb") as output:
+            output.write(_verified_input(inputs / name, digest))
     for package, (digest, names) in UCRT_PACKAGES.items():
         content = _verified_input(inputs / _ucrt_archive(package), digest)
         python = package.startswith("python-")
@@ -240,8 +249,7 @@ def _stage_native(runtime: Path, inputs: Path, extensions: set[str]) -> None:
             / name
             for name in names
         }
-        notice = "COPYING" if licence == "expat" else "LICENSE"
-        destinations[PurePosixPath("ucrt64/share/licenses", licence, notice)] = (
+        destinations[PurePosixPath("ucrt64/share/licenses", licence, "LICENSE")] = (
             runtime / "lib" / (package + ".LICENSE")
         )
         roots = list(destinations)
@@ -397,20 +405,16 @@ def _copy_runtime(source: Path, runtime: Path, inputs: Path) -> None:
     _stage_dependencies(runtime, inputs)
 
 
-def _require_xml_package() -> None:
-    """Reject unpatched Expat inputs before reserving or populating an output."""
-    packages = [
-        key for key, (_, files) in UCRT_PACKAGES.items() if "libexpat-1.dll" in files
-    ]
-    if len(packages) != 1 or not re.fullmatch(r"expat-\d+\.\d+\.\d+-\d+", packages[0]):
-        raise ValueError(_("The Windows build needs exactly one pinned Expat package."))
-    version = tuple(map(int, packages[0].split("-")[1].split(".")))
-    if version <= (2, 11, 0):
-        raise ValueError(
-            _(
-                "Windows build withheld: replace the affected Expat package with a reviewed, signed security update newer than 2.11.0."
-            )
-        )
+def _require_xml_package(inputs: Path) -> None:
+    """Allow only the reproducible build of the signed post-release source."""
+    if any(
+        name.casefold().startswith("libexpat")
+        for _, names in UCRT_PACKAGES.values()
+        for name in names
+    ):
+        raise ValueError(_("Windows build withheld: conflicting Expat package."))
+    for name, digest in EXPAT_INPUTS.items():
+        _verified_input(inputs / name, digest)
 
 
 def _check_xml_runtime(library: Path) -> None:
@@ -429,6 +433,7 @@ def _check_xml_runtime(library: Path) -> None:
         "sys.exit(next((index for index,name in enumerate(sys.argv[2:],1) if not hasattr(parser,name)),0))"
     )
     parser = library / "libexpat-1.dll"
+    _verified_input(parser, EXPAT_INPUTS[EXPAT_DLL])
     if parser.resolve(strict=True) != parser.absolute():
         raise ValueError(_("Redirection of the staged XML library is not allowed."))
     result = subprocess.run(
@@ -442,11 +447,7 @@ def _check_xml_runtime(library: Path) -> None:
             _("The bundled XML parser is missing %s.") % symbols[result.returncode - 1]
         )
     version = result.stdout.removeprefix(b"expat_").decode("ascii")
-    if (
-        result.returncode
-        or not re.fullmatch(r"\d+\.\d+\.\d+", version)
-        or not any(key.startswith("expat-" + version + "-") for key in UCRT_PACKAGES)
-    ):
+    if result.returncode or version != "2.11.0":
         raise ValueError(_("The bundled XML parser does not match the pinned release."))
 
 
@@ -772,9 +773,9 @@ def _populate_package(
         "locales_bundled": locale_count,
         "profile": "Empty isolated profile; created on first launch",
         "runtime": "Gramps AIO Python 3.14 / GTK3 runtime bundled locally",
-        "runtime_inputs": {
-            filename: digest for version, filename, digest in RUNTIME_PACKAGES.values()
-        }
+        "expat_source_revision": EXPAT_REVISION,
+        "runtime_inputs": EXPAT_INPUTS
+        | {filename: digest for version, filename, digest in RUNTIME_PACKAGES.values()}
         | {
             _ucrt_archive(package): digest
             for package, (digest, names) in UCRT_PACKAGES.items()
@@ -817,7 +818,7 @@ def build(
     runtime_inputs: Path = RUNTIME_INPUTS,
 ) -> Path:
     """Produce a fresh, separate portable package without replacing another."""
-    _require_xml_package()
+    _require_xml_package(runtime_inputs)
     target = _reserved_target(name)
     return _populate_package(
         target,
@@ -857,7 +858,7 @@ def build_setup(
     runtime_inputs: Path = RUNTIME_INPUTS,
 ) -> Path:
     """Build one setup executable offering update and separate installation."""
-    _require_xml_package()
+    _require_xml_package(runtime_inputs)
     if not CSC.is_file():
         raise RuntimeError(
             _("The .NET Framework C# compiler is required to build Setup.")

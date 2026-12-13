@@ -103,6 +103,21 @@ class StartupTest(unittest.TestCase):
                         build("fictional", Path.cwd(), Path.cwd(), None)
                 reserve.assert_not_called()
 
+    def test_xml_substitution_rejected_before_loading(self) -> None:
+        """A package reporting the same version cannot replace the patched DLL."""
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(subprocess, "run") as run,
+        ):
+            library = Path(folder).resolve()
+            for name in (portable.EXPAT_DLL, "libexpat-1.dll"):
+                (library / name).write_bytes(b"expat_2.11.0")
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                portable._require_xml_package(library)
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                portable._check_xml_runtime(library)
+            run.assert_not_called()
+
     def test_xml_runtime_requires_wide_position_functions(self) -> None:
         """An incompatible XML library must stop the build before delivery."""
         symbols = [
@@ -114,6 +129,7 @@ class StartupTest(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as folder,
             patch.object(subprocess, "run") as run,
+            patch.object(portable, "_verified_input", return_value=b"fixture"),
         ):
             library = Path(folder).resolve()
             (library / "libexpat-1.dll").touch()
@@ -129,14 +145,8 @@ class StartupTest(unittest.TestCase):
             run.return_value = subprocess.CompletedProcess([], 0, b"expat_2.8.4")
             with self.assertRaisesRegex(ValueError, "pinned release"):
                 portable._check_xml_runtime(library)
-            with patch.object(
-                portable,
-                "UCRT_PACKAGES",
-                {"expat-9.9.9-1": ("fixture", ("libexpat-1.dll",))},
-            ):
-                run.return_value = subprocess.CompletedProcess([], 0, b"expat_9.9.9")
-                portable._require_xml_package()
-                portable._check_xml_runtime(library)
+            run.return_value = subprocess.CompletedProcess([], 0, b"expat_2.11.0")
+            portable._check_xml_runtime(library)
 
     @unittest.skipUnless(sys.version_info >= (3, 14), "Python 3.14 runtime builder")
     def test_credential_library_integrity(self) -> None:
