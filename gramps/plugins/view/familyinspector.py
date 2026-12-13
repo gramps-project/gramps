@@ -74,6 +74,7 @@ class FamilyInspector(PersonWorkspaceView):
     chart_database: DbReadBase | None
     name_drafts: dict[PersonHandle, tuple[tuple, str, str]]
     lead_handles: set[PersonHandle]
+    lead_labels: dict[PersonHandle, set[str]]
     review_idle: int
     lead_page: ReviewPage | None = None
     lead_epoch: int | None = None
@@ -533,6 +534,7 @@ class FamilyInspector(PersonWorkspaceView):
         """Read a bounded local journal page for visible relatives without fetching."""
         self.cancel_chart_leads()
         self.lead_handles.clear()
+        self.lead_labels = {}
         session = get_active_session()
         if not (
             self.chart_database is not None
@@ -583,15 +585,25 @@ class FamilyInspector(PersonWorkspaceView):
                 return
             settings = HintSettings.current()
             leads = set()
+            labels: dict[PersonHandle, set[str]] = {}
             for entry in page.entries:
                 action, hidden = queue_state(entry, settings)
                 if not hidden and action in {"pending", "deferred", "reopened"}:
-                    leads.add(PersonHandle(entry["person"]))
+                    handle = PersonHandle(entry["person"])
+                    leads.add(handle)
+                    versions = entry["versions"]
+                    outcome = versions[-1].get("outcome") if versions else None
+                    label = {
+                        "possible": _("Possible match"),
+                        "recommended": _("Recommended match to review"),
+                    }.get(outcome, _("Hint to review"))
+                    labels.setdefault(handle, set()).add(label)
         except (KeyError, OSError, TypeError, ValueError):
             LOG.warning("Could not display chart review indicators")
             return
         if leads:
             self.lead_handles = leads
+            self.lead_labels = labels
             self.render_graph()
             if self.layout_mode == "list":
                 self.render_text()

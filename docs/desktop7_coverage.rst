@@ -364,3 +364,29 @@ provenance and backend-specific queries remain distinct review boundaries.
 Do not load unknown binaries, add-ons, pickled records or personal profiles to
 exercise them. Retain separate records of platform skips, renderer checks,
 profile-preservation evidence and the hashes of the actual delivered packages.
+
+Family tree chart controls
+--------------------------
+
+Choose **Edit → Set Home Person** on your own record to establish the reference
+for relationships. The chart respects explicit navigation. With no active person
+it starts from Home Person; **Charts and Reports → Start from Home Person**
+returns there. Without a Home Person the starting record is the reference.
+
+Horizontal starts with ancestors on the right. Reverse it, put ancestors above
+or below, or choose Fan or List. **All ancestor levels** follows recorded parent
+families until no new people remain. A shared ancestor has one card at the
+nearest level, with connections preserved. Dashed lines indicate other or
+unspecified parent links. Use List for the recorded types of individual links.
+
+Below 80% cards retain names, relationships and available research indicators.
+Zoom in for lifespans, then places and sources; at 120% these details extend
+to distant generations. Select a person to inspect the record. Web link counts
+and a stored FamilySearch link are distinct from suggestions. Review badges use
+the existing local page of at most 100 account-scoped entries, not a complete
+provider search. Missing badges do not imply no matches. No external Smart
+Matches or Discoveries are fetched by the chart.
+
+The chart menu includes native reports and installed chart add-ons. Tree Mapper
+opens all known places in the database when the Geography view is available;
+it is not restricted to the displayed branch.

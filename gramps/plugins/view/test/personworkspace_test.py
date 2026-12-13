@@ -80,6 +80,7 @@ from gramps.plugins.view.personworkspace import (
 from gramps.plugins.view.familyworkspace import (
     FamilyGraph,
     FamilyWorkspaceView,
+    chart_positions,
     family_graph,
 )
 
@@ -162,6 +163,41 @@ class PersonWorkspaceFixture(unittest.TestCase):
 # -------------------------------------------------------------------------
 class PersonWorkspaceDataTest(PersonWorkspaceFixture):
     """Check record collection without constructing a desktop view."""
+
+    def test_deep_chart_direction_and_cycle(self) -> None:
+        """Reach every saved ancestor once even with a cyclic final link."""
+        child = self.person
+        for index in range(13):
+            parent = Person() if index < 12 else self.person
+            if index < 12:
+                parent.handle = PersonHandle(f"ancestor{index}")
+                self.records["Person", parent.handle] = parent
+            family = Family()
+            family.handle = f"parents{index}"
+            family.set_father_handle(parent.handle)
+            reference = ChildRef()
+            reference.ref = child.handle
+            family.add_child_ref(reference)
+            self.records["Family", family.handle] = family
+            child.add_parent_family_handle(family.handle)
+            child = parent
+        graph = family_graph(self.database, self.person.handle, 0)
+        self.assertEqual(min(graph.rows), -12)
+        self.assertEqual(sum(map(len, graph.rows.values())), 13)
+        self.assertEqual(
+            min(family_graph(self.database, self.person.handle, 7).rows), -7
+        )
+        for mode, point in (
+            ("horizontal", (10, 0)),
+            ("left", (-10, 0)),
+            ("vertical", (0, -20)),
+            ("down", (0, 20)),
+        ):
+            positions = chart_positions(graph.rows, mode, 10, 20)
+            self.assertEqual(positions[PersonHandle("ancestor0")], point)
+        self.assertEqual(
+            len(set(chart_positions(graph.rows, "fan", 10, 20).values())), 13
+        )
 
     def test_family_graph_keeps_multiple_families_and_breaks_cycles(self) -> None:
         """Every linked family remains visible without recursive loops or writes."""
@@ -468,6 +504,7 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
             self.assertFalse(chart.lead_handles)
             chart.cb_chart_leads(page)
             self.assertEqual(chart.lead_handles, {self.person.handle})
+            self.assertEqual(chart.research_labels(self.person), ["Hint to review"])
             graph.assert_called_once()
             text.assert_called_once()
             chart.read_chart_leads()
@@ -476,7 +513,49 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
             assert pending is not None
             chart.cb_chart_leads(pending)
             self.assertFalse(chart.lead_handles)
+            self.assertFalse(chart.research_labels(self.person))
             graph.assert_called_once()
+
+    def test_chart_layouts_and_home_reference(self) -> None:
+        """Keep the same starting person through layout and depth changes."""
+        self.database.get_default_person.return_value = self.person
+        child = self.person
+        for index in range(5):
+            parent = Person()
+            parent.handle = PersonHandle(f"father{index}")
+            parent.set_gender(Person.MALE)
+            self.records["Person", parent.handle] = parent
+            family = Family()
+            family.handle = f"family{index}"
+            family.set_father_handle(parent.handle)
+            reference = ChildRef()
+            reference.ref = child.handle
+            family.add_child_ref(reference)
+            self.records["Family", family.handle] = family
+            child.add_parent_family_handle(family.handle)
+            child = parent
+        chart = object.__new__(FamilyWorkspaceView)
+        chart.dbstate = self.view.dbstate
+        chart.uistate = cast(DisplayState, Mock())
+        chart.uistate.viewmanager.get_views.return_value = []
+        chart.nav_group = 0
+        widget = chart.build_widget()
+        try:
+            chart.goto_handle(None)
+            self.assertEqual(len(chart.positions), 6)
+            self.assertEqual(chart.roles[PersonHandle("father0")], "father")
+            chart.generations.set_active_id("1")
+            self.assertEqual(len(chart.positions), 2)
+            self.assertTrue(chart.generations.set_active_id("5"))
+            self.assertEqual(len(chart.positions), 6)
+            for mode in ("left", "down", "vertical", "fan", "list", "horizontal"):
+                self.assertTrue(chart.layout_choice.set_active_id(mode))
+                self.assertEqual(chart.capture_task_state()["layout"], mode)
+                self.assertEqual(chart.anchor, self.person.handle)
+                if mode == "list":
+                    self.assertEqual(len(chart.list_cards), 6)
+        finally:
+            widget.destroy()
 
     def test_family_chart_zoom_and_empty_state_use_native_handles(self) -> None:
         """Chart zoom retains record targets and closing the tree clears its cards."""
@@ -489,12 +568,26 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
         widget = chart.build_widget()
         try:
             widget.show_all()
+            self.database.get_default_person.return_value = self.person
+            chart.goto_handle(None)
+            self.assertEqual(chart.anchor, self.person.handle)
+            self.assertEqual(chart.levels, 0)
+            self.assertEqual(chart.layout_mode, "horizontal")
+            self.assertIn(
+                "Home Person",
+                chart.person_cards[self.person.handle].get_accessible().get_name(),
+            )
             chart.goto_handle(self.person.handle)
             self.assertEqual(set(chart.positions), {self.person.handle})
             before_width = chart.positions[self.person.handle][2]
             chart.cb_zoom(None, -0.5)
+            compact = chart.person_cards[self.person.handle].get_accessible().get_name()
             self.assertLess(chart.positions[self.person.handle][2], before_width)
             chart.cb_zoom(None, 1.0)
+            expanded = (
+                chart.person_cards[self.person.handle].get_accessible().get_name()
+            )
+            self.assertGreater(len(expanded), len(compact))
             self.assertGreater(chart.positions[self.person.handle][2], before_width)
             self.assertFalse(chart.fit_to_window)
             chart.zoom_choice.set_active_id("90")

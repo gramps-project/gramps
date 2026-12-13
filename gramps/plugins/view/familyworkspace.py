@@ -42,6 +42,8 @@ from gramps.gen.display.name import displayer as name_displayer
 from gramps.gen.display.place import displayer as place_displayer
 from gramps.gen.lib import Person, ChildRefType
 from gramps.gen.fs import lifecycle
+from gramps.gen.fs.utils import get_fsftid
+from gramps.gen.relationship import get_relationship_calculator
 from gramps.gen.types import FamilyHandle, PersonHandle
 from gramps.gui.recordworkspace import (
     family_union_text,
@@ -66,6 +68,8 @@ class FamilyGraph:
     """Record references and family-labelled edges; no copies of stored records."""
 
     rows: dict[int, list[PersonHandle]] = field(default_factory=dict)
+    qualifiers: dict[PersonHandle, str] = field(default_factory=dict)
+    paths: dict[PersonHandle, str] = field(default_factory=dict)
     edges: list[tuple[PersonHandle, PersonHandle, str]] = field(default_factory=list)
     unions: dict[FamilyHandle, tuple[PersonHandle, PersonHandle]] = field(
         default_factory=dict
@@ -86,7 +90,9 @@ def family_graph(
     visited = {handle}
     graph.rows[0] = [handle]
     frontier = [focus]
-    for depth in range(1, max(1, min(levels, 4)) + 1):
+    depth = 0
+    while frontier and (levels == 0 or depth < max(1, levels)):
+        depth += 1
         parents = []
         for child in frontier:
             for family_handle in child.get_parent_family_handle_list():
@@ -128,6 +134,18 @@ def family_graph(
                     ).append(parent_handle)
                     if parent_handle not in visited:
                         visited.add(parent_handle)
+                        side = (
+                            "f" if parent_handle == family.get_father_handle() else "m"
+                        )
+                        graph.paths[parent_handle] = (
+                            graph.paths.get(child.handle, "") + side
+                        )
+                        if relation != ChildRefType.BIRTH:
+                            graph.qualifiers[parent_handle] = str(relation)
+                        elif child.handle in graph.qualifiers:
+                            graph.qualifiers[parent_handle] = graph.qualifiers[
+                                child.handle
+                            ]
                         graph.rows.setdefault(-depth, []).append(parent_handle)
                         parents.append(parent)
         frontier = parents
@@ -162,6 +180,13 @@ def family_graph(
                 continue
             if ref.ref not in visited:
                 visited.add(ref.ref)
+                relation = (
+                    ref.get_father_relation()
+                    if handle == family.get_father_handle()
+                    else ref.get_mother_relation()
+                )
+                if relation != ChildRefType.BIRTH:
+                    graph.qualifiers[ref.ref] = str(relation)
                 graph.rows.setdefault(1, []).append(ref.ref)
             for parent_handle in partners:
                 relation = (
@@ -197,8 +222,12 @@ def chart_positions(
             offset = index - (count - 1) / 2
             x: float
             y: float
-            if layout == "vertical":
-                x, y = offset, float(generation)
+            if layout in {"vertical", "down"}:
+                x, y = offset, float(
+                    generation if layout == "vertical" else -generation
+                )
+            elif layout == "left":
+                x, y = float(generation), offset
             elif layout == "fan" and generation < 0:
                 angle = offset * pi * 0.76 / max(1, count - 1)
                 x, y = -radius * cos(angle), radius * sin(angle)
@@ -235,13 +264,18 @@ class FamilyWorkspaceView(FamilyInspector):
         self.focus_restore_database: Any = None
         self.fit_extent = (1, 1)
         self.viewport_size = (0, 0)
-        self.levels = 2
+        self.levels = 0
+        self.available_depth = 0
+        self.relationships = get_relationship_calculator()
+        self.home = None
+        self.roles = {}
         self.layout_mode = "horizontal"
         self.selected_handle: PersonHandle | None = None
         self.anchor: PersonHandle | None = None
         self.chart_database = None
         self.name_drafts = {}
         self.lead_handles = set()
+        self.lead_labels = {}
         self.review_idle = 0
         self.centre_idle = 0
         self.review_observer = lifecycle.observe(self.cb_queue_changed)
@@ -268,7 +302,7 @@ class FamilyWorkspaceView(FamilyInspector):
         chart_label.pack_start(
             workspace_icon("view-family-symbolic", 18), False, False, 0
         )
-        caption = Gtk.Label(label=_("Charts"))
+        caption = Gtk.Label(label=_("Charts and Reports"))
         caption.set_ellipsize(Pango.EllipsizeMode.END)
         caption.set_max_width_chars(22)
         chart_label.pack_start(caption, False, False, 0)
@@ -282,14 +316,22 @@ class FamilyWorkspaceView(FamilyInspector):
         charts.set_tooltip_text(_("Choose any native or add-on chart"))
         menu = Gtk.Menu()
         manager = self.uistate.viewmanager
+        mapper = Gtk.MenuItem(label=_("Tree Mapper · all known places"))
+        mapper.set_sensitive(False)
         for category, views in enumerate(manager.get_views()):
             for index, (pdata, _factory) in enumerate(views):
+                if pdata.id == "geo6":
+                    mapper.connect("activate", self.cb_chart, category, index)
+                    mapper.set_sensitive(True)
                 if pdata.category[0] == "Ancestry":
                     item = Gtk.MenuItem(label=pdata.name)
                     item.connect("activate", self.cb_chart, category, index)
                     menu.append(item)
         menu.append(Gtk.SeparatorMenuItem())
+        menu.append(mapper)
         for title, action in (
+            (_("Reports…"), manager.reports_clicked),
+            (_("Start from Home Person"), self.cb_home),
             (_("Open full person record"), self.cb_person_workspace),
             (_("Configure chart…"), self.cb_configure),
         ):
@@ -301,8 +343,7 @@ class FamilyWorkspaceView(FamilyInspector):
         toolbar.add(charts)
         generations = Gtk.ComboBoxText()
         self.generations = generations
-        for levels in range(1, 5):
-            generations.append(str(levels), _("Ancestor levels: %d") % levels)
+        generations.append("0", _("All ancestor levels"))
         generations.set_active_id(str(self.levels))
         self.generations_signal = generations.connect("changed", self.cb_levels)
         toolbar.add(generations)
@@ -338,6 +379,8 @@ class FamilyWorkspaceView(FamilyInspector):
         self.layout_choice = Gtk.ComboBoxText()
         for key, title in (
             ("horizontal", _("Horizontal · ancestors right")),
+            ("left", _("Horizontal · ancestors left")),
+            ("down", _("Vertical · ancestors below")),
             ("vertical", _("Vertical · ancestors above")),
             ("fan", _("Ancestor fan")),
             ("list", _("Relationship list")),
@@ -407,11 +450,26 @@ class FamilyWorkspaceView(FamilyInspector):
         self.content.pack_start(self.summary, False, False, 0)
         return self.content
 
+    def cb_home(self, item: Gtk.MenuItem) -> None:
+        """Return to the saved reference person without editing the tree."""
+        if self.home:
+            self.change_active(self.home.handle)
+        else:
+            self.branch_caption.set_text(_("Set a Home Person to use this shortcut."))
+
     def goto_handle(self, handle: PersonHandle | None = None) -> None:
         """Refresh from native records after navigation, edits or tree changes."""
         if self.content is None:
             return
-        person = read_record(self.dbstate.db, "Person", handle)
+        database = self.dbstate.db
+        home = (
+            database.get_default_person() if database and database.is_open() else None
+        )
+        self.home = home if isinstance(home, Person) else None
+        if not handle and self.home:
+            handle = self.home.handle
+        self.roles = {}
+        person = read_record(database, "Person", handle)
         new_branch = self.chart_database is not self.dbstate.db or self.anchor != handle
         if self.chart_database is not self.dbstate.db or person is None:
             self.name_drafts.clear()
@@ -429,11 +487,24 @@ class FamilyWorkspaceView(FamilyInspector):
             if person
             else _("Choose a starting person to explore a branch.")
         )
-        self.graph = (
-            family_graph(self.dbstate.db, handle, self.levels)
-            if handle
-            else FamilyGraph()
-        )
+        self.graph = family_graph(database, handle, 0) if handle else FamilyGraph()
+        self.available_depth = -min(self.graph.rows, default=0)
+        if self.levels and self.levels < self.available_depth:
+            self.graph.rows = {
+                level: row
+                for level, row in self.graph.rows.items()
+                if level >= -self.levels
+            }
+        with self.generations.handler_block(self.generations_signal):
+            self.generations.remove_all()
+            self.generations.append("0", _("All ancestor levels"))
+            for level in range(1, self.available_depth + 1):
+                self.generations.append(str(level), _("Ancestor levels: %d") % level)
+            if self.levels > self.available_depth:
+                self.generations.append(
+                    str(self.levels), _("Ancestor levels: %d") % self.levels
+                )
+            self.generations.set_active_id(str(self.levels))
         if not any(self.selected_handle in row for row in self.graph.rows.values()):
             self.selected_handle = None
         self.read_chart_leads()
@@ -450,12 +521,68 @@ class FamilyWorkspaceView(FamilyInspector):
             self.queue_anchor()
         self.dirty = False
 
+    def relationship_label(self, person: Person, generation: int) -> str:
+        """Describe the reference relationship once per branch, not per zoom."""
+        handle = person.handle
+        if handle in self.roles:
+            return self.roles[handle]
+        reference = self.home or read_record(self.dbstate.db, "Person", self.anchor)
+        if reference and reference.handle == handle:
+            role = _("You · Home Person") if self.home else _("Starting person")
+        elif reference and reference.handle != self.anchor:
+            role = self.relationships.get_one_relationship(
+                self.dbstate.db, reference, person
+            ) or _("Relationship to Home Person unknown")
+        else:
+            role = {
+                1: _("Child"),
+                0: _("Partner"),
+                -1: _("Parent"),
+                -2: _("Grandparent"),
+                -3: _("Great-grandparent"),
+            }.get(generation, _("Ancestor · %d generations") % -generation)
+            qualifier = self.graph.qualifiers.get(handle)
+            if qualifier:
+                role = _("%(role)s · via %(link)s") % {"role": role, "link": qualifier}
+            elif reference and handle in self.graph.paths:
+                role = (
+                    self.relationships.get_single_relationship_string(
+                        -generation,
+                        0,
+                        reference.get_gender(),
+                        person.get_gender(),
+                        self.graph.paths[handle],
+                        "",
+                    )
+                    or role
+                )
+        self.roles[handle] = role
+        return role
+
+    def research_labels(self, person: Person) -> list[str]:
+        """Separate recorded links from visible, unverified review suggestions."""
+        labels = sorted(self.lead_labels.get(person.handle, set()))
+        if get_fsftid(person):
+            labels.append(_("FamilySearch linked"))
+        if person.get_url_list():
+            count = len(person.get_url_list())
+            labels.append(ngettext("%d web link", "%d web links", count) % count)
+        return labels
+
     def render_text(self) -> None:
         """Expose every drawn relationship in reading order, including its saved type."""
         for child in self.text_body.get_children():
             child.destroy()
         self.list_cards = {}
-        for generation, handles in sorted(self.graph.rows.items()):
+        incoming: dict[PersonHandle, list[tuple[PersonHandle, str]]] = {}
+        unions: dict[PersonHandle, list[FamilyHandle]] = {}
+        for source, target, relation in self.graph.edges:
+            if source != target and source in self.positions:
+                incoming.setdefault(target, []).append((source, relation))
+        for family_handle, partners in self.graph.unions.items():
+            for partner in partners:
+                unions.setdefault(partner, []).append(family_handle)
+        for generation, handles in self.graph.rows.items():
             title = (
                 _("Ancestors · level %d") % -generation
                 if generation < 0
@@ -469,10 +596,12 @@ class FamilyWorkspaceView(FamilyInspector):
                 if person is None:
                     continue
                 link = Gtk.Button(
-                    label=(
-                        _("%s · Research lead") % name_displayer.display(person)
-                        if handle in self.lead_handles
-                        else name_displayer.display(person)
+                    label=" · ".join(
+                        [
+                            name_displayer.display(person),
+                            self.relationship_label(person, generation),
+                            *self.research_labels(person),
+                        ]
                     )
                 )
                 self.list_cards[handle] = link
@@ -484,9 +613,7 @@ class FamilyWorkspaceView(FamilyInspector):
                 group.pack_start(
                     self.text(person_lifespan(self.dbstate.db, person)), False, False, 0
                 )
-                for source, target, relation in self.graph.edges:
-                    if target != handle or source == target:
-                        continue
+                for source, relation in incoming.get(handle, []):
                     relative = read_record(self.dbstate.db, "Person", source)
                     if relative:
                         group.pack_start(
@@ -502,9 +629,7 @@ class FamilyWorkspaceView(FamilyInspector):
                             False,
                             0,
                         )
-                for family_handle, partners in self.graph.unions.items():
-                    if handle not in partners:
-                        continue
+                for family_handle in unions.get(handle, []):
                     family = read_record(self.dbstate.db, "Family", family_handle)
                     if family:
                         group.pack_start(
@@ -639,7 +764,10 @@ class FamilyWorkspaceView(FamilyInspector):
             if first not in self.positions or second not in self.positions:
                 continue
             left, right = sorted((self.positions[first], self.positions[second]))
-            if self.layout_mode != "vertical" or right[0] - left[0] != card_width + gap:
+            if (
+                self.layout_mode not in {"vertical", "down"}
+                or right[0] - left[0] != card_width + gap
+            ):
                 continue
             family = read_record(self.dbstate.db, "Family", family_handle)
             if family is None:
@@ -764,23 +892,7 @@ class FamilyWorkspaceView(FamilyInspector):
             0,
         )
         detail = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        role = (
-            _("Starting person")
-            if person.handle == self.anchor
-            else (
-                _("Parent")
-                if generation == -1
-                else (
-                    _("Grandparent")
-                    if generation == -2
-                    else (
-                        _("Ancestor · %d") % -generation
-                        if generation < 0
-                        else _("Partner") if generation == 0 else _("Child")
-                    )
-                )
-            )
-        )
+        role = self.relationship_label(person, generation)
         detail.pack_start(self.text(role, "gramps-tree-role"), False, False, 0)
         name = Gtk.Label(label=name_displayer.display(person), xalign=0)
         name.set_ellipsize(Pango.EllipsizeMode.END)
@@ -789,31 +901,34 @@ class FamilyWorkspaceView(FamilyInspector):
         detail.pack_start(name, False, False, 0)
         life = self.text(person_lifespan(self.dbstate.db, person, compact=True))
         life.set_max_width_chars(25)
-        detail.pack_start(life, False, False, 0)
+        if self.zoom >= 0.8:
+            detail.pack_start(life, False, False, 0)
         for label, ref in (
             (_("Birth"), person.get_birth_ref()),
             (_("Death"), person.get_death_ref()),
         ):
+            if self.zoom < 1.2 and (self.zoom < 1 or generation < -1):
+                break
             event = read_record(self.dbstate.db, "Event", ref.ref) if ref else None
-            if generation >= -1 and event:
+            if event:
                 place = place_displayer.display_event(self.dbstate.db, event)
                 if place:
                     place_label = self.text("%s · %s" % (label, place))
                     place_label.get_style_context().add_class("gramps-caption")
                     place_label.set_max_width_chars(24)
                     detail.pack_start(place_label, False, False, 0)
-        show_evidence = generation >= -1 or person.handle in self.lead_handles
-        if show_evidence:
+        labels = self.research_labels(person)
+        for label in labels:
+            evidence = self.text(label, "gramps-tree-evidence")
             if person.handle in self.lead_handles:
-                evidence = self.text(_("Research lead to review"))
-                evidence.get_style_context().add_class("gramps-tree-evidence")
                 evidence.get_style_context().add_class("gramps-tree-lead")
-            else:
-                _events, _citations, sources = person_evidence(self.dbstate.db, person)
-                evidence = self.text(
-                    ngettext("%d source", "%d sources", len(sources)) % len(sources)
-                )
-                evidence.get_style_context().add_class("gramps-tree-evidence")
+            detail.pack_start(evidence, False, False, 0)
+        if self.zoom >= 1.2 or (self.zoom >= 0.8 and generation >= -1):
+            _events, _citations, sources = person_evidence(self.dbstate.db, person)
+            evidence = self.text(
+                ngettext("%d source", "%d sources", len(sources)) % len(sources),
+                "gramps-tree-evidence",
+            )
             evidence.set_halign(Gtk.Align.START)
             detail.pack_start(evidence, False, False, 0)
         for child in detail.get_children():
@@ -826,6 +941,8 @@ class FamilyWorkspaceView(FamilyInspector):
             name_displayer.display(person)
             + "\n"
             + person_lifespan(self.dbstate.db, person)
+            + "\n"
+            + " · ".join([role, *labels])
         )
         card.get_accessible().set_name(
             " · ".join(child.get_text() for child in detail.get_children())
@@ -862,7 +979,7 @@ class FamilyWorkspaceView(FamilyInspector):
                 if parent == child or parent not in self.positions:
                     continue
                 px, py, pw, ph = self.positions[parent]
-                if self.layout_mode == "vertical":
+                if self.layout_mode in {"vertical", "down"}:
                     x1, x2 = px + pw / 2, cx + cw / 2
                     y1, y2 = (py + ph, cy) if cy > py else (py, cy + ch)
                     mid = (y1 + y2) / 2
@@ -907,7 +1024,9 @@ class FamilyWorkspaceView(FamilyInspector):
             self.generations.set_active_id(str(self.levels))
         mode = state.get("layout", "list" if state.get("text") else "vertical")
         self.layout_mode = (
-            mode if mode in {"horizontal", "vertical", "fan", "list"} else "horizontal"
+            mode
+            if mode in {"horizontal", "left", "vertical", "down", "fan", "list"}
+            else "horizontal"
         )
         with self.layout_choice.handler_block(self.layout_signal):
             self.layout_choice.set_active_id(self.layout_mode)
@@ -935,7 +1054,7 @@ class FamilyWorkspaceView(FamilyInspector):
     def cb_levels(self, combo: Gtk.ComboBoxText) -> None:
         """Change ancestry depth without changing relationship records."""
         self.levels = int(combo.get_active_id() or "1")
-        self.goto_handle(self.get_active())
+        self.goto_handle(self.anchor or self.get_active())
 
     def cb_zoom(self, button: Gtk.Button, amount: float) -> None:
         """Resize native card allocations and connectors as one graph."""
