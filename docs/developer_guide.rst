@@ -300,6 +300,17 @@ header, a trailer and unique record identifiers. Invalid framing invalidates
 the entire preview, even after the first 50 matching individuals. This is a
 deliberate subset, not a general GEDCOM validator.
 
+For more than 50 matches, ``SearchPage.gedcom`` holds a temporary
+``GedcomIndex``: the chosen local path, SHA-256 digest and character offsets
+of eligible records. It does not retain the downloaded bytes or names from
+other pages. ``index.load(offset, cancelled)`` accepts a zero-based multiple
+of 50 within the matches. Each page reopens the bounded file on a worker,
+checks the complete digest and seeks in the same newline-normalised UTF-8
+text before screening the requested records. A change anywhere in the file
+invalidates paging. There is no remote cursor or automatic follow-up.
+Changing pages clears pending selections and confirmations. Leaving the panel,
+editing the query or changing person or tree retires the index.
+
 Only direct names, birth and death dates and places enter the comparison.
 Skip recognised restriction and living flags, repeated vital events and
 unsupported continuations. Require a valid, unqualified Gregorian death year

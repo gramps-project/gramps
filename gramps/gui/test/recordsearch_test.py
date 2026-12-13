@@ -414,10 +414,11 @@ class CatalogueTest(unittest.TestCase):
         self.assertTrue(found)
         for direction in (Gtk.TextDirection.LTR, Gtk.TextDirection.RTL):
             Gtk.Widget.set_default_direction(direction)
-            for method in ("gallica", "ape_records", "ape_names"):
+            for method in ("gallica", "ape_records", "ape_names", "gedcom", "freebmd"):
                 self.panel.method.set_active_id(method)
-                self.panel.consent.set_active(True)
-                controls = [self.panel.method, self.panel.entries["terms"]]
+                controls = [self.panel.method]
+                if "terms" in self.panel.entries:
+                    controls.append(self.panel.entries["terms"])
                 if self.panel.search_index:
                     controls.append(self.panel.search_index)
                 if self.panel.key_field:
@@ -427,13 +428,24 @@ class CatalogueTest(unittest.TestCase):
                     for child in descendants(self.panel.access_box)
                     if isinstance(child, Gtk.LinkButton)
                 )
-                controls.extend(
-                    [
-                        self.panel.consent,
-                        self.panel.search,
-                        action(self.panel, "Clear search"),
-                    ]
-                )
+                if method in ("gedcom", "freebmd"):
+                    title = (
+                        "Choose GEDCOM file"
+                        if method == "gedcom"
+                        else "Choose results file"
+                    )
+                    controls.extend(
+                        [action(self.panel, title), action(self.panel, "Clear file")]
+                    )
+                else:
+                    self.panel.consent.set_active(True)
+                    controls.extend(
+                        [
+                            self.panel.consent,
+                            self.panel.search,
+                            action(self.panel, "Clear search"),
+                        ]
+                    )
                 for backward in (False, True):
                     with self.subTest(
                         direction=direction, method=method, backward=backward
@@ -972,6 +984,53 @@ class CatalogueTest(unittest.TestCase):
             self.assertFalse(self.panel.consent.get_active())
             remote.assert_not_called()
             participants.assert_not_called()
+
+    def test_gedcom_pages_retire_approvals_and_changed_files(self) -> None:
+        """Review a later match without a network, stale consent or file reuse."""
+        with (
+            TemporaryDirectory() as folder,
+            patch("gramps.gui.recordsearch.search_records") as remote,
+        ):
+            path = Path(folder, "Private file.ged")
+            text = "0 HEAD\n1 GEDC\n2 VERS 7.0\n"
+            for number in range(51):
+                text += (
+                    f"0 @I{number}@ INDI\n1 NAME Local-only /Fictionalzz/\n"
+                    "1 DEAT\n2 DATE 1801\n"
+                )
+            path.write_text(text + "0 TRLR\n", encoding="utf-8")
+            self.panel.method.set_active_id("gedcom")
+            self.choose_index(path, "Choose GEDCOM file")
+            self.wait()
+            self.assertEqual(len(self.panel.rows), 50)
+            action(self.panel, "I reviewed this source").clicked()
+            stale = action(self.panel, "Add private citation")
+            action(self.panel, "Next page").clicked()
+            self.wait()
+            self.assertEqual([row[0].title for row in self.panel.rows], ["@I50@"])
+            self.assertIn("51", self.panel.status.get_text())
+            stale.clicked()
+            self.assertEqual(self.database.get_number_of_citations(), 0)
+            self.assertFalse(action(self.panel, "Add private citation").get_sensitive())
+            action(self.panel, "Reject").clicked()
+            self.assertFalse(self.panel.rows)
+            action(self.panel, "Previous page").clicked()
+            self.wait()
+            self.assertEqual(len(self.panel.rows), 50)
+            action(self.panel, "Next page").clicked()
+            self.wait()
+            self.assertFalse(self.panel.rows)
+            self.panel.all_results.set_active(True)
+            action(self.panel, "Reopen").clicked()
+            path.write_text(text.replace("1801", "1802") + "0 TRLR\n", encoding="utf-8")
+            action(self.panel, "Previous page").clicked()
+            self.wait()
+            self.assertIsNone(self.panel.page)
+            self.assertFalse(self.panel.rows)
+            self.assertNotIn(path.name, self.panel.status.get_text())
+            self.assertIn("changed", self.panel.status.get_text())
+            self.assertFalse(self.panel.consent.get_active())
+            remote.assert_not_called()
 
     def test_local_index_review_cannot_become_a_remote_search(self) -> None:
         """Exercise file selection, changing columns and local evidence decisions."""

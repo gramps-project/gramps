@@ -64,6 +64,7 @@ MAX_OFFSET = 990
 MAX_INDEX_BYTES = 256 * 1024
 MAX_INDEX_ROWS = 50
 MAX_GEDCOM_BYTES = 8 * 1024 * 1024
+GEDCOM_PAGE_SIZE = 50
 _WIKI_API = "https://api.wikitree.com/api.php"
 _WIKI_FIELDS = (
     "Id,Name,Privacy,IsLiving,IsRedirect,FirstName,LastNameAtBirth,"
@@ -385,6 +386,7 @@ class SearchPage:
     omitted: int
     next_offset: int | None
     next_cursor: str = field(default="", repr=False)
+    gedcom: GedcomIndex | None = field(default=None, repr=False, compare=False)
 
 
 def _text(value: object, maximum: int = 512) -> str:
@@ -590,38 +592,39 @@ _GedcomFields = list[tuple[int, str, str]]
 
 
 def _gedcom_records(
-    data: bytes, cancelled: Event
-) -> Iterator[tuple[str, str, _GedcomFields]]:
-    """Stream bounded records without interpreting links, notes, media or extensions."""
+    stream: StringIO, cancelled: Event
+) -> Iterator[tuple[int, str, str, _GedcomFields]]:
+    """Yield character offsets in the normalised stream, not byte positions."""
     record = identifier = ""
     fields: _GedcomFields = []
     previous = -1
-    with StringIO(data.decode("utf-8-sig"), newline=None) as stream:
-        for number, line in enumerate(stream, 1):
-            if cancelled.is_set() or number > 250_000 or len(line) > 8192:
+    position = stream.tell()
+    for number, line in enumerate(stream, 1):
+        if cancelled.is_set() or number > 250_000 or len(line) > 8192:
+            raise ValueError
+        match = _GEDCOM_LINE.fullmatch(line.removesuffix("\n"))
+        if not match or "\x00" in line:
+            raise ValueError
+        level = int(match[1])
+        tag, value = match[3], match[4] or ""
+        if level > previous + 1 or record == "TRLR":
+            raise ValueError
+        previous = level
+        if level == 0:
+            if record:
+                yield position, record, identifier, fields
+            position = stream.tell() - len(line)
+            if (position == 0) != (tag == "HEAD"):
                 raise ValueError
-            match = _GEDCOM_LINE.fullmatch(line.removesuffix("\n"))
-            if not match or "\x00" in line:
+            if tag in ("HEAD", "TRLR") and (match[2] or value):
                 raise ValueError
-            level = int(match[1])
-            tag, value = match[3], match[4] or ""
-            if level > previous + 1 or record == "TRLR":
+            if tag == "INDI" and (not match[2] or value):
                 raise ValueError
-            previous = level
-            if level == 0:
-                if record:
-                    yield record, identifier, fields
-                if (number == 1) != (tag == "HEAD"):
-                    raise ValueError
-                if tag in ("HEAD", "TRLR") and (match[2] or value):
-                    raise ValueError
-                if tag == "INDI" and (not match[2] or value):
-                    raise ValueError
-                record, identifier, fields = tag, match[2] or "", []
-            elif record in ("HEAD", "INDI"):
-                if match[2] or len(fields) >= 4096:
-                    raise ValueError
-                fields.append((level, tag, value))
+            record, identifier, fields = tag, match[2] or "", []
+        elif record in ("HEAD", "INDI"):
+            if match[2] or len(fields) >= 4096:
+                raise ValueError
+            fields.append((level, tag, value))
     if record != "TRLR":
         raise ValueError
 
@@ -681,6 +684,68 @@ def _gedcom_person(
     return tuple(names), tuple(facts)
 
 
+def _gedcom_hit(
+    digest: str, identifier: str, names: tuple[str, ...], facts: tuple[HintFact, ...]
+) -> SearchHit:
+    """Keep citations and decisions independent of the page and sort order."""
+    reference = f"@{identifier}@"
+    return _hit(
+        "GEDCOM",
+        fingerprint([digest, identifier]),
+        f"GEDCOM SHA-256 {digest} · {reference}",
+        reference,
+        names,
+        facts,
+    )
+
+
+# -------------------------------------------------------------------------
+# GedcomIndex
+# -------------------------------------------------------------------------
+@dataclass(frozen=True)
+class GedcomIndex:
+    """Keep only the local file identity and eligible offsets between pages."""
+
+    path: Path = field(repr=False)
+    digest: str = field(repr=False)
+    positions: tuple[int, ...] = field(repr=False)
+
+    def load(self, offset: int, cancelled: Event) -> SearchPage:
+        """Recheck the whole file, then project only the requested matches."""
+        if (
+            type(offset) is not int
+            or not 0 <= offset < len(self.positions)
+            or offset % GEDCOM_PAGE_SIZE
+            or cancelled.is_set()
+        ):
+            raise ValidationError(_("This page is unavailable. Choose the file again."))
+        data = _local_snapshot(self.path, MAX_GEDCOM_BYTES)
+        if sha256(data).hexdigest() != self.digest:
+            raise ValidationError(_("The GEDCOM file changed. Choose the file again."))
+        stop = offset + GEDCOM_PAGE_SIZE
+        hits = []
+        try:
+            with StringIO(data.decode("utf-8-sig"), newline=None) as stream:
+                for position in self.positions[offset:stop]:
+                    stream.seek(position)
+                    start, tag, identifier, fields = next(
+                        _gedcom_records(stream, cancelled)
+                    )
+                    if tag != "INDI" or start != position:
+                        raise ValueError
+                    hits.append(
+                        _gedcom_hit(self.digest, identifier, *_gedcom_person(fields))
+                    )
+        except (ValueError, StopIteration):
+            raise ValidationError(
+                _("This page is unavailable. Choose the file again.")
+            ) from None
+        total = len(self.positions)
+        return SearchPage(
+            tuple(hits), total, 0, stop if stop < total else None, gedcom=self
+        )
+
+
 # -------------------------------------------------------------------------
 # GedcomSearch
 # -------------------------------------------------------------------------
@@ -698,13 +763,16 @@ class GedcomSearch:
         names = {normal(name) for name in self.names if name.strip()}
         if len(self.terms) > 150 or _CONTROL.search(self.terms) or not (terms or names):
             raise ValidationError(_("Enter a name or select a person with a name."))
+        if cancelled.is_set():
+            raise ValidationError(_("Search cancelled."))
         data = _local_snapshot(self.path, MAX_GEDCOM_BYTES)
         digest = sha256(data).hexdigest()
         hits: list[SearchHit] = []
         seen: set[str] = set()
-        total = 0
+        positions: list[int] = []
         try:
-            for tag, identifier, fields in _gedcom_records(data, cancelled):
+            stream = StringIO(data.decode("utf-8-sig"), newline=None)
+            for position, tag, identifier, fields in _gedcom_records(stream, cancelled):
                 if identifier:
                     if identifier in seen or identifier == "VOID":
                         raise ValueError
@@ -725,26 +793,20 @@ class GedcomSearch:
                         continue
                 elif not normalised.intersection(names):
                     continue
-                total += 1
-                if len(hits) < MAX_INDEX_ROWS:
-                    reference = f"@{identifier}@"
-                    hits.append(
-                        _hit(
-                            "GEDCOM",
-                            fingerprint([digest, identifier]),
-                            f"GEDCOM SHA-256 {digest} · {reference}",
-                            reference,
-                            candidates,
-                            facts,
-                        )
-                    )
+                positions.append(position)
+                if len(hits) < GEDCOM_PAGE_SIZE:
+                    hits.append(_gedcom_hit(digest, identifier, candidates, facts))
         except ValueError:
             raise ValidationError(
                 _(
                     "Cannot preview this file. Choose a complete UTF-8 GEDCOM 5.5.1 or 7 file with unique record IDs. Use Import in an empty tree for other formats or larger records."
                 )
             ) from None
-        return SearchPage(tuple(hits), total, 0, None)
+        total = len(positions)
+        if total <= GEDCOM_PAGE_SIZE:
+            return SearchPage(tuple(hits), total, 0, None)
+        index = GedcomIndex(self.path, digest, tuple(positions))
+        return SearchPage(tuple(hits), total, 0, GEDCOM_PAGE_SIZE, gedcom=index)
 
     @staticmethod
     def _check_header(fields: _GedcomFields) -> None:

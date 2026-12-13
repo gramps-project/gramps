@@ -128,11 +128,14 @@ choose **Compare local GEDCOM** from a service with an import button.
    case and spacing. To search for variations, type parts of one name. You
    can use this second option without a selected person.
 2. Choose a local, uncompressed UTF-8 GEDCOM 5.5.1 or 7.0 file up to 8 MiB.
-   Gramps screens the first 50 eligible matches in file order. It requires
+   Gramps screens eligible matches in pages of 50, in file order. It requires
    an explicit death date before this year and skips recognised restrictions
    and ambiguous entries. A missing result does not establish that the person
    is absent. The preview is not a privacy audit or a full import.
-3. Compare names, dates and places. Reject, ignore, defer or reopen a lead
+3. Use **Next page** and **Previous page** to review more matches. Moving
+   between pages clears selection and approval, not saved decisions. If the
+   file changes, choose it again to start a new comparison.
+4. Compare names, dates and places. Reject, ignore, defer or reopen a lead
    locally. After review, add a private citation to retain the file's SHA-256
    fingerprint and record ID. Keep the original file to find the record again.
    No file path, people, events or media are imported, and nothing is uploaded.
@@ -262,6 +265,9 @@ flowchart TD
         Download[Local GEDCOM] --> Eligible[Check format, restrictions and death date]
         Eligible --> Names[Match selected names or typed fragments locally]
         Names --> Current
+        Names -->|Another page| Digest{Same file fingerprint?}
+        Digest -->|Yes| Current
+        Digest -->|No| Discard
         Terms[Manual terms and destination] --> ConsentSearch{Send this page?}
         Branch[Selected public branch] --> Diagram[Local GEDCOM preview]
         Diagram --> Confirm{Permitted and reviewed?}

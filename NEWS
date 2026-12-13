@@ -1,4 +1,7 @@
 Desktop edition 7.0.0 — development update, 13 December 2026
+* feat(research): Review local GEDCOM matches beyond the first 50. Check
+  the file fingerprint before changing pages and discard stale approvals.
+  Keep saved decisions separate from the current selection.
 * fix(privacy): Omit excluded bookmark targets and surname groupings from
   filtered XML, packages and GEDCOM recovery copies, including ZIP bundles.
   Keep the complete preferences in unfiltered backups.

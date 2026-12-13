@@ -284,6 +284,53 @@ class RecordContractTest(unittest.TestCase):
             path.write_text(header + eligible + "0 TRLR\n", encoding="utf-8")
             self.assertNotEqual(query.load(Event()).hits[0].locator, hit.locator)
 
+    def test_gedcom_pages_recheck_the_original_snapshot(self) -> None:
+        """Page only through eligible matches, including after hidden records."""
+        with TemporaryDirectory() as folder:
+            path = Path(folder, "Not for publication.ged")
+            people = "".join(
+                f"0 @I{number}@ INDI\n1 NAME Maë /Tester/\n1 DEAT\n2 DATE 1871\n"
+                + ("1 RESN privacy\n" if number % 2 else "")
+                + "0 @N%d@ NOTE unrelated\n" % number
+                for number in range(205)
+            )
+            text = "0 HEAD\n1 GEDC\n2 VERS 7.0\n" + people + "0 TRLR\n"
+            data = text.replace("\n", "\r\n").encode("utf-8-sig")
+            path.write_bytes(data)
+            first = GedcomSearch(path, "maë", ()).load(Event())
+            self.assertEqual((first.total, first.next_offset), (103, 50))
+            index = first.gedcom
+            assert index is not None
+            self.assertNotIn(path.name, repr(index))
+            self.assertNotIn("Tester", repr(index))
+            with patch.object(
+                recordsearch, "_gedcom_person", wraps=recordsearch._gedcom_person
+            ) as read:
+                middle = index.load(50, Event())
+                self.assertEqual(read.call_count, 50)
+            last = index.load(100, Event())
+            self.assertEqual(middle.next_offset, 100)
+            self.assertIsNone(last.next_offset)
+            self.assertEqual(
+                [hit.title for page in (first, middle, last) for hit in page.hits],
+                [f"@I{number}@" for number in range(0, 205, 2)],
+            )
+            self.assertEqual(
+                index.load(0, Event()).hits[0].record, first.hits[0].record
+            )
+            for offset in (-50, 1, 101, 150):
+                with self.assertRaises(ValidationError):
+                    index.load(offset, Event())
+            cancelled = Event()
+            cancelled.set()
+            with patch.object(recordsearch, "_local_snapshot") as read_file:
+                with self.assertRaises(ValidationError):
+                    index.load(50, cancelled)
+                read_file.assert_not_called()
+            path.write_bytes(data.replace(b"1871", b"1872", 1))
+            with self.assertRaises(ValidationError):
+                index.load(100, Event())
+
     def test_gedcom_rejects_partial_or_ambiguous_files(self) -> None:
         """Invalidate the whole preview for unsafe snapshots, even beyond row 50."""
         with TemporaryDirectory() as folder:

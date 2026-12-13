@@ -167,11 +167,13 @@ Workflow contracts
     versus organisation names, short pages, invalid selections, private
     grouped citations and undo. A public version check is not evidence of
     authenticated record access. ``CatalogueTest.test_native_tab_order``
-    uses GTK key events in a focused window for Gallica and both portal
-    selectors, with 26 px text, both reading directions and forward/reverse
-    traversal. This does not test physical keys or speech output.
+    uses GTK key events in a focused window for Gallica, both portal
+    selectors, FreeBMD and GEDCOM, with 26 px text, both reading directions
+    and forward/reverse traversal. This does not test physical keys or speech
+    output.
     Local GEDCOM tests cover name matching, ambiguous and restricted records,
-    file replacement, incomplete downloads after the display limit, cancellation,
+    file replacement, incomplete downloads after the first page, cancellation,
+    eligible matches across page boundaries, retired approvals, saved decisions,
     private citation creation and undo without a network or full tree import.
     FreeBMD cases use constructed UTF-8 downloads, not a live account. They
     exercise file limits, duplicate rows, column roles, plain-text preview,

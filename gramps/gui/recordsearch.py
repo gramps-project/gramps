@@ -58,10 +58,12 @@ from gramps.gen.utils.hints import (
     visible_hint,
 )
 from gramps.gen.utils.recordsearch import (
+    GEDCOM_PAGE_SIZE,
     KEYED_METHODS,
     PAGE_SIZE,
     CatalogueKey,
     FreeBMDIndex,
+    GedcomIndex,
     GedcomSearch,
     SearchHit,
     SearchPage,
@@ -78,6 +80,7 @@ if TYPE_CHECKING:
     from gramps.gui.displaystate import DisplayState
 
 _ = glocale.translation.gettext
+_SearchTask = SearchQuery | WikiRelatives | GedcomSearch | GedcomIndex | str | Path
 _WORKERS = BoundedSemaphore(3)
 _LOCAL_METHODS = ("freebmd", "gedcom")
 _METHODS = {
@@ -207,7 +210,7 @@ def _clear(container: Gtk.Container) -> None:
 def _fetch(
     target: ReferenceType[RecordSearch],
     token: Event,
-    query: SearchQuery | WikiRelatives | GedcomSearch | str | Path,
+    query: _SearchTask,
     offset: int,
     access: CatalogueKey | None = None,
 ) -> None:
@@ -219,6 +222,8 @@ def _fetch(
             return
         if isinstance(query, Path):
             page = FreeBMDIndex.load(query)
+        elif isinstance(query, GedcomIndex):
+            page = query.load(offset, token)
         elif isinstance(query, (WikiRelatives, GedcomSearch)):
             page = query.load(token)
         elif isinstance(query, str):
@@ -232,7 +237,7 @@ def _fetch(
     except Exception:
         error = (
             _("The index file could not be read. No records were changed.")
-            if isinstance(query, (Path, GedcomSearch))
+            if isinstance(query, (Path, GedcomSearch, GedcomIndex))
             else _("Search could not be completed. No records were changed.")
         )
     finally:
@@ -796,6 +801,30 @@ class RecordSearch(Gtk.Box):
         active = self.uistate.get_active("Person") if database.is_open() else None
         return database, active or None
 
+    def cb_gedcom_page(self, button: Gtk.Button, offset: int) -> None:
+        """Only follow the visible local page in the original review context."""
+        page = self.page
+        if (
+            self.closed
+            or self.token is not None
+            or page is None
+            or page.gedcom is None
+            or self.method.get_active_id() != "gedcom"
+            or not button.is_ancestor(self.results)
+            or offset not in (page.next_offset, self.offset - GEDCOM_PAGE_SIZE)
+            or not self.current()
+            or page is not self.page
+        ):
+            return
+        if not _WORKERS.acquire(blocking=False):
+            self.status.set_text(
+                _("A previous search is still finishing. Try again shortly.")
+            )
+            return
+        self.selection = ""
+        self.offset = offset
+        self.start_loading(page.gedcom)
+
     def cb_search(self, button: Gtk.Button, offset: int) -> None:
         """Snapshot the local review on GTK; send only the separate query."""
         if (
@@ -896,7 +925,7 @@ class RecordSearch(Gtk.Box):
 
     def start_loading(
         self,
-        query: SearchQuery | WikiRelatives | GedcomSearch | str | Path,
+        query: _SearchTask,
         access: CatalogueKey | None = None,
     ) -> None:
         """Use a reserved worker for one request, never an automatic follow-up."""
@@ -908,7 +937,7 @@ class RecordSearch(Gtk.Box):
         self.all_results.hide()
         self.search.set_sensitive(False)
         self.cancel.set_sensitive(True)
-        if isinstance(query, GedcomSearch):
+        if isinstance(query, (GedcomSearch, GedcomIndex)):
             self.status.set_text(_("Comparing names in the local GEDCOM…"))
         elif isinstance(query, Path):
             self.status.set_text(_("Reading index locally…"))
@@ -962,6 +991,9 @@ class RecordSearch(Gtk.Box):
         self.search.set_sensitive(self.consent.get_active())
         self.page = page
         if page is None:
+            if self.method.get_active_id() == "gedcom":
+                self.invalidate(error)
+                return
             if self.listing:
                 self.cb_back(self.cancel)
             self.status.set_text(error)
@@ -980,6 +1012,10 @@ class RecordSearch(Gtk.Box):
             previous[page.next_offset] = page.next_cursor
             self.cursors = previous
         self.render()
+        if page.gedcom and self.get_mapped():
+            window = self.get_toplevel()
+            if isinstance(window, Gtk.Window) and window.get_focus() is None:
+                self.results.child_focus(Gtk.DirectionType.TAB_FORWARD)
 
     def cb_filter(self, button: Gtk.CheckButton) -> None:
         """Restore hidden candidates without querying the service again."""
@@ -1033,8 +1069,13 @@ class RecordSearch(Gtk.Box):
                 "More records may exist. Narrow the search to see other results."
             )
         if self.method.get_active_id() == "gedcom":
+            if page.hits:
+                message += " " + _("Matches %(start)d–%(end)d in file order.") % {
+                    "start": self.offset + 1,
+                    "end": self.offset + len(page.hits),
+                }
             message += " " + _(
-                "Up to 50 name matches in file order, screened locally. This preview skips restricted or ambiguous entries and requires an explicit death date before this year. It does not check the whole tree or follow links."
+                "Each page is screened locally. This preview skips restricted or ambiguous entries and requires an explicit death date before this year. It does not check the whole tree or follow links."
             )
         choice_title = _("Search results")
         if self.listing:
@@ -1084,12 +1125,12 @@ class RecordSearch(Gtk.Box):
             self.results.show_all()
             return
         pages = _actions()
+        navigate = self.cb_gedcom_page if page.gedcom else self.cb_search
+        page_size = GEDCOM_PAGE_SIZE if page.gedcom else PAGE_SIZE
         if self.offset:
-            pages.add(
-                _button(_("Previous page"), self.cb_search, self.offset - PAGE_SIZE)
-            )
+            pages.add(_button(_("Previous page"), navigate, self.offset - page_size))
         if page.next_offset is not None:
-            pages.add(_button(_("Next page"), self.cb_search, page.next_offset))
+            pages.add(_button(_("Next page"), navigate, page.next_offset))
         self.results.pack_start(pages, False, False, 0)
         self.results.show_all()
 
