@@ -60,7 +60,7 @@ All tips assume that you have built AIO. All commands should be run from the roo
                     "-i"
                 ],
                 "env": {
-                    "MSYSTEM": "URCT64",
+                    "MSYSTEM": "UCRT64",
                     "CHERE_INVOKING": "1"
                 }
             }
@@ -69,7 +69,7 @@ All tips assume that you have built AIO. All commands should be run from the roo
         Note: If the `terminal.integrated.profiles.windows` attribute already exists, you will need to manually merge the above entry.
 2. Activate python
     
-    Gramps requires several python packages to run. The easiest way to ge the correct configuration is to reuse the python venv created when building AIO. To activate the python venv created during the AIO build process, run
+    Gramps requires several python packages to run. The easiest way to get the correct configuration is to reuse the python venv created when building AIO. To activate the python venv created during the AIO build process, run
 
     ```bash 
     source /tmp/grampspythonenv/bin/activate
@@ -77,7 +77,7 @@ All tips assume that you have built AIO. All commands should be run from the roo
 
     Tip: You can usually build AIO once and use this venv repeatedly. There is no need to build every time you change the code. This does not apply if you switch between gramps versions e.g. master to gramps60 or are changing gramps dependencies.
 3. Run `mypy` locally
-    1. Install mypy and type-requests: `python3 -m pip install mypy types-requests`
+    1. Install mypy and types-requests: `python3 -m pip install mypy types-requests`
     2. Run mypy: `mypy`
 4. Run `black` locally
     1. Install black to check all files: `python3 -m pip install black`
