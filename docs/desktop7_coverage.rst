@@ -34,6 +34,8 @@ Workflow contracts
    ``RecentFilesAtomicSaveTest`` holds a reader open and checks interrupted
    saves, competing replacements and first creation. ``ConfigurationDataTest``
    checks persisted switches, malformed add-on rows and legacy migration.
+   It also simulates an interrupted Windows replacement with and without
+   another writer, and checks that an unrelated recovery file survives.
    ``utils_test`` and ``mergeworkspace_test`` cover monitor loss, negative
    coordinates, invalid Windows positions and preserving saved dialog positions
    when the desktop cannot report a usable display.
@@ -181,6 +183,9 @@ Workflow contracts
     file replacement, incomplete downloads after the first page, cancellation,
     eligible matches across page boundaries, retired approvals, saved decisions,
     private citation creation and undo without a network or full tree import.
+    Directory tests combine task and hostname filters, check key requirements,
+    verify preview retirement and return keyboard focus on reset. The Linux
+    AT-SPI check edits the filter and reads the count and actions.
     FreeBMD cases use constructed UTF-8 downloads, not a live account. They
     exercise file limits, duplicate rows, column roles, plain-text preview,
     stale callbacks, decision scope and private citation undo. The GTK unit

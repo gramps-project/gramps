@@ -265,6 +265,14 @@ or ``gramps`` exporter by module and extension, never the media ZIP. It
 does not skip the introduction, filters, confirmation or destination.
 No account status, DNA interchange or upload is inferred from these entries.
 
+``Service.tasks`` derives the available directory actions from each entry's
+search method, key requirement, local index support and transfer directions.
+``matching_services`` intersects one task with all case- and accent-insensitive
+words in the name and hostname. Neither operation reads a tree or probes a
+site. A selected service retains its panel until it leaves the result set.
+Removing a service destroys the panel, including any temporary diagram preview.
+The key filter describes the configured route, not current network availability.
+
 ``WriterOptionBox.prepare_exchange`` uses a separate in-memory configuration.
 The service path fixes privacy, living-person exclusion and the final
 referenced-records filter; the ordinary export command retains its settings.
@@ -1551,6 +1559,14 @@ can wait 25 ms then 75 ms. Each attempt checks the staged and destination
 identities, sizes and timestamps again. A conflicting change stops the save;
 this is not a merge of edits made by separate Gramps sessions. Access denials
 and failed writes are not retried. The previous list is not deleted first.
+
+On Windows the shared replacement helper gives ``ReplaceFileW`` a private
+sibling recovery directory. If publication fails after displacing the old
+file, the helper restores the matching original only when the destination
+is absent. A concurrent destination is never removed for recovery. If the
+original cannot be put back, look beside the destination for the logged
+``.gramps-previous-`` folder and compare ``original`` before restoring it.
+On success only the previous file with its expected identity is discarded.
 
 Saved switches accept booleans, integers 0 and 1, and their explicit text
 forms. Other literals use the registered default rather than Python truthiness.

@@ -74,7 +74,7 @@ from gramps.gen.utils.recordsearch import (
     search_records,
 )
 from gramps.gen.utils.research import MAX_COMPARISON, SearchReview
-from gramps.gen.utils.services import SERVICES, Service, Transfer
+from gramps.gen.utils.services import SERVICES, Service, ServiceTask, matching_services
 
 if TYPE_CHECKING:
     from gramps.gui.displaystate import DisplayState
@@ -83,6 +83,17 @@ _ = glocale.translation.gettext
 _SearchTask = SearchQuery | WikiRelatives | GedcomSearch | GedcomIndex | str | Path
 _WORKERS = BoundedSemaphore(3)
 _LOCAL_METHODS = ("freebmd", "gedcom")
+_SERVICE_TASKS = {
+    ServiceTask.ALL: _("All services"),
+    ServiceTask.SEARCH: _("Search online records"),
+    ServiceTask.NO_KEY: _("Search without an API key"),
+    ServiceTask.KEY: _("Search with an API key"),
+    ServiceTask.COMPARE: _("Compare a local GEDCOM"),
+    ServiceTask.INDEX: _("Review a CSV or TSV index"),
+    ServiceTask.GEDCOM: _("Prepare a GEDCOM"),
+    ServiceTask.XML: _("Prepare Gramps XML"),
+    ServiceTask.CONDITIONAL: _("Unconfirmed services"),
+}
 _METHODS = {
     "archives": _("Open Archives · name search"),
     "match": _("Open Archives · record matches"),
@@ -1801,55 +1812,106 @@ class ServiceDirectory(Gtk.Box):
         self.set_border_width(12)
         self.dbstate, self.uistate = dbstate, uistate
         self.open_search = open_search
+        self.displayed: Service | None = None
         self.pack_start(_label(_("Find a service"), True), False, False, 0)
+        self.task = _combo(_("Service task"))
+        self.task.get_accessible().set_description(
+            _(
+                "Show services with a matching desktop action. This does not check an account."
+            )
+        )
+        for task, title in _SERVICE_TASKS.items():
+            self.task.append(task.value, title)
+        self.task.set_active_id(ServiceTask.ALL.value)
+        task_label = _label(_("What do you want to do?"))
+        task_label.set_mnemonic_widget(self.task)
+        self.pack_start(task_label, False, False, 0)
+        self.pack_start(self.task, False, False, 0)
         self.filter = Gtk.SearchEntry()
-        self.filter.set_placeholder_text(_("Filter by service name"))
-        self.filter.get_accessible().set_name(_("Filter by service name"))
+        self.filter.set_placeholder_text(_("Name or website"))
+        self.filter.get_accessible().set_name(_("Filter by service name or website"))
+        self.filter.get_accessible().set_description(
+            _(
+                "Enter words from a name or website address. Filtering stays on this computer."
+            )
+        )
         self.filter.set_size_request(-1, 44)
         self.pack_start(self.filter, False, False, 0)
+        self.reset = _button(_("Clear filters"), self.cb_reset_filters)
+        self.reset.show_all()
+        self.reset.set_no_show_all(True)
+        self.pack_start(self.reset, False, False, 0)
+        self.status = _label("")
+        self.status.get_accessible().set_role(Atk.Role.STATUSBAR)
+        self.pack_start(self.status, False, False, 0)
         self.choice = _combo(_("Genealogy service"))
         self.pack_start(self.choice, False, False, 0)
         self.details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         self.pack_start(self.details, False, False, 0)
-        self.status = _label("")
-        self.status.get_accessible().set_role(Atk.Role.STATUSBAR)
-        self.pack_start(self.status, False, False, 0)
+        self.task.connect("changed", self.cb_filter)
         self.filter.connect("changed", self.cb_filter)
-        self.choice.connect("changed", self.cb_service)
+        self.choice_handler = self.choice.connect("changed", self.cb_service)
         self.cb_filter(self.filter)
 
-    def cb_filter(self, entry: Gtk.SearchEntry) -> None:
-        """Resolve names locally and show an explicit empty state."""
-        query = entry.get_text().strip().casefold()
+    def cb_reset_filters(self, button: Gtk.Button) -> None:
+        """Remove both filters and return keyboard focus to the search field."""
+        self.task.set_active_id(ServiceTask.ALL.value)
+        self.filter.set_text("")
+        self.filter.grab_focus()
+
+    def cb_filter(self, widget: Gtk.Widget) -> None:
+        """Keep a selected service and its draft while it remains in the results."""
+        task = ServiceTask(self.task.get_active_id() or ServiceTask.ALL.value)
+        query = self.filter.get_text()
+        self.reset.set_visible(bool(query) or task is not ServiceTask.ALL)
         selected = self.choice.get_active_id()
-        self.choice.remove_all()
-        matches = [service for service in SERVICES if query in service.name.casefold()]
-        for service in sorted(matches, key=lambda item: item.name.casefold()):
-            self.choice.append(service.name, service.name)
-        if matches:
-            if not selected or not self.choice.set_active_id(selected):
+        matches = matching_services(query, task)
+        with self.choice.handler_block(self.choice_handler):
+            self.choice.remove_all()
+            for service in matches:
+                self.choice.append(service.name, service.name)
+            if matches and (not selected or not self.choice.set_active_id(selected)):
                 self.choice.set_active(0)
-        else:
-            self.status.set_text(
-                _("No services found. Clear the filter to see all services.")
-            )
+        self.choice.set_sensitive(bool(matches))
+        self.cb_service(self.choice)
 
     def cb_service(self, combo: Gtk.ComboBoxText) -> None:
         """Never infer credentials or a signed-in state from an available route."""
-        _clear(self.details)
-        self.status.set_text("")
+        count = len(combo.get_model())
+        self.status.set_text(
+            glocale.translation.ngettext(
+                "%(count)d matching service", "%(count)d matching services", count
+            )
+            % {"count": count}
+            if count
+            else _("No matching services. Change the task or clear the filters.")
+        )
         service = next(
             (item for item in SERVICES if item.name == combo.get_active_id()), None
         )
+        if service is self.displayed:
+            return
+        self.displayed = service
+        _clear(self.details)
         if service is None:
             return
+        tasks = service.tasks
         self.details.pack_start(_label(service.name, True), False, False, 0)
         self.details.pack_start(_label(service.guidance), False, False, 0)
         actions = _actions()
         actions.add(_link("https://" + service.site, _("Open website")))
-        if service.name == "FreeBMD":
+        if ServiceTask.INDEX in tasks:
             actions.add(_button(_("Review CSV or TSV"), self.cb_search, "freebmd"))
-        if service.search:
+        if ServiceTask.SEARCH in tasks:
+            if ServiceTask.KEY in tasks:
+                self.details.pack_start(
+                    _label(_("This search requires a provider API key.")),
+                    False,
+                    False,
+                    0,
+                )
+            if service.search == "gallica" and (reason := gallica_unavailable()):
+                self.details.pack_start(_label(reason), False, False, 0)
             actions.add(_button(_("Search records"), self.cb_search, service.search))
             if service.search == "wiki":
                 actions.add(_button(_("Find profile by ID"), self.cb_search, "wiki_id"))
@@ -1872,7 +1934,7 @@ class ServiceDirectory(Gtk.Box):
             self.details.pack_start(
                 EchoPanel(self.dbstate, self.uistate), False, False, 0
             )
-        if service.files:
+        if ServiceTask.COMPARE in tasks or ServiceTask.GEDCOM in tasks:
             self.details.pack_start(
                 _label(_("Manual file exchange"), True), False, False, 0
             )
@@ -1887,7 +1949,7 @@ class ServiceDirectory(Gtk.Box):
                 0,
             )
             files = _actions()
-            if Transfer.IMPORT in service.files:
+            if ServiceTask.COMPARE in tasks:
                 self.details.pack_start(
                     _label(
                         _(
@@ -1901,7 +1963,7 @@ class ServiceDirectory(Gtk.Box):
                 load = Gtk.Button(
                     label=(
                         _("Import GEDCOM")
-                        if service.name == "FreeBMD"
+                        if ServiceTask.INDEX in tasks
                         else _("Import downloaded file")
                     )
                 )
@@ -1909,7 +1971,7 @@ class ServiceDirectory(Gtk.Box):
                 load.set_action_name("win.Import")
                 files.add(load)
                 files.add(_button(_("Compare local GEDCOM"), self.cb_search, "gedcom"))
-            if Transfer.EXPORT in service.files:
+            if ServiceTask.GEDCOM in tasks:
                 self.details.pack_start(
                     _label(
                         _(
@@ -1921,7 +1983,7 @@ class ServiceDirectory(Gtk.Box):
                     0,
                 )
                 files.add(_button(_("Prepare GEDCOM"), self.cb_export, service, "ged"))
-                if service.xml:
+                if ServiceTask.XML in tasks:
                     self.details.pack_start(
                         _label(
                             _(

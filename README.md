@@ -102,8 +102,15 @@ generating the report.
 
 ### Research without changing a tree
 
-Open **Connections → Services** to filter the directory by name. A website
-link does not imply that you have an account, a subscription or an API grant.
+Open **Connections → Services** and choose a task. For example, select
+**Compare a local GEDCOM** to find file comparison routes, or **Search
+without an API key** to find online searches that do not request a key in
+Gramps. Narrow the list with words from a name or website, in any order.
+**Clear filters** restores the full list and returns focus to the search box.
+Filtering works offline. A listing does not imply that you have an account,
+a subscription or an API grant. **Unconfirmed services** lists sites without
+a confirmed file or search route.
+
 The file buttons open local assistants; they do not send files. Back up the
 original tree and review downloads in an empty tree before combining records.
 Check privacy filters before exporting. Do not upload a Gramps recovery

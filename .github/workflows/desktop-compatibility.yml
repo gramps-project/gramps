@@ -148,6 +148,8 @@ jobs:
               'gramps.gen.utils.test.recordsearch_test.SearchReviewTest.test_group_rechecks_every_destination_before_writing',
               'gramps.gen.utils.test.recordsearch_test.SearchReviewTest.test_group_failure_rolls_back_earlier_sources',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_keyed_search_consent_and_retirement',
+              'gramps.gui.test.recordsearch_test.CatalogueTest.test_directory_tasks_match_offered_routes',
+              'gramps.gui.test.recordsearch_test.CatalogueTest.test_directory_combined_filters_and_keyboard_reset',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_compare_only_reviewed_results_in_one_transaction',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_comparison_clears_on_scope_decision_and_withdrawal',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_comparison_reflows_and_keeps_the_remaining_selection',
@@ -207,7 +209,7 @@ jobs:
               if missing or 'msgctxt "Given names"' not in text or 'Family relationship loops' not in text:
                   raise SystemExit(f'Missing message sources or context: {missing}')
           PY
-      - name: Read command search through the native accessibility bus
+      - name: Read command and service searches through the native accessibility bus
         env:
           GRAMPSHOME: ${{ runner.temp }}/command-profile
           GRAMPS_RESOURCES: ${{ runner.temp }}/resources
@@ -243,39 +245,66 @@ jobs:
           GLib.timeout_add_seconds(30, Gtk.main_quit)
           Gtk.main()
           '''
-          child = subprocess.Popen([sys.executable, '-c', fixture])
+          directory = '''
+          from unittest.mock import Mock
+          import gi
+          gi.require_version('Gtk', '3.0')
+          from gi.repository import GLib, Gtk
+          from gramps.gen.dbstate import DbState
+          from gramps.gui.recordsearch import ServiceDirectory
+          window = Gtk.Window()
+          window.add(ServiceDirectory(DbState(), Mock(), Mock()))
+          window.show_all()
+          GLib.timeout_add_seconds(30, Gtk.main_quit)
+          Gtk.main()
+          '''
 
-          def snapshot():
+          def snapshot(child):
               pending = [desktop.get_child_at_index(index) for index in range(desktop.get_child_count())]
-              pending = [node for node in pending if node and node.get_process_id() == child.pid]
               observed = {}
               while pending:
                   node = pending.pop()
-                  if node is not None:
+                  try:
+                      if node is None or node.get_process_id() != child.pid:
+                          continue
                       observed[node.get_name()] = node
                       pending.extend(node.get_child_at_index(index) for index in range(node.get_child_count()))
+                  except GLib.Error:
+                      continue
               return observed
 
+          def exercise(source, field, query, initial, expected):
+              child = subprocess.Popen([sys.executable, '-c', source])
+              try:
+                  nodes = {}
+                  edited = False
+                  deadline = time.monotonic() + 25
+                  while time.monotonic() < deadline and child.poll() is None:
+                      while GLib.MainContext.default().iteration(False):
+                          pass
+                      nodes = snapshot(child)
+                      if not edited and field in nodes and initial <= nodes.keys():
+                          entry = nodes[field]
+                          if not entry.get_description() or not Atspi.EditableText.set_text_contents(entry, query):
+                              raise SystemExit(f'{field} was not described and editable.')
+                          edited = True
+                      if edited and expected <= nodes.keys():
+                          return
+                      time.sleep(0.1)
+                  raise SystemExit(f'{field} was not accessible: {list(nodes)}')
+              finally:
+                  child.terminate()
+                  child.wait(timeout=5)
+
           try:
-              edited = False
-              deadline = time.monotonic() + 25
-              while time.monotonic() < deadline and child.poll() is None:
-                  while GLib.MainContext.default().iteration(False):
-                      pass
-                  nodes = snapshot()
-                  if not edited and {'Search commands', 'First fictional command', 'Second fictional command', '2 matching commands'} <= nodes.keys():
-                      entry = nodes['Search commands']
-                      if not entry.get_description() or not Atspi.EditableText.set_text_contents(entry, 'Second'):
-                          raise SystemExit('The command search field is not described and editable.')
-                      edited = True
-                  if edited and '1 matching command' in nodes:
-                      print('AT-SPI read both command labels and observed a filtered count after editing search.')
-                      break
-                  time.sleep(0.1)
-              else:
-                  raise SystemExit('Command search was not accessible: ' + repr(list(nodes)))
+              exercise(fixture, 'Search commands', 'Second',
+                       {'First fictional command', 'Second fictional command', '2 matching commands'},
+                       {'1 matching command'})
+              print('AT-SPI read both command labels and observed a filtered count after editing search.')
+              exercise(directory, 'Filter by service name or website', 'trove',
+                       {'Service task', '60 matching services'},
+                       {'1 matching service', 'Clear filters', 'Search records'})
+              print('AT-SPI filtered the directory to one service and read its actions.')
           finally:
-              child.terminate()
-              child.wait(timeout=5)
               Atspi.exit()
           PY

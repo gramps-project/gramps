@@ -51,6 +51,7 @@ from typing import Any, Callable, Literal, TextIO, overload
 from ..const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
+LOG = logging.getLogger(__name__)
 ConfigCallback = Callable[["ConfigManager", int, str, None], object]
 
 
@@ -828,27 +829,65 @@ def preserve_config_permissions(staged: str, target: str) -> None:
         raise ctypes.WinError(ctypes.get_last_error())
 
 
+def _windows_replace(staged: str, target: str, backup: str) -> None:
+    """Ask Windows to preserve the replaced file until publication succeeds."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    replace = kernel.ReplaceFileW
+    replace.argtypes = (
+        wintypes.LPCWSTR,
+        wintypes.LPCWSTR,
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.LPVOID,
+        wintypes.LPVOID,
+    )
+    replace.restype = wintypes.BOOL
+    if not replace(target, staged, backup, 0, None, None):
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
+def _replace_with_recovery(staged: str, target: str) -> None:
+    """Restore a displaced original without overwriting a concurrent Windows save."""
+    previous = os.lstat(target)
+    parent = os.path.dirname(os.path.abspath(target))
+    folder = tempfile.mkdtemp(prefix=".gramps-previous-", dir=parent)
+    backup = os.path.join(folder, "original")
+    try:
+        try:
+            _windows_replace(staged, target, backup)
+        except OSError:
+            if not os.path.lexists(target) and os.path.lexists(backup):
+                if os.path.samestat(previous, os.lstat(backup)):
+                    os.rename(backup, target)
+            raise
+        try:
+            if os.path.samestat(previous, os.lstat(backup)):
+                os.unlink(backup)
+        except FileNotFoundError:
+            return
+        except OSError:
+            LOG.warning(_("The previous file could not be removed after saving."))
+    finally:
+        try:
+            os.rmdir(folder)
+        except OSError:
+            LOG.warning(
+                _("Check the recovery folder beside the destination: %s"),
+                os.path.basename(folder),
+            )
+
+
 def replace_config_file(staged: str, target: str) -> None:
     """Replace a complete file while retaining an existing Windows file's ACL."""
-    if os.name == "nt" and os.path.exists(target):
-        import ctypes
-        from ctypes import wintypes
-
-        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-        replace = kernel.ReplaceFileW
-        replace.argtypes = (
-            wintypes.LPCWSTR,
-            wintypes.LPCWSTR,
-            wintypes.LPCWSTR,
-            wintypes.DWORD,
-            wintypes.LPVOID,
-            wintypes.LPVOID,
-        )
-        replace.restype = wintypes.BOOL
-        if not replace(target, staged, None, 0, None, None):
-            raise ctypes.WinError(ctypes.get_last_error())
-    else:
+    if os.name != "nt":
         os.replace(staged, target)
+    elif os.path.lexists(target):
+        _replace_with_recovery(staged, target)
+    else:
+        os.rename(staged, target)
 
 
 def get_raw_value(

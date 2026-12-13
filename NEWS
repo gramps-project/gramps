@@ -1,4 +1,9 @@
 Desktop edition 7.0.0 — development update, 13 December 2026
+* feat(research): Find services by task, name or website. Distinguish
+  searches needing an API key from local comparisons and file preparation.
+  Keep the current preview while the selected service remains visible.
+* fix(windows): Retain the original file while Windows publishes a replacement.
+  Restore it after an interrupted move unless another writer saved first.
 * fix(settings): Do not interpret a saved 'False' or '0' as permission to
   write to FamilySearch, install dependencies or enable an add-on source.
   Keep valid neighbours when a legacy number or project entry is damaged.

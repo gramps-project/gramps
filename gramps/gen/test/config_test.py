@@ -25,10 +25,73 @@ import tempfile
 import unittest
 from collections.abc import Callable
 from pathlib import Path
+from unittest.mock import patch
+
 from ..config import ConfigManager
+from ..utils.configmanager import _replace_with_recovery
 
 
 class ConfigurationDataTest(unittest.TestCase):
+    def test_interrupted_windows_publication_restores_only_missing_target(self) -> None:
+        """Do not lose the displaced file or overwrite a second writer's data."""
+        for concurrent in (False, True):
+            with (
+                self.subTest(concurrent=concurrent),
+                tempfile.TemporaryDirectory() as directory,
+            ):
+                root = Path(directory)
+                current, staged = root / "settings.ini", root / "new.ini"
+                current.write_bytes(b"previous")
+                staged.write_bytes(b"draft")
+
+                def interrupt(source: str, target: str, backup: str) -> None:
+                    """Model a failed second move after the original was saved."""
+                    self.assertEqual(Path(source), staged)
+                    Path(target).rename(backup)
+                    if concurrent:
+                        Path(target).write_bytes(b"another writer")
+                    raise OSError("interrupted move")
+
+                with patch(
+                    "gramps.gen.utils.configmanager._windows_replace", interrupt
+                ):
+                    with self.assertRaisesRegex(OSError, "interrupted move"):
+                        _replace_with_recovery(str(staged), str(current))
+                self.assertEqual(staged.read_bytes(), b"draft")
+                self.assertEqual(
+                    current.read_bytes(),
+                    b"another writer" if concurrent else b"previous",
+                )
+                self.assertEqual(
+                    [
+                        entry.read_bytes()
+                        for entry in root.glob(".gramps-previous-*/original")
+                    ],
+                    [b"previous"] if concurrent else [],
+                )
+
+    def test_windows_publication_does_not_remove_an_unrelated_backup(self) -> None:
+        """Only clean the exact file that was the destination at publication."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            current, staged = root / "settings.ini", root / "new.ini"
+            current.write_bytes(b"previous")
+            staged.write_bytes(b"draft")
+
+            def substitute(source: str, target: str, backup: str) -> None:
+                """Keep a different entry in the backup location."""
+                Path(backup).write_bytes(b"other")
+                Path(source).replace(target)
+
+            with (
+                patch("gramps.gen.utils.configmanager._windows_replace", substitute),
+                self.assertLogs("gramps.gen.utils.configmanager", level="WARNING"),
+            ):
+                _replace_with_recovery(str(staged), str(current))
+            self.assertEqual(current.read_bytes(), b"draft")
+            (backup,) = root.glob(".gramps-previous-*/original")
+            self.assertEqual(backup.read_bytes(), b"other")
+
     def test_in_memory_manager_requires_explicit_destination(self) -> None:
         """An unsaved preferences draft has no implicit filesystem target."""
         settings = ConfigManager()

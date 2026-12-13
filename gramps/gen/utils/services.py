@@ -23,12 +23,14 @@
 # Standard Python modules
 # -------------------------------------------------------------------------
 from dataclasses import dataclass
-from enum import Flag, auto
+from enum import Enum, Flag, auto
+from unicodedata import combining, normalize
 
 # -------------------------------------------------------------------------
 # Gramps modules
 # -------------------------------------------------------------------------
 from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.utils.recordsearch import KEYED_METHODS
 
 _ = glocale.translation.gettext
 
@@ -46,6 +48,23 @@ class Transfer(Flag):
 
 
 # -------------------------------------------------------------------------
+# ServiceTask
+# -------------------------------------------------------------------------
+class ServiceTask(Enum):
+    """Desktop actions, never a claim of external account or plan eligibility."""
+
+    ALL = "all"
+    SEARCH = "search"
+    NO_KEY = "no-key"
+    KEY = "key"
+    COMPARE = "compare"
+    INDEX = "index"
+    GEDCOM = "gedcom"
+    XML = "xml"
+    CONDITIONAL = "conditional"
+
+
+# -------------------------------------------------------------------------
 # Service
 # -------------------------------------------------------------------------
 @dataclass(frozen=True)
@@ -59,6 +78,50 @@ class Service:
     search: str = ""
     conditional: bool = False
     xml: bool = False
+    local_index: bool = False
+
+    @property
+    def tasks(self) -> frozenset[ServiceTask]:
+        """Derive the directory filters from the routes offered for this entry."""
+        if self.conditional:
+            return frozenset((ServiceTask.ALL, ServiceTask.CONDITIONAL))
+        tasks = {ServiceTask.ALL}
+        if self.search:
+            tasks.add(ServiceTask.SEARCH)
+            tasks.add(
+                ServiceTask.KEY if self.search in KEYED_METHODS else ServiceTask.NO_KEY
+            )
+        if Transfer.IMPORT in self.files:
+            tasks.add(ServiceTask.COMPARE)
+        if self.local_index:
+            tasks.add(ServiceTask.INDEX)
+        if Transfer.EXPORT in self.files:
+            tasks.add(ServiceTask.GEDCOM)
+            if self.xml:
+                tasks.add(ServiceTask.XML)
+        return frozenset(tasks)
+
+
+def _fold(value: str) -> str:
+    """Match names and hosts independently of case and combining accents."""
+    return "".join(
+        letter
+        for letter in normalize("NFKD", value.casefold())
+        if not combining(letter)
+    )
+
+
+def matching_services(query: str, task: ServiceTask) -> tuple[Service, ...]:
+    """Combine local name or hostname terms and one task without any requests."""
+    terms = _fold(query).split()
+    matches: list[Service] = []
+    for service in SERVICES:
+        if task not in service.tasks:
+            continue
+        text = _fold(service.name + " " + service.site.partition("/")[0])
+        if all(term in text for term in terms):
+            matches.append(service)
+    return tuple(sorted(matches, key=lambda item: _fold(item.name)))
 
 
 _ACCOUNT = _(
@@ -260,6 +323,7 @@ SERVICES = (
         _(
             "Review downloaded CSV or TSV results locally. Use Import only for a GEDCOM file, not a results spreadsheet."
         ),
+        local_index=True,
     ),
     Service(
         "UK National Archives / Discovery",

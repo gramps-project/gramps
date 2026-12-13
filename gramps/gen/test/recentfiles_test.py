@@ -97,6 +97,7 @@ class RecentFilesAtomicSaveTest(unittest.TestCase):
                 self.assertEqual(reader.read(), b"previous recent list")
         self.assertIn("Fictional tree", self.path.read_text(encoding="utf-8"))
         self.assertEqual(list(self.path.parent.glob(".*.tmp")), [])
+        self.assertEqual(list(self.path.parent.glob(".gramps-previous-*")), [])
 
     def test_only_sharing_and_lock_conflicts_are_retried(self) -> None:
         """Bound retries and report access or storage failures immediately."""
@@ -158,6 +159,7 @@ class RecentFilesAtomicSaveTest(unittest.TestCase):
         original = self.path.stat().st_mode
         self.recent_files.do_save(str(self.path))
         self.assertEqual(self.path.stat().st_mode, original)
+        self.assertEqual(list(self.path.parent.glob(".gramps-previous-*")), [])
 
     def test_directory_cannot_be_a_registry(self) -> None:
         """Reject non-file targets before staging personal information."""

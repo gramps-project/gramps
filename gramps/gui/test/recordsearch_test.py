@@ -56,7 +56,7 @@ from gramps.gen.utils.recordsearch import (
     parse_page,
     parse_participants,
 )
-from gramps.gen.utils.services import SERVICES, Transfer
+from gramps.gen.utils.services import SERVICES, ServiceTask, Transfer, matching_services
 from gramps.gen.utils.test.recordsearch_test import gallica_page, portal_page
 from gramps.gui.recordsearch import EchoPanel, RecordSearch, ServiceDirectory
 
@@ -1209,8 +1209,10 @@ class CatalogueTest(unittest.TestCase):
         self.addCleanup(directory.destroy)
         directory.show_all()
         directory.choice.set_active_id("Gramps Web")
+        directory.task.set_active_id("xml")
         self.panel.method.set_active_id("trove")
         for view, title in (
+            (directory, "Clear filters"),
             (directory, "Import downloaded file"),
             (directory, "Prepare Gramps XML"),
             (self.panel, "Data sourced from Trove"),
@@ -1223,6 +1225,105 @@ class CatalogueTest(unittest.TestCase):
                     control.get_preferred_height_for_width(260)[0], 44
                 )
                 self.assertLessEqual(view.get_preferred_width()[0], 320)
+
+    def test_directory_tasks_match_offered_routes(self) -> None:
+        """Find the same provider actions by task without opening an account."""
+        switch = Mock()
+        directory = ServiceDirectory(self.state, self.ui, switch)
+        self.addCleanup(directory.destroy)
+        directory.show_all()
+        self.assertFalse(directory.reset.get_visible())
+        self.assertEqual(len(directory.task.get_model()), len(ServiceTask))
+        keyed = {"ape_records", "trove", "europeana", "dpla", "nara"}
+        with patch("gramps.gui.recordsearch.search_records") as request:
+            for task, expected in (
+                (ServiceTask.SEARCH, {item.name for item in SERVICES if item.search}),
+                (
+                    ServiceTask.KEY,
+                    {item.name for item in SERVICES if item.search in keyed},
+                ),
+                (
+                    ServiceTask.NO_KEY,
+                    {
+                        item.name
+                        for item in SERVICES
+                        if item.search and item.search not in keyed
+                    },
+                ),
+                (
+                    ServiceTask.COMPARE,
+                    {item.name for item in SERVICES if Transfer.IMPORT in item.files},
+                ),
+                (ServiceTask.INDEX, {"FreeBMD"}),
+                (
+                    ServiceTask.GEDCOM,
+                    {item.name for item in SERVICES if Transfer.EXPORT in item.files},
+                ),
+                (ServiceTask.XML, {"Betty", "Gramps Web"}),
+                (
+                    ServiceTask.CONDITIONAL,
+                    {"TribalPages", "OneGreatFamily", "Treelines"},
+                ),
+            ):
+                with self.subTest(task=task):
+                    self.assertTrue(directory.task.set_active_id(task.value))
+                    self.assertEqual(
+                        {row[0] for row in directory.choice.get_model()}, expected
+                    )
+                    self.assertTrue(directory.reset.get_visible())
+                    self.assertIn(str(len(expected)), directory.status.get_text())
+                    self.assertIn(directory.choice.get_active_id(), expected)
+            directory.task.set_active_id("key")
+            directory.filter.set_text("trove")
+            self.assertEqual(directory.choice.get_active_id(), "Trove")
+            self.assertTrue(
+                any(
+                    isinstance(child, Gtk.Label) and "API key" in child.get_text()
+                    for child in directory.details.get_children()
+                )
+            )
+            request.assert_not_called()
+            switch.assert_not_called()
+            action(directory, "Search records").clicked()
+            switch.assert_called_once_with("trove")
+            request.assert_not_called()
+
+    def test_directory_combined_filters_and_keyboard_reset(self) -> None:
+        """Preserve a visible selection and retire hidden local previews."""
+        window = Gtk.OffscreenWindow()
+        self.addCleanup(window.destroy)
+        directory = ServiceDirectory(self.state, self.ui, Mock())
+        window.add(directory)
+        window.show_all()
+        self.assertTrue(directory.choice.set_active_id("Family Echo"))
+        panel = next(
+            child
+            for child in directory.details.get_children()
+            if isinstance(child, EchoPanel)
+        )
+        directory.task.set_active_id("compare")
+        directory.filter.set_text("ECHO   familyecho.com")
+        self.assertEqual(directory.choice.get_active_id(), "Family Echo")
+        self.assertIn(panel, directory.details.get_children())
+        self.assertFalse(panel.closed)
+        self.assertEqual(directory.status.get_text(), "1 matching service")
+        directory.task.set_active_id("xml")
+        self.assertTrue(panel.closed)
+        self.assertFalse(directory.choice.get_sensitive())
+        self.assertFalse(directory.details.get_children())
+        self.assertIn("No matching services", directory.status.get_text())
+        directory.reset.grab_focus()
+        directory.reset.clicked()
+        self.assertIs(window.get_focus(), directory.filter)
+        self.assertEqual(directory.filter.get_text(), "")
+        self.assertEqual(directory.task.get_active_id(), "all")
+        self.assertTrue(directory.choice.get_sensitive())
+        self.assertEqual(len(directory.choice.get_model()), 60)
+        self.assertFalse(directory.reset.get_visible())
+        self.assertEqual(
+            [match.name for match in matching_services("tróve", ServiceTask.KEY)],
+            ["Trove"],
+        )
 
     def test_directory_does_not_imply_remote_access(self) -> None:
         """Every service is reachable without probing, including conditional names."""
