@@ -268,7 +268,11 @@ No account status, DNA interchange or upload is inferred from these entries.
 ``Service.tasks`` derives the available directory actions from each entry's
 search method, key requirement, local index support and transfer directions.
 ``matching_services`` intersects one task with all case- and accent-insensitive
-words in the name and hostname. Neither operation reads a tree or probes a
+words in the name and hostname. For HTTP(S) and protocol-relative links it
+matches the entire hostname apart from a leading ``www.`` and ignores record
+paths, queries and fragments. Links with user information are rejected.
+The exchange filter requires both local GEDCOM comparison and preparation;
+it does not indicate support for synchronisation. Neither operation reads a tree or probes a
 site. A selected service retains its panel until it leaves the result set.
 Removing a service destroys the panel, including any temporary diagram preview.
 The key filter describes the configured route, not current network availability.

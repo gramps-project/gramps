@@ -25,6 +25,7 @@
 from dataclasses import dataclass
 from enum import Enum, Flag, auto
 from unicodedata import combining, normalize
+from urllib.parse import urlsplit
 
 # -------------------------------------------------------------------------
 # Gramps modules
@@ -58,6 +59,7 @@ class ServiceTask(Enum):
     NO_KEY = "no-key"
     KEY = "key"
     COMPARE = "compare"
+    EXCHANGE = "exchange"
     INDEX = "index"
     GEDCOM = "gedcom"
     XML = "xml"
@@ -93,6 +95,8 @@ class Service:
             )
         if Transfer.IMPORT in self.files:
             tasks.add(ServiceTask.COMPARE)
+        if Transfer.BOTH in self.files:
+            tasks.add(ServiceTask.EXCHANGE)
         if self.local_index:
             tasks.add(ServiceTask.INDEX)
         if Transfer.EXPORT in self.files:
@@ -113,12 +117,28 @@ def _fold(value: str) -> str:
 
 def matching_services(query: str, task: ServiceTask) -> tuple[Service, ...]:
     """Combine local name or hostname terms and one task without any requests."""
+    query = query.strip()
+    address = query.lower().startswith(("https://", "http://", "//"))
+    if address:
+        try:
+            parts = urlsplit(query)
+            host = parts.hostname
+            if not host or parts.username is not None:
+                return ()
+            query = host.removeprefix("www.").rstrip(".")
+        except ValueError:
+            return ()
     terms = _fold(query).split()
     matches: list[Service] = []
     for service in SERVICES:
         if task not in service.tasks:
             continue
-        text = _fold(service.name + " " + service.site.partition("/")[0])
+        hostname = service.site.partition("/")[0]
+        if address:
+            if query == hostname.lower().removeprefix("www."):
+                matches.append(service)
+            continue
+        text = _fold(service.name + " " + hostname)
         if all(term in text for term in terms):
             matches.append(service)
     return tuple(sorted(matches, key=lambda item: _fold(item.name)))

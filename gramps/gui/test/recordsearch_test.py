@@ -1256,6 +1256,10 @@ class CatalogueTest(unittest.TestCase):
                 ),
                 (ServiceTask.INDEX, {"FreeBMD"}),
                 (
+                    ServiceTask.EXCHANGE,
+                    {item.name for item in SERVICES if item.files == Transfer.BOTH},
+                ),
+                (
                     ServiceTask.GEDCOM,
                     {item.name for item in SERVICES if Transfer.EXPORT in item.files},
                 ),
@@ -1324,6 +1328,22 @@ class CatalogueTest(unittest.TestCase):
             [match.name for match in matching_services("tróve", ServiceTask.KEY)],
             ["Trove"],
         )
+
+    def test_directory_matches_only_the_address_host(self) -> None:
+        """Ignore record details and never infer a provider from a path."""
+        link = "https://MYHERITAGE.com/tree/fictional?name=Other#record"
+        self.assertEqual(
+            [item.name for item in matching_services(link, ServiceTask.EXCHANGE)],
+            ["MyHeritage"],
+        )
+        self.assertFalse(matching_services(link, ServiceTask.KEY))
+        for invalid in (
+            "https://[",
+            "https://example.invalid/myheritage.com",
+            "https://myheritage.com.example.invalid",
+            "https://example.invalid@myheritage.com",
+        ):
+            self.assertFalse(matching_services(invalid, ServiceTask.ALL))
 
     def test_directory_does_not_imply_remote_access(self) -> None:
         """Every service is reachable without probing, including conditional names."""

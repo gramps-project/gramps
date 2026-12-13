@@ -89,6 +89,7 @@ _SERVICE_TASKS = {
     ServiceTask.NO_KEY: _("Search without an API key"),
     ServiceTask.KEY: _("Search with an API key"),
     ServiceTask.COMPARE: _("Compare a local GEDCOM"),
+    ServiceTask.EXCHANGE: _("Compare and prepare GEDCOM files"),
     ServiceTask.INDEX: _("Review a CSV or TSV index"),
     ServiceTask.GEDCOM: _("Prepare a GEDCOM"),
     ServiceTask.XML: _("Prepare Gramps XML"),
@@ -1832,7 +1833,7 @@ class ServiceDirectory(Gtk.Box):
         self.filter.get_accessible().set_name(_("Filter by service name or website"))
         self.filter.get_accessible().set_description(
             _(
-                "Enter words from a name or website address. Filtering stays on this computer."
+                "Enter a name or website. For HTTP and HTTPS links, only the hostname is matched. Filtering stays on this computer."
             )
         )
         self.filter.set_size_request(-1, 44)
