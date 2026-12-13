@@ -849,6 +849,32 @@ bundled ``pyexpat`` extension and the reported DLL version in a short-lived
 process so the build directory can be released. A successful build is not a substitute for
 starting the packaged application and exercising XML import and export.
 
+R28 application-only Windows update
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Close Gramps and run ``Gramps-7.0.0-R28-Update-Setup.exe`` to update the
+registered R7 installation. This is not a fresh installer or a security
+update. It keeps the original executable, Windows libraries (including
+affected Expat), shortcuts, uninstaller and profile. Do not use untrusted
+XML files. The application revision is ``beef71c87``; the base package
+name remains R7. The separate Migration edition is not a supported target.
+
+Build with ``.\scripts\build_r28_update.ps1`` in a Windows checkout with
+both pinned Git commits and the .NET Framework 4.x compiler available.
+Only the update executable in ``dist/Gramps-R28-Update`` is distributed.
+It contains application sources from Git, not a copy of an installation.
+For isolated testing, ``--target <absolute-folder>`` selects a local R7
+installation without prompts. Exit codes are 0 for success (including an
+already updated installation), 1 for failure and 2 for cancellation.
+
+Setup checks the launcher and application files before applying changes.
+It keeps replaced files under ``R7-backup-*`` in the installation folder
+and attempts rollback on write errors. Keep that backup if recovery is
+needed. A power interruption is not covered by in-process rollback.
+
+Full Windows runtime packaging
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
 The builder checks the bytes it actually reads. It replaces the interpreter,
 standard library and selected native extensions as a set, filtering superseded
 modules out of ``library.zip`` and the unpacked library. It checks local
