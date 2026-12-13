@@ -31,6 +31,7 @@ from this class.
 #
 # -------------------------------------------------------------------------
 import logging
+from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
 # -------------------------------------------------------------------------
@@ -50,11 +51,19 @@ if TYPE_CHECKING:
     from ..lib import Citation, Event, Family, Person, Source
     from ..types import (
         CitationHandle,
+        DNAMatchHandle,
+        DNATestHandle,
         EventHandle,
         FamilyHandle,
+        MediaHandle,
+        NoteHandle,
         PersonHandle,
+        PlaceHandle,
+        RepositoryHandle,
         SourceHandle,
+        TagHandle,
     )
+    from ..utils.grampslocale import GrampsLocale
 
 _ = glocale.translation.gettext
 
@@ -147,13 +156,13 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def get_default_handle(self):
+    def get_default_handle(self) -> "PersonHandle | None":
         """
         Return the default Person of the database.
         """
         raise NotImplementedError
 
-    def get_default_person(self):
+    def get_default_person(self) -> "Person | None":
         """
         Return the default Person of the database.
         """
@@ -710,7 +719,9 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def get_citation_handles(self, sort_handles=False, locale=glocale):
+    def get_citation_handles(
+        self, sort_handles: bool = False, locale: "GrampsLocale" = glocale
+    ) -> list["CitationHandle"]:
         """
         Return a list of database handles, one handle for each Citation in
         the database.
@@ -722,7 +733,7 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def get_event_handles(self):
+    def get_event_handles(self) -> list["EventHandle"]:
         """
         Return a list of database handles, one handle for each Event in the
         database.
@@ -732,7 +743,9 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def get_family_handles(self, sort_handles=False, locale=glocale):
+    def get_family_handles(
+        self, sort_handles: bool = False, locale: "GrampsLocale" = glocale
+    ) -> list["FamilyHandle"]:
         """
         Return a list of database handles, one handle for each Family in
         the database.
@@ -747,7 +760,9 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def get_media_handles(self, sort_handles=False, locale=glocale):
+    def get_media_handles(
+        self, sort_handles: bool = False, locale: "GrampsLocale" = glocale
+    ) -> list["MediaHandle"]:
         """
         Return a list of database handles, one handle for each Media in
         the database.
@@ -762,7 +777,7 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def get_note_handles(self):
+    def get_note_handles(self) -> list["NoteHandle"]:
         """
         Return a list of database handles, one handle for each Note in the
         database.
@@ -772,7 +787,9 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def get_person_handles(self, sort_handles=False, locale=glocale):
+    def get_person_handles(
+        self, sort_handles: bool = False, locale: "GrampsLocale" = glocale
+    ) -> list["PersonHandle"]:
         """
         Return a list of database handles, one handle for each Person in
         the database.
@@ -787,7 +804,9 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def get_place_handles(self, sort_handles=False, locale=glocale):
+    def get_place_handles(
+        self, sort_handles: bool = False, locale: "GrampsLocale" = glocale
+    ) -> list["PlaceHandle"]:
         """
         Return a list of database handles, one handle for each Place in
         the database.
@@ -802,7 +821,7 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def get_repository_handles(self):
+    def get_repository_handles(self) -> list["RepositoryHandle"]:
         """
         Return a list of database handles, one handle for each Repository in
         the database.
@@ -812,7 +831,9 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def get_source_handles(self, sort_handles=False, locale=glocale):
+    def get_source_handles(
+        self, sort_handles: bool = False, locale: "GrampsLocale" = glocale
+    ) -> list["SourceHandle"]:
         """
         Return a list of database handles, one handle for each Source in
         the database.
@@ -827,7 +848,9 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def get_tag_handles(self, sort_handles=False, locale=glocale):
+    def get_tag_handles(
+        self, sort_handles: bool = False, locale: "GrampsLocale" = glocale
+    ) -> list["TagHandle"]:
         """
         Return a list of database handles, one handle for each Tag in
         the database.
@@ -842,7 +865,7 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def get_dnatest_handles(self):
+    def get_dnatest_handles(self) -> list["DNATestHandle"]:
         """
         Return a list of database handles, one handle for each DNATest in the
         database.
@@ -852,7 +875,7 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def get_dnamatch_handles(self):
+    def get_dnamatch_handles(self) -> list["DNAMatchHandle"]:
         """
         Return a list of database handles, one handle for each DNAMatch in the
         database.
@@ -1004,73 +1027,73 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def get_number_of_citations(self):
+    def get_number_of_citations(self) -> int:
         """
         Return the number of citations currently in the database.
         """
         raise NotImplementedError
 
-    def get_number_of_events(self):
+    def get_number_of_events(self) -> int:
         """
         Return the number of events currently in the database.
         """
         raise NotImplementedError
 
-    def get_number_of_families(self):
+    def get_number_of_families(self) -> int:
         """
         Return the number of families currently in the database.
         """
         raise NotImplementedError
 
-    def get_number_of_media(self):
+    def get_number_of_media(self) -> int:
         """
         Return the number of media objects currently in the database.
         """
         raise NotImplementedError
 
-    def get_number_of_notes(self):
+    def get_number_of_notes(self) -> int:
         """
         Return the number of notes currently in the database.
         """
         raise NotImplementedError
 
-    def get_number_of_people(self):
+    def get_number_of_people(self) -> int:
         """
         Return the number of people currently in the database.
         """
         raise NotImplementedError
 
-    def get_number_of_places(self):
+    def get_number_of_places(self) -> int:
         """
         Return the number of places currently in the database.
         """
         raise NotImplementedError
 
-    def get_number_of_repositories(self):
+    def get_number_of_repositories(self) -> int:
         """
         Return the number of source repositories currently in the database.
         """
         raise NotImplementedError
 
-    def get_number_of_sources(self):
+    def get_number_of_sources(self) -> int:
         """
         Return the number of sources currently in the database.
         """
         raise NotImplementedError
 
-    def get_number_of_tags(self):
+    def get_number_of_tags(self) -> int:
         """
         Return the number of tags currently in the database.
         """
         raise NotImplementedError
 
-    def get_number_of_dnatests(self):
+    def get_number_of_dnatests(self) -> int:
         """
         Return the number of DNA tests currently in the database.
         """
         raise NotImplementedError
 
-    def get_number_of_dnamatches(self):
+    def get_number_of_dnamatches(self) -> int:
         """
         Return the number of DNA matches currently in the database.
         """
@@ -1403,73 +1426,73 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def iter_citation_handles(self):
+    def iter_citation_handles(self) -> Iterable["CitationHandle"]:
         """
         Return an iterator over handles for Citations in the database
         """
         raise NotImplementedError
 
-    def iter_event_handles(self):
+    def iter_event_handles(self) -> Iterable["EventHandle"]:
         """
         Return an iterator over handles for Events in the database
         """
         raise NotImplementedError
 
-    def iter_family_handles(self):
+    def iter_family_handles(self) -> Iterable["FamilyHandle"]:
         """
         Return an iterator over handles for Families in the database
         """
         raise NotImplementedError
 
-    def iter_media_handles(self):
+    def iter_media_handles(self) -> Iterable["MediaHandle"]:
         """
         Return an iterator over handles for Media in the database
         """
         raise NotImplementedError
 
-    def iter_note_handles(self):
+    def iter_note_handles(self) -> Iterable["NoteHandle"]:
         """
         Return an iterator over handles for Notes in the database
         """
         raise NotImplementedError
 
-    def iter_person_handles(self):
+    def iter_person_handles(self) -> Iterable["PersonHandle"]:
         """
         Return an iterator over handles for Persons in the database
         """
         raise NotImplementedError
 
-    def iter_place_handles(self):
+    def iter_place_handles(self) -> Iterable["PlaceHandle"]:
         """
         Return an iterator over handles for Places in the database
         """
         raise NotImplementedError
 
-    def iter_repository_handles(self):
+    def iter_repository_handles(self) -> Iterable["RepositoryHandle"]:
         """
         Return an iterator over handles for Repositories in the database
         """
         raise NotImplementedError
 
-    def iter_source_handles(self):
+    def iter_source_handles(self) -> Iterable["SourceHandle"]:
         """
         Return an iterator over handles for Sources in the database
         """
         raise NotImplementedError
 
-    def iter_tag_handles(self):
+    def iter_tag_handles(self) -> Iterable["TagHandle"]:
         """
         Return an iterator over handles for Tags in the database
         """
         raise NotImplementedError
 
-    def iter_dnatest_handles(self):
+    def iter_dnatest_handles(self) -> Iterable["DNATestHandle"]:
         """
         Return an iterator over handles for DNATests in the database
         """
         raise NotImplementedError
 
-    def iter_dnamatch_handles(self):
+    def iter_dnamatch_handles(self) -> Iterable["DNAMatchHandle"]:
         """
         Return an iterator over handles for DNAMatches in the database
         """
@@ -1718,7 +1741,7 @@ class DbWriteBase(DbReadBase):
     and must be implemented in the derived class as required.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         """
         Create a new DbWriteBase instance.
 
@@ -1738,7 +1761,9 @@ class DbWriteBase(DbReadBase):
         """
         raise NotImplementedError
 
-    def add_event(self, event, transaction, set_gid=True):
+    def add_event(
+        self, event: "Event", transaction: DbTxn, set_gid: bool = True
+    ) -> "EventHandle":
         """
         Add an Event to the database, assigning internal IDs if they have
         not already been defined.
@@ -2041,7 +2066,7 @@ class DbWriteBase(DbReadBase):
         """
         raise NotImplementedError
 
-    def set_default_person_handle(self, handle):
+    def set_default_person_handle(self, handle: "PersonHandle | None") -> None:
         """
         Set the default Person to the passed instance.
         """
@@ -2087,15 +2112,15 @@ class DbWriteBase(DbReadBase):
         """
         raise NotImplementedError
 
-    def undo(self, update_history=True):
+    def undo(self, update_history: bool = True) -> bool:
         """
-        Undo last transaction.
+        Return whether the last transaction was undone.
         """
         raise NotImplementedError
 
-    def redo(self, update_history=True):
+    def redo(self, update_history: bool = True) -> bool:
         """
-        Redo last transaction.
+        Return whether the next transaction was reapplied.
         """
         raise NotImplementedError
 

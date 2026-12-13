@@ -41,7 +41,6 @@ from io import TextIOBase
 import os
 from pathlib import PureWindowsPath
 import shutil
-import stat
 import sys
 import tempfile
 import time
@@ -78,11 +77,12 @@ from gramps.gen.lib import (
     Surname,
 )
 from gramps.gen.updatecallback import UpdateCallback
-from gramps.gen.db.exceptions import DbWriteFailure
+from gramps.gen.db.exceptions import DbException, DbWriteFailure
 from gramps.gen.db.base import DbReadBase
 from gramps.gen.proxy.proxybase import ProxyDbBase
 from gramps.gen.types import MediaHandle, PrimaryObjectHandle
 from gramps.gen.utils.configmanager import (
+    destination_state,
     preserve_config_permissions,
     replace_config_file,
 )
@@ -125,7 +125,7 @@ def _dna_counts(database: DbReadBase) -> tuple[int, int]:
             if source is None or source is not master or not source.is_open():
                 raise OSError(_("Cannot verify DNA filtering for this export."))
         counts = source.get_number_of_dnatests(), source.get_number_of_dnamatches()
-    except (AttributeError, NotImplementedError, TypeError) as error:
+    except (AttributeError, DbException, NotImplementedError, TypeError) as error:
         raise OSError(_("Cannot verify DNA filtering for this export.")) from error
     if any(type(count) is not int or count < 0 for count in counts):
         raise OSError(_("Cannot verify DNA filtering for this export."))
@@ -139,29 +139,14 @@ def _dna_counts(database: DbReadBase) -> tuple[int, int]:
     return counts
 
 
-def _destination_state(path: str) -> tuple[int, ...] | None:
-    """Reject redirects and remember the regular file reviewed for replacement."""
-    try:
-        info = os.lstat(path)
-    except FileNotFoundError:
-        return None
-    if (
-        not stat.S_ISREG(info.st_mode)
-        or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-        or not os.access(path, os.W_OK)
-    ):
-        raise OSError(_("Select a writable regular file: %s") % path)
-    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
-
-
 @contextmanager
 def staged_native_file(filename: str, backup: bool = False) -> Iterator[str]:
     """Publish a complete native export and rotate its optional backup on success."""
     target = os.path.abspath(filename)
-    previous = _destination_state(target)
+    previous = destination_state(target)
     backup_path = target + ".bak"
     rotate = backup and previous is not None
-    prior_backup = _destination_state(backup_path) if rotate else None
+    prior_backup = destination_state(backup_path) if rotate else None
     folder = tempfile.mkdtemp(prefix=".gramps-export-", dir=os.path.dirname(target))
     staged = os.path.join(folder, "output")
     snapshot = os.path.join(folder, "snapshot")
@@ -170,7 +155,7 @@ def staged_native_file(filename: str, backup: bool = False) -> Iterator[str]:
         os.close(os.open(staged, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
         preserve_config_permissions(staged, target)
         yield staged
-        if _destination_state(target) != previous:
+        if destination_state(target) != previous:
             raise OSError(
                 _("The destination changed during export. Choose a new file.")
             )
@@ -181,8 +166,8 @@ def staged_native_file(filename: str, backup: bool = False) -> Iterator[str]:
         preserve_config_permissions(snapshot, target)
         shutil.copy2(target, snapshot)
         if (
-            _destination_state(target) != previous
-            or _destination_state(backup_path) != prior_backup
+            destination_state(target) != previous
+            or destination_state(backup_path) != prior_backup
         ):
             raise OSError(_("The destination or its backup changed during export."))
         if prior_backup is not None:

@@ -1,4 +1,16 @@
 Desktop edition 7.0.0 — development update, 13 December 2026
+* fix(settings): Do not interpret a saved 'False' or '0' as permission to
+  write to FamilySearch, install dependencies or enable an add-on source.
+  Keep valid neighbours when a legacy number or project entry is damaged.
+* fix(startup): Let a brief Windows reader finish using the recent tree list.
+  Stop rather than replace a changed list or retry a permission denial.
+* fix(filters): Keep excluded records out of ID searches, the Home Person,
+  backlinks and nested note lists. Removing a birth or death from a view
+  no longer assigns its role to another event. Preserve the original records
+  and honour the requested sort order for selected people and families.
+* fix(database): Ignore Undo and Redo without an open tree and journal.
+  Reject missing or invalid database counts rather than treating them as
+  evidence that a tree is empty or has no DNA records.
 * feat(research): Review local GEDCOM matches beyond the first 50. Check
   the file fingerprint before changing pages and discard stale approvals.
   Keep saved decisions separate from the current selection.

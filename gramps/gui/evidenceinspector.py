@@ -1029,7 +1029,9 @@ def repository_addresses(
         card.pack_start(
             evidence_label(_("Address citations and notes"), True), False, False, 0
         )
-        refs = [("Citation", handle) for handle in address.get_citation_list()]
+        refs: list[tuple[str, AnyHandle]] = [
+            ("Citation", handle) for handle in address.get_citation_list()
+        ]
         refs.extend(("Note", handle) for handle in address.get_note_list())
         card.pack_start(links(refs), False, False, 0)
         if manager is not None and database is not None:

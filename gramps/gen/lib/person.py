@@ -98,6 +98,7 @@ class Person(
     FEMALE = 0
 
     primary_name: Name
+    __gender: int
     alternate_names: list[Name]
     parent_family_list: list["FamilyHandle"]
     family_list: list["FamilyHandle"]
@@ -734,7 +735,7 @@ class Person(
                 return attr.get_value()
         return ""
 
-    def set_gender(self, gender):
+    def set_gender(self, gender: int) -> None:
         """
         Set the gender of the Person.
 
@@ -751,7 +752,7 @@ class Person(
             raise ValueError("Attempt to assign invalid gender")
         self.__gender = gender
 
-    def get_gender(self):
+    def get_gender(self) -> int:
         """
         Return the gender of the Person.
 
@@ -934,7 +935,7 @@ class Person(
         """
         return self.family_list
 
-    def set_family_handle_list(self, family_list):
+    def set_family_handle_list(self, family_list: list["FamilyHandle"]) -> None:
         """
         Assign the passed list to the Person's list of families in which it is
         a parent or spouse.
@@ -984,7 +985,7 @@ class Person(
         """
         return self.parent_family_list
 
-    def set_parent_family_handle_list(self, family_list):
+    def set_parent_family_handle_list(self, family_list: list["FamilyHandle"]) -> None:
         """
         Return the list of :class:`~.family.Family` handles in which the person
         is a child.
@@ -1095,7 +1096,7 @@ class Person(
             raise ValueError("Expecting PersonRef instance")
         self.person_ref_list.append(person_ref)
 
-    def get_person_ref_list(self):
+    def get_person_ref_list(self) -> list[PersonRef]:
         """
         Return the list of :class:`~.personref.PersonRef` objects.
 
@@ -1104,7 +1105,7 @@ class Person(
         """
         return self.person_ref_list
 
-    def set_person_ref_list(self, person_ref_list):
+    def set_person_ref_list(self, person_ref_list: list[PersonRef]) -> None:
         """
         Set the Person instance's :class:`~.personref.PersonRef` list to the
         passed list.

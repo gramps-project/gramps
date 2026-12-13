@@ -317,31 +317,39 @@ class OptimizerTest(unittest.TestCase):
         results = filter.apply(self.db)
         self.assertEqual(len(results), 2128)
 
-    def test_everyone_with_id_list(self):
+    def test_everyone_with_id_list(self) -> None:
+        """Restrict the result to the example tree's home person."""
         filter = self.filters["Everyone"]
-        id_list = [self.db.get_default_handle()]
-        results = filter.apply(self.db, id_list=id_list)
+        handle = self.db.get_default_handle()
+        assert handle is not None
+        results = filter.apply(self.db, id_list=[handle])
         self.assertEqual(len(results), 1)
 
-    def test_everyone_with_id_list_tupleind_0(self):
+    def test_everyone_with_id_list_tupleind_0(self) -> None:
+        """Keep the original pair when the handle is first."""
         filter = self.filters["Everyone"]
         default_person = self.db.get_default_person()
-        id_list = [(default_person.handle, default_person)]
-        results = filter.apply(self.db, id_list=id_list, tupleind=0)
-        self.assertEqual(results[0], id_list[0])
+        assert default_person is not None
+        pair = (default_person.handle, default_person)
+        results = filter.apply(self.db, id_list=[pair], tupleind=0)
+        self.assertEqual(results[0], pair)
         self.assertEqual(len(results), 1)
 
-    def test_everyone_with_id_list_tupleind_1(self):
+    def test_everyone_with_id_list_tupleind_1(self) -> None:
+        """Keep the original pair when the handle is second."""
         filter = self.filters["Everyone"]
         default_person = self.db.get_default_person()
-        id_list = [(default_person, default_person.handle)]
-        results = filter.apply(self.db, id_list=id_list, tupleind=1)
-        self.assertEqual(results[0], id_list[0])
+        assert default_person is not None
+        pair = (default_person, default_person.handle)
+        results = filter.apply(self.db, id_list=[pair], tupleind=1)
+        self.assertEqual(results[0], pair)
         self.assertEqual(len(results), 1)
 
-    def test_everyone_with_id_list_tupleind_3(self):
+    def test_everyone_with_id_list_tupleind_3(self) -> None:
+        """Reject an index past the end of a pair."""
         filter = self.filters["Everyone"]
         default_person = self.db.get_default_person()
+        assert default_person is not None
         id_list = [(default_person, default_person.handle)]
         self.assertRaises(
             IndexError, filter.apply, self.db, id_list=id_list, tupleind=3

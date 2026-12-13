@@ -19,12 +19,20 @@
 
 """Focused fictional-filesystem coverage for recent-tree persistence."""
 
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 from gramps.gen.recentfiles import MAX_GRAMPS_ITEMS, RecentFiles, RecentItem
+
+
+def _windows_error(code: int) -> OSError:
+    """Supply a Windows replacement error on every test platform."""
+    error = OSError("registry not replaced")
+    setattr(error, "winerror", code)
+    return error
 
 
 # ------------------------------------------------------------
@@ -71,6 +79,94 @@ class RecentFilesAtomicSaveTest(unittest.TestCase):
         self.assertIn("<Path><![CDATA[fictional/tree]]></Path>", contents)
         self.assertIn("<Name><![CDATA[Fictional tree]]></Name>", contents)
         self.assertTrue(contents.endswith("</RecentFiles>\n"))
+
+    def test_reader_keeps_previous_registry_until_replacement(self) -> None:
+        """Finish a save while another process briefly reads the old file."""
+        with self.path.open("rb") as reader:
+
+            def release_reader(delay: float) -> None:
+                """Release a Windows sharing lock during the first wait."""
+                self.assertEqual(reader.read(), b"previous recent list")
+                reader.close()
+
+            with patch("gramps.gen.recentfiles.time.sleep", release_reader):
+                self.recent_files.do_save(str(self.path))
+            if os.name == "nt":
+                self.assertTrue(reader.closed)
+            else:
+                self.assertEqual(reader.read(), b"previous recent list")
+        self.assertIn("Fictional tree", self.path.read_text(encoding="utf-8"))
+        self.assertEqual(list(self.path.parent.glob(".*.tmp")), [])
+
+    def test_only_sharing_and_lock_conflicts_are_retried(self) -> None:
+        """Bound retries and report access or storage failures immediately."""
+        for code, waits in ((32, 2), (33, 2), (5, 0), (112, 0)):
+            with (
+                self.subTest(code=code),
+                patch("gramps.gen.recentfiles.time.sleep") as sleep,
+                patch(
+                    "gramps.gen.recentfiles.replace_config_file",
+                    side_effect=_windows_error(code),
+                ) as replace,
+            ):
+                with self.assertRaisesRegex(OSError, "registry not replaced"):
+                    self.recent_files.do_save(str(self.path))
+                self.assertEqual(replace.call_count, waits + 1)
+                self.assertEqual(sleep.call_count, waits)
+                self.assertEqual(self.path.read_bytes(), b"previous recent list")
+                self.assertEqual(list(self.path.parent.glob(".*.tmp")), [])
+
+    def test_concurrent_save_during_wait_wins(self) -> None:
+        """Do not retry over a new registry or remove a substituted staging file."""
+        for staged in (False, True):
+            with self.subTest(staged=staged):
+                self.path.write_bytes(b"old registry")
+
+                def substitute(delay: float) -> None:
+                    """Publish another writer's file during the wait."""
+                    path = (
+                        next(self.path.parent.glob(".*.tmp")) if staged else self.path
+                    )
+                    other = self.path.with_name("other.xml")
+                    other.write_bytes(b"newer file")
+                    other.replace(path)
+
+                with (
+                    patch("gramps.gen.recentfiles.time.sleep", substitute),
+                    patch(
+                        "gramps.gen.recentfiles.replace_config_file",
+                        side_effect=_windows_error(32),
+                    ) as replace,
+                    self.assertRaises(OSError),
+                ):
+                    self.recent_files.do_save(str(self.path))
+                replace.assert_called_once()
+                self.assertEqual(
+                    self.path.read_bytes(), b"old registry" if staged else b"newer file"
+                )
+                self.assertEqual(
+                    [item.read_bytes() for item in self.path.parent.glob(".*.tmp")],
+                    [b"newer file"] if staged else [],
+                )
+
+    def test_first_save_and_later_permission_preservation(self) -> None:
+        """Create the list and keep restrictive permissions across later saves."""
+        self.path.unlink()
+        self.recent_files.do_save(str(self.path))
+        if os.name != "nt":
+            self.path.chmod(0o640)
+        original = self.path.stat().st_mode
+        self.recent_files.do_save(str(self.path))
+        self.assertEqual(self.path.stat().st_mode, original)
+
+    def test_directory_cannot_be_a_registry(self) -> None:
+        """Reject non-file targets before staging personal information."""
+        directory = self.path.parent / "subfolder"
+        directory.mkdir()
+        with self.assertRaises(OSError):
+            self.recent_files.do_save(str(directory))
+        self.assertTrue(directory.is_dir())
+        self.assertEqual(list(self.path.parent.glob(".*.tmp")), [])
 
     def test_tree_name_round_trip(self) -> None:
         """CDATA delimiters and carriage returns are part of a valid name."""

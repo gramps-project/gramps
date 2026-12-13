@@ -28,6 +28,7 @@ from ...types import (
     MediaHandle,
     NoteHandle,
     PersonGrampsID,
+    PersonHandle,
     RepositoryHandle,
     TagHandle,
 )
@@ -484,16 +485,16 @@ class FamilyCheck(
 ):
     def setUp(self):
         self.phoenix = Family()
-        self.phoenix.set_father_handle("123456")
-        self.phoenix.set_mother_handle("654321")
+        self.phoenix.set_father_handle(PersonHandle("123456"))
+        self.phoenix.set_mother_handle(PersonHandle("654321"))
         self.phoenix.set_relationship(FamilyRelType.MARRIED)
         self.titanic = Family()
-        self.titanic.set_father_handle("123456")
-        self.titanic.set_mother_handle("654321")
+        self.titanic.set_father_handle(PersonHandle("123456"))
+        self.titanic.set_mother_handle(PersonHandle("654321"))
         self.titanic.set_relationship(FamilyRelType.MARRIED)
         self.ref_obj = Family()
-        self.ref_obj.set_father_handle("123456")
-        self.ref_obj.set_mother_handle("654321")
+        self.ref_obj.set_father_handle(PersonHandle("123456"))
+        self.ref_obj.set_mother_handle(PersonHandle("654321"))
         self.ref_obj.set_relationship(FamilyRelType.MARRIED)
 
     def test_relation_merge(self):

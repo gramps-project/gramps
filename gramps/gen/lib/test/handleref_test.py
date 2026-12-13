@@ -21,6 +21,7 @@
 
 import unittest
 
+from ...types import PersonHandle
 from .. import (
     ChildRef,
     EventRef,
@@ -128,13 +129,13 @@ class FamilyGetReferencedHandlesRecursivelyTest(unittest.TestCase):
 
     def test_father_handle_appears_once(self):
         family = Family()
-        family.set_father_handle("i0001")
+        family.set_father_handle(PersonHandle("i0001"))
         handles = family.get_referenced_handles_recursively()
         self.assertEqual(_handles_of(handles, "Person").count("i0001"), 1)
 
     def test_mother_handle_appears_once(self):
         family = Family()
-        family.set_mother_handle("i0002")
+        family.set_mother_handle(PersonHandle("i0002"))
         handles = family.get_referenced_handles_recursively()
         self.assertEqual(_handles_of(handles, "Person").count("i0002"), 1)
 
@@ -315,14 +316,14 @@ class FamilyRemoveHandleReferencesTest(unittest.TestCase):
     def test_remove_father_handle(self):
         """Removing the father handle clears father_handle."""
         family = Family()
-        family.set_father_handle("i0001")
+        family.set_father_handle(PersonHandle("i0001"))
         family.remove_handle_references("Person", ["i0001"])
         self.assertIsNone(family.get_father_handle())
 
     def test_remove_mother_handle(self):
         """Removing the mother handle clears mother_handle."""
         family = Family()
-        family.set_mother_handle("i0002")
+        family.set_mother_handle(PersonHandle("i0002"))
         family.remove_handle_references("Person", ["i0002"])
         self.assertIsNone(family.get_mother_handle())
 

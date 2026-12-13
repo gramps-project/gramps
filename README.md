@@ -87,6 +87,12 @@ file in place rather than replacing it with defaults. If another window saved
 changes first, reopen the report or tool to read those choices before editing.
 The verification tool also protects unreadable or externally changed marks.
 
+If another application is briefly reading the recent tree list on Windows,
+Gramps waits up to 100 ms before giving up on the update. It does not retry
+an access denial. A missed recent entry does not delete the tree: open it
+from **Family Trees**. When importing old preferences, a stored `False` or
+`0` stays off, including for FamilySearch writes and add-on installation.
+
 When preparing a report, type a destination or use **Choose report file**.
 The chooser starts from the edited path. If a folder no longer exists, it
 tries the nearest existing parent. Cancelling leaves the original entry
@@ -119,6 +125,12 @@ surname groupings only for surnames present in the copy. This also applies to
 `restore.gpkg` in GEDCOM companion folders and ZIP files. If you prepared an
 older filtered copy, recreate it before sharing rather than assuming that
 omitting a person also removed their metadata.
+
+In a filtered tree, looking up a Gramps ID or going to the Home Person uses
+the same selection as opening the record from the list. Excluding a birth or
+death leaves that role empty in the copy. It does not assign the next event
+in the list to that role. Check both event roles and linked notes before
+sharing a copy made with an earlier version.
 
 To check a downloaded tree without importing it, select a person and choose
 **Connections → Record search → GEDCOM · compare a local tree**. You can also

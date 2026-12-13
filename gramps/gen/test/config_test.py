@@ -23,23 +23,89 @@
 import os
 import tempfile
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from ..config import ConfigManager
 
 
-def callback(*args):
-    # args: self, 0, str(setting), None
-    # print "Calling callback with:", args
-    # self is ConfigManager
-    self = args[0]
-    self._x = args[2]
-
-
-TEMP_INI = "./temp.ini"
-TEST2_INI = "./test2.ini"
-
-
 class ConfigurationDataTest(unittest.TestCase):
+    def test_in_memory_manager_requires_explicit_destination(self) -> None:
+        """An unsaved preferences draft has no implicit filesystem target."""
+        settings = ConfigManager()
+        settings.register("display.zoom", 125)
+        settings.init()
+        self.assertFalse(settings.save_with_result())
+        self.assertEqual(settings["display.zoom"], 125)
+
+    def test_stored_switches_require_explicit_values(self) -> None:
+        """A nonempty string, container or out-of-range number is not consent."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "permissions.ini"
+            for stored, expected in (
+                ("'False'", False),
+                ("'0'", False),
+                ("0", False),
+                ("False", False),
+                ("'invalid'", False),
+                ("[True]", False),
+                ("2", False),
+                ("True", True),
+                ("1", True),
+                ("'1'", True),
+                ("'True'", True),
+            ):
+                with self.subTest(stored=stored):
+                    path.write_text(
+                        f"[familysearch]\nwebsite-writes={stored}\n"
+                        f"[behavior]\naddons-allow-install={stored}\n",
+                        encoding="utf-8",
+                    )
+                    settings = ConfigManager(path)
+                    settings.register("familysearch.website-writes", False)
+                    settings.register("behavior.addons-allow-install", False)
+                    settings.load()
+                    self.assertIs(settings.get("familysearch.website-writes"), expected)
+                    self.assertIs(
+                        settings.get("behavior.addons-allow-install"), expected
+                    )
+
+    def test_project_switches_and_incomplete_rows(self) -> None:
+        """Retain valid neighbours and disable ambiguous add-on sources."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "projects.ini"
+            path.write_text(
+                "[behavior]\naddons-projects=[None, ['broken'], ['missing', None, True],"
+                "('Local', 'local', 'False'), ['Other', 'other', 'unknown'],"
+                "['Active', 'active', 1]]\n",
+                encoding="utf-8",
+            )
+            settings = ConfigManager(path)
+            settings.register("behavior.addons-projects", [])
+            settings.load()
+            expected = [
+                ["Local", "local", False],
+                ["Other", "other", False],
+                ["Active", "active", True],
+            ]
+            self.assertEqual(settings.get("behavior.addons-projects"), expected)
+            self.assertTrue(settings.save_with_result())
+            settings.reset()
+            settings.load()
+            self.assertEqual(settings.get("behavior.addons-projects"), expected)
+
+    def test_legacy_conversion_failure_preserves_neighbouring_settings(self) -> None:
+        """One invalid pre-3.2 number cannot interrupt first launch."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "keys.ini"
+            path.write_text("[display]\nscale=unknown\nzoom=130\n", encoding="utf-8")
+            settings = ConfigManager(path)
+            settings.register("display.scale", 120)
+            settings.register("display.zoom", 100)
+            with self.assertLogs(level="WARNING"):
+                settings.load(oldstyle=True)
+            self.assertEqual(settings.get("display.scale"), 120)
+            self.assertEqual(settings.get("display.zoom"), 130)
+
     def test_nonliteral_settings_keep_defaults(self) -> None:
         """Ignore individual invalid values without discarding neighbouring settings."""
         with tempfile.TemporaryDirectory() as directory:
@@ -67,12 +133,12 @@ class ConfigurationDataTest(unittest.TestCase):
 
 
 class CompleteCheck(unittest.TestCase):
-    def tearDown(self):
-        os.remove(TEMP_INI)
-        os.remove(TEST2_INI)
-
-    def testAll(self):
-        self.CM = ConfigManager(TEMP_INI)
+    def testAll(self) -> None:
+        """Round-trip settings and observe callbacks without using working files."""
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        alternate = Path(temporary.name) / "alternate.ini"
+        self.CM = ConfigManager(Path(temporary.name) / "preferences.ini")
         self.CM.register("section.setting1", 1)  # int
         self.CM.register("section.setting2", 3.1415)  # float
         self.CM.register("section.setting3", "String")  # string
@@ -107,7 +173,8 @@ class CompleteCheck(unittest.TestCase):
         self.assertRaises(AttributeError, self.CM.set, "section.setting5", 1)
 
         self.assertTrue(self.CM.save_with_result())
-        self.assertIsNone(self.CM.save())
+        legacy_save: Callable[[], object] = self.CM.save
+        self.assertIsNone(legacy_save())
 
         self.CM.reset()  # to defaults
 
@@ -118,31 +185,40 @@ class CompleteCheck(unittest.TestCase):
         self.assertEqual(self.CM.get("section.setting3"), "String")
         self.assertFalse(self.CM.get("section.setting4"))
 
-        self.CM._x = None
+        updates: list[str] = []
 
-        cbid = self.CM.connect("section.setting1", callback)
-        self.assertIsNone(self.CM._x)
+        def cb_update(
+            manager: ConfigManager, index: int, value: str, data: None
+        ) -> None:
+            """Record each notification without mutating the manager."""
+            self.assertIs(manager, self.CM)
+            self.assertEqual(index, 0)
+            self.assertIsNone(data)
+            updates.append(value)
+
+        cbid = self.CM.connect("section.setting1", cb_update)
+        self.assertEqual(updates, [])
 
         self.CM.set("section.setting1", 1024)
-        self.assertEqual(self.CM._x, "1024", "x was '%s'" % self.CM._x)
+        self.assertEqual(updates, ["1024"])
 
         self.CM.disconnect(cbid)
 
         self.CM.set("section.setting1", -1)
-        self.assertEqual(self.CM._x, "1024")
+        self.assertEqual(updates, ["1024"])
 
         self.CM.reset("section.setting1")
         self.assertEqual(self.CM.get("section.setting1"), 1)
 
         # No callback:
-        self.CM._x = None
+        updates.clear()
         self.CM.set("section.setting1", 200)
-        self.assertIsNone(self.CM._x)
+        self.assertEqual(updates, [])
         # Now, set one:
-        cbid = self.CM.connect("section.setting1", callback)
+        cbid = self.CM.connect("section.setting1", cb_update)
         # Now, call it:
         self.CM.emit("section.setting1")
-        self.assertEqual(self.CM._x, "200")
+        self.assertEqual(updates, ["200"])
 
         self.CM.set("section.setting1", 2)
         self.CM.set("section.setting2", 8.6)
@@ -154,7 +230,7 @@ class CompleteCheck(unittest.TestCase):
         self.CM.register("section2.dict", {"a": "apple", "b": "banana"})
         self.CM.register("section2.unicode", "Raötröme")
 
-        self.CM.save(TEST2_INI)
+        self.CM.save(alternate)
         self.CM.reset()
 
         self.assertEqual(
@@ -164,7 +240,7 @@ class CompleteCheck(unittest.TestCase):
         self.assertEqual(self.CM.get("section.setting3"), "String")
         self.assertFalse(self.CM.get("section.setting4"))
 
-        self.CM.load(TEST2_INI)
+        self.CM.load(alternate)
 
         self.assertEqual(
             self.CM.get("section.setting1"), 2, self.CM.get("section.setting1")
@@ -180,21 +256,21 @@ class CompleteCheck(unittest.TestCase):
         self.assertEqual(self.CM.get("section2.dict"), {"a": "apple", "b": "banana"})
         self.assertEqual(self.CM.get("section2.unicode"), "Raötröme")
 
-        self.assertRaises(AttributeError, self.CM.save, TEST2_INI, comments=123)
+        self.assertRaises(AttributeError, self.CM.save, alternate, comments=123)
         self.assertRaises(
-            AttributeError, self.CM.save, TEST2_INI, comments={"key": "pair"}
+            AttributeError, self.CM.save, alternate, comments={"key": "pair"}
         )
-        self.assertRaises(AttributeError, self.CM.save, TEST2_INI, comments=[123])
+        self.assertRaises(AttributeError, self.CM.save, alternate, comments=[123])
         self.assertRaises(
-            AttributeError, self.CM.save, TEST2_INI, comments=["line1", 123]
+            AttributeError, self.CM.save, alternate, comments=["line1", 123]
         )
 
-        self.CM.save(TEST2_INI, comments=["test comment1"])
-        self.CM.load(TEST2_INI)
+        self.CM.save(alternate, comments=["test comment1"])
+        self.CM.load(alternate)
         self.assertEqual(self.CM.get("section.setting3"), "Another String")
 
-        self.CM.save(TEST2_INI, comments=["test comment1", "test comment2"])
-        self.CM.load(TEST2_INI)
+        self.CM.save(alternate, comments=["test comment1", "test comment2"])
+        self.CM.load(alternate)
         self.assertEqual(self.CM.get("section.setting3"), "Another String")
 
 

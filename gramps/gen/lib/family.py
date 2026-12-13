@@ -504,7 +504,7 @@ class Family(
         """
         return self.type
 
-    def set_father_handle(self, person_handle):
+    def set_father_handle(self, person_handle: "PersonHandle | None") -> None:
         """
         Set the database handle for :class:`~.person.Person` that corresponds
         to male of the relationship.
@@ -527,7 +527,7 @@ class Family(
         """
         return self.father_handle
 
-    def set_mother_handle(self, person_handle):
+    def set_mother_handle(self, person_handle: "PersonHandle | None") -> None:
         """
         Set the database handle for :class:`~.person.Person` that corresponds
         to male of the relationship.
@@ -609,7 +609,7 @@ class Family(
         """
         return self.child_ref_list
 
-    def set_child_ref_list(self, child_ref_list):
+    def set_child_ref_list(self, child_ref_list: list[ChildRef]) -> None:
         """
         Assign the passed list to the Family's list children.
 

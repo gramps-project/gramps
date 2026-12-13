@@ -97,7 +97,7 @@ class AddressBase:
             return True
         return False
 
-    def get_address_list(self):
+    def get_address_list(self) -> list[Address]:
         """
         Return the list of :class:`~.address.Address` instances associated with
         the object.

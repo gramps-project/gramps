@@ -229,7 +229,9 @@ class DatabaseLockRemovalTest(unittest.TestCase):
         second.load(str(self.tree_dir))
         try:
             first.dbapi.execute("PRAGMA busy_timeout;")
-            self.assertGreaterEqual(first.dbapi.fetchone()[0], 30000)
+            timeout = first.dbapi.fetchone()
+            assert timeout is not None
+            self.assertGreaterEqual(timeout[0], 30000)
 
             with DbTxn("Add first fictional person", first) as txn:
                 person_one = Person()

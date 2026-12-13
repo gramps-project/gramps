@@ -51,21 +51,49 @@ from typing import Any, Callable, Literal, TextIO, overload
 from ..const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
+ConfigCallback = Callable[["ConfigManager", int, str, None], object]
 
 
-def clean_up(parser):
-    # Needed so that the parser can be removed by the garabge collection
-    for section in parser:
-        delattr(parser._proxies[section], "getboolean")
-        delattr(parser._proxies[section], "getint")
-        delattr(parser._proxies[section], "getfloat")
-        del parser._proxies[section]
-    del parser._converters
+def clean_up(parser: configparser.RawConfigParser) -> None:
+    """Release loaded sections without mutating private parser internals."""
+    parser.clear()
 
 
 def safe_eval(exp: str) -> object:
     """Decode a stored Python literal without executing configuration text."""
     return ast.literal_eval(exp)
+
+
+def _stored_switch(value: object) -> bool | None:
+    """Read explicit switch values, including legacy integer and string forms."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in (0, 1):
+        return value == 1
+    if isinstance(value, str):
+        return {"true": True, "false": False, "1": True, "0": False}.get(
+            value.casefold()
+        )
+    return None
+
+
+def _addon_projects(rows: list[object]) -> list[list[str | bool]]:
+    """Keep editable add-on sources without activating ambiguous entries."""
+    projects: list[list[str | bool]] = []
+    for row in rows:
+        if not isinstance(row, (list, tuple)) or len(row) != 3:
+            logging.warning("Ignoring an incomplete add-on project")
+            continue
+        name, address, active = row
+        if (
+            not isinstance(name, str)
+            or not isinstance(address, str)
+            or not address.strip()
+        ):
+            logging.warning("Ignoring an invalid add-on project")
+            continue
+        projects.append([name, address, _stored_switch(active) is True])
+    return projects
 
 
 # ---------------------------------------------------------------
@@ -81,7 +109,9 @@ class ConfigManager:
 
     PLUGINS: dict[str, ConfigManager] = {}
 
-    def __init__(self, filename=None, plugins=None):
+    def __init__(
+        self, filename: str | os.PathLike[str] | None = None, plugins: str | None = None
+    ) -> None:
         """
         Configure manager constructor takes an optional filename, and
         plugin path.
@@ -118,19 +148,23 @@ class ConfigManager:
         """
         self._cb_id = 0  # callback id counter
         self._callback_keys: dict[int, tuple[str, str]] = {}
-        self.config_path, dummy_config_filename = os.path.split(
-            os.path.abspath(filename)
+        self.config_path = (
+            os.path.dirname(os.path.abspath(filename)) if filename else os.getcwd()
         )
         self.filename = filename  # fullpath and filename, or None
         self.plugins = plugins  # relative directory name, or None
-        self.callbacks = {}
-        self.default = {}
-        self.data = {}
+        self.callbacks: dict[str, dict[str, list[tuple[int, ConfigCallback]]]] = {}
+        self.default: dict[str, dict[str, object]] = {}
+        self.data: dict[str, dict[str, object]] = {}
         self.reset()
 
     def register_manager(
-        self, name, override="", use_plugins_path=True, use_config_path=False
-    ):
+        self,
+        name: str,
+        override: str | ConfigManager = "",
+        use_plugins_path: bool = True,
+        use_config_path: bool = False,
+    ) -> ConfigManager:
         """
         Register a plugin manager.
 
@@ -179,6 +213,8 @@ class ConfigManager:
             if use_config_path:
                 path = self.config_path
             elif use_plugins_path:
+                if self.plugins is None:
+                    raise TypeError(_("No plug-in settings directory is configured."))
                 path = os.path.join(self.config_path, self.plugins)
             filename = os.path.join(path, ininame)
             plugin = ConfigManager(filename)
@@ -189,7 +225,7 @@ class ConfigManager:
         ConfigManager.PLUGINS[name] = plugin
         return ConfigManager.PLUGINS[name]
 
-    def get_manager(self, name):
+    def get_manager(self, name: str) -> ConfigManager:
         """
         Return manager for a plugin.
         """
@@ -197,13 +233,13 @@ class ConfigManager:
             return ConfigManager.PLUGINS[name]
         raise AttributeError(f"config '{name}': does not exist")
 
-    def has_manager(self, name):
+    def has_manager(self, name: str) -> bool:
         """
         Check if have manager for a plugin.
         """
         return name in ConfigManager.PLUGINS
 
-    def init(self):
+    def init(self) -> None:
         """
         Either loads from an existing ini file, or saves to it.
         """
@@ -213,19 +249,19 @@ class ConfigManager:
             else:
                 self.save()
 
-    def __getitem__(self, item):
+    def __getitem__(self, item: str) -> Any:
         """
         For item access, such as config["interface.dont-ask"]
         """
         return self.get(item)
 
-    def __setitem__(self, item, value):
+    def __setitem__(self, item: str, value: object) -> None:
         """
         For item assignment, such as config["interface.dont-ask"] = True
         """
         self.set(item, value)
 
-    def reset(self, key=None):
+    def reset(self, key: str | None = None) -> None:
         """
         Resets one, a section, or all settings values to their defaults.
         This does not disconnect callbacks.
@@ -258,19 +294,21 @@ class ConfigManager:
             self.data[section][setting] = copy.deepcopy(self.default[section][setting])
         # Callbacks are still connected
 
-    def get_sections(self):
+    def get_sections(self) -> list[str]:
         """
         Return all section names.
         """
         return list(self.data.keys())
 
-    def get_section_settings(self, section):
+    def get_section_settings(self, section: str) -> list[str]:
         """
         Return all section setting names.
         """
         return list(self.data[section].keys())
 
-    def load(self, filename=None, oldstyle=False):
+    def load(
+        self, filename: str | os.PathLike[str] | None = None, oldstyle: bool = False
+    ) -> None:
         """
         Loads an .ini into self.data.
         """
@@ -337,7 +375,9 @@ class ConfigManager:
 
             self._load_setting(name, setting, value)
 
-    def _load_oldstyle_section(self, section, parser):
+    def _load_oldstyle_section(
+        self, section: str, parser: configparser.RawConfigParser
+    ) -> None:
         """
         Load a section of an .ini file into self.data
         """
@@ -361,7 +401,11 @@ class ConfigManager:
                     logging.warning("WARNING: ignoring old key '%s'", key)
                     continue  # there were no lists in oldstyle
                 else:
-                    value = vtype(raw_value)
+                    try:
+                        value = vtype(raw_value)
+                    except (ValueError, TypeError, OverflowError):
+                        logging.warning("Ignoring an invalid legacy setting: %s", key)
+                        continue
             else:
                 # else, ignore it
                 logging.warning("WARNING: ignoring old key '%s'", key)
@@ -369,10 +413,21 @@ class ConfigManager:
             ####################### End upgrade code
             self._load_setting(name, setting, value)
 
-    def _load_setting(self, name, setting, value):
+    def _load_setting(self, name: str, setting: str, value: object) -> None:
+        """Apply one registered value or retain an extension's literal setting."""
         if name in self.default and setting in self.default[name]:
             if isinstance(self.default[name][setting], bool):
-                value = bool(value)
+                value = _stored_switch(value)
+                if value is None:
+                    logging.warning("Ignoring an invalid switch: %s.%s", name, setting)
+                    self.data[name][setting] = self.default[name][setting]
+                    return
+            elif (
+                name == "behavior"
+                and setting == "addons-projects"
+                and isinstance(value, list)
+            ):
+                value = _addon_projects(value)
             if self.check_type(self.default[name][setting], value):
                 self.data[name][setting] = value
             else:
@@ -495,7 +550,11 @@ class ConfigManager:
     @overload
     def get(
         self,
-        key: Literal["behavior.addons-allow-install", "interface.modern-workspace"],
+        key: Literal[
+            "behavior.addons-allow-install",
+            "familysearch.website-writes",
+            "interface.modern-workspace",
+        ],
     ) -> bool:
         """Return a desktop preference switch."""
         ...
@@ -529,7 +588,7 @@ class ConfigManager:
         if setting not in self.data[section]:
             raise AttributeError(f"No such config setting name: '{section}.{setting}'")
 
-    def is_set(self, key):
+    def is_set(self, key: str) -> bool:
         """
         Does the setting exist? Returns True if does, False otherwise.
         Key is a string in the "section.setting" format.
@@ -606,9 +665,7 @@ class ConfigManager:
         # Set the default, regardless:
         self.default[section][setting] = copy.deepcopy(default)
 
-    def connect(
-        self, key: str, func: Callable[[ConfigManager, int, str, None], object]
-    ) -> int:
+    def connect(self, key: str, func: ConfigCallback) -> int:
         """
         Connect a callback func that gets called when key is changed.
         """
@@ -708,6 +765,21 @@ class ConfigManager:
         return False
 
 
+def destination_state(path: str) -> tuple[int, ...] | None:
+    """Reject redirects and remember the regular file reviewed for replacement."""
+    try:
+        info = os.lstat(path)
+    except FileNotFoundError:
+        return None
+    if (
+        not stat.S_ISREG(info.st_mode)
+        or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        or not os.access(path, os.W_OK)
+    ):
+        raise OSError(_("Select a writable regular file: %s") % path)
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
 def preserve_config_permissions(staged: str, target: str) -> None:
     """Protect staged settings before writing using the existing file's permissions."""
     if not os.path.exists(target):
@@ -779,7 +851,9 @@ def replace_config_file(staged: str, target: str) -> None:
         os.replace(staged, target)
 
 
-def get_raw_value(parser, section, option):
+def get_raw_value(
+    parser: configparser.RawConfigParser, section: str, option: str
+) -> str:
     """
     Prepare and return raw value.
     """

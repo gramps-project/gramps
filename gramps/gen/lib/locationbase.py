@@ -33,7 +33,16 @@ class LocationBase:
     Base class for all things Address.
     """
 
-    def __init__(self, source=None):
+    street: str
+    locality: str
+    city: str
+    county: str
+    state: str
+    country: str
+    postal: str
+    phone: str
+
+    def __init__(self, source: "LocationBase | None" = None) -> None:
         """
         Create a LocationBase object, copying from the source object if it
         exists.
@@ -125,66 +134,66 @@ class LocationBase:
         ]
         return [line for line in addr_lines if line]
 
-    def set_street(self, val):
+    def set_street(self, val: str) -> None:
         """Set the street portion of the Location."""
         self.street = val
 
-    def get_street(self):
+    def get_street(self) -> str:
         """Return the street portion of the Location."""
         return self.street
 
-    def set_locality(self, val):
+    def set_locality(self, val: str) -> None:
         """Set the locality portion of the Location."""
         self.locality = val
 
-    def get_locality(self):
+    def get_locality(self) -> str:
         """Return the locality portion of the Location."""
         return self.locality
 
-    def set_city(self, data):
+    def set_city(self, data: str) -> None:
         """Set the city name of the LocationBase object."""
         self.city = data
 
-    def get_city(self):
+    def get_city(self) -> str:
         """Return the city name of the LocationBase object."""
         return self.city
 
-    def set_postal_code(self, data):
+    def set_postal_code(self, data: str) -> None:
         """Set the postal code of the LocationBase object."""
         self.postal = data
 
-    def get_postal_code(self):
+    def get_postal_code(self) -> str:
         """Return the postal code of the LocationBase object."""
         return self.postal
 
-    def set_phone(self, data):
+    def set_phone(self, data: str) -> None:
         """Set the phone number of the LocationBase object."""
         self.phone = data
 
-    def get_phone(self):
+    def get_phone(self) -> str:
         """Return the phone number of the LocationBase object."""
         return self.phone
 
-    def set_state(self, data):
+    def set_state(self, data: str) -> None:
         """Set the state name of the LocationBase object."""
         self.state = data
 
-    def get_state(self):
+    def get_state(self) -> str:
         """Return the state name of the LocationBase object."""
         return self.state
 
-    def set_country(self, data):
+    def set_country(self, data: str) -> None:
         """Set the country name of the LocationBase object."""
         self.country = data
 
-    def get_country(self):
+    def get_country(self) -> str:
         """Return the country name of the LocationBase object."""
         return self.country
 
-    def set_county(self, data):
+    def set_county(self, data: str) -> None:
         """Set the county name of the LocationBase object."""
         self.county = data
 
-    def get_county(self):
+    def get_county(self) -> str:
         """Return the county name of the LocationBase object."""
         return self.county

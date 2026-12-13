@@ -66,7 +66,20 @@ from typing import Any
 from ..const import GRAMPS_LOCALE as glocale
 from ..errors import HandleError
 from ..lib import Researcher
+from ..types import (
+    CitationHandle,
+    EventHandle,
+    FamilyHandle,
+    MediaHandle,
+    NoteHandle,
+    PersonHandle,
+    PlaceHandle,
+    RepositoryHandle,
+    SourceHandle,
+    TagHandle,
+)
 from ..utils.callback import Callback
+from ..utils.grampslocale import GrampsLocale
 from .base import DbReadBase
 from .bookmarks import DbBookmarks
 from .dbconst import DBLOGNAME
@@ -384,7 +397,7 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
             LOG.debug("database is closed")
         LOG.warning("handle %s does not exist in the dummy database", handle)
 
-    def get_event_handles(self):
+    def get_event_handles(self) -> list[EventHandle]:
         """
         Return a list of database handles, one handle for each Event in the
         database.
@@ -474,7 +487,9 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
         LOG.warning("handle %s does not exist in the dummy database", handle)
         raise HandleError(f"Handle {handle} not found")
 
-    def get_family_handles(self, sort_handles=False, locale=glocale):
+    def get_family_handles(
+        self, sort_handles: bool = False, locale: GrampsLocale = glocale
+    ) -> list[FamilyHandle]:
         """
         Return a list of database handles, one handle for each Family in
         the database.
@@ -522,7 +537,9 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
             LOG.debug("database is closed")
         return []
 
-    def get_media_handles(self, sort_handles=False, locale=glocale):
+    def get_media_handles(
+        self, sort_handles: bool = False, locale: GrampsLocale = glocale
+    ) -> list[MediaHandle]:
         """
         Return a list of database handles, one handle for each Media in
         the database.
@@ -615,7 +632,7 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
         LOG.warning("handle %s does not exist in the dummy database", handle)
         raise HandleError(f"Handle {handle} not found")
 
-    def get_note_handles(self):
+    def get_note_handles(self) -> list[NoteHandle]:
         """
         Return a list of database handles, one handle for each Note in the
         database.
@@ -633,7 +650,7 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
             LOG.debug("database is closed")
         return []
 
-    def get_number_of_events(self):
+    def get_number_of_events(self) -> int:
         """
         Return the number of events currently in the database.
         """
@@ -641,7 +658,7 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
             LOG.debug("database is closed")
         return 0
 
-    def get_number_of_families(self):
+    def get_number_of_families(self) -> int:
         """
         Return the number of families currently in the database.
         """
@@ -649,7 +666,7 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
             LOG.debug("database is closed")
         return 0
 
-    def get_number_of_media(self):
+    def get_number_of_media(self) -> int:
         """
         Return the number of media objects currently in the database.
         """
@@ -657,7 +674,7 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
             LOG.debug("database is closed")
         return 0
 
-    def get_number_of_notes(self):
+    def get_number_of_notes(self) -> int:
         """
         Return the number of notes currently in the database.
         """
@@ -665,7 +682,7 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
             LOG.debug("database is closed")
         return 0
 
-    def get_number_of_people(self):
+    def get_number_of_people(self) -> int:
         """
         Return the number of people currently in the database.
         """
@@ -673,7 +690,7 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
             LOG.debug("database is closed")
         return 0
 
-    def get_number_of_places(self):
+    def get_number_of_places(self) -> int:
         """
         Return the number of places currently in the database.
         """
@@ -681,7 +698,7 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
             LOG.debug("database is closed")
         return 0
 
-    def get_number_of_repositories(self):
+    def get_number_of_repositories(self) -> int:
         """
         Return the number of source repositories currently in the database.
         """
@@ -689,7 +706,7 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
             LOG.debug("database is closed")
         return 0
 
-    def get_number_of_sources(self):
+    def get_number_of_sources(self) -> int:
         """
         Return the number of sources currently in the database.
         """
@@ -697,7 +714,7 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
             LOG.debug("database is closed")
         return 0
 
-    def get_number_of_citations(self):
+    def get_number_of_citations(self) -> int:
         """
         Return the number of citations currently in the database.
         """
@@ -705,7 +722,7 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
             LOG.debug("database is closed")
         return 0
 
-    def get_number_of_tags(self):
+    def get_number_of_tags(self) -> int:
         """
         Return the number of tags currently in the database.
         """
@@ -780,7 +797,9 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
         LOG.warning("handle %s does not exist in the dummy database", handle)
         raise HandleError(f"Handle {handle} not found")
 
-    def get_person_handles(self, sort_handles=False, locale=glocale):
+    def get_person_handles(
+        self, sort_handles: bool = False, locale: GrampsLocale = glocale
+    ) -> list[PersonHandle]:
         """
         Return a list of database handles, one handle for each Person in
         the database.
@@ -840,7 +859,9 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
         LOG.warning("handle %s does not exist in the dummy database", handle)
         raise HandleError(f"Handle {handle} not found")
 
-    def get_place_handles(self, sort_handles=False, locale=glocale):
+    def get_place_handles(
+        self, sort_handles: bool = False, locale: GrampsLocale = glocale
+    ) -> list[PlaceHandle]:
         """
         Return a list of database handles, one handle for each Place in
         the database.
@@ -981,7 +1002,7 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
         LOG.warning("handle %s does not exist in the dummy database", handle)
         raise HandleError(f"Handle {handle} not found")
 
-    def get_repository_handles(self):
+    def get_repository_handles(self) -> list[RepositoryHandle]:
         """
         Return a list of database handles, one handle for each Repository in
         the database.
@@ -1051,7 +1072,9 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
         LOG.warning("handle %s does not exist in the dummy database", handle)
         raise HandleError(f"Handle {handle} not found")
 
-    def get_source_handles(self, sort_handles=False, locale=glocale):
+    def get_source_handles(
+        self, sort_handles: bool = False, locale: GrampsLocale = glocale
+    ) -> list[SourceHandle]:
         """
         Return a list of database handles, one handle for each Source in
         the database.
@@ -1111,7 +1134,9 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
         LOG.warning("handle %s does not exist in the dummy database", handle)
         raise HandleError(f"Handle {handle} not found")
 
-    def get_citation_handles(self, sort_handles=False, locale=glocale):
+    def get_citation_handles(
+        self, sort_handles: bool = False, locale: GrampsLocale = glocale
+    ) -> list[CitationHandle]:
         """
         Return a list of database handles, one handle for each Citation in
         the database.
@@ -1162,7 +1187,9 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
             LOG.debug("database is closed")
         LOG.warning("tag name %s does not exist in the dummy database", val)
 
-    def get_tag_handles(self, sort_handles=False, locale=glocale):
+    def get_tag_handles(
+        self, sort_handles: bool = False, locale: GrampsLocale = glocale
+    ) -> list[TagHandle]:
         """
         Return a list of database handles, one handle for each Tag in
         the database.
@@ -1288,7 +1315,11 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
             LOG.debug("database is closed")
         return []
 
-    def iter_event_handles(self):
+    def iter_citation_handles(self) -> list[CitationHandle]:
+        """Return no citation handles while no tree is selected."""
+        return self.get_citation_handles()
+
+    def iter_event_handles(self) -> list[EventHandle]:
         """
         Return an iterator over handles for Events in the database
         """
@@ -1312,7 +1343,7 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
             LOG.debug("database is closed")
         return []
 
-    def iter_family_handles(self):
+    def iter_family_handles(self) -> list[FamilyHandle]:
         """
         Return an iterator over handles for Families in the database
         """
@@ -1320,7 +1351,7 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
             LOG.debug("database is closed")
         return []
 
-    def iter_media_handles(self):
+    def iter_media_handles(self) -> list[MediaHandle]:
         """
         Return an iterator over handles for Media in the database
         """
@@ -1336,7 +1367,7 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
             LOG.debug("database is closed")
         return []
 
-    def iter_note_handles(self):
+    def iter_note_handles(self) -> list[NoteHandle]:
         """
         Return an iterator over handles for Notes in the database
         """
@@ -1360,7 +1391,7 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
             LOG.debug("database is closed")
         return []
 
-    def iter_person_handles(self):
+    def iter_person_handles(self) -> list[PersonHandle]:
         """
         Return an iterator over handles for Persons in the database
         """
@@ -1368,7 +1399,7 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
             LOG.debug("database is closed")
         return []
 
-    def iter_place_handles(self):
+    def iter_place_handles(self) -> list[PlaceHandle]:
         """
         Return an iterator over handles for Places in the database
         """
@@ -1392,7 +1423,7 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
             LOG.debug("database is closed")
         return []
 
-    def iter_repository_handles(self):
+    def iter_repository_handles(self) -> list[RepositoryHandle]:
         """
         Return an iterator over handles for Repositories in the database
         """
@@ -1400,7 +1431,7 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
             LOG.debug("database is closed")
         return []
 
-    def iter_source_handles(self):
+    def iter_source_handles(self) -> list[SourceHandle]:
         """
         Return an iterator over handles for Sources in the database
         """
@@ -1416,7 +1447,7 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
             LOG.debug("database is closed")
         return []
 
-    def iter_tag_handles(self):
+    def iter_tag_handles(self) -> list[TagHandle]:
         """
         Return an iterator over handles for Tags in the database
         """

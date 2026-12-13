@@ -112,7 +112,7 @@ class EventBase:
             if event_ref.get_role() == role
         )
 
-    def set_event_ref_list(self, event_ref_list):
+    def set_event_ref_list(self, event_ref_list: list[EventRef]) -> None:
         """
         Set the instance's :class:`~.eventref.EventRef` list to the
         passed list.

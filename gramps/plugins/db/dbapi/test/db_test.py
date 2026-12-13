@@ -33,6 +33,7 @@ from unittest.mock import Mock, patch
 # -------------------------------------------------------------------------
 from gramps.gen.db import DbTxn
 from gramps.gen.db.dbconst import PERSON_KEY, TXNADD
+from gramps.gen.db.exceptions import DbException
 from gramps.gen.lib.json_utils import DataDict
 from gramps.gen.db.utils import make_database
 from gramps.gen.lib import (
@@ -64,6 +65,61 @@ class HistoryIsolationTest(unittest.TestCase):
         self.tree = SQLite()
         self.tree.load(":memory:")
         self.addCleanup(self.tree.close)
+
+    def test_history_actions_only_use_an_open_tree(self) -> None:
+        """An unavailable tree must not replay changes or reuse its old journal."""
+        tree = make_database("sqlite")
+        self.assertIs(tree.undo(), False)
+        self.assertIs(tree.redo(), False)
+        tree.load(":memory:")
+        try:
+            with DbTxn("Fictional history", tree) as transaction:
+                tree.add_source(Source(), transaction)
+            self.assertIs(tree.undo(), True)
+            self.assertEqual(tree.get_number_of_sources(), 0)
+            self.assertIs(tree.redo(), True)
+            self.assertEqual(tree.get_number_of_sources(), 1)
+            with patch.object(tree, "undodb", None):
+                self.assertIs(tree.undo(), False)
+                self.assertIs(tree.redo(), False)
+        finally:
+            tree.close()
+        with (
+            patch.object(tree.undodb, "undo") as undo,
+            patch.object(tree.undodb, "redo") as redo,
+        ):
+            self.assertIs(tree.undo(), False)
+            self.assertIs(tree.redo(), False)
+            undo.assert_not_called()
+            redo.assert_not_called()
+        tree.load(":memory:")
+        try:
+            self.assertIs(tree.undo(), False)
+            self.assertIs(tree.redo(), False)
+            self.assertEqual(tree.get_number_of_sources(), 0)
+        finally:
+            tree.close()
+
+    def test_unavailable_counts_are_not_empty_trees(self) -> None:
+        """Do not mistake malformed counts for an empty or DNA-free tree."""
+        for row in (None, (), (None,), (-1,), (False,), (0.0,), ("0",), (0, 1)):
+            with (
+                self.subTest(row=row),
+                patch.object(self.tree.dbapi, "fetchone", return_value=row),
+            ):
+                with self.assertRaises(DbException):
+                    self.tree.get_number_of_people()
+                with self.assertRaises(DbException):
+                    self.tree.get_number_of_dnatests()
+                with self.assertRaises(DbException):
+                    self.tree.get_number_of_dnamatches()
+                with self.assertRaises(DbException):
+                    self.tree.dbapi.table_exists("person")
+                with self.assertRaises(DbException):
+                    self.tree.dbapi.column_exists("person", "handle")
+        self.assertEqual(self.tree.get_number_of_people(), 0)
+        self.assertEqual(self.tree.get_number_of_dnatests(), 0)
+        self.assertEqual(self.tree.get_number_of_dnamatches(), 0)
 
     def test_sorted_handles_keep_the_registered_collation_name(self) -> None:
         """A quoted locale identifier must refer to exactly one registered name."""

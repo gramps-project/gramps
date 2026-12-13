@@ -185,19 +185,17 @@ def _ensure_child_in_family(
     return True
 
 
-def _place_parent_in_family(db, fam: Family, parent_handle: str) -> None:
+def _place_parent_in_family(
+    db: DbWriteBase, fam: Family, parent_handle: PersonHandle
+) -> None:
     """Drop a parent into the father/mother slot that fits best."""
     try:
         person = db.get_person_from_handle(parent_handle)
-        gender = person.get_gender()
+        gender = person.get_gender() if person else Person.UNKNOWN
     except HandleError:
         gender = Person.UNKNOWN
     except Exception:
-        logger.debug(
-            "Failed to determine parent gender for handle=%s",
-            parent_handle,
-            exc_info=True,
-        )
+        logger.debug("Failed to determine parent gender")
         gender = Person.UNKNOWN
 
     father_handle = fam.get_father_handle()

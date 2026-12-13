@@ -31,7 +31,7 @@ Database API interface
 import copy
 import logging
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
@@ -74,8 +74,22 @@ from gramps.gen.updatecallback import UpdateCallback
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.db import DbTxn
 from gramps.gen.errors import HandleError
-from gramps.gen.db.exceptions import DbWriteFailure
-from gramps.gen.types import AnyHandle
+from gramps.gen.db.exceptions import DbException, DbWriteFailure
+from gramps.gen.types import (
+    AnyHandle,
+    CitationHandle,
+    DNAMatchHandle,
+    DNATestHandle,
+    EventHandle,
+    FamilyHandle,
+    MediaHandle,
+    NoteHandle,
+    PersonHandle,
+    PlaceHandle,
+    RepositoryHandle,
+    SourceHandle,
+    TagHandle,
+)
 from gramps.gen.utils.grampslocale import GrampsLocale
 
 if TYPE_CHECKING:
@@ -85,6 +99,15 @@ LOG = logging.getLogger(".dbapi")
 _LOG = logging.getLogger(DBLOGNAME)
 
 _ = glocale.translation.gettext
+
+
+def count_from_row(row: Sequence[object] | None) -> int:
+    """Require a single non-negative integer from an SQL count query."""
+    if row is not None and len(row) == 1:
+        count = row[0]
+        if type(count) is int and count >= 0:
+            return count
+    raise DbException(_("The database did not return a valid record count."))
 
 
 def _familysearch_status_from_raw_person_data(person_data):
@@ -535,7 +558,9 @@ class DBAPI(DbGeneric):
             return row[0]
         return surname
 
-    def get_person_handles(self, sort_handles=False, locale=glocale):
+    def get_person_handles(
+        self, sort_handles: bool = False, locale: GrampsLocale = glocale
+    ) -> list[PersonHandle]:
         """
         Return a list of database handles, one handle for each Person in
         the database.
@@ -555,7 +580,9 @@ class DBAPI(DbGeneric):
             self.dbapi.execute("SELECT handle FROM person")
         return [row[0] for row in self.dbapi.fetchall()]
 
-    def get_family_handles(self, sort_handles=False, locale=glocale):
+    def get_family_handles(
+        self, sort_handles: bool = False, locale: GrampsLocale = glocale
+    ) -> list[FamilyHandle]:
         """
         Return a list of database handles, one handle for each Family in
         the database.
@@ -588,7 +615,7 @@ class DBAPI(DbGeneric):
             self.dbapi.execute("SELECT handle FROM family")
         return [row[0] for row in self.dbapi.fetchall()]
 
-    def get_event_handles(self):
+    def get_event_handles(self) -> list[EventHandle]:
         """
         Return a list of database handles, one handle for each Event in the
         database.
@@ -596,7 +623,9 @@ class DBAPI(DbGeneric):
         self.dbapi.execute("SELECT handle FROM event")
         return [row[0] for row in self.dbapi.fetchall()]
 
-    def get_citation_handles(self, sort_handles=False, locale=glocale):
+    def get_citation_handles(
+        self, sort_handles: bool = False, locale: GrampsLocale = glocale
+    ) -> list[CitationHandle]:
         """
         Return a list of database handles, one handle for each Citation in
         the database.
@@ -616,7 +645,9 @@ class DBAPI(DbGeneric):
             self.dbapi.execute("SELECT handle FROM citation")
         return [row[0] for row in self.dbapi.fetchall()]
 
-    def get_source_handles(self, sort_handles=False, locale=glocale):
+    def get_source_handles(
+        self, sort_handles: bool = False, locale: GrampsLocale = glocale
+    ) -> list[SourceHandle]:
         """
         Return a list of database handles, one handle for each Source in
         the database.
@@ -636,7 +667,9 @@ class DBAPI(DbGeneric):
             self.dbapi.execute("SELECT handle from source")
         return [row[0] for row in self.dbapi.fetchall()]
 
-    def get_place_handles(self, sort_handles=False, locale=glocale):
+    def get_place_handles(
+        self, sort_handles: bool = False, locale: GrampsLocale = glocale
+    ) -> list[PlaceHandle]:
         """
         Return a list of database handles, one handle for each Place in
         the database.
@@ -656,7 +689,7 @@ class DBAPI(DbGeneric):
             self.dbapi.execute("SELECT handle FROM place")
         return [row[0] for row in self.dbapi.fetchall()]
 
-    def get_repository_handles(self):
+    def get_repository_handles(self) -> list[RepositoryHandle]:
         """
         Return a list of database handles, one handle for each Repository in
         the database.
@@ -664,7 +697,9 @@ class DBAPI(DbGeneric):
         self.dbapi.execute("SELECT handle FROM repository")
         return [row[0] for row in self.dbapi.fetchall()]
 
-    def get_media_handles(self, sort_handles=False, locale=glocale):
+    def get_media_handles(
+        self, sort_handles: bool = False, locale: GrampsLocale = glocale
+    ) -> list[MediaHandle]:
         """
         Return a list of database handles, one handle for each Media in
         the database.
@@ -684,7 +719,7 @@ class DBAPI(DbGeneric):
             self.dbapi.execute("SELECT handle FROM media")
         return [row[0] for row in self.dbapi.fetchall()]
 
-    def get_note_handles(self):
+    def get_note_handles(self) -> list[NoteHandle]:
         """
         Return a list of database handles, one handle for each Note in the
         database.
@@ -692,7 +727,9 @@ class DBAPI(DbGeneric):
         self.dbapi.execute("SELECT handle FROM note")
         return [row[0] for row in self.dbapi.fetchall()]
 
-    def get_tag_handles(self, sort_handles=False, locale=glocale):
+    def get_tag_handles(
+        self, sort_handles: bool = False, locale: GrampsLocale = glocale
+    ) -> list[TagHandle]:
         """
         Return a list of database handles, one handle for each Tag in
         the database.
@@ -712,7 +749,7 @@ class DBAPI(DbGeneric):
             self.dbapi.execute("SELECT handle FROM tag")
         return [row[0] for row in self.dbapi.fetchall()]
 
-    def get_dnatest_handles(self):
+    def get_dnatest_handles(self) -> list[DNATestHandle]:
         """
         Return a list of database handles, one handle for each DNATest in the
         database.
@@ -720,7 +757,7 @@ class DBAPI(DbGeneric):
         self.dbapi.execute("SELECT handle FROM dnatest")
         return [row[0] for row in self.dbapi.fetchall()]
 
-    def get_dnamatch_handles(self):
+    def get_dnamatch_handles(self) -> list[DNAMatchHandle]:
         """
         Return a list of database handles, one handle for each DNAMatch in the
         database.
@@ -742,11 +779,11 @@ class DBAPI(DbGeneric):
             return self.serializer.string_to_object(Tag, row[0])
         return None
 
-    def _get_number_of(self, obj_key):
+    def _get_number_of(self, obj_key: int) -> int:
+        """Return the table count without treating an unavailable count as zero."""
         table = KEY_TO_NAME_MAP[obj_key]
         self.dbapi.execute(f"SELECT count(1) FROM {table}")
-        row = self.dbapi.fetchone()
-        return row[0]
+        return count_from_row(self.dbapi.fetchone())
 
     def has_name_group_key(self, key):
         """

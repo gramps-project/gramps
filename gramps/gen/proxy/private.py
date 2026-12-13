@@ -541,57 +541,6 @@ class PrivateProxyDb(ProxyDbBase):
             if note and not note.get_privacy():
                 yield self._project_note(note)
 
-    def find_backlink_handles(
-        self, handle: AnyHandle, include_classes: Iterable[str] | None = None
-    ) -> Iterator[tuple[str, AnyHandle]]:
-        """
-        Find all objects that hold a reference to the object handle.
-        Returns an iterator over a list of (class_name, handle) tuples.
-
-        :param handle: handle of the object to search for.
-        :type handle: database handle
-        :param include_classes: list of class names to include in the results.
-                                Default: None means include all classes.
-        :type include_classes: list of class names
-
-        This default implementation does a sequential scan through all
-        the primary object databases and is very slow. Backends can
-        override this method to provide much faster implementations that
-        make use of additional capabilities of the backend.
-
-        Note that this is a generator function, it returns a iterator for
-        use in loops. If you want a list of the results use::
-
-        >    result_list = list(find_backlink_handles(handle))
-        """
-
-        objects = {
-            "Person": self.get_person_from_handle,
-            "Family": self.get_family_from_handle,
-            "Event": self.get_event_from_handle,
-            "Source": self.get_source_from_handle,
-            "Citation": self.get_citation_from_handle,
-            "Place": self.get_place_from_handle,
-            "Media": self.get_media_from_handle,
-            "Note": self.get_note_from_handle,
-            "Repository": self.get_repository_from_handle,
-        }
-
-        handle_itr = self.db.find_backlink_handles(handle, include_classes)
-        for class_name, owner_handle in handle_itr:
-            lookup = objects.get(class_name)
-            if lookup is None:
-                continue
-            try:
-                owner = lookup(owner_handle)
-            except HandleError:
-                continue
-            if owner and any(
-                target == handle
-                for kind, target in owner.get_referenced_handles_recursively()
-            ):
-                yield class_name, owner_handle
-
 
 def copy_media_ref_list(db, original_obj, clean_obj):
     """

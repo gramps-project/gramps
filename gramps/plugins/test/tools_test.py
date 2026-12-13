@@ -231,6 +231,7 @@ class SourceMediaRepairTest(unittest.TestCase):
     def test_duplicate_relationship_count(self) -> None:
         """Count actual duplicate links without reordering distinct families."""
         from gramps.gen.lib import Person
+        from gramps.gen.types import FamilyHandle
         from gramps.plugins.tool.check import CheckIntegrity
 
         transaction = Mock()
@@ -238,7 +239,9 @@ class SourceMediaRepairTest(unittest.TestCase):
         database.get_person_handles.return_value = ["person"]
         person = Person()
         database.get_person_from_handle.return_value = person
-        person.set_family_handle_list(["second", "first", "first", "third"])
+        person.set_family_handle_list(
+            [FamilyHandle(name) for name in ("second", "first", "first", "third")]
+        )
         repair = CheckIntegrity(Mock(), None, transaction, Mock())
         repair.cleanup_duplicate_spouses()
         repair.cleanup_duplicate_spouses()

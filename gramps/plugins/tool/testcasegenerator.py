@@ -36,6 +36,7 @@ import os
 import random
 
 from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.types import PersonHandle
 
 _ = glocale.translation.gettext
 
@@ -887,7 +888,7 @@ class TestcaseGenerator(tool.BatchTool):
             # person1_h = self.generate_person(Person.MALE, "Broken6", None)
             person2_h = self.generate_person(Person.FEMALE, "Broken6", None)
             fam = Family()
-            fam.set_father_handle("InvalidHandle1")
+            fam.set_father_handle(PersonHandle("InvalidHandle1"))
             fam.set_mother_handle(person2_h)
             fam.set_relationship((FamilyRelType.MARRIED, ""))
             fam_h = self.db.add_family(fam, self.trans)
@@ -907,7 +908,7 @@ class TestcaseGenerator(tool.BatchTool):
             # person2_h = self.generate_person(Person.FEMALE, "Broken7", None)
             fam = Family()
             fam.set_father_handle(person1_h)
-            fam.set_mother_handle("InvalidHandle2")
+            fam.set_mother_handle(PersonHandle("InvalidHandle2"))
             fam.set_relationship((FamilyRelType.MARRIED, ""))
             fam_h = self.db.add_family(fam, self.trans)
             person1 = self.db.get_person_from_handle(person1_h)

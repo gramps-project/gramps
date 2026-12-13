@@ -42,7 +42,7 @@ from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.db.dbconst import ARRAYSIZE
 from gramps.gen.db.utils import sqlite_readonly_uri
 from gramps.gen.utils.grampslocale import GrampsLocale
-from gramps.plugins.db.dbapi.dbapi import DBAPI
+from gramps.plugins.db.dbapi.dbapi import DBAPI, count_from_row
 
 _ = glocale.translation.gettext
 
@@ -114,8 +114,10 @@ class Connection:
         if self._readonly and database != ":memory:":
             database = sqlite_readonly_uri(database)
             kwargs["uri"] = True
-        self.__connection = sqlite3.connect(database, *args, **kwargs)
-        self.__cursor = self.__connection.cursor()
+        self.__connection: sqlite3.Connection = sqlite3.connect(
+            database, *args, **kwargs
+        )
+        self.__cursor: sqlite3.Cursor = self.__connection.cursor()
         busy_timeout_ms = max(0, int(float(timeout) * 1000))
         self.__cursor.execute(f"PRAGMA busy_timeout = {busy_timeout_ms};")
         if self._readonly:
@@ -141,7 +143,7 @@ class Connection:
             self.__collations.add(collation)
         return collation
 
-    def execute(self, *args, **kwargs):
+    def execute(self, *args: Any, **kwargs: Any) -> None:
         """
         Executes an SQL statement.
 
@@ -153,21 +155,22 @@ class Connection:
         self.log.debug("Executing SQLite statement")
         self.__cursor.execute(*args, **kwargs)
 
-    def fetchone(self):
+    def fetchone(self) -> tuple[Any, ...] | None:
         """
         Fetches the next row of a query result set, returning a single sequence,
         or None when no more data is available.
         """
-        return self.__cursor.fetchone()
+        row: tuple[Any, ...] | None = self.__cursor.fetchone()
+        return row
 
-    def fetchall(self):
+    def fetchall(self) -> list[tuple[Any, ...]]:
         """
         Fetches the next set of rows of a query result, returning a list. An
         empty list is returned when no more rows are available.
         """
         return self.__cursor.fetchall()
 
-    def begin(self):
+    def begin(self) -> None:
         """
         Start a transaction manually. This transactions usually persist until
         the next COMMIT or ROLLBACK command.
@@ -176,21 +179,21 @@ class Connection:
         self.log.debug(statement)
         self.execute(statement)
 
-    def commit(self):
+    def commit(self) -> None:
         """
         Commit the current transaction.
         """
         self.log.debug("COMMIT;")
         self.__connection.commit()
 
-    def rollback(self):
+    def rollback(self) -> None:
         """
         Roll back any changes to the database since the last call to commit().
         """
         self.log.debug("ROLLBACK;")
         self.__connection.rollback()
 
-    def table_exists(self, table):
+    def table_exists(self, table: str) -> bool:
         """
         Test whether the specified SQL database table exists.
 
@@ -203,9 +206,9 @@ class Connection:
             "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?",
             (table,),
         )
-        return self.fetchone()[0] != 0
+        return count_from_row(self.fetchone()) != 0
 
-    def column_exists(self, table, column):
+    def column_exists(self, table: str, column: str) -> bool:
         """
         Test whether the specified SQL column exists in the specified table.
 
@@ -220,7 +223,7 @@ class Connection:
             "SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?",
             (table, column),
         )
-        return self.fetchone()[0] != 0
+        return count_from_row(self.fetchone()) != 0
 
     def drop_column(self, table_name, column_name):
         # DROP COLUMN is available with Sqlite v 3.35.0, released 2021-03-12
@@ -228,7 +231,7 @@ class Connection:
         if int(db_ver[0]) == 3 and int(db_ver[1]) >= 35:
             self.execute(f"ALTER TABLE {table_name} DROP COLUMN {column_name};")
 
-    def close(self):
+    def close(self) -> None:
         """
         Close the current database.
         """

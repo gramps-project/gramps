@@ -36,6 +36,7 @@ import os
 import re
 import logging
 import sys
+from typing import Any, Literal, overload
 
 # ---------------------------------------------------------------
 #
@@ -43,14 +44,15 @@ import sys
 #
 # ---------------------------------------------------------------
 from .const import USER_CONFIG, USER_DATA, USER_HOME, VERSION_DIR, VERSION_DIR_NAME
-from .utils.configmanager import ConfigManager
+from .utils.configmanager import ConfigCallback, ConfigManager as ConfigManager
 from .const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
 
 
 # _T_ is a gramps-defined keyword -- see po/update_po.py and po/genpot.sh
-def _T_(value, context=""):  # enable deferred translations
+def _T_(value: str, context: str = "") -> str:
+    """Encode a deferred translation with its optional context."""
     return "%s\x04%s" % (context, value) if context else value
 
 
@@ -67,57 +69,83 @@ INIFILE = os.path.join(VERSION_DIR, "gramps.ini")
 # Module functions
 #
 # ---------------------------------------------------------------
-def register(key, value):
+def register(key: str, value: object) -> None:
     """Module shortcut to register key, value"""
     return CONFIGMAN.register(key, value)
 
 
-def get(key):
+@overload
+def get(
+    key: Literal[
+        "behavior.addons-allow-install",
+        "familysearch.website-writes",
+        "interface.modern-workspace",
+    ],
+) -> bool:
+    """Read a registered desktop switch."""
+    ...
+
+
+@overload
+def get(key: Literal["interface.toolbar-style"]) -> int:
+    """Read the native toolbar style."""
+    ...
+
+
+@overload
+def get(key: str) -> Any:
+    """Use the setting type registered by the caller or plug-in."""
+    ...
+
+
+def get(key: str) -> Any:
     """Module shortcut to get value from key"""
     return CONFIGMAN.get(key)
 
 
-def get_default(key):
+def get_default(key: str) -> Any:
     """Module shortcut to get default from key"""
     return CONFIGMAN.get_default(key)
 
 
-def has_default(key):
+def has_default(key: str) -> bool:
     """Module shortcut to get see if there is a default for key"""
     return CONFIGMAN.has_default(key)
 
 
-def get_sections():
+def get_sections() -> list[str]:
     """Module shortcut to get all section names of settings"""
     return CONFIGMAN.get_sections()
 
 
-def get_section_settings(section):
+def get_section_settings(section: str) -> list[str]:
     """Module shortcut to get all settings of a section"""
     return CONFIGMAN.get_section_settings(section)
 
 
-def set(key, value):
+def set(key: str, value: object) -> None:
     """Module shortcut to set value from key"""
     return CONFIGMAN.set(key, value)
 
 
-def is_set(key):
-    """Module shortcut to set value from key"""
+def is_set(key: str) -> bool:
+    """Return whether a setting is present."""
     return CONFIGMAN.is_set(key)
 
 
-def save(filename=None):
+def save(filename: str | os.PathLike[str] | None = None) -> None:
     """Module shortcut to save config file"""
     return CONFIGMAN.save(filename)
 
 
-def save_with_result(filename: str | None = None, comments: object = None) -> bool:
+def save_with_result(
+    filename: str | os.PathLike[str] | None = None, comments: object = None
+) -> bool:
     """Save application preferences and report confirmed file replacement."""
     return CONFIGMAN.save_with_result(filename, comments)
 
 
-def connect(key, func):
+def connect(key: str, func: ConfigCallback) -> int:
     """
     Module shortcut to connect a key to a callback func.
     Returns a unique callback ID number.
@@ -125,22 +153,24 @@ def connect(key, func):
     return CONFIGMAN.connect(key, func)
 
 
-def disconnect(callback_id):
+def disconnect(callback_id: int) -> None:
     """Module shortcut to remove callback by ID number"""
     return CONFIGMAN.disconnect(callback_id)
 
 
-def reset(key=None):
+def reset(key: str | None = None) -> None:
     """Module shortcut to reset some or all config data"""
     return CONFIGMAN.reset(key)
 
 
-def load(filename=None, oldstyle=False):
+def load(
+    filename: str | os.PathLike[str] | None = None, oldstyle: bool = False
+) -> None:
     """Module shortcut to load an INI file into config data"""
     return CONFIGMAN.load(filename, oldstyle)
 
 
-def emit(key):
+def emit(key: str) -> None:
     """Module shortcut to call all callbacks associated with key"""
     return CONFIGMAN.emit(key)
 
@@ -446,7 +476,7 @@ if __debug__:  # enable a simple CLI test to see if the datestrings exist
 # Upgrade Conversions go here.
 #
 # ---------------------------------------------------------------
-def load_previous(ini_file):
+def load_previous(ini_file: str | os.PathLike[str]) -> bool:
     """
     Attempt to load a `gramps.ini` file from an earlier version.
     Return True if the file exists.
@@ -461,7 +491,7 @@ def load_previous(ini_file):
 
 # If we have not already upgraded to this version,
 # we can tell by seeing if there is a key file for this version:
-if not os.path.exists(CONFIGMAN.filename):
+if not os.path.exists(INIFILE):
     # If not, let's read old if there:
     if os.path.exists(os.path.join(USER_CONFIG, "keys.ini")):
         # read it in old style:
@@ -470,7 +500,7 @@ if not os.path.exists(CONFIGMAN.filename):
         logging.info("Done importing old key file 'keys.ini'")
     # other version upgrades here...
     # check previous version of gramps:
-    fullpath, filename = os.path.split(CONFIGMAN.filename)
+    fullpath, filename = os.path.split(INIFILE)
     fullpath, previous = os.path.split(fullpath)
     oldpath = os.path.join(USER_HOME, ".gramps")
     match = re.match(r"gramps(\d*)", previous)
@@ -510,7 +540,9 @@ config.set(
 )
 projects = config.get("behavior.addons-projects")
 for proj in projects:
-    if "raw.githubusercontent.com/gramps-project/addons/master" in proj[1]:
+    if proj[1].startswith(
+        "https://raw.githubusercontent.com/gramps-project/addons/master/"
+    ):
         proj[1] = (
             f"https://raw.githubusercontent.com/gramps-project/addons/master/{VERSION_DIR_NAME}"
         )

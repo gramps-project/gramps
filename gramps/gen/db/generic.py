@@ -964,7 +964,7 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
             else:
                 raise DbUpgradeRequiredError(dbversion, self.VERSION[0])
 
-    def _create_undo_manager(self):
+    def _create_undo_manager(self) -> DbGenericUndo:
         """
         Create the undo manager.
         """
@@ -1497,79 +1497,79 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
     #
     ################################################################
 
-    def _get_number_of(self, obj_key):
+    def _get_number_of(self, obj_key: int) -> int:
         """
         Return the number of objects currently in the database.
         """
         raise NotImplementedError
 
-    def get_number_of_people(self):
+    def get_number_of_people(self) -> int:
         """
         Return the number of people currently in the database.
         """
         return self._get_number_of(PERSON_KEY)
 
-    def get_number_of_events(self):
+    def get_number_of_events(self) -> int:
         """
         Return the number of events currently in the database.
         """
         return self._get_number_of(EVENT_KEY)
 
-    def get_number_of_places(self):
+    def get_number_of_places(self) -> int:
         """
         Return the number of places currently in the database.
         """
         return self._get_number_of(PLACE_KEY)
 
-    def get_number_of_tags(self):
+    def get_number_of_tags(self) -> int:
         """
         Return the number of tags currently in the database.
         """
         return self._get_number_of(TAG_KEY)
 
-    def get_number_of_families(self):
+    def get_number_of_families(self) -> int:
         """
         Return the number of families currently in the database.
         """
         return self._get_number_of(FAMILY_KEY)
 
-    def get_number_of_notes(self):
+    def get_number_of_notes(self) -> int:
         """
         Return the number of notes currently in the database.
         """
         return self._get_number_of(NOTE_KEY)
 
-    def get_number_of_citations(self):
+    def get_number_of_citations(self) -> int:
         """
         Return the number of citations currently in the database.
         """
         return self._get_number_of(CITATION_KEY)
 
-    def get_number_of_sources(self):
+    def get_number_of_sources(self) -> int:
         """
         Return the number of sources currently in the database.
         """
         return self._get_number_of(SOURCE_KEY)
 
-    def get_number_of_media(self):
+    def get_number_of_media(self) -> int:
         """
         Return the number of media objects currently in the database.
         """
         return self._get_number_of(MEDIA_KEY)
 
-    def get_number_of_repositories(self):
+    def get_number_of_repositories(self) -> int:
         """
         Return the number of source repositories currently in the database.
         """
         return self._get_number_of(REPOSITORY_KEY)
 
-    def get_number_of_dnatests(self):
+    def get_number_of_dnatests(self) -> int:
         """
         Return the number of DNA tests currently in the database.
         """
         return self._get_number_of(DNATEST_KEY)
 
-    def get_number_of_dnamatches(self):
+    def get_number_of_dnamatches(self) -> int:
         """
         Return the number of DNA matches currently in the database.
         """
@@ -2263,13 +2263,18 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
             self.commit_family,
         )
 
-    def add_event(self, event: Event, transaction, set_gid=True):
-        return self._add_base(
-            event,
-            transaction,
-            set_gid,
-            self.find_next_event_gramps_id,
-            self.commit_event,
+    def add_event(
+        self, event: Event, transaction: DbTxn, set_gid: bool = True
+    ) -> EventHandle:
+        """Add an event and return its assigned handle."""
+        return EventHandle(
+            self._add_base(
+                event,
+                transaction,
+                set_gid,
+                self.find_next_event_gramps_id,
+                self.commit_event,
+            )
         )
 
     def add_place(self, place: Place, transaction, set_gid=True):
@@ -2978,16 +2983,20 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
     #
     ################################################################
 
-    def get_default_handle(self):
-        return self._get_metadata("default-person-handle", None)
+    def get_default_handle(self) -> PersonHandle | None:
+        """Read the saved home person handle, if set."""
+        handle: PersonHandle | None = self._get_metadata("default-person-handle", None)
+        return handle
 
-    def get_default_person(self):
+    def get_default_person(self) -> Person | None:
+        """Resolve the saved home person in this tree."""
         handle = self.get_default_handle()
         if handle:
             return self.get_person_from_handle(handle)
         return None
 
-    def set_default_person_handle(self, handle):
+    def set_default_person_handle(self, handle: PersonHandle | None) -> None:
+        """Set or clear the home person and notify the views."""
         self._set_metadata("default-person-handle", handle)
         self.emit("home-person-changed")
 
@@ -3102,11 +3111,19 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
     def get_undodb(self):
         return self.undodb
 
-    def undo(self, update_history=True):
-        return self.undodb.undo(update_history)
+    def undo(self, update_history: bool = True) -> bool:
+        """Undo only when the current tree has a live journal."""
+        journal: DbUndo | None = self.undodb
+        if not self.is_open() or journal is None:
+            return False
+        return journal.undo(update_history)
 
-    def redo(self, update_history=True):
-        return self.undodb.redo(update_history)
+    def redo(self, update_history: bool = True) -> bool:
+        """Redo only when the current tree has a live journal."""
+        journal: DbUndo | None = self.undodb
+        if not self.is_open() or journal is None:
+            return False
+        return journal.redo(update_history)
 
     def get_summary(self):
         """

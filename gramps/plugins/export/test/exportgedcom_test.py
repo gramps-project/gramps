@@ -47,6 +47,7 @@ from gi.repository import Gtk
 # ------------------------
 from gramps.cli.user import User
 from gramps.gen.db import DbTxn
+from gramps.gen.db.exceptions import DbException
 from gramps.gen.const import TEST_DIR
 from gramps.gen.lib import (
     Attribute,
@@ -933,7 +934,16 @@ class PortableGedcomTest(unittest.TestCase):
         backup = self.destination / "tree.gramps.bak"
         target.write_bytes(b"previous")
         backup.write_bytes(b"older")
-        for counts in ([1], [None], [False], [-1], [NotImplementedError()], [0, 1]):
+        for counts in (
+            [1],
+            [None],
+            [False],
+            [-1],
+            [NotImplementedError()],
+            [DbException("Invalid count")],
+            [0, DbException("Invalid count")],
+            [0, 1],
+        ):
             with self.subTest(counts=counts):
                 view = PrivateProxyDb(self.database)
                 writer = XmlWriter(view, self.user, 0)

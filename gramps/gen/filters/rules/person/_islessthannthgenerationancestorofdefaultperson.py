@@ -38,10 +38,10 @@ from .. import Rule
 # Typing modules
 #
 # -------------------------------------------------------------------------
-from typing import Set
 from ....lib import Person
 from ....db import Database
 from ....types import PersonHandle
+from ....user import UserBase
 
 
 # -------------------------------------------------------------------------
@@ -61,14 +61,16 @@ class IsLessThanNthGenerationAncestorOfDefaultPerson(Rule):
         "Matches ancestors of the Home Person " "not more than N generations away"
     )
 
-    def prepare(self, db: Database, user):
+    def prepare(self, db: Database, user: UserBase | None) -> None:
+        """Build a new selection only when the home person is visible."""
         self.db = db
-        self.selected_handles: Set[PersonHandle] = set()
-        p: Person = db.get_default_person()
-        if p:
-            self.init_ancestor_list(p.handle, 1)
+        self.selected_handles: set[PersonHandle] = set()
+        home = db.get_default_person()
+        if home and home.handle:
+            self.init_ancestor_list(home.handle, 1)
 
-    def init_ancestor_list(self, handle: PersonHandle, gen: int):
+    def init_ancestor_list(self, handle: PersonHandle, gen: int) -> None:
+        """Visit each ancestor up to the selected generation limit."""
         if not handle or handle in self.selected_handles:
             # if we have been here before, skip
             return
@@ -77,8 +79,8 @@ class IsLessThanNthGenerationAncestorOfDefaultPerson(Rule):
             if gen >= int(self.list[0]):
                 return
 
-        p = self.db.get_person_from_handle(handle)
-        fam_id = p.parent_family_list[0] if len(p.parent_family_list) > 0 else None
+        person = self.db.get_person_from_handle(handle)
+        fam_id = person.get_main_parents_family_handle() if person else None
         if not fam_id:
             return
         fam = self.db.get_family_from_handle(fam_id)

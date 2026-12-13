@@ -28,7 +28,8 @@ Proxy class for the Gramps databases. Filter out all data marked private.
 #
 # -------------------------------------------------------------------------
 import types
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
+from typing import Protocol
 
 # -------------------------------------------------------------------------
 #
@@ -36,6 +37,7 @@ from collections.abc import Callable
 #
 # -------------------------------------------------------------------------
 from ..db.base import DbReadBase, DbWriteBase
+from ..errors import HandleError
 from ..lib import (
     Citation,
     Event,
@@ -50,6 +52,7 @@ from ..lib import (
 )
 from ..lib.json_utils import object_to_data
 from ..types import (
+    AnyHandle,
     PersonGrampsID,
     PersonHandle,
     FamilyGrampsID,
@@ -68,10 +71,22 @@ from ..types import (
     RepositoryHandle,
     NoteGrampsID,
     NoteHandle,
+    TagHandle,
     DNATestGrampsID,
     DNAMatchGrampsID,
 )
 from ..const import GRAMPS_LOCALE as glocale
+from ..utils.grampslocale import GrampsLocale
+
+
+class _LinkOwner(Protocol):
+    """Describe the links that remain after projecting a record."""
+
+    def get_referenced_handles_recursively(
+        self,
+    ) -> Iterable[tuple[str, AnyHandle | None]]:
+        """Include references held by nested objects."""
+        ...
 
 
 class ProxyCursor:
@@ -165,11 +180,11 @@ class ProxyDbBase(DbReadBase):
         self.media_map = ProxyMap(self, self.get_raw_media_data, self.get_media_handles)
         self.note_map = ProxyMap(self, self.get_raw_note_data, self.get_note_handles)
 
-    def is_open(self):
+    def is_open(self) -> bool:
         """
         Return True if the database has been opened.
         """
-        return self.db.is_open()
+        return bool(self.db.is_open())
 
     def get_researcher(self):
         """returns the Researcher instance, providing information about
@@ -198,7 +213,7 @@ class ProxyDbBase(DbReadBase):
     include_media: Callable[[MediaHandle], bool] | None = None
     include_repository: Callable[[RepositoryHandle], bool] | None = None
     include_note: Callable[[NoteHandle], bool] | None = None
-    include_tag = None
+    include_tag: Callable[[TagHandle], bool] | None = None
 
     def get_person_cursor(self):
         return ProxyCursor(self.get_raw_person_data, self.get_person_handles)
@@ -230,35 +245,39 @@ class ProxyDbBase(DbReadBase):
     def get_tag_cursor(self):
         return ProxyCursor(self.get_raw_tag_data, self.get_tag_handles)
 
-    def get_person_handles(self, sort_handles=False, locale=glocale):
+    def get_person_handles(
+        self, sort_handles: bool = False, locale: GrampsLocale = glocale
+    ) -> list[PersonHandle]:
         """
         Return a list of database handles, one handle for each Person in
         the database. If sort_handles is True, the list is sorted by surnames
         """
-        if (self.db is not None) and self.db.is_open():
-            proxied = set(self.iter_person_handles())
-            all = self.basedb.get_person_handles(
-                sort_handles=sort_handles, locale=locale
-            )
-            return [hdl for hdl in all if hdl in proxied]
-        else:
+        base = self.basedb
+        if base is None or self.db is None or not self.db.is_open():
             return []
+        proxied = set(self.iter_person_handles())
+        if not proxied:
+            return []
+        ordered = base.get_person_handles(sort_handles=sort_handles, locale=locale)
+        return [handle for handle in ordered if handle in proxied]
 
-    def get_family_handles(self, sort_handles=False, locale=glocale):
+    def get_family_handles(
+        self, sort_handles: bool = False, locale: GrampsLocale = glocale
+    ) -> list[FamilyHandle]:
         """
         Return a list of database handles, one handle for each Family in
         the database. If sort_handles is True, the list is sorted by surnames
         """
-        if (self.db is not None) and self.db.is_open():
-            proxied = set(self.iter_family_handles())
-            all = self.basedb.get_family_handles(
-                sort_handles=sort_handles, locale=locale
-            )
-            return [hdl for hdl in all if hdl in proxied]
-        else:
+        base = self.basedb
+        if base is None or self.db is None or not self.db.is_open():
             return []
+        proxied = set(self.iter_family_handles())
+        if not proxied:
+            return []
+        ordered = base.get_family_handles(sort_handles=sort_handles, locale=locale)
+        return [handle for handle in ordered if handle in proxied]
 
-    def get_event_handles(self):
+    def get_event_handles(self) -> list[EventHandle]:
         """
         Return a list of database handles, one handle for each Event in
         the database.
@@ -268,7 +287,9 @@ class ProxyDbBase(DbReadBase):
         else:
             return []
 
-    def get_source_handles(self, sort_handles=False, locale=glocale):
+    def get_source_handles(
+        self, sort_handles: bool = False, locale: GrampsLocale = glocale
+    ) -> list[SourceHandle]:
         """
         Return a list of database handles, one handle for each Source in
         the database.
@@ -278,7 +299,9 @@ class ProxyDbBase(DbReadBase):
         else:
             return []
 
-    def get_citation_handles(self, sort_handles=False, locale=glocale):
+    def get_citation_handles(
+        self, sort_handles: bool = False, locale: GrampsLocale = glocale
+    ) -> list[CitationHandle]:
         """
         Return a list of database handles, one handle for each Citation in
         the database.
@@ -288,7 +311,9 @@ class ProxyDbBase(DbReadBase):
         else:
             return []
 
-    def get_place_handles(self, sort_handles=False, locale=glocale):
+    def get_place_handles(
+        self, sort_handles: bool = False, locale: GrampsLocale = glocale
+    ) -> list[PlaceHandle]:
         """
         Return a list of database handles, one handle for each Place in
         the database.
@@ -298,7 +323,9 @@ class ProxyDbBase(DbReadBase):
         else:
             return []
 
-    def get_media_handles(self, sort_handles=False, locale=glocale):
+    def get_media_handles(
+        self, sort_handles: bool = False, locale: GrampsLocale = glocale
+    ) -> list[MediaHandle]:
         """
         Return a list of database handles, one handle for each Media in
         the database.
@@ -308,7 +335,7 @@ class ProxyDbBase(DbReadBase):
         else:
             return []
 
-    def get_repository_handles(self):
+    def get_repository_handles(self) -> list[RepositoryHandle]:
         """
         Return a list of database handles, one handle for each Repository in
         the database.
@@ -318,7 +345,7 @@ class ProxyDbBase(DbReadBase):
         else:
             return []
 
-    def get_note_handles(self):
+    def get_note_handles(self) -> list[NoteHandle]:
         """
         Return a list of database handles, one handle for each Note in
         the database.
@@ -328,7 +355,9 @@ class ProxyDbBase(DbReadBase):
         else:
             return []
 
-    def get_tag_handles(self, sort_handles=False, locale=glocale):
+    def get_tag_handles(
+        self, sort_handles: bool = False, locale: GrampsLocale = glocale
+    ) -> list[TagHandle]:
         """
         Return a list of database handles, one handle for each Tag in
         the database.
@@ -346,70 +375,70 @@ class ProxyDbBase(DbReadBase):
         """returns the default Person of the database"""
         return self.db.get_default_handle()
 
-    def iter_person_handles(self):
+    def iter_person_handles(self) -> Iterable[PersonHandle]:
         """
         Return an iterator over database handles, one handle for each Person in
         the database.
         """
         return filter(self.include_person, self.db.iter_person_handles())
 
-    def iter_family_handles(self):
+    def iter_family_handles(self) -> Iterable[FamilyHandle]:
         """
         Return an iterator over database handles, one handle for each Family in
         the database.
         """
         return filter(self.include_family, self.db.iter_family_handles())
 
-    def iter_event_handles(self):
+    def iter_event_handles(self) -> Iterable[EventHandle]:
         """
         Return an iterator over database handles, one handle for each Event in
         the database.
         """
         return filter(self.include_event, self.db.iter_event_handles())
 
-    def iter_source_handles(self):
+    def iter_source_handles(self) -> Iterable[SourceHandle]:
         """
         Return an iterator over database handles, one handle for each Source in
         the database.
         """
         return filter(self.include_source, self.db.iter_source_handles())
 
-    def iter_citation_handles(self):
+    def iter_citation_handles(self) -> Iterable[CitationHandle]:
         """
         Return an iterator over database handles, one handle for each Citation
         in the database.
         """
         return filter(self.include_citation, self.db.iter_citation_handles())
 
-    def iter_place_handles(self):
+    def iter_place_handles(self) -> Iterable[PlaceHandle]:
         """
         Return an iterator over database handles, one handle for each Place in
         the database.
         """
         return filter(self.include_place, self.db.iter_place_handles())
 
-    def iter_media_handles(self):
+    def iter_media_handles(self) -> Iterable[MediaHandle]:
         """
         Return an iterator over database handles, one handle for each Media
         Object in the database.
         """
         return filter(self.include_media, self.db.iter_media_handles())
 
-    def iter_repository_handles(self):
+    def iter_repository_handles(self) -> Iterable[RepositoryHandle]:
         """
         Return an iterator over database handles, one handle for each
         Repository in the database.
         """
         return filter(self.include_repository, self.db.iter_repository_handles())
 
-    def iter_note_handles(self):
+    def iter_note_handles(self) -> Iterable[NoteHandle]:
         """
         Return an iterator over database handles, one handle for each Note in
         the database.
         """
         return filter(self.include_note, self.db.iter_note_handles())
 
-    def iter_tag_handles(self):
+    def iter_tag_handles(self) -> Iterable[TagHandle]:
         """
         Return an iterator over database handles, one handle for each Tag in
         the database.
@@ -768,61 +797,61 @@ class ProxyDbBase(DbReadBase):
         """
         return self.db.get_name_group_keys()
 
-    def get_number_of_people(self):
+    def get_number_of_people(self) -> int:
         """
         Return the number of people currently in the database.
         """
         return len(self.get_person_handles())
 
-    def get_number_of_families(self):
+    def get_number_of_families(self) -> int:
         """
         Return the number of families currently in the database.
         """
         return len(self.get_family_handles())
 
-    def get_number_of_events(self):
+    def get_number_of_events(self) -> int:
         """
         Return the number of events currently in the database.
         """
         return len(self.get_event_handles())
 
-    def get_number_of_places(self):
+    def get_number_of_places(self) -> int:
         """
         Return the number of places currently in the database.
         """
         return len(self.get_place_handles())
 
-    def get_number_of_sources(self):
+    def get_number_of_sources(self) -> int:
         """
         Return the number of sources currently in the database.
         """
         return len(self.get_source_handles())
 
-    def get_number_of_citations(self):
+    def get_number_of_citations(self) -> int:
         """
         Return the number of Citations currently in the database.
         """
         return len(self.get_citation_handles())
 
-    def get_number_of_media(self):
+    def get_number_of_media(self) -> int:
         """
         Return the number of media objects currently in the database.
         """
         return len(self.get_media_handles())
 
-    def get_number_of_repositories(self):
+    def get_number_of_repositories(self) -> int:
         """
         Return the number of source repositories currently in the database.
         """
         return len(self.get_repository_handles())
 
-    def get_number_of_notes(self):
+    def get_number_of_notes(self) -> int:
         """
         Return the number of notes currently in the database.
         """
         return len(self.get_note_handles())
 
-    def get_number_of_tags(self):
+    def get_number_of_tags(self) -> int:
         """
         Return the number of tags currently in the database.
         """
@@ -1086,6 +1115,37 @@ class ProxyDbBase(DbReadBase):
         Close on a proxy closes real database.
         """
         self.basedb.close()
+
+    def find_backlink_handles(
+        self, handle: AnyHandle, include_classes: Iterable[str] | None = None
+    ) -> Iterator[tuple[str, AnyHandle]]:
+        """Report only links that survive the projection of their owner."""
+        objects: dict[str, Callable[[AnyHandle], _LinkOwner | None]] = {
+            "Person": self.get_person_from_handle,
+            "Family": self.get_family_from_handle,
+            "Event": self.get_event_from_handle,
+            "Source": self.get_source_from_handle,
+            "Citation": self.get_citation_from_handle,
+            "Place": self.get_place_from_handle,
+            "Media": self.get_media_from_handle,
+            "Note": self.get_note_from_handle,
+            "Repository": self.get_repository_from_handle,
+        }
+
+        handle_itr = self.db.find_backlink_handles(handle, include_classes)
+        for class_name, owner_handle in handle_itr:
+            lookup = objects.get(class_name)
+            if lookup is None:
+                continue
+            try:
+                owner = lookup(owner_handle)
+            except HandleError:
+                continue
+            if owner and any(
+                target == handle
+                for kind, target in owner.get_referenced_handles_recursively()
+            ):
+                yield class_name, owner_handle
 
     def find_initial_person(self):
         """

@@ -80,7 +80,7 @@ class Event(
 
     __type: EventType
 
-    def __init__(self, source=None):
+    def __init__(self, source: "Event | None" = None) -> None:
         """
         Create a new Event instance, copying from the source if present.
 

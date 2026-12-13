@@ -29,9 +29,9 @@ import os
 import time
 import logging
 import re
-import stat
 import sys
 import tempfile
+from functools import total_ordering
 from xml.parsers.expat import ParserCreate, ExpatError
 
 try:
@@ -42,6 +42,11 @@ except ImportError:
     USE_LOCK = False
 
 from .const import USER_DATA, GRAMPS_LOCALE as glocale
+from .utils.configmanager import (
+    destination_state,
+    preserve_config_permissions,
+    replace_config_file,
+)
 
 _ = glocale.translation.gettext
 
@@ -62,11 +67,34 @@ def _cdata(text: str) -> str:
     return text.replace("]]>", "]]]]><![CDATA[>").replace("\r", "]]>&#13;<![CDATA[")
 
 
+def _publish_registry(
+    staged: str,
+    prepared: tuple[int, ...],
+    target: str,
+    previous: tuple[int, ...] | None,
+) -> None:
+    """Allow a brief Windows reader to finish without replacing changed files."""
+    for delay in (0.025, 0.075, 0.0):
+        if (
+            destination_state(staged) != prepared
+            or destination_state(target) != previous
+        ):
+            raise OSError(_("The recent tree list changed while saving. Try again."))
+        try:
+            replace_config_file(staged, target)
+            return
+        except OSError as error:
+            if not delay or getattr(error, "winerror", None) not in (32, 33):
+                raise
+            time.sleep(delay)
+
+
 # -------------------------------------------------------------------------
 #
 # RecentItem
 #
 # -------------------------------------------------------------------------
+@total_ordering
 class RecentItem:
     """
     Interface to a single Gramps recent-items item
@@ -114,23 +142,17 @@ class RecentItem:
         """
         return self.time
 
-    def __eq__(self, other_item):
+    def __eq__(self, other_item: object) -> bool:
+        """Compare times independently of the tree name and path."""
+        if not isinstance(other_item, RecentItem):
+            return NotImplemented
         return self.time == other_item.time
 
-    def __ne__(self, other_item):
-        return self.time != other_item.time
-
-    def __lt__(self, other_item):
+    def __lt__(self, other_item: object) -> bool:
+        """Sort tree entries by last use."""
+        if not isinstance(other_item, RecentItem):
+            return NotImplemented
         return self.time < other_item.time
-
-    def __gt__(self, other_item):
-        return self.time > other_item.time
-
-    def __le__(self, other_item):
-        return self.time <= other_item.time
-
-    def __ge__(self, other_item):
-        return self.time >= other_item.time
 
 
 # -------------------------------------------------------------------------
@@ -209,20 +231,23 @@ class RecentFiles:
         Atomically save the recent tree list, preserving the previous XML on error.
         """
         temporary_path = None
+        opened = None
+        prepared = None
         lock_file = None
         try:
             directory = os.path.dirname(os.path.abspath(fname))
             lock_file = open(fname + ".lock", "a+b")
             if sys.platform != "win32" and USE_LOCK:
                 fcntl.lockf(lock_file, fcntl.LOCK_EX)
-            try:
-                original_mode = stat.S_IMODE(os.stat(fname).st_mode)
-            except FileNotFoundError:
-                original_mode = None
+            previous = destination_state(fname)
             temporary_fd, temporary_path = tempfile.mkstemp(
                 prefix=f".{os.path.basename(fname)}.", suffix=".tmp", dir=directory
             )
             with os.fdopen(temporary_fd, "w", encoding="utf8") as xml_file:
+                opened = os.fstat(xml_file.fileno())
+                if not os.path.samestat(opened, os.lstat(temporary_path)):
+                    raise OSError(_("The temporary recent tree list was replaced."))
+                preserve_config_permissions(temporary_path, fname)
                 xml_file.write('<?xml version="1.0" encoding="utf-8"?>\n')
                 xml_file.write("<RecentFiles>\n")
                 for item in self.gramps_recent_files[:MAX_GRAMPS_ITEMS]:
@@ -238,18 +263,32 @@ class RecentFiles:
                 xml_file.write("</RecentFiles>\n")
                 xml_file.flush()
                 os.fsync(xml_file.fileno())
-            if original_mode is not None:
-                os.chmod(temporary_path, original_mode)
-            os.replace(temporary_path, fname)
+                completed = os.fstat(xml_file.fileno())
+            prepared = destination_state(temporary_path)
+            if prepared is None or prepared[:3] != (
+                completed.st_dev,
+                completed.st_ino,
+                completed.st_size,
+            ):
+                raise OSError(_("The temporary recent tree list was replaced."))
+            _publish_registry(temporary_path, prepared, fname, previous)
             temporary_path = None
         finally:
             if lock_file is not None:
                 lock_file.close()
-            if temporary_path is not None:
+            if temporary_path is not None and opened is not None:
                 try:
-                    os.unlink(temporary_path)
+                    if os.path.samestat(opened, os.lstat(temporary_path)) and (
+                        prepared is None
+                        or destination_state(temporary_path) == prepared
+                    ):
+                        os.unlink(temporary_path)
                 except FileNotFoundError:
                     pass
+                except OSError:
+                    logging.warning(
+                        _("Could not remove the temporary recent tree list.")
+                    )
 
 
 # -------------------------------------------------------------------------

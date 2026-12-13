@@ -31,6 +31,9 @@ Workflow contracts
    refusing an upgrade. ``TreeRemovalRecoveryTest`` covers stale tree names,
    replacement archives, unidentified folders and recovery after the final
    directory removal fails. A storage result is not a restore test.
+   ``RecentFilesAtomicSaveTest`` holds a reader open and checks interrupted
+   saves, competing replacements and first creation. ``ConfigurationDataTest``
+   checks persisted switches, malformed add-on rows and legacy migration.
    ``utils_test`` and ``mergeworkspace_test`` cover monitor loss, negative
    coordinates, invalid Windows positions and preserving saved dialog positions
    when the desktop cannot report a usable display.
@@ -68,7 +71,10 @@ Workflow contracts
    rollback and undo, without duplicating the original source.
    ``EvidenceProjectionTest`` checks visible source IDs, nested details,
    cursor and iterator access, backlinks, note destinations, enclosing places,
-   stale links and event positions in a disposable SQLite tree.
+   stale links and event positions in a disposable SQLite tree. Selection
+   cases exercise missing IDs in nine record types, a hidden Home Person,
+   nested note references, cached originals and the separate removal of
+   birth, death and other event references.
 8. **Events and timelines.** ``personworkspace_test``, ``event_rules_test``
    and ``recordworkspace_test`` cover participant roles, filtering, qualified
    dates and preserving the historical context when opening a place.
@@ -203,6 +209,8 @@ Workflow contracts
     numeric boundaries, the owner envelope and mismatched types. The SQLite
     history tests reject a mismatched handle before any write and check
     rollback, redo and a stale journal after another connection edits a row.
+    ``HistoryIsolationTest`` exercises Undo and Redo before opening, after
+    closure and on reopening, plus invalid object and schema counts.
 23. **Help, diagnostics and automation.** ``workspace_test``,
     ``errorreportassistant_test`` and ``argparser_test`` cover discoverable
     shortcuts, redacted diagnostics and CLI arguments. They do not grant

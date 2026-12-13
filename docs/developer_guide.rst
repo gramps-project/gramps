@@ -202,6 +202,21 @@ is not grounds to retry a saved edit. Metadata and statistics are written in
 one transaction on close. This does not merge concurrent edits from two
 windows or synchronise their undo histories.
 
+``DbGeneric.undo()`` and ``redo()`` return ``False`` if no tree is open or
+its journal is unavailable. A closed journal is not a continuation point for
+the next tree. For DBAPI count queries, a valid result is one non-negative
+integer, not a Boolean. An invalid result raises ``DbException``. Native XML
+writers treat an unverifiable DNA count as a failed export; they must not
+infer an empty tree from a missing count.
+
+``FilterProxyDb`` snapshots the parent view's eligible handles when a filter
+is applied. Rebuild the view when the underlying selection or tree changes.
+Look up Gramps IDs through the parent view, not through a raw storage index.
+Keep event roles by mapping the original indices to the retained references.
+Before changing nested notes, detach the record and traverse the model's
+``get_note_child_list()`` links. Backlinks must still exist on the projected
+owner. These checks do not redact free text or change the original tree.
+
 ``DbTxn.get_record(number)`` returns the record kind, operation, handle,
 before value and after value. The handle is a pair for a reference change.
 Read numbers from ``get_recnos()`` when needed; do not retain positions
@@ -1528,6 +1543,20 @@ the view's declared type and group; Citation Tree rejection remains typed.
 
 Typed native History and recent navigation
 -----------------------------------------
+
+The recent tree registry uses the same regular-file destination check as
+native XML export. It applies existing file protections before writing and
+flushes the staged XML before replacement. A Windows sharing or lock conflict
+can wait 25 ms then 75 ms. Each attempt checks the staged and destination
+identities, sizes and timestamps again. A conflicting change stops the save;
+this is not a merge of edits made by separate Gramps sessions. Access denials
+and failed writes are not retried. The previous list is not deleted first.
+
+Saved switches accept booleans, integers 0 and 1, and their explicit text
+forms. Other literals use the registered default rather than Python truthiness.
+An unknown switch on an add-on project disables that row. Broken rows and
+invalid legacy numeric settings do not prevent later settings from loading.
+An in-memory settings manager requires an explicit filename to persist data.
 
 ``History`` preserves repeated navigation visits independently of unique MRU
 recency. Bounds are checked before cursor changes. Deletion maps original visit

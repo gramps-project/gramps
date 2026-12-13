@@ -25,7 +25,7 @@ Unittest that tests person-specific filter rules
 import unittest
 from tempfile import TemporaryDirectory
 from typing import ClassVar
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from ...db import DbReadBase, DbTxn
 from ...db.utils import make_database
@@ -70,6 +70,7 @@ from ...utils.unittest import load_example_tree
 from ...lib.person import Person
 from ...lib.json_utils import remove_object
 
+from ...proxy.filter import FilterProxyDb
 from ...proxy.living import LivingProxyDb
 from ...proxy.private import PrivateProxyDb
 
@@ -288,6 +289,150 @@ class EvidenceProjectionTest(unittest.TestCase):
             self.db.add_person(self.person, transaction)
             self.db.add_person(self.secondary, transaction)
         self.public = PrivateProxyDb(self.db)
+
+    def test_filtered_ids_use_the_same_projection_as_handles(self) -> None:
+        """Nested filters must resolve public IDs without bypassing privacy."""
+        people = Mock()
+        people.apply.return_value = [self.person.handle]
+        selected = FilterProxyDb(self.public, person_filter=people)
+        for kind in (
+            "person",
+            "family",
+            "event",
+            "place",
+            "source",
+            "citation",
+            "media",
+            "repository",
+            "note",
+        ):
+            with self.subTest(kind=kind):
+                lookup = getattr(selected, f"get_{kind}_from_gramps_id")
+                by_handle = getattr(selected, f"get_{kind}_from_handle")
+                self.assertIsNone(lookup("Fictional missing ID"))
+                for handle in getattr(selected, f"get_{kind}_handles")():
+                    record = by_handle(handle)
+                    self.assertEqual(lookup(record.gramps_id).handle, record.handle)
+        for kind, hidden in (
+            ("person", self.secondary),
+            ("source", self.hidden),
+            ("citation", self.restricted),
+            ("note", self.private_note),
+        ):
+            with self.subTest(kind=kind):
+                self.assertIsNone(
+                    getattr(selected, f"get_{kind}_from_gramps_id")(hidden.gramps_id)
+                )
+                self.assertFalse(
+                    getattr(selected, f"has_{kind}_gramps_id")(hidden.gramps_id)
+                )
+
+    def test_filter_selection_cannot_expand_a_parent_view(self) -> None:
+        """Reject hidden or stale handles, including those returned by a filter."""
+        notes = Mock()
+        notes.apply.return_value = [self.public_note.handle, self.private_note.handle]
+        people = Mock()
+        people.apply.return_value = [self.person.handle, PersonHandle("stale")]
+        view = FilterProxyDb(self.public, person_filter=people, note_filter=notes)
+        self.assertEqual(view.get_number_of_people(), 1)
+        self.assertEqual(view.get_person_handles(), [self.person.handle])
+        self.assertEqual(view.get_number_of_notes(), 1)
+        self.assertEqual(view.get_note_handles(), [self.public_note.handle])
+        self.assertFalse(view.has_note_handle(self.private_note.handle))
+        self.assertFalse(view.has_person_handle(self.secondary.handle))
+        self.assertFalse(hasattr(view.iter_person_handles(), "add"))
+        notes.apply.return_value = [self.private_note.handle]
+        nested = FilterProxyDb(view, note_filter=notes)
+        self.assertEqual(nested.get_note_handles(), [])
+        self.assertEqual(nested.get_number_of_notes(), 0)
+
+    def test_filter_projects_home_person_and_backlinks(self) -> None:
+        """Home and backlink routes must hide excluded owners and references."""
+        with DbTxn("Fictional filtered links", self.db) as transaction:
+            self.person.add_note(self.public_note.handle)
+            self.db.commit_person(self.person, transaction)
+        self.db.set_default_person_handle(self.person.handle)
+        people = Mock()
+        people.apply.return_value = [self.person.handle]
+        notes = Mock()
+        notes.apply.return_value = []
+        view = FilterProxyDb(self.db, person_filter=people, note_filter=notes)
+        with self.subTest(route="home"):
+            home = view.get_default_person()
+            assert home is not None
+            self.assertEqual(home.handle, self.person.handle)
+            self.assertEqual(home.get_note_list(), [])
+            self.assertEqual(
+                self.db.get_person_from_handle(self.person.handle).get_note_list(),
+                [self.public_note.handle],
+            )
+        with self.subTest(route="owner"):
+            self.assertEqual(
+                list(view.find_backlink_handles(self.listing.handle, ["Person"])),
+                [("Person", self.person.handle)],
+            )
+        with self.subTest(route="target"):
+            self.assertEqual(
+                list(view.find_backlink_handles(self.public_note.handle)), []
+            )
+        with self.subTest(route="absent home"):
+            self.db.set_default_person_handle(self.secondary.handle)
+            self.assertIsNone(view.get_default_person())
+            self.assertIsNone(view.get_default_handle())
+
+    def test_filtered_event_positions_are_not_reassigned(self) -> None:
+        """An excluded vital event must not lend its position to another event."""
+        with DbTxn("Fictional vital events", self.db) as transaction:
+            refs = [EventRef() for _ in range(3)]
+            for link in refs:
+                link.ref = self.db.add_event(Event(), transaction)
+            self.person.set_event_ref_list(refs)
+            self.person.set_birth_ref(refs[0])
+            self.person.set_death_ref(refs[1])
+            self.db.commit_person(self.person, transaction)
+        events = Mock()
+        for missing in (0, 1, 2):
+            with self.subTest(missing=missing):
+                events.apply.return_value = [
+                    link.ref for index, link in enumerate(refs) if index != missing
+                ]
+                view = FilterProxyDb(self.db, event_filter=events)
+                person = view.get_person_from_handle(self.person.handle)
+                assert person is not None
+                birth = person.get_birth_ref()
+                death = person.get_death_ref()
+                self.assertEqual(
+                    birth.ref if birth else None, None if missing == 0 else refs[0].ref
+                )
+                self.assertEqual(
+                    death.ref if death else None, None if missing == 1 else refs[1].ref
+                )
+
+    def test_filtered_iteration_preserves_cached_originals(self) -> None:
+        """A restricted note must be absent on every path but remain in the parent."""
+        notes = Mock()
+        notes.apply.return_value = [self.public_note.handle]
+        view = FilterProxyDb(self.db, note_filter=notes)
+        with patch.object(self.db, "get_source_from_handle", return_value=self.visible):
+            source = view.get_source_from_handle(self.visible.handle)
+            assert source is not None
+            self.assertEqual(
+                source.reporef_list[0].get_note_list(), [self.public_note.handle]
+            )
+        with self.subTest(route="parent"):
+            self.assertEqual(
+                self.visible.reporef_list[0].get_note_list(),
+                [self.private_note.handle, self.public_note.handle],
+            )
+        with self.subTest(route="iterator"):
+            found = next(
+                source
+                for source in view.iter_sources()
+                if source.handle == self.visible.handle
+            )
+            self.assertEqual(
+                found.reporef_list[0].get_note_list(), [self.public_note.handle]
+            )
 
     def test_nested_iteration_and_backlinks_match_direct_lookups(self) -> None:
         """A private attachment must not imply that its owner has public evidence."""

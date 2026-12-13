@@ -8,6 +8,11 @@ on:
       - 'gramps/gen/plug/test/_manager_symlinks_test.py'
       - 'gramps/gen/db/**'
       - 'gramps/gen/dbstate.py'
+      - 'gramps/gen/config.py'
+      - 'gramps/gen/utils/configmanager.py'
+      - 'gramps/gen/recentfiles.py'
+      - 'gramps/gen/test/config_test.py'
+      - 'gramps/gen/test/recentfiles_test.py'
       - 'gramps/gen/mime/**'
       - 'gramps/gen/plug/_thumbnailer.py'
       - 'gramps/gen/utils/thumbnails.py'
@@ -95,6 +100,9 @@ jobs:
           cases.append('gramps.gen.lib.test.datadict_test.StorageContractTest')
           cases.extend([
               'gramps.gen.proxy.test.proxies_test.EvidenceProjectionTest',
+              'gramps.gen.test.config_test',
+              'gramps.gen.test.recentfiles_test.RecentFilesAtomicSaveTest',
+              'gramps.plugins.db.dbapi.test.db_test.HistoryIsolationTest',
               'gramps.gen.utils.test.file_test.FileTest.test_native_media_type_lookup',
               'gramps.gui.test.medialibrary_test.MediaLibraryTest.test_fresh_thumbnail_cache_and_parallel_reader',
               'gramps.gui.test.medialibrary_test.MediaLibraryTest.test_preview_cache_refuses_storage_and_empty_output',

@@ -67,14 +67,14 @@ class TestFamilyGetReferencedHandles(unittest.TestCase):
     def test_father_handle_included(self):
         """Father handle appears in get_referenced_handles."""
         fam = Family()
-        fam.set_father_handle("father-h1")
+        fam.set_father_handle(PersonHandle("father-h1"))
         result = fam.get_referenced_handles()
         self.assertIn(("Person", "father-h1"), result)
 
     def test_mother_handle_included(self):
         """Mother handle appears in get_referenced_handles."""
         fam = Family()
-        fam.set_mother_handle("mother-h1")
+        fam.set_mother_handle(PersonHandle("mother-h1"))
         result = fam.get_referenced_handles()
         self.assertIn(("Person", "mother-h1"), result)
 
@@ -97,8 +97,8 @@ class TestFamilyGetReferencedHandles(unittest.TestCase):
     def test_full_family_all_handles_included(self):
         """Father, mother, and children all appear in get_referenced_handles."""
         fam = Family()
-        fam.set_father_handle("father-h1")
-        fam.set_mother_handle("mother-h1")
+        fam.set_father_handle(PersonHandle("father-h1"))
+        fam.set_mother_handle(PersonHandle("mother-h1"))
         fam.add_child_ref(self._make_child_ref("child-h1"))
         fam.add_child_ref(self._make_child_ref("child-h2"))
         result = fam.get_referenced_handles()

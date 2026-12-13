@@ -38,9 +38,10 @@ from .. import Rule
 # Typing modules
 #
 # -------------------------------------------------------------------------
-from typing import Set
 from ....lib import Person
 from ....db import Database
+from ....types import PersonHandle
+from ....user import UserBase
 
 
 # -------------------------------------------------------------------------
@@ -55,11 +56,12 @@ class IsDefaultPerson(Rule):
     category = _("General filters")
     description = _("Matches the Home Person")
 
-    def prepare(self, db: Database, user):
-        self.selected_handles: Set[str] = set()
-        p: Person = db.get_default_person()
-        if p:
-            self.selected_handles.add(p.handle)
+    def prepare(self, db: Database, user: UserBase | None) -> None:
+        """Select nothing if the tree has no visible home person."""
+        self.selected_handles: set[PersonHandle] = set()
+        home = db.get_default_person()
+        if home and home.handle:
+            self.selected_handles.add(home.handle)
 
     def apply_to_one(self, db: Database, person: Person) -> bool:
         return person.handle in self.selected_handles

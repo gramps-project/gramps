@@ -636,7 +636,7 @@ class CheckIntegrity:
         self.replaced_photo: list[MediaHandle] = []
         self.removed_photo: list[MediaHandle] = []
         self.empty_family: list[FamilyGrampsID] = []
-        self.broken_links: list[tuple[PersonHandle, FamilyHandle]] = []
+        self.broken_links: list[tuple[PersonHandle | None, FamilyHandle]] = []
         self.duplicate_links: list[tuple[PersonHandle, FamilyHandle]] = []
         self.broken_parent_links: list[tuple[PersonHandle, FamilyHandle]] = []
         self.fam_rel: list[FamilyHandle] = []
@@ -1190,6 +1190,7 @@ class CheckIntegrity:
                 return
             # File is lost => remove all references and the object itself
 
+            handle: PrimaryObjectHandle
             for handle in self.db.get_person_handles(sort_handles=False):
                 person = self.db.get_person_from_handle(handle)
                 if person is None:
@@ -1624,6 +1625,7 @@ class CheckIntegrity:
         )
         logging.info("Looking for event problems")
 
+        key: PrimaryObjectHandle
         for key in self.db.get_person_handles(sort_handles=False):
             self.progress.step()
 
@@ -2040,6 +2042,7 @@ class CheckIntegrity:
         )
         logging.info("Looking for place reference problems")
 
+        key: PrimaryObjectHandle
         for key in llist:
             self.progress.step()
             none_handle = False
@@ -2170,6 +2173,7 @@ class CheckIntegrity:
         self.progress.set_pass(_("Looking for citation reference problems"), total)
         logging.info("Looking for citation reference problems")
 
+        handle: PrimaryObjectHandle
         for handle in self.db.get_person_handles():
             self.progress.step()
             person = self.db.get_person_from_handle(handle)
@@ -2338,6 +2342,7 @@ class CheckIntegrity:
         )
         logging.info("Looking for media object reference problems")
 
+        handle: PrimaryObjectHandle
         for handle in self.db.get_person_handles():
             self.progress.step()
             person = self.db.get_person_from_handle(handle)
@@ -2468,6 +2473,7 @@ class CheckIntegrity:
         self.progress.set_pass(_("Looking for note reference problems"), total)
         logging.info("Looking for note reference problems")
 
+        handle: PrimaryObjectHandle
         for handle in self.db.get_person_handles():
             self.progress.step()
             person = self.db.get_person_from_handle(handle)
@@ -2629,6 +2635,7 @@ class CheckIntegrity:
         self.progress.set_pass(_("Looking for tag reference problems"), total)
         logging.info("Looking for tag reference problems")
 
+        handle: PrimaryObjectHandle
         for handle in self.db.get_person_handles():
             self.progress.step()
             person = self.db.get_person_from_handle(handle)
@@ -3192,8 +3199,10 @@ class CheckIntegrity:
     def commit_tag(self, tag, trans, dummy):
         self.db.add_tag(tag, trans)
 
-    def _report_person(self, handle: PersonHandle, missing: str) -> str:
+    def _report_person(self, handle: PersonHandle | None, missing: str) -> str:
         """Do not confuse a filtered person with a deleted person."""
+        if not handle:
+            return missing
         try:
             person = self.db.get_person_from_handle(handle)
         except HandleError:

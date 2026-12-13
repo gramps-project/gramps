@@ -42,11 +42,15 @@ URL_EXPORT_START = URL_MANUAL_START + '#Export_into_Gramps_formats">'
 
 
 class DbException(Exception):
-    def __init__(self, value):
+    """Report a database operation that could not return a valid result."""
+
+    def __init__(self, value: str) -> None:
+        """Keep the diagnostic for the caller."""
         Exception.__init__(self)
         self.value = value
 
-    def __str__(self):
+    def __str__(self) -> str:
+        """Return the database diagnostic."""
         return self.value
 
 
