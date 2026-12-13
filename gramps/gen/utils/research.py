@@ -184,7 +184,13 @@ class SearchReview:
         """Prepare one private source and locator without asserting personal facts."""
         source = Source()
         source.set_privacy(True)
-        if hit.local_index:
+        if hit.record.provider == "GEDCOM":
+            source.set_title(_("Local GEDCOM snapshot · %s") % hit.title)
+            source.set_publication_info(
+                _("File compared locally %s; original sources not verified.")
+                % hit.retrieved
+            )
+        elif hit.local_index:
             source.set_title(
                 _("FreeBMD · civil registration index (www.freebmd.org.uk)")
             )

@@ -282,6 +282,34 @@ The service may receive the diagram even if the response is discarded. The
 provider describes a 24-hour link and up to seven days of storage. Only the
 mock transport was exercised; no live upload was made in development.
 
+Local GEDCOM review
+~~~~~~~~~~~~~~~~~~~
+
+``GedcomSearch(path, terms, names).load(cancelled)`` in
+``gramps.gen.utils.recordsearch`` uses an immutable selection of local names
+or an explicit search string. It runs on a bounded worker without a database
+or network client. The result is a ``SearchPage``; the normal review layer
+rechecks the selected person and tree revision before any decision or write.
+The preview is independent of the full GEDCOM importer. No media, note,
+source, relationship pointer or external URL is resolved.
+
+The reader accepts a single regular UTF-8 file (optional BOM) up to 8 MiB,
+250,000 lines, 8,192 characters per line and 4,096 subordinate lines per
+header or individual. Require a 5.5.1 header with UTF-8 declared or a 7.0
+header, a trailer and unique record identifiers. Invalid framing invalidates
+the entire preview, even after the first 50 matching individuals. This is a
+deliberate subset, not a general GEDCOM validator.
+
+Only direct names, birth and death dates and places enter the comparison.
+Skip recognised restriction and living flags, repeated vital events and
+unsupported continuations. Require a valid, unqualified Gregorian death year
+before the current year. Only explicit Gregorian dates yield comparable year
+intervals. Approximate birth dates remain text. A blank query requires a
+normalised exact name; otherwise all typed fragments must occur in a single
+name. The private locator identifies the exact bytes by SHA-256 and the
+individual by cross-reference. A changed file requires fresh decisions.
+Never treat the locator as a hyperlink or a verified primary source.
+
 Local registration index review
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -290,7 +318,8 @@ regular file on a worker. The desktop accepts one UTF-8 CSV or TSV, optional
 BOM, up to 256 KiB, 2–32 distinct headings and 1–50 complete result rows.
 These are desktop input limits, not a guarantee about every provider layout.
 The user supplies the file; there is no remote FreeBMD request or inferred
-column schema. A GEDCOM download belongs in the existing importer.
+column schema. Use the GEDCOM preview to compare names or the full importer
+in a separate tree to review an entire download.
 
 ``index.compare(name, given=None)`` takes zero-based column positions and
 returns a ``SearchPage``. A row identifier hashes the heading/value pairs.
@@ -302,6 +331,26 @@ text, not a URL. The selected file path is not part of the evidence.
 ``SearchReview.cite`` rechecks the active person and revision, then writes
 a private source, low-confidence citation and person link in one transaction.
 It neither verifies the underlying record nor infers a life event.
+
+Native export publication
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``staged_native_file`` stages ordinary XML and package files on the target
+volume. The writer closes the compressed stream before publication. A changed
+target or backup stops replacement. Only the ordinary export entry points
+request backup rotation; direct writes and service copies do not. The latter
+still require a fresh filename and a current review. Do not treat a sequence
+of two file replacements as a crash-atomic transaction.
+
+``_dna_counts`` verifies a connected proxy chain and checks counts on its
+open backing database without enumerating unfiltered records. Only two
+integer zeroes permit filtered output. Recheck after progress callbacks;
+buffer projected streams until that check succeeds. Keep the actual view for
+every other record and bookmark. ``MediaPathProxy`` is reserved for deliberate
+path remapping. Track only candidate bookmark pairs (type and handle) and
+grouping keys. Mark them when writing primary objects or individual surname
+elements, not by inspecting the underlying people. Keep the initial bookmark
+order. Unfiltered backups retain the complete lists, unused groupings and DNA.
 
 Evidence and private-data exclusion
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -434,18 +483,37 @@ queries. Never send restricted or private records to a public catalogue.
   thumbnail URLs and unrelated identifiers. Build the HTTPS document link
   locally. Never map creator names or publication dates to personal claims.
 
-For the following four methods only, pass a separate
+For the following six methods across five catalogues, pass a separate
 ``access=CatalogueKey(query.method, value)`` to ``search_records``.
 Use a key approved for that service and use case. Never include it in the
 query, an environment template, a saved profile or a diagnostic. The
 transport sends an unredirected header over HTTPS (``Authorization`` for
-DPLA, ``X-Api-Key`` for the others), refuses a different destination and
+DPLA, ``APIkey`` for Archives Portal Europe and ``X-Api-Key`` for the others),
+refuses a different destination and
 discards echoed keys. GTK masks the value and
 clears it on panel exit, cancellation, selection change or reset. A worker
 already in flight may hold its copy until the request ends. This is not a
 guarantee of secure memory erasure. No sign-up, key management, paid access
 or provider endorsement is implied. Tests intercept the transport; these
-four methods have not been tested against live accounts.
+six methods have not been tested against live accounts. A 429 response
+pauses all methods on that host, with no automatic retry.
+
+* ``ape_names`` and ``ape_records``: `Archives Portal Europe API explorer
+  <https://api.archivesportaleurope.net/ApeApi/>`__ and its `v5 definitions
+  <https://api.archivesportaleurope.net/ApeApi/swagger-ui/swagger.json>`__.
+  POST ``query``, zero-based ``startIndex`` and integer ``count`` (10) to
+  ``/ApeApi/services/search/eac-cpf`` or ``/ApeApi/services/search/ead``.
+  Both directions use ``application/vnd.ape-v5+json``. Check ``startIndex``,
+  ``totalResults``, ``totalPages`` and the corresponding ``eacSearchResults``
+  or ``eadSearchResults`` field. A page may be shorter than its requested
+  size. The two operations share a host throttle but not consent or keys.
+  Only unhighlighted ``nameEntries`` for ``entityType=person`` enter local
+  comparison. Never convert archival dates into life events. Require a
+  repository name or code and a stable identifier. Keep the EAC-CPF and EAD
+  references separate even when their internal IDs coincide. The portal
+  reference is plain text, not a public record URL. No full records, images
+  or downloads are requested. The public version endpoint was checked;
+  populated replies and access failures are simulated, not live searches.
 
 * ``trove``: `Trove API v3 <https://api.trove.nla.gov.au/v3/>`__, newspaper
   category only. Use the ``nextStart`` cursor, never a returned URL. Show the

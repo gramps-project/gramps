@@ -21,10 +21,19 @@
 win32locale provides l18n setup for the Microsoft Windows platform.
 """
 
-import os
+from __future__ import annotations
+
+from collections.abc import Container, Iterator
+from ctypes import CDLL, c_char_p, c_wchar_p
 import locale
-from ctypes import cdll
 import logging
+import os
+from pathlib import Path
+import sys
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .grampslocale import GrampsLocale
 
 LOG = logging.getLogger("." + __name__)
 LOG.propagate = True
@@ -36,15 +45,16 @@ LOG.propagate = True
 # get xgettext to include the string in gramps.pot; actual translation
 # is done in _get_language_string() below.
 # (The gramps officially-supported language list is ALL_LINGUAS in setup.py)
-def _(msgid):
+def _(msgid: str) -> str:
+    """Mark a language name for extraction before gettext is initialised."""
     return msgid
 
 
-_LOCALE_NAMES = {
+_LOCALE_NAMES: dict[str, tuple[str | None, str | None, str]] = {
     "ar": ("Arabic_Saudi Arabia", "1256", _("Arabic")),
     # Windows has no translation for Bashkir
     "ba": (None, None, _("Bashkir")),
-    "bg": ("Bulgrian_Bulgaria", "1251", _("Bulgarian")),
+    "bg": ("Bulgarian_Bulgaria", "1251", _("Bulgarian")),
     # Windows has no translation for Breton
     "br": (None, None, _("Breton")),
     "ca": ("Catalan_Spain", "1252", _("Catalan")),
@@ -99,126 +109,108 @@ _LOCALE_NAMES = {
 }
 
 
-def _check_mswin_locale(loc):
-    msloc = None
-    try:
-        msloc = _LOCALE_NAMES[loc[:5]][:2]
-        newloc = loc[:5]
-    except KeyError:
+def _check_mswin_locale(
+    loc: str | None,
+) -> tuple[str | None, tuple[str, str] | None]:
+    """Resolve a translation separately from its optional Windows locale."""
+    if not loc:
+        return None, None
+    code = loc.partition(".")[0].partition("@")[0].replace("-", "_")
+    language, _, region = code.partition("_")
+    language = language.lower()
+    code = f"{language}_{region.upper()}" if region else language
+    if language == "en" and region and code != "en_US":
+        code = "en_GB"
+    if code not in _LOCALE_NAMES:
+        code = language
+    if code not in _LOCALE_NAMES:
+        return None, None
+    name, encoding, _ = _LOCALE_NAMES[code]
+    return code, (name, encoding) if name and encoding else None
+
+
+def _check_mswin_locale_reverse(loc: str | None) -> tuple[str | None, str | None]:
+    """Accept Windows display names, POSIX codes and unset system locales."""
+    if not loc:
+        return None, None
+    language, _, region = loc.partition("_")
+    if language == "English" and region and region != "United States":
+        return "en_GB", "1252"
+    for code, (name, encoding, _) in _LOCALE_NAMES.items():
+        if loc == name:
+            return code, encoding
+    for code, (_, encoding, label) in _LOCALE_NAMES.items():
+        if language == label:
+            return code, encoding
+    resolved, native = _check_mswin_locale(loc)
+    return resolved, native[1] if native else None
+
+
+def _set_lang(glocale: GrampsLocale) -> None:
+    """Keep requested translations usable even without a matching CRT locale."""
+    lang, native = _check_mswin_locale(os.environ.get("LANG"))
+    if lang and native:
         try:
-            msloc = _LOCALE_NAMES[loc[:2]][:2]
-            newloc = loc[:2]
-        except KeyError:
-            # US English is the outlier, all other English locales want
-            # real English:
-            if loc[:2] == ("en") and loc[:5] != "en_US":
-                return ("en_GB", "1252")
-            return (None, None)
-    return (newloc, msloc)
-
-
-def _check_mswin_locale_reverse(loc):
-    lang, country = loc.split("_")
-    # US English is the outlier, all other English locales want real English:
-    if lang == "English" and country != "United States":
-        return ("en_GB", "1252")
-
-    for newloc, msloc in _LOCALE_NAMES.items():
-        if not msloc[0] is None and loc == msloc[0]:
-            return (newloc, msloc[1])
-
-    # Didn't get a full language-country match, find the first locale
-    # with the same language:
-    for newloc, msloc in _LOCALE_NAMES.items():
-        if loc == msloc[2] or lang == msloc[2]:
-            return (newloc, msloc[1])
-
-    return (None, None)
-
-
-def _set_lang(glocale):
-    if "LANG" in os.environ:
-        lang, loc = _check_mswin_locale(os.environ["LANG"])
-        if loc:
-            locale.setlocale(locale.LC_ALL, ".".join(loc))
-            glocale.lang = lang
-            glocale.encoding = loc[1]
+            locale.setlocale(locale.LC_ALL, ".".join(native))
+        except locale.Error:
+            LOG.debug("Windows does not support the %s locale", lang)
         else:
-            LOG.debug("%%LANG%% value %s not usable", os.environ["LANG"])
-    if not glocale.lang:
+            glocale.lang = lang
+            glocale.encoding = native[1]
+            return
+    if glocale.lang and not lang:
+        return
+    try:
         locale.setlocale(locale.LC_ALL, "")
-        pylang, pyenc = locale.getlocale()
-        # Sometimes getlocale returns a Microsoft locale code
-        lang, enc = _check_mswin_locale_reverse(pylang)
-        if not lang is None:
-            glocale.lang = lang
-            glocale.encoding = enc
-        else:  # and sometimes it returns a POSIX locale
-            lang, enc = _check_mswin_locale(pylang)
-            if not lang is None:
-                glocale.lang = lang
-                glocale.encoding = enc
-            else:
-                LOG.debug("No usable locale found in environment")
-
-    if not glocale.lang:
-        glocale.lang = "C"
-        glocale.encoding = "cp1252"
+        system_name, system_encoding = locale.getlocale()
+    except (locale.Error, ValueError):
+        system_name, system_encoding = None, None
+    system_lang, encoding = _check_mswin_locale_reverse(system_name)
+    glocale.lang = lang or system_lang or "C"
+    glocale.encoding = encoding or system_encoding or "cp1252"
 
 
-def _set_languages(glocale):
-    lang = None
-    if "LC_MESSAGES" in os.environ:
-        lang = glocale.check_available_translations(os.environ["LC_MESSAGES"])
-    if lang:
-        glocale.language = [lang]
-    else:
-        LOG.debug("No translation for %%LC_MESSAGES%% locale")
-    if "LANGUAGE" in os.environ:
-        language = [
-            x
-            for x in [
-                glocale.check_available_translations(l)
-                for l in os.environ["LANGUAGE"].split(":")
-            ]
-            if x
-        ]
-        if language:
-            glocale.language = language
-        else:
-            LOG.debug("No languages with translations found " "in %%LANGUAGES%%")
-    if not glocale.language:
+def _set_languages(glocale: GrampsLocale) -> None:
+    """Prefer an explicit translation list over the message locale."""
+    available = [
+        translation
+        for code in os.environ.get("LANGUAGE", "").split(":")
+        if code and (translation := glocale.check_available_translations(code))
+    ]
+    if available:
+        glocale.language = available
+    elif message := glocale.check_available_translations(os.environ.get("LC_MESSAGES")):
+        glocale.language = [message]
+    elif not glocale.language:
         glocale.language = [glocale.lang[:5]]
 
 
-def _set_collation(glocale, have_icu, icu_locales):
-    coll = None
-    if "COLLATION" in os.environ:
-        coll = os.environ["COLLATION"]
-        if have_icu:
-            if coll[:2] in icu_locales:
-                glocale.collation = coll
-            else:
-                glocale.collation = glocale.lang
-        else:
-            coll, loc = _check_mswin_locale(coll)
-            if not loc:
-                coll, loc = _check_mswin_locale(glocale.lang)
-                glocale.collation = ".".join(loc)
-                locale.setlocale(locale.LC_COLLATE, glocale.collation)
-    else:
-        if have_icu:
-            glocale.collation = glocale.lang
-        else:
-            coll, loc = _check_mswin_locale(glocale.lang)
-            if loc:
-                glocale.collation = ".".join(loc)
-            else:
-                glocale.collation = "C"
-                locale.setlocale(locale.LC_COLLATE, glocale.collation)
+def _set_collation(
+    glocale: GrampsLocale, have_icu: bool, icu_locales: Container[str] | None
+) -> None:
+    """Use a supported ICU or CRT sort order without changing the UI language."""
+    requested = os.environ.get("COLLATION", "")
+    if have_icu:
+        glocale.collation = glocale.lang
+        if requested and icu_locales and requested[:2] in icu_locales:
+            glocale.collation = requested
+        return
+    for code in dict.fromkeys((requested, glocale.lang, "C")):
+        _, native = _check_mswin_locale(code)
+        if not native and code != "C":
+            continue
+        collation = ".".join(native) if native else "C"
+        try:
+            locale.setlocale(locale.LC_COLLATE, collation)
+        except locale.Error:
+            continue
+        glocale.collation = collation
+        return
+    glocale.collation = None
 
 
-def _set_calendar(glocale):
+def _set_calendar(glocale: GrampsLocale) -> None:
+    """Use the requested calendar language when its translation is available."""
     # We can't import datahandler stuff or we'll get a circular
     # dependency, so we rely on the available translations list
     if "LC_TIME" in os.environ:
@@ -229,7 +221,9 @@ def _set_calendar(glocale):
         glocale.calendar = glocale.lang
 
 
-def win32_locale_init_from_env(glocale, have_icu, icu_locales):
+def win32_locale_init_from_env(
+    glocale: GrampsLocale, have_icu: bool, icu_locales: Container[str] | None
+) -> None:
     """
     The Windows implementation of Python ignores environment
     variables when setting the locale; it only pays attention to
@@ -244,19 +238,51 @@ def win32_locale_init_from_env(glocale, have_icu, icu_locales):
     _set_calendar(glocale)
 
 
-def win32_locale_bindtextdomain(localedomain, localedir):
-    """
-    Help routine for loading and setting up libintl attributes
-    Returns libintl
-    """
-    try:
-        libintl = cdll.LoadLibrary("libintl-8")
-        libintl.bindtextdomain(localedomain, localedir)
-        libintl.textdomain(localedomain)
-        libintl.bind_textdomain_codeset(localedomain, "UTF-8")
+def _intl_libraries() -> Iterator[Path]:
+    """Locate gettext within the application, GTK or UCRT runtime only."""
+    executable = Path(sys.executable).parent
+    directories = [executable / "runtime" / "lib", executable]
+    for prefix in (Path(sys.prefix), Path(sys.base_prefix)):
+        directories.extend((prefix / "Library" / "bin", prefix / "bin"))
+    for directory in dict.fromkeys(directories):
+        if not directory.is_absolute():
+            continue
+        for filename in ("libintl-8.dll", "intl-8.dll"):
+            library = directory / filename
+            try:
+                if library.is_file() and library.resolve(strict=True) == library:
+                    yield library
+            except (OSError, RuntimeError):
+                continue
 
-    except WindowsError:
-        LOG.warning(
-            "Localization library libintl not on %PATH%, "
-            "localization will be incomplete"
-        )
+
+def _bind_catalogue(library: CDLL, domain: bytes, directory: bytes) -> bool:
+    """Bind Unicode paths and UTF-8 messages with the GNU gettext C ABI."""
+    wide = getattr(library, "libintl_wbindtextdomain", None)
+    bind = wide or library.bindtextdomain
+    path_type = c_wchar_p if wide else c_char_p
+    bind.argtypes = [c_char_p, path_type]
+    bind.restype = path_type
+    codeset = library.bind_textdomain_codeset
+    codeset.argtypes = [c_char_p, c_char_p]
+    codeset.restype = c_char_p
+    select = library.textdomain
+    select.argtypes = [c_char_p]
+    select.restype = c_char_p
+    return bool(
+        bind(domain, directory.decode("utf-8") if wide else directory)
+        and codeset(domain, b"UTF-8")
+        and select(domain)
+    )
+
+
+def win32_locale_bindtextdomain(localedomain: bytes, localedir: bytes) -> None:
+    """Set up GtkBuilder translations without searching PATH or the working folder."""
+    for path in _intl_libraries():
+        try:
+            library = CDLL(str(path), winmode=0x900)
+            if _bind_catalogue(library, localedomain, localedir):
+                return
+        except (OSError, AttributeError, UnicodeError):
+            LOG.debug("Unable to initialise %s", path.name, exc_info=True)
+    LOG.warning("Windows gettext binding unavailable; localisation will be incomplete")

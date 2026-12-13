@@ -53,6 +53,7 @@ from gramps.gen.lib import (
     DNAAttribute,
     DNAMatch,
     DNATest,
+    Date,
     Event,
     EventRef,
     EventRoleType,
@@ -61,12 +62,14 @@ from gramps.gen.lib import (
     MediaRef,
     Note,
     Person,
+    Place,
     StyledText,
     StyledTextTag,
     StyledTextTagType,
+    Surname,
     Tag,
 )
-from gramps.gen.proxy import PrivateProxyDb
+from gramps.gen.proxy import FilterProxyDb, LivingProxyDb, PrivateProxyDb
 from gramps.gen.types import MediaHandle
 from gramps.plugins.db.dbapi.sqlite import SQLite
 from gramps.plugins.importer.importgedcom import importData as import_gedcom
@@ -77,7 +80,7 @@ from gramps.plugins.export.exportxml import XmlWriter
 # ------------------------
 # Gramps specific
 # ------------------------
-from .. import exportgedcom
+from .. import exportgedcom, exportpkg, exportxml
 
 
 # ------------------------------------------------------------
@@ -746,6 +749,255 @@ class PortableGedcomTest(unittest.TestCase):
         self.assertNotIn(hidden, ET.tostring(xml, encoding="unicode"))
         self.assertNotIn(hidden, self.filename.read_text(encoding="utf-8"))
         self.assertEqual(self.database.bookmarks.get(), [handle, hidden])
+
+    def test_filtered_xml_keeps_media_and_visible_bookmarks(self) -> None:
+        """Ordinary XML retains its native media root, paths and public bookmarks."""
+        self.add_media("portraits/Exemple.jpg")
+        hidden = Person()
+        hidden.set_privacy(True)
+        with DbTxn("Fictional XML selection", self.database) as transaction:
+            visible = self.database.add_person(Person(), transaction)
+            private = self.database.add_person(hidden, transaction)
+        self.database.bookmarks.append_list([visible, private])
+        self.database.dnatest_bookmarks.append("stale-dna")
+        view = PrivateProxyDb(PrivateProxyDb(self.database))
+        options = Mock(exchange=False)
+        options.get_filtered_database.return_value = view
+        target = self.destination / "tree.gramps"
+        backup = self.destination / "tree.gramps.bak"
+        target.write_bytes(b"previous")
+        backup.write_bytes(b"older")
+        for compress in (False, True):
+            with self.subTest(compress=compress):
+                previous = target.read_bytes()
+                options.get_use_compression.return_value = compress
+                self.assertTrue(
+                    exportxml.export_data(
+                        self.database, str(target), self.user, options
+                    )
+                )
+                self.assertEqual(backup.read_bytes(), previous)
+                data = target.read_bytes()
+                if compress:
+                    data = gzip.decompress(data)
+                xml = ET.fromstring(data)
+                self.assertEqual(xml.findtext(".//{*}mediapath"), str(self.source))
+                self.assertEqual(
+                    [item.get("src") for item in xml.findall(".//{*}file")],
+                    ["portraits/Exemple.jpg"],
+                )
+                self.assertEqual(
+                    [node.get("hlink") for node in xml.findall(".//{*}bookmark")],
+                    ["_" + visible],
+                )
+                self.assertNotIn(private.encode(), data)
+                self.assertNotIn(b"stale-dna", data)
+        self.assertEqual(self.database.bookmarks.get(), [visible, private])
+        self.assertEqual(self.database.dnatest_bookmarks.get(), ["stale-dna"])
+
+    def test_filtered_native_metadata_across_recovery_formats(self) -> None:
+        """Omitted people cannot survive as bookmarks or surname preferences."""
+        surnames = ("Visiblezz", "Omittedzz", "Privatezz", "Anotherzz")
+        handles = []
+        with DbTxn("Fictional surname groups", self.database) as transaction:
+            for surname in surnames:
+                person = Person()
+                person.set_privacy(surname == "Privatezz")
+                family_name = Surname()
+                family_name.set_surname(surname)
+                person.get_primary_name().add_surname(family_name)
+                handles.append(self.database.add_person(person, transaction))
+        for surname in surnames:
+            self.database.set_name_group_mapping(surname, "Group-" + surname)
+        self.database.set_name_group_mapping("Unusedzz", "Orphanzz")
+        self.database.bookmarks.append_list(handles[::-1])
+        private = PrivateProxyDb(self.database)
+        selection = Mock()
+        selection.apply.return_value = [handles[0], handles[3]]
+        view = FilterProxyDb(private, person_filter=selection)
+        options = Mock(exchange=False)
+        options.get_filtered_database.return_value = view
+        options.get_use_compression.return_value = False
+        target = self.destination / "selected.gramps"
+        self.assertTrue(
+            exportxml.export_data(self.database, str(target), self.user, options)
+        )
+        plain = ET.parse(target).getroot()
+        direct = self.destination / "restore.gpkg"
+        self.assertTrue(
+            exportpkg.writeData(self.database, str(direct), self.user, options)
+        )
+        package = self.package_xml(self.destination)
+        companion = self.package_xml(self.export(options))
+        bundle = self.destination / "selected.zip"
+        self.assertTrue(
+            exportgedcom.export_bundle_data(
+                self.database, str(bundle), self.user, options
+            )
+        )
+        with zipfile.ZipFile(bundle) as archive:
+            recovery = next(
+                name for name in archive.namelist() if name.endswith("/restore.gpkg")
+            )
+            with tarfile.open(fileobj=io.BytesIO(archive.read(recovery))) as nested:
+                stream = nested.extractfile("data.gramps")
+                assert stream is not None
+                with stream:
+                    zipped = ET.fromstring(gzip.decompress(stream.read()))
+        for xml in (plain, package, companion, zipped):
+            self.assertEqual(
+                [item.get("hlink") for item in xml.findall(".//{*}bookmark")],
+                ["_" + handles[3], "_" + handles[0]],
+            )
+            self.assertEqual(
+                {
+                    item.get("key"): item.get("value")
+                    for item in xml.findall(".//{*}map")
+                },
+                {"Visiblezz": "Group-Visiblezz", "Anotherzz": "Group-Anotherzz"},
+            )
+            text = ET.tostring(xml, encoding="unicode")
+            for omitted in (*handles[1:3], *surnames[1:3], "Unusedzz", "Orphanzz"):
+                self.assertNotIn(omitted, text)
+        for database, expected in (
+            (private, {"Visiblezz", "Omittedzz", "Anotherzz"}),
+            (self.database, {*surnames, "Unusedzz"}),
+        ):
+            with io.BytesIO() as output:
+                XmlWriter(database, self.user, 0, compress=0).write_handle(output)
+                xml = ET.fromstring(output.getvalue())
+            self.assertEqual(
+                {item.get("key") for item in xml.findall(".//{*}map")}, expected
+            )
+        self.assertEqual(self.database.bookmarks.get(), handles[::-1])
+        self.assertEqual(
+            self.database.get_name_group_mapping("Privatezz"), "Group-Privatezz"
+        )
+
+    def test_living_selection_keeps_only_written_bookmark_targets(self) -> None:
+        """Match bookmark type as well as handle for living and nested views."""
+        people = []
+        with DbTxn("Fictional birth events", self.database) as transaction:
+            for year in (1720, 2000):
+                event = Event()
+                event.set_type(EventType.BIRTH)
+                birth = Date()
+                birth.set_year(year)
+                event.set_date_object(birth)
+                reference = EventRef()
+                reference.set_reference_handle(
+                    self.database.add_event(event, transaction)
+                )
+                person = Person()
+                person.set_birth_ref(reference)
+                people.append(self.database.add_person(person, transaction))
+            place = self.database.add_place(Place(), transaction)
+        media = self.add_media("fictional.jpg")
+        self.database.bookmarks.append_list(people)
+        self.database.media_bookmarks.append(media)
+        self.database.place_bookmarks.append(place)
+        self.database.note_bookmarks.append(people[0])
+        for source in (self.database, PrivateProxyDb(self.database)):
+            view = LivingProxyDb(
+                source, LivingProxyDb.MODE_EXCLUDE_ALL, current_year=2026
+            )
+            with io.BytesIO() as output:
+                XmlWriter(view, self.user, 0, compress=0).write_handle(output)
+                document = ET.fromstring(output.getvalue())
+            destination = self.destination / "restore.gpkg"
+            self.assertTrue(
+                exportpkg.PackageWriter(view, str(destination), self.user).export()
+            )
+            for xml in (document, self.package_xml(self.destination)):
+                self.assertEqual(
+                    [item.get("handle") for item in xml.findall(".//{*}person")],
+                    ["_" + people[0]],
+                )
+                self.assertEqual(
+                    [
+                        (item.get("target"), item.get("hlink"))
+                        for item in xml.findall(".//{*}bookmark")
+                    ],
+                    [
+                        ("person", "_" + people[0]),
+                        ("place", "_" + place),
+                        ("media", "_" + media),
+                    ],
+                )
+        self.assertEqual(self.database.bookmarks.get(), people)
+        self.assertEqual(self.database.note_bookmarks.get(), [people[0]])
+
+    def test_filtered_xml_refuses_unsafe_views_and_late_dna(self) -> None:
+        """Invalid counts, detached views and mid-write changes leave no output."""
+        target = self.destination / "tree.gramps"
+        backup = self.destination / "tree.gramps.bak"
+        target.write_bytes(b"previous")
+        backup.write_bytes(b"older")
+        for counts in ([1], [None], [False], [-1], [NotImplementedError()], [0, 1]):
+            with self.subTest(counts=counts):
+                view = PrivateProxyDb(self.database)
+                writer = XmlWriter(view, self.user, 0)
+                output = io.BytesIO()
+                with (
+                    patch.object(self.database, "get_dnamatch_handles") as handles,
+                    patch.object(
+                        self.database, "get_number_of_dnamatches", side_effect=counts
+                    ) as counter,
+                ):
+                    self.assertFalse(writer.write(str(target), backup=True))
+                    counter.side_effect = counts
+                    with self.assertRaises(OSError):
+                        writer.write_handle(output)
+                    handles.assert_not_called()
+                self.assertEqual(output.getvalue(), b"")
+                self.assertEqual(target.read_bytes(), b"previous")
+                self.assertEqual(backup.read_bytes(), b"older")
+        view = PrivateProxyDb(self.database)
+        view.basedb = None
+        options = Mock(exchange=False)
+        options.get_filtered_database.return_value = view
+        for exporter in (exportxml.export_data, exportpkg.writeData):
+            self.assertFalse(exporter(self.database, str(target), self.user, options))
+        self.assertEqual(target.read_bytes(), b"previous")
+        self.assertEqual(backup.read_bytes(), b"older")
+        self.assertEqual(set(self.destination.iterdir()), {target, backup})
+
+    def test_native_failure_keeps_export_and_previous_backup(self) -> None:
+        """An interrupted write, backup or final replacement cannot rotate history."""
+        target = self.destination / "tree.gramps"
+        backup = self.destination / "tree.gramps.bak"
+        target.write_bytes(b"original")
+        backup.write_bytes(b"previous")
+        for exporter in (exportxml.export_data, exportpkg.writeData):
+            for step in (
+                "XmlWriter.write_metadata",
+                "shutil.copy2",
+                "replace_config_file",
+            ):
+                with (
+                    self.subTest(exporter=exporter.__name__, step=step),
+                    patch(f"{exportxml.__name__}.{step}", side_effect=OSError("full")),
+                ):
+                    self.assertFalse(exporter(self.database, str(target), self.user))
+                    self.assertEqual(target.read_bytes(), b"original")
+                    self.assertEqual(backup.read_bytes(), b"previous")
+                    self.assertEqual(set(self.destination.iterdir()), {target, backup})
+
+    def test_xml_standard_output_and_borrowed_handles(self) -> None:
+        """Stdout stays plain and never changes compression for subsequent writes."""
+        view = PrivateProxyDb(self.database)
+        for compress in (False, True):
+            writer = XmlWriter(view, self.user, 0, compress=compress)
+            with patch("sys.stdout", new_callable=io.StringIO) as stream:
+                self.assertTrue(writer.write("-"))
+                text = stream.getvalue()
+                self.assertTrue(text.startswith("<?xml"))
+            with io.BytesIO() as output:
+                self.assertTrue(writer.write_handle(output))
+                data = output.getvalue()
+                self.assertEqual(
+                    gzip.decompress(data) if compress else data, text.encode()
+                )
 
     def test_repeated_exports_preserve_previous_media(self) -> None:
         """Re-exporting uses a new companion and keeps previous copies intact."""

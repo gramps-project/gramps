@@ -54,6 +54,7 @@ from gramps.gen.utils.hints import HintHistory, HintSettings, assess_hint
 from gramps.gen.utils.recordsearch import (
     CatalogueKey,
     FreeBMDIndex,
+    GedcomSearch,
     SearchQuery,
     WikiRelatives,
     load_participants,
@@ -117,6 +118,39 @@ def gallica_page(count: int = 1, offset: int = 0, total: int = 1) -> bytes:
         <srw:records>{records}</srw:records>
         <srw:nextRecordPosition>{offset + count + 1}</srw:nextRecordPosition>
         </srw:searchRetrieveResponse>""".encode()
+
+
+def portal_page(method: str, offset: int = 0) -> dict[str, Any]:
+    """Build a fictional v5 authority or archival description page."""
+    common = {"id": "zz-101", "repository": "Fictionalzz Archive"}
+    if method == "ape_names":
+        key = "eacSearchResults"
+        row = {
+            **common,
+            "nameEntries": ["Zoë Fictionalzz", "Z. Fictionalzz", "Zoë Fictionalzz"],
+            "entityType": "person",
+            "recordId": "AUTH-7",
+            "existDates": "1890–1950",
+            "nameEntriesWithHighlighting": ["<em>ignored</em>"],
+        }
+    else:
+        key = "eadSearchResults"
+        row = {
+            **common,
+            "unitTitle": "Fictionalzz family registers",
+            "unitDate": "1850–1910",
+            "unitId": "BOX-82",
+            "docType": "Descriptive Unit",
+            "scopeContent": "Not part of this citation",
+        }
+    return {
+        "totalResults": offset + 1,
+        "totalPages": 1 + offset // 10,
+        "startIndex": offset,
+        key: [row],
+        "facetFields": {},
+        "facetDateFields": {},
+    }
 
 
 def dpla_page() -> dict[str, Any]:
@@ -199,6 +233,90 @@ def archive_document() -> dict[str, Any]:
 # -------------------------------------------------------------------------
 class RecordContractTest(unittest.TestCase):
     """Ensure catalogue responses cannot invent facts or disclose local metadata."""
+
+    def test_gedcom_local_projection(self) -> None:
+        """Compare names and explicit dates, never inferring restricted facts."""
+        with TemporaryDirectory() as folder:
+            path = Path(folder, "Not a source title.ged")
+            header = "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8\n"
+            eligible = (
+                "0 @I1@ INDI\n1 NAME Maë /Fictionalzz/\n1 NAME Alternative /Tester/\n"
+                "1 BIRT\n2 DATE ABT 1740\n2 PLAC Example\n1 DEAT Y\n2 DATE 29 FEB 1804\n"
+                "1 OBJE\n2 FILE https://example.invalid/not-followed\n1 NOTE not copied\n"
+            )
+            others = "".join(
+                f"0 @X{index}@ INDI\n1 NAME Maë /Fictionalzz/\n{fields}"
+                for index, fields in enumerate(
+                    (
+                        "1 DEAT\n2 DATE 1899\n1 RESN privacy\n",
+                        "1 DEAT\n2 DATE 1899\n1 _LIVING Y\n",
+                        "1 DEAT\n2 DATE 1899\n2 DATE 1900\n",
+                        "1 DEAT\n2 DATE 29 FEB 1900\n",
+                        "1 DEAT\n2 DATE 2035\n",
+                        "1 DEAT\n2 DATE AFT 1750\n",
+                        "1 DEAT\n2 DATE 1800\n1 BIRT\n2 DATE 1820\n",
+                        "1 DEAT Y\n",
+                        "1 BIRT\n2 DATE 1899\n",
+                    )
+                )
+            )
+            path.write_text(
+                header + eligible + others + "0 TRLR\n", encoding="utf-8-sig"
+            )
+            query = GedcomSearch(path, "", ("MAE\u0308 Fictionalzz",))
+            page = query.load(Event())
+            self.assertEqual(page.total, 1)
+            (hit,) = page.hits
+            self.assertTrue(hit.local_index)
+            self.assertEqual(
+                hit.record.names, ("Maë Fictionalzz", "Alternative Tester")
+            )
+            self.assertEqual(hit.record.facts[0].value, "ABT 1740")
+            self.assertIsNone(hit.record.facts[0].years)
+            self.assertEqual(hit.record.facts[2].years, (1804, 1804))
+            self.assertNotIn(str(path), repr(query))
+            self.assertNotIn(path.name, repr(hit))
+            self.assertNotIn("https:", repr(hit))
+            self.assertNotIn("not copied", repr(hit))
+            self.assertTrue(hit.locator.endswith("@I1@"))
+            self.assertEqual(replace(query, terms="tester alt").load(Event()).total, 1)
+            self.assertEqual(replace(query, terms="tester maë").load(Event()).total, 0)
+            path.write_text(header + eligible + "0 TRLR\n", encoding="utf-8")
+            self.assertNotEqual(query.load(Event()).hits[0].locator, hit.locator)
+
+    def test_gedcom_rejects_partial_or_ambiguous_files(self) -> None:
+        """Invalidate the whole preview for unsafe snapshots, even beyond row 50."""
+        with TemporaryDirectory() as folder:
+            path = Path(folder, "fictional.ged")
+            query = GedcomSearch(path, "tester", ())
+            header = b"0 HEAD\n1 GEDC\n2 VERS 7.0\n"
+            people = b"".join(
+                f"0 @I{number}@ INDI\n1 NAME /Tester/\n1 DEAT\n2 DATE 1801\n".encode()
+                for number in range(55)
+            )
+            complete = header + people + b"0 TRLR\n"
+            path.write_bytes(complete)
+            page = query.load(Event())
+            self.assertEqual((page.total, len(page.hits)), (55, 50))
+            cancelled = Event()
+            cancelled.set()
+            with self.assertRaises(ValidationError):
+                query.load(cancelled)
+            with self.assertRaises(ValidationError):
+                replace(query, terms="").load(Event())
+            for data in (
+                header + people,
+                header + people + b"0 @I1@ INDI\n0 TRLR\n",
+                complete + b"0 TRLR\n",
+                header + b"1 CHAR ANSEL\n0 TRLR\n",
+                header + b"1 NOTE \xff\n0 TRLR\n",
+                header + b"0 @A@ INDI\n2 NAME Unattached\n0 TRLR\n",
+                b"0 HEAD\n0 TRLR\n",
+                b"PK\x03\x04",
+            ):
+                path.write_bytes(data)
+                with self.assertRaises(ValidationError):
+                    query.load(Event())
 
     def test_index_downloads_only_compare_mapped_names(self) -> None:
         """Keep registration periods and district names out of personal claims."""
@@ -394,6 +512,169 @@ class RecordContractTest(unittest.TestCase):
                     )
                 self.assertNotIn(access.value, str(failure.exception))
                 builder.return_value.open.assert_called_once()
+
+    def test_portal_sends_only_approved_v5_fields(self) -> None:
+        """Keep the key outside URLs and POST bodies, with a fixed destination."""
+        media = "application/vnd.ape-v5+json"
+        for method, endpoint in (("ape_names", "eac-cpf"), ("ape_records", "ead")):
+            with (
+                self.subTest(method=method),
+                patch.dict(recordsearch._NEXT, {}, clear=True),
+                patch.object(recordsearch, "build_opener") as builder,
+            ):
+                transport = builder.return_value.open
+                reply = transport.return_value.__enter__.return_value
+                reply.status = 200
+                reply.getheader.side_effect = {
+                    "Content-Type": media + "; charset=UTF-8"
+                }.get
+                body = portal_page(method, 10)
+                reply.read1.side_effect = [json.dumps(body).encode(), b""]
+                access = CatalogueKey(method, "fictional-key")
+                query = SearchQuery(method, "Fictionalzz & Zoë")
+                result = search_records(query, 10, Event(), access=access)
+                transport.assert_called_once()
+                request = transport.call_args.args[0]
+                self.assertEqual(request.get_method(), "POST")
+                self.assertEqual(
+                    request.full_url,
+                    "https://api.archivesportaleurope.net/ApeApi/services/search/"
+                    + endpoint,
+                )
+                self.assertEqual(request.get_header("Accept"), media)
+                self.assertEqual(request.get_header("Content-type"), media)
+                self.assertEqual(request.unredirected_hdrs, {"Apikey": access.value})
+                self.assertNotIn(access.value, request.headers.values())
+                self.assertEqual(
+                    json.loads(request.data),
+                    {"query": query.terms, "count": 10, "startIndex": 10},
+                )
+                self.assertNotIn(access.value, repr((access, query, result)))
+                self.assertEqual(result.total, 11)
+                self.assertIsNone(result.next_offset)
+                self.assertEqual(len(result.hits), 1)
+
+    def test_portal_identifiers_and_attribution(self) -> None:
+        """Keep people, families, organisations and document dates distinct."""
+        names = portal_page("ape_names")
+        entry = names["eacSearchResults"][0]
+        authority = parse_page("ape_names", names).hits[0]
+        self.assertEqual(authority.locator, "APE EAC-CPF:zz-101")
+        self.assertEqual(authority.record.names, ("Zoë Fictionalzz", "Z. Fictionalzz"))
+        self.assertIn("AUTH-7", authority.title)
+        self.assertNotIn("ignored", repr(authority))
+        self.assertFalse(authority.record.facts)
+        for entity in ("family", "company", None):
+            entry["entityType"] = entity
+            self.assertFalse(parse_page("ape_names", names).hits[0].record.names)
+        records = portal_page("ape_records")
+        document = parse_page("ape_records", records).hits[0]
+        self.assertEqual(document.locator, "APE EAD:zz-101")
+        self.assertFalse(authority.cites(document.locator))
+        self.assertTrue(document.portal_reference)
+        self.assertIn("BOX-82", document.title)
+        self.assertIn("Fictionalzz Archive", document.title)
+        self.assertNotIn("Not part", document.title)
+        self.assertFalse(document.record.names or document.record.facts)
+        self.assertFalse(document.local_index or document.archive_key)
+
+    def test_portal_pages_and_omissions(self) -> None:
+        """Reject wrong offsets, crossed schemas and malformed references."""
+        body = portal_page("ape_names")
+        row = body["eacSearchResults"][0]
+        body["eacSearchResults"].extend(
+            [
+                row,
+                {**row, "id": "https://invalid.example"},
+                {**row, "id": "2", "repository": ""},
+                {**row, "id": "3", "nameEntries": "untyped"},
+                {**row, "id": "4", "nameEntries": ["\u202e"]},
+                {**row, "id": "5", "nameEntries": []},
+            ]
+        )
+        body.update(totalResults=11, totalPages=2)
+        page = parse_page("ape_names", body)
+        self.assertEqual((len(page.hits), page.omitted, page.next_offset), (1, 6, 10))
+        invalid_pages: tuple[dict[str, object], ...] = (
+            {"startIndex": 10},
+            {"totalPages": False},
+            {"totalResults": 5},
+            {"eadSearchResults": []},
+            {"eacSearchResults": []},
+            {"eacSearchResults": [row] * 11},
+            {"error": "Access refused"},
+        )
+        for changes in invalid_pages:
+            with self.subTest(changes=changes), self.assertRaises(ValidationError):
+                parse_page("ape_names", {**body, **changes})
+        with self.assertRaises(ValidationError):
+            parse_page("ape_records", body)
+        body.update(totalResults=0, totalPages=0, eacSearchResults=[])
+        self.assertFalse(parse_page("ape_names", body).hits)
+
+    def test_portal_key_isolation_and_rate_limit(self) -> None:
+        """Never reuse a key across scopes or bypass a host-wide rate limit."""
+        key = CatalogueKey("ape_names", "fictional-key")
+        other = CatalogueKey("ape_records", key.value)
+        with (
+            patch.dict(recordsearch._NEXT, {}, clear=True),
+            patch.object(recordsearch, "build_opener") as builder,
+            patch.object(recordsearch, "monotonic", return_value=100.0),
+        ):
+            query = SearchQuery("ape_names", "Fictionalzz")
+            for value, access in (
+                (query, None),
+                (query, other),
+                (replace(query, terms=key.value), key),
+                (replace(query, birth="1890"), key),
+                (replace(query, index="dc.title"), key),
+            ):
+                with self.assertRaises(ValidationError):
+                    search_records(value, 0, Event(), access=access)
+            builder.assert_not_called()
+            transport = builder.return_value.open
+            reply = transport.return_value.__enter__.return_value
+            reply.status = 429
+            reply.getheader.side_effect = {"Retry-After": "180"}.get
+            for credential in (key, other):
+                with self.assertRaises(ValidationError):
+                    search_records(
+                        replace(query, method=credential.method),
+                        0,
+                        Event(),
+                        access=credential,
+                    )
+            self.assertEqual(recordsearch._NEXT["api.archivesportaleurope.net"], 280.0)
+            transport.assert_called_once()
+            reply.read1.assert_not_called()
+
+    def test_portal_refuses_unsafe_responses(self) -> None:
+        """Fail closed on redirects, denial, key echoes or a changed API version."""
+        key = CatalogueKey("ape_names", "fictional-key")
+        media = "application/vnd.ape-v5+json"
+        for status, content in (
+            (302, media),
+            (403, media),
+            (200, media),
+            (200, "text/html"),
+        ):
+            with (
+                self.subTest(status=status, content=content),
+                patch.dict(recordsearch._NEXT, {}, clear=True),
+                patch.object(recordsearch, "build_opener") as builder,
+            ):
+                reply = builder.return_value.open.return_value.__enter__.return_value
+                reply.status = status
+                reply.getheader.side_effect = {"Content-Type": content}.get
+                payload = {**portal_page(key.method), "reflected": key.value}
+                reply.read1.side_effect = [json.dumps(payload).encode(), b""]
+                with self.assertRaises(ValidationError) as failure:
+                    search_records(
+                        SearchQuery(key.method, "Example"), 0, Event(), access=key
+                    )
+                self.assertNotIn(key.value, str(failure.exception))
+                if status != 200 or content != media:
+                    reply.read1.assert_not_called()
 
     def test_gallica_uses_one_public_sru_request(self) -> None:
         """Inspect the fixed gateway, index, quota and document projection."""

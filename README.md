@@ -107,6 +107,36 @@ records. They omit the researcher's header details. Use a new filename and
 inspect the result: notes and citations may still mention living people.
 The ordinary **Export** command remains available for backups and custom scope.
 
+For a native XML or package backup, use an **unfiltered** export to preserve
+DNA tests and matches. A filtered export stops if the tree contains DNA or
+Gramps cannot check it. Ordinary XML keeps the selected media paths; it does
+not copy the files. When replacing a file through **Export**, Gramps finishes
+writing the new copy before rotating the previous file to `.bak`. Protect that
+backup too: it can contain data excluded from the new export.
+
+Filtered native exports keep bookmarks only for records actually written and
+surname groupings only for surnames present in the copy. This also applies to
+`restore.gpkg` in GEDCOM companion folders and ZIP files. If you prepared an
+older filtered copy, recreate it before sharing rather than assuming that
+omitting a person also removed their metadata.
+
+To check a downloaded tree without importing it, select a person and choose
+**Connections → Record search → GEDCOM · compare a local tree**. You can also
+choose **Compare local GEDCOM** from a service with an import button.
+
+1. Leave the field blank to match a primary or alternative name, ignoring
+   case and spacing. To search for variations, type parts of one name. You
+   can use this second option without a selected person.
+2. Choose a local, uncompressed UTF-8 GEDCOM 5.5.1 or 7.0 file up to 8 MiB.
+   Gramps screens the first 50 eligible matches in file order. It requires
+   an explicit death date before this year and skips recognised restrictions
+   and ambiguous entries. A missing result does not establish that the person
+   is absent. The preview is not a privacy audit or a full import.
+3. Compare names, dates and places. Reject, ignore, defer or reopen a lead
+   locally. After review, add a private citation to retain the file's SHA-256
+   fingerprint and record ID. Keep the original file to find the record again.
+   No file path, people, events or media are imported, and nothing is uploaded.
+
 For **Family Echo**, select a person and choose **Preview locally** to see
 the exact GEDCOM for a small diagram. It can include the person, birth
 parents and grandparents, using only the main parental families. The
@@ -145,14 +175,23 @@ wheel extra supplies `lxml`. On Windows, use the GTK distribution's `lxml`
 with libxml2 2.15.4 or newer. If the parser is missing or unsuitable, Gramps
 offers a link to the Gallica home page instead of sending your search.
 
-**Trove**, **Europeana**, **DPLA** and the **US National Archives** each need a
-separate API key. Select **API access and terms** to check the provider's
+**Trove**, **Europeana**, **DPLA**, **Archives Portal Europe** and the
+**US National Archives** each need a separate API key. Select **API access
+and terms** to check the provider's
 requirements. Use your own approved key in the masked field, never a password
 or a key in the search box. Each page you request may use your quota. Gramps
 does not save the key to the tree, preferences or a file. **Clear search**,
 changing service or selection, or leaving the search panel clears the field.
 The provider may retain requests. These searches do not sign in to a website,
 download scans or change a remote record.
+
+For **Archives Portal Europe**, choose **Search records** for archival
+descriptions or **Search names** for people, families and organisations.
+Only names explicitly listed for a person enter the comparison. A register's
+date range is not a person's lifespan. Check the holding archive and its
+reference in the portal. **Open Archives Portal Europe** opens the home page,
+not an individual listing. Adding a private citation saves the listing title
+and portal reference, not new facts or a copy of the document.
 
 Trove shows newspaper and gazette listings. An issue date is not a birth,
 marriage or death date. A private Trove citation records the article reference
@@ -220,6 +259,9 @@ flowchart TD
     subgraph Catalogue review
         File[Local FreeBMD CSV or TSV] --> Columns[Choose name columns]
         Columns --> Current
+        Download[Local GEDCOM] --> Eligible[Check format, restrictions and death date]
+        Eligible --> Names[Match selected names or typed fragments locally]
+        Names --> Current
         Terms[Manual terms and destination] --> ConsentSearch{Send this page?}
         Branch[Selected public branch] --> Diagram[Local GEDCOM preview]
         Diagram --> Confirm{Permitted and reviewed?}
@@ -227,6 +269,8 @@ flowchart TD
         ConsentSearch -->|Yes| Worker[Bounded request to selected provider]
         Worker -->|Gallica| MetadataOnly[Check XML and document identifiers]
         MetadataOnly --> Current
+        Worker -->|Archives Portal Europe| Portal[Separate personal names from archive descriptions]
+        Portal --> Current
         Worker --> Current{Same person and tree revision?}
         Current -->|No| Discard[Discard reply]
         Current -->|Yes| Compare[Compare on the desktop]

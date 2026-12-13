@@ -34,13 +34,18 @@ Gramps' XML file format.
 # Standard python modules
 #
 # -------------------------------------------------------------------------
-import time
-import shutil
-import os
 import codecs
+from collections.abc import Iterator
+from contextlib import contextmanager
+from io import TextIOBase
+import os
 from pathlib import PureWindowsPath
+import shutil
+import stat
+import sys
 import tempfile
-from typing import Any
+import time
+from typing import IO, Any
 from xml.sax.saxutils import escape
 
 # ------------------------------------------------------------------------
@@ -68,14 +73,19 @@ from gramps.gen.lib import (
     DNATestType,
     Media,
     Person,
+    PrimaryObject,
     Researcher,
+    Surname,
 )
 from gramps.gen.updatecallback import UpdateCallback
 from gramps.gen.db.exceptions import DbWriteFailure
 from gramps.gen.db.base import DbReadBase
-from gramps.gen.db.bookmarks import DbBookmarks
 from gramps.gen.proxy.proxybase import ProxyDbBase
-from gramps.gen.types import MediaHandle
+from gramps.gen.types import MediaHandle, PrimaryObjectHandle
+from gramps.gen.utils.configmanager import (
+    preserve_config_permissions,
+    replace_config_file,
+)
 from gramps.version import VERSION
 from gramps.gen.constfunc import win
 from gramps.gui.plug.export import WriterOptionBox, WriterOptionBoxWithCompression
@@ -96,6 +106,111 @@ except:
 
 # table for skipping control chars from XML except 09, 0A, 0D
 strip_dict = dict.fromkeys(list(range(9)) + list(range(11, 13)) + list(range(14, 32)))
+_BOOKMARK_TARGETS = {"placeobj": "place", "object": "media"}
+
+
+def _dna_counts(database: DbReadBase) -> tuple[int, int]:
+    """Allow a projection only when its attached tree verifiably has no DNA."""
+    source = database
+    filtered = isinstance(database, ProxyDbBase)
+    try:
+        if isinstance(database, ProxyDbBase):
+            master = database.basedb
+            seen: set[int] = set()
+            while isinstance(source, ProxyDbBase):
+                if id(source) in seen or source.basedb is not master:
+                    raise OSError(_("Cannot verify DNA filtering for this export."))
+                seen.add(id(source))
+                source = source.db
+            if source is None or source is not master or not source.is_open():
+                raise OSError(_("Cannot verify DNA filtering for this export."))
+        counts = source.get_number_of_dnatests(), source.get_number_of_dnamatches()
+    except (AttributeError, NotImplementedError, TypeError) as error:
+        raise OSError(_("Cannot verify DNA filtering for this export.")) from error
+    if any(type(count) is not int or count < 0 for count in counts):
+        raise OSError(_("Cannot verify DNA filtering for this export."))
+    if filtered and any(counts):
+        raise OSError(
+            _(
+                "Filtered native recovery is not yet supported for trees "
+                "containing DNA tests or DNA matches."
+            )
+        )
+    return counts
+
+
+def _destination_state(path: str) -> tuple[int, ...] | None:
+    """Reject redirects and remember the regular file reviewed for replacement."""
+    try:
+        info = os.lstat(path)
+    except FileNotFoundError:
+        return None
+    if (
+        not stat.S_ISREG(info.st_mode)
+        or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        or not os.access(path, os.W_OK)
+    ):
+        raise OSError(_("Select a writable regular file: %s") % path)
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+@contextmanager
+def staged_native_file(filename: str, backup: bool = False) -> Iterator[str]:
+    """Publish a complete native export and rotate its optional backup on success."""
+    target = os.path.abspath(filename)
+    previous = _destination_state(target)
+    backup_path = target + ".bak"
+    rotate = backup and previous is not None
+    prior_backup = _destination_state(backup_path) if rotate else None
+    folder = tempfile.mkdtemp(prefix=".gramps-export-", dir=os.path.dirname(target))
+    staged = os.path.join(folder, "output")
+    snapshot = os.path.join(folder, "snapshot")
+    saved = os.path.join(folder, "previous-backup")
+    try:
+        os.close(os.open(staged, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        preserve_config_permissions(staged, target)
+        yield staged
+        if _destination_state(target) != previous:
+            raise OSError(
+                _("The destination changed during export. Choose a new file.")
+            )
+        if not rotate:
+            replace_config_file(staged, target)
+            return
+        os.close(os.open(snapshot, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        preserve_config_permissions(snapshot, target)
+        shutil.copy2(target, snapshot)
+        if (
+            _destination_state(target) != previous
+            or _destination_state(backup_path) != prior_backup
+        ):
+            raise OSError(_("The destination or its backup changed during export."))
+        if prior_backup is not None:
+            os.replace(backup_path, saved)
+        try:
+            os.replace(snapshot, backup_path)
+            replace_config_file(staged, target)
+        except BaseException:
+            if prior_backup is not None:
+                try:
+                    os.replace(saved, backup_path)
+                except OSError as error:
+                    raise OSError(
+                        _("The previous backup is retained in %s.") % saved
+                    ) from error
+            elif not os.path.exists(snapshot):
+                os.unlink(backup_path)
+            raise
+        if prior_backup is not None:
+            os.unlink(saved)
+    finally:
+        for path in (staged, snapshot):
+            try:
+                os.unlink(path)
+            except FileNotFoundError:
+                pass
+        if not os.path.exists(saved):
+            os.rmdir(folder)
 
 
 # -------------------------------------------------------------------------
@@ -112,36 +227,8 @@ class MediaPathProxy:
         """
         self.db = database
         self.paths = paths
-        self._check_filtered_dna()
         if isinstance(database, ProxyDbBase):
-            self.dnatest_bookmarks = DbBookmarks()
-            self.dnamatch_bookmarks = DbBookmarks()
-        else:
-            self.dnatest_bookmarks = database.get_dnatest_bookmarks()
-            self.dnamatch_bookmarks = database.get_dnamatch_bookmarks()
-
-    def _check_filtered_dna(self) -> None:
-        """Fail closed while database proxies do not implement DNA filtering."""
-        if isinstance(self.db, ProxyDbBase):
-            database = self.db.basedb
-            if database is None:
-                raise OSError(_("Cannot verify DNA filtering for this export."))
-            try:
-                counts = (
-                    database.get_number_of_dnatests(),
-                    database.get_number_of_dnamatches(),
-                )
-            except (AttributeError, NotImplementedError) as error:
-                raise OSError(
-                    _("Cannot verify DNA filtering for this export.")
-                ) from error
-            if any(type(count) is not int or count != 0 for count in counts):
-                raise OSError(
-                    _(
-                        "Filtered native recovery is not yet supported for trees "
-                        "containing DNA tests or DNA matches."
-                    )
-                )
+            _dna_counts(database)
 
     def __getattr__(self, name: str) -> Any:
         """Forward unchanged native APIs to the selected database."""
@@ -159,30 +246,6 @@ class MediaPathProxy:
     def get_mediapath(self) -> str:
         """Resolve packaged media relative to the package."""
         return ""
-
-    def get_number_of_dnatests(self) -> int:
-        """Count native DNA tests, allowing filtered export only when absent."""
-        self._check_filtered_dna()
-        return (
-            0 if isinstance(self.db, ProxyDbBase) else self.db.get_number_of_dnatests()
-        )
-
-    def get_number_of_dnamatches(self) -> int:
-        """Count native DNA matches, allowing filtered export only when absent."""
-        self._check_filtered_dna()
-        return (
-            0
-            if isinstance(self.db, ProxyDbBase)
-            else self.db.get_number_of_dnamatches()
-        )
-
-    def get_dnatest_bookmarks(self) -> DbBookmarks:
-        """Return bookmarks belonging to the supported DNA export view."""
-        return self.dnatest_bookmarks
-
-    def get_dnamatch_bookmarks(self) -> DbBookmarks:
-        """Return bookmarks belonging to the supported DNA export view."""
-        return self.dnamatch_bookmarks
 
 
 def escxml(d):
@@ -210,7 +273,14 @@ class GrampsXmlWriter(UpdateCallback):
     Writes a database to the XML file.
     """
 
-    def __init__(self, db, strip_photos=0, compress=1, version="unknown", user=None):
+    def __init__(
+        self,
+        db: DbReadBase | MediaPathProxy,
+        strip_photos: int = 0,
+        compress: int = 1,
+        version: str = "unknown",
+        user: Any = None,
+    ) -> None:
         """
         Initialize, but does not write, an XML file.
 
@@ -223,112 +293,73 @@ class GrampsXmlWriter(UpdateCallback):
         """
         UpdateCallback.__init__(self, user.callback)
         self.user = user
-        self.compress = compress
-        if not _gzip_ok:
-            self.compress = False
+        self.compress = bool(compress and _gzip_ok)
         self.db = db
+        self._bookmark_links: list[tuple[str, PrimaryObjectHandle]] = []
+        self._visible_links: dict[tuple[str, PrimaryObjectHandle], bool] = {}
+        self._visible_groups: dict[str, bool] = {}
         self.strip_photos = strip_photos
         self.exchange = False
         self.version = version
 
         self.status = None
 
-    def write(self, filename):
-        """
-        Write the database to the specified file.
-        """
-        if filename == "-":
-            import sys
+    @property
+    def selected_database(self) -> DbReadBase:
+        """Remove only the packaging adapter, never a privacy or selection filter."""
+        return self.db.db if isinstance(self.db, MediaPathProxy) else self.db
 
-            try:
-                g = sys.stdout.buffer
-            except:
-                g = sys.stdout
-            self.compress = False
-        else:
-            base = os.path.dirname(filename)
-            if os.path.isdir(base):
-                if not os.access(base, os.W_OK) or not os.access(base, os.R_OK):
-                    raise DbWriteFailure(
-                        _("Failure writing %s") % filename,
-                        _(
-                            "The database cannot be saved because you do "
-                            "not have permission to write to the directory. "
-                            "Please make sure you have write access to the "
-                            "directory and try again."
-                        ),
-                    )
-                    return 0
+    def write(self, filename: str, *, backup: bool = False) -> int:
+        """Write plain XML to stdout or stage a complete, optionally compressed file."""
+        try:
+            if filename == "-":
+                stream = getattr(sys.stdout, "buffer", sys.stdout)
+                with tempfile.SpooledTemporaryFile(max_size=8 << 20) as output:
+                    self._write_stream(output, False)
+                    output.seek(0)
+                    if isinstance(stream, TextIOBase):
+                        shutil.copyfileobj(codecs.getreader("utf8")(output), stream)
+                    else:
+                        shutil.copyfileobj(output, stream)
             else:
-                raise DbWriteFailure(
-                    _("No directory"),
-                    _(
-                        "There is no directory %s.\n\n"
-                        "Please select another directory "
-                        "or create it."
-                    )
-                    % base,
-                )
-                return 0
-
-            if os.path.exists(filename):
-                if not os.access(filename, os.W_OK):
-                    raise DbWriteFailure(
-                        _("Failure writing %s") % filename,
-                        _(
-                            "The database cannot be saved because you do "
-                            "not have permission to write to the file. "
-                            "Please make sure you have write access to the "
-                            "file and try again."
-                        ),
-                    )
-                    return 0
-
-            self.fileroot = os.path.dirname(filename)
-            try:
-                if self.compress and _gzip_ok:
-                    try:
-                        g = gzip.open(filename, "wb")
-                    except:
-                        g = open(filename, "wb")
-                else:
-                    g = open(filename, "wb")
-            except IOError as msg:
-                LOG.warning(str(msg))
-                raise DbWriteFailure(_("Failure writing %s") % filename, str(msg))
-                return 0
-
-        self.g = codecs.getwriter("utf8")(g)
-
-        try:
-            self.write_xml_data()
-        finally:
-            if filename != "-":
-                g.close()
+                self.fileroot = os.path.dirname(filename)
+                with staged_native_file(filename, backup) as staged:
+                    with open(staged, "wb") as handle:
+                        self._write_stream(handle, self.compress)
+                        handle.flush()
+                        os.fsync(handle.fileno())
+        except OSError as error:
+            raise DbWriteFailure(
+                _("Failure writing %s") % filename, str(error)
+            ) from error
         return 1
 
-    def write_handle(self, handle):
-        """
-        Write the database to the specified file handle.
-        """
-
-        if self.compress and _gzip_ok:
-            try:
-                g = gzip.GzipFile(mode="wb", fileobj=handle)
-            except:
-                g = handle
+    def write_handle(self, handle: IO[bytes]) -> int:
+        """Leave the caller's stream open and never emit an unverified projection."""
+        if isinstance(self.selected_database, ProxyDbBase):
+            with tempfile.SpooledTemporaryFile(max_size=8 << 20) as output:
+                self._write_stream(output, self.compress)
+                output.seek(0)
+                shutil.copyfileobj(output, handle)
         else:
-            g = handle
-
-        self.g = codecs.getwriter("utf8")(g)
-
-        try:
-            self.write_xml_data()
-        finally:
-            g.close()
+            self._write_stream(handle, self.compress)
         return 1
 
-    def write_xml_data(self):
+    def _write_stream(self, handle: IO[bytes], compress: bool) -> None:
+        """Finish gzip, including its trailer, before committing a file."""
+        if compress and _gzip_ok:
+            with gzip.GzipFile(filename="", mode="wb", fileobj=handle) as compressed:
+                self.g = codecs.getwriter("utf8")(compressed)
+                self.write_xml_data()
+        else:
+            self.g = codecs.getwriter("utf8")(handle)
+            self.write_xml_data()
+
+    def write_xml_data(self) -> None:
+        """Serialise the selection, rechecking DNA after any progress callbacks."""
+        database = self.selected_database
+        dnatest_len, dnamatch_len = _dna_counts(database)
+        self._prepare_metadata()
         date = time.localtime(time.time())
         owner = Researcher() if self.exchange else self.db.get_researcher()
 
@@ -342,8 +373,6 @@ class GrampsXmlWriter(UpdateCallback):
         obj_len = self.db.get_number_of_media()
         note_len = self.db.get_number_of_notes()
         tag_len = self.db.get_number_of_tags()
-        dnatest_len = self.db.get_number_of_dnatests()
-        dnamatch_len = self.db.get_number_of_dnamatches()
 
         total_steps = (
             person_len
@@ -519,24 +548,23 @@ class GrampsXmlWriter(UpdateCallback):
             self.write_bookmarks()
             self.write_namemaps()
 
+        if isinstance(database, ProxyDbBase):
+            _dna_counts(database)
         self.g.write("</database>\n")
 
-    #        self.status.end()
-    #        self.status = None
-
-    def write_metadata(self):
+    def write_metadata(self) -> None:
         """Method to write out metadata of the database"""
         mediapath = self.db.get_mediapath()
         if mediapath is not None:
             self.write_line("mediapath", mediapath, 2)
 
-    def write_namemaps(self):
-        group_map = self.db.get_name_group_keys()
-        name_len = len(group_map)
-
-        if name_len > 0:
+    def write_namemaps(self) -> None:
+        """Keep grouping preferences only for surnames in the selected output."""
+        if any(self._visible_groups.values()):
             self.g.write("  <namemaps>\n")
-            for key in group_map:
+            for key, visible in self._visible_groups.items():
+                if not visible:
+                    continue
                 value = self.db.get_name_group_mapping(key)
                 self.g.write(
                     '    <map type="group_as" key="%s" value="%s"/>\n'
@@ -544,61 +572,50 @@ class GrampsXmlWriter(UpdateCallback):
                 )
             self.g.write("  </namemaps>\n")
 
-    def write_bookmarks(self):
-        bm_person_len = len(self.db.bookmarks.get())
-        bm_family_len = len(self.db.family_bookmarks.get())
-        bm_event_len = len(self.db.event_bookmarks.get())
-        bm_source_len = len(self.db.source_bookmarks.get())
-        bm_citation_len = len(self.db.citation_bookmarks.get())
-        bm_place_len = len(self.db.place_bookmarks.get())
-        bm_repo_len = len(self.db.repo_bookmarks.get())
-        bm_obj_len = len(self.db.media_bookmarks.get())
-        bm_note_len = len(self.db.note_bookmarks.get())
-        bm_dnatest_len = len(self.db.dnatest_bookmarks.get())
-        bm_dnamatch_len = len(self.db.dnamatch_bookmarks.get())
-
-        bm_len = (
-            bm_person_len
-            + bm_family_len
-            + bm_event_len
-            + bm_source_len
-            + bm_place_len
-            + bm_repo_len
-            + bm_citation_len
-            + bm_obj_len
-            + bm_note_len
-            + bm_dnatest_len
-            + bm_dnamatch_len
+    def _prepare_metadata(self) -> None:
+        """Track only candidate bookmarks and groupings, not every exported object."""
+        self._bookmark_links.clear()
+        self._visible_links.clear()
+        self._visible_groups.clear()
+        if self.exchange:
+            return
+        filtered = isinstance(self.selected_database, ProxyDbBase)
+        groups = [
+            ("person", self.db.get_bookmarks().get()),
+            ("family", self.db.get_family_bookmarks().get()),
+            ("event", self.db.get_event_bookmarks().get()),
+            ("source", self.db.get_source_bookmarks().get()),
+            ("citation", self.db.get_citation_bookmarks().get()),
+            ("place", self.db.get_place_bookmarks().get()),
+            ("media", self.db.get_media_bookmarks().get()),
+            ("repository", self.db.get_repo_bookmarks().get()),
+            ("note", self.db.get_note_bookmarks().get()),
+        ]
+        if not filtered:
+            groups.extend(
+                [
+                    ("dnatest", self.db.get_dnatest_bookmarks().get()),
+                    ("dnamatch", self.db.get_dnamatch_bookmarks().get()),
+                ]
+            )
+        self._bookmark_links = [
+            (target, handle) for target, handles in groups for handle in handles
+        ]
+        self._visible_links = dict.fromkeys(self._bookmark_links, not filtered)
+        self._visible_groups = dict.fromkeys(
+            self.db.get_name_group_keys(), not filtered
         )
 
-        if bm_len > 0:
+    def write_bookmarks(self) -> None:
+        """Preserve bookmark order without exporting identifiers omitted by a view."""
+        if any(self._visible_links.values()):
             self.g.write("  <bookmarks>\n")
-
-            for handle in self.db.get_bookmarks().get():
-                self.g.write('    <bookmark target="person" hlink="_%s"/>\n' % handle)
-            for handle in self.db.get_family_bookmarks().get():
-                self.g.write('    <bookmark target="family" hlink="_%s"/>\n' % handle)
-            for handle in self.db.get_event_bookmarks().get():
-                self.g.write('    <bookmark target="event" hlink="_%s"/>\n' % handle)
-            for handle in self.db.get_source_bookmarks().get():
-                self.g.write('    <bookmark target="source" hlink="_%s"/>\n' % handle)
-            for handle in self.db.get_citation_bookmarks().get():
-                self.g.write('    <bookmark target="citation" hlink="_%s"/>\n' % handle)
-            for handle in self.db.get_place_bookmarks().get():
-                self.g.write('    <bookmark target="place" hlink="_%s"/>\n' % handle)
-            for handle in self.db.get_media_bookmarks().get():
-                self.g.write('    <bookmark target="media" hlink="_%s"/>\n' % handle)
-            for handle in self.db.get_repo_bookmarks().get():
-                self.g.write(
-                    '    <bookmark target="repository" hlink="_%s"/>\n' % handle
-                )
-            for handle in self.db.get_note_bookmarks().get():
-                self.g.write('    <bookmark target="note" hlink="_%s"/>\n' % handle)
-            for handle in self.db.get_dnatest_bookmarks().get():
-                self.g.write('    <bookmark target="dnatest" hlink="_%s"/>\n' % handle)
-            for handle in self.db.get_dnamatch_bookmarks().get():
-                self.g.write('    <bookmark target="dnamatch" hlink="_%s"/>\n' % handle)
-
+            for target, handle in self._bookmark_links:
+                if self._visible_links[target, handle]:
+                    self.g.write(
+                        '    <bookmark target="%s" hlink="_%s"/>\n'
+                        % (target, self.fix(handle))
+                    )
             self.g.write("  </bookmarks>\n")
 
     def write_name_formats(self):
@@ -1027,7 +1044,9 @@ class GrampsXmlWriter(UpdateCallback):
                 % (sp, tagname, handle, extra_text, close_tag)
             )
 
-    def write_primary_tag(self, tagname, obj, index=1, close=True):
+    def write_primary_tag(
+        self, tagname: str, obj: PrimaryObject, index: int = 1, close: bool = True
+    ) -> None:
         """
         Write the tag attributes common to all primary objects.
         """
@@ -1037,6 +1056,11 @@ class GrampsXmlWriter(UpdateCallback):
         id_text = ' id="%s"' % escxml(obj.gramps_id)
 
         self.write_table_tag(tagname, obj, index, False)
+        if self._visible_links:
+            target = _BOOKMARK_TARGETS.get(tagname, tagname)
+            link = target, obj.get_handle()
+            if link in self._visible_links:
+                self._visible_links[link] = True
         self.g.write(id_text + priv_text)
         if close:
             self.g.write(">\n")
@@ -1068,7 +1092,7 @@ class GrampsXmlWriter(UpdateCallback):
             if rel != "":
                 self.g.write('  %s<rel type="%s"/>\n' % (sp, rel))
 
-    def write_surname(self, surname, indent=1):
+    def write_surname(self, surname: Surname, indent: int = 1) -> None:
         """
         Writes a surname of the name
         """
@@ -1088,6 +1112,8 @@ class GrampsXmlWriter(UpdateCallback):
             self.g.write(' derivation="%s"' % escxml(der))
 
         self.g.write(">%s</surname>\n" % self.fix(nam))
+        if nam and nam in self._visible_groups:
+            self._visible_groups[nam] = True
 
     def write_line(self, tagname, value, indent=1):
         if value:
@@ -1824,13 +1850,6 @@ def export_data(database, filename, user, option_box=None):
         except OSError as error:
             user.notify_error(_("Could not create the XML service copy"), str(error))
             return False
-    if os.path.isfile(filename):
-        try:
-            shutil.copyfile(filename, filename + ".bak")
-            shutil.copystat(filename, filename + ".bak")
-        except:
-            pass
-
     compress = _gzip_ok == 1
 
     if option_box:
@@ -1838,8 +1857,8 @@ def export_data(database, filename, user, option_box=None):
         database = option_box.get_filtered_database(database)
         compress = compress and option_box.get_use_compression()
 
-    g = XmlWriter(database, user, 0, compress)
-    return g.write(filename)
+    writer = XmlWriter(database, user, 0, compress)
+    return writer.write(filename, backup=True)
 
 
 # -------------------------------------------------------------------------
@@ -1852,18 +1871,21 @@ class XmlWriter(GrampsXmlWriter):
     Writes a database to the XML file.
     """
 
-    def __init__(self, dbase, user, strip_photos, compress=1):
+    def __init__(
+        self,
+        dbase: DbReadBase | MediaPathProxy,
+        user: Any,
+        strip_photos: int,
+        compress: int = 1,
+    ) -> None:
+        """Use the running desktop version in this native export."""
         GrampsXmlWriter.__init__(self, dbase, strip_photos, compress, VERSION, user)
         self.user = user
 
-    def write(self, filename):
-        """
-        Write the database to the specified file.
-        """
-        ret = 0  # False
+    def write(self, filename: str, *, backup: bool = False) -> int:
+        """Report a failed native export through the caller's user interface."""
         try:
-            ret = GrampsXmlWriter.write(self, filename)
+            return super().write(filename, backup=backup)
         except DbWriteFailure as msg:
-            m1, m2 = msg.messages()
-            self.user.notify_error("%s\n%s" % (m1, m2))
-        return ret
+            self.user.notify_error("\n".join(msg.messages()))
+            return 0

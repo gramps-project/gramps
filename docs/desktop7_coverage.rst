@@ -72,8 +72,11 @@ Workflow contracts
 8. **Events and timelines.** ``personworkspace_test``, ``event_rules_test``
    and ``recordworkspace_test`` cover participant roles, filtering, qualified
    dates and preserving the historical context when opening a place.
-    ``grampslocale_test`` checks exact regional parser selection and fallback
-    to the first two characters of the requested calendar code.
+   ``grampslocale_test`` checks exact regional parser selection and fallback
+   to the first two characters of the requested calendar code. Windows
+   cases cover Microsoft and POSIX names, independent calendar, message and
+   sorting preferences, missing CRT locales, runtime-only DLL selection,
+   wide catalogue paths and UTF-8 message encoding.
 9. **Sources, citations and repositories.** ``recordworkspace_test`` covers
    reuse versus creation; ``repository_rules_test`` covers filters.
    ``tools_test`` distinguishes a short handle from a legacy media citation.
@@ -126,7 +129,12 @@ Workflow contracts
     omission, absolute media paths, stale revisions and existing destinations.
     ``EvidenceProjectionTest`` checks proxy construction failure, nested
     restoration and switching or closing a tree. ``PortableGedcomTest``
-    checks that a detached proxy cannot replace the last usable export.
+    checks failed writes, failed backup rotation, detached and changing DNA
+    views, filtered bookmarks, ordinary media links, gzip and stdout. A
+    simulated replacement failure is not a power-loss recovery test.
+    Nested living, privacy and selection cases compare written objects with
+    bookmark targets and surname maps in ordinary XML, native packages and
+    the recovery copies accompanying GEDCOM and ZIP output.
 19. **Integrations.** ``lifecycle_test``, ``viewmanager_fs_test`` and the
     separate ``test_familysearch_sync_schema`` suite exercise session changes,
     transactional linkage and schema compatibility without live credentials.
@@ -154,6 +162,17 @@ Workflow contracts
     ARK ambiguity, shared quotas, changing search indexes and undoable private
     evidence. A fictional live query returned an empty page. Populated pages
     and rate-limit replies use synthetic fixtures, not real records.
+    Archives Portal Europe fixtures check v5 POST fields, per-operation
+    consent, shared throttling, separate EAC-CPF and EAD references, person
+    versus organisation names, short pages, invalid selections, private
+    grouped citations and undo. A public version check is not evidence of
+    authenticated record access. ``CatalogueTest.test_native_tab_order``
+    uses GTK key events in a focused window for Gallica and both portal
+    selectors, with 26 px text, both reading directions and forward/reverse
+    traversal. This does not test physical keys or speech output.
+    Local GEDCOM tests cover name matching, ambiguous and restricted records,
+    file replacement, incomplete downloads after the display limit, cancellation,
+    private citation creation and undo without a network or full tree import.
     FreeBMD cases use constructed UTF-8 downloads, not a live account. They
     exercise file limits, duplicate rows, column roles, plain-text preview,
     stale callbacks, decision scope and private citation undo. The GTK unit

@@ -29,11 +29,12 @@
 #
 # -------------------------------------------------------------------------
 import time
-import shutil
 import os
 import re
+import sys
 import tarfile
-from io import StringIO, BytesIO
+import tempfile
+from typing import Any
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
@@ -60,7 +61,12 @@ from gi.repository import Gtk
 #
 # -------------------------------------------------------------------------
 from gramps.gui.plug.export import WriterOptionBox
-from gramps.plugins.export.exportxml import MediaPathProxy, XmlWriter
+from gramps.gen.db.base import DbReadBase
+from gramps.plugins.export.exportxml import (
+    MediaPathProxy,
+    XmlWriter,
+    staged_native_file,
+)
 from gramps.gen.utils.file import media_path_full
 from gramps.gen.constfunc import win
 from gramps.gen.types import MediaHandle
@@ -71,26 +77,22 @@ from gramps.gen.types import MediaHandle
 # writeData
 #
 # -------------------------------------------------------------------------
-def writeData(database, filename, user, option_box=None):
-    # Rename file, if it exists already, with <filename>.bak
-    # as it it for normal XML export.
-
-    if os.path.isfile(filename):
-        try:
-            shutil.copyfile(filename, filename + ".bak")
-            shutil.copystat(filename, filename + ".bak")
-        except:
-            pass
-
+def writeData(
+    database: DbReadBase,
+    filename: str,
+    user: Any,
+    option_box: WriterOptionBox | None = None,
+) -> bool:
+    """Export the selection without rotating a prior backup on failure."""
     if option_box:
         option_box.parse_options()
         database = option_box.get_filtered_database(database)
 
     writer = PackageWriter(database, filename, user)
-    return writer.export()
+    return writer.export(backup=True)
 
 
-def fix_mtime(tarinfo):
+def fix_mtime(tarinfo: tarfile.TarInfo) -> tarfile.TarInfo:
     """this fixes a bug in the python tarfile GNU_FORMAT where if mtime has
     a fractional component, it fails."""
     tarinfo.mtime = int(tarinfo.mtime)
@@ -103,89 +105,21 @@ def fix_mtime(tarinfo):
 #
 # -------------------------------------------------------------------------
 class PackageWriter:
-    def __init__(self, database, filename, user):
+    def __init__(self, database: DbReadBase, filename: str, user: Any) -> None:
+        """Keep the selected tree and destination until export."""
         self.db = database
         self.user = user
         self.filename = filename
 
-    def export(self):
-        #        missmedia_action = 0
-        # --------------------------------------------------------------
-        # def remove_clicked():
-        #     # File is lost => remove all references and the object itself
-        #     for p_id in self.db.iter_family_handles():
-        #         p = self.db.get_family_from_handle(p_id)
-        #         nl = p.get_media_list()
-        #         for o in nl:
-        #             if o.get_reference_handle() == m_id:
-        #                 nl.remove(o)
-        #         p.set_media_list(nl)
-        #         self.db.commit_family(p,None)
-        #     for key in self.db.iter_person_handles():
-        #         p = self.db.get_person_from_handle(key)
-        #         nl = p.get_media_list()
-        #         for o in nl:
-        #             if o.get_reference_handle() == m_id:
-        #                 nl.remove(o)
-        #         p.set_media_list(nl)
-        #         self.db.commit_person(p,None)
-        #     for key in self.db.get_source_handles():
-        #         p = self.db.get_source_from_handle(key)
-        #         nl = p.get_media_list()
-        #         for o in nl:
-        #             if o.get_reference_handle() == m_id:
-        #                 nl.remove(o)
-        #         p.set_media_list(nl)
-        #         self.db.commit_source(p,None)
-        #     for key in self.db.get_place_handles():
-        #         p = self.db.get_place_from_handle(key)
-        #         nl = p.get_media_list()
-        #         for o in nl:
-        #             if o.get_reference_handle() == m_id:
-        #                 nl.remove(o)
-        #         p.set_media_list(nl)
-        #         self.db.commit_place(p,None)
-        #     for key in self.db.get_event_handles():
-        #         p = self.db.get_event_from_handle(key)
-        #         nl = p.get_media_list()
-        #         for o in nl:
-        #             if o.get_reference_handle() == m_id:
-        #                 nl.remove(o)
-        #         p.set_media_list(nl)
-        #         self.db.commit_event(p,None)
-        #     self.db.remove_media(m_id,None)
-
-        # def leave_clicked():
-        #     # File is lost => do nothing, leave as is
-        #     pass
-
-        # def select_clicked():
-        #     # File is lost => select a file to replace the lost one
-        #     def fs_close_window(obj):
-        #         pass
-
-        #     def fs_ok_clicked(obj):
-        #         name = fs_top.get_filename()
-        #         if os.path.isfile(name):
-        #             archive.add(name)
-
-        #     fs_top = gtk.FileChooserDialog("%s - GRAMPS" % _("Select file"),
-        #                 buttons=(gtk.STOCK_CANCEL, gtk.RESPONSE_CANCEL,
-        #                          gtk.STOCK_OK, Gtk.ResponseType.OK)
-        #                 )
-        #     response = fs_top.run()
-        #     if response == Gtk.ResponseType.OK:
-        #         fs_ok_clicked(fs_top)
-        #     elif response == gtk.RESPONSE_CANCEL:
-        #         fs_close_window(fs_top)
-
-        #     fs_top.destroy()
-        # ---------------------------------------------------------------
-
+    def export(self, *, backup: bool = False) -> bool:
+        """Publish only after the archive and its native XML have closed cleanly."""
         try:
             paths: dict[MediaHandle, str] = {}
             proxy = MediaPathProxy(self.db, paths)
-            with tarfile.open(self.filename, "w:gz", dereference=True) as archive:
+            with (
+                staged_native_file(self.filename, backup) as staged,
+                tarfile.open(staged, "w:gz", dereference=True) as archive,
+            ):
                 # Write media files first, since the database may be modified
                 # during the process (i.e. when removing object)
                 handles = self.db.get_media_handles(sort_handles=True)
@@ -205,20 +139,20 @@ class PackageWriter:
                         archive.add(filename, archname, filter=fix_mtime)
 
                 # Write XML now
-                with BytesIO() as g:
-                    gfile = XmlWriter(proxy, self.user, 0)
-                    gfile.write_handle(g)
+                with tempfile.SpooledTemporaryFile(max_size=8 << 20) as output:
+                    writer = XmlWriter(proxy, self.user, 0)
+                    writer.write_handle(output)
                     tarinfo = tarfile.TarInfo("data.gramps")
-                    tarinfo.size = len(g.getvalue())
+                    tarinfo.size = output.tell()
                     tarinfo.mtime = time.time()
-                    if not win():
+                    if sys.platform != "win32" and not win():
                         tarinfo.uid = os.getuid()
                         tarinfo.gid = os.getgid()
-                    g.seek(0)
-                    archive.addfile(tarinfo, g)
+                    output.seek(0)
+                    archive.addfile(tarinfo, output)
 
                 return True
-        except (EnvironmentError, OSError) as msg:
+        except (OSError, tarfile.TarError) as msg:
             log.warning(str(msg))
             self.user.notify_error(_("Failure writing %s") % self.filename, str(msg))
-            return 0
+            return False

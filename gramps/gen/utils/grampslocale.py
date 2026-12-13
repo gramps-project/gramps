@@ -159,7 +159,7 @@ class GrampsLocale:
     collation: str | None
     translation: GrampsTranslations | GrampsNullTranslations
     __first_instance = None
-    encoding = None
+    encoding: str | None = None
 
     def __new__(cls, localedir=None, lang=None, domain=None, languages=None):
         if not GrampsLocale.__first_instance:
@@ -695,7 +695,9 @@ class GrampsLocale:
         gramps_translator.add_fallback(addon_translator)
         return gramps_translator  # with a language fallback
 
-    def get_available_translations(self, localedir=None, localedomain=None):
+    def get_available_translations(
+        self, localedir: str | None = None, localedomain: str | None = None
+    ) -> list[str]:
         """
         Get a list of available translations.
 
@@ -726,7 +728,7 @@ class GrampsLocale:
 
         return languages
 
-    def check_available_translations(self, loc):
+    def check_available_translations(self, loc: str | None) -> str | None:
         """
         Test a locale for having a translation available
         locale -- string with standard language code, locale code, or name

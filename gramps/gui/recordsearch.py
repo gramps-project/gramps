@@ -62,6 +62,7 @@ from gramps.gen.utils.recordsearch import (
     PAGE_SIZE,
     CatalogueKey,
     FreeBMDIndex,
+    GedcomSearch,
     SearchHit,
     SearchPage,
     SearchQuery,
@@ -78,6 +79,7 @@ if TYPE_CHECKING:
 
 _ = glocale.translation.gettext
 _WORKERS = BoundedSemaphore(3)
+_LOCAL_METHODS = ("freebmd", "gedcom")
 _METHODS = {
     "archives": _("Open Archives · name search"),
     "match": _("Open Archives · record matches"),
@@ -86,6 +88,8 @@ _METHODS = {
     "wiki_id": _("WikiTree · profile by ID"),
     "library": _("Library of Congress · catalogue"),
     "dpla": _("DPLA · library collections"),
+    "ape_records": _("Archives Portal Europe · records"),
+    "ape_names": _("Archives Portal Europe · names"),
     "gallica": _("Gallica · French national library"),
     "discovery": _("UK National Archives · Discovery"),
     "archive": _("Internet Archive · catalogue"),
@@ -104,6 +108,8 @@ _RELATIVES = {
     "Children": _("Children"),
 }
 _ACCESS_LINKS = {
+    "ape_names": "https://api.archivesportaleurope.net/ApeApi/",
+    "ape_records": "https://api.archivesportaleurope.net/ApeApi/",
     "dpla": "https://pro.dp.la/developers/policies",
     "trove": "https://trove.nla.gov.au/about/create-something/using-api",
     "nara": "https://www.archives.gov/research/catalog/help/api",
@@ -129,10 +135,18 @@ def _label(value: str, heading: bool = False) -> Gtk.Label:
     return label
 
 
+def cb_action_added(flow: Gtk.FlowBox, widget: Gtk.Widget) -> None:
+    """Keep non-selectable layout wrappers out of the keyboard focus order."""
+    row = widget if isinstance(widget, Gtk.FlowBoxChild) else widget.get_parent()
+    if isinstance(row, Gtk.FlowBoxChild) and row.get_parent() is flow:
+        row.set_can_focus(False)
+
+
 def _actions() -> Gtk.FlowBox:
     """Allow action rows and comparison columns to stack when space is tight."""
     flow = Gtk.FlowBox()
     flow.set_selection_mode(Gtk.SelectionMode.NONE)
+    flow.connect_after("add", cb_action_added)
     flow.set_min_children_per_line(1)
     flow.set_max_children_per_line(3)
     flow.set_row_spacing(6)
@@ -193,7 +207,7 @@ def _clear(container: Gtk.Container) -> None:
 def _fetch(
     target: ReferenceType[RecordSearch],
     token: Event,
-    query: SearchQuery | WikiRelatives | str | Path,
+    query: SearchQuery | WikiRelatives | GedcomSearch | str | Path,
     offset: int,
     access: CatalogueKey | None = None,
 ) -> None:
@@ -205,7 +219,7 @@ def _fetch(
             return
         if isinstance(query, Path):
             page = FreeBMDIndex.load(query)
-        elif isinstance(query, WikiRelatives):
+        elif isinstance(query, (WikiRelatives, GedcomSearch)):
             page = query.load(token)
         elif isinstance(query, str):
             page = load_participants(query, token)
@@ -218,7 +232,7 @@ def _fetch(
     except Exception:
         error = (
             _("The index file could not be read. No records were changed.")
-            if isinstance(query, Path)
+            if isinstance(query, (Path, GedcomSearch))
             else _("Search could not be completed. No records were changed.")
         )
     finally:
@@ -269,6 +283,7 @@ class RecordSearch(Gtk.Box):
         for code, title in _METHODS.items():
             self.method.append(code, title)
         self.method.append("freebmd", _("FreeBMD · local CSV or TSV"))
+        self.method.append("gedcom", _("GEDCOM · compare a local tree"))
         self.pack_start(self.method, False, False, 0)
         self.fields = _actions()
         self.pack_start(self.fields, False, False, 0)
@@ -351,8 +366,10 @@ class RecordSearch(Gtk.Box):
         """Forget local downloads and authenticated searches on leaving the panel."""
         if self.closed:
             return
-        if self.method.get_active_id() == "freebmd":
+        if self.method.get_active_id() in _LOCAL_METHODS:
             self.close_chooser()
+            if self.method.get_active_id() == "gedcom":
+                self.entries["terms"].set_text("")
             _clear(self.access_box)
             self.invalidate("")
         elif self.key_field:
@@ -397,7 +414,18 @@ class RecordSearch(Gtk.Box):
         )
         links = _actions()
         links.add(_link(_ACCESS_LINKS[method], _("API access and terms")))
-        if method == "trove":
+        if method in ("ape_names", "ape_records"):
+            self.access_box.pack_start(
+                _label(
+                    _(
+                        "Only names explicitly listed for a person are compared. Dates describe catalogue entries, not verified births or deaths. The portal returns references rather than direct links."
+                    )
+                ),
+                False,
+                False,
+                0,
+            )
+        elif method == "trove":
             links.add(_link("https://trove.nla.gov.au/", _("Data sourced from Trove")))
         elif method == "nara":
             self.access_box.pack_start(
@@ -425,11 +453,37 @@ class RecordSearch(Gtk.Box):
         self.entries.clear()
         method = combo.get_active_id()
         reason = gallica_unavailable() if method == "gallica" else ""
-        self.network.set_no_show_all(method == "freebmd" or bool(reason))
+        self.network.set_no_show_all(method in _LOCAL_METHODS or bool(reason))
         if reason:
             self.network.hide()
             self.instructions.set_text(reason)
             self.fields.add(_link("https://gallica.bnf.fr/", _("Open Gallica")))
+            self.fields.show_all()
+            return
+        if method == "gedcom":
+            self.network.hide()
+            self.instructions.set_text(
+                _(
+                    "Choose a local UTF-8 GEDCOM 5.5.1 or 7 file up to 8 MiB. Leave the name blank to match the selected person's names exactly, or enter parts of one name. Nothing is imported or sent."
+                )
+            )
+            title = _("Name in the file (optional)")
+            entry = Gtk.Entry()
+            entry.set_max_length(150)
+            entry.set_width_chars(14)
+            entry.set_size_request(-1, 44)
+            entry.get_accessible().set_name(title)
+            entry.connect("changed", self.cb_edit)
+            entry.connect("activate", self.cb_activate)
+            self.entries["terms"] = entry
+            group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            caption = _label(title)
+            caption.set_mnemonic_widget(entry)
+            group.pack_start(caption, False, False, 0)
+            group.pack_start(entry, False, False, 0)
+            self.fields.add(group)
+            self.fields.add(_button(_("Choose GEDCOM file"), self.cb_choose_file))
+            self.fields.add(_button(_("Clear file"), self.cb_clear))
             self.fields.show_all()
             return
         if method == "freebmd":
@@ -552,13 +606,15 @@ class RecordSearch(Gtk.Box):
         if chooser is not None:
             chooser.destroy()
 
-    def cb_choose_file(self, button: Gtk.Button) -> None:
+    def cb_choose_file(self, button: Gtk.Widget) -> None:
         """Open the file picker only after an explicit request."""
-        if self.closed or self.chooser or self.method.get_active_id() != "freebmd":
+        method = self.method.get_active_id()
+        if self.closed or self.chooser or method not in _LOCAL_METHODS:
             return
+        gedcom = method == "gedcom"
         parent = self.get_toplevel()
         chooser = Gtk.FileChooserDialog(
-            title=_("Choose FreeBMD results"),
+            title=_("Choose GEDCOM file") if gedcom else _("Choose FreeBMD results"),
             transient_for=parent if isinstance(parent, Gtk.Window) else None,
             action=Gtk.FileChooserAction.OPEN,
             modal=True,
@@ -568,8 +624,15 @@ class RecordSearch(Gtk.Box):
             _("_Cancel"), Gtk.ResponseType.CANCEL, _("_Open"), Gtk.ResponseType.OK
         )
         formats = Gtk.FileFilter()
-        formats.set_name(_("CSV and tab-separated results"))
-        for pattern in ("*.csv", "*.CSV", "*.tsv", "*.TSV", "*.txt", "*.TXT"):
+        formats.set_name(
+            _("GEDCOM files") if gedcom else _("CSV and tab-separated results")
+        )
+        patterns = (
+            ("*.ged", "*.GED", "*.gedcom", "*.GEDCOM")
+            if gedcom
+            else ("*.csv", "*.CSV", "*.tsv", "*.TSV", "*.txt", "*.TXT")
+        )
+        for pattern in patterns:
             formats.add_pattern(pattern)
         chooser.add_filter(formats)
         chooser.connect("response", self.cb_file_chosen)
@@ -582,17 +645,31 @@ class RecordSearch(Gtk.Box):
             return
         path = self.chooser.get_filename() if response == Gtk.ResponseType.OK else None
         self.close_chooser()
-        if not path or self.method.get_active_id() != "freebmd":
+        method = self.method.get_active_id()
+        if not path or method not in _LOCAL_METHODS:
             return
         _clear(self.access_box)
         self.invalidate("")
         self.context = self.scope()
+        query: Path | GedcomSearch = Path(path)
+        if method == "gedcom":
+            database, active = self.context
+            try:
+                self.review = SearchReview.capture(database, active) if active else None
+                query = GedcomSearch(
+                    Path(path),
+                    self.entries["terms"].get_text(),
+                    self.review.local.names if self.review else (),
+                )
+            except Exception:
+                self.invalidate(_("The selected person could not be read. Try again."))
+                return
         if not _WORKERS.acquire(blocking=False):
             self.status.set_text(
                 _("A previous search is still finishing. Try again shortly.")
             )
             return
-        self.start_loading(Path(path))
+        self.start_loading(query)
 
     def show_columns(self, table: FreeBMDIndex) -> None:
         """Let the researcher assign names rather than guessing a file schema."""
@@ -673,7 +750,9 @@ class RecordSearch(Gtk.Box):
 
     def cb_activate(self, entry: Gtk.Entry) -> None:
         """Permit keyboard submission only with current consent."""
-        if self.search.get_sensitive():
+        if self.method.get_active_id() == "gedcom":
+            self.cb_choose_file(entry)
+        elif self.search.get_sensitive():
             self.search.clicked()
         else:
             self.consent.grab_focus()
@@ -817,7 +896,7 @@ class RecordSearch(Gtk.Box):
 
     def start_loading(
         self,
-        query: SearchQuery | WikiRelatives | str | Path,
+        query: SearchQuery | WikiRelatives | GedcomSearch | str | Path,
         access: CatalogueKey | None = None,
     ) -> None:
         """Use a reserved worker for one request, never an automatic follow-up."""
@@ -829,7 +908,9 @@ class RecordSearch(Gtk.Box):
         self.all_results.hide()
         self.search.set_sensitive(False)
         self.cancel.set_sensitive(True)
-        if isinstance(query, Path):
+        if isinstance(query, GedcomSearch):
+            self.status.set_text(_("Comparing names in the local GEDCOM…"))
+        elif isinstance(query, Path):
             self.status.set_text(_("Reading index locally…"))
         elif isinstance(query, WikiRelatives):
             self.status.set_text(_("Loading public relatives…"))
@@ -950,6 +1031,10 @@ class RecordSearch(Gtk.Box):
         ):
             message += " " + _(
                 "More records may exist. Narrow the search to see other results."
+            )
+        if self.method.get_active_id() == "gedcom":
+            message += " " + _(
+                "Up to 50 name matches in file order, screened locally. This preview skips restricted or ambiguous entries and requires an explicit death date before this year. It does not check the whole tree or follow links."
             )
         choice_title = _("Search results")
         if self.listing:
@@ -1074,13 +1159,30 @@ class RecordSearch(Gtk.Box):
             comparison.add(self.column(self.review.local))
         comparison.add(self.column(hit.record))
         self.detail.pack_start(comparison, False, False, 0)
-        if hit.local_index:
-            self.detail.pack_start(
-                _label(_("Index row · private citation preview"), True), False, False, 0
+        if hit.local_index or hit.portal_reference:
+            heading = (
+                _("GEDCOM snapshot · private citation preview")
+                if hit.record.provider == "GEDCOM"
+                else (
+                    _("Index row · private citation preview")
+                    if hit.local_index
+                    else _("Archives Portal Europe · catalogue reference")
+                )
             )
+            self.detail.pack_start(_label(heading, True), False, False, 0)
             reference = _label(hit.locator)
             reference.set_selectable(True)
             self.detail.pack_start(reference, False, False, 0)
+            if hit.portal_reference:
+                self.detail.pack_start(
+                    _link(
+                        "https://www.archivesportaleurope.net/",
+                        _("Open Archives Portal Europe"),
+                    ),
+                    False,
+                    False,
+                    0,
+                )
         else:
             link = _link(hit.locator, _("Inspect original listing"))
             self.detail.pack_start(link, False, False, 0)
@@ -1107,20 +1209,23 @@ class RecordSearch(Gtk.Box):
             self.detail.pack_start(_label(headline, True), False, False, 0)
             for reason in (*result["matches"], *result["conflicts"]):
                 self.detail.pack_start(_label(reason), False, False, 0)
-            self.detail.pack_start(
-                _label(
-                    _(
-                        "Check every field. Adding a private citation copies the displayed index row, including any third-party details, but does not change personal facts. Decisions stay local."
-                    )
-                    if hit.local_index
-                    else _(
-                        "A lead is not proof of identity. A private citation adds the catalogue link, not facts. Reject, ignore and defer only affect this person's local review."
-                    )
-                ),
-                False,
-                False,
-                0,
-            )
+            if hit.record.provider == "GEDCOM":
+                notice = _(
+                    "A name match is not proof of identity. Keep the original file. A private citation saves its fingerprint and record ID, not the path, personal facts or documents."
+                )
+            elif hit.local_index:
+                notice = _(
+                    "Check every field. Adding a private citation copies the displayed index row, including any third-party details, but does not change personal facts. Decisions stay local."
+                )
+            elif hit.portal_reference:
+                notice = _(
+                    "A private citation saves the listing title and reference, not personal facts. Check the original with the holding archive. Decisions stay local."
+                )
+            else:
+                notice = _(
+                    "A lead is not proof of identity. A private citation adds the catalogue link, not facts. Reject, ignore and defer only affect this person's local review."
+                )
+            self.detail.pack_start(_label(notice), False, False, 0)
             if state != "unavailable":
                 self.add_decisions(hit, state)
         self.detail.show_all()
@@ -1277,7 +1382,7 @@ class RecordSearch(Gtk.Box):
             reference = _label(hit.locator)
             reference.set_selectable(True)
             card.pack_start(reference, False, False, 0)
-            if not hit.local_index:
+            if not hit.local_index and not hit.portal_reference:
                 card.pack_start(
                     _link(hit.locator, _("Open result %d") % number), False, False, 0
                 )
@@ -1292,11 +1397,17 @@ class RecordSearch(Gtk.Box):
         self.comparison.pack_start(
             _label(
                 _(
-                    "Review every selected row, including third-party details. Add the displayed rows as private citations in one undo step without changing personal facts."
+                    "Check every person. Save the file fingerprint and selected record IDs as private citations in one undo step, without importing facts."
                 )
-                if selected[0].local_index
-                else _(
-                    "Review every selected listing. Add private citations in one undo step without changing personal facts or relationships."
+                if selected[0].record.provider == "GEDCOM"
+                else (
+                    _(
+                        "Review every selected row, including third-party details. Add the displayed rows as private citations in one undo step without changing personal facts."
+                    )
+                    if selected[0].local_index
+                    else _(
+                        "Review every selected listing. Add private citations in one undo step without changing personal facts or relationships."
+                    )
                 )
             ),
             False,
@@ -1701,6 +1812,8 @@ class ServiceDirectory(Gtk.Box):
             actions.add(_button(_("Search records"), self.cb_search, service.search))
             if service.search == "wiki":
                 actions.add(_button(_("Find profile by ID"), self.cb_search, "wiki_id"))
+            if service.search == "ape_records":
+                actions.add(_button(_("Search names"), self.cb_search, "ape_names"))
             if service.search == "archives":
                 actions.add(_button(_("Find matches"), self.cb_search, "match"))
                 actions.add(
@@ -1754,6 +1867,7 @@ class ServiceDirectory(Gtk.Box):
                 _wrap_action(load)
                 load.set_action_name("win.Import")
                 files.add(load)
+                files.add(_button(_("Compare local GEDCOM"), self.cb_search, "gedcom"))
             if Transfer.EXPORT in service.files:
                 self.details.pack_start(
                     _label(

@@ -1,4 +1,22 @@
 Desktop edition 7.0.0 — development update, 13 December 2026
+* fix(privacy): Omit excluded bookmark targets and surname groupings from
+  filtered XML, packages and GEDCOM recovery copies, including ZIP bundles.
+  Keep the complete preferences in unfiltered backups.
+* fix(export): Write native XML and packages beside the destination before
+  replacing it. Preserve the previous export and backup on write failure.
+  Keep relative media links and visible bookmarks in filtered XML. Refuse
+  filtered native exports if DNA is present or its absence cannot be checked.
+* feat(research): Compare a downloaded GEDCOM with a selected person without
+  importing it. Find exact names or search by name fragments. Review the
+  selected records and save their file references as private citations.
+* fix(accessibility): Skip empty layout wrappers when tabbing through record
+  search, including controls that wrap onto a new line at larger text sizes.
+* feat(catalogues): Search Archives Portal Europe by archival description
+  or authority name with an approved key. Compare explicit person names
+  and cite repository references privately, without changing personal facts.
+* fix(windows): Load GTK translations from Unicode paths in both Windows
+  runtimes. Honour the selected sort order and keep the desktop usable
+  when a translation has no matching Windows locale.
 * feat(catalogues): Search Gallica by keyword, title or creator. Review
   a document link and attach it privately without importing personal facts.
 * fix(navigation): Clear retired visits when a tree closes or changes, even

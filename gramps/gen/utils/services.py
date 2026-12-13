@@ -302,7 +302,12 @@ SERVICES = (
         search="europeana",
     ),
     Service(
-        "Archives Portal Europe", "www.archivesportaleurope.net", guidance=_ARCHIVE
+        "Archives Portal Europe",
+        "www.archivesportaleurope.net",
+        guidance=_(
+            "Search archival descriptions or names of people, families and organisations with your portal API key. Check the repository and reference in the portal before citing."
+        ),
+        search="ape_records",
     ),
     Service(
         "Gallica / Bibliothèque nationale de France",

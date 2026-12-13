@@ -50,13 +50,14 @@ from gramps.gen.lib import Date, Event as LifeEvent, EventRef, EventType, Person
 from gramps.gen.utils.hints import HintHistory
 from gramps.gen.utils.recordsearch import (
     FreeBMDIndex,
+    GedcomSearch,
     SearchPage,
     SearchQuery,
     parse_page,
     parse_participants,
 )
 from gramps.gen.utils.services import SERVICES, Transfer
-from gramps.gen.utils.test.recordsearch_test import gallica_page
+from gramps.gen.utils.test.recordsearch_test import gallica_page, portal_page
 from gramps.gui.recordsearch import EchoPanel, RecordSearch, ServiceDirectory
 
 
@@ -378,13 +379,171 @@ class CatalogueTest(unittest.TestCase):
             self.assertFalse(self.panel.entries["terms"].get_text())
             self.assertEqual(send.call_count, 2)
 
+    def test_native_tab_order(self) -> None:
+        """Traverse live GTK fields in either direction without empty layout stops."""
+        window = Gtk.Window(title="Fictional catalogue keyboard test")
+        self.addCleanup(window.destroy)
+        window.set_skip_taskbar_hint(True)
+        window.set_default_size(480, 500)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.add(self.panel)
+        window.add(scroll)
+        style = Gtk.CssProvider()
+        style.load_from_data(b"* { font-size: 26px; }")
+        screen = window.get_screen()
+        Gtk.StyleContext.add_provider_for_screen(
+            screen, style, Gtk.STYLE_PROVIDER_PRIORITY_USER
+        )
+        self.addCleanup(Gtk.StyleContext.remove_provider_for_screen, screen, style)
+        self.addCleanup(
+            Gtk.Widget.set_default_direction, Gtk.Widget.get_default_direction()
+        )
+        window.show_all()
+        window.present()
+        window.get_window().focus(Gdk.CURRENT_TIME)
+        deadline = monotonic() + 3
+        while not window.has_toplevel_focus() and monotonic() < deadline:
+            GLib.MainContext.default().iteration(False)
+            sleep(0.005)
+        self.assertTrue(window.has_toplevel_focus())
+        display = window.get_display()
+        keyboard = display.get_default_seat().get_keyboard()
+        keymap = Gdk.Keymap.get_for_display(display)
+        found, keys = keymap.get_entries_for_keyval(Gdk.KEY_Tab)
+        self.assertTrue(found)
+        for direction in (Gtk.TextDirection.LTR, Gtk.TextDirection.RTL):
+            Gtk.Widget.set_default_direction(direction)
+            for method in ("gallica", "ape_records", "ape_names"):
+                self.panel.method.set_active_id(method)
+                self.panel.consent.set_active(True)
+                controls = [self.panel.method, self.panel.entries["terms"]]
+                if self.panel.search_index:
+                    controls.append(self.panel.search_index)
+                if self.panel.key_field:
+                    controls.append(self.panel.key_field[1])
+                controls.extend(
+                    child
+                    for child in descendants(self.panel.access_box)
+                    if isinstance(child, Gtk.LinkButton)
+                )
+                controls.extend(
+                    [
+                        self.panel.consent,
+                        self.panel.search,
+                        action(self.panel, "Clear search"),
+                    ]
+                )
+                for backward in (False, True):
+                    with self.subTest(
+                        direction=direction, method=method, backward=backward
+                    ):
+                        self.panel.method.grab_focus()
+                        visited: list[Gtk.Widget] = []
+                        for step in range(len(controls) + 1):
+                            focus = window.get_focus()
+                            self.assertIsNotNone(focus)
+                            self.assertTrue(focus.has_focus())
+                            matches = [
+                                control
+                                for control in controls
+                                if focus is control or focus.is_ancestor(control)
+                            ]
+                            self.assertEqual(len(matches), 1, type(focus).__name__)
+                            control = matches[0]
+                            self.assertTrue(control.get_accessible().get_name())
+                            if step == len(controls):
+                                self.assertIs(control, self.panel.method)
+                                break
+                            self.assertNotIn(control, visited)
+                            visited.append(control)
+                            event = Gdk.Event.new(Gdk.EventType.KEY_PRESS)
+                            event.window = window.get_window()
+                            event.set_device(keyboard)
+                            event.send_event = True
+                            event.hardware_keycode = keys[0].keycode
+                            event.keyval = (
+                                Gdk.KEY_ISO_Left_Tab if backward else Gdk.KEY_Tab
+                            )
+                            event.state = (
+                                Gdk.ModifierType.SHIFT_MASK
+                                if backward
+                                else Gdk.ModifierType(0)
+                            )
+                            self.assertTrue(window.event(event))
+                        self.assertCountEqual(visited, controls)
+
+    def test_portal_compare_and_cite_references(self) -> None:
+        """Never turn a repository reference into a link or update personal facts."""
+        body = portal_page("ape_names")
+        body["eacSearchResults"].append({**body["eacSearchResults"][0], "id": "zz-102"})
+        body["totalResults"] = 2
+        page = parse_page("ape_names", body)
+        with patch("gramps.gui.recordsearch.search_records", return_value=page) as send:
+            self.panel.method.set_active_id("ape_names")
+            assert self.panel.key_field is not None
+            key = self.panel.key_field[1]
+            key.set_text("fictional-key")
+            self.panel.entries["terms"].set_text("Synthetic keywords")
+            self.panel.consent.set_active(True)
+            self.panel.search.clicked()
+            self.wait()
+            self.assertEqual(
+                action(self.panel, "Open Archives Portal Europe").get_uri(),
+                "https://www.archivesportaleurope.net/",
+            )
+            choice = next(
+                child
+                for child in descendants(self.panel.results)
+                if isinstance(child, Gtk.ComboBoxText)
+            )
+            for index in (0, 1):
+                choice.set_active(index)
+                action(self.panel, "Select for comparison").clicked()
+            links = [
+                widget.get_uri()
+                for widget in descendants(self.panel)
+                if isinstance(widget, Gtk.LinkButton)
+            ]
+            self.assertTrue(all(link.startswith("https://") for link in links))
+            for number in (1, 2):
+                action(self.panel, f"I reviewed result {number}").clicked()
+            action(self.panel, "Add selected private citations").clicked()
+            citations = list(self.database.iter_citations())
+            self.assertEqual(
+                {item.get_page() for item in citations},
+                {"APE EAC-CPF:zz-101", "APE EAC-CPF:zz-102"},
+            )
+            self.assertTrue(all(item.get_privacy() for item in citations))
+            for source in self.database.iter_sources():
+                self.assertTrue(source.get_privacy())
+                self.assertNotIn("fictional-key", source.get_title())
+                self.assertNotIn("Synthetic keywords", source.get_title())
+            person = self.database.get_person_from_handle(self.person.handle)
+            self.assertEqual(
+                person.get_primary_name().get_first_name(), "Local-only Fictionalzz"
+            )
+            self.assertTrue(self.database.undo())
+            self.assertEqual(self.database.get_number_of_sources(), 0)
+            self.panel.method.set_active_id("ape_records")
+            self.assertFalse(key.get_text() or self.panel.consent.get_active())
+            self.assertFalse(self.panel.selected)
+            send.assert_called_once()
+
     def test_keyed_search_consent_and_retirement(self) -> None:
         """Keep a single masked key outside the query and reset it on service change."""
         with patch(
             "gramps.gui.recordsearch.search_records",
             return_value=SearchPage((), 0, 0, None),
         ) as search:
-            for method in ("trove", "europeana", "nara", "dpla"):
+            for method in (
+                "trove",
+                "europeana",
+                "nara",
+                "dpla",
+                "ape_names",
+                "ape_records",
+            ):
                 with self.subTest(method=method):
                     self.panel.method.set_active_id(method)
                     self.assertLessEqual(self.panel.get_preferred_width()[0], 360)
@@ -733,15 +892,86 @@ class CatalogueTest(unittest.TestCase):
             self.assertNotIn("private text", self.panel.status.get_text())
             self.assertFalse(self.panel.rows)
 
-    def choose_index(self, path: Path) -> None:
+    def choose_index(self, path: Path, label: str = "Choose results file") -> None:
         """Complete a fictional chooser response through the production handler."""
         with patch("gramps.gui.recordsearch.Gtk.FileChooserDialog") as dialog:
-            action(self.panel, "Choose results file").clicked()
+            action(self.panel, label).clicked()
             chooser = dialog.return_value
             chooser.set_local_only.assert_called_once_with(True)
             chooser.get_filename.return_value = str(path)
             chooser.connect.call_args.args[1](chooser, Gtk.ResponseType.OK)
             chooser.destroy.assert_called_once()
+
+    def test_gedcom_review_is_local_and_reversible(self) -> None:
+        """Screen a download, review the locator, and undo without importing a tree."""
+        with (
+            TemporaryDirectory() as folder,
+            patch("gramps.gui.recordsearch.search_records") as remote,
+            patch("gramps.gui.recordsearch.load_participants") as participants,
+        ):
+            path = Path(folder, "Personal file.ged")
+            path.write_text(
+                "0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @R5@ INDI\n"
+                "1 NAME Local-only /Fictionalzz/\n1 DEAT\n2 DATE 1810\n0 TRLR\n",
+                encoding="utf-8",
+            )
+            self.panel.method.set_active_id("gedcom")
+            self.panel.show_all()
+            self.assertFalse(self.panel.network.get_visible())
+            self.assertFalse(self.panel.entries["terms"].get_text())
+            self.choose_index(path, "Choose GEDCOM file")
+            self.wait()
+            self.assertEqual(len(self.panel.rows), 1, self.panel.status.get_text())
+            hit = self.panel.rows[0][0]
+            self.assertFalse(
+                any(
+                    isinstance(child, Gtk.LinkButton)
+                    for child in descendants(self.panel.detail)
+                )
+            )
+            action(self.panel, "Reject").clicked()
+            self.assertFalse(self.panel.rows)
+            self.panel.all_results.set_active(True)
+            action(self.panel, "Reopen").clicked()
+            action(self.panel, "I reviewed this source").clicked()
+            action(self.panel, "Add private citation").clicked()
+            (citation,) = self.database.iter_citations()
+            (source,) = self.database.iter_sources()
+            self.assertTrue(citation.get_privacy() and source.get_privacy())
+            self.assertEqual(citation.get_page(), hit.locator)
+            self.assertNotIn(path.name, source.get_title())
+            self.assertNotIn("Fictionalzz", citation.get_page())
+            self.assertEqual(self.database.get_number_of_people(), 1)
+            self.assertEqual(self.database.get_number_of_events(), 0)
+            self.database.undo()
+            self.assertEqual(self.database.get_number_of_citations(), 0)
+            self.assertEqual(self.database.get_number_of_sources(), 0)
+            self.panel.entries["terms"].set_text("Fictional")
+            loaded = Event()
+            cancelled = Event()
+            load = GedcomSearch.load
+
+            def delayed_result(query: GedcomSearch, token: Event) -> SearchPage:
+                """Hold a real result after the file closes until the panel hides."""
+                page = load(query, token)
+                loaded.set()
+                if token.wait(5):
+                    cancelled.set()
+                return page
+
+            with patch.object(GedcomSearch, "load", delayed_result):
+                self.choose_index(path, "Choose GEDCOM file")
+                self.assertTrue(loaded.wait(3))
+                self.panel.cb_unmap(self.panel)
+                self.assertTrue(cancelled.wait(3))
+            self.assertIsNone(self.panel.token)
+            self.assertFalse(self.panel.rows)
+            self.assertFalse(self.panel.entries["terms"].get_text())
+            self.panel.method.set_active_id("archives")
+            self.assertFalse(self.panel.entries["terms"].get_text())
+            self.assertFalse(self.panel.consent.get_active())
+            remote.assert_not_called()
+            participants.assert_not_called()
 
     def test_local_index_review_cannot_become_a_remote_search(self) -> None:
         """Exercise file selection, changing columns and local evidence decisions."""
@@ -959,12 +1189,20 @@ class CatalogueTest(unittest.TestCase):
             directory.filter.set_text("Gallica")
             action(directory, "Search records").clicked()
             switch.assert_called_with("gallica")
+            directory.filter.set_text("Archives Portal Europe")
+            action(directory, "Search records").clicked()
+            switch.assert_called_with("ape_records")
+            action(directory, "Search names").clicked()
+            switch.assert_called_with("ape_names")
             directory.filter.set_text("FreeBMD")
             action(directory, "Review CSV or TSV").clicked()
             switch.assert_called_with("freebmd")
             self.assertEqual(
                 action(directory, "Import GEDCOM").get_action_name(), "win.Import"
             )
+            directory.filter.set_text("Ancestry")
+            action(directory, "Compare local GEDCOM").clicked()
+            switch.assert_called_with("gedcom")
             directory.filter.set_text("Unlisted fictional service")
             self.assertFalse(directory.details.get_children())
             self.assertTrue(directory.status.get_text())

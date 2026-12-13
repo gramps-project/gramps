@@ -18,8 +18,15 @@
 # with this program; if not, see <https://www.gnu.org/licenses/>.
 #
 
+from ctypes import c_char_p, c_wchar_p
+import locale
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
+
+from .. import win32locale
 
 try:
     from icu import Collator
@@ -27,6 +34,151 @@ try:
     HAVE_ICU = True
 except ImportError:
     HAVE_ICU = False
+
+
+class WindowsLanguageTest(unittest.TestCase):
+    """Exercise Win32 startup without changing the test process locale."""
+
+    def test_microsoft_and_posix_names(self) -> None:
+        """Recognise both system naming conventions and regional English."""
+        for name, expected in (
+            (None, (None, None)),
+            ("C", (None, None)),
+            ("unknown", (None, None)),
+            ("English_United States", ("en", "1252")),
+            ("English_Australia", ("en_GB", "1252")),
+            ("en-AU.UTF-8", ("en_GB", "1252")),
+            ("de_AT", ("de_AT", "1252")),
+            ("Bulgarian_Bulgaria", ("bg", "1251")),
+            ("zh-HK", ("zh_HK", "950")),
+            ("eo", ("eo", None)),
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(
+                    win32locale._check_mswin_locale_reverse(name), expected
+                )
+
+    def test_translation_without_runtime_locale(self) -> None:
+        """Retain a translatable language even if the CRT cannot use it."""
+        for language in ("eo", "bg"):
+            state = Mock(lang=None, language=None)
+            state.check_available_translations.return_value = None
+            with (
+                self.subTest(language=language),
+                patch.dict(os.environ, {"LANG": language}, clear=True),
+                patch.object(locale, "setlocale", side_effect=locale.Error),
+            ):
+                win32locale.win32_locale_init_from_env(state, True, {})
+                self.assertEqual(state.language, [language])
+                self.assertEqual(state.calendar, language)
+                self.assertEqual(state.encoding, "cp1252")
+
+    def test_native_collation_is_applied(self) -> None:
+        """Sort independently of the message and calendar languages."""
+        state = Mock(lang=None, language=None)
+        state.check_available_translations.side_effect = {
+            "fr": "fr",
+            "it": "it",
+            "es": "es",
+        }.get
+        overrides = {
+            "LANG": "bg",
+            "LC_MESSAGES": "es",
+            "LC_TIME": "it",
+            "LANGUAGE": "unknown:fr",
+            "COLLATION": "de_AT",
+        }
+        with (
+            patch.dict(os.environ, overrides, clear=True),
+            patch.object(locale, "setlocale") as select,
+        ):
+            win32locale.win32_locale_init_from_env(state, False, None)
+            select.assert_any_call(locale.LC_ALL, "Bulgarian_Bulgaria.1251")
+            select.assert_called_with(locale.LC_COLLATE, "German_Austria.1252")
+            self.assertEqual(state.encoding, "1251")
+            self.assertEqual(state.language, ["fr"])
+            self.assertEqual(state.calendar, "it")
+            self.assertEqual(state.collation, "German_Austria.1252")
+
+    def test_collation_fallback_and_icu(self) -> None:
+        """Unusable sort preferences must not prevent opening the desktop."""
+        state = Mock(lang="eo")
+        with (
+            patch.dict(os.environ, {"COLLATION": "fr"}),
+            patch.object(
+                locale, "setlocale", side_effect=[locale.Error, "C"]
+            ) as select,
+        ):
+            win32locale._set_collation(state, False, None)
+            self.assertEqual(state.collation, "C")
+            select.assert_called_with(locale.LC_COLLATE, "C")
+            select.reset_mock()
+            win32locale._set_collation(state, True, {"fr"})
+            self.assertEqual(state.collation, "fr")
+            win32locale._set_collation(state, True, None)
+            self.assertEqual(state.collation, "eo")
+            select.assert_not_called()
+
+    def test_only_runtime_libraries_are_candidates(self) -> None:
+        """Exclude PATH entries and support packaged, GTK and MSYS2 layouts."""
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            runtime = root / "runtime" / "lib" / "libintl-8.dll"
+            gtk = root / "Library" / "bin" / "intl-8.dll"
+            ucrt = root / "bin" / "libintl-8.dll"
+            other = root / "outside" / "libintl-8.dll"
+            for path in (runtime, gtk, ucrt, other):
+                path.parent.mkdir(parents=True)
+                path.touch()
+            with (
+                patch.dict(os.environ, PATH=str(other.parent)),
+                patch.object(win32locale, "sys") as process,
+            ):
+                process.executable = str(root / "Gramps.exe")
+                process.prefix = process.base_prefix = str(root)
+                self.assertEqual(
+                    list(win32locale._intl_libraries()), [runtime, gtk, ucrt]
+                )
+
+    def test_unicode_directory_and_narrow_codeset(self) -> None:
+        """Use wide Windows paths and actual UTF-8 bytes, not a wide codeset."""
+        library = Mock()
+        directory = "C:/研究/locale"
+        with (
+            patch.object(
+                win32locale, "_intl_libraries", return_value=[Path("intl-8.dll")]
+            ),
+            patch.object(win32locale, "CDLL", return_value=library) as load,
+        ):
+            win32locale.win32_locale_bindtextdomain(b"gramps", directory.encode())
+            load.assert_called_once_with("intl-8.dll", winmode=0x900)
+        wide = library.libintl_wbindtextdomain
+        self.assertEqual(wide.argtypes, [c_char_p, c_wchar_p])
+        self.assertIs(wide.restype, c_wchar_p)
+        wide.assert_called_once_with(b"gramps", directory)
+        library.bind_textdomain_codeset.assert_called_once_with(b"gramps", b"UTF-8")
+        library.textdomain.assert_called_once_with(b"gramps")
+
+    def test_unavailable_and_narrow_runtime(self) -> None:
+        """Try compatible libraries after a missing dependency or failed binding."""
+        broken = Mock(libintl_wbindtextdomain=None)
+        broken.bindtextdomain.return_value = None
+        working = Mock(libintl_wbindtextdomain=None)
+        with (
+            patch.object(
+                win32locale, "_intl_libraries", return_value=[Path("lib")] * 3
+            ),
+            patch.object(win32locale, "CDLL", side_effect=[OSError, broken, working]),
+        ):
+            win32locale.win32_locale_bindtextdomain(b"gramps", b"locale")
+        broken.textdomain.assert_not_called()
+        working.bindtextdomain.assert_called_once_with(b"gramps", b"locale")
+        working.textdomain.assert_called_once_with(b"gramps")
+        with (
+            patch.object(win32locale, "_intl_libraries", return_value=[]),
+            self.assertLogs(win32locale.LOG, level="WARNING"),
+        ):
+            win32locale.win32_locale_bindtextdomain(b"gramps", b"locale")
 
 
 class LexGettextTest(unittest.TestCase):

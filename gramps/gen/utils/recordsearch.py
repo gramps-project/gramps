@@ -24,10 +24,12 @@
 # -------------------------------------------------------------------------
 from __future__ import annotations
 
+from collections.abc import Iterator
 import csv
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from email.utils import parsedate_to_datetime
+from hashlib import sha256
 from http.client import HTTPException, HTTPResponse
 from io import StringIO
 import json
@@ -53,7 +55,7 @@ except ImportError:
 # -------------------------------------------------------------------------
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.errors import ValidationError
-from gramps.gen.utils.hints import HintFact, HintRecord, HintSource, fingerprint
+from gramps.gen.utils.hints import HintFact, HintRecord, HintSource, fingerprint, normal
 
 _ = glocale.translation.gettext
 PAGE_SIZE = 10
@@ -61,6 +63,7 @@ MAX_RESPONSE = 1024 * 1024
 MAX_OFFSET = 990
 MAX_INDEX_BYTES = 256 * 1024
 MAX_INDEX_ROWS = 50
+MAX_GEDCOM_BYTES = 8 * 1024 * 1024
 _WIKI_API = "https://api.wikitree.com/api.php"
 _WIKI_FIELDS = (
     "Id,Name,Privacy,IsLiving,IsRedirect,FirstName,LastNameAtBirth,"
@@ -68,6 +71,9 @@ _WIKI_FIELDS = (
 )
 _WIKI_ID = re.compile(r"[\w.'’\-]{1,128}-[1-9][0-9]{0,18}")
 _WIKI_GROUPS = ("Parents", "Siblings", "Spouses", "Children")
+_APE_SEARCH = "https://api.archivesportaleurope.net/ApeApi/services/search/"
+_APE_MEDIA = "application/vnd.ape-v5+json"
+_APE_RESULTS = {"ape_names": "eacSearchResults", "ape_records": "eadSearchResults"}
 _ENDPOINTS = {
     "match": "https://api.openarchieven.nl/1.0/records/match.json",
     "archives": "https://api.openarchieven.nl/1.1/records/search.json",
@@ -85,6 +91,8 @@ _ENDPOINTS = {
     "nara": "https://catalog.archives.gov/api/v2/records/search",
     "europeana": "https://api.europeana.eu/record/v2/search.json",
     "dpla": "https://api.dp.la/v2/items",
+    "ape_names": _APE_SEARCH + "eac-cpf",
+    "ape_records": _APE_SEARCH + "ead",
     "gallica": "https://openapi.bnf.fr/recherche/sru/gallica/1.0.0/sru",
 }
 _KEY_HEADERS = {
@@ -92,6 +100,8 @@ _KEY_HEADERS = {
     "nara": "X-Api-Key",
     "europeana": "X-Api-Key",
     "dpla": "Authorization",
+    "ape_names": "APIkey",
+    "ape_records": "APIkey",
 }
 KEYED_METHODS = frozenset(_KEY_HEADERS)
 _CURSORS = {
@@ -135,6 +145,8 @@ class CatalogueKey:
     def __post_init__(self) -> None:
         """Reject whitespace, header controls and unknown services."""
         pattern = r"[A-Za-z0-9-]{32}" if self.method == "dpla" else r"[!-~]{8,256}"
+        if self.method in _APE_RESULTS:
+            pattern = r"[A-Za-z0-9._~-]{8,256}"
         if self.method not in KEYED_METHODS or not re.fullmatch(pattern, self.value):
             raise ValidationError(_("Enter a valid API key for the selected service."))
 
@@ -192,6 +204,12 @@ class SearchQuery:
                 "query": f'{self.index or "gallica"} all "{self.terms}"',
                 "startRecord": str(offset + 1),
                 "maximumRecords": str(PAGE_SIZE),
+            }
+        if self.method in _APE_RESULTS:
+            return {
+                "query": self.terms,
+                "startIndex": str(offset),
+                "count": str(PAGE_SIZE),
             }
         if self.method == "dpla":
             return {
@@ -333,7 +351,12 @@ class SearchHit:
     @property
     def local_index(self) -> bool:
         """Local index references are plain text, not links to follow."""
-        return self.record.provider == "FreeBMD"
+        return self.record.provider in ("FreeBMD", "GEDCOM")
+
+    @property
+    def portal_reference(self) -> bool:
+        """The portal supplies identifiers, not public links to individual hits."""
+        return self.record.provider == "Archives Portal Europe"
 
     @property
     def archive_key(self) -> str:
@@ -416,6 +439,42 @@ def _hit(
     )
 
 
+def _local_snapshot(path: Path, limit: int) -> bytes:
+    """Bound one regular-file read and reject substitution, links and changes."""
+    try:
+        if path.drive.startswith("\\\\") or (os.name == "nt" and ":" in path.name):
+            raise OSError
+        before = path.lstat()
+        if (
+            not stat.S_ISREG(before.st_mode)
+            or getattr(before, "st_file_attributes", 0)
+            & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            or before.st_size > limit
+        ):
+            raise OSError
+        flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
+        flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        with os.fdopen(os.open(path, flags), "rb") as stream:
+            opened = os.fstat(stream.fileno())
+            if not stat.S_ISREG(opened.st_mode) or not os.path.samestat(before, opened):
+                raise OSError
+            data = stream.read(limit + 1)
+            after = os.fstat(stream.fileno())
+            if (
+                len(data) != before.st_size
+                or after.st_size != len(data)
+                or before.st_mtime_ns != after.st_mtime_ns
+                or not os.path.samestat(after, path.lstat())
+            ):
+                raise OSError
+        return data
+    except (OSError, ValueError):
+        raise ValidationError(
+            _("Choose an unchanged, readable local file no larger than %d KiB.")
+            % (limit // 1024)
+        ) from None
+
+
 # -------------------------------------------------------------------------
 # FreeBMDIndex
 # -------------------------------------------------------------------------
@@ -429,33 +488,7 @@ class FreeBMDIndex:
     @classmethod
     def load(cls, path: Path) -> FreeBMDIndex:
         """Read only a regular file, without retaining its name or guessing encodings."""
-        try:
-            if path.drive.startswith("\\\\"):
-                raise OSError
-            before = path.lstat()
-            if not stat.S_ISREG(before.st_mode) or before.st_size > MAX_INDEX_BYTES:
-                raise OSError
-            flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
-            flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-            with os.fdopen(os.open(path, flags), "rb") as stream:
-                opened = os.fstat(stream.fileno())
-                if not stat.S_ISREG(opened.st_mode) or not os.path.samestat(
-                    before, opened
-                ):
-                    raise OSError
-                data = stream.read(MAX_INDEX_BYTES + 1)
-                after = os.fstat(stream.fileno())
-                if (
-                    len(data) != before.st_size
-                    or after.st_size != len(data)
-                    or before.st_mtime_ns != after.st_mtime_ns
-                ):
-                    raise OSError
-        except (OSError, ValueError):
-            raise ValidationError(
-                _("Choose an unchanged, readable local file no larger than 256 KiB.")
-            ) from None
-        return cls.parse(data)
+        return cls.parse(_local_snapshot(path, MAX_INDEX_BYTES))
 
     @classmethod
     def parse(cls, data: bytes) -> FreeBMDIndex:
@@ -547,6 +580,193 @@ class FreeBMDIndex:
             )
         total = len(self.rows)
         return SearchPage(tuple(hits.values()), total, total - len(hits), None)
+
+
+_GEDCOM_LINE = re.compile(
+    r"([0-9]{1,2}) (?:@([A-Za-z0-9_.:-]{1,100})@ )?([A-Z_][A-Z0-9_-]{0,63})(?: (.*))?"
+)
+_GEDCOM_MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split()
+_GedcomFields = list[tuple[int, str, str]]
+
+
+def _gedcom_records(
+    data: bytes, cancelled: Event
+) -> Iterator[tuple[str, str, _GedcomFields]]:
+    """Stream bounded records without interpreting links, notes, media or extensions."""
+    record = identifier = ""
+    fields: _GedcomFields = []
+    previous = -1
+    with StringIO(data.decode("utf-8-sig"), newline=None) as stream:
+        for number, line in enumerate(stream, 1):
+            if cancelled.is_set() or number > 250_000 or len(line) > 8192:
+                raise ValueError
+            match = _GEDCOM_LINE.fullmatch(line.removesuffix("\n"))
+            if not match or "\x00" in line:
+                raise ValueError
+            level = int(match[1])
+            tag, value = match[3], match[4] or ""
+            if level > previous + 1 or record == "TRLR":
+                raise ValueError
+            previous = level
+            if level == 0:
+                if record:
+                    yield record, identifier, fields
+                if (number == 1) != (tag == "HEAD"):
+                    raise ValueError
+                if tag in ("HEAD", "TRLR") and (match[2] or value):
+                    raise ValueError
+                if tag == "INDI" and (not match[2] or value):
+                    raise ValueError
+                record, identifier, fields = tag, match[2] or "", []
+            elif record in ("HEAD", "INDI"):
+                if match[2] or len(fields) >= 4096:
+                    raise ValueError
+                fields.append((level, tag, value))
+    if record != "TRLR":
+        raise ValueError
+
+
+def _gedcom_year(value: str) -> int | None:
+    """Compare only valid, unqualified Gregorian years, months or dates."""
+    match = re.fullmatch(r"(?:(?:([0-9]{1,2}) )?([A-Z]{3}) )?([1-9][0-9]{3})", value)
+    if not match or (match[2] and match[2] not in _GEDCOM_MONTHS):
+        return None
+    month = _GEDCOM_MONTHS.index(match[2]) + 1 if match[2] else 1
+    return date(int(match[3]), month, int(match[1] or 1)).year
+
+
+def _gedcom_person(
+    fields: _GedcomFields,
+) -> tuple[tuple[str, ...], tuple[HintFact, ...]]:
+    """Project simple names and vital events, declining restricted or ambiguous rows."""
+    names: list[str] = []
+    values: dict[str, str] = {}
+    events: set[str] = set()
+    parent = ""
+    for level, tag, value in fields:
+        if tag in ("RESN", "_PRIV", "_PRIVATE", "_LIVING", "_LIV", "_CONFIDENTIAL"):
+            raise ValueError
+        if level == 1:
+            parent = tag
+            if tag == "NAME":
+                name = _text(value, 256)
+                if name.count("/") not in (0, 2) or "@" in name or len(names) >= 12:
+                    raise ValueError
+                name = " ".join(name.replace("/", " ").split())
+                if name and name not in names:
+                    names.append(name)
+            elif tag in ("BIRT", "DEAT"):
+                if tag in events or value not in ("", "Y"):
+                    raise ValueError
+                events.add(tag)
+        elif parent in ("NAME", "BIRT", "DEAT") and tag in ("CONC", "CONT"):
+            raise ValueError
+        elif level == 2 and parent in ("BIRT", "DEAT") and tag in ("DATE", "PLAC"):
+            key = ("birth" if parent == "BIRT" else "death") + (
+                ":date" if tag == "DATE" else ":place"
+            )
+            if key in values or "@" in value:
+                raise ValueError
+            values[key] = _text(value, 256)
+    death = _gedcom_year(values.get("death:date", ""))
+    if not names or not death or death >= date.today().year:
+        raise ValueError
+    facts = []
+    for claim, text in values.items():
+        year = _gedcom_year(text) if claim.endswith(":date") else None
+        if year and year > death:
+            raise ValueError
+        if text:
+            facts.append(HintFact(claim, text, (year, year) if year else None))
+    return tuple(names), tuple(facts)
+
+
+# -------------------------------------------------------------------------
+# GedcomSearch
+# -------------------------------------------------------------------------
+@dataclass(frozen=True)
+class GedcomSearch:
+    """Compare a local snapshot, never passing a tree or file to a provider."""
+
+    path: Path = field(repr=False)
+    terms: str = field(repr=False)
+    names: tuple[str, ...] = field(repr=False)
+
+    def load(self, cancelled: Event) -> SearchPage:
+        """Find exact selected names or all typed fragments in the same name."""
+        terms = normal(self.terms).split()
+        names = {normal(name) for name in self.names if name.strip()}
+        if len(self.terms) > 150 or _CONTROL.search(self.terms) or not (terms or names):
+            raise ValidationError(_("Enter a name or select a person with a name."))
+        data = _local_snapshot(self.path, MAX_GEDCOM_BYTES)
+        digest = sha256(data).hexdigest()
+        hits: list[SearchHit] = []
+        seen: set[str] = set()
+        total = 0
+        try:
+            for tag, identifier, fields in _gedcom_records(data, cancelled):
+                if identifier:
+                    if identifier in seen or identifier == "VOID":
+                        raise ValueError
+                    seen.add(identifier)
+                if tag == "HEAD":
+                    self._check_header(fields)
+                if tag != "INDI":
+                    continue
+                try:
+                    candidates, facts = _gedcom_person(fields)
+                except ValueError:
+                    continue
+                normalised = {normal(candidate) for candidate in candidates}
+                if terms:
+                    if not any(
+                        all(term in name for term in terms) for name in normalised
+                    ):
+                        continue
+                elif not normalised.intersection(names):
+                    continue
+                total += 1
+                if len(hits) < MAX_INDEX_ROWS:
+                    reference = f"@{identifier}@"
+                    hits.append(
+                        _hit(
+                            "GEDCOM",
+                            fingerprint([digest, identifier]),
+                            f"GEDCOM SHA-256 {digest} · {reference}",
+                            reference,
+                            candidates,
+                            facts,
+                        )
+                    )
+        except ValueError:
+            raise ValidationError(
+                _(
+                    "Cannot preview this file. Choose a complete UTF-8 GEDCOM 5.5.1 or 7 file with unique record IDs. Use Import in an empty tree for other formats or larger records."
+                )
+            ) from None
+        return SearchPage(tuple(hits), total, 0, None)
+
+    @staticmethod
+    def _check_header(fields: _GedcomFields) -> None:
+        """Require an explicit supported version and compatible character set."""
+        versions, charsets = [], []
+        parent = ""
+        for level, tag, value in fields:
+            if level == 1:
+                parent = tag
+                if tag == "CHAR":
+                    charsets.append(value.upper())
+            elif level == 2 and parent == "GEDC" and tag == "VERS":
+                versions.append(value)
+        if versions == ["5.5.1"] and charsets == ["UTF-8"]:
+            return
+        if (
+            len(versions) == 1
+            and re.fullmatch(r"7\.0(?:\.[0-9]+)?", versions[0])
+            and charsets in ([], ["UTF-8"])
+        ):
+            return
+        raise ValueError
 
 
 def _archive_hit(row: dict[str, Any], match: bool) -> SearchHit:
@@ -1172,6 +1392,40 @@ def _gallica_hit(record: Any) -> SearchHit:
     )
 
 
+def _portal_hit(row: dict[str, Any], method: str) -> SearchHit:
+    """Keep archival dates descriptive and compare only explicit person names."""
+    internal = _text(row["id"], 128)
+    repository = _text(row.get("repository")) or _text(row.get("repositoryCode"))
+    if not repository or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]*", internal):
+        raise ValueError
+    names: tuple[str, ...] = ()
+    if method == "ape_names":
+        identifier = "EAC-CPF:" + internal
+        entries = row["nameEntries"]
+        if not isinstance(entries, list) or not 1 <= len(entries) <= 50:
+            raise ValueError
+        aliases = tuple(dict.fromkeys(filter(None, map(_text, entries))))
+        entity = _text(row.get("entityType"), 80)
+        if entity.casefold() == "person":
+            names = aliases
+        heading = aliases[0]
+        context = entity, _text(row.get("existDates")), _text(row.get("recordId"))
+    else:
+        identifier = "EAD:" + internal
+        heading = _text(row.get("unitTitle"), 1024) or _text(
+            row.get("findingAidTitle"), 1024
+        )
+        if not heading:
+            raise ValueError
+        context = (
+            _text(row.get("docType")),
+            _text(row.get("unitDate")),
+            _text(row.get("unitId")) or _text(row.get("findingAidNo")),
+        )
+    title = " · ".join(filter(None, (repository, heading, *context)))
+    return _hit("Archives Portal Europe", identifier, "APE " + identifier, title, names)
+
+
 def _dpla_hit(row: dict[str, Any]) -> SearchHit:
     """Read the projected title and institution, never external object URLs."""
     identifier = row["id"]
@@ -1227,6 +1481,22 @@ def parse_page(
             raise ValueError
         if method == "gallica":
             rows, total = _gallica_records(payload, offset)
+        elif method in _APE_RESULTS:
+            total = _number(payload["totalResults"])
+            rows = payload[_APE_RESULTS[method]]
+            pages = (total + PAGE_SIZE - 1) // PAGE_SIZE
+            if (
+                "error" in payload
+                or _number(payload["startIndex"]) != offset
+                or _number(payload["totalPages"]) != pages
+                or (not rows and total > offset)
+                or any(
+                    key in payload
+                    for other, key in _APE_RESULTS.items()
+                    if other != method
+                )
+            ):
+                raise ValueError
         elif method == "trove":
             categories = payload["category"]
             if not isinstance(categories, list) or len(categories) != 1:
@@ -1337,6 +1607,8 @@ def parse_page(
         try:
             if method == "gallica":
                 hit = _gallica_hit(row)
+            elif method in _APE_RESULTS:
+                hit = _portal_hit(row, method)
             elif method == "trove":
                 hit = _trove_hit(row)
             elif method == "nara":
@@ -1368,6 +1640,8 @@ def parse_page(
         hits.setdefault(hit.record.identifier, hit)
     following = offset + PAGE_SIZE
     more = method != "match" and len(rows) == PAGE_SIZE and following < total
+    if method in _APE_RESULTS:
+        more = bool(rows) and following < total
     if method in _CURSORS:
         more = (
             more
@@ -1513,14 +1787,36 @@ def _request_body(
     """Share request limits between catalogue searches and explicit record reads."""
     library = endpoint == _ENDPOINTS["library"]
     gallica = endpoint == _ENDPOINTS["gallica"]
+    portal = endpoint in (_ENDPOINTS["ape_names"], _ENDPOINTS["ape_records"])
+    data = None
+    address = endpoint
+    media = "application/xml" if gallica else "application/json"
+    if portal:
+        if access is None:
+            raise ValidationError(_INVALID)
+        media = _APE_MEDIA
+        fields = dict(pairs)
+        data = json.dumps(
+            {
+                "query": fields["query"],
+                "startIndex": int(fields["startIndex"]),
+                "count": int(fields["count"]),
+            },
+            ensure_ascii=False,
+        ).encode("utf-8")
+    else:
+        address += "?" + urlencode(pairs)
     request = Request(
-        endpoint + "?" + urlencode(pairs),
+        address,
+        data=data,
         headers={
             "User-Agent": "GrampsDesktopResearch/7 (+https://gramps-project.org/)",
-            "Accept": "application/xml" if gallica else "application/json",
+            "Accept": media,
             "Accept-Encoding": "identity",
         },
     )
+    if portal:
+        request.add_header("Content-Type", _APE_MEDIA)
     if access is not None:
         if endpoint != _ENDPOINTS[access.method]:
             raise ValidationError(_INVALID)
@@ -1537,7 +1833,7 @@ def _request_body(
         _NEXT[request.host] = now + (6.1 if gallica else 3.1 if library else 0.5)
     try:
         with build_opener(_NoRedirects()).open(request, timeout=8) as response:
-            if response.status == 429 and (library or gallica):
+            if response.status == 429:
                 delay = (
                     3600.0
                     if library
@@ -1549,12 +1845,10 @@ def _request_body(
                 raise ValidationError(
                     _("Access refused. Check your API key and service permissions.")
                 )
-            if gallica and response.status == 200:
+            if (gallica or portal) and response.status == 200:
                 media_type = response.getheader("Content-Type", "")
-                if media_type.partition(";")[0].strip().lower() not in (
-                    "application/xml",
-                    "text/xml",
-                ):
+                accepted = (_APE_MEDIA,) if portal else ("application/xml", "text/xml")
+                if media_type.partition(";")[0].strip().lower() not in accepted:
                     raise ValidationError(_INVALID)
             return _read_body(response, cancelled, now + 20)
     except (OSError, HTTPException):
