@@ -176,7 +176,7 @@ Workflow contracts
     grouped citations and undo. A public version check is not evidence of
     authenticated record access. ``CatalogueTest.test_native_tab_order``
     uses GTK key events in a focused window for Gallica, both portal
-    selectors, FreeBMD and GEDCOM, with 26 px text, both reading directions
+    selectors, both Geni forms, FreeBMD and GEDCOM, with 26 px text, both reading directions
     and forward/reverse traversal. This does not test physical keys or speech
     output.
     Local GEDCOM tests cover name matching, ambiguous and restricted records,
@@ -390,3 +390,35 @@ Matches or Discoveries are fetched by the chart.
 The chart menu includes native reports and installed chart add-ons. Tree Mapper
 opens all known places in the database when the Geography view is available;
 it is not restricted to the displayed branch.
+
+Research desk and provider checks — 15 December 2026
+---------------------------------------------------
+
+The modern Research Desk groups questions and assistant, saved searches,
+hints and evidence coverage into scrollable sections. The section survives
+same-tree refreshes. A draggable divider separates the original widgets.
+The isolated workspace runs passed 314 tests. GTK font and icon warnings
+remain; this is not a visual or assistive-technology conformance result.
+
+Fictional queries returned parseable zero-result pages for Open Archives
+match, name and transcription searches, WikiTree name search, UK Discovery,
+Internet Archive, DigitalNZ, Papers Past, Riksarkivet and Gallica. A separate
+Open Archives query included event place, birthplace and role. Empty pages do
+not test real result parsing. Library of Congress and Finna returned 403.
+Genealogy Online returned a verification challenge (429). Without a token,
+Geni returned 401 for a profile and 400 for a fictional name search. These
+are refusals, not live results. No personal data or account credentials were used.
+
+The post-repair run passed 256 overlapping search, Connections, chart,
+Research Desk and hint tests. It includes matching profile IDs and URLs,
+withholding duplicate or private candidates, clearing tokens and consent,
+and explicit private citation creation. The chart's cached reference person
+no longer shadows the inherited Home action. Provider navigation was tested
+with a fictional SQLite tree and no account sign-in. Directory entries,
+manual file transfers and links do not count as authenticated integrations.
+
+Off-screen GTK previews of Accounts, Services, Record search, Hints and the
+FamilySearch card showed no horizontal scroll excess at 1100 px with 125%
+text, 420 px with 140% text and 540 px with 200% text. The 420 px baseline
+had 146 px excess and low-contrast text on the dark search tab. These
+English fixtures do not certify screen-reader, translation or AAA coverage.

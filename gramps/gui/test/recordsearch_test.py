@@ -146,6 +146,101 @@ class CatalogueTest(unittest.TestCase):
         self.panel.consent.set_active(True)
         self.panel.search.clicked()
 
+    def test_geni_search_keeps_names_consent_and_token_in_one_scope(self) -> None:
+        """Never send the active record or carry search authorisation into ID lookup."""
+        self.assertTrue(self.panel.method.set_active_id("geni_search"))
+        entry = self.panel.entries["terms"]
+        self.assertEqual(entry.get_text(), "")
+        field = self.panel.key_field
+        assert field is not None
+        token = field[1]
+        self.assertFalse(token.get_visibility())
+        token.set_text("fictional-token")
+        entry.set_text("Fictionalzz")
+        with patch(
+            "gramps.gen.utils.recordsearch._request_json",
+            return_value={
+                "results": [
+                    {
+                        "id": "profile-123",
+                        "name": "Fictionalzz Example",
+                        "is_alive": False,
+                        "public": True,
+                        "profile_url": "https://www.geni.com/people/Fictionalzz/123",
+                    }
+                ]
+            },
+        ) as transport:
+            entry.emit("activate")
+            transport.assert_not_called()
+            self.panel.consent.set_active(True)
+            entry.emit("activate")
+            self.wait()
+            transport.assert_called_once()
+            self.assertEqual(dict(transport.call_args.args[1])["names"], "Fictionalzz")
+            self.assertNotIn("Local-only", repr(transport.call_args))
+            self.assertIn("First page only", self.panel.status.get_text())
+            self.assertEqual(self.database.get_number_of_citations(), 0)
+            self.panel.method.set_active_id("geni")
+            self.assertFalse(token.get_text())
+            self.assertFalse(self.panel.consent.get_active())
+            self.assertFalse(self.panel.entries["terms"].get_text())
+            self.assertIsNone(self.panel.page)
+
+    def test_geni_review_requires_consent_and_explicit_citation(self) -> None:
+        """Reach Geni from Services without authorising a request or a write."""
+        directory = ServiceDirectory(
+            self.state, self.ui, self.panel.method.set_active_id
+        )
+        self.addCleanup(directory.destroy)
+        directory.filter.set_text("Geni")
+        directory.choice.set_active_id("Geni")
+        action(directory, "Find profile by ID").clicked()
+        self.assertEqual(self.panel.method.get_active_id(), "geni")
+        self.panel.entries["terms"].set_text("123456789")
+        assert self.panel.key_field is not None
+        token = self.panel.key_field[1]
+        self.assertFalse(token.get_visibility())
+        token.set_text("fictional-token")
+        with patch(
+            "gramps.gen.utils.recordsearch._request_json",
+            return_value={
+                "id": "profile-123456789",
+                "public": True,
+                "is_alive": False,
+                "name": "Fictionalzz Example",
+                "profile_url": "https://www.geni.com/people/Fictionalzz/123456789",
+            },
+        ) as request:
+            self.panel.search.clicked()
+            request.assert_not_called()
+            self.panel.consent.set_active(True)
+            self.panel.search.clicked()
+            self.wait()
+            request.assert_called_once()
+            assert self.panel.page is not None
+            self.assertEqual(self.panel.page.hits[0].record.provider, "Geni")
+            self.assertEqual(self.state.db.get_number_of_citations(), 0)
+            self.panel.all_results.set_active(True)
+            action(self.panel, "I reviewed this source").clicked()
+            action(self.panel, "Add private citation").clicked()
+            self.assertEqual(self.state.db.get_number_of_citations(), 1)
+            self.panel.method.set_active_id("archives")
+            self.assertFalse(token.get_text())
+            self.assertIsNone(self.panel.page)
+
+    def test_archive_place_filters_reset_permission_and_scope(self) -> None:
+        """Filter changes require fresh consent and cannot follow a service switch."""
+        self.panel.method.set_active_id("archives")
+        self.panel.entries["terms"].set_text("Fictionalzz")
+        for field in ("event_place", "birth_place", "record_role"):
+            self.panel.consent.set_active(True)
+            self.panel.entries[field].set_text("Fictionalzz")
+            self.assertFalse(self.panel.consent.get_active())
+        self.panel.method.set_active_id("transcriptions")
+        self.assertEqual(set(self.panel.entries), {"terms"})
+        self.assertFalse(self.panel.entries["terms"].get_text())
+
     def test_worker_review_decisions_and_undo(self) -> None:
         """Review and reopen locally without retransmission or implicit identity."""
         received = []
@@ -414,7 +509,15 @@ class CatalogueTest(unittest.TestCase):
         self.assertTrue(found)
         for direction in (Gtk.TextDirection.LTR, Gtk.TextDirection.RTL):
             Gtk.Widget.set_default_direction(direction)
-            for method in ("gallica", "ape_records", "ape_names", "gedcom", "freebmd"):
+            for method in (
+                "gallica",
+                "ape_records",
+                "ape_names",
+                "geni",
+                "geni_search",
+                "gedcom",
+                "freebmd",
+            ):
                 self.panel.method.set_active_id(method)
                 controls = [self.panel.method]
                 if "terms" in self.panel.entries:
@@ -1234,10 +1337,13 @@ class CatalogueTest(unittest.TestCase):
         directory.show_all()
         self.assertFalse(directory.reset.get_visible())
         self.assertEqual(len(directory.task.get_model()), len(ServiceTask))
-        keyed = {"ape_records", "trove", "europeana", "dpla", "nara"}
+        keyed = {"ape_records", "trove", "europeana", "dpla", "nara", "geni"}
         with patch("gramps.gui.recordsearch.search_records") as request:
             for task, expected in (
                 (ServiceTask.SEARCH, {item.name for item in SERVICES if item.search}),
+                (ServiceTask.ACCOUNT, {"FamilySearch"}),
+                (ServiceTask.HINTS, {"FamilySearch", "Open Archives / Open Archieven"}),
+                (ServiceTask.PROFILE, {"WikiTree", "Geni"}),
                 (
                     ServiceTask.KEY,
                     {item.name for item in SERVICES if item.search in keyed},
@@ -1291,6 +1397,107 @@ class CatalogueTest(unittest.TestCase):
             action(directory, "Search records").clicked()
             switch.assert_called_once_with("trove")
             request.assert_not_called()
+
+    def test_provider_cards_route_without_sending_or_carrying_consent(self) -> None:
+        """Exercise the actual notebook, including retired pages and a repeated route."""
+        from gramps.plugins.view.connections import ConnectionsView
+
+        self.addCleanup(
+            config.set, "familysearch.enable", config.get("familysearch.enable")
+        )
+        config.set("familysearch.enable", False)
+        view = object.__new__(ConnectionsView)
+        view.dbstate, view.uistate = self.state, self.ui
+        view.selected_provider = "Geni"
+        view.tabs = None
+        view.activity = []
+        view.signing_out = False
+        window = Gtk.OffscreenWindow()
+        self.addCleanup(window.destroy)
+
+        def current_tabs() -> Gtk.Notebook:
+            """Require the live notebook after initial display or a tree change."""
+            assert view.tabs is not None
+            return view.tabs
+
+        with (
+            patch("gramps.gui.recordsearch.search_records") as request,
+            patch.object(self.database, "get_dbname", return_value="Fictional tree"),
+        ):
+            window.add(view.build_widget())
+            window.show_all()
+            tabs = current_tabs()
+            accounts, hints, _, _, search, directory = tabs.get_children()
+            directory.task.set_active_id("hints")
+            tabs.set_current_page(tabs.page_num(directory))
+            directory.choice.set_active_id("FamilySearch")
+            action(directory, "Open FamilySearch account").clicked()
+            self.assertEqual(tabs.get_current_page(), tabs.page_num(accounts))
+            self.assertEqual(
+                view.provider_cards.get_visible_child_name(), "FamilySearch"
+            )
+            self.assertFalse(action(view.provider_cards, "Sign in").get_sensitive())
+            self.assertEqual(directory.task.get_active_id(), "hints")
+            tabs.set_current_page(tabs.page_num(directory))
+            action(directory, "Review FamilySearch hints").clicked()
+            self.assertEqual(tabs.get_current_page(), tabs.page_num(hints))
+            action(hints, "Find Open Archives matches").clicked()
+            self.assertEqual(tabs.get_current_page(), tabs.page_num(search))
+            self.assertEqual(search.method.get_active_id(), "match")
+            self.assertEqual(search.entries["birth"].get_text(), "")
+            self.assertFalse(search.consent.get_active())
+            for name, label, method in (
+                ("Open Archives / Open Archieven", "Find matches", "match"),
+                ("WikiTree", "Find profile by ID", "wiki_id"),
+                ("WikiTree", "Search by name", "wiki"),
+                ("Geni", "Find profile by ID", "geni"),
+                ("Geni", "Search by name", "geni_search"),
+            ):
+                with self.subTest(provider=name, method=method):
+                    tabs.set_current_page(tabs.page_num(accounts))
+                    select = view.provider_rows[name].get_children()[0]
+                    self.assertIn(
+                        name.partition(" / ")[0], select.get_accessible().get_name()
+                    )
+                    select.clicked()
+                    self.assertIs(view.tabs, tabs)
+                    card = view.provider_cards.get_visible_child()
+                    self.assertEqual(view.provider_cards.get_visible_child_name(), name)
+                    action(card, label).clicked()
+                    self.assertEqual(tabs.get_current_page(), tabs.page_num(search))
+                    self.assertEqual(search.method.get_active_id(), method)
+                    self.assertIs(window.get_focus(), search.entries["terms"])
+                    self.assertEqual(search.entries["terms"].get_text(), "")
+                    self.assertFalse(search.consent.get_active())
+                    search.entries["terms"].set_text("Fictionalzz")
+                    search.consent.set_active(True)
+            token = search.key_field[1]
+            token.set_text("fictional-secret")
+            search.consent.set_active(True)
+            tabs.set_current_page(tabs.page_num(accounts))
+            self.assertEqual(token.get_text(), "")
+            action(card, "View service options").clicked()
+            self.assertEqual(tabs.get_current_page(), tabs.page_num(directory))
+            self.assertEqual(directory.choice.get_active_id(), "Geni")
+            action(directory, "Search by name").clicked()
+            self.assertEqual(search.entries["terms"].get_text(), "")
+            self.assertFalse(search.consent.get_active())
+            self.assertEqual(search.key_field[1].get_text(), "")
+            tabs.set_current_page(tabs.page_num(directory))
+            directory.open_search("not-a-method")
+            self.assertEqual(tabs.get_current_page(), tabs.page_num(directory))
+            view.build_tree()
+            directory.open_search("wiki")
+            directory.open_section(ServiceTask.ACCOUNT)
+            replacement = current_tabs()
+            self.assertIsNot(replacement, tabs)
+            self.assertIsInstance(
+                replacement.get_nth_page(replacement.get_current_page()),
+                ServiceDirectory,
+            )
+            self.assertEqual(view.selected_provider, "Geni")
+            request.assert_not_called()
+            self.ui.viewmanager.login.assert_not_called()
 
     def test_directory_combined_filters_and_keyboard_reset(self) -> None:
         """Preserve a visible selection and retire hidden local previews."""

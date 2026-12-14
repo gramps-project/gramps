@@ -450,6 +450,160 @@ class RecordContractTest(unittest.TestCase):
                     FreeBMDIndex.load(invalid)
                 self.assertNotIn("Private", str(failure.exception))
 
+    def test_geni_name_search_is_bounded_and_withholds_ambiguous_people(self) -> None:
+        """Review only unique public deceased profiles and never follow response URLs."""
+        query = SearchQuery("geni_search", "Example Fictionalzz")
+        access = CatalogueKey(query.method, "fictional-token")
+        person = {
+            "id": "profile-123",
+            "name": "Example Fictionalzz",
+            "public": True,
+            "is_alive": False,
+            "profile_url": "https://www.geni.com/people/Example/123",
+        }
+        duplicate = dict(
+            person,
+            id="profile-456",
+            profile_url="https://www.geni.com/people/Example/456",
+        )
+        body = {
+            "results": [
+                person,
+                duplicate,
+                dict(duplicate, public=False),
+                dict(person, id="profile-6", is_alive=True),
+                dict(person, id="profile-7", profile_url="https://example.org/7"),
+                None,
+            ],
+            "next_page": "https://example.org/do-not-follow",
+        }
+        with (
+            patch.dict(recordsearch._NEXT, {}, clear=True),
+            patch.object(recordsearch, "build_opener") as builder,
+        ):
+            transport = builder.return_value.open
+            response = transport.return_value.__enter__.return_value
+            response.status = 200
+            response.getheader.return_value = "identity"
+            response.read1.side_effect = [json.dumps(body).encode(), b""]
+            page = search_records(query, 0, Event(), access=access)
+            transport.assert_called_once()
+            request = transport.call_args.args[0]
+            address = urlsplit(request.full_url)
+            self.assertEqual(
+                (address.scheme, address.netloc, address.path),
+                ("https", "www.geni.com", "/api/profile/search"),
+            )
+            self.assertEqual(parse_qs(address.query)["names"], [query.terms])
+            self.assertEqual(
+                request.unredirected_hdrs, {"Authorization": "Bearer fictional-token"}
+            )
+            self.assertNotIn(access.value, request.full_url + repr(page))
+            self.assertIsNone(page.next_offset)
+            self.assertEqual((page.total, page.omitted), (6, 5))
+            self.assertEqual(
+                [hit.record.identifier for hit in page.hits], ["profile-123"]
+            )
+        with self.assertRaises(ValidationError):
+            query.parameters(10)
+        with self.assertRaises(ValidationError):
+            search_records(query, 0, Event(), access=CatalogueKey("geni", access.value))
+        for payload in (
+            {"error": "access refused", "results": []},
+            {"results": [person] * 11},
+            {"results": [access.value]},
+            {"results": None},
+            {"results": [person], "page": 2},
+            {"results": [], "page": True},
+        ):
+            with (
+                patch.object(
+                    recordsearch,
+                    "_request_body",
+                    return_value=json.dumps(payload).encode(),
+                ),
+                self.assertRaises(ValidationError),
+            ):
+                search_records(query, 0, Event(), access=access)
+
+    def test_geni_refusal_never_displays_provider_response(self) -> None:
+        """A Geni token refusal can be a 400, not only a 401 or 403."""
+        query = SearchQuery("geni_search", "Example Fictionalzz")
+        access = CatalogueKey(query.method, "fictional-token")
+        for status in (400, 401, 403):
+            with (
+                patch.dict(recordsearch._NEXT, {}, clear=True),
+                patch.object(recordsearch, "build_opener") as builder,
+            ):
+                response = builder.return_value.open.return_value.__enter__.return_value
+                response.status = status
+                with self.assertRaisesRegex(ValidationError, "access token") as error:
+                    search_records(query, 0, Event(), access=access)
+                self.assertNotIn(access.value, str(error.exception))
+                response.read1.assert_not_called()
+
+    def test_geni_profile_scope_and_privacy(self) -> None:
+        """Reject unexpected identities, private profiles and uncertain life status."""
+        query = SearchQuery("geni", "123456789")
+        access = CatalogueKey("geni", "fictional-token")
+        profile_data = {
+            "id": "profile-123456789",
+            "name": "Fictionalzz Example",
+            "public": True,
+            "is_alive": False,
+            "profile_url": "https://www.geni.com/people/Fictionalzz/123456789",
+        }
+        with (
+            patch.dict(recordsearch._NEXT, {}, clear=True),
+            patch.object(recordsearch, "build_opener") as builder,
+        ):
+            transport = builder.return_value.open
+            response = transport.return_value.__enter__.return_value
+            response.status = 200
+            response.getheader.return_value = "identity"
+            response.read1.side_effect = [json.dumps(profile_data).encode(), b""]
+            page = search_records(query, 0, Event(), access=access)
+            request = transport.call_args.args[0]
+            self.assertEqual(
+                request.unredirected_hdrs, {"Authorization": "Bearer fictional-token"}
+            )
+            self.assertEqual(urlsplit(request.full_url).path, "/api/profile-123456789")
+            self.assertNotIn(access.value, request.full_url + repr(page))
+            self.assertEqual(page.hits[0].locator, profile_data["profile_url"])
+        linked = dict(
+            profile_data,
+            guid="6000000000000000001",
+            profile_url="https://www.geni.com/people/Fictionalzz/6000000000000000001",
+        )
+        with patch.object(recordsearch, "_request_json", return_value=linked):
+            hit = search_records(query, 0, Event(), access=access).hits[0]
+            self.assertEqual(hit.record.identifier, profile_data["id"])
+            self.assertEqual(hit.locator, linked["profile_url"])
+        for change in (
+            {"id": "profile-2"},
+            {"guid": "222", "profile_url": "https://www.geni.com/people/Test/333"},
+            {"profile_url": "https://www.geni.com/people/%2e%2E/123456789"},
+            {"public": False},
+            {"public": 1},
+            {"is_alive": True},
+            {"is_alive": None},
+            {"profile_url": "https://example.org/people/Test/123456789"},
+            {"name": access.value},
+        ):
+            with (
+                patch.object(
+                    recordsearch,
+                    "_request_body",
+                    return_value=json.dumps({**profile_data, **change}).encode(),
+                ),
+                self.assertRaises(ValidationError),
+            ):
+                search_records(query, 0, Event(), access=access)
+        with self.assertRaises(ValidationError):
+            SearchQuery("geni", "123/relatives").parameters()
+        with self.assertRaises(ValidationError):
+            query.parameters(10)
+
     def test_catalogue_key_is_scoped_to_one_unredirected_header(self) -> None:
         """A provider key cannot appear in the URL, query, result or error message."""
         value = "fictional-key-00" * 2
@@ -1280,6 +1434,33 @@ class RecordContractTest(unittest.TestCase):
         self.assertEqual(page.omitted, 1)
         self.assertFalse(page.hits[0].record.names)
         self.assertEqual(SearchQuery("library", "test").parameters(10)["sp"], "2")
+
+    def test_open_archives_filters_are_scoped_and_paged(self) -> None:
+        """Never pass place or role fields to another service or search mode."""
+        query = SearchQuery(
+            "archives",
+            "Fictionalzz",
+            event_place=" East Fictionalzz ",
+            birth_place="West Fictionalzz",
+            record_role="Bride",
+        )
+        self.assertEqual(
+            query.parameters(10),
+            {
+                "name": "Fictionalzz",
+                "eventplace": "East Fictionalzz",
+                "birthplace": "West Fictionalzz",
+                "relationtype": "Bride",
+                "start": "10",
+                "lang": "en",
+                "number_show": "10",
+            },
+        )
+        for method in ("transcriptions", "discovery", "library"):
+            with self.assertRaises(ValidationError):
+                SearchQuery(method, "Fictionalzz", event_place="Private").parameters()
+        with self.assertRaises(ValidationError):
+            SearchQuery("archives", "Fictionalzz", record_role="Bride\n").parameters()
 
     def test_archives_filter_metadata_without_inventing_personal_facts(self) -> None:
         """Respect collection filters, partner credit and immutable host boundaries."""

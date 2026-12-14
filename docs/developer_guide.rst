@@ -266,7 +266,15 @@ does not skip the introduction, filters, confirmation or destination.
 No account status, DNA interchange or upload is inferred from these entries.
 
 ``Service.tasks`` derives the available directory actions from each entry's
-search method, key requirement, local index support and transfer directions.
+``methods``, native ``sections``, key requirement, local index support and
+transfer directions. ``ServiceDirectory.provider_actions`` renders the same
+search destinations on both provider cards. The optional section callback
+opens the actual FamilySearch account or hints page, not a login or fetch.
+The hints filter also finds the explicit Open Archives match search. The
+profile filter finds WikiTree and Geni. Changing provider in Accounts switches
+the details stack instead of rebuilding the other pages. A retired notebook
+cannot redirect its replacement. Reopening even the same search clears the
+fields, consent and any pending result before focusing the new input.
 ``matching_services`` intersects one task with all case- and accent-insensitive
 words in the name and hostname. For HTTP(S) and protocol-relative links it
 matches the entire hostname apart from a leading ``www.`` and ignores record
@@ -521,20 +529,35 @@ queries. Never send restricted or private records to a public catalogue.
   thumbnail URLs and unrelated identifiers. Build the HTTPS document link
   locally. Never map creator names or publication dates to personal claims.
 
-For the following six methods across five catalogues, pass a separate
+For the following eight methods across six services, pass a separate
 ``access=CatalogueKey(query.method, value)`` to ``search_records``.
 Use a key approved for that service and use case. Never include it in the
 query, an environment template, a saved profile or a diagnostic. The
 transport sends an unredirected header over HTTPS (``Authorization`` for
-DPLA, ``APIkey`` for Archives Portal Europe and ``X-Api-Key`` for the others),
+DPLA, ``Authorization: Bearer`` for Geni, ``APIkey`` for Archives Portal
+Europe and ``X-Api-Key`` for the others),
 refuses a different destination and
 discards echoed keys. GTK masks the value and
 clears it on panel exit, cancellation, selection change or reset. A worker
 already in flight may hold its copy until the request ends. This is not a
 guarantee of secure memory erasure. No sign-up, key management, paid access
 or provider endorsement is implied. Tests intercept the transport; these
-six methods have not been tested against live accounts. A 429 response
+eight methods have not been tested against live accounts. A 429 response
 pauses all methods on that host, with no automatic retry.
+
+* ``geni``: `Geni profile <https://www.geni.com/platform/developer/help/api?path=profile>`__.
+  A numeric ID at offset zero selects a single fixed-host profile path.
+  Require the requested ``profile-`` node ID. The HTTPS people link must end
+  in that number or the same response's numeric ``guid``. A browser link is
+  not a substitute for the requested API node ID.
+
+* ``geni_search``: `Geni profile search <https://www.geni.com/platform/developer/help/api?path=profile%2Fsearch>`__.
+  Send only the entered ``names`` and fixed field and first-page options.
+  Reject oversized pages and ambiguous IDs, including every copy of a
+  duplicate. Do not follow server-supplied page links. Both Geni operations
+  require ``public=true`` and ``is_alive=false``. Only the name enters local
+  comparison. The token and approval do not carry across operations. A local
+  fixture cannot establish live application approval or account access.
 
 * ``ape_names`` and ``ape_records``: `Archives Portal Europe API explorer
   <https://api.archivesportaleurope.net/ApeApi/>`__ and its `v5 definitions

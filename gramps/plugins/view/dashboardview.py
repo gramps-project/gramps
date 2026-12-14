@@ -26,7 +26,7 @@ DashboardView interface.
 # Python modules
 #
 # -------------------------------------------------------------------------
-from gi.repository import Gtk
+from gi.repository import GObject, Gtk
 
 # -------------------------------------------------------------------------
 #
@@ -71,10 +71,22 @@ class DashboardView(PageView):
         self.widget = GrampletPane(
             "Gramplets_dashboardview_gramplets", self, self.dbstate, self.uistate
         )
-        host = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        host = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL)
+        host.set_wide_handle(True)
         self.research_desk = ResearchDesk(self.uistate.viewmanager)
-        host.pack_start(self.research_desk, False, False, 0)
-        host.pack_start(self.widget, True, True, 0)
+        desk_scroll = Gtk.ScrolledWindow()
+        desk_scroll.set_no_show_all(True)
+        desk_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        desk_scroll.set_propagate_natural_height(True)
+        desk_scroll.set_max_content_height(520)
+        desk_scroll.get_accessible().set_name(_("Research desk"))
+        desk_scroll.add(self.research_desk)
+        desk_scroll.get_child().show()
+        self.research_desk.bind_property(
+            "visible", desk_scroll, "visible", GObject.BindingFlags.SYNC_CREATE
+        )
+        host.pack1(desk_scroll, True, True)
+        host.pack2(self.widget, True, True)
         return host
 
     def build_tree(self):

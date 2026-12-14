@@ -1,3 +1,17 @@
+Desktop edition 7.0.0 — development update, 15 December 2026
+* feat(connections): Filter for profile lookups, account access or hints and
+  matches. Open a blank search from provider cards without signing in or
+  disclosing the active person's details. Separate manual file exchange.
+* feat(research): Review public deceased Geni profiles by name or numeric
+  ID using an authorised token. Narrow Open Archives searches by place and
+  role. Keep private citations subject to explicit review.
+* feat(dashboard): Group research questions, saved searches, hints and
+  evidence in resizable sections alongside the existing widgets.
+* fix(charts): Preserve the native Home command, including after the saved
+  Home Person changes. Retain the chart layout and ancestor depth controls.
+* fix(accessibility): Reflow account actions at large text sizes and apply
+  the selected palette to the whole Connections notebook.
+
 Desktop edition 7.0.0 — development update, 13 December 2026
 * feat(research): Find services by task, name or website. Distinguish
   searches needing an API key from local comparisons and file preparation.

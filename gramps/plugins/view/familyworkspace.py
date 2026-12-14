@@ -267,8 +267,8 @@ class FamilyWorkspaceView(FamilyInspector):
         self.levels = 0
         self.available_depth = 0
         self.relationships = get_relationship_calculator()
-        self.home = None
-        self.roles = {}
+        self.home_person: Person | None = None
+        self.roles: dict[PersonHandle, str] = {}
         self.layout_mode = "horizontal"
         self.selected_handle: PersonHandle | None = None
         self.anchor: PersonHandle | None = None
@@ -452,8 +452,12 @@ class FamilyWorkspaceView(FamilyInspector):
 
     def cb_home(self, item: Gtk.MenuItem) -> None:
         """Return to the saved reference person without editing the tree."""
-        if self.home:
-            self.change_active(self.home.handle)
+        database = self.dbstate.db
+        home = (
+            database.get_default_person() if database and database.is_open() else None
+        )
+        if isinstance(home, Person):
+            self.change_active(home.handle)
         else:
             self.branch_caption.set_text(_("Set a Home Person to use this shortcut."))
 
@@ -465,10 +469,10 @@ class FamilyWorkspaceView(FamilyInspector):
         home = (
             database.get_default_person() if database and database.is_open() else None
         )
-        self.home = home if isinstance(home, Person) else None
-        if not handle and self.home:
-            handle = self.home.handle
-        self.roles = {}
+        self.home_person = home if isinstance(home, Person) else None
+        if not handle and self.home_person:
+            handle = self.home_person.handle
+        self.roles.clear()
         person = read_record(database, "Person", handle)
         new_branch = self.chart_database is not self.dbstate.db or self.anchor != handle
         if self.chart_database is not self.dbstate.db or person is None:
@@ -526,9 +530,11 @@ class FamilyWorkspaceView(FamilyInspector):
         handle = person.handle
         if handle in self.roles:
             return self.roles[handle]
-        reference = self.home or read_record(self.dbstate.db, "Person", self.anchor)
+        reference = self.home_person or read_record(
+            self.dbstate.db, "Person", self.anchor
+        )
         if reference and reference.handle == handle:
-            role = _("You · Home Person") if self.home else _("Starting person")
+            role = _("You · Home Person") if self.home_person else _("Starting person")
         elif reference and reference.handle != self.anchor:
             role = self.relationships.get_one_relationship(
                 self.dbstate.db, reference, person

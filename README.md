@@ -104,12 +104,21 @@ generating the report.
 
 Open **Connections → Services** and choose a task. For example, select
 **Compare a local GEDCOM** to find file comparison routes, or **Search
-without an API key** to find online searches that do not request a key in
+without a key or token** to find online searches that do not request a key in
 Gramps. Narrow the list with words from a name or website, in any order.
 **Clear filters** restores the full list and returns focus to the search box.
 Filtering works offline. A listing does not imply that you have an account,
 a subscription or an API grant. **Unconfirmed services** lists sites without
 a confirmed file or search route.
+
+Choose **Review hints or find matches** for two distinct workflows:
+**FamilySearch** opens the native account or linked-profile review. Historical
+record hints require approved application access and sign-in. **Open Archives**
+opens a blank match search for a name and birth year. The same search is on
+**Connections → Hints**. Choosing a route does not start a search or sign you in.
+**Find a profile by ID** lists WikiTree and Geni. The cards under **Accounts**
+also lead to the relevant searches and **View service options**. Manual file
+exchange does not give Gramps access to Ancestry hints or MyHeritage Smart Matches.
 
 The file buttons open local assistants; they do not send files. Back up the
 original tree and review downloads in an empty tree before combining records.
@@ -225,6 +234,20 @@ For the US National Archives, follow the archival
 description to check availability. If no further page is available, narrow
 the search rather than treating the visible page as the whole collection.
 
+For **Geni**, select **Search by name** or **Find profile by ID** under
+**Connections → Services → Geni**. Enter a name or the numeric part of a Geni
+API profile ID, not a web address. Enter an authorised access token, never
+your password. Check the destination and confirm before sending. Name search
+reviews only the first page, up to ten results. Only public profiles explicitly
+marked deceased are shown. Check the profile ID and link: sharing a name does
+not establish identity. You can add a private citation after reviewing a result.
+Switching searches clears the token and consent. Successful responses have
+been simulated with fictional data; live authenticated access is unverified.
+
+For **Open Archives**, narrow a name search by event place, birthplace or
+role. Changing a field withdraws consent. These filters are not carried to
+transcriptions, matches or another service.
+
 For **WikiTree**, search by name or choose **Find profile by ID** and enter
 the ID, not the full web address. Gramps shows only public or open profiles
 marked as not living. Choose **Parents**, **Siblings**, **Spouses** or
@@ -273,12 +296,21 @@ internal note links to hidden records. It cannot determine whether public
 note text, media or external links contain sensitive details. Review those
 before sharing a file.
 
-The Windows installer is currently withheld. See the [developer guide](docs/developer_guide.rst)
-for the XML runtime requirement before preparing a Windows distribution.
+For the Windows x64 desktop, use **Gramps-Setup.exe** from this fork's
+prerelease, not the source ZIP or Python wheel. Back up trees and media,
+close Gramps and choose **Upgrade/update** to keep the existing profile.
+A **separate installation** starts with an empty profile. The installer is
+unsigned; compare the download's SHA-256 with the published digest. Do not
+use the withdrawn R13 build or the obsolete R28 application-only updater.
+See the [developer guide](docs/developer_guide.rst) for packaging details.
 
 ```mermaid
 flowchart TD
     subgraph Catalogue review
+        Services[Filter local services by task] --> Route{Which action?}
+        Route -->|FamilySearch| Native[Account or linked hint review]
+        Route -->|Catalogue, match or profile| Terms
+        Route -->|Manual exchange| Download
         File[Local FreeBMD CSV or TSV] --> Columns[Choose name columns]
         Columns --> Current
         Download[Local GEDCOM] --> Eligible[Check format, restrictions and death date]
@@ -292,6 +324,8 @@ flowchart TD
         Diagram --> Confirm{Permitted and reviewed?}
         Confirm -->|Send once| Viewer[Temporary Family Echo viewer]
         ConsentSearch -->|Yes| Worker[Bounded request to selected provider]
+        Worker -->|Geni| Public[Check public, deceased and profile identity]
+        Public --> Current
         Worker -->|Gallica| MetadataOnly[Check XML and document identifiers]
         MetadataOnly --> Current
         Worker -->|Archives Portal Europe| Portal[Separate personal names from archive descriptions]

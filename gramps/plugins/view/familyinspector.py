@@ -592,7 +592,7 @@ class FamilyInspector(PersonWorkspaceView):
                     handle = PersonHandle(entry["person"])
                     leads.add(handle)
                     versions = entry["versions"]
-                    outcome = versions[-1].get("outcome") if versions else None
+                    outcome = versions[-1].get("outcome", "") if versions else ""
                     label = {
                         "possible": _("Possible match"),
                         "recommended": _("Recommended match to review"),

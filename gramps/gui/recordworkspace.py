@@ -2389,6 +2389,7 @@ class ResearchDesk(Gtk.Box):
         self.question_database: DbReadBase | None = None
         self.question_count = 0
         self.question_limit = 8
+        self.sections: Gtk.Notebook | None = None
         self.question_failures: list[str] = []
         self.question_failure_count = 0
         self.question_status: Gtk.Label | None = None
@@ -2464,6 +2465,7 @@ class ResearchDesk(Gtk.Box):
 
     def clear_body(self) -> None:
         """Cancel pending reads and discard the previous research context."""
+        self.sections = None
         if self.question_idle:
             GLib.source_remove(self.question_idle)
             self.question_idle = 0
@@ -2550,12 +2552,18 @@ class ResearchDesk(Gtk.Box):
             self.saved_search_query = self.search_query.get_text()
             self.saved_search_position = self.search_query.get_position()
             self.saved_search_focus = self.search_query.has_focus()
+        section = (
+            self.sections.get_current_page() if preserve_search and self.sections else 0
+        )
         self.clear_body()
-        self.body.pack_start(
+        heading = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        heading.get_style_context().add_class("gramps-desk-heading")
+        heading.pack_start(
             text_label(_("Research desk"), "gramps-person-name"), False, False, 0
         )
+        self.body.pack_start(heading, False, False, 0)
         if database.is_open():
-            self.body.pack_start(
+            heading.pack_start(
                 text_label(
                     _("%(tree)s · %(people)s people · %(sources)s sources")
                     % {
@@ -2579,23 +2587,29 @@ class ResearchDesk(Gtk.Box):
                 False,
                 0,
             )
-        controls = Gtk.Box(spacing=8)
+        controls = Gtk.FlowBox()
+        controls.set_selection_mode(Gtk.SelectionMode.NONE)
+        controls.set_min_children_per_line(1)
+        controls.set_max_children_per_line(5)
+        controls.set_column_spacing(6)
+        controls.set_row_spacing(4)
+        controls.get_accessible().set_name(_("Research actions"))
         trees = Gtk.Button(label=_("Manage family trees"))
         trees.set_action_name("win.Open")
-        controls.pack_start(trees, False, False, 0)
+        controls.add(trees)
         question = Gtk.Button(label=_("New research question"))
         question.set_sensitive(
             database.is_open() and not getattr(database, "readonly", True)
         )
         question.connect("clicked", self.cb_question)
-        controls.pack_start(question, False, False, 0)
+        controls.add(question)
         if database.is_open():
-            controls.pack_start(
-                new_question_choices(self.manager, database), False, False, 0
-            )
+            controls.add(new_question_choices(self.manager, database))
         history = Gtk.Button(label=_("Review change history"))
         history.set_action_name("win.UndoHistory")
-        controls.pack_start(history, False, False, 0)
+        controls.add(history)
+        for child in controls.get_children():
+            child.set_can_focus(False)
         self.body.pack_start(controls, False, False, 0)
         state = starter_state(self.manager)
         if database.is_open() and (
@@ -2621,14 +2635,11 @@ class ResearchDesk(Gtk.Box):
             resume.connect("clicked", self.cb_resume, handle)
             self.body.pack_start(resume, False, False, 0)
         if database.is_open():
-            columns = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL)
-            columns.set_wide_handle(True)
+            self.sections = Gtk.Notebook()
+            self.sections.set_scrollable(True)
+            self.sections.get_accessible().set_name(_("Research desk sections"))
+            self.body.pack_start(self.sections, True, True, 0)
             primary_column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-            secondary_column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-            columns.pack1(primary_column, True, False)
-            columns.pack2(secondary_column, False, False)
-            columns.set_position(640)
-            self.body.pack_start(columns, False, False, 0)
             self.assistant_slot = Gtk.Box(
                 orientation=Gtk.Orientation.VERTICAL, spacing=0
             )
@@ -2646,13 +2657,24 @@ class ResearchDesk(Gtk.Box):
                     False,
                     0,
                 )
-            secondary_column.pack_start(self.saved_searches(), False, False, 0)
-            secondary_column.pack_start(
-                HintQueue(self.manager.dbstate, self.manager.uistate), False, False, 0
-            )
-            secondary_column.pack_start(
-                self.coverage_worklist(database), False, False, 0
-            )
+            for title, panel in (
+                (_("Questions & assistant"), primary_column),
+                (_("Saved searches"), self.saved_searches()),
+                (
+                    _("Hints & matches"),
+                    HintQueue(self.manager.dbstate, self.manager.uistate),
+                ),
+                (_("Evidence coverage"), self.coverage_worklist(database)),
+            ):
+                scroll = Gtk.ScrolledWindow()
+                scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+                scroll.set_min_content_height(160)
+                scroll.set_max_content_height(320)
+                scroll.set_propagate_natural_height(True)
+                scroll.get_accessible().set_name(title)
+                panel.set_border_width(10)
+                scroll.add(panel)
+                self.sections.append_page(scroll, Gtk.Label(label=title))
             primary_column.pack_start(
                 text_label(_("Research questions"), "gramps-person-section"),
                 False,
@@ -2700,6 +2722,8 @@ class ResearchDesk(Gtk.Box):
             primary_column.pack_start(self.question_panel, False, False, 0)
             self.start_question_scan(database)
         self.body.show_all()
+        if self.sections is not None:
+            self.sections.set_current_page(max(0, section))
         if self.saved_search_focus:
             self.search_focus_idle = GLib.idle_add(self.cb_restore_search_focus)
 
@@ -3226,6 +3250,9 @@ class ResearchDesk(Gtk.Box):
         )
         self.assistant_slot.pack_start(assistant, False, False, 0)
         assistant.set_visible(True)
+        if self.sections is not None:
+            self.sections.set_current_page(0)
+            assistant.build_button.grab_focus()
         assistant.cb_build(assistant.build_button)
 
     def cb_export_coverage(self, button: Gtk.Button) -> None:

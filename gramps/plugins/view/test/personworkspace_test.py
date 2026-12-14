@@ -544,6 +544,14 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
             chart.goto_handle(None)
             self.assertEqual(len(chart.positions), 6)
             self.assertEqual(chart.roles[PersonHandle("father0")], "father")
+            with patch.object(chart, "change_active") as navigate:
+                chart.home()
+                navigate.assert_called_once_with(self.person.handle)
+                navigate.reset_mock()
+                self.database.get_default_person.return_value = parent
+                chart.cb_home(Gtk.MenuItem())
+                navigate.assert_called_once_with(parent.handle)
+                self.database.get_default_person.return_value = self.person
             chart.generations.set_active_id("1")
             self.assertEqual(len(chart.positions), 2)
             self.assertTrue(chart.generations.set_active_id("5"))

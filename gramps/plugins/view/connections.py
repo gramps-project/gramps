@@ -29,7 +29,7 @@ import os
 # -------------------------------------------------------------------------
 # GTK/Gnome modules
 # -------------------------------------------------------------------------
-from gi.repository import GLib, Gtk
+from gi.repository import GLib, Gtk, Pango
 
 # -------------------------------------------------------------------------
 # Gramps modules
@@ -42,6 +42,7 @@ from gramps.gen.fs.hints import review_history
 from gramps.gen.fs.policy import ORIGIN_TAG
 from gramps.gen.plug._pluginreg import PluginData
 from gramps.gen.types import PersonHandle
+from gramps.gen.utils.services import SERVICES_BY_NAME, ServiceTask
 from gramps.gui.configure import GrampsPreferences
 from gramps.gui.hintscreening import HintQueue, HistoricalHints
 from gramps.gui.recordsearch import RecordSearch, ServiceDirectory
@@ -64,14 +65,26 @@ _ = glocale.translation.gettext
 
 
 def connection_text(value: str, style: str = "") -> Gtk.Label:
-    """Create accessible selectable text without parsing provider content as markup."""
+    """Wrap even long account identifiers without interpreting them as markup."""
     label = Gtk.Label(label=value, xalign=0)
     label.set_line_wrap(True)
+    label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
     label.set_max_width_chars(40)
     label.set_selectable(False)
     if style:
         label.get_style_context().add_class(style)
     return label
+
+
+def connection_button(title: str) -> Gtk.Button:
+    """Keep the complete action available at large text sizes."""
+    button = Gtk.Button(label=title)
+    button.set_size_request(-1, 44)
+    label = button.get_child()
+    label.set_line_wrap(True)
+    label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+    label.set_justify(Gtk.Justification.CENTER)
+    return button
 
 
 # -------------------------------------------------------------------------
@@ -157,18 +170,26 @@ class ConnectionsView(PageView):
         heading.set_selectable(False)
         titlebar = Gtk.Box(spacing=16)
         titlebar.pack_start(heading, True, True, 0)
-        add = Gtk.MenuButton(label=_("Add integration"))
+        add = Gtk.MenuButton(label=_("Add"))
+        add.get_accessible().set_name(_("Add integration"))
+        add.set_size_request(-1, 44)
         add.set_image(
             Gtk.Image.new_from_icon_name("list-add-symbolic", Gtk.IconSize.MENU)
         )
         add.set_always_show_image(True)
         add.get_style_context().add_class("suggested-action")
         menu = Gtk.Menu()
+        browse = Gtk.MenuItem(label=_("Browse services"))
+        menu.append(browse)
         for label, callback in (
             (_("FamilySearch account"), self.cb_sign_in),
             (_("Integration settings"), self.cb_settings),
         ):
             item = Gtk.MenuItem(label=label)
+            if callback == self.cb_sign_in:
+                item.set_sensitive(
+                    bool(config.get("familysearch.enable")) and not self.signing_out
+                )
             item.connect("activate", callback)
             menu.append(item)
         addons_item = Gtk.MenuItem(label=_("Manage integration add-ons"))
@@ -191,10 +212,56 @@ class ConnectionsView(PageView):
             if self.dbstate.is_open()
             else _("No family tree open")
         )
-        self.tabs = Gtk.Notebook()
-        self.tabs.get_style_context().add_class("gramps-person-tabs")
-        self.tabs.set_scrollable(True)
-        self.body.pack_start(self.tabs, True, True, 0)
+        tabs = Gtk.Notebook()
+        tabs.get_style_context().add_class("gramps-person-tabs")
+        tabs.set_scrollable(True)
+        self.body.pack_start(tabs, True, True, 0)
+        self.tabs = tabs
+        search_panel = RecordSearch(self.dbstate, self.uistate)
+
+        def cb_open_search(method: str) -> None:
+            """Reject retired pages and never carry consent between searches."""
+            if (
+                self.tabs is None
+                or self.tabs is not tabs
+                or not search_panel.select_method(method)
+            ):
+                return
+            tabs.set_current_page(tabs.page_num(search_panel))
+            search_panel.entries.get("terms", search_panel.method).grab_focus()
+
+        def cb_open_section(section: ServiceTask) -> None:
+            """Navigate to the real account or hints page, never an authentication flow."""
+            if self.tabs is None or self.tabs is not tabs:
+                return
+            if section is ServiceTask.ACCOUNT:
+                tabs.set_current_page(tabs.page_num(accounts))
+                self.select_provider("FamilySearch")
+            elif section is ServiceTask.HINTS:
+                tabs.set_current_page(tabs.page_num(hints))
+                tabs.grab_focus()
+
+        directory = ServiceDirectory(
+            self.dbstate, self.uistate, cb_open_search, cb_open_section
+        )
+
+        def cb_open_service(widget: Gtk.Widget, provider: str = "") -> None:
+            """Reveal a specific service even when the previous filters exclude it."""
+            if (
+                self.tabs is None
+                or self.tabs is not tabs
+                or provider
+                and provider not in SERVICES_BY_NAME
+            ):
+                return
+            if provider and not directory.choice.set_active_id(provider):
+                directory.task.set_active_id(ServiceTask.ALL.value)
+                directory.filter.set_text("")
+                directory.choice.set_active_id(provider)
+            tabs.set_current_page(tabs.page_num(directory))
+            (directory.choice if provider else directory.filter).grab_focus()
+
+        browse.connect("activate", cb_open_service)
         accounts = Gtk.FlowBox()
         accounts.set_selection_mode(Gtk.SelectionMode.NONE)
         accounts.set_homogeneous(False)
@@ -209,47 +276,33 @@ class ConnectionsView(PageView):
         accounts.add(catalogue)
         accounts.add(details)
         status, logged = familysearch_status()
-        providers = {
-            "WikiTree": _(
-                "Search public profiles in Record search. Account access, automatic suggestions and website changes stay on WikiTree."
-            ),
-            "Gramps Web": _(
-                "Manage the installed Gramps Web synchronisation add-on through Add-ons or Tools. Account and server settings remain in its native configuration."
-            ),
-            "Geni": _(
-                "Provider API access and an approved native authentication flow must be configured before enabling exchange."
-            ),
-            "MyHeritage": _(
-                "Native hint and data-transfer access requires provider agreements. Existing importers and installed integration add-ons remain available."
-            ),
-            "Ancestry": _(
-                "Native hint and data-transfer access requires provider agreements. Existing importers and installed integration add-ons remain available."
-            ),
-            "Findmypast": _(
-                "Native hint and data-transfer access requires provider agreements. Existing importers and installed integration add-ons remain available."
-            ),
-        }
         account_list = self.card(
-            _("Accounts"), _("Manage the services you use with Gramps.")
+            _("Accounts and searches"),
+            _("Choose a service to see its available actions."),
         )
         catalogue.pack_start(account_list, False, False, 0)
+        self.provider_rows: dict[str, Gtk.Box] = {}
         for provider, state in (
             ("FamilySearch", status),
-            ("WikiTree", _("Read-only search")),
-            ("Gramps Web", _("Managed by add-on")),
-            ("Geni", _("Access to verify")),
+            ("Open Archives / Open Archieven", _("Records and matches · no key")),
+            ("WikiTree", _("Public profiles · no key")),
+            ("Geni", _("Public profiles · token required")),
+            ("Gramps Web", _("Synchronisation via add-on")),
         ):
-            account_list.pack_start(self.provider_row(provider, state), False, False, 0)
+            row = self.provider_row(provider, state)
+            self.provider_rows[provider] = row
+            account_list.pack_start(row, False, False, 0)
+        all_services = connection_button(_("Browse all services"))
+        all_services.connect("clicked", cb_open_service)
+        account_list.pack_start(all_services, False, False, 0)
         partners = self.card(
-            _("Partner access"), _("Additional providers require approved access.")
+            _("Manual file exchange"),
+            _("Online hints and account access require separate provider approval."),
         )
         for provider in ("MyHeritage", "Ancestry", "Findmypast"):
-            partners.pack_start(
-                self.provider_row(provider, _("Provider approval required")),
-                False,
-                False,
-                0,
-            )
+            row = self.provider_row(provider, _("Compare or prepare GEDCOM"))
+            self.provider_rows[provider] = row
+            partners.pack_start(row, False, False, 0)
         catalogue.pack_start(partners, False, False, 0)
         familysearch = self.card("FamilySearch", status)
         familysearch.get_style_context().add_class("gramps-account-detail")
@@ -298,13 +351,15 @@ class ConnectionsView(PageView):
             (_("Integration settings"), self.cb_settings),
             (_("Refresh status"), self.cb_refresh),
         ):
-            button = Gtk.Button(label=label)
+            button = connection_button(label)
             button.connect("clicked", callback)
             if callback == self.cb_sign_out:
                 button.set_sensitive(logged and not self.signing_out)
                 button.get_style_context().add_class("destructive-action")
             elif callback == self.cb_sign_in:
-                button.set_sensitive(not self.signing_out)
+                button.set_sensitive(
+                    bool(config.get("familysearch.enable")) and not self.signing_out
+                )
                 button.set_image(workspace_icon("external-link-symbolic", 18))
                 button.set_always_show_image(True)
             controls.add(button)
@@ -330,23 +385,42 @@ class ConnectionsView(PageView):
             0,
         )
         familysearch.pack_start(notice, False, False, 6)
-        if self.selected_provider == "FamilySearch":
-            details.pack_start(familysearch, False, False, 0)
-        else:
-            familysearch.destroy()
-            provider_detail = self.card(
-                self.selected_provider, providers[self.selected_provider]
-            )
-            provider_detail.pack_start(
-                self.native_action(_("Manage integration add-ons"), "win.AddonManager"),
-                False,
-                False,
-                0,
-            )
-            settings = Gtk.Button(label=_("Integration settings"))
-            settings.connect("clicked", self.cb_settings)
-            provider_detail.pack_start(settings, False, False, 0)
-            details.pack_start(provider_detail, False, False, 0)
+        self.provider_cards = Gtk.Stack()
+        self.provider_cards.set_homogeneous(False)
+        self.provider_cards.add_named(familysearch, "FamilySearch")
+        for provider in self.provider_rows:
+            service = SERVICES_BY_NAME[provider]
+            if provider == "FamilySearch":
+                provider_detail = familysearch
+                review = connection_button(_("Review FamilySearch hints"))
+                review.connect(
+                    "clicked", lambda button: cb_open_section(ServiceTask.HINTS)
+                )
+                provider_detail.pack_start(review, False, False, 0)
+            else:
+                provider_detail = self.card(service.name, service.guidance)
+                if service.methods:
+                    provider_detail.pack_start(
+                        directory.provider_actions(service), False, False, 0
+                    )
+                self.provider_cards.add_named(provider_detail, provider)
+            options = connection_button(_("View service options"))
+            options.get_accessible().set_description(service.name)
+            options.connect("clicked", cb_open_service, provider)
+            provider_detail.pack_start(options, False, False, 0)
+            if provider != "FamilySearch":
+                provider_detail.pack_start(
+                    self.native_action(
+                        _("Manage integration add-ons"), "win.AddonManager"
+                    ),
+                    False,
+                    False,
+                    0,
+                )
+                settings = connection_button(_("Integration settings"))
+                settings.connect("clicked", self.cb_settings)
+                provider_detail.pack_start(settings, False, False, 0)
+        details.pack_start(self.provider_cards, False, False, 0)
         automation = self.card(
             _("AI & automation"), _("Review approved local data with scoped tools.")
         )
@@ -402,8 +476,24 @@ class ConnectionsView(PageView):
         hints = self.card(
             _("Hints and matches"),
             _(
-                "Compare linked tree profiles here. Historical-record hints require provider approval. Use Record search for public catalogues."
+                "Look for records on Open Archives using a name and birth year you enter. No tree details are sent automatically."
             ),
+        )
+        matches = connection_button(_("Find Open Archives matches"))
+        matches.connect("clicked", lambda button: cb_open_search("match"))
+        hints.pack_start(matches, False, False, 0)
+        hints.pack_start(
+            connection_text(_("FamilySearch"), "gramps-person-section"), False, False, 0
+        )
+        hints.pack_start(
+            connection_text(
+                _(
+                    "Compare linked profiles. Historical record hints require approved access."
+                )
+            ),
+            False,
+            False,
+            0,
         )
         database = self.dbstate.db
         active_handle = (
@@ -422,7 +512,7 @@ class ConnectionsView(PageView):
             False,
             0,
         )
-        compare = Gtk.Button(label=_("Compare tree record"))
+        compare = connection_button(_("Compare tree record"))
         compare.set_sensitive(
             bool(
                 fsid
@@ -448,7 +538,7 @@ class ConnectionsView(PageView):
                 False,
                 0,
             )
-        identity = Gtk.Button(label=_("Review a FamilySearch identity"))
+        identity = connection_button(_("Review a FamilySearch identity"))
         identity.set_sensitive(
             bool(logged and self.dbstate.is_open() and not database.readonly)
         )
@@ -563,16 +653,6 @@ class ConnectionsView(PageView):
             False,
             0,
         )
-        search_panel = RecordSearch(self.dbstate, self.uistate)
-
-        def cb_open_search(method: str) -> None:
-            """Switch to an empty search without sending or reusing any fields."""
-            if self.tabs is not None:
-                search_panel.method.set_active_id(method)
-                self.tabs.set_current_page(self.tabs.page_num(search_panel))
-                search_panel.cb_clear(search_panel.search)
-
-        directory = ServiceDirectory(self.dbstate, self.uistate, cb_open_search)
         for title, content in (
             (_("Accounts"), accounts),
             (_("Hints"), hints),
@@ -583,12 +663,16 @@ class ConnectionsView(PageView):
         ):
             self.tabs.append_page(content, Gtk.Label(label=title))
         self.body.show_all()
+        self.provider_cards.set_visible_child_name(self.selected_provider)
         self.tabs.set_current_page(max(0, selected))
         self.dirty = False
 
     def website_write_control(self) -> Gtk.ComboBoxText:
         """Keep the live transport preference consistent with the settings editor."""
         writes = Gtk.ComboBoxText()
+        writes.get_accessible().set_name(_("Website writes"))
+        for renderer in writes.get_cells():
+            renderer.set_property("ellipsize", Pango.EllipsizeMode.END)
         writes.set_name("familysearch-website-writes")
         writes.append("off", _("Off"))
         writes.append("on", _("Allow native push/export"))
@@ -626,7 +710,7 @@ class ConnectionsView(PageView):
     @staticmethod
     def native_action(label: str, action: str) -> Gtk.Button:
         """Share the native action's availability, permissions and configuration."""
-        button = Gtk.Button(label=label)
+        button = connection_button(label)
         button.set_action_name(action)
         return button
 
@@ -726,36 +810,32 @@ class ConnectionsView(PageView):
         if provider == self.selected_provider:
             row.get_style_context().add_class("gramps-provider-selected")
         content = Gtk.Box(spacing=12)
-        content.pack_start(self.provider_mark(provider), False, False, 0)
+        title = provider.partition(" / ")[0]
+        content.pack_start(self.provider_mark(title), False, False, 0)
         text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         text.pack_start(
-            connection_text(provider, "gramps-person-section"), False, False, 0
+            connection_text(title, "gramps-person-section"), False, False, 0
         )
         text.pack_start(connection_text(status, "dim-label"), False, False, 0)
         content.pack_start(text, True, True, 0)
-        capabilities = {
-            "FamilySearch": _("Tree comparison\nSelected sources"),
-            "WikiTree": _("Read-only API\nConnector required"),
-            "Gramps Web": _("Tree synchronisation\nVia add-on"),
-            "Geni": _("Account access\nTo be verified"),
-        }
-        if provider in capabilities:
-            capability = connection_text(capabilities[provider], "gramps-caption")
-            capability.set_max_width_chars(22)
-            content.pack_start(capability, True, True, 0)
         select = Gtk.Button()
         select.set_relief(Gtk.ReliefStyle.NONE)
         select.get_style_context().add_class("gramps-provider-select")
         select.add(content)
-        select.set_tooltip_text(_("Show %s account details") % provider)
+        select.get_accessible().set_name(_("Show %s actions") % title)
+        select.get_accessible().set_description(status)
+        select.set_tooltip_text(_("Show %s actions") % title)
         select.connect("clicked", self.cb_provider, provider)
         row.pack_start(select, True, True, 0)
         if provider == "FamilySearch":
-            manage = Gtk.Button(label=_("Manage"))
+            row.set_orientation(Gtk.Orientation.VERTICAL)
+            actions = Gtk.Box(spacing=8, homogeneous=True)
+            row.pack_start(actions, False, False, 0)
+            manage = connection_button(_("Manage"))
             manage.connect("clicked", self.cb_settings)
-            row.pack_start(manage, False, False, 0)
+            actions.pack_start(manage, True, True, 0)
             logged = familysearch_status()[1]
-            account = Gtk.Button(label=_("Sign out") if logged else _("Sign in"))
+            account = connection_button(_("Sign out") if logged else _("Sign in"))
             account.set_valign(Gtk.Align.CENTER)
             account.set_sensitive(
                 not self.signing_out and (logged or config.get("familysearch.enable"))
@@ -763,7 +843,7 @@ class ConnectionsView(PageView):
             account.connect("clicked", self.cb_sign_out if logged else self.cb_sign_in)
             if logged:
                 account.get_style_context().add_class("destructive-action")
-            row.pack_start(account, False, False, 0)
+            actions.pack_start(account, True, True, 0)
         elif provider == "Gramps Web":
             row.pack_start(
                 self.native_action(_("Manage add-on"), "win.AddonManager"),
@@ -772,15 +852,7 @@ class ConnectionsView(PageView):
                 0,
             )
         else:
-            action = Gtk.Button(
-                label=(
-                    _("View access requirements")
-                    if provider in ("MyHeritage", "Ancestry", "Findmypast")
-                    else _("Details")
-                )
-            )
-            action.connect("clicked", self.cb_provider, provider)
-            row.pack_start(action, False, False, 0)
+            content.pack_end(workspace_icon("go-next-symbolic", 16), False, False, 0)
         for child in row.get_children():
             if child is not select:
                 child.set_valign(Gtk.Align.CENTER)
@@ -793,8 +865,23 @@ class ConnectionsView(PageView):
 
     def cb_provider(self, button: Gtk.Button, provider: str) -> None:
         """Display provider information without opening a network connection."""
+        self.select_provider(provider)
+
+    def select_provider(self, provider: str) -> None:
+        """Switch just the detail pane and take keyboard users to the actions."""
+        if self.body is None or provider not in self.provider_rows:
+            return
+        self.provider_rows[self.selected_provider].get_style_context().remove_class(
+            "gramps-provider-selected"
+        )
         self.selected_provider = provider
-        self.build_tree()
+        self.provider_rows[provider].get_style_context().add_class(
+            "gramps-provider-selected"
+        )
+        self.provider_cards.set_visible_child_name(provider)
+        self.provider_cards.get_visible_child().child_focus(
+            Gtk.DirectionType.TAB_FORWARD
+        )
 
     def cb_sign_in(self, button: Gtk.Button) -> None:
         """Use the established interactive authentication flow."""
@@ -839,6 +926,7 @@ class ConnectionsView(PageView):
     def cb_destroy_body(self, widget: Gtk.Widget) -> None:
         """Prevent a completed network request from touching a destroyed view."""
         self.body = None
+        self.tabs = None
 
     def cb_settings(self, button: Gtk.Button) -> None:
         """Open every existing integration preference in its native editor."""

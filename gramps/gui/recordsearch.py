@@ -74,7 +74,12 @@ from gramps.gen.utils.recordsearch import (
     search_records,
 )
 from gramps.gen.utils.research import MAX_COMPARISON, SearchReview
-from gramps.gen.utils.services import SERVICES, Service, ServiceTask, matching_services
+from gramps.gen.utils.services import (
+    SERVICES_BY_NAME,
+    Service,
+    ServiceTask,
+    matching_services,
+)
 
 if TYPE_CHECKING:
     from gramps.gui.displaystate import DisplayState
@@ -86,8 +91,11 @@ _LOCAL_METHODS = ("freebmd", "gedcom")
 _SERVICE_TASKS = {
     ServiceTask.ALL: _("All services"),
     ServiceTask.SEARCH: _("Search online records"),
-    ServiceTask.NO_KEY: _("Search without an API key"),
-    ServiceTask.KEY: _("Search with an API key"),
+    ServiceTask.HINTS: _("Review hints or find matches"),
+    ServiceTask.PROFILE: _("Find a profile by ID"),
+    ServiceTask.ACCOUNT: _("Manage a native account"),
+    ServiceTask.NO_KEY: _("Search without a key or token"),
+    ServiceTask.KEY: _("Search with an API key or token"),
     ServiceTask.COMPARE: _("Compare a local GEDCOM"),
     ServiceTask.EXCHANGE: _("Compare and prepare GEDCOM files"),
     ServiceTask.INDEX: _("Review a CSV or TSV index"),
@@ -95,12 +103,28 @@ _SERVICE_TASKS = {
     ServiceTask.XML: _("Prepare Gramps XML"),
     ServiceTask.CONDITIONAL: _("Unconfirmed services"),
 }
+_SEARCH_ACTIONS = {
+    "archives": _("Search names"),
+    "match": _("Find matches"),
+    "transcriptions": _("Search transcriptions"),
+    "wiki": _("Search by name"),
+    "wiki_id": _("Find profile by ID"),
+    "geni": _("Find profile by ID"),
+    "geni_search": _("Search by name"),
+    "ape_names": _("Search names"),
+}
+_SECTION_ACTIONS = {
+    ServiceTask.ACCOUNT: _("Open FamilySearch account"),
+    ServiceTask.HINTS: _("Review FamilySearch hints"),
+}
 _METHODS = {
     "archives": _("Open Archives · name search"),
     "match": _("Open Archives · record matches"),
     "transcriptions": _("Open Archives · transcriptions"),
     "wiki": _("WikiTree · public profiles"),
     "wiki_id": _("WikiTree · profile by ID"),
+    "geni": _("Geni · public profile by ID"),
+    "geni_search": _("Geni · public profiles by name"),
     "library": _("Library of Congress · catalogue"),
     "dpla": _("DPLA · library collections"),
     "ape_records": _("Archives Portal Europe · records"),
@@ -123,6 +147,8 @@ _RELATIVES = {
     "Children": _("Children"),
 }
 _ACCESS_LINKS = {
+    "geni": "https://www.geni.com/platform/developer/help/api?path=profile",
+    "geni_search": "https://www.geni.com/platform/developer/help/api?path=profile%2Fsearch",
     "ape_names": "https://api.archivesportaleurope.net/ApeApi/",
     "ape_records": "https://api.archivesportaleurope.net/ApeApi/",
     "dpla": "https://pro.dp.la/developers/policies",
@@ -411,6 +437,8 @@ class RecordSearch(Gtk.Box):
         entry.set_width_chars(14)
         entry.set_size_request(-1, 44)
         title = _("API key for %s") % _METHODS[method]
+        if method in ("geni", "geni_search"):
+            title = _("Geni access token (without Bearer)")
         entry.get_accessible().set_name(title)
         caption = _label(title)
         caption.set_mnemonic_widget(entry)
@@ -422,7 +450,7 @@ class RecordSearch(Gtk.Box):
         self.access_box.pack_start(
             _label(
                 _(
-                    "Use only your authorised API key, not a password. Gramps does not save it. Clear the search or leave this panel to remove it."
+                    "Use only your authorised API key or access token, not a password. Gramps does not save it. Clear the search or leave this panel to remove it."
                 )
             ),
             False,
@@ -563,8 +591,20 @@ class RecordSearch(Gtk.Box):
                 0,
             )
             self.access_box.show_all()
+        elif method == "archives":
+            names.update(
+                {
+                    "event_place": _("Event place (optional)"),
+                    "birth_place": _("Birthplace (optional)"),
+                    "record_role": _("Role, e.g. Bride or Groom (optional)"),
+                }
+            )
         elif method == "match":
             names["birth"] = _("Birth year")
+        elif method == "geni":
+            names = {"terms": _("Numeric Geni profile ID")}
+        elif method == "geni_search":
+            names = {"terms": _("Name to search on Geni")}
         elif method == "wiki_id":
             names = {"terms": _("WikiTree ID")}
         elif method == "wiki":
@@ -604,6 +644,14 @@ class RecordSearch(Gtk.Box):
                 )
                 % _METHODS[method]
             )
+            if method == "geni":
+                prompt = _(
+                    "Send this profile ID and my access token to Geni for a read-only lookup. Only public deceased profiles can be reviewed."
+                )
+            elif method == "geni_search":
+                prompt = _(
+                    "Send the name I typed and my access token to Geni for one page of results. Only public deceased profiles can be reviewed."
+                )
         else:
             prompt = (
                 _("Send these fields to %s when I request a page of results.")
@@ -616,6 +664,15 @@ class RecordSearch(Gtk.Box):
         """Remove search fields, consent and all provider content."""
         self.cb_method(self.method)
         self.entries.get("terms", self.method).grab_focus()
+
+    def select_method(self, method: str) -> bool:
+        """Start a fresh search even when reopening the same destination."""
+        if self.closed or method not in _METHODS and method not in _LOCAL_METHODS:
+            return False
+        if self.method.get_active_id() == method:
+            self.cb_method(self.method)
+            return True
+        return self.method.set_active_id(method)
 
     def close_chooser(self) -> None:
         """Retire a file selection belonging to an earlier person or tree."""
@@ -1080,6 +1137,10 @@ class RecordSearch(Gtk.Box):
             message += " " + _(
                 "More records may exist. Narrow the search to see other results."
             )
+        if self.method.get_active_id() == "geni_search" and page.total:
+            message += " " + _(
+                "First page only. Narrow the name to refine the search. A shared name does not establish identity."
+            )
         if self.method.get_active_id() == "gedcom":
             if page.hits:
                 message += " " + _("Matches %(start)d–%(end)d in file order.") % {
@@ -1126,7 +1187,9 @@ class RecordSearch(Gtk.Box):
             choice = _combo(choice_title)
             selected = 0
             for index, (hit, result, state) in enumerate(self.rows):
-                name = " · ".join((*hit.record.names, hit.title))
+                name = " · ".join(dict.fromkeys((*hit.record.names, hit.title)))
+                if hit.record.provider == "Geni":
+                    name = f"{name} · {hit.record.identifier}"
                 choice.append_text("%d. %s" % (index + 1, name))
                 if hit.record.identifier == self.selection:
                     selected = index
@@ -1807,12 +1870,14 @@ class ServiceDirectory(Gtk.Box):
         dbstate: DbState,
         uistate: DisplayState,
         open_search: Callable[[str], None],
+        open_section: Callable[[ServiceTask], None] | None = None,
     ) -> None:
         """Build the service selector from fixed links, without contacting a provider."""
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         self.set_border_width(12)
         self.dbstate, self.uistate = dbstate, uistate
         self.open_search = open_search
+        self.open_section = open_section
         self.displayed: Service | None = None
         self.pack_start(_label(_("Find a service"), True), False, False, 0)
         self.task = _combo(_("Service task"))
@@ -1887,9 +1952,7 @@ class ServiceDirectory(Gtk.Box):
             if count
             else _("No matching services. Change the task or clear the filters.")
         )
-        service = next(
-            (item for item in SERVICES if item.name == combo.get_active_id()), None
-        )
+        service = SERVICES_BY_NAME.get(combo.get_active_id() or "")
         if service is self.displayed:
             return
         self.displayed = service
@@ -1899,12 +1962,11 @@ class ServiceDirectory(Gtk.Box):
         tasks = service.tasks
         self.details.pack_start(_label(service.name, True), False, False, 0)
         self.details.pack_start(_label(service.guidance), False, False, 0)
-        actions = _actions()
-        actions.add(_link("https://" + service.site, _("Open website")))
+        actions = self.provider_actions(service)
         if ServiceTask.INDEX in tasks:
             actions.add(_button(_("Review CSV or TSV"), self.cb_search, "freebmd"))
         if ServiceTask.SEARCH in tasks:
-            if ServiceTask.KEY in tasks:
+            if ServiceTask.KEY in tasks and service.search != "geni":
                 self.details.pack_start(
                     _label(_("This search requires a provider API key.")),
                     False,
@@ -1913,23 +1975,21 @@ class ServiceDirectory(Gtk.Box):
                 )
             if service.search == "gallica" and (reason := gallica_unavailable()):
                 self.details.pack_start(_label(reason), False, False, 0)
-            actions.add(_button(_("Search records"), self.cb_search, service.search))
-            if service.search == "wiki":
-                actions.add(_button(_("Find profile by ID"), self.cb_search, "wiki_id"))
-            if service.search == "ape_records":
-                actions.add(_button(_("Search names"), self.cb_search, "ape_names"))
-            if service.search == "archives":
-                actions.add(_button(_("Find matches"), self.cb_search, "match"))
-                actions.add(
-                    _button(
-                        _("Search transcriptions"), self.cb_search, "transcriptions"
-                    )
+            if ServiceTask.NO_KEY in tasks:
+                self.details.pack_start(
+                    _label(
+                        _("No key required. Review the fields before sending a search.")
+                    ),
+                    False,
+                    False,
+                    0,
                 )
         if service.name == "Gramps Web":
             addons = Gtk.Button(label=_("Manage add-ons"))
             _wrap_action(addons)
             addons.set_action_name("win.AddonManager")
             actions.add(addons)
+        actions.add(_link("https://" + service.site, _("Open website")))
         self.details.pack_start(actions, False, False, 0)
         if service.name == "Family Echo":
             self.details.pack_start(
@@ -2002,6 +2062,26 @@ class ServiceDirectory(Gtk.Box):
                     )
             self.details.pack_start(files, False, False, 0)
         self.details.show_all()
+
+    def provider_actions(self, service: Service) -> Gtk.FlowBox:
+        """Use the same native destinations on account and directory cards."""
+        actions = _actions()
+        for method in service.methods:
+            title = _SEARCH_ACTIONS.get(method, _("Search records"))
+            button = _button(title, self.cb_search, method)
+            button.get_accessible().set_description(_METHODS[method])
+            actions.add(button)
+        if self.open_section is not None:
+            for section in service.sections:
+                actions.add(
+                    _button(_SECTION_ACTIONS[section], self.cb_section, section)
+                )
+        return actions
+
+    def cb_section(self, button: Gtk.Button, section: ServiceTask) -> None:
+        """Navigate locally without starting sign-in or retrieving records."""
+        if self.open_section and self.displayed and section in self.displayed.sections:
+            self.open_section(section)
 
     def cb_search(self, button: Gtk.Button, method: str) -> None:
         """Select a blank query on the appropriate search tab."""

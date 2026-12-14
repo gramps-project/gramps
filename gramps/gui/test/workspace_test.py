@@ -1066,7 +1066,7 @@ class ConnectionsControlsTest(unittest.TestCase):
         ):
             row = self.view.provider_row("FamilySearch", "Disabled")
             self.addCleanup(row.destroy)
-            _select, manage, logout = row.get_children()
+            manage, logout = row.get_children()[-1].get_children()
             self.assertTrue(logout.get_sensitive())
             manage.clicked()
             settings.assert_called_once()
@@ -1087,7 +1087,7 @@ class ConnectionsControlsTest(unittest.TestCase):
         ):
             row = self.view.provider_row("FamilySearch", "Disabled")
             self.addCleanup(row.destroy)
-            self.assertFalse(row.get_children()[-1].get_sensitive())
+            self.assertFalse(row.get_children()[-1].get_children()[-1].get_sensitive())
 
     def test_old_hint_control_cannot_open_a_different_tree(self) -> None:
         """A retained control is bound to its rendered tree and provider profile."""

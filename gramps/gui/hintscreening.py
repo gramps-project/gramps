@@ -391,6 +391,8 @@ class HintQueue(Gtk.Box):
 
     def cb_destroy_queue(self, widget: Gtk.Widget) -> None:
         """Retire pending callbacks and subscriptions with their rendered queue."""
+        if getattr(self, "closed", True):
+            return
         self.closed = True
         self.retire_page()
         lifecycle.unobserve(self.scope_observer)

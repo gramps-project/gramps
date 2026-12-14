@@ -58,6 +58,9 @@ class ServiceTask(Enum):
     SEARCH = "search"
     NO_KEY = "no-key"
     KEY = "key"
+    ACCOUNT = "account"
+    HINTS = "hints"
+    PROFILE = "profile"
     COMPARE = "compare"
     EXCHANGE = "exchange"
     INDEX = "index"
@@ -81,18 +84,29 @@ class Service:
     conditional: bool = False
     xml: bool = False
     local_index: bool = False
+    additional_searches: tuple[str, ...] = ()
+    sections: tuple[ServiceTask, ...] = ()
+
+    @property
+    def methods(self) -> tuple[str, ...]:
+        """List actual search destinations, in the order shown on both cards."""
+        return (self.search, *self.additional_searches) if self.search else ()
 
     @property
     def tasks(self) -> frozenset[ServiceTask]:
         """Derive the directory filters from the routes offered for this entry."""
         if self.conditional:
             return frozenset((ServiceTask.ALL, ServiceTask.CONDITIONAL))
-        tasks = {ServiceTask.ALL}
-        if self.search:
+        tasks = {ServiceTask.ALL, *self.sections}
+        for method in self.methods:
             tasks.add(ServiceTask.SEARCH)
             tasks.add(
-                ServiceTask.KEY if self.search in KEYED_METHODS else ServiceTask.NO_KEY
+                ServiceTask.KEY if method in KEYED_METHODS else ServiceTask.NO_KEY
             )
+            if method == "match":
+                tasks.add(ServiceTask.HINTS)
+            if method in ("wiki_id", "geni"):
+                tasks.add(ServiceTask.PROFILE)
         if Transfer.IMPORT in self.files:
             tasks.add(ServiceTask.COMPARE)
         if Transfer.BOTH in self.files:
@@ -181,8 +195,9 @@ SERVICES = (
         "www.familysearch.org",
         _OUT,
         _(
-            "Use Accounts for the native sign-in and comparison. A file upload is not a Family Tree synchronisation."
+            "Manage sign-in or review a linked profile. Historical record hints require approved access. Uploading a file does not synchronise Family Tree."
         ),
+        sections=(ServiceTask.ACCOUNT, ServiceTask.HINTS),
     ),
     Service(
         "Findmypast",
@@ -215,8 +230,10 @@ SERVICES = (
         "www.geni.com",
         _BOTH,
         _(
-            "Developer access and tree permissions are separate from an ordinary account."
+            "Search by name or numeric profile ID with an authorised Geni access token. Only public profiles marked deceased are shown. No tree writes or automatic merges."
         ),
+        search="geni",
+        additional_searches=("geni_search",),
     ),
     Service(
         "WikiTree",
@@ -226,6 +243,7 @@ SERVICES = (
             "Search by name or WikiTree ID, then choose one group of relatives. Only public or open profiles marked non-living are shown. No automatic suggestions or tree updates."
         ),
         "wiki",
+        additional_searches=("wiki_id",),
     ),
     Service(
         "WeRelate",
@@ -332,9 +350,10 @@ SERVICES = (
         "Open Archives / Open Archieven",
         "www.openarchieven.nl/en/",
         guidance=_(
-            "Search names or transcriptions, or find matches by name and birth year. Open a record to compare its participants separately."
+            "Filter names by event place, birthplace and role. Search transcriptions or find matches by name and birth year. Open a record to compare its participants separately."
         ),
         search="archives",
+        additional_searches=("match", "transcriptions"),
     ),
     Service(
         "FreeBMD",
@@ -392,6 +411,7 @@ SERVICES = (
             "Search archival descriptions or names of people, families and organisations with your portal API key. Check the repository and reference in the portal before citing."
         ),
         search="ape_records",
+        additional_searches=("ape_names",),
     ),
     Service(
         "Gallica / Bibliothèque nationale de France",
@@ -458,3 +478,5 @@ SERVICES = (
     ),
     Service("Treelines", "www.treelines.com", guidance=_CONDITIONAL, conditional=True),
 )
+
+SERVICES_BY_NAME = {service.name: service for service in SERVICES}

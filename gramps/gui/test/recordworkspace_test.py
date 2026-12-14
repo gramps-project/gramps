@@ -4851,6 +4851,10 @@ class RecordWorkspaceTest(unittest.TestCase):
 
             if desk.search_query is None:
                 self.fail("Missing search field")
+            if desk.sections is None:
+                self.fail("Missing Research Desk sections")
+            self.assertEqual(desk.sections.get_n_pages(), 4)
+            desk.sections.set_current_page(1)
             desk.search_query.set_text("Fictional")
             settle()
             desk.search_query.grab_focus()
@@ -4860,6 +4864,7 @@ class RecordWorkspaceTest(unittest.TestCase):
             self.assertEqual(desk.search_query.get_position(), 4)
             desk.refresh()
             settle()
+            self.assertEqual(desk.sections.get_current_page(), 1)
             self.assertEqual(desk.search_query.get_text(), "Fictional")
             self.assertEqual(desk.search_query.get_position(), 4)
             self.assertIs(self.window.get_focus(), desk.search_query)

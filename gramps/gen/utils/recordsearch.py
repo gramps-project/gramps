@@ -75,7 +75,11 @@ _WIKI_GROUPS = ("Parents", "Siblings", "Spouses", "Children")
 _APE_SEARCH = "https://api.archivesportaleurope.net/ApeApi/services/search/"
 _APE_MEDIA = "application/vnd.ape-v5+json"
 _APE_RESULTS = {"ape_names": "eacSearchResults", "ape_records": "eadSearchResults"}
+_GENI_FIELDS = "id,guid,public,is_alive,name,profile_url"
+_GENI_ID = re.compile(r"[1-9][0-9]{0,19}")
 _ENDPOINTS = {
+    "geni": "https://www.geni.com/api/profile-",
+    "geni_search": "https://www.geni.com/api/profile/search",
     "match": "https://api.openarchieven.nl/1.0/records/match.json",
     "archives": "https://api.openarchieven.nl/1.1/records/search.json",
     "transcriptions": "https://api.openarchieven.nl/1.1/transcriptions/search.json",
@@ -97,6 +101,8 @@ _ENDPOINTS = {
     "gallica": "https://openapi.bnf.fr/recherche/sru/gallica/1.0.0/sru",
 }
 _KEY_HEADERS = {
+    "geni": "Authorization",
+    "geni_search": "Authorization",
     "trove": "X-Api-Key",
     "nara": "X-Api-Key",
     "europeana": "X-Api-Key",
@@ -146,6 +152,8 @@ class CatalogueKey:
     def __post_init__(self) -> None:
         """Reject whitespace, header controls and unknown services."""
         pattern = r"[A-Za-z0-9-]{32}" if self.method == "dpla" else r"[!-~]{8,256}"
+        if self.method in ("geni", "geni_search"):
+            pattern = r"[A-Za-z0-9._~+/-]{8,254}={0,2}"
         if self.method in _APE_RESULTS:
             pattern = r"[A-Za-z0-9._~-]{8,256}"
         if self.method not in KEYED_METHODS or not re.fullmatch(pattern, self.value):
@@ -166,9 +174,17 @@ class SearchQuery:
     death: str = ""
     cursor: str = field(default="", repr=False)
     index: str = ""
+    event_place: str = ""
+    birth_place: str = ""
+    record_role: str = ""
 
     def parameters(self, offset: int = 0) -> dict[str, str]:
         """Validate the chosen contract and reject hidden or unrelated fields."""
+        archive_filters = {
+            "eventplace": self.event_place,
+            "birthplace": self.birth_place,
+            "relationtype": self.record_role,
+        }
         if (
             self.method not in _ENDPOINTS
             or type(offset) is not int
@@ -177,8 +193,15 @@ class SearchQuery:
             or not self.terms.strip()
             or any(
                 len(value) > 150 or _CONTROL.search(value)
-                for value in (self.terms, self.surname, self.birth, self.death)
+                for value in (
+                    self.terms,
+                    self.surname,
+                    self.birth,
+                    self.death,
+                    *archive_filters.values(),
+                )
             )
+            or (self.method != "archives" and any(archive_filters.values()))
             or (self.method != "wiki" and (self.surname or self.death))
             or (self.method not in ("match", "wiki") and self.birth)
             or (self.index and self.method != "gallica")
@@ -190,6 +213,22 @@ class SearchQuery:
             )
         ):
             raise ValidationError(_("Check the search terms and page number."))
+        if self.method == "geni":
+            if offset or not _GENI_ID.fullmatch(self.terms):
+                raise ValidationError(
+                    _("Enter one numeric Geni profile ID, not a URL.")
+                )
+            return {"fields": _GENI_FIELDS, "only_ids": "true"}
+        if self.method == "geni_search":
+            if offset:
+                raise ValidationError(_("Narrow the name to refine this Geni search."))
+            return {
+                "names": self.terms.strip(),
+                "fields": _GENI_FIELDS,
+                "only_ids": "true",
+                "per_page": str(PAGE_SIZE),
+                "page": "1",
+            }
         if self.method == "gallica":
             if reason := gallica_unavailable():
                 raise ValidationError(reason)
@@ -246,6 +285,11 @@ class SearchQuery:
         if self.method in ("archives", "transcriptions"):
             return {
                 "name" if self.method == "archives" else "q": self.terms,
+                **{
+                    key: value.strip()
+                    for key, value in archive_filters.items()
+                    if value.strip()
+                },
                 "lang": "en",
                 "number_show": str(PAGE_SIZE),
                 "start": str(offset),
@@ -1041,6 +1085,68 @@ def load_participants(key: str, cancelled: Event) -> SearchPage:
     return parse_participants(key, payload)
 
 
+def _geni_hit(identifier: str, payload: Any) -> SearchHit:
+    """Accept only the requested public, explicitly deceased Geni profile."""
+    if (
+        not _GENI_ID.fullmatch(identifier)
+        or not isinstance(payload, dict)
+        or "error" in payload
+        or payload.get("id") != "profile-" + identifier
+    ):
+        raise ValidationError(_INVALID)
+    if payload.get("public") is not True or payload.get("is_alive") is not False:
+        raise ValidationError(
+            _("Only public Geni profiles explicitly marked deceased can be reviewed.")
+        )
+    try:
+        name = _text(payload.get("name"), 256).strip()
+        url = _text(payload.get("profile_url"))
+    except ValueError:
+        raise ValidationError(_INVALID) from None
+    public_id = payload.get("guid")
+    link = re.fullmatch(
+        r"https://www\.geni\.com/people/([^/?#\\\s]+)/([1-9][0-9]{0,19})/?", url
+    )
+    if (
+        not name
+        or not link
+        or link[1].lower().replace("%2e", ".") in (".", "..")
+        or link[2] not in (identifier, public_id)
+    ):
+        raise ValidationError(_INVALID)
+    return _hit("Geni", "profile-" + identifier, url, name, (name,))
+
+
+def _geni_candidates(payload: Any) -> SearchPage:
+    """Screen one bounded name search without following provider-supplied links."""
+    if not isinstance(payload, dict) or "error" in payload:
+        raise ValidationError(_INVALID)
+    page = payload.get("page", 1)
+    rows = payload.get("results")
+    if (
+        type(page) is not int
+        or page != 1
+        or not isinstance(rows, list)
+        or len(rows) > PAGE_SIZE
+    ):
+        raise ValidationError(_INVALID)
+    hits: dict[str, SearchHit] = {}
+    seen: set[str] = set()
+    for row in rows:
+        identity = row.get("id") if isinstance(row, dict) else None
+        if not isinstance(identity, str) or not identity.startswith("profile-"):
+            continue
+        if identity in seen:
+            hits.pop(identity, None)
+            continue
+        seen.add(identity)
+        try:
+            hits[identity] = _geni_hit(identity.removeprefix("profile-"), row)
+        except ValidationError:
+            continue
+    return SearchPage(tuple(hits.values()), len(rows), len(rows) - len(hits), None)
+
+
 def _wiki_response(payload: Any) -> dict[str, Any]:
     """Accept one successful action and never expose provider error text."""
     if not isinstance(payload, list) or len(payload) != 1:
@@ -1796,11 +1902,14 @@ def search_records(
         access is not None
         and (
             access.method != query.method
+            or access.value in query.terms
             or any(access.value in value for value in params.values())
         )
     ):
         raise ValidationError(_("Check the API key and the selected service."))
     endpoint = _ENDPOINTS[query.method]
+    if query.method == "geni":
+        endpoint += query.terms
     pairs = list(params.items())
     if query.method in ("archive", "finna"):
         pairs = [
@@ -1811,6 +1920,10 @@ def search_records(
     if query.method == "gallica":
         return parse_page("gallica", _request_body(endpoint, pairs, cancelled), offset)
     payload = _request_json(endpoint, pairs, cancelled, access=access)
+    if query.method == "geni":
+        return SearchPage((_geni_hit(query.terms, payload),), 1, 0, None)
+    if query.method == "geni_search":
+        return _geni_candidates(payload)
     if query.method == "wiki_id":
         return _wiki_profile(query.terms, payload)
     return parse_page(query.method, payload, offset, cursor=query.cursor)
@@ -1880,9 +1993,17 @@ def _request_body(
     if portal:
         request.add_header("Content-Type", _APE_MEDIA)
     if access is not None:
-        if endpoint != _ENDPOINTS[access.method]:
+        if access.method == "geni":
+            if not re.fullmatch(
+                re.escape(_ENDPOINTS["geni"]) + _GENI_ID.pattern, endpoint
+            ):
+                raise ValidationError(_INVALID)
+        elif endpoint != _ENDPOINTS[access.method]:
             raise ValidationError(_INVALID)
-        request.add_unredirected_header(_KEY_HEADERS[access.method], access.value)
+        header_value = (
+            "Bearer " if access.method in ("geni", "geni_search") else ""
+        ) + access.value
+        request.add_unredirected_header(_KEY_HEADERS[access.method], header_value)
     with _LOCK:
         now = monotonic()
         remaining = _NEXT.get(request.host, 0) - now
@@ -1903,6 +2024,16 @@ def _request_body(
                 )
                 with _LOCK:
                     _NEXT[request.host] = max(_NEXT[request.host], monotonic() + delay)
+            if (
+                access is not None
+                and access.method in ("geni", "geni_search")
+                and response.status in (400, 401, 403)
+            ):
+                raise ValidationError(
+                    _(
+                        "Geni refused this request. Check the search fields, access token and profile permissions."
+                    )
+                )
             if access is not None and response.status in (401, 403):
                 raise ValidationError(
                     _("Access refused. Check your API key and service permissions.")

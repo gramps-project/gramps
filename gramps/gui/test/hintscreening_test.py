@@ -177,6 +177,9 @@ class HintScreeningWidgetsTest(unittest.TestCase):
         assert final is not None
         other.destroy()
         self.assertTrue(final.cancelled.is_set())
+        with patch.object(other, "retire_page") as retire:
+            other.cb_destroy_queue(other)
+            retire.assert_not_called()
         if not final.future.cancelled():
             final.future.result(timeout=5)
         other.cb_loaded(final)

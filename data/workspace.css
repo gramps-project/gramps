@@ -377,6 +377,12 @@ assistant.gramps-managed-window .sidebar label.highlight {
 .gramps-relative-column.gramps-relative-separated { border-left-color: alpha(@workspace_text, 0.15); }
 .gramps-person-portrait { border-radius: 5px; background-color: mix(@workspace_background, @workspace_surface, 0.5); }
 .gramps-person-card { padding: 12px 15px; border-color: alpha(@workspace_accent, 0.16); border-radius: 5px; }
+.gramps-research-desk { padding: 8px 12px; background-color: @workspace_background; }
+.gramps-desk-heading { padding: 10px 14px; background-color: @workspace_surface; border-left: 4px solid @workspace_accent; }
+.gramps-research-desk flowboxchild { padding: 0; }
+.gramps-research-desk notebook > header tab { padding: 9px 12px; }
+.gramps-research-desk notebook > header tab:checked { background-color: @workspace_surface; box-shadow: inset 0 -3px @workspace_accent; }
+.gramps-research-desk notebook > header tab:focus { outline: 2px solid @workspace_accent; outline-offset: -3px; }
 .gramps-person-tabs > header { padding: 0; border: none; border-bottom: 1px solid alpha(@workspace_text, 0.17); }
 .gramps-person-tabs > header tab { min-width: 70px; padding: 8px 10px; margin: 0; border: 1px solid @workspace_surface; background-color: mix(@workspace_background, @workspace_surface, 0.35); }
 .gramps-person-tabs > header tab:checked { color: @workspace_text; font-weight: bold; background-color: @workspace_background; }
@@ -465,13 +471,15 @@ assistant.gramps-managed-window .sidebar label.highlight {
 #integration-accounts notebook { border: none; }
 #integration-accounts notebook > header { background: @workspace_surface; border: none; }
 #integration-accounts notebook > header tab { padding: 9px 14px; }
-#integration-accounts notebook > stack { padding: 10px 0; }
+#integration-accounts notebook > stack { padding: 10px 0; background-color: @workspace_surface; color: @workspace_text; }
+#integration-accounts button.link label { color: @workspace_accent; }
+#integration-accounts .gramps-provider-select:hover { background-color: alpha(@workspace_accent, 0.08); }
 #integration-accounts .gramps-provider-row { padding: 8px 10px; }
 #integration-accounts .gramps-provider-row { border: 1px solid alpha(@workspace_accent, 0.2); border-radius: 5px; background-color: @workspace_surface; }
 #integration-accounts .gramps-provider-row.gramps-provider-selected { background-color: mix(@workspace_surface, @workspace_accent, 0.08); box-shadow: inset 3px 0 @workspace_accent; }
 #integration-accounts .gramps-provider-select { padding: 0; border: none; background: transparent; box-shadow: none; }
 #integration-accounts .gramps-provider-select:focus { outline: 2px solid @workspace_accent; outline-offset: 2px; }
-#integration-accounts .gramps-provider-row > button { min-height: 26px; }
+#integration-accounts .gramps-provider-row > button { min-height: 34px; }
 #integration-accounts .gramps-person-card { padding: 10px 14px; }
 #integration-accounts .gramps-person-tabs > header tab { background: transparent; padding: 7px 14px; }
 #integration-accounts .gramps-person-tabs > header tab:checked { box-shadow: inset 0 -3px @workspace_accent; }
