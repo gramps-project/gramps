@@ -24,6 +24,7 @@
 from dataclasses import dataclass
 from copy import deepcopy
 import logging
+from os import PathLike
 from typing import Any, Literal
 
 # -------------------------------------------------------------------------
@@ -43,6 +44,14 @@ from gramps.gen.utils.recordsearch import SearchHit
 _ = glocale.translation.gettext
 LOG = logging.getLogger(__name__)
 MAX_COMPARISON = 3
+
+
+def catalogue_history(database: DbReadBase) -> HintHistory | None:
+    """Use the same local journal for chart badges and catalogue decisions."""
+    path = database.get_save_path()
+    if not isinstance(path, (str, PathLike)) or not path or str(path) == ":memory:":
+        return None
+    return HintHistory(fingerprint(["public-catalogues-v1", str(path)]))
 
 
 # -------------------------------------------------------------------------
@@ -66,18 +75,12 @@ class SearchReview:
         person = database.get_person_from_handle(handle)
         if person is None:
             raise HandleError(handle)
-        path = database.get_save_path()
-        history = (
-            HintHistory(fingerprint(["public-catalogues-v1", str(path)]))
-            if path and path != ":memory:"
-            else None
-        )
         return cls(
             database,
             handle,
             getattr(database, "has_changed", None),
             local_record(database, person),
-            history,
+            catalogue_history(database),
         )
 
     def require_current(

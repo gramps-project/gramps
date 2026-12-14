@@ -276,6 +276,7 @@ class FamilyWorkspaceView(FamilyInspector):
         self.name_drafts = {}
         self.lead_handles = set()
         self.lead_labels = {}
+        self.deferred_handles = set()
         self.review_idle = 0
         self.centre_idle = 0
         self.review_observer = lifecycle.observe(self.cb_queue_changed)
@@ -448,6 +449,7 @@ class FamilyWorkspaceView(FamilyInspector):
         self.summary.set_margin_top(4)
         self.summary.set_margin_bottom(6)
         self.content.pack_start(self.summary, False, False, 0)
+        self.chart_sections = (heading, toolbar, self.chart_stack, self.summary)
         return self.content
 
     def cb_home(self, item: Gtk.MenuItem) -> None:
@@ -487,7 +489,7 @@ class FamilyWorkspaceView(FamilyInspector):
             else _("Family tree")
         )
         self.branch_caption.set_text(
-            _("Select a person to see details, sources and research leads.")
+            _("Select a person for details, sources and leads, or compare records.")
             if person
             else _("Choose a starting person to explore a branch.")
         )
@@ -568,6 +570,8 @@ class FamilyWorkspaceView(FamilyInspector):
     def research_labels(self, person: Person) -> list[str]:
         """Separate recorded links from visible, unverified review suggestions."""
         labels = sorted(self.lead_labels.get(person.handle, set()))
+        if person.handle in self.deferred_handles:
+            labels.append(_("Deferred record review"))
         if get_fsftid(person):
             labels.append(_("FamilySearch linked"))
         if person.get_url_list():
@@ -926,7 +930,10 @@ class FamilyWorkspaceView(FamilyInspector):
         labels = self.research_labels(person)
         for label in labels:
             evidence = self.text(label, "gramps-tree-evidence")
-            if person.handle in self.lead_handles:
+            if (
+                person.handle in self.lead_handles
+                or person.handle in self.deferred_handles
+            ):
                 evidence.get_style_context().add_class("gramps-tree-lead")
             detail.pack_start(evidence, False, False, 0)
         if self.zoom >= 1.2 or (self.zoom >= 0.8 and generation >= -1):

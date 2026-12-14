@@ -46,11 +46,13 @@ from gramps.gen.fs import lifecycle
 from gramps.gen.fs.hints import review_history
 from gramps.gen.lib import Person
 from gramps.gen.types import CitationHandle, PersonHandle, SourceHandle
-from gramps.gen.utils.hints import HintSettings
+from gramps.gen.utils.hints import HintSettings, fingerprint
+from gramps.gen.utils.research import catalogue_history
 from gramps.gui.dialog import WarningDialog
 from gramps.gui.fs.session import get_active_session
 from gramps.gui.hintscreening import HintQueue, ReviewPage, queue_state
 from gramps.gui.integrationstatus import linked_familysearch_id
+from gramps.gui.recordsearch import RecordSearch
 from gramps.gui.recordworkspace import person_avatar, person_evidence, person_lifespan
 from gramps.plugins.view.personworkspace import PersonWorkspaceView, read_record
 
@@ -68,6 +70,7 @@ class FamilyInspector(PersonWorkspaceView):
     """Inspect a chart member independently of the active navigation record."""
 
     inspector: Gtk.ScrolledWindow
+    chart_sections: tuple[Gtk.Widget, ...]
     layout_mode: str
     selected_handle: PersonHandle | None
     anchor: PersonHandle | None
@@ -78,6 +81,8 @@ class FamilyInspector(PersonWorkspaceView):
     review_idle: int
     lead_page: ReviewPage | None = None
     lead_epoch: int | None = None
+    catalogue_page: ReviewPage | None = None
+    deferred_handles: set[PersonHandle]
     graph: "FamilyGraph"
     positions: dict[PersonHandle, tuple[int, int, int, int]]
     list_cards: dict[PersonHandle, Gtk.Button]
@@ -101,8 +106,32 @@ class FamilyInspector(PersonWorkspaceView):
             pane.set_orientation(orientation)
             pane.set_property("position-set", False)
         self.inspector.set_size_request(
-            300 if orientation == Gtk.Orientation.HORIZONTAL else -1,
-            180 if orientation == Gtk.Orientation.VERTICAL else -1,
+            (
+                min(480, max(330, allocation.width // 3))
+                if orientation == Gtk.Orientation.HORIZONTAL
+                else -1
+            ),
+            (
+                min(420, max(180, allocation.height // 2))
+                if orientation == Gtk.Orientation.VERTICAL
+                else -1
+            ),
+        )
+
+    def cb_expand_inspector(self, button: Gtk.ToggleButton) -> None:
+        """Make room for comparisons without remounting a search or losing focus."""
+        expanded = button.get_active()
+        for section in self.chart_sections:
+            section.set_no_show_all(expanded)
+            section.set_visible(not expanded)
+        title = _("Show family tree") if expanded else _("Expand person details")
+        button.set_tooltip_text(title)
+        button.get_accessible().set_name(title)
+        button.set_image(
+            Gtk.Image.new_from_icon_name(
+                "view-restore-symbolic" if expanded else "view-fullscreen-symbolic",
+                Gtk.IconSize.MENU,
+            )
         )
 
     def cb_person_link(self, button: Gtk.Button | None, handle: PersonHandle) -> None:
@@ -145,6 +174,10 @@ class FamilyInspector(PersonWorkspaceView):
         child = self.inspector.get_child()
         if child:
             child.destroy()
+        for section in self.chart_sections:
+            if section.get_no_show_all():
+                section.set_no_show_all(False)
+                section.show()
         db = self.chart_database
         if db is None or db is not self.dbstate.db:
             self.inspector.hide()
@@ -163,9 +196,16 @@ class FamilyInspector(PersonWorkspaceView):
             "window-close-symbolic", Gtk.IconSize.MENU
         )
         close.set_tooltip_text(_("Close person details"))
+        close.set_size_request(44, 44)
         close.get_accessible().set_name(_("Close person details"))
         close.connect("clicked", self.close_inspector)
         heading.pack_end(close, False, False, 0)
+        expand = Gtk.ToggleButton()
+        expand.set_size_request(44, 44)
+        expand.set_always_show_image(True)
+        self.cb_expand_inspector(expand)
+        expand.connect("toggled", self.cb_expand_inspector)
+        heading.pack_end(expand, False, False, 0)
         body.pack_start(heading, False, False, 0)
         identity = Gtk.Box(spacing=10)
         identity.pack_start(person_avatar(person, 46, db), False, False, 0)
@@ -180,6 +220,7 @@ class FamilyInspector(PersonWorkspaceView):
         identity.pack_start(names, True, True, 0)
         body.pack_start(identity, False, False, 0)
         branch = Gtk.Button(label=_("Explore this branch"))
+        branch.set_size_request(-1, 44)
         branch.connect("clicked", self.cb_explore_branch, db, person.handle)
         branch.set_sensitive(person.handle != self.anchor)
         body.pack_start(branch, False, False, 0)
@@ -190,6 +231,7 @@ class FamilyInspector(PersonWorkspaceView):
             ("details", _("Details")),
             ("sources", _("Sources")),
             ("leads", _("Leads")),
+            ("records", _("Records")),
         ]
         for key, title in sections:
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -234,6 +276,10 @@ class FamilyInspector(PersonWorkspaceView):
         if not person:
             return
         self.inspector_tab = page.get_name()
+        for section in tabs.get_children():
+            if section is not page and section.get_name() == "records":
+                for child in section.get_children():
+                    child.destroy()
         for child in page.get_children():
             child.destroy()
         if self.inspector_tab == "details":
@@ -271,6 +317,18 @@ class FamilyInspector(PersonWorkspaceView):
                         False,
                         0,
                     )
+        elif self.inspector_tab == "records":
+            search = RecordSearch(
+                self.dbstate,
+                self.uistate,
+                person=handle,
+                on_decision=self.read_catalogue_leads,
+            )
+            search.set_border_width(0)
+            search.get_accessible().set_name(
+                _("Compare records with %s") % displayer.display(person)
+            )
+            page.pack_start(search, False, False, 0)
         else:
             self.inspector_leads(page, person)
         page.show_all()
@@ -535,6 +593,8 @@ class FamilyInspector(PersonWorkspaceView):
         self.cancel_chart_leads()
         self.lead_handles.clear()
         self.lead_labels = {}
+        self.deferred_handles = set()
+        self.read_catalogue_leads()
         session = get_active_session()
         if not (
             self.chart_database is not None
@@ -557,10 +617,80 @@ class FamilyInspector(PersonWorkspaceView):
 
     def cancel_chart_leads(self) -> None:
         """Retire the current journal read before replacing or destroying the graph."""
+        if self.catalogue_page is not None:
+            self.catalogue_page.cancel()
+            self.catalogue_page = None
         if self.lead_page is not None:
             self.lead_page.cancel()
             self.lead_page = None
         self.lead_epoch = None
+
+    def read_catalogue_leads(self) -> None:
+        """Read local deferrals independently of FamilySearch and without a request."""
+        if self.catalogue_page is not None:
+            self.catalogue_page.cancel()
+            self.catalogue_page = None
+        database = self.chart_database
+        if (
+            database is None
+            or database is not self.dbstate.db
+            or not database.is_open()
+            or not self.graph.rows
+        ):
+            return
+        try:
+            history = catalogue_history(database)
+            if history:
+                people = {
+                    fingerprint(handle)
+                    for row in self.graph.rows.values()
+                    for handle in row
+                }
+                self.catalogue_page = ReviewPage(
+                    history, 100, people, self.cb_catalogue_leads
+                )
+        except (OSError, RuntimeError, TypeError, ValueError):
+            LOG.warning("Could not read local catalogue indicators")
+
+    def cb_catalogue_leads(self, page: ReviewPage) -> None:
+        """Show only still-deferred review decisions for this exact visible tree."""
+        if page is not self.catalogue_page:
+            return
+        self.catalogue_page = None
+        database = self.chart_database
+        if (
+            database is None
+            or database is not self.dbstate.db
+            or not database.is_open()
+        ):
+            return
+        try:
+            history = catalogue_history(database)
+            if not history or history.scope != page.scope:
+                return
+            pending = {
+                entry["person"]
+                for entry in page.entries or ()
+                if entry["actions"] and entry["actions"][-1]["action"] == "deferred"
+            }
+            handles = (
+                {
+                    handle
+                    for row in self.graph.rows.values()
+                    for handle in row
+                    if fingerprint(handle) in pending
+                }
+                if pending
+                else set()
+            )
+        except (KeyError, OSError, RuntimeError, TypeError, ValueError):
+            LOG.warning("Could not display local catalogue indicators")
+            return
+        if handles != self.deferred_handles:
+            self.deferred_handles = handles
+            self.render_graph()
+            if self.layout_mode == "list":
+                self.render_text()
 
     def cb_chart_leads(self, page: ReviewPage) -> None:
         """Apply badges only to the same branch, tree and authorisation epoch."""

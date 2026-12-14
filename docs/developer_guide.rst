@@ -459,9 +459,11 @@ queries. Never send restricted or private records to a public catalogue.
 * ``archives``: `Open Archives name search <https://www.openarchieven.nl/api/docs/records/search.php>`__.
   Retain participant roles. ``match`` uses `name and birth year <https://www.openarchieven.nl/api/docs/records/match.php>`__
   without pagination; the provider's query echo is not an independent claim.
-  A separate ``load_participants(key, cancelled)`` request uses the
-  `record detail endpoint <https://www.openarchieven.nl/api/docs/records/show.php>`__.
-  It accepts only a validated archive and record key, not a URL. The returned
+* ``archive_record``: the `record detail endpoint <https://www.openarchieven.nl/api/docs/records/show.php>`__
+  takes only the archive code, identifier and fixed language. The direct
+  form accepts a key or a canonical HTTPS record link with optional ``/en``.
+  It never visits the pasted URL. From a listing, ``load_participants``
+  requires a key and uses that same transport and validation. The returned
   record identifier or GUID must agree. Reject repeated identifiers and
   unresolved person/event references. Join roles by their explicit keys,
   never row order. Event dates and places remain record context. Only a
@@ -555,8 +557,12 @@ pauses all methods on that host, with no automatic retry.
   Send only the entered ``names`` and fixed field and first-page options.
   Reject oversized pages and ambiguous IDs, including every copy of a
   duplicate. Do not follow server-supplied page links. Both Geni operations
-  require ``public=true`` and ``is_alive=false``. Only the name enters local
-  comparison. The token and approval do not carry across operations. A local
+  require ``public=true`` and ``is_alive=false``. Compare names and supported
+  `event <https://www.geni.com/platform/developer/help/api?path=event>`__
+  dates and places for birth and death. Retain available date precision,
+  omit ranges and exclude approximate dates from exact year comparisons.
+  The fields participate in the review fingerprint, not automatic edits.
+  The token and approval do not carry across operations. A local
   fixture cannot establish live application approval or account access.
 
 * ``ape_names`` and ``ape_records``: `Archives Portal Europe API explorer
@@ -942,7 +948,11 @@ fresh and upgraded programme files to the unpacked payload before and after
 launch. Only use fictional profiles for launch and round-trip checks.
 
 The portable folder's launcher configures the embedded Python interpreter
-before its first import. It sets five local module search paths, disables
+before its first import. The launcher embeds ``scripts/portable_desktop.manifest``
+for a UTF-8 process code page and long paths on supporting Windows systems.
+It runs as the invoking user and does not enable long paths system-wide.
+``HOME`` and ``XDG_CACHE_HOME`` point into the portable profile for native
+libraries. It sets five local module search paths, disables
 site initialisation and bytecode writes, and keeps profile paths and runtime
 environment changes inside the child process. Its new profile is empty; no research tree,
 account credentials or old portable profile is copied. The single-file Setup

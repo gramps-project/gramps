@@ -29,6 +29,14 @@ controls. **Preferences → Appearance** offers two high-contrast palettes,
 text scaling, compact spacing and reduced style transitions. The classic
 workspace remains available.
 
+In **Family tree**, select a card and choose **Records**. The comparison is
+for that person, not necessarily the Home Person or the centre of the chart.
+Use **Expand person details** for more room, then **Show family tree** to
+return without losing the comparison. Switching cards or leaving the Records
+tab discards the search. The **Deferred record review** badge marks a local
+decision, not a new provider hint. Repeat the search to revisit that version
+of the listing. Search terms and result pages are not saved in the journal.
+
 In **Find a command**, type a command, menu section or shortcut. The count
 distinguishes matches from available actions. Press **Down** to browse, **Up**
 from the first available result to return to search, or **Enter** in the search
@@ -239,14 +247,19 @@ For **Geni**, select **Search by name** or **Find profile by ID** under
 API profile ID, not a web address. Enter an authorised access token, never
 your password. Check the destination and confirm before sending. Name search
 reviews only the first page, up to ten results. Only public profiles explicitly
-marked deceased are shown. Check the profile ID and link: sharing a name does
+marked deceased are shown. Compare birth and death dates and places when
+provided. Approximate dates do not count as exact year matches. Check the
+profile ID and link: sharing a name does
 not establish identity. You can add a private citation after reviewing a result.
 Switching searches clears the token and consent. Successful responses have
 been simulated with fictional data; live authenticated access is unverified.
 
 For **Open Archives**, narrow a name search by event place, birthplace or
 role. Changing a field withdraws consent. These filters are not carried to
-transcriptions, matches or another service.
+transcriptions, matches or another service. Already have a record? Choose
+**Look up a record**, enter `archive:identifier` or its public Open Archives
+record link and confirm. Gramps sends the two identifiers to the API, not the
+link or a person from your tree. Links with query strings are not accepted.
 
 For **WikiTree**, search by name or choose **Find profile by ID** and enter
 the ID, not the full web address. Gramps shows only public or open profiles
@@ -310,6 +323,10 @@ flowchart TD
         Services[Filter local services by task] --> Route{Which action?}
         Route -->|FamilySearch| Native[Account or linked hint review]
         Route -->|Catalogue, match or profile| Terms
+        Card[Chart card → Records] -->|Local comparison target| Current
+        Card -->|Blank form| Terms
+        Terms -->|Open Archives record key| Validate[Check key or canonical link]
+        Validate --> ConsentSearch
         Route -->|Manual exchange| Download
         File[Local FreeBMD CSV or TSV] --> Columns[Choose name columns]
         Columns --> Current

@@ -105,6 +105,7 @@ _SERVICE_TASKS = {
 }
 _SEARCH_ACTIONS = {
     "archives": _("Search names"),
+    "archive_record": _("Look up a record"),
     "match": _("Find matches"),
     "transcriptions": _("Search transcriptions"),
     "wiki": _("Search by name"),
@@ -119,6 +120,7 @@ _SECTION_ACTIONS = {
 }
 _METHODS = {
     "archives": _("Open Archives · name search"),
+    "archive_record": _("Open Archives · participants by record key"),
     "match": _("Open Archives · record matches"),
     "transcriptions": _("Open Archives · transcriptions"),
     "wiki": _("WikiTree · public profiles"),
@@ -303,11 +305,20 @@ def _deliver(
 class RecordSearch(Gtk.Box):
     """Review one bounded page without copying tree data into a query."""
 
-    def __init__(self, dbstate: DbState, uistate: DisplayState) -> None:
+    def __init__(
+        self,
+        dbstate: DbState,
+        uistate: DisplayState,
+        *,
+        person: PersonHandle | None = None,
+        on_decision: Callable[[], None] | None = None,
+    ) -> None:
         """Build a local-only initial view; no requests on launch or navigation."""
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         self.set_border_width(12)
         self.dbstate, self.uistate = dbstate, uistate
+        self.target = (dbstate.db, person) if person else None
+        self.on_decision = on_decision
         self.closed = False
         self.token: Event | None = None
         self.review: SearchReview | None = None
@@ -369,8 +380,11 @@ class RecordSearch(Gtk.Box):
         self.pack_start(self.all_results, False, False, 0)
         self.method.connect("changed", self.cb_method)
         self.consent.connect("toggled", self.cb_consent)
-        self.method.set_active(0)
-        self.history = uistate.get_history("Person")
+        if self.target:
+            self.method.set_active_id("match")
+        else:
+            self.method.set_active(0)
+        self.history = None if self.target else uistate.get_history("Person")
         self.subscription = (
             self.history.connect("active-changed", self.cb_scope)
             if self.history
@@ -385,12 +399,16 @@ class RecordSearch(Gtk.Box):
 
     def cb_scope(self, *args: Any) -> None:
         """Discard even manually entered fields when the selected person changes."""
-        if not self.closed:
+        if not self.closed and self.target:
+            self.destroy()
+        elif not self.closed:
             self.cb_method(self.method)
 
     def cb_destroy(self, widget: Gtk.Widget) -> None:
         """Detach listeners and prevent late requests from reaching another tree."""
         self.closed = True
+        self.on_decision = None
+        self.target = None
         self.close_chooser()
         self.clear_key()
         self.cursors.clear()
@@ -497,6 +515,7 @@ class RecordSearch(Gtk.Box):
         _clear(self.fields)
         self.entries.clear()
         method = combo.get_active_id()
+        combo.set_tooltip_text(combo.get_active_text())
         reason = gallica_unavailable() if method == "gallica" else ""
         self.network.set_no_show_all(method in _LOCAL_METHODS or bool(reason))
         if reason:
@@ -601,6 +620,8 @@ class RecordSearch(Gtk.Box):
             )
         elif method == "match":
             names["birth"] = _("Birth year")
+        elif method == "archive_record":
+            names = {"terms": _("Open Archives record key or public record link")}
         elif method == "geni":
             names = {"terms": _("Numeric Geni profile ID")}
         elif method == "geni_search":
@@ -619,10 +640,12 @@ class RecordSearch(Gtk.Box):
             entry = Gtk.Entry()
             entry.set_width_chars(14)
             entry.set_size_request(-1, 44)
-            entry.set_max_length(150)
+            entry.set_max_length(360 if method == "archive_record" else 150)
             entry.get_accessible().set_name(title)
             if method == "wiki_id":
                 entry.set_placeholder_text(_("Fictionalzz-91"))
+            elif method == "archive_record":
+                entry.set_placeholder_text(_("archive:identifier"))
             elif key in ("birth", "death"):
                 entry.set_placeholder_text(
                     _("YYYY") if method == "match" else _("YYYY-MM-DD")
@@ -646,12 +669,16 @@ class RecordSearch(Gtk.Box):
             )
             if method == "geni":
                 prompt = _(
-                    "Send this profile ID and my access token to Geni for a read-only lookup. Only public deceased profiles can be reviewed."
+                    "Send this profile ID and my access token to Geni to compare the name, birth and death details of a public deceased profile."
                 )
             elif method == "geni_search":
                 prompt = _(
-                    "Send the name I typed and my access token to Geni for one page of results. Only public deceased profiles can be reviewed."
+                    "Send the name I typed and my access token to Geni for one page of public deceased profiles, including birth and death details."
                 )
+        elif method == "archive_record":
+            prompt = _(
+                "Send only the archive and record identifiers to Open Archives to look up participants. The link itself is not opened."
+            )
         else:
             prompt = (
                 _("Send these fields to %s when I request a page of results.")
@@ -724,7 +751,11 @@ class RecordSearch(Gtk.Box):
             return
         _clear(self.access_box)
         self.invalidate("")
-        self.context = self.scope()
+        try:
+            self.context = self.scope()
+        except ValidationError as failure:
+            self.status.set_text(str(failure))
+            return
         query: Path | GedcomSearch = Path(path)
         if method == "gedcom":
             database, active = self.context
@@ -867,6 +898,10 @@ class RecordSearch(Gtk.Box):
     def scope(self) -> tuple[Any, PersonHandle | None]:
         """Resolve the selected person only in the currently open tree."""
         database = self.dbstate.db
+        if self.target:
+            if database is not self.target[0] or not database.is_open():
+                raise ValidationError(_("The tree changed. Reopen the person's card."))
+            return self.target
         active = self.uistate.get_active("Person") if database.is_open() else None
         return database, active or None
 
@@ -1151,11 +1186,12 @@ class RecordSearch(Gtk.Box):
                 "Each page is screened locally. This preview skips restricted or ambiguous entries and requires an explicit death date before this year. It does not check the whole tree or follow links."
             )
         choice_title = _("Search results")
-        if self.listing:
-            self.results.pack_start(
-                _button(_("Back to listings"), self.cb_back), False, False, 0
-            )
-            relatives = self.listing[2]
+        if self.listing or self.method.get_active_id() == "archive_record":
+            if self.listing:
+                self.results.pack_start(
+                    _button(_("Back to listings"), self.cb_back), False, False, 0
+                )
+            relatives = self.listing[2] if self.listing else None
             if relatives:
                 choice_title = _("WikiTree relatives")
                 heading = _("%(group)s · WikiTree profile %(key)s") % {
@@ -1253,7 +1289,11 @@ class RecordSearch(Gtk.Box):
             for group, caption in _RELATIVES.items():
                 groups.add(_button(caption, self.cb_people, hit, group))
             self.detail.pack_start(groups, False, False, 0)
-        elif can_expand and hit.archive_key:
+        elif (
+            can_expand
+            and hit.archive_key
+            and self.method.get_active_id() != "archive_record"
+        ):
             self.detail.pack_start(
                 _label(
                     _(
@@ -1585,6 +1625,9 @@ class RecordSearch(Gtk.Box):
                 self.status.set_text(_("Local decision saved: %s") % _DECISIONS[action])
             except Exception:
                 self.status.set_text(_("Could not save the local review decision."))
+            else:
+                if self.on_decision:
+                    self.on_decision()
 
     def cb_cite(
         self, button: Gtk.Button, hit: SearchHit, confirm: Gtk.CheckButton

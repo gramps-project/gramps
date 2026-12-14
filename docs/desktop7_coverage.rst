@@ -387,6 +387,21 @@ the existing local page of at most 100 account-scoped entries, not a complete
 provider search. Missing badges do not imply no matches. No external Smart
 Matches or Discoveries are fetched by the chart.
 
+The **Records** tab opens a blank Open Archives match form for the selected
+card. It shares the catalogue methods, local comparison and private citation
+transaction with Connections. No search starts on selection. Expanding or
+restoring the inspector retains the review; changing cards, leaving Records
+or closing the tree retires the form. Catalogue deferrals use a separate local
+page of up to 100 recent references for visible people, not a FamilySearch
+session. The card shows a reminder, not a stored copy of a result. Reopening
+the same result clears that deferral. A different version has a new identity.
+
+The chart review fixture verifies the cited person differs from the active
+navigation person, undo removes the citation and a late reply is discarded.
+Open Archives fixtures cover direct participant lookup and rejection of
+unrelated hosts and mismatched IDs. Geni fixtures cover partial, approximate,
+invalid and changed event dates. These do not establish authenticated access.
+
 The chart menu includes native reports and installed chart add-ons. Tree Mapper
 opens all known places in the database when the Geography view is available;
 it is not restricted to the displayed branch.

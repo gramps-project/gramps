@@ -57,7 +57,11 @@ from gramps.gen.utils.recordsearch import (
     parse_participants,
 )
 from gramps.gen.utils.services import SERVICES, ServiceTask, Transfer, matching_services
-from gramps.gen.utils.test.recordsearch_test import gallica_page, portal_page
+from gramps.gen.utils.test.recordsearch_test import (
+    archive_document,
+    gallica_page,
+    portal_page,
+)
 from gramps.gui.recordsearch import EchoPanel, RecordSearch, ServiceDirectory
 
 
@@ -240,6 +244,133 @@ class CatalogueTest(unittest.TestCase):
         self.panel.method.set_active_id("transcriptions")
         self.assertEqual(set(self.panel.entries), {"terms"})
         self.assertFalse(self.panel.entries["terms"].get_text())
+
+    def test_record_lookup_has_one_consent_and_no_repeat_request(self) -> None:
+        """Open an exact document from Services and compare individual roles."""
+        directory = ServiceDirectory(
+            self.state, self.ui, self.panel.method.set_active_id
+        )
+        self.addCleanup(directory.destroy)
+        directory.choice.set_active_id("Open Archives / Open Archieven")
+        action(directory, "Look up a record").clicked()
+        self.assertEqual(self.panel.method.get_active_id(), "archive_record")
+        self.panel.entries["terms"].set_text(
+            "https://www.openarchieven.nl/zz:example-1/en"
+        )
+        with patch(
+            "gramps.gen.utils.recordsearch._request_json",
+            return_value=archive_document(),
+        ) as send:
+            self.panel.search.clicked()
+            send.assert_not_called()
+            self.panel.consent.set_active(True)
+            self.panel.search.clicked()
+            self.wait()
+            self.panel.all_results.set_active(True)
+            self.assertEqual(len(self.panel.rows), 2)
+            buttons = {
+                item.get_label()
+                for item in descendants(self.panel)
+                if isinstance(item, Gtk.Button)
+            }
+            self.assertNotIn("Load participants", buttons)
+            self.assertNotIn("Back to listings", buttons)
+            self.assertEqual(self.database.get_number_of_citations(), 0)
+            send.assert_called_once()
+
+    def test_chart_review_follows_the_inspected_person_not_the_active_person(
+        self,
+    ) -> None:
+        """Defer locally, display a chart badge and cite only the inspected person."""
+        from gramps.plugins.view.familyworkspace import FamilyWorkspaceView
+
+        relative = Person()
+        relative.get_primary_name().set_first_name("Chartonly Fictionalzz")
+        with DbTxn("Fictional relative", self.database) as transaction:
+            self.database.add_person(relative, transaction)
+        chart = object.__new__(FamilyWorkspaceView)
+        chart.dbstate = self.state
+        chart.uistate = self.ui
+        chart.nav_group = 0
+        self.ui.viewmanager.get_views.return_value = []
+        widget = chart.build_widget()
+        self.addCleanup(widget.destroy)
+        chart.goto_handle(relative.handle)
+        chart.inspector_tab = "records"
+        chart.cb_person_link(None, relative.handle)
+        self.panel = next(
+            child
+            for child in descendants(chart.inspector)
+            if isinstance(child, RecordSearch)
+        )
+        self.assertEqual(self.panel.scope(), (self.database, relative.handle))
+        self.assertEqual(self.panel.method.get_active_id(), "match")
+        self.assertFalse(self.panel.entries["terms"].get_text())
+        self.assertFalse(self.panel.consent.get_active())
+
+        def receive_badges() -> None:
+            """Let the local journal read finish on the GTK thread."""
+            deadline = monotonic() + 5
+            while chart.catalogue_page is not None and monotonic() < deadline:
+                GLib.MainContext.default().iteration(False)
+                sleep(0.002)
+            self.assertIsNone(chart.catalogue_page)
+
+        with patch(
+            "gramps.gui.recordsearch.search_records", return_value=self.page
+        ) as send:
+            self.submit()
+            self.wait()
+            self.assertNotIn("Chartonly", repr(send.call_args))
+            expand = next(
+                child
+                for child in descendants(chart.inspector)
+                if isinstance(child, Gtk.ToggleButton)
+                and child.get_tooltip_text() == "Expand person details"
+            )
+            expand.clicked()
+            self.assertFalse(chart.chart_stack.get_visible())
+            self.assertIs(self.panel.page, self.page)
+            expand.clicked()
+            self.assertTrue(chart.chart_stack.get_visible())
+            action(self.panel, "Defer").clicked()
+            receive_badges()
+            self.assertIn("Deferred record review", chart.research_labels(relative))
+            self.assertFalse(chart.research_labels(self.person))
+            action(self.panel, "Reopen").clicked()
+            receive_badges()
+            self.assertFalse(chart.research_labels(relative))
+            action(self.panel, "I reviewed this source").clicked()
+            action(self.panel, "Add private citation").clicked()
+            saved = self.database.get_person_from_handle(relative.handle)
+            untouched = self.database.get_person_from_handle(self.person.handle)
+            self.assertEqual(len(saved.get_citation_list()), 1)
+            self.assertFalse(untouched.get_citation_list())
+            self.database.undo()
+            self.assertEqual(self.database.get_number_of_citations(), 0)
+            send.assert_called_once()
+        self.panel.method.set_active_id("geni")
+        field = self.panel.key_field
+        assert field is not None
+        field[1].set_text("fictional-token")
+        self.panel.consent.set_active(True)
+        with (
+            patch("gramps.gui.recordsearch.Thread"),
+            patch("gramps.gui.recordsearch._WORKERS"),
+        ):
+            self.panel.entries["terms"].set_text("123")
+            self.panel.consent.set_active(True)
+            self.panel.search.clicked()
+            pending = self.panel.token
+            assert pending is not None
+            expand.clicked()
+            chart.close_inspector()
+            self.assertTrue(chart.chart_stack.get_visible())
+            self.assertTrue(self.panel.closed)
+            self.assertTrue(pending.is_set())
+            self.panel.finish(pending, self.page, "")
+            self.assertFalse(self.panel.rows)
+            self.assertFalse(field[1].get_text())
 
     def test_worker_review_decisions_and_undo(self) -> None:
         """Review and reopen locally without retransmission or implicit identity."""

@@ -75,13 +75,14 @@ _WIKI_GROUPS = ("Parents", "Siblings", "Spouses", "Children")
 _APE_SEARCH = "https://api.archivesportaleurope.net/ApeApi/services/search/"
 _APE_MEDIA = "application/vnd.ape-v5+json"
 _APE_RESULTS = {"ape_names": "eacSearchResults", "ape_records": "eadSearchResults"}
-_GENI_FIELDS = "id,guid,public,is_alive,name,profile_url"
+_GENI_FIELDS = "id,guid,public,is_alive,name,profile_url,birth,death"
 _GENI_ID = re.compile(r"[1-9][0-9]{0,19}")
 _ENDPOINTS = {
     "geni": "https://www.geni.com/api/profile-",
     "geni_search": "https://www.geni.com/api/profile/search",
     "match": "https://api.openarchieven.nl/1.0/records/match.json",
     "archives": "https://api.openarchieven.nl/1.1/records/search.json",
+    "archive_record": "https://api.openarchieven.nl/1.1/records/show.json",
     "transcriptions": "https://api.openarchieven.nl/1.1/transcriptions/search.json",
     "wiki": _WIKI_API,
     "wiki_id": _WIKI_API,
@@ -191,10 +192,11 @@ class SearchQuery:
             or not 0 <= offset <= MAX_OFFSET
             or offset % PAGE_SIZE
             or not self.terms.strip()
+            or len(self.terms) > (360 if self.method == "archive_record" else 150)
+            or _CONTROL.search(self.terms)
             or any(
                 len(value) > 150 or _CONTROL.search(value)
                 for value in (
-                    self.terms,
                     self.surname,
                     self.birth,
                     self.death,
@@ -213,6 +215,15 @@ class SearchQuery:
             )
         ):
             raise ValidationError(_("Check the search terms and page number."))
+        if self.method == "archive_record":
+            record = _ARCHIVE_KEY.fullmatch(self.terms) or _ARCHIVE_URL.fullmatch(
+                self.terms
+            )
+            if offset or not record:
+                raise ValidationError(
+                    _("Enter one Open Archives record key or its public record link.")
+                )
+            return {"archive": record[1], "identifier": record[2], "lang": "en"}
         if self.method == "geni":
             if offset or not _GENI_ID.fullmatch(self.terms):
                 raise ValidationError(
@@ -1074,15 +1085,54 @@ def parse_participants(key: str, payload: Any) -> SearchPage:
 
 def load_participants(key: str, cancelled: Event) -> SearchPage:
     """Request only the selected archive and record identifiers, not a person."""
-    match = _ARCHIVE_KEY.fullmatch(key)
-    if not match:
+    if not _ARCHIVE_KEY.fullmatch(key):
         raise ValidationError(_INVALID)
-    payload = _request_json(
-        "https://api.openarchieven.nl/1.1/records/show.json",
-        [("archive", match[1]), ("identifier", match[2]), ("lang", "en")],
-        cancelled,
-    )
-    return parse_participants(key, payload)
+    return search_records(SearchQuery("archive_record", key), 0, cancelled)
+
+
+def _geni_events(profile: dict[str, Any]) -> tuple[HintFact, ...]:
+    """Keep public event precision without treating ranges as exact dates."""
+    facts = []
+    for kind in ("birth", "death"):
+        event = profile.get(kind)
+        if event is None:
+            continue
+        if not isinstance(event, dict):
+            raise ValueError
+        location = event.get("location")
+        if location is not None:
+            if not isinstance(location, dict):
+                raise ValueError
+            parts = (
+                _text(location.get(field), 128)
+                for field in ("place_name", "city", "county", "state", "country")
+            )
+            place = ", ".join(dict.fromkeys(filter(None, parts)))
+            if place:
+                facts.append(HintFact(kind + ":place", place))
+        value = event.get("date")
+        if value is None:
+            continue
+        if not isinstance(value, dict):
+            raise ValueError
+        if not value.get("year") or value.get("range") or value.get("end_year"):
+            continue
+        year = _number(value["year"])
+        month = _number(value.get("month", 0))
+        day = _number(value.get("day", 0))
+        circa = value.get("circa", False)
+        if type(circa) is not bool or (day and not month) or year > 9999:
+            raise ValueError
+        date(year, month or 1, day or 1)
+        text = f"{year:04d}"
+        if month:
+            text += f"-{month:02d}"
+        if day:
+            text += f"-{day:02d}"
+        if circa:
+            text = _("About %s") % text
+        facts.append(HintFact(kind + ":date", text, None if circa else (year, year)))
+    return tuple(facts)
 
 
 def _geni_hit(identifier: str, payload: Any) -> SearchHit:
@@ -1114,7 +1164,11 @@ def _geni_hit(identifier: str, payload: Any) -> SearchHit:
         or link[2] not in (identifier, public_id)
     ):
         raise ValidationError(_INVALID)
-    return _hit("Geni", "profile-" + identifier, url, name, (name,))
+    try:
+        facts = _geni_events(payload)
+    except (ValueError, OverflowError):
+        raise ValidationError(_INVALID) from None
+    return _hit("Geni", "profile-" + identifier, url, name, (name,), facts)
 
 
 def _geni_candidates(payload: Any) -> SearchPage:
@@ -1920,6 +1974,10 @@ def search_records(
     if query.method == "gallica":
         return parse_page("gallica", _request_body(endpoint, pairs, cancelled), offset)
     payload = _request_json(endpoint, pairs, cancelled, access=access)
+    if query.method == "archive_record":
+        return parse_participants(
+            params["archive"] + ":" + params["identifier"], payload
+        )
     if query.method == "geni":
         return SearchPage((_geni_hit(query.terms, payload),), 1, 0, None)
     if query.method == "geni_search":

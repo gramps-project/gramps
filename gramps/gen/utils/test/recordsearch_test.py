@@ -542,6 +542,56 @@ class RecordContractTest(unittest.TestCase):
                 self.assertNotIn(access.value, str(error.exception))
                 response.read1.assert_not_called()
 
+    def test_geni_event_precision_and_revision(self) -> None:
+        """Compare only eligible events; avoid inventing dates from ranges."""
+        query = SearchQuery("geni", "123")
+        access = CatalogueKey("geni", "fictional-token")
+        profile_data = {
+            "id": "profile-123",
+            "name": "Fictionalzz Example",
+            "public": True,
+            "is_alive": False,
+            "profile_url": "https://www.geni.com/people/Example/123",
+            "birth": {
+                "date": {"year": 1840, "month": 2, "day": 29},
+                "location": {
+                    "city": "Fictionalzz",
+                    "county": "Fictionalzz",
+                    "country": "Example",
+                },
+            },
+            "death": {"date": {"year": 1910, "circa": True}},
+        }
+        with patch.object(
+            recordsearch, "_request_json", return_value=profile_data
+        ) as send:
+            result = search_records(query, 0, Event(), access=access).hits[0].record
+            fields = dict(send.call_args.args[1])["fields"].split(",")
+            self.assertIn("birth", fields)
+            self.assertIn("death", fields)
+            self.assertEqual(
+                [(fact.claim, fact.value, fact.years) for fact in result.facts],
+                [
+                    ("birth:place", "Fictionalzz, Example", None),
+                    ("birth:date", "1840-02-29", (1840, 1840)),
+                    ("death:date", "About 1910", None),
+                ],
+            )
+            profile_data["death"] = {"date": {"range": "before", "year": 1910}}
+            changed = search_records(query, 0, Event(), access=access).hits[0].record
+            self.assertNotEqual(result.version, changed.version)
+            self.assertEqual(changed.facts, result.facts[:2])
+            for invalid in (
+                {"date": {"year": True}},
+                {"date": {"year": 1900, "month": 2, "day": 29}},
+                {"date": {"year": 1810, "day": 12}},
+                {"date": {"year": 1850, "circa": "false"}},
+                {"location": {"city": "Fictionalzz\x00"}},
+            ):
+                profile_data["birth"] = invalid
+                with self.assertRaises(ValidationError):
+                    search_records(query, 0, Event(), access=access)
+
     def test_geni_profile_scope_and_privacy(self) -> None:
         """Reject unexpected identities, private profiles and uncertain life status."""
         query = SearchQuery("geni", "123456789")
@@ -1365,6 +1415,45 @@ class RecordContractTest(unittest.TestCase):
         ):
             with self.subTest(payload=payload), self.assertRaises(ValidationError):
                 parse_participants("zz:example-1", payload)
+
+    def test_direct_archive_record_only_sends_validated_identifiers(self) -> None:
+        """Never visit a pasted URL or forward any fragments, queries or accounts."""
+        key = "zz:example-1"
+        link = "https://www.openarchieven.nl/" + key
+        with patch.object(
+            recordsearch, "_request_json", return_value=archive_document()
+        ) as send:
+            for item in (
+                link + "?data=hidden",
+                link + "#part",
+                "https://example.org/" + key,
+                "zz:%2F",
+                "zz:abc/def",
+            ):
+                with self.assertRaises(ValidationError):
+                    search_records(SearchQuery("archive_record", item), 0, Event())
+            with self.assertRaises(ValidationError):
+                search_records(SearchQuery("archive_record", key), 10, Event())
+            send.assert_not_called()
+            for item in (key, link, link + "/en"):
+                result = search_records(SearchQuery("archive_record", item), 0, Event())
+                self.assertEqual(len(result.hits), 2)
+                self.assertEqual(
+                    send.call_args.args[:2],
+                    (
+                        "https://api.openarchieven.nl/1.1/records/show.json",
+                        [
+                            ("archive", "zz"),
+                            ("identifier", "example-1"),
+                            ("lang", "en"),
+                        ],
+                    ),
+                )
+                self.assertEqual(result.hits[0].locator, link)
+            with self.assertRaises(ValidationError):
+                search_records(
+                    SearchQuery("archive_record", "zz:different"), 0, Event()
+                )
 
     def test_single_record_transport_discloses_only_key(self) -> None:
         """Never use a response URL or additional search fields for a detail call."""

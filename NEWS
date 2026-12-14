@@ -1,4 +1,12 @@
 Desktop edition 7.0.0 — development update, 15 December 2026
+* feat(charts): Compare records for a selected relative without moving the
+  chart. Expand the inspector, defer a review or add a private citation.
+* feat(research): Look up Open Archives participants by key or public link.
+  Compare Geni birth and death details without importing them into the tree.
+* fix(windows): Request UTF-8 and long-path support for the desktop process.
+  Keep native caches under the programme's profile without system changes.
+* fix(accessibility): Honour the chosen palette behind notebook pages and
+  give person tabs and inspector controls larger keyboard and pointer targets.
 * feat(connections): Filter for profile lookups, account access or hints and
   matches. Open a blank search from provider cards without signing in or
   disclosing the active person's details. Separate manual file exchange.

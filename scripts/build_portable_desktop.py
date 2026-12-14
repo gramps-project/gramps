@@ -737,6 +737,7 @@ def _populate_package(
             "/nologo",
             "/target:winexe",
             "/win32icon:" + str(WINDOWS_ICON),
+            "/win32manifest:" + str(SOURCE / "scripts/portable_desktop.manifest"),
             "/platform:x64",
             "/r:System.Windows.Forms.dll",
             "/r:System.Web.Extensions.dll",

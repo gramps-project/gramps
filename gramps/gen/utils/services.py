@@ -230,7 +230,7 @@ SERVICES = (
         "www.geni.com",
         _BOTH,
         _(
-            "Search by name or numeric profile ID with an authorised Geni access token. Only public profiles marked deceased are shown. No tree writes or automatic merges."
+            "Search by name or numeric profile ID with an authorised Geni access token. Compare birth and death details for public profiles marked deceased. No tree writes or automatic merges."
         ),
         search="geni",
         additional_searches=("geni_search",),
@@ -353,7 +353,7 @@ SERVICES = (
             "Filter names by event place, birthplace and role. Search transcriptions or find matches by name and birth year. Open a record to compare its participants separately."
         ),
         search="archives",
-        additional_searches=("match", "transcriptions"),
+        additional_searches=("match", "archive_record", "transcriptions"),
     ),
     Service(
         "FreeBMD",
