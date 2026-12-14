@@ -693,6 +693,42 @@ def _parse_blood(
     return top + sibling, len(links) - downs + sibling, rel_a, rel_b
 
 
+def _skip_partners(
+    graph: FamilyLinkGraph,
+    people: list[PersonHandle],
+    links: list[LinkType],
+) -> tuple[list[PersonHandle], list[LinkType]]:
+    """
+    Remove partner links that go around a direct parent or child link.
+
+    A parent's partner who is also a parent, and a partner's child who is
+    also a child, are linked directly, so the chain is labelled as though
+    it followed that link instead of being labelled as a step relationship.
+    """
+    people, links = list(people), list(links)
+    index = 0
+    while index < len(links):
+        if links[index] == LinkType.SPOUSE:
+            if (
+                index > 0
+                and links[index - 1] == LinkType.PARENT
+                and people[index + 1] in graph.parents(people[index - 1])
+            ):
+                del people[index], links[index]
+                index = 0
+                continue
+            if (
+                index + 1 < len(links)
+                and links[index + 1] == LinkType.CHILD
+                and people[index + 2] in graph.children(people[index])
+            ):
+                del people[index + 1], links[index]
+                index = 0
+                continue
+        index += 1
+    return people, links
+
+
 def _label(
     calc: RelationshipCalculator,
     db: DbReadBase,
@@ -703,6 +739,7 @@ def _label(
     """
     Return the relationship of the last person to the first, or None.
     """
+    people, links = _skip_partners(graph, people, links)
     first, last = people[0], people[-1]
     if not links:
         return ""

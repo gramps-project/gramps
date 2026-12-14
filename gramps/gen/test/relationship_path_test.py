@@ -328,6 +328,61 @@ class RelationshipPathTest(unittest.TestCase):
         )
         self.assertEqual(self._labels("me", "second"), ["", "father", "stepmother"])
 
+    def test_partner_of_parent_is_not_step(self) -> None:
+        """
+        A chain through the partner of a parent who is also a parent, or
+        through the child of a partner who is also a child, is not a step
+        relationship.
+        """
+        for start, end, label in [
+            ("me", "father", "father"),
+            ("me", "mother", "mother"),
+            ("me", "gf", "grandfather"),
+            ("me", "gm", "grandmother"),
+            ("son", "gf", "great grandfather"),
+            ("son", "gm", "great grandmother"),
+            ("gf", "me", "grandson"),
+            ("gm", "son", "great grandson"),
+            ("father", "me", "son"),
+            ("wife", "son", "son"),
+        ]:
+            with self.subTest(start=start, end=end):
+                paths = find_connections(
+                    self.graph,
+                    self.people[start],
+                    self.people[end],
+                    max_depth=6,
+                    max_results=20,
+                )
+                through_partner = [
+                    path
+                    for path in paths
+                    if SP in [link for _handle, link in path]
+                    and len(path) == len(paths[0]) + 1
+                ]
+                self.assertTrue(through_partner)
+                for path in paths[:1] + through_partner:
+                    labels = label_path(self.calc, self.db, self.graph, path)
+                    self.assertEqual(labels[-1], label, self._names(path))
+
+    def test_partner_of_parent_in_middle(self) -> None:
+        """
+        A chain that goes from one parent to the other part way along is
+        labelled as the direct chain.
+        """
+        people = self.people
+        path = [
+            (people["son"], None),
+            (people["me"], P),
+            (people["mother"], P),
+            (people["father"], SP),
+            (people["gm"], P),
+        ]
+        self.assertEqual(
+            label_path(self.calc, self.db, self.graph, path),
+            ["", "father", "grandmother", "grandfather", "great grandmother"],
+        )
+
     def test_unnamed_relationship(self) -> None:
         """
         A chain through two marriages has no label.
