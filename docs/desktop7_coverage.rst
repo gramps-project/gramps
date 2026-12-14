@@ -289,6 +289,14 @@ format flags, restricted value decoding and backup integrity. ``UpgradeReopenTes
 checks that the desktop asks once, backs up once and stops if conversion makes
 no progress. The five Berkeley fixtures also compare every original file except
 the backend selector byte for byte before reopening without upgrade permission.
+On Windows, the five archived-tree cases skip only when neither binding is
+installed. A present but broken module must fail. In a disposable Setup
+installation use its own interpreter, ``gramps.plugins.test.imports_test``
+and the matching checkout's fictional ``data/tests`` as ``TEST_DIR``.
+Exercise the 3.4.5, 4.1.3, 4.2.8, 5.0.1bsd and 5.1.2bsd archives as well as
+``BerkeleyEnvironmentTest.test_environment_transactions``. A successful
+environment open alone is not evidence of a successful conversion. Check
+that the binding loads from the installed runtime, not the build machine.
 
 For an actual upgrade, close all writers and make an independent backup first.
 Use a host with Berkeley DB support and enough free space for both the original

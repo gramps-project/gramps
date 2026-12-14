@@ -61,6 +61,11 @@ UNINSTALL_SOURCE = SOURCE / "scripts/portable_uninstall.cs"
 PAYLOAD_RESOURCE = "Gramps.Payload.zip"
 RUNTIME_INPUTS = SOURCE / "build/portable-inputs"
 RUNTIME_PACKAGES = {
+    "berkeleydb": (
+        "18.1.21",
+        "berkeleydb-18.1.21-libdb-2026.10.7.1-ucrt64.zip",
+        "9af8dd1a81a58327b67afeb3b313863312cbd739f26a59c6eff0ce7ad9d372a9",
+    ),
     "certifi": (
         "2026.11.20",
         "certifi-2026.11.20-py3-none-any.whl",
@@ -111,7 +116,7 @@ UCRT_PACKAGES = {
         ("libz-1.dll", "zlib1.dll"),
     ),
 }
-UCRT_DLLS = frozenset(("libexpat-1.dll", "libexpat.dll")) | frozenset(
+UCRT_DLLS = frozenset(("libexpat-1.dll", "libexpat.dll", "libdb-6.2.dll")) | frozenset(
     name for digest, names in UCRT_PACKAGES.values() for name in names
 )
 PYTHON_PREFIX = PurePosixPath("ucrt64/lib/python3.14")
@@ -129,6 +134,7 @@ RETIRED_MODULES = frozenset(
         *RUNTIME_PACKAGES,
         *(name.replace("-", "_") for name in CREDENTIAL_MODULES),
         *(path.partition("/")[0] for path in CREDENTIAL_MODULES.values()),
+        "bsddb3",
         "_distutils_hack",
         "distutils-precedence",
         "orjson",
@@ -319,13 +325,23 @@ def _stage_dependencies(runtime: Path, inputs: Path) -> None:
         roots = {module, metadata}
         if package == "setuptools":
             roots.update(("_distutils_hack", "distutils-precedence.pth"))
+        required = {PurePosixPath(module, "__init__.py")}
+        if package == "berkeleydb":
+            required.update(
+                (
+                    PurePosixPath(module, "db.py"),
+                    PurePosixPath(module, "_berkeleydb" + PYTHON_EXT),
+                    PurePosixPath(metadata, "licenses/libdb/LICENSE"),
+                    PurePosixPath(metadata, "SOURCE.txt"),
+                )
+            )
         headers = BytesHeaderParser().parsebytes(
-            files[PurePosixPath(metadata, "METADATA")]
+            files.get(PurePosixPath(metadata, "METADATA"), b"")
         )
         if (
-            headers["Name"].casefold() != package
+            headers.get("Name", "").casefold() != package
             or headers["Version"] != version
-            or PurePosixPath(module, "__init__.py") not in files
+            or any(not files.get(path) for path in required)
             or any(path.parts[0] not in roots for path in files)
         ):
             raise ValueError(_("Unexpected contents of runtime package: %s") % filename)

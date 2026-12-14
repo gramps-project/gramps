@@ -867,6 +867,47 @@ changing a pin, compare PyPI file digests or verify the MSYS2 detached package
 signature against trusted packaging keys and compare repository metadata.
 Retain the source, signer and digest evidence independently of the payload.
 
+Windows legacy tree reader
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The frozen base may include only part of ``bsddb3``. Do not copy its missing
+Python files from a different interpreter or rely on a system database DLL.
+Setup excludes the old frozen and unpacked modules, their metadata and
+``libdb-6.2.dll``. Conversion uses the existing ``berkeleydb.db`` interface.
+There is no change to the SQLite schema, backup, reopen or publication rules.
+
+Prepare these inputs outside the application and any tree directories:
+
+* Community `libdb <https://github.com/berkeleydb/libdb>`_ LTS
+  ``v2026.10.7.1``, commit ``defea6df0ba6b8618fa6331a34f3d808b4aa52eb``.
+  Verify the signed commit using ``git verify-commit`` with the independently
+  trusted GitHub web-flow key identified in the XML section. The signature
+  covers the source commit, not the resulting binary.
+* `berkeleydb 18.1.21 <https://pypi.org/project/berkeleydb/18.1.21/#files>`_
+  source archive and the same pinned MSYS2 Python archive as Setup. Put
+  both in the offline input folder. The recipe checks both SHA-256 digests.
+* PowerShell 7, Git, Windows tar with Zstandard support, Visual Studio 2022
+  Build Tools (MSVC 14.44.35207 x64, Windows SDK 10.0.26100.0) and release
+  CPython 3.14 x64 headers. Use a fresh build name each time. Run the
+  script in a child process so the tool paths apply only to that build::
+
+    pwsh -NoProfile -File scripts/build_berkeley_runtime.ps1 `
+        -Source build/libdb -Inputs build/portable-inputs `
+        -PythonInclude .venv-gtk/env/include -BuildName legacy-reader
+
+The recipe exports the pinned Git objects into a new build directory. It
+links the static x64 library to the Python extension and imports Python
+symbols from the actual UCRT interpreter. The community fork uses calendar
+versions, not Oracle's API numbering. Select the binding's 5.3 feature set
+in the extracted header, retaining the real library version and runtime
+version check. Use MSVC thread-local storage for the binding's C thread-local
+variables. The ZIP includes both licences and source locations. Compare its
+digest against ``RUNTIME_PACKAGES`` before copying it to the offline inputs.
+Never substitute an unreviewed binary or change a pin just to make it pass.
+When updating the sources, build twice in independent folders, compare the
+archives and run the packaged transaction and conversion checks described
+in ``desktop7_coverage.rst``. The normal wheel does not contain this ZIP.
+
 Windows XML dependency
 ~~~~~~~~~~~~~~~~~~~~~~
 

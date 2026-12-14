@@ -61,8 +61,29 @@ class BerkeleyEnvironmentTest(unittest.TestCase):
                 | db.DB_THREAD
             )
             environment.open(directory, flags)
-            environment.txn_begin().abort()
-            environment.txn_begin().commit()
+            with closing(db.DB(environment)) as table:
+                table.open(
+                    "person.db",
+                    "person",
+                    db.DB_HASH,
+                    db.DB_CREATE | db.DB_AUTO_COMMIT | db.DB_THREAD,
+                )
+                rejected = environment.txn_begin()
+                try:
+                    table.put(b"ignored", b"Rejected fictional record", txn=rejected)
+                finally:
+                    rejected.abort()
+                accepted = environment.txn_begin()
+                try:
+                    table.put(b"saved", b"Accepted fictional record", txn=accepted)
+                except BaseException:
+                    accepted.abort()
+                    raise
+                accepted.commit()
+            with closing(db.DB(environment)) as reopened:
+                reopened.open("person.db", "person", db.DB_HASH, db.DB_RDONLY)
+                self.assertFalse(reopened.exists(b"ignored"))
+                self.assertEqual(reopened.get(b"saved"), b"Accepted fictional record")
             self.assertEqual(environment.txn_stat()["nactive"], 0)
 
 

@@ -62,8 +62,9 @@ The check runs locally and can be cancelled. **Open read-only** opens a closed
 tree for review, without upgrading it or setting it to reopen on startup.
 Neither operation establishes that a backup can be restored.
 
-To upgrade a Berkeley DB tree, close all writers, keep an independent backup
-and use a host with Berkeley DB support. Gramps checks its pre-upgrade ZIP,
+To upgrade a Berkeley DB tree, close all writers and keep an independent
+backup. The Windows Setup build includes the legacy reader. On other systems,
+install the optional binding first. Gramps checks its pre-upgrade ZIP,
 converts in a private directory and retains the original files. The destination
 filesystem must support hard links. If a lock or an existing SQLite file stops
 conversion, do not delete it to force a retry. Check the tree and its backups.
@@ -547,9 +548,13 @@ The following packages are **STRONGLY RECOMMENDED** to be installed:
 
 The following packages are optional:
 ------------------------------------
-* [**bsddb3**](https://pypi.python.org/pypi/bsddb3/)
+* [**berkeleydb**](https://pypi.org/project/berkeleydb/) or an existing
+  [**bsddb3**](https://pypi.org/project/bsddb3/) installation
 
-Python bindings for Oracle Berkeley database. Only needed to upgrade older Gramps databases.
+Only needed to convert older Berkeley DB trees to SQLite. Windows Setup
+bundles `berkeleydb` with the community `libdb` library. The Python wheel
+does not install a native database engine. See `docs/developer_guide.rst`
+for the exact sources, build instructions and compatibility limits.
 
 * **gspell**
 

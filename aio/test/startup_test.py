@@ -67,6 +67,11 @@ class StartupTest(unittest.TestCase):
         """An old frozen module or metadata must not shadow its replacement."""
         for name in (
             "PIL/Image.py",
+            "bsddb3/__init__.pyc",
+            "bsddb3._pybsddb" + portable.PYTHON_EXT,
+            "bsddb3-6.2.9.dist-info/METADATA",
+            "libdb-6.2.dll",
+            "berkeleydb/db.pyc",
             "pillow-12.3.0.dist-info/METADATA",
             "certifi/__init__.pyc",
             "urllib3-2.7.0.dist-info/RECORD",
@@ -86,8 +91,40 @@ class StartupTest(unittest.TestCase):
             "_json.pyd",
             "json/__init__.pyc",
             "pipeline.py",
+            "libdbus-1-3.dll",
         ):
             self.assertFalse(portable._retired(name), name)
+
+    def test_incomplete_legacy_binding(self) -> None:
+        """Reject missing wrappers, foreign ABIs and incomplete attribution."""
+        metadata = "berkeleydb-18.1.21.dist-info/"
+        extension = "berkeleydb/_berkeleydb" + portable.PYTHON_EXT
+        files = {
+            metadata + "METADATA": b"Name: berkeleydb\nVersion: 18.1.21\n",
+            metadata + "licenses/libdb/LICENSE": b"licence",
+            metadata + "SOURCE.txt": b"source",
+            "berkeleydb/__init__.py": b"from . import db",
+            "berkeleydb/db.py": b"from ._berkeleydb import *",
+            extension: b"fixture",
+        }
+        for missing in files:
+            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                source = root / "fixture.zip"
+                with zipfile.ZipFile(source, "x") as archive:
+                    for name, content in files.items():
+                        if name != missing:
+                            archive.writestr(name, content)
+                    if missing == extension:
+                        archive.writestr("berkeleydb/_berkeleydb.cp313.pyd", b"other")
+                digest = sha256(source.read_bytes()).hexdigest()
+                package = {"berkeleydb": ("18.1.21", source.name, digest)}
+                with (
+                    patch.object(portable, "RUNTIME_PACKAGES", package),
+                    self.assertRaisesRegex(ValueError, "Unexpected contents"),
+                ):
+                    portable._stage_dependencies(root, root)
+                self.assertFalse((root / "lib").exists())
 
     def test_affected_xml_package_cannot_create_an_output(self) -> None:
         """Both Windows delivery paths reject affected packages before writing."""

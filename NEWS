@@ -1,4 +1,7 @@
 Desktop edition 7.0.0 — development update, 15 December 2026
+* fix(windows): Replace the incomplete Berkeley DB reader in Setup. Check
+  for the native binding and Python wrapper before packaging. Run legacy
+  conversion tests on Windows when a binding is installed.
 * feat(charts): Compare records for a selected relative without moving the
   chart. Expand the inspector, defer a review or add a private citation.
 * feat(research): Look up Open Archives participants by key or public link.

@@ -25,6 +25,7 @@
 # This will highlight changes to the db caused by changes in the code.
 # **********************************************
 
+from importlib.util import find_spec
 import unittest
 import os
 import pickle
@@ -46,6 +47,7 @@ from gramps.gen.const import GRAMPS_LOCALE as glocale, TEST_DIR, TEST_RANDOM
 from gramps.gen.constfunc import win
 from gramps.gen.db.utils import import_as_dict
 from gramps.gen.db import DbTxn
+from gramps.gen.db.generic import DbGeneric
 from gramps.gen.lib import Date, DNAMatch, DNATest, Event
 from gramps.gen.merge.diff import diff_db_to_file, diff_dbs, diff_items
 from gramps.gen.types import DNAMatchHandle, DNATestHandle, EventHandle
@@ -502,7 +504,7 @@ class LegacyConversionTest(unittest.TestCase):
             read_legacy_value(pickle.dumps(Path("fictional")))
 
 
-def db_load(zipfn, self):
+def db_load(zipfn: str, self: TestImports) -> DbGeneric:
     """load a legacy db (typically bsddb, but sqlite allowed)
     Note: zipfn is a location for zip of the the db directory.
     To make this code easier, the db dir must be named with same root name as the
@@ -525,9 +527,12 @@ def db_load(zipfn, self):
             else:
                 dbid = "bsddb"
 
-            # skip if the bsddb backend is not available
-            if dbid == "bsddb" and win():
-                self.skipTest("bsddb not supported on Windows")
+            if (
+                dbid == "bsddb"
+                and win()
+                and not any(find_spec(name) for name in ("berkeleydb", "bsddb3"))
+            ):
+                self.skipTest("No Berkeley DB bindings installed")
 
             if dbid in attempted:
                 self.fail(f"Upgrade requested another reopen of {dbid}")
@@ -572,9 +577,7 @@ def db_load(zipfn, self):
         DbError,
         Exception,
     ) as msg:
-        msg = str(msg)
-        self.assertTrue(False, msg=f"Cannot open database {tstfile} {msg}")
-    return
+        self.fail(f"Cannot open database {tstfile} {msg}")
 
 
 def make_tst_function(tstfile, file_name):
