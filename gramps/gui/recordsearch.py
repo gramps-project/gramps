@@ -104,6 +104,8 @@ _SERVICE_TASKS = {
     ServiceTask.CONDITIONAL: _("Unconfirmed services"),
 }
 _SEARCH_ACTIONS = {
+    "genealogy_online": _("Compare a publication"),
+    "publication_people": _("Search a publication by name"),
     "archives": _("Search names"),
     "archive_record": _("Look up a record"),
     "match": _("Find matches"),
@@ -127,6 +129,8 @@ _METHODS = {
     "wiki_id": _("WikiTree · profile by ID"),
     "geni": _("Geni · public profile by ID"),
     "geni_search": _("Geni · public profiles by name"),
+    "genealogy_online": _("Genealogy Online · publication comparison"),
+    "publication_people": _("Genealogy Online · people by name"),
     "library": _("Library of Congress · catalogue"),
     "dpla": _("DPLA · library collections"),
     "ape_records": _("Archives Portal Europe · records"),
@@ -147,8 +151,12 @@ _RELATIVES = {
     "Siblings": _("Siblings"),
     "Spouses": _("Spouses"),
     "Children": _("Children"),
+    "Ancestors": _("Ancestors · up to 4 generations"),
+    "Descendants": _("Descendants · up to 2 generations"),
 }
 _ACCESS_LINKS = {
+    "genealogy_online": "https://api.genealogieonline.nl/docs/",
+    "publication_people": "https://api.genealogieonline.nl/docs/",
     "geni": "https://www.geni.com/platform/developer/help/api?path=profile",
     "geni_search": "https://www.geni.com/platform/developer/help/api?path=profile%2Fsearch",
     "ape_names": "https://api.archivesportaleurope.net/ApeApi/",
@@ -435,6 +443,12 @@ class RecordSearch(Gtk.Box):
             self.invalidate("")
         elif self.key_field:
             self.clear_key()
+            if self.method.get_active_id() in (
+                "genealogy_online",
+                "publication_people",
+            ):
+                for entry in self.entries.values():
+                    entry.set_text("")
             self.invalidate("")
         elif self.selected:
             self.invalidate("")
@@ -457,6 +471,8 @@ class RecordSearch(Gtk.Box):
         title = _("API key for %s") % _METHODS[method]
         if method in ("geni", "geni_search"):
             title = _("Geni access token (without Bearer)")
+        elif method in ("genealogy_online", "publication_people"):
+            title = _("Genealogy Online access token (without Bearer)")
         entry.get_accessible().set_name(title)
         caption = _label(title)
         caption.set_mnemonic_widget(entry)
@@ -610,6 +626,26 @@ class RecordSearch(Gtk.Box):
                 0,
             )
             self.access_box.show_all()
+        elif method == "publication_people":
+            self.instructions.set_text(
+                _(
+                    "Search one publication with basic read access. Enter only a name you may share. Gramps skips entries without a supported death date before this year."
+                )
+            )
+            names = {
+                "terms": _("Name to send to Genealogy Online"),
+                "publication": _("Numeric publication ID"),
+            }
+        elif method == "genealogy_online":
+            self.instructions.set_text(
+                _(
+                    "Use only a publication you have permission to download. Gramps reads the whole GEDCOM in memory (UTF-8 5.5.1 or 7, up to 8 MiB). It does not save the file or import the tree."
+                )
+            )
+            names = {
+                "terms": _("Name to compare on this computer"),
+                "publication": _("Numeric publication ID"),
+            }
         elif method == "archives":
             names.update(
                 {
@@ -667,7 +703,15 @@ class RecordSearch(Gtk.Box):
                 )
                 % _METHODS[method]
             )
-            if method == "geni":
+            if method == "genealogy_online":
+                prompt = _(
+                    "Send only the publication ID and my access token to Genealogy Online to download this GEDCOM. The name stays on this computer."
+                )
+            elif method == "publication_people":
+                prompt = _(
+                    "Send the name I typed, publication ID, page and access token to Genealogy Online when I request a page. Do not download the whole tree."
+                )
+            elif method == "geni":
                 prompt = _(
                     "Send this profile ID and my access token to Geni to compare the name, birth and death details of a public deceased profile."
                 )
@@ -1047,6 +1091,10 @@ class RecordSearch(Gtk.Box):
             self.status.set_text(_("Reading index locally…"))
         elif isinstance(query, WikiRelatives):
             self.status.set_text(_("Loading public relatives…"))
+        elif isinstance(query, SearchQuery) and query.method == "genealogy_online":
+            self.status.set_text(
+                _("Reading the publication and comparing names locally…")
+            )
         else:
             self.status.set_text(
                 _("Loading participants…") if self.listing else _("Searching…")
@@ -1166,6 +1214,7 @@ class RecordSearch(Gtk.Box):
             message = _("No records found. Try a different spelling or fewer details.")
         elif (
             not self.listing
+            and self.method.get_active_id() != "publication_people"
             and page.next_offset is None
             and self.offset + len(page.hits) + page.omitted < page.total
         ):
@@ -1176,7 +1225,7 @@ class RecordSearch(Gtk.Box):
             message += " " + _(
                 "First page only. Narrow the name to refine the search. A shared name does not establish identity."
             )
-        if self.method.get_active_id() == "gedcom":
+        if self.method.get_active_id() in ("gedcom", "genealogy_online"):
             if page.hits:
                 message += " " + _("Matches %(start)d–%(end)d in file order.") % {
                     "start": self.offset + 1,
@@ -1203,6 +1252,10 @@ class RecordSearch(Gtk.Box):
                 )
                 if not page.total:
                     message = _("WikiTree returned no profiles for this group.")
+                if relatives.group in ("Ancestors", "Descendants"):
+                    guidance += " " + _(
+                        "One page of up to 100 profiles. Branches stop at unavailable, private or living people. This is not a complete pedigree."
+                    )
             else:
                 choice_title = _("Record participants")
                 heading = _("People in this record")
@@ -1315,10 +1368,10 @@ class RecordSearch(Gtk.Box):
             comparison.add(self.column(self.review.local))
         comparison.add(self.column(hit.record))
         self.detail.pack_start(comparison, False, False, 0)
-        if hit.local_index or hit.portal_reference:
+        if not hit.has_public_link:
             heading = (
                 _("GEDCOM snapshot · private citation preview")
-                if hit.record.provider == "GEDCOM"
+                if hit.gedcom_snapshot
                 else (
                     _("Index row · private citation preview")
                     if hit.local_index
@@ -1365,7 +1418,11 @@ class RecordSearch(Gtk.Box):
             self.detail.pack_start(_label(headline, True), False, False, 0)
             for reason in (*result["matches"], *result["conflicts"]):
                 self.detail.pack_start(_label(reason), False, False, 0)
-            if hit.record.provider == "GEDCOM":
+            if hit.record.provider == "Genealogy Online GEDCOM":
+                notice = _(
+                    "A name match is not proof of identity. A private citation saves the publication ID, file fingerprint and record ID, not the token, downloaded tree or personal facts."
+                )
+            elif hit.record.provider == "GEDCOM":
                 notice = _(
                     "A name match is not proof of identity. Keep the original file. A private citation saves its fingerprint and record ID, not the path, personal facts or documents."
                 )
@@ -1538,7 +1595,7 @@ class RecordSearch(Gtk.Box):
             reference = _label(hit.locator)
             reference.set_selectable(True)
             card.pack_start(reference, False, False, 0)
-            if not hit.local_index and not hit.portal_reference:
+            if hit.has_public_link:
                 card.pack_start(
                     _link(hit.locator, _("Open result %d") % number), False, False, 0
                 )
@@ -1555,7 +1612,7 @@ class RecordSearch(Gtk.Box):
                 _(
                     "Check every person. Save the file fingerprint and selected record IDs as private citations in one undo step, without importing facts."
                 )
-                if selected[0].record.provider == "GEDCOM"
+                if selected[0].gedcom_snapshot
                 else (
                     _(
                         "Review every selected row, including third-party details. Add the displayed rows as private citations in one undo step without changing personal facts."
@@ -2009,7 +2066,11 @@ class ServiceDirectory(Gtk.Box):
         if ServiceTask.INDEX in tasks:
             actions.add(_button(_("Review CSV or TSV"), self.cb_search, "freebmd"))
         if ServiceTask.SEARCH in tasks:
-            if ServiceTask.KEY in tasks and service.search != "geni":
+            if ServiceTask.KEY in tasks and service.search not in (
+                "geni",
+                "genealogy_online",
+                "publication_people",
+            ):
                 self.details.pack_start(
                     _label(_("This search requires a provider API key.")),
                     False,

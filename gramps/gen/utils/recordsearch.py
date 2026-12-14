@@ -24,6 +24,7 @@
 # -------------------------------------------------------------------------
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterator
 import csv
 from dataclasses import dataclass, field
@@ -72,12 +73,17 @@ _WIKI_FIELDS = (
 )
 _WIKI_ID = re.compile(r"[\w.'’\-]{1,128}-[1-9][0-9]{0,18}")
 _WIKI_GROUPS = ("Parents", "Siblings", "Spouses", "Children")
+_WIKI_BRANCHES = {"Ancestors": 4, "Descendants": 2}
 _APE_SEARCH = "https://api.archivesportaleurope.net/ApeApi/services/search/"
 _APE_MEDIA = "application/vnd.ape-v5+json"
 _APE_RESULTS = {"ape_names": "eacSearchResults", "ape_records": "eadSearchResults"}
 _GENI_FIELDS = "id,guid,public,is_alive,name,profile_url,birth,death"
 _GENI_ID = re.compile(r"[1-9][0-9]{0,19}")
+_PUBLICATIONS = "https://api.genealogieonline.nl/v1/publications/"
+_PUBLICATION_PATHS = {"genealogy_online": "gedcom", "publication_people": "individuals"}
+_BEARER_METHODS = ("geni", "geni_search", *_PUBLICATION_PATHS)
 _ENDPOINTS = {
+    **dict.fromkeys(_PUBLICATION_PATHS, _PUBLICATIONS),
     "geni": "https://www.geni.com/api/profile-",
     "geni_search": "https://www.geni.com/api/profile/search",
     "match": "https://api.openarchieven.nl/1.0/records/match.json",
@@ -102,6 +108,7 @@ _ENDPOINTS = {
     "gallica": "https://openapi.bnf.fr/recherche/sru/gallica/1.0.0/sru",
 }
 _KEY_HEADERS = {
+    **dict.fromkeys(_PUBLICATION_PATHS, "Authorization"),
     "geni": "Authorization",
     "geni_search": "Authorization",
     "trove": "X-Api-Key",
@@ -132,6 +139,13 @@ _GALLICA_ARK = re.compile(
 )
 
 
+def _publication_path(method: str, identifier: str) -> str:
+    """Bind an approved operation to one positive 32-bit publication ID."""
+    if not re.fullmatch(r"[1-9][0-9]{0,9}", identifier) or int(identifier) > 2147483647:
+        raise ValidationError(_("Enter one numeric publication ID, not a URL."))
+    return _PUBLICATIONS + identifier + "/" + _PUBLICATION_PATHS[method]
+
+
 def gallica_unavailable() -> str:
     """Check the active native parser, not just the Python package metadata."""
     if etree is None:
@@ -153,7 +167,7 @@ class CatalogueKey:
     def __post_init__(self) -> None:
         """Reject whitespace, header controls and unknown services."""
         pattern = r"[A-Za-z0-9-]{32}" if self.method == "dpla" else r"[!-~]{8,256}"
-        if self.method in ("geni", "geni_search"):
+        if self.method in _BEARER_METHODS:
             pattern = r"[A-Za-z0-9._~+/-]{8,254}={0,2}"
         if self.method in _APE_RESULTS:
             pattern = r"[A-Za-z0-9._~-]{8,256}"
@@ -178,6 +192,7 @@ class SearchQuery:
     event_place: str = ""
     birth_place: str = ""
     record_role: str = ""
+    publication: str = ""
 
     def parameters(self, offset: int = 0) -> dict[str, str]:
         """Validate the chosen contract and reject hidden or unrelated fields."""
@@ -204,6 +219,7 @@ class SearchQuery:
                 )
             )
             or (self.method != "archives" and any(archive_filters.values()))
+            or (self.method not in _PUBLICATION_PATHS and self.publication)
             or (self.method != "wiki" and (self.surname or self.death))
             or (self.method not in ("match", "wiki") and self.birth)
             or (self.index and self.method != "gallica")
@@ -215,6 +231,17 @@ class SearchQuery:
             )
         ):
             raise ValidationError(_("Check the search terms and page number."))
+        if self.method in _PUBLICATION_PATHS:
+            _publication_path(self.method, self.publication)
+            if self.method == "publication_people":
+                return {"page": str(1 + offset // PAGE_SIZE), "gedcom_name": self.terms}
+            if offset:
+                raise ValidationError(
+                    _("Narrow the name to refine this publication preview.")
+                )
+            if not normal(self.terms).split():
+                raise ValidationError(_("Enter a name to compare locally."))
+            return {"gzip": "0"}
         if self.method == "archive_record":
             record = _ARCHIVE_KEY.fullmatch(self.terms) or _ARCHIVE_URL.fullmatch(
                 self.terms
@@ -408,6 +435,16 @@ class SearchHit:
     def local_index(self) -> bool:
         """Local index references are plain text, not links to follow."""
         return self.record.provider in ("FreeBMD", "GEDCOM")
+
+    @property
+    def gedcom_snapshot(self) -> bool:
+        """Both local and downloaded GEDCOM references are text, not links."""
+        return self.record.provider in ("GEDCOM", "Genealogy Online GEDCOM")
+
+    @property
+    def has_public_link(self) -> bool:
+        """Do not activate a file reference or an authenticated download URL."""
+        return not (self.local_index or self.gedcom_snapshot or self.portal_reference)
 
     @property
     def portal_reference(self) -> bool:
@@ -740,14 +777,29 @@ def _gedcom_person(
 
 
 def _gedcom_hit(
-    digest: str, identifier: str, names: tuple[str, ...], facts: tuple[HintFact, ...]
+    digest: str,
+    identifier: str,
+    names: tuple[str, ...],
+    facts: tuple[HintFact, ...],
+    *,
+    publication: str = "",
 ) -> SearchHit:
     """Keep citations and decisions independent of the page and sort order."""
     reference = f"@{identifier}@"
+    locator = f"GEDCOM SHA-256 {digest} · {reference}"
+    if publication:
+        return _hit(
+            "Genealogy Online GEDCOM",
+            fingerprint([publication, digest, identifier]),
+            f"Genealogy Online {publication} · {locator}",
+            reference,
+            names,
+            facts,
+        )
     return _hit(
         "GEDCOM",
         fingerprint([digest, identifier]),
-        f"GEDCOM SHA-256 {digest} · {reference}",
+        locator,
         reference,
         names,
         facts,
@@ -821,6 +873,21 @@ class GedcomSearch:
         if cancelled.is_set():
             raise ValidationError(_("Search cancelled."))
         data = _local_snapshot(self.path, MAX_GEDCOM_BYTES)
+        return self.project(data, terms, names, cancelled, path=self.path)
+
+    @staticmethod
+    def project(
+        data: bytes,
+        terms: list[str],
+        names: set[str],
+        cancelled: Event,
+        *,
+        path: Path | None = None,
+        publication: str = "",
+    ) -> SearchPage:
+        """Project one complete snapshot without retaining downloaded tree bytes."""
+        if (path is None) != bool(publication) or not (terms or names):
+            raise ValidationError(_INVALID)
         digest = sha256(data).hexdigest()
         hits: list[SearchHit] = []
         seen: set[str] = set()
@@ -833,7 +900,7 @@ class GedcomSearch:
                         raise ValueError
                     seen.add(identifier)
                 if tag == "HEAD":
-                    self._check_header(fields)
+                    GedcomSearch._check_header(fields)
                 if tag != "INDI":
                     continue
                 try:
@@ -850,17 +917,31 @@ class GedcomSearch:
                     continue
                 positions.append(position)
                 if len(hits) < GEDCOM_PAGE_SIZE:
-                    hits.append(_gedcom_hit(digest, identifier, candidates, facts))
+                    hits.append(
+                        _gedcom_hit(
+                            digest,
+                            identifier,
+                            candidates,
+                            facts,
+                            publication=publication,
+                        )
+                    )
         except ValueError:
+            if publication:
+                raise ValidationError(
+                    _(
+                        "No usable publication returned. Check access and the GEDCOM version (UTF-8 5.5.1 or 7)."
+                    )
+                ) from None
             raise ValidationError(
                 _(
                     "Cannot preview this file. Choose a complete UTF-8 GEDCOM 5.5.1 or 7 file with unique record IDs. Use Import in an empty tree for other formats or larger records."
                 )
             ) from None
         total = len(positions)
-        if total <= GEDCOM_PAGE_SIZE:
+        if path is None or total <= GEDCOM_PAGE_SIZE:
             return SearchPage(tuple(hits), total, 0, None)
-        index = GedcomIndex(self.path, digest, tuple(positions))
+        index = GedcomIndex(path, digest, tuple(positions))
         return SearchPage(tuple(hits), total, 0, GEDCOM_PAGE_SIZE, gedcom=index)
 
     @staticmethod
@@ -884,6 +965,82 @@ class GedcomSearch:
         ):
             return
         raise ValueError
+
+
+def _publication_person(publication: str, row: dict[str, Any]) -> SearchHit:
+    """Compare only named, dated deaths with a matching public listing path."""
+    identifier = _text(row["id"], 100)
+    link = _text(row["url"])
+    if (
+        not re.fullmatch(r"[A-Za-z0-9_-]+", identifier)
+        or not re.fullmatch(
+            r"https://www\.genealogieonline\.nl/[A-Za-z0-9_-]+/"
+            + re.escape(identifier)
+            + r"\.php",
+            link,
+        )
+        or any(
+            flag in row
+            for flag in ("private", "living", "restricted", "is_living", "is_private")
+        )
+    ):
+        raise ValueError
+    fields: _GedcomFields = [(1, "NAME", _text(row["gedcom_name"], 256))]
+    for event, tag in (("birth", "BIRT"), ("death", "DEAT")):
+        fields.append((1, tag, ""))
+        for suffix, claim in (("date", "DATE"), ("place", "PLAC")):
+            value = _text(row.get(event + "_" + suffix), 256)
+            if value:
+                fields.append((2, claim, value))
+    names, facts = _gedcom_person(fields)
+    return _hit(
+        "Genealogy Online",
+        f"{publication}:{identifier}",
+        link,
+        identifier,
+        names,
+        facts,
+    )
+
+
+def _publication_people(publication: str, payload: Any, offset: int) -> SearchPage:
+    """Validate the provider's page envelope, not a guessed number of rows per page."""
+    try:
+        if not isinstance(payload, list) or len(payload) != 1:
+            raise ValueError
+        page = payload[0]
+        if not isinstance(page, dict) or "error" in page:
+            raise ValueError
+        rows = page["individuals"]
+        number = _number(page["page"])
+        pages = _number(page["total_pages"])
+        total = _number(page["total_count"])
+        if (
+            number != 1 + offset // PAGE_SIZE
+            or not isinstance(rows, list)
+            or len(rows) != _number(page["count"])
+            or len(rows) > min(100, total)
+            or (total and (not rows or not number <= pages <= total))
+            or (not total and (offset or pages > 1))
+            or (pages == 1 and len(rows) != total)
+        ):
+            raise ValueError
+    except (ValueError, KeyError, TypeError):
+        raise ValidationError(_INVALID) from None
+    counts = Counter(
+        row["id"]
+        for row in rows
+        if isinstance(row, dict) and isinstance(row.get("id"), str)
+    )
+    hits = []
+    for row in rows:
+        try:
+            if isinstance(row, dict) and counts[row["id"]] == 1:
+                hits.append(_publication_person(publication, row))
+        except (ValueError, KeyError, TypeError):
+            continue
+    following = offset + PAGE_SIZE if number < pages and offset < MAX_OFFSET else None
+    return SearchPage(tuple(hits), total, len(rows) - len(hits), following)
 
 
 def _archive_hit(row: dict[str, Any], match: bool) -> SearchHit:
@@ -1217,7 +1374,11 @@ def _wiki_response(payload: Any) -> dict[str, Any]:
 
 def _wiki_hit(row: dict[str, Any]) -> SearchHit:
     """Never reconstruct withheld profiles or turn approximate dates into facts."""
-    if not isinstance(row, dict) or _number(row.get("Privacy")) not in (50, 60):
+    if (
+        not isinstance(row, dict)
+        or "redirectedFrom" in row
+        or _number(row.get("Privacy")) not in (50, 60)
+    ):
         raise ValueError
     for flag in (
         row.get("IsLiving"),
@@ -1288,9 +1449,23 @@ class WikiRelatives:
         if (
             not _WIKI_ID.fullmatch(self.key)
             or not re.fullmatch(r"[1-9][0-9]{0,18}", self.identifier)
-            or self.group not in _WIKI_GROUPS
+            or (self.group not in _WIKI_GROUPS and self.group not in _WIKI_BRANCHES)
         ):
             raise ValidationError(_INVALID)
+        if self.group in _WIKI_BRANCHES:
+            payload = _request_json(
+                _WIKI_API,
+                [
+                    ("action", "getPeople"),
+                    ("appId", "GrampsDesktopResearch"),
+                    ("keys", self.key),
+                    ("fields", _WIKI_FIELDS + ",Father,Mother"),
+                    (self.group.lower(), str(_WIKI_BRANCHES[self.group])),
+                    ("limit", "100"),
+                ],
+                cancelled,
+            )
+            return self.parse(payload)
         payload = _request_json(
             _WIKI_API,
             [
@@ -1307,6 +1482,8 @@ class WikiRelatives:
     def parse(self, payload: Any) -> SearchPage:
         """Reject a changed anchor; review each public relative independently."""
         try:
+            if self.group in _WIKI_BRANCHES:
+                return self._branch(payload)
             items = _wiki_response(payload)["items"]
             if not isinstance(items, list) or len(items) != 1:
                 raise ValueError
@@ -1346,6 +1523,72 @@ class WikiRelatives:
             names.add(hit.title)
             hits.append(hit)
         return SearchPage(tuple(hits), len(rows), len(rows) - len(hits), None)
+
+    def _branch(self, payload: Any) -> SearchPage:
+        """Follow only explicit parent links between eligible, unmerged profiles."""
+        if not isinstance(payload, list) or len(payload) != 1:
+            raise ValueError
+        result = payload[0]
+        if (
+            not isinstance(result, dict)
+            or "error" in result
+            or result.get("status") != ""
+        ):
+            raise ValueError
+        keys, people = result["resultByKey"], result["people"]
+        if not isinstance(keys, dict) or set(keys) != {self.key}:
+            raise ValueError
+        anchor = keys[self.key]
+        if (
+            not isinstance(anchor, dict)
+            or anchor.get("status", "") != ""
+            or str(_number(anchor["Id"])) != self.identifier
+            or anchor.get("Name", self.key) != self.key
+            or not isinstance(people, dict)
+            or len(people) > 100
+        ):
+            raise ValueError
+        eligible: dict[str, SearchHit] = {}
+        names: set[str] = set()
+        for identifier, row in people.items():
+            try:
+                hit = _wiki_hit(row)
+            except (ValueError, TypeError, KeyError):
+                continue
+            if identifier != hit.record.identifier:
+                continue
+            if hit.title in names:
+                raise ValueError
+            names.add(hit.title)
+            eligible[identifier] = hit
+        if eligible[self.identifier].title != self.key:
+            raise ValueError
+        links: dict[str, list[str]] = {}
+        for child in eligible:
+            for role in ("Father", "Mother"):
+                parent = people[child].get(role)
+                if type(parent) is not int or str(parent) not in eligible:
+                    continue
+                source, target = (
+                    (child, str(parent))
+                    if self.group == "Ancestors"
+                    else (str(parent), child)
+                )
+                links.setdefault(source, []).append(target)
+        visited = {self.identifier}
+        generation = [self.identifier]
+        hits = []
+        for _level in range(_WIKI_BRANCHES[self.group]):
+            following = []
+            for relative in generation:
+                for identifier in links.get(relative, []):
+                    if identifier not in visited:
+                        visited.add(identifier)
+                        hits.append(eligible[identifier])
+                        following.append(identifier)
+            generation = following
+        total = len(people) - 1
+        return SearchPage(tuple(hits), total, total - len(hits), None)
 
 
 def _library_hit(row: dict[str, Any]) -> SearchHit:
@@ -1922,7 +2165,13 @@ def _read(response: HTTPResponse, cancelled: Event, deadline: float) -> Any:
     return _decode_json(_read_body(response, cancelled, deadline))
 
 
-def _read_body(response: HTTPResponse, cancelled: Event, deadline: float) -> bytes:
+def _read_body(
+    response: HTTPResponse,
+    cancelled: Event,
+    deadline: float,
+    *,
+    limit: int = MAX_RESPONSE,
+) -> bytes:
     """Bound the uncompressed body even if the server omits a length."""
     if response.status == 429:
         raise ValidationError(_("The service is limiting requests. Try again later."))
@@ -1938,7 +2187,13 @@ def _read_body(response: HTTPResponse, cancelled: Event, deadline: float) -> byt
         if not chunk:
             return bytes(body)
         body.extend(chunk)
-        if len(body) > MAX_RESPONSE:
+        if len(body) > limit:
+            if limit == MAX_GEDCOM_BYTES:
+                raise ValidationError(
+                    _(
+                        "This publication exceeds the 8 MiB preview limit. No file was saved."
+                    )
+                )
             raise ValidationError(_("Response too large. Narrow your search."))
     raise ValidationError(_("Search cancelled."))
 
@@ -1957,11 +2212,27 @@ def search_records(
         and (
             access.method != query.method
             or access.value in query.terms
+            or access.value in query.publication
             or any(access.value in value for value in params.values())
         )
     ):
         raise ValidationError(_("Check the API key and the selected service."))
     endpoint = _ENDPOINTS[query.method]
+    if query.method in _PUBLICATION_PATHS:
+        endpoint = _publication_path(query.method, query.publication)
+    if query.method == "genealogy_online":
+        if access is None:
+            raise ValidationError(_INVALID)
+        data = _request_body(endpoint, list(params.items()), cancelled, access=access)
+        if access.value.encode("ascii") in data:
+            raise ValidationError(_INVALID)
+        return GedcomSearch.project(
+            data,
+            normal(query.terms).split(),
+            set(),
+            cancelled,
+            publication=query.publication,
+        )
     if query.method == "geni":
         endpoint += query.terms
     pairs = list(params.items())
@@ -1974,7 +2245,15 @@ def search_records(
     if query.method == "gallica":
         return parse_page("gallica", _request_body(endpoint, pairs, cancelled), offset)
     payload = _request_json(endpoint, pairs, cancelled, access=access)
+    if query.method == "publication_people":
+        return _publication_people(query.publication, payload, offset)
     if query.method == "archive_record":
+        if isinstance(payload, dict) and "error_code" in payload:
+            raise ValidationError(
+                _(
+                    "Open Archives could not supply this record. Check the archive and record identifiers."
+                )
+            )
         return parse_participants(
             params["archive"] + ":" + params["identifier"], payload
         )
@@ -2021,9 +2300,24 @@ def _request_body(
     library = endpoint == _ENDPOINTS["library"]
     gallica = endpoint == _ENDPOINTS["gallica"]
     portal = endpoint in (_ENDPOINTS["ape_names"], _ENDPOINTS["ape_records"])
+    publication = endpoint.startswith(_PUBLICATIONS)
+    download = publication and endpoint.endswith("/gedcom")
     data = None
     address = endpoint
     media = "application/xml" if gallica else "application/json"
+    if publication:
+        if (
+            access is None
+            or access.method not in _PUBLICATION_PATHS
+            or endpoint
+            != _publication_path(
+                access.method, endpoint.removeprefix(_PUBLICATIONS).partition("/")[0]
+            )
+            or (download and pairs != [("gzip", "0")])
+        ):
+            raise ValidationError(_INVALID)
+        if download:
+            media = "text/plain"
     if portal:
         if access is None:
             raise ValidationError(_INVALID)
@@ -2056,10 +2350,10 @@ def _request_body(
                 re.escape(_ENDPOINTS["geni"]) + _GENI_ID.pattern, endpoint
             ):
                 raise ValidationError(_INVALID)
-        elif endpoint != _ENDPOINTS[access.method]:
+        elif not publication and endpoint != _ENDPOINTS[access.method]:
             raise ValidationError(_INVALID)
         header_value = (
-            "Bearer " if access.method in ("geni", "geni_search") else ""
+            "Bearer " if access.method in _BEARER_METHODS else ""
         ) + access.value
         request.add_unredirected_header(_KEY_HEADERS[access.method], header_value)
     with _LOCK:
@@ -2092,6 +2386,12 @@ def _request_body(
                         "Geni refused this request. Check the search fields, access token and profile permissions."
                     )
                 )
+            if publication and response.status in (400, 401, 403, 404):
+                raise ValidationError(
+                    _(
+                        "Genealogy Online could not provide this publication. Check your publication ID, access token and download permissions."
+                    )
+                )
             if access is not None and response.status in (401, 403):
                 raise ValidationError(
                     _("Access refused. Check your API key and service permissions.")
@@ -2101,7 +2401,12 @@ def _request_body(
                 accepted = (_APE_MEDIA,) if portal else ("application/xml", "text/xml")
                 if media_type.partition(";")[0].strip().lower() not in accepted:
                     raise ValidationError(_INVALID)
-            return _read_body(response, cancelled, now + 20)
+            return _read_body(
+                response,
+                cancelled,
+                now + 20,
+                limit=MAX_GEDCOM_BYTES if download else MAX_RESPONSE,
+            )
     except (OSError, HTTPException):
         raise ValidationError(
             _("Could not reach the service securely. Try again later.")

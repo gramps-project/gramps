@@ -240,7 +240,7 @@ SERVICES = (
         "www.wikitree.com",
         _BOTH,
         _(
-            "Search by name or WikiTree ID, then choose one group of relatives. Only public or open profiles marked non-living are shown. No automatic suggestions or tree updates."
+            "Search by name or WikiTree ID, then choose relatives or trace a branch. Only public or open profiles marked non-living are shown. No automatic suggestions or tree updates."
         ),
         "wiki",
         additional_searches=("wiki_id",),
@@ -264,8 +264,10 @@ SERVICES = (
         "www.genealogieonline.nl/en/",
         _BOTH,
         _(
-            "Publishing and authorised API access are separate. Check publication privacy first."
+            "Search people by name, or download an authorised GEDCOM into memory and filter it on this computer. Each operation needs a Genealogy Online access token. Neither fetches website hints nor publishes your tree."
         ),
+        search="publication_people",
+        additional_searches=("genealogy_online",),
     ),
     Service("Heredis Online", "online.heredis.com", _OUT, _ACCOUNT),
     Service(

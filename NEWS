@@ -1,4 +1,14 @@
 Desktop edition 7.0.0 — development update, 15 December 2026
+* feat(connections): Search one Genealogy Online page by name using basic
+  access. Alternatively, compare an authorised publication
+  in memory, without sending a name or importing the tree. Save a private
+  reference only after review. A provider access token is required.
+* feat(research): Request a bounded WikiTree ancestor or descendant branch.
+  Stop at private profiles and compare relatives without adding links.
+* fix(research): Distinguish an Open Archives record refusal from a malformed
+  participant response without displaying untrusted error text.
+* fix(accessibility): Make the arrows for hidden tabs easier to see and
+  select when space is limited, including in dark mode.
 * fix(windows): Replace the incomplete Berkeley DB reader in Setup. Check
   for the native binding and Python wrapper before packaging. Run legacy
   conversion tests on Windows when a binding is installed.

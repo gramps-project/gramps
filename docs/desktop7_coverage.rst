@@ -153,8 +153,12 @@ Workflow contracts
     a listing without retransmission, witness roles, duplicate translated
     locators, mismatched records and untrusted transcription fragments.
     WikiTree fixtures cover exact profile IDs, consent, privacy and living
-    flags, a single relative group, cancellation, mismatched anchors and
-    private citation undo. No live relative was requested. ``hints_test``
+    flags, single groups, bounded ancestor and descendant searches,
+    cancellation, mismatched anchors, inaccessible paths and private citation
+    undo. No live relative was requested. Genealogy Online fixtures cover
+    header-only token use, named-page searches, local filtering, non-clickable file
+    references, refused downloads, withdrawal and undo. They do not prove
+    provider approval or a successful authenticated download. ``hints_test``
     and ``hintscreening_test`` cover unreadable policies, retained rejections,
     bounded queue pages, worker delivery, local filters and account changes.
     ``personworkspace_test`` checks that stale pages cannot add chart badges.

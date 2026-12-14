@@ -265,11 +265,37 @@ link or a person from your tree. Links with query strings are not accepted.
 For **WikiTree**, search by name or choose **Find profile by ID** and enter
 the ID, not the full web address. Gramps shows only public or open profiles
 marked as not living. Choose **Parents**, **Siblings**, **Spouses** or
-**Children** to request one group for the displayed profile. No one in
+**Children** to request one group for the displayed profile. Choose
+**Ancestors** (up to four generations) or **Descendants** (up to two) to
+review a branch instead. The branch search checks up to 100 returned profiles
+and stops at missing, private or living people. These are limits on a single
+WikiTree lookup, not on the depth of your local family chart. No one in
 your tree is sent. Compare a relative with the person currently selected
 in Gramps. Check that selection before adding a citation. A listing is a
 lead, not proof of a relationship. **Back to listings** restores the
 original results without sending another request.
+
+Under **Connections → Accounts → Genealogy Online**, choose how to compare
+a publication. Both options require a numeric publication ID, an authorised
+API access token and your approval. Never enter your password. Changing the
+operation clears the token and consent.
+
+- **Search a publication by name** sends the name you type, publication ID,
+  page number and token to the provider. This requires basic read access.
+  Choose **Next page** to request another page, not the entire tree.
+- **Compare a publication** requires permission to download the GEDCOM.
+  Only the publication ID, uncompressed file option and token go to the
+  service. The name stays on this computer. Gramps reads the whole file
+  in memory without saving it or importing people.
+
+The GEDCOM preview accepts UTF-8 GEDCOM 5.5.1 or 7 up to 8 MiB. It shows at most
+50 matches, excluding restricted entries and people without a supported
+death date before this year. Narrow the name to see other matches; each
+search downloads the publication again. A private citation references the
+publication, file fingerprint and record ID. It does not copy the person's
+facts or prove a relationship. **Undo** removes the citation. Leave the
+panel to clear the token and results. This is not a website hint feed.
+Without API access, compare an authorised GEDCOM file locally instead.
 
 For **Open Archives**, choose name search or record matches. **Load
 participants** sends the displayed archive and record identifiers, not the
@@ -353,7 +379,11 @@ flowchart TD
         Current -->|Yes| Compare[Compare on the desktop]
         Compare -->|Load participants| Key[Archive and record identifiers only]
         Key --> Worker
-        Compare -->|Choose one group| Wiki[WikiTree ID and relationship group]
+        Worker -->|Genealogy Online ID and token| Snapshot[Read authorised GEDCOM in memory]
+        Snapshot -->|Filter names locally| Current
+        Worker -->|Genealogy Online name and page| Listings[Read one authorised page]
+        Listings --> Current
+        Compare -->|Choose one group or branch| Wiki[WikiTree ID and relationship scope]
         Wiki --> Worker
         Compare -->|Back to listings| Prior[Restore the local page]
         Compare --> Feedback[Local hashed review reference]

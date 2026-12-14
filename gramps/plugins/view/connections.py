@@ -287,6 +287,10 @@ class ConnectionsView(PageView):
             ("Open Archives / Open Archieven", _("Records and matches · no key")),
             ("WikiTree", _("Public profiles · no key")),
             ("Geni", _("Public profiles · token required")),
+            (
+                "Genealogy Online / Genealogie Online",
+                _("Publication comparison · token required"),
+            ),
             ("Gramps Web", _("Synchronisation via add-on")),
         ):
             row = self.provider_row(provider, state)

@@ -150,6 +150,64 @@ class CatalogueTest(unittest.TestCase):
         self.panel.consent.set_active(True)
         self.panel.search.clicked()
 
+    def test_publication_review_needs_consent_and_is_reversible(self) -> None:
+        """Download for local comparison only. Saving a reference requires review."""
+        directory = ServiceDirectory(
+            self.state, self.ui, self.panel.method.set_active_id
+        )
+        self.addCleanup(directory.destroy)
+        directory.filter.set_text("Genealogie Online")
+        action(directory, "Compare a publication").clicked()
+        self.assertEqual(self.panel.method.get_active_id(), "genealogy_online")
+        assert self.panel.key_field is not None
+        token = self.panel.key_field[1]
+        self.assertFalse(token.get_visibility())
+        token.set_text("fictional-access-token")
+        self.panel.entries["publication"].set_text("112")
+        self.panel.entries["terms"].set_text("Fictionalzz")
+        data = b"0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @I7@ INDI\n1 NAME Other /Fictionalzz/\n1 DEAT\n2 DATE 1870\n0 TRLR\n"
+        with patch(
+            "gramps.gen.utils.recordsearch._request_body", return_value=data
+        ) as request:
+            self.panel.search.clicked()
+            request.assert_not_called()
+            self.panel.consent.set_active(True)
+            self.panel.search.clicked()
+            self.wait()
+            request.assert_called_once()
+            self.assertNotIn("Fictionalzz", repr(request.call_args))
+            self.assertEqual(self.database.get_number_of_citations(), 0)
+            self.panel.all_results.set_active(True)
+            self.assertFalse(
+                any(
+                    isinstance(child, Gtk.LinkButton)
+                    for child in descendants(self.panel.detail)
+                )
+            )
+            action(self.panel, "I reviewed this source").clicked()
+            action(self.panel, "Add private citation").clicked()
+            (source,) = self.database.iter_sources()
+            (citation,) = self.database.iter_citations()
+            self.assertTrue(citation.get_privacy() and source.get_privacy())
+            self.assertIn("Genealogy Online 112", citation.get_page())
+            self.assertIn("@I7@", citation.get_page())
+            for word in ("Fictionalzz", "fictional-access-token", "1870"):
+                self.assertNotIn(word, source.get_title() + citation.get_page())
+            self.assertEqual(self.database.get_number_of_people(), 1)
+            self.assertEqual(self.database.get_number_of_events(), 0)
+            self.database.undo()
+            self.assertEqual(self.database.get_number_of_citations(), 0)
+            self.assertEqual(self.database.get_number_of_sources(), 0)
+            self.panel.cb_unmap(self.panel)
+            self.assertTrue(
+                all(not entry.get_text() for entry in self.panel.entries.values())
+            )
+            self.assertFalse(token.get_text())
+            self.panel.method.set_active_id("archives")
+            self.assertFalse(token.get_text())
+            self.assertFalse(self.panel.consent.get_active())
+            self.assertIsNone(self.panel.page)
+
     def test_geni_search_keeps_names_consent_and_token_in_one_scope(self) -> None:
         """Never send the active record or carry search authorisation into ID lookup."""
         self.assertTrue(self.panel.method.set_active_id("geni_search"))
@@ -646,13 +704,14 @@ class CatalogueTest(unittest.TestCase):
                 "ape_names",
                 "geni",
                 "geni_search",
+                "genealogy_online",
+                "publication_people",
                 "gedcom",
                 "freebmd",
             ):
                 self.panel.method.set_active_id(method)
                 controls = [self.panel.method]
-                if "terms" in self.panel.entries:
-                    controls.append(self.panel.entries["terms"])
+                controls.extend(self.panel.entries.values())
                 if self.panel.search_index:
                     controls.append(self.panel.search_index)
                 if self.panel.key_field:
@@ -958,7 +1017,14 @@ class CatalogueTest(unittest.TestCase):
             self.wait()
             request.assert_called_once()
             self.assertEqual(self.panel.selection, "72")
-            for label in ("Parents", "Spouses", "Siblings", "Children"):
+            for label in (
+                "Parents",
+                "Spouses",
+                "Siblings",
+                "Children",
+                "Ancestors · up to 4 generations",
+                "Descendants · up to 2 generations",
+            ):
                 button = action(self.panel, label)
                 self.assertTrue(button.get_can_focus())
                 self.assertGreaterEqual(button.get_preferred_height()[0], 44)
@@ -1000,6 +1066,55 @@ class CatalogueTest(unittest.TestCase):
             self.database.undo()
             self.assertEqual(self.state.db.get_number_of_citations(), 0)
             self.assertEqual(request.call_count, 3)
+
+    def test_wiki_branch_round_trip_keeps_profile_and_review_separate(self) -> None:
+        """One button click, one bounded request and no implicit family links."""
+        anchor = {"Name": "Examplezz-222", "Id": 222, "IsLiving": 0, "Privacy": 60}
+        self.panel.method.set_active_id("wiki_id")
+        self.panel.entries["terms"].set_text(anchor["Name"])
+        self.panel.consent.set_active(True)
+        with patch("gramps.gen.utils.recordsearch._request_json") as request:
+            request.return_value = [
+                {"status": 0, "profile": anchor, "page_name": anchor["Name"]}
+            ]
+            self.panel.search.clicked()
+            self.wait()
+            self.panel.all_results.set_active(True)
+            self.assertEqual(self.panel.selection, "222")
+            for label, relation, branch in (
+                (
+                    "Ancestors · up to 4 generations",
+                    "ancestors",
+                    {
+                        "222": dict(anchor, Mother=223),
+                        "223": dict(anchor, Id=223, Name="Examplezz-223"),
+                    },
+                ),
+                (
+                    "Descendants · up to 2 generations",
+                    "descendants",
+                    {
+                        "222": anchor,
+                        "223": dict(anchor, Id=223, Name="Examplezz-223", Father=222),
+                    },
+                ),
+            ):
+                request.return_value = [
+                    {
+                        "status": "",
+                        "resultByKey": {anchor["Name"]: {"Id": 222}},
+                        "people": branch,
+                    }
+                ]
+                action(self.panel, label).clicked()
+                self.wait()
+                self.assertIn(relation, dict(request.call_args.args[1]))
+                self.assertEqual(self.panel.selection, "223")
+                action(self.panel, "Back to listings").clicked()
+                self.assertEqual(self.panel.selection, "222")
+            self.assertEqual(request.call_count, 3)
+            self.assertEqual(self.database.get_number_of_families(), 0)
+            self.assertEqual(self.database.get_number_of_citations(), 0)
 
     def test_wiki_relatives_cancel_and_withdrawal(self) -> None:
         """Reject late replies after cancellation or consent withdrawal."""
@@ -1468,7 +1583,15 @@ class CatalogueTest(unittest.TestCase):
         directory.show_all()
         self.assertFalse(directory.reset.get_visible())
         self.assertEqual(len(directory.task.get_model()), len(ServiceTask))
-        keyed = {"ape_records", "trove", "europeana", "dpla", "nara", "geni"}
+        keyed = {
+            "ape_records",
+            "trove",
+            "europeana",
+            "dpla",
+            "nara",
+            "geni",
+            "publication_people",
+        }
         with patch("gramps.gui.recordsearch.search_records") as request:
             for task, expected in (
                 (ServiceTask.SEARCH, {item.name for item in SERVICES if item.search}),
@@ -1581,7 +1704,17 @@ class CatalogueTest(unittest.TestCase):
                 ("Open Archives / Open Archieven", "Find matches", "match"),
                 ("WikiTree", "Find profile by ID", "wiki_id"),
                 ("WikiTree", "Search by name", "wiki"),
+                (
+                    "Genealogy Online / Genealogie Online",
+                    "Compare a publication",
+                    "genealogy_online",
+                ),
                 ("Geni", "Find profile by ID", "geni"),
+                (
+                    "Genealogy Online / Genealogie Online",
+                    "Search a publication by name",
+                    "publication_people",
+                ),
                 ("Geni", "Search by name", "geni_search"),
             ):
                 with self.subTest(provider=name, method=method):

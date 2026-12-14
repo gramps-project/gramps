@@ -447,10 +447,13 @@ Public catalogue queries
 
 ``gramps.gen.utils.recordsearch.SearchQuery`` accepts manually entered
 ``terms`` and, only for the appropriate operation, ``surname``, ``birth``,
-``death`` and ``index``. Call ``search_records(query, offset, cancelled)`` off the GTK
+``death``, ``index``, ``event_place``, ``birth_place``, ``record_role`` and
+``publication``. Call ``search_records(query, offset, cancelled)`` off the GTK
 thread after consent. ``offset`` is a zero-based multiple of ten through
-990. Each call sends one HTTPS GET with a fixed destination, no browser
-session or redirect and a one MiB response limit. The socket timeout is eight seconds;
+990. A call sends one HTTPS request to a fixed destination without a browser
+session or redirect. The default is GET with a one MiB limit; Archives Portal
+Europe uses POST and a Genealogy Online download allows eight MiB.
+The socket timeout is eight seconds;
 the body reader also checks a 20-second elapsed deadline between chunks.
 Cancellation suppresses delivery; it cannot revoke a sent request. The
 desktop does not keep a disk cache of searches. Service operators may log
@@ -494,6 +497,13 @@ queries. Never send restricted or private records to a public catalogue.
   biography, marriage details or recursive fetch. Review decisions and
   citations refer to the relative's own profile, not to the anchor or a
   claim of kinship. These operations are not a suggestions feed.
+  For ``Ancestors`` or ``Descendants``, use one `getPeople request
+  <https://github.com/wikitree/wikitree-api/blob/main/getPeople.md>`__
+  for up to four ascending or two descending generations and 100 profiles.
+  Require one successful result key and the original name and numeric ID.
+  Walk explicit Father and Mother references between eligible profiles only.
+  Skip disconnected rows, withhold paths through hidden people, deduplicate
+  shared ancestors and never request a second page automatically.
 * ``discovery``: `Discovery search <https://discovery.nationalarchives.gov.uk/API/Help/Api/GET-search-v1-records>`__.
   ``archive``: `Internet Archive advanced search <https://archive.org/advancedsearch.php>`__.
   ``library``: `Library of Congress catalogue <https://www.loc.gov/apis/json-and-yaml/requests/parameters/>`__.
@@ -546,6 +556,29 @@ guarantee of secure memory erasure. No sign-up, key management, paid access
 or provider endorsement is implied. Tests intercept the transport; these
 eight methods have not been tested against live accounts. A 429 response
 pauses all methods on that host, with no automatic retry.
+
+* `Genealogy Online Data API 1.0.5
+  <https://api.genealogieonline.nl/docs/genealogieonline-api-oas.yaml>`__:
+  both operations use a positive 32-bit ``publication`` and a separate
+  bearer token entry. Never put the token in a URL, environment template, history
+  or citation. No OAuth registration, token exchange or website hint access
+  is implied. Check provider approval and download rights separately.
+
+  ``publication_people`` (``basic``) requests one page at
+  ``/v1/publications/{id}/individuals`` with ``page`` and the manually
+  entered ``gedcom_name``. Map the desktop offset to the one-based page
+  number. Validate the returned page, counts, IDs and listing links. Do not
+  infer the provider's page size from the desktop offset. Skip duplicate IDs,
+  restricted rows and people without a qualifying death date.
+
+  ``genealogy_online`` (``gedcom``) accepts a local name filter at offset
+  zero. GET ``/v1/publications/{id}/gedcom?gzip=0`` requests plain text.
+  ``GedcomSearch.project`` checks the complete response, including the
+  trailer and unique IDs, before returning the first 50 eligible matches.
+  Downloaded bytes and record offsets are not retained for paging. Local
+  file comparison still checks the original digest on every page. A
+  publication reference is plain text, never a clickable API URL, and its
+  review identity includes the publication number and file digest.
 
 * ``geni``: `Geni profile <https://www.geni.com/platform/developer/help/api?path=profile>`__.
   A numeric ID at offset zero selects a single fixed-host profile path.

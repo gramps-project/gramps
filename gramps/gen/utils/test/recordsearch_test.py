@@ -450,6 +450,197 @@ class RecordContractTest(unittest.TestCase):
                     FreeBMDIndex.load(invalid)
                 self.assertNotIn("Private", str(failure.exception))
 
+    def test_publication_name_search_sends_only_the_approved_page(self) -> None:
+        """Use the basic scope route instead of sending a token to the file route."""
+        query = SearchQuery("publication_people", "Fictionalzz", publication="903")
+        access = CatalogueKey(query.method, "fictional-access-token")
+        person = {
+            "id": "I0001",
+            "gedcom_name": "First /Fictionalzz/",
+            "birth_date": "ABT 1789",
+            "death_date": "09 APR 1843",
+            "url": "https://www.genealogieonline.nl/examplezz/I0001.php",
+        }
+        rows = [
+            person,
+            dict(person, id="I0002"),
+            dict(
+                person,
+                id="I0003",
+                death_date="",
+                url="https://www.genealogieonline.nl/examplezz/I0003.php",
+            ),
+            dict(person, id="I0004", url="https://example.invalid/I0004.php"),
+            dict(
+                person,
+                id="I0005",
+                url="https://www.genealogieonline.nl/examplezz/I0005.php?secret",
+            ),
+            dict(
+                person,
+                id="I0006",
+                url="https://www.genealogieonline.nl/examplezz/I0006.php",
+                private=True,
+            ),
+        ]
+        body = {
+            "page": 2,
+            "count": len(rows),
+            "total_pages": 3,
+            "total_count": 15,
+            "individuals": rows,
+        }
+        with (
+            patch.dict(recordsearch._NEXT, {}, clear=True),
+            patch.object(recordsearch, "build_opener") as builder,
+        ):
+            transport = builder.return_value.open
+            response = transport.return_value.__enter__.return_value
+            response.status = 200
+            response.getheader.return_value = "identity"
+            response.read1.side_effect = [json.dumps([body]).encode(), b""]
+            page = search_records(query, 10, Event(), access=access)
+            transport.assert_called_once()
+            request = transport.call_args.args[0]
+            self.assertEqual(
+                request.full_url,
+                "https://api.genealogieonline.nl/v1/publications/903/individuals?page=2&gedcom_name=Fictionalzz",
+            )
+            self.assertEqual(
+                request.unredirected_hdrs, {"Authorization": "Bearer " + access.value}
+            )
+        self.assertEqual((page.total, page.omitted, page.next_offset), (15, 5, 20))
+        (hit,) = page.hits
+        self.assertTrue(hit.has_public_link)
+        self.assertEqual(hit.record.names, ("First Fictionalzz",))
+        self.assertEqual(hit.record.identifier, "903:I0001")
+        self.assertEqual(hit.locator, person["url"])
+        with patch.object(recordsearch, "_request_json") as request_json:
+            for wrong in (
+                dict(body, page=1),
+                dict(body, count=7),
+                dict(body, error="private"),
+                dict(body, total_pages=1),
+            ):
+                request_json.return_value = [wrong]
+                with self.assertRaises(ValidationError):
+                    search_records(query, 10, Event(), access=access)
+            request_json.return_value = [
+                dict(body, individuals=[person, person], count=2)
+            ]
+            self.assertFalse(search_records(query, 10, Event(), access=access).hits)
+        with patch.object(recordsearch, "build_opener") as builder:
+            with self.assertRaises(ValidationError):
+                search_records(
+                    replace(query, method="genealogy_online"), 0, Event(), access=access
+                )
+            with self.assertRaises(ValidationError):
+                recordsearch._request_body(
+                    "https://api.genealogieonline.nl/v1/publications/903/gedcom",
+                    [("gzip", "0")],
+                    Event(),
+                    access=access,
+                )
+            builder.assert_not_called()
+
+    def test_publication_download_keeps_search_terms_local(self) -> None:
+        """Only request this publication; never import its records or follow media."""
+        query = SearchQuery("genealogy_online", "Fictionalzz", publication="903")
+        access = CatalogueKey(query.method, "fictional-publication-token")
+        data = (
+            b"0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8\n"
+            b"0 @I1@ INDI\n1 NAME First /Fictionalzz/\n1 DEAT\n2 DATE 1840\n"
+            b"1 OBJE\n2 FILE https://example.invalid/private\n"
+            b"0 @I2@ INDI\n1 NAME Living /Fictionalzz/\n"
+            b"0 @I3@ INDI\n1 NAME Hidden /Fictionalzz/\n1 RESN privacy\n1 DEAT\n2 DATE 1840\n"
+            b"0 @I4@ INDI\n1 NAME Other /Person/\n1 DEAT\n2 DATE 1840\n0 TRLR\n"
+        )
+        with (
+            patch.dict(recordsearch._NEXT, {}, clear=True),
+            patch.object(recordsearch, "build_opener") as builder,
+            patch.object(recordsearch, "_local_snapshot") as local,
+        ):
+            transport = builder.return_value.open
+            response = transport.return_value.__enter__.return_value
+            response.status = 200
+            response.getheader.return_value = "identity"
+            response.read1.side_effect = [data, b""]
+            page = search_records(query, 0, Event(), access=access)
+            local.assert_not_called()
+            transport.assert_called_once()
+            request = transport.call_args.args[0]
+            self.assertEqual(
+                request.full_url,
+                "https://api.genealogieonline.nl/v1/publications/903/gedcom?gzip=0",
+            )
+            self.assertEqual(request.get_header("Accept"), "text/plain")
+            self.assertEqual(request.get_method(), "GET")
+            self.assertEqual(
+                request.unredirected_hdrs, {"Authorization": "Bearer " + access.value}
+            )
+            self.assertNotIn(query.terms, str(request.header_items()))
+            self.assertIsNone(request.data)
+        self.assertEqual(page.total, 1)
+        self.assertIsNone(page.gedcom)
+        self.assertIsNone(page.next_offset)
+        (hit,) = page.hits
+        self.assertEqual(hit.record.names, ("First Fictionalzz",))
+        self.assertTrue(hit.gedcom_snapshot)
+        self.assertFalse(hit.local_index or hit.has_public_link)
+        self.assertIn("Genealogy Online 903 · GEDCOM SHA-256", hit.locator)
+        self.assertTrue(hit.locator.endswith("@I1@"))
+        for text in (access.value, "Living", "Hidden", "example.invalid"):
+            self.assertNotIn(text, repr(page))
+
+    def test_publication_rejects_unscoped_or_unsafe_downloads(self) -> None:
+        """Abort before contact on bad inputs and discard incomplete or reflected data."""
+        query = SearchQuery("genealogy_online", "Fictionalzz", publication="903")
+        access = CatalogueKey(query.method, "fictional-token")
+        with patch.object(recordsearch, "_request_body") as transport:
+            for invalid in (
+                "",
+                "0",
+                "../903",
+                "903?name=Test",
+                "903/",
+                "９０３",
+                "2147483648",
+            ):
+                with self.assertRaises(ValidationError):
+                    search_records(
+                        replace(query, publication=invalid), 0, Event(), access=access
+                    )
+            with self.assertRaises(ValidationError):
+                search_records(
+                    query, 0, Event(), access=CatalogueKey("geni", access.value)
+                )
+            with self.assertRaises(ValidationError):
+                search_records(query, 0, Event())
+            with self.assertRaises(ValidationError):
+                search_records(query, 10, Event(), access=access)
+            with self.assertRaises(ValidationError):
+                replace(query, method="archives").parameters()
+            transport.assert_not_called()
+            for body in (
+                b"<html>private</html>",
+                b"0 HEAD\n1 GEDC\n2 VERS 7.0\n",
+                b"0 HEAD\n1 GEDC\n2 VERS 7.0\n1 NOTE fictional-token\n0 TRLR\n",
+            ):
+                transport.return_value = body
+                with self.assertRaises(ValidationError) as error:
+                    search_records(query, 0, Event(), access=access)
+                self.assertNotIn(access.value, str(error.exception))
+        with patch.object(recordsearch, "build_opener") as builder:
+            for status in (302, 401, 403, 404):
+                response = builder.return_value.open.return_value.__enter__.return_value
+                response.status = status
+                with (
+                    patch.dict(recordsearch._NEXT, {}, clear=True),
+                    self.assertRaises(ValidationError),
+                ):
+                    search_records(query, 0, Event(), access=access)
+                response.read1.assert_not_called()
+
     def test_geni_name_search_is_bounded_and_withholds_ambiguous_people(self) -> None:
         """Review only unique public deceased profiles and never follow response URLs."""
         query = SearchQuery("geni_search", "Example Fictionalzz")
@@ -1294,6 +1485,67 @@ class RecordContractTest(unittest.TestCase):
                 self.assertEqual(page.hits[0].record, expected.record)
                 self.assertEqual(query.parse(relatives(group, [])).hits, ())
                 self.assertEqual(query.parse(relatives(group, {})).hits, ())
+
+    def test_wiki_branches_stop_at_withheld_profiles(self) -> None:
+        """Bound both directions, reject disconnected rows and never bridge a hidden parent."""
+        people = {
+            "900001": dict(profile(), Father=42, Mother=43),
+            "42": dict(profile(), Id=42, Name="Examplezz-42", Father=44),
+            "43": dict(profile(), Id=43, Name="Examplezz-43", Privacy=20, Mother=45),
+            "44": dict(profile(), Id=44, Name="Examplezz-44"),
+            "45": dict(profile(), Id=45, Name="Examplezz-45"),
+            "46": dict(profile(), Id=46, Name="Examplezz-46", Father=900001),
+            "47": dict(profile(), Id=47, Name="Examplezz-47", Mother=46),
+            "48": dict(profile(), Id=48, Name="Examplezz-48", Father=47),
+            "49": dict(
+                profile(), Id=49, Name="Examplezz-49", Mother=900001, IsLiving=1
+            ),
+        }
+        key = {"Id": 900001}
+        payload = [
+            {"status": "", "resultByKey": {"Fictionalzz-91": key}, "people": people}
+        ]
+        for group, depth, expected in (
+            ("Ancestors", "4", ["42", "44"]),
+            ("Descendants", "2", ["46", "47"]),
+        ):
+            query = WikiRelatives("Fictionalzz-91", "900001", group)
+            with patch.object(
+                recordsearch, "_request_json", return_value=payload
+            ) as request:
+                page = query.load(Event())
+                request.assert_called_once()
+                params = dict(request.call_args.args[1])
+                self.assertEqual(params["action"], "getPeople")
+                self.assertEqual(params["keys"], query.key)
+                self.assertEqual(params[group.lower()], depth)
+                self.assertEqual(params["limit"], "100")
+                self.assertNotIn("bio", params["fields"].lower())
+            self.assertEqual([hit.record.identifier for hit in page.hits], expected)
+            self.assertEqual((page.total, page.omitted), (8, 6))
+            for wrong in (
+                dict(key, Id=42),
+                dict(key, status="redirected"),
+                dict(key, Name="Otherzz-1"),
+            ):
+                with self.assertRaises(ValidationError):
+                    query.parse(
+                        [
+                            {
+                                "status": "",
+                                "resultByKey": {query.key: wrong},
+                                "people": people,
+                            }
+                        ]
+                    )
+            for status in (0, False, "Maximum number of profiles reached"):
+                with self.assertRaises(ValidationError):
+                    query.parse([dict(payload[0], status=status)])
+            with (
+                patch.dict(people, {"900001": dict(profile(), Privacy=40)}),
+                self.assertRaises(ValidationError),
+            ):
+                query.parse(payload)
 
     def test_wiki_relatives_require_the_same_public_anchor(self) -> None:
         """A parallel, renamed, malformed or newly hidden anchor retires the result."""

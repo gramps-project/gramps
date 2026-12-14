@@ -74,6 +74,22 @@ treeview.view:selected,
 }
 .gramps-workspace notebook > header tab,
 .gramps-managed-window notebook > header tab { color: @workspace_text; }
+.gramps-workspace notebook > header > tabs > arrow,
+.gramps-managed-window notebook > header > tabs > arrow {
+  color: @workspace_text;
+  min-width: 20px;
+  min-height: 20px;
+  padding: 12px;
+}
+.gramps-workspace notebook > header > tabs > arrow:hover,
+.gramps-managed-window notebook > header > tabs > arrow:hover {
+  background-color: @workspace_accent;
+  color: @workspace_selected_text;
+}
+.gramps-workspace notebook > header > tabs > arrow:disabled,
+.gramps-managed-window notebook > header > tabs > arrow:disabled {
+  color: alpha(@workspace_text, 0.55);
+}
 .gramps-workspace toolbar button,
 .gramps-navigation button {
   background-color: transparent;
