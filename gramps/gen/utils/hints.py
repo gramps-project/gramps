@@ -67,6 +67,19 @@ CLAIM_LABELS = {
     "death:place": _("Death place"),
     "occupation": _("Occupation"),
 }
+GEDCOM_PROVIDERS = ("GEDCOM", "Genealogy Online GEDCOM")
+FAMILY_LABELS = {
+    "parent": _("Parents"),
+    "partner": _("Partners"),
+    "child": _("Children"),
+}
+
+
+def family_role(role: str) -> str:
+    """Group family links without treating a GEDCOM role as a gender assertion."""
+    if role in ("mother", "father"):
+        return "parent"
+    return "partner" if role == "spouse" else role
 
 
 def normal(value: str) -> str:
@@ -108,6 +121,11 @@ class HintSettings:
         if values["mode"] == "strong_first":
             values["mode"] = "standard"
         return values
+
+    @property
+    def compare_relatives(self) -> bool:
+        """Use the same screening preference for file filters and result assessment."""
+        return self.relatives and self.mode in ("standard", "strong_first")
 
 
 # -------------------------------------------------------------------------
@@ -152,6 +170,12 @@ class HintRecord:
     sources: tuple[HintSource, ...] = ()
     alternatives: tuple[str, ...] = ()
     connection: str = ""
+
+    def family_names(self, role: str) -> tuple[str, ...]:
+        """Compare household roles without inferring sex, marriage or biological ties."""
+        return tuple(
+            name for key, name in self.relatives if family_role(key) == role and name
+        )
 
 
 def fingerprint(value: Any) -> str:
@@ -236,7 +260,9 @@ def vital_dates(database: DbReadBase, person: Person) -> tuple[HintFact, ...]:
     )
 
 
-def local_record(database: DbReadBase, person: Person) -> HintRecord:
+def local_record(
+    database: DbReadBase, person: Person, *, public_relatives: bool = False
+) -> HintRecord:
     """Read only the person, directly linked relatives and event assertions."""
     names = record_names(person)
     facts: list[HintFact] = []
@@ -274,44 +300,68 @@ def local_record(database: DbReadBase, person: Person) -> HintRecord:
                 identifier=event.handle,
             )
         )
-    relatives: list[tuple[str, str]] = []
-    relative_names: dict[PersonHandle, str | None] = {}
-
-    def add_relative(role: str, handle: PersonHandle | None) -> None:
-        """Read each relative once per snapshot, preserving all recorded roles."""
-        if not handle:
-            return
-        if handle not in relative_names:
-            relative = database.get_person_from_handle(handle)
-            relative_names[handle] = (
-                relative.get_primary_name().get_regular_name() if relative else None
-            )
-        display_name = relative_names[handle]
-        if display_name is not None:
-            relatives.append((role, display_name))
-
-    for handle in person.get_parent_family_handle_list():
-        family = database.get_family_from_handle(handle)
-        if family:
-            add_relative("father", family.get_father_handle())
-            add_relative("mother", family.get_mother_handle())
-    for handle in person.get_family_handle_list():
-        family = database.get_family_from_handle(handle)
-        if not family:
-            continue
-        for relative_handle in (family.get_father_handle(), family.get_mother_handle()):
-            if relative_handle and relative_handle != person.handle:
-                add_relative("spouse", relative_handle)
-        for child_ref in family.get_child_ref_list():
-            add_relative("child", child_ref.ref)
     return HintRecord(
         "Gramps",
         person.handle,
         fingerprint(person.serialize()),
         names,
         tuple(sorted(facts, key=repr)),
-        tuple(sorted(relatives)),
+        record_relatives(database, person, public_only=public_relatives),
     )
+
+
+def record_relatives(
+    database: DbReadBase, person: Person, *, public_only: bool
+) -> tuple[tuple[str, str], ...]:
+    """Read direct relative names only, respecting the scope of the comparison."""
+    relatives: list[tuple[str, str]] = []
+    relative_names: dict[PersonHandle, str | None] = {}
+
+    def add_relative(role: str, handle: PersonHandle | None) -> None:
+        """Read each relative once per snapshot, preserving all recorded roles."""
+        if not handle or handle == person.handle:
+            return
+        if handle not in relative_names:
+            relative = database.get_person_from_handle(handle)
+            name = relative.get_primary_name() if relative else None
+            if (
+                relative
+                and name
+                and public_only
+                and (relative.get_privacy() or name.get_privacy())
+            ):
+                name = None
+            relative_names[handle] = name.get_regular_name() if name else None
+        display_name = relative_names[handle]
+        if display_name is not None:
+            relatives.append((role, display_name))
+
+    for handle in person.get_parent_family_handle_list():
+        family = database.get_family_from_handle(handle)
+        if not family:
+            continue
+        if public_only:
+            links = [
+                ref for ref in family.get_child_ref_list() if ref.ref == person.handle
+            ]
+            if family.get_privacy() or len(links) != 1 or links[0].get_privacy():
+                continue
+        add_relative("father", family.get_father_handle())
+        add_relative("mother", family.get_mother_handle())
+    for handle in person.get_family_handle_list():
+        family = database.get_family_from_handle(handle)
+        if not family or (public_only and family.get_privacy()):
+            continue
+        parents = (family.get_father_handle(), family.get_mother_handle())
+        if public_only and person.handle not in parents:
+            continue
+        for relative_handle in parents:
+            if relative_handle and relative_handle != person.handle:
+                add_relative("spouse", relative_handle)
+        for child_ref in family.get_child_ref_list():
+            if not public_only or not child_ref.get_privacy():
+                add_relative("child", child_ref.ref)
+    return tuple(sorted(relatives))
 
 
 def assess_hint(
@@ -510,8 +560,22 @@ def assess_hint(
                 )
                 % CLAIM_LABELS.get(claim, claim)
             )
-    if settings.mode != "basic" and settings.relatives:
-        for role, name in incoming.relatives:
+    if settings.compare_relatives:
+        partial_family = incoming.provider in GEDCOM_PROVIDERS
+        if partial_family and incoming.relatives:
+            for role, caption in FAMILY_LABELS.items():
+                recorded = {normal(name) for name in local.family_names(role)}
+                supplied = {normal(name) for name in incoming.family_names(role)}
+                if (recorded & supplied) - {""}:
+                    support_domains.add("relative")
+                    claims["relative:" + role] = "agrees"
+                    matches.append(
+                        _("%s: at least one recorded name agrees.") % caption
+                    )
+            result["limitations"].append(
+                _("Family links are incomplete. An absent name is not a conflict.")
+            )
+        for role, name in (() if partial_family else incoming.relatives):
             relatives = {
                 normal(value) for key, value in local.relatives if key == role and value
             }

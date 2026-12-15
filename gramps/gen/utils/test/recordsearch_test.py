@@ -236,6 +236,118 @@ def archive_document() -> dict[str, Any]:
 class RecordContractTest(unittest.TestCase):
     """Ensure catalogue responses cannot invent facts or disclose local metadata."""
 
+    def test_gedcom_family_context_across_pages_and_branch(self) -> None:
+        """Compare only reciprocal links between screened people in the same file."""
+        with TemporaryDirectory() as folder:
+            path = Path(folder, "fictional.ged")
+            people = "".join(
+                f"0 @I{number}@ INDI\n1 NAME River /Example/\n1 DEAT\n2 DATE 1901\n"
+                for number in range(50)
+            )
+            data = (
+                (
+                    "0 HEAD\n1 GEDC\n2 VERS 7.0\n"
+                    "0 @F1@ FAM\n1 HUSB @P@\n1 CHIL @I@\n"
+                    "0 @P@ INDI\n1 NAME Maë /Example/\n1 FAMS @F1@\n1 DEAT\n2 DATE 1880\n"
+                    + people
+                    + "0 @I@ INDI\n1 NAME River /Example/\n1 FAMC @F1@\n1 FAMS @F2@\n1 DEAT\n2 DATE 1910\n"
+                    "0 @F2@ FAM\n1 WIFE @I@\n1 HUSB @S@\n1 CHIL @C@\n"
+                    "0 @C@ INDI\n1 NAME Sky /Example/\n1 FAMC @F2@\n1 DEAT\n2 DATE 1942\n"
+                    "0 @S@ INDI\n1 NAME Ash /Example/\n1 FAMS @F2@\n1 DEAT\n2 DATE 1912\n0 TRLR\n"
+                )
+                .replace("\n", "\r\n")
+                .encode("utf-8-sig")
+            )
+            path.write_bytes(data)
+            names = ("River Example",)
+            page = GedcomSearch(path, "", names).load(Event())
+            self.assertEqual(page.total, 51)
+            self.assertTrue(all(not hit.record.relatives for hit in page.hits))
+            assert page.gedcom is not None
+            self.assertNotIn("Maë", repr(page.gedcom))
+            (last,) = page.gedcom.load(50, Event()).hits
+            self.assertCountEqual(
+                last.record.relatives,
+                (
+                    ("parent", "Maë Example"),
+                    ("partner", "Ash Example"),
+                    ("child", "Sky Example"),
+                ),
+            )
+            branch = GedcomBranch.load(path, Event())
+            self.assertNotIn("Maë", repr(branch))
+            family = (("mother", "MAE\u0308 Example"), ("spouse", "Ash Example"))
+            related = branch.review(names, shared_relative=family)
+            self.assertEqual(related.positions, page.gedcom.positions[-1:])
+            self.assertEqual(related.load(0, Event()).hits[0].record, last.record)
+            for wrong_role in (
+                (),
+                (("father", "Sky Example"),),
+                (("child", "Maë Example"),),
+            ):
+                with self.assertRaises(ValidationError):
+                    branch.review(names, shared_relative=wrong_role)
+            with self.assertRaises(ValidationError):
+                branch.review(
+                    names,
+                    shared_relative=family,
+                    shared_year=(HintFact("death:date", "1901", (1901, 1901)),),
+                )
+            self.assertEqual(
+                branch.review(names).load(50, Event()).hits[0].record, last.record
+            )
+            (child,) = branch.review(("Sky Example",)).load(0, Event()).hits
+            self.assertCountEqual(
+                child.record.relatives,
+                (("parent", "River Example"), ("parent", "Ash Example")),
+            )
+            (partner,) = GedcomSearch.project(
+                data, ["ash"], set(), Event(), publication="903"
+            ).hits
+            self.assertCountEqual(
+                partner.record.relatives,
+                (("partner", "River Example"), ("child", "Sky Example")),
+            )
+            path.write_bytes(data.replace(b"Sky", b"Elm"))
+            with self.assertRaises(ValidationError):
+                branch.review(names).load(50, Event())
+
+    def test_gedcom_family_context_withholds_unsafe_links(self) -> None:
+        """Keep a valid person's independent evidence when a family is unusable."""
+        data = (
+            "0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8\n"
+            "0 @I@ INDI\n1 NAME River /Example/\n1 DEAT\n2 DATE 1920\n1 FAMC @F@\n"
+            "0 @P@ INDI\n1 NAME Withhold /Example/\n1 DEAT\n2 DATE 1890\n1 FAMS @F@\n"
+            "0 @F@ FAM\n1 HUSB @P@\n1 CHIL @I@\n0 TRLR\n"
+        )
+        for old, new in (
+            ("1 FAMS @F@", "1 FAMS @Other@"),
+            ("1 FAMS @F@", "1 FAMC @F@"),
+            ("1 FAMC @F@", "1 FAMC @F@\n2 STAT DISPROVEN"),
+            ("1 FAMC @F@", "1 FAMC @F@\n2 STAT CHALLENGED"),
+            ("1 FAMC @F@", "1 FAMC @F@\n1 FAMS @F@"),
+            ("1 FAMS @F@", "1 FAMS @F@\n1 RESN privacy"),
+            ("1 FAMS @F@", "1 FAMS @F@\n1 _LIVING Y"),
+            ("2 DATE 1890", "2 DATE ABT 1890"),
+            ("2 DATE 1890", "2 DATE 2999"),
+            ("1 HUSB @P@", "1 HUSB @P@\n1 RESN confidential"),
+            ("1 HUSB @P@", "1 HUSB @P@\n2 _PRIV Y"),
+            ("1 HUSB @P@", "1 HUSB @P@\n1 HUSB @X@"),
+            ("1 HUSB @P@", "1 HUSB @P@\n1 WIFE @P@"),
+            ("1 CHIL @I@", "1 CHIL @I@\n1 CHIL @P@"),
+            ("1 CHIL @I@", "1 CHIL @I@\n1 CHIL @I@"),
+        ):
+            with self.subTest(replacement=new):
+                (hit,) = GedcomSearch.project(
+                    data.replace(old, new).encode(),
+                    ["river"],
+                    set(),
+                    Event(),
+                    publication="903",
+                ).hits
+                self.assertFalse(hit.record.relatives)
+                self.assertNotIn("Withhold", repr(hit))
+
     def test_gedcom_branch_respects_file_order_aliases_and_privacy(self) -> None:
         """Compare names locally without multiplying aliases or exposing skipped rows."""
         with TemporaryDirectory() as folder:
@@ -262,7 +374,11 @@ class RecordContractTest(unittest.TestCase):
             index = branch.review(names)
             page = index.load(0, Event())
             self.assertEqual(
-                page.hits, GedcomSearch(path, "", names).load(Event()).hits
+                [item.record for item in page.hits],
+                [
+                    item.record
+                    for item in GedcomSearch(path, "", names).load(Event()).hits
+                ],
             )
             self.assertEqual(page.total, 2)
             path.write_text(header + first + first + "0 TRLR\n", encoding="utf-8")
@@ -309,7 +425,10 @@ class RecordContractTest(unittest.TestCase):
             selected = branch.review(names, shared_year=(birth, death))
             page = selected.load(0, Event())
             self.assertEqual(page.total, 1)
-            self.assertEqual(page.hits, branch.review(names).load(0, Event()).hits[1:2])
+            self.assertEqual(
+                page.hits[0].record,
+                branch.review(names).load(0, Event()).hits[1].record,
+            )
             path.write_text("0 TRLR\n", encoding="utf-8")
             with self.assertRaises(ValidationError):
                 selected.load(0, Event())
@@ -2286,6 +2405,39 @@ class SearchReviewTest(unittest.TestCase):
             SearchReview.capture(self.database, self.active),
             history=HintHistory("fictional", self.directory / "decisions"),
         )
+
+    def test_family_context_respects_local_privacy_in_both_directions(self) -> None:
+        """A private family or participation must not surface through a name match."""
+        family = Family()
+        self.other.get_primary_name().set_first_name("Aster Fictionalzz")
+        family.set_mother_handle(self.other.handle)
+        link = ChildRef()
+        link.ref = self.person.handle
+        family.add_child_ref(link)
+        with DbTxn("Fictional household", self.database) as txn:
+            self.database.add_family(family, txn)
+            self.person.add_parent_family_handle(family.handle)
+            self.other.add_family_handle(family.handle)
+            self.database.commit_person(self.person, txn)
+            self.database.commit_person(self.other, txn)
+        for person in (self.person, self.other):
+            current = SearchReview.capture(self.database, person.handle)
+            self.assertEqual(len(current.local.relatives), 1)
+        for hidden in (link, family, self.other, self.other.get_primary_name()):
+            with DbTxn("Withhold one part of the link", self.database) as txn:
+                hidden.set_privacy(True)
+                self.database.commit_family(family, txn)
+                self.database.commit_person(self.other, txn)
+            self.assertFalse(
+                SearchReview.capture(self.database, self.active).local.relatives
+            )
+            if hidden is family or hidden is link:
+                self.assertFalse(
+                    SearchReview.capture(
+                        self.database, self.other.handle
+                    ).local.relatives
+                )
+            hidden.set_privacy(False)
 
     def test_index_citation_is_private_exact_and_undoable(self) -> None:
         """Reopening the same reference cannot attach a duplicate or replace facts."""

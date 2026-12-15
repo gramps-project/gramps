@@ -87,7 +87,12 @@ is neither proof of identity nor a provider's Smart Match. Nothing is uploaded.
 Choose **Name + year** to narrow the chart to namesakes with a shared birth
 or death year. In **Records**, choose **Compare names with a shared year**
 to see those candidates or **Review GEDCOM matches** to compare all namesakes.
-Other dates, places and relationships may still conflict.
+With **Compare relatives in Standard modes** enabled in **Standard** or
+**Strong matches first**, **Compare names with a shared relative** searches
+all eligible namesakes in the file, not just the first page. The button
+appears when a parent, partner or child name also matches in the same role.
+For example, a parent's name will not count as a matching child. Other
+dates, places and relationships may still conflict.
 
 For other searches, select a card and choose **Records**. The comparison is
 for that person, not necessarily the Home Person or the centre of the chart.
@@ -254,10 +259,20 @@ choose **Compare local GEDCOM** from a service with an import button.
 3. Use **Next page** and **Previous page** to review more matches. Moving
    between pages clears selection and approval, not saved decisions. If the
    file changes, choose it again to start a new comparison.
-4. Compare names, dates and places. Reject, ignore, defer or reopen a lead
-   locally. After review, add a private citation to retain the file's SHA-256
+4. Compare names, dates, places and immediate family. Type a relative's name
+   to filter the current page. **Only results with a matching relative**
+   appears when screening finds a shared name and role for some but not all
+   of the visible results. Changing the filter clears previous approvals.
+5. Reject, ignore, defer or reopen a lead locally. After review, add a
+   private citation to retain the file's SHA-256
    fingerprint and record ID. Keep the original file to find the record again.
    No file path, people, events or media are imported, and nothing is uploaded.
+
+The preview uses the first eligible name for each linked relative. It checks
+both directions of a family link in the same file and omits disputed,
+restricted or incomplete links. It does not assume a marriage, biological
+relationship or identity. An absent name is not evidence against a match.
+The same limits apply when comparing a downloaded Genealogy Online publication.
 
 For **Family Echo**, select a person and choose **Preview locally** to see
 the exact GEDCOM for a small diagram. It can include the person, birth
@@ -457,10 +472,13 @@ flowchart TD
         Columns --> Current
         Download[Local GEDCOM] --> Eligible[Check format, restrictions and death date]
         Eligible --> Names[Match selected names or typed fragments locally]
+        Eligible --> Family[Check reciprocal family links and restrictions]
+        Family --> Index
         Eligible --> Index[Temporary name and event-year fingerprints and file positions]
         Index --> Cards[Flag exact names on this branch]
         Cards -->|Review selected person| Digest
         Cards -->|Optional shared birth or death year| Digest
+        Cards -->|Optional shared relative name and role| Digest
         Names --> Current
         Names -->|Another page| Digest{Same file fingerprint?}
         Digest -->|Yes| Current

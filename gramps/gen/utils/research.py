@@ -79,7 +79,7 @@ class SearchReview:
             database,
             handle,
             getattr(database, "has_changed", None),
-            local_record(database, person),
+            local_record(database, person, public_relatives=True),
             catalogue_history(database),
         )
 
@@ -94,7 +94,10 @@ class SearchReview:
             and getattr(database, "has_changed", None) == self.revision
         ):
             person = database.get_person_from_handle(self.handle)
-            if person is not None and local_record(database, person) == self.local:
+            if (
+                person is not None
+                and local_record(database, person, public_relatives=True) == self.local
+            ):
                 return person
         raise ValidationError(
             _("The person or tree changed. Review the search results again.")

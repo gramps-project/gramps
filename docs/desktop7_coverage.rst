@@ -218,6 +218,11 @@ Workflow contracts
     witness roles, aliases from separate records and unknown or disputed
     years from single-year intervals. The GTK review switches back to all
     namesakes before checking a changed file.
+    Family context tests cover reciprocal links across the first 50 results,
+    a downloaded publication fixture, private families, child references and
+    names, challenged links, swapped roles, disabled screening, citation
+    identity after filtering and undo. A separate year match on a namesake
+    cannot supply the missing relative. These checks use fictional records.
     Directory tests combine task and hostname filters, check key requirements,
     verify preview retirement and return keyboard focus on reset. The Linux
     AT-SPI check edits the filter and reads the count and actions.

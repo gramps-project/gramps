@@ -1,4 +1,8 @@
 Desktop edition 7.0.0 — development update, 15 December 2026
+* feat(research): Compare parents, partners and children alongside GEDCOM
+  namesakes. Find a shared relative across a local file or filter the current
+  page. Check both ends of each link and keep restricted names out of view.
+  A private citation records the reference, not a relationship.
 * feat(charts): Navigate the whole family with a branch overview, direct
   generation keys and a paged relationship list. Keep distant relatives
   searchable without building thousands of off-screen buttons at each zoom.

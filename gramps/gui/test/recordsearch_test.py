@@ -479,6 +479,9 @@ class CatalogueTest(unittest.TestCase):
         """Review a parent without changing the starting person or trusting a stale file."""
         from gramps.plugins.view.familyworkspace import FamilyWorkspaceView
 
+        for setting, value in (("hints.mode", "standard"), ("hints.relatives", True)):
+            self.addCleanup(config.set, setting, config.get(setting))
+            config.set(setting, value)
         parent = Person()
         parent.get_primary_name().set_first_name("River Fictionalzz")
         link = Url()
@@ -526,7 +529,9 @@ class CatalogueTest(unittest.TestCase):
             path.write_text(
                 "0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @I9@ INDI\n1 NAME River /Fictionalzz/\n"
                 "1 DEAT\n2 DATE 1888\n0 @I10@ INDI\n1 NAME River /Fictionalzz/\n"
-                "1 DEAT\n2 DATE 1870\n0 TRLR\n",
+                "1 DEAT\n2 DATE 1870\n1 FAMS @F@\n"
+                "0 @C@ INDI\n1 NAME Local-only /Fictionalzz/\n1 FAMC @F@\n1 DEAT\n2 DATE 1930\n"
+                "0 @F@ FAM\n1 WIFE @I10@\n1 CHIL @C@\n0 TRLR\n",
                 encoding="utf-8",
             )
             chart.branch_file.start(path)
@@ -536,7 +541,7 @@ class CatalogueTest(unittest.TestCase):
                 sleep(0.002)
             self.assertIsNotNone(chart.branch_file.index)
             self.assertEqual(chart.find_scope.get_active_id(), "file")
-            self.assertEqual(chart.matches, [parent.handle])
+            self.assertCountEqual(chart.matches, [self.person.handle, parent.handle])
             chart.find_scope.set_active_id("year")
             self.assertEqual(chart.matches, [parent.handle])
             self.assertIn(
@@ -570,12 +575,23 @@ class CatalogueTest(unittest.TestCase):
             self.assertEqual(self.panel.review.handle, parent.handle)
             self.assertEqual(self.panel.page.total, 1)
             self.assertIn("Other facts may conflict", self.panel.status.get_text())
-            filtered = self.panel.page.hits
+            filtered = self.panel.page.hits[0].record
+            self.assertTrue(self.panel.family_action.get_visible())
+            self.panel.family_action.clicked()
+            self.wait()
+            assert self.panel.page is not None
+            self.assertEqual(self.panel.page.total, 1)
+            self.assertIn("Shared relative name and role", self.panel.status.get_text())
+            self.assertEqual(self.panel.page.hits[0].title, "@I10@")
+            config.set("hints.relatives", False)
+            self.panel.family_action.clicked()
+            self.assertIsNone(self.panel.page)
+            self.assertIn("screening is off", self.panel.status.get_text())
             self.panel.file_action.clicked()
             self.wait()
             assert self.panel.page is not None
             self.assertEqual(self.panel.page.total, 2)
-            self.assertEqual(filtered, self.panel.page.hits[:1])
+            self.assertEqual(filtered, self.panel.page.hits[0].record)
             self.assertFalse(self.panel.consent.get_active())
             path.write_text("0 HEAD\n0 TRLR\n", encoding="utf-8")
             self.panel.file_action.clicked()
@@ -585,6 +601,7 @@ class CatalogueTest(unittest.TestCase):
             self.assertFalse(chart.file_matches)
             self.assertFalse(chart.year_matches)
             self.assertFalse(self.panel.year_action.get_visible())
+            self.assertFalse(self.panel.family_action.get_visible())
             self.assertIn("changed", chart.branch_file.status.get_text())
             chart.branch_file.start(path)
             pending = chart.branch_file.token
@@ -1619,6 +1636,82 @@ class CatalogueTest(unittest.TestCase):
             chooser.get_filename.return_value = str(path)
             chooser.connect.call_args.args[1](chooser, Gtk.ResponseType.OK)
             chooser.destroy.assert_called_once()
+
+    def test_gedcom_review_compares_family_names_locally(self) -> None:
+        """Narrow namesakes by a shared relative without changing citation identity."""
+        for setting, value in (("hints.mode", "standard"), ("hints.relatives", True)):
+            self.addCleanup(config.set, setting, config.get(setting))
+            config.set(setting, value)
+        parent = Person()
+        parent.get_primary_name().set_first_name("Aster Fictionalzz")
+        extra = Person()
+        extra.get_primary_name().set_first_name("Private Fictionalzz")
+        extra.get_primary_name().set_privacy(True)
+        family = Family()
+        child = ChildRef()
+        child.ref = self.person.handle
+        family.add_child_ref(child)
+        with DbTxn("Fictional household", self.database) as transaction:
+            self.database.add_person(parent, transaction)
+            self.database.add_person(extra, transaction)
+            family.set_father_handle(parent.handle)
+            family.set_mother_handle(extra.handle)
+            self.database.add_family(family, transaction)
+            self.person.add_parent_family_handle(family.handle)
+            self.database.commit_person(self.person, transaction)
+        with (
+            TemporaryDirectory() as folder,
+            patch("gramps.gui.recordsearch.search_records") as network,
+        ):
+            path = Path(folder, "fictional.ged")
+            path.write_text(
+                "0 HEAD\n1 GEDC\n2 VERS 7.0\n"
+                "0 @N@ INDI\n1 NAME Local-only /Fictionalzz/\n1 DEAT\n2 DATE 1810\n"
+                "0 @I@ INDI\n1 NAME Local-only /Fictionalzz/\n1 DEAT\n2 DATE 1810\n1 FAMC @F@\n"
+                "0 @P@ INDI\n1 NAME Aster /Fictionalzz/\n1 FAMS @F@\n1 DEAT\n2 DATE 1790\n"
+                "0 @F@ FAM\n1 WIFE @P@\n1 CHIL @I@\n0 TRLR\n",
+                encoding="utf-8",
+            )
+            self.panel.method.set_active_id("gedcom")
+            self.choose_index(path, "Choose GEDCOM file")
+            self.wait()
+            self.assertEqual(len(self.panel.rows), 2, self.panel.status.get_text())
+            shared = action(self.panel, "Only results with a matching relative")
+            self.assertTrue(shared.get_visible() and shared.get_can_focus())
+            action(self.panel, "I reviewed this source").clicked()
+            stale = action(self.panel, "Add private citation")
+            shared.clicked()
+            stale.clicked()
+            self.assertEqual(self.database.get_number_of_citations(), 0)
+            self.assertFalse(action(self.panel, "Add private citation").get_sensitive())
+            text = "\n".join(
+                entry.get_text()
+                for entry in descendants(self.panel.detail)
+                if isinstance(entry, Gtk.Label)
+            )
+            self.assertIn("Gramps: Aster Fictionalzz", text)
+            self.assertIn("GEDCOM: Aster Fictionalzz", text)
+            self.assertNotIn("Private Fictionalzz", text)
+            self.assertIn("@I@", text)
+            self.assertNotIn("@N@", text)
+            shared.clicked()
+            search = next(
+                widget
+                for widget in descendants(self.panel.results)
+                if isinstance(widget, Gtk.SearchEntry)
+            )
+            search.set_text("aster")
+            self.assertFalse(action(self.panel, "Next result").get_sensitive())
+            action(self.panel, "I reviewed this source").clicked()
+            action(self.panel, "Add private citation").clicked()
+            (citation,) = self.database.iter_citations()
+            self.assertTrue(citation.get_page().endswith("@I@"))
+            self.assertNotIn("Aster", citation.get_page())
+            self.assertEqual(self.database.get_number_of_families(), 1)
+            self.assertEqual(self.database.get_number_of_people(), 3)
+            self.database.undo()
+            self.assertEqual(self.database.get_number_of_citations(), 0)
+            network.assert_not_called()
 
     def test_gedcom_review_is_local_and_reversible(self) -> None:
         """Screen a download, review the locator, and undo without importing a tree."""

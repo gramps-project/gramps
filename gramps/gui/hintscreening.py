@@ -62,7 +62,7 @@ from gramps.gen.fs.recordhints import (
 from gramps.gen.fs import lifecycle
 from gramps.gen.types import PersonHandle
 from gramps.gui.fs.session import get_active_session
-from gramps.gui.recordsearch import comparison_board
+from gramps.gui.recordsearch import comparison_board, wrap_review_action
 from gramps.gui.workspace import cb_workspace_pair
 
 _ = glocale.translation.gettext
@@ -108,10 +108,7 @@ class HistoricalHints(Gtk.Box):
         actions = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         actions.connect("size-allocate", cb_workspace_pair, 760)
         for action in (self.start, self.duplicates, self.clear):
-            action.set_size_request(-1, 44)
-            caption = action.get_child()
-            caption.set_line_wrap(True)
-            caption.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            wrap_review_action(action)
             actions.pack_start(action, True, True, 0)
         self.start.connect("clicked", self.cb_fetch)
         self.duplicates.connect("clicked", self.cb_fetch)
@@ -403,8 +400,7 @@ class HistoricalHints(Gtk.Box):
                     "view=recordDetails", "view=" + view
                 ).replace("view=sourceLinker", "view=" + view)
                 link = Gtk.LinkButton.new_with_label(url, title)
-                link.set_size_request(-1, 44)
-                link.get_child().set_line_wrap(True)
+                wrap_review_action(link)
                 link.get_accessible().set_name(
                     _("%(action)s: %(collection)s")
                     % {"action": title, "collection": hint.collection}
@@ -498,10 +494,7 @@ def _queue_actions() -> Gtk.FlowBox:
 def _queue_button(title: str) -> Gtk.Button:
     """Make the full action name readable at high text scales."""
     button = Gtk.Button(label=title)
-    button.set_size_request(-1, 44)
-    caption = button.get_child()
-    caption.set_line_wrap(True)
-    caption.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+    wrap_review_action(button)
     return button
 
 
@@ -630,9 +623,7 @@ class HintQueue(Gtk.Box):
             enabled = history.enabled()
             self.connection_allowed = history.connected()
             control = Gtk.CheckButton(label=_("Show reviews for this tree and account"))
-            control.set_size_request(-1, 44)
-            control.get_child().set_line_wrap(True)
-            control.get_child().set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            wrap_review_action(control)
             control.set_active(enabled)
             control.connect("toggled", self.cb_enable)
             self.pack_start(control, False, False, 0)
@@ -1028,6 +1019,7 @@ def screening_settings() -> Gtk.Widget:
         ("hide_unrelated", _("Hide likely unrelated hints from the default list")),
     ):
         check = Gtk.CheckButton(label=title)
+        wrap_review_action(check)
         check.set_name("hint-screening-" + key)
         check.set_active(config.get("hints." + key))
 
@@ -1066,7 +1058,7 @@ def screening_settings() -> Gtk.Widget:
     body.pack_start(
         label(
             _(
-                "Coverage: native FamilySearch profile comparison, incoming sync and source review. Other integration add-ons must use the shared screening interface; website-only hints cannot be screened here."
+                "These settings apply to record searches, GEDCOM comparisons and native FamilySearch profile, sync and source reviews. Enable relative comparison in Standard or Strong matches first to find namesakes with a matching parent, partner or child. Website-only hints cannot be screened here."
             )
         ),
         False,

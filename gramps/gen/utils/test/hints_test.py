@@ -86,6 +86,44 @@ class HintScreeningTest(unittest.TestCase):
         self.assertEqual(self.local, before)
         self.assertNotIn("confidence", result)
 
+    def test_partial_family_names_distinguish_roles_without_rejecting_omissions(
+        self,
+    ) -> None:
+        """A partial file adds at most one domain and only at the requested level."""
+        local = replace(
+            self.local,
+            relatives=(
+                ("mother", "Maë Example"),
+                ("father", "Sky Example"),
+                ("spouse", "River Example"),
+            ),
+        )
+        incoming = replace(
+            self.incoming,
+            provider="GEDCOM",
+            facts=self.incoming.facts[:1],
+            relatives=(
+                ("parent", "MAE\u0308 Example"),
+                ("parent", "Other Example"),
+                ("partner", "River Example"),
+                ("child", "Sky Example"),
+            ),
+        )
+        result = assess_hint(local, incoming, self.settings)
+        self.assertEqual(result["claims"]["relative:parent"], "agrees")
+        self.assertEqual(result["claims"]["relative:partner"], "agrees")
+        self.assertNotIn("relative:child", result["claims"])
+        self.assertFalse(result["conflicts"])
+        self.assertEqual(result["outcome"], "recommended")
+        self.assertEqual(
+            assess_hint(local, replace(incoming, facts=()), self.settings)["outcome"],
+            "possible",
+        )
+        for settings in (replace(self.settings, relatives=False), HintSettings()):
+            result = assess_hint(local, incoming, settings)
+            self.assertNotIn("relative:parent", result["claims"])
+            self.assertEqual(result["outcome"], "possible")
+
     def test_single_date_conflict_never_rejects_identity(self) -> None:
         """A disputed birth can belong to the right person."""
         incoming = replace(

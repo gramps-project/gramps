@@ -353,8 +353,9 @@ Local GEDCOM review
 or an explicit search string. It runs on a bounded worker without a database
 or network client. The result is a ``SearchPage``; the normal review layer
 rechecks the selected person and tree revision before any decision or write.
-The preview is independent of the full GEDCOM importer. No media, note,
-source, relationship pointer or external URL is resolved.
+The preview is independent of the full GEDCOM importer. It follows only
+reciprocal, one-hop family pointers inside the same screened bytes. It never
+opens linked media, notes, source records or external URLs.
 
 ``GedcomBranch.load(path, cancelled)`` shares the same complete-file reader
 and eligibility rules. A bounded worker builds an in-memory mapping of
@@ -366,8 +367,13 @@ unambiguous single-year interval for at least one corresponding claim.
 It de-duplicates aliases by file position. An empty tuple is a restricted
 query with no matches; omitting the argument retains the full name search.
 Order and record identities are independent of this optional filter.
-No database object is given to the
-worker. The index contains a local path and potentially identifying digests;
+``GedcomBranch.review(names, shared_relative=relatives)`` also accepts
+role/name pairs from a screened local selection. It intersects the candidate
+positions with those having a matching name in the same broad role. The
+chart offers the year and relative filters separately. Combining them in
+code requires both on the same individual. An empty selection never widens
+the query. No database object is given to the worker.
+The index contains a local path and potentially identifying digests;
 do not serialise it, log it or include it in task state. Changing the branch,
 leaving the view or clearing the file retires the worker and comparison.
 
@@ -379,14 +385,14 @@ An independently entered provider search is not a branch-file comparison.
 
 The reader accepts a single regular UTF-8 file (optional BOM) up to 8 MiB,
 250,000 lines, 8,192 characters per line and 4,096 subordinate lines per
-header or individual. Require a 5.5.1 header with UTF-8 declared or a 7.0
+header, individual or family. Require a 5.5.1 header with UTF-8 declared or a 7.0
 header, a trailer and unique record identifiers. Invalid framing invalidates
 the entire preview, even after the first 50 matching individuals. This is a
 deliberate subset, not a general GEDCOM validator.
 
 For more than 50 matches, ``SearchPage.gedcom`` holds a temporary
-``GedcomIndex``: the chosen local path, SHA-256 digest and character offsets
-of eligible records. It does not retain the downloaded bytes or names from
+``GedcomIndex``: the chosen local path, SHA-256 digest, direct roles and
+character offsets of eligible records. It does not retain the downloaded bytes or names from
 other pages. ``index.load(offset, cancelled)`` accepts a zero-based multiple
 of 50 within the matches. Each page reopens the bounded file on a worker,
 checks the complete digest and seeks in the same newline-normalised UTF-8
@@ -395,7 +401,7 @@ invalidates paging. There is no remote cursor or automatic follow-up.
 Changing pages clears pending selections and confirmations. Leaving the panel,
 editing the query or changing person or tree retires the index.
 
-Only direct names, birth and death dates and places enter the comparison.
+Compare direct names, birth and death dates and places, and eligible relatives.
 Skip recognised restriction and living flags, repeated vital events and
 unsupported continuations. Require a valid, unqualified Gregorian death year
 before the current year. Only explicit Gregorian dates yield comparable year
@@ -404,6 +410,24 @@ normalised exact name; otherwise all typed fragments must occur in a single
 name. The private locator identifies the exact bytes by SHA-256 and the
 individual by cross-reference. A changed file requires fresh decisions.
 Never treat the locator as a hyperlink or a verified primary source.
+
+Family context is partial. ``_GedcomFamilies`` resolves ``FAMS`` against
+``HUSB`` or ``WIFE`` and ``FAMC`` against ``CHIL``, after the trailer and
+unique IDs have been checked. Both individuals must pass the same screen.
+Omit links with recognised privacy restrictions, duplicate or ambiguous
+roles, disputed child status or malformed pointers. More than 32 links in
+a record or more than 32 direct neighbours of a candidate suppress that
+context rather than silently taking the first names. The page reads the
+first eligible name at each relative's offset. The branch uses a digest
+of the same normalised name. Neither mode walks onward to grandparents.
+
+Search reviews exclude private families, child references, relatives and
+relative names from the local comparison. A shared parent, partner or child
+name can support one domain in Standard modes, regardless of the number of
+matches. Missing relative names do not count as conflicts. The role does not
+assert gender, marriage or biological descent. The file digest already binds
+the links, so adding this display does not reset earlier rejections for the
+same bytes or change the citation locator. No relationship is written.
 
 Local registration index review
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

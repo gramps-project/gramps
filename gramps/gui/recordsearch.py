@@ -50,12 +50,15 @@ from gramps.gen.types import PersonHandle
 from gramps.gen.utils.familyecho import EchoPreview, request_view
 from gramps.gen.utils.hints import (
     CLAIM_LABELS,
+    FAMILY_LABELS,
+    GEDCOM_PROVIDERS,
     LABELS,
     HintRecord,
     HintSettings,
     assess_hint,
     order_hints,
     record_names,
+    record_relatives,
     vital_dates,
     visible_hint,
 )
@@ -220,7 +223,7 @@ def _actions() -> Gtk.FlowBox:
     return flow
 
 
-def _wrap_action(button: Gtk.Button) -> None:
+def wrap_review_action(button: Gtk.Button) -> None:
     """Keep a full text label and usable target at narrow widths and high zoom."""
     button.set_size_request(-1, 44)
     caption = button.get_child()
@@ -234,7 +237,7 @@ def _wrap_action(button: Gtk.Button) -> None:
 def _button(title: str, callback: Callable[..., None], *args: Any) -> Gtk.Button:
     """Provide a full-size keyboard action."""
     button = Gtk.Button(label=title)
-    _wrap_action(button)
+    wrap_review_action(button)
     button.connect("clicked", callback, *args)
     return button
 
@@ -243,14 +246,14 @@ def _check(title: str) -> Gtk.CheckButton:
     """Keep review choices keyboard accessible and legible at high zoom."""
     button = Gtk.CheckButton(label=title)
     button.get_accessible().set_name(title)
-    _wrap_action(button)
+    wrap_review_action(button)
     return button
 
 
 def _link(url: str, title: str) -> Gtk.LinkButton:
     """Share action sizing without changing native link behaviour."""
     link = Gtk.LinkButton.new_with_label(url, title)
-    _wrap_action(link)
+    wrap_review_action(link)
     return link
 
 
@@ -284,6 +287,8 @@ def comparison_board(local: HintRecord, incoming: HintRecord) -> Gtk.Box:
     filter_button = _check(_("Show only differences and missing values"))
     board.pack_start(filter_button, False, False, 0)
     fields = (("names", _("Names")), *CLAIM_LABELS.items())
+    if incoming.provider in GEDCOM_PROVIDERS and incoming.relatives:
+        fields = (*fields, *FAMILY_LABELS.items())
     same = []
     different = 0
 
@@ -291,6 +296,8 @@ def comparison_board(local: HintRecord, incoming: HintRecord) -> Gtk.Box:
         """Retain every supplied value, including contradictory assertions."""
         if claim == "names":
             return tuple(name for name in record.names if name)
+        if claim in FAMILY_LABELS:
+            return record.family_names(claim)
         return tuple(
             fact.value for fact in record.facts if fact.claim == claim and fact.value
         )
@@ -694,14 +701,14 @@ class RecordSearch(Gtk.Box):
         self.chooser: Gtk.FileChooserDialog | None = None
         self.branch = branch
         self.reviewing_branch = False
-        self.reviewing_year = False
+        self.branch_filter = ""
         if branch is not None:
             self.file_action = _button(_("Review GEDCOM matches"), self.cb_review_file)
             self.file_action.get_style_context().add_class("suggested-action")
             self.file_action.set_no_show_all(True)
             self.pack_start(self.file_action, False, False, 0)
             self.year_action = _button(
-                _("Compare names with a shared year"), self.cb_review_file, True
+                _("Compare names with a shared year"), self.cb_review_file, "year"
             )
             self.year_action.set_tooltip_text(
                 _(
@@ -710,6 +717,16 @@ class RecordSearch(Gtk.Box):
             )
             self.year_action.set_no_show_all(True)
             self.pack_start(self.year_action, False, False, 0)
+            self.family_action = _button(
+                _("Compare names with a shared relative"), self.cb_review_file, "family"
+            )
+            self.family_action.set_tooltip_text(
+                _(
+                    "Find namesakes across the file with a matching parent, partner or child name. Other facts may conflict."
+                )
+            )
+            self.family_action.set_no_show_all(True)
+            self.pack_start(self.family_action, False, False, 0)
             self.branch_signal = branch.connect("index-changed", self.cb_branch_index)
             self.cb_branch_index(branch)
         self.pack_start(_label(_("Find and compare records"), True), False, False, 0)
@@ -1200,7 +1217,7 @@ class RecordSearch(Gtk.Box):
             if options.directory is ArchiveDirectory.ARCHIVES
             else _("Choose source type")
         )
-        _wrap_action(button)
+        wrap_review_action(button)
         self.directory_choices.add(control)
         self.directory_choices.show_all()
         self.status.set_text(
@@ -1239,6 +1256,7 @@ class RecordSearch(Gtk.Box):
             self.invalidate(_("The chart comparison changed. Review the file again."))
         self.file_action.hide()
         self.year_action.hide()
+        self.family_action.hide()
         if branch.index is None or self.closed or not self.target:
             return
         try:
@@ -1250,10 +1268,17 @@ class RecordSearch(Gtk.Box):
                     record_names(person), vital_dates(database, person)
                 ):
                     self.year_action.show()
+                if branch.index.families and HintSettings.current().compare_relatives:
+                    matches = branch.index.relative_matches(
+                        record_names(person),
+                        record_relatives(database, person, public_only=True),
+                    )
+                    if next(matches, None) is not None:
+                        self.family_action.show()
         except (HandleError, ValidationError, RuntimeError):
             return
 
-    def cb_review_file(self, button: Gtk.Button, shared_year: bool = False) -> None:
+    def cb_review_file(self, button: Gtk.Button, criterion: str = "") -> None:
         """Resolve the current card again before opening a digest-checked page."""
         if not self.branch or not self.branch.index or not self.target or self.closed:
             return
@@ -1264,9 +1289,16 @@ class RecordSearch(Gtk.Box):
             if not active:
                 raise ValidationError(_("Select a person in an open family tree."))
             self.review = SearchReview.capture(database, active)
+            if criterion == "family" and not HintSettings.current().compare_relatives:
+                raise ValidationError(
+                    _("Relative screening is off. Review all name matches instead.")
+                )
             query = self.branch.index.review(
                 self.review.local.names,
-                shared_year=self.review.local.facts if shared_year else None,
+                shared_year=self.review.local.facts if criterion == "year" else None,
+                shared_relative=(
+                    self.review.local.relatives if criterion == "family" else None
+                ),
             )
         except ValidationError as failure:
             self.invalidate(str(failure))
@@ -1280,7 +1312,7 @@ class RecordSearch(Gtk.Box):
             )
             return
         self.reviewing_branch = True
-        self.reviewing_year = shared_year
+        self.branch_filter = criterion
         self.start_loading(query)
 
     def cb_choose_file(self, button: Gtk.Widget) -> None:
@@ -1424,7 +1456,7 @@ class RecordSearch(Gtk.Box):
     def invalidate(self, message: str) -> None:
         """Retire the current generation, irrespective of transport completion."""
         self.reviewing_branch = False
-        self.reviewing_year = False
+        self.branch_filter = ""
         if self.token is not None:
             self.token.set()
         self.token = self.review = self.context = self.page = None
@@ -1728,9 +1760,15 @@ class RecordSearch(Gtk.Box):
             "hidden": len(page.hits) - len(self.rows),
             "omitted": page.omitted,
         }
-        if self.reviewing_year and page.gedcom:
+        if self.branch_filter == "year" and page.gedcom:
             message = (
                 _("Shared birth or death year only. Other facts may conflict.")
+                + " "
+                + message
+            )
+        elif self.branch_filter == "family" and page.gedcom:
+            message = (
+                _("Shared relative name and role only. Other facts may conflict.")
                 + " "
                 + message
             )
@@ -1756,7 +1794,7 @@ class RecordSearch(Gtk.Box):
                     "end": self.offset + len(page.hits),
                 }
             message += " " + _(
-                "Each page is screened locally. This preview skips restricted or ambiguous entries and requires an explicit death date before this year. It does not check the whole tree or follow links."
+                "Each page is screened locally. This preview skips restricted or ambiguous entries and requires an explicit death date before this year. It checks direct family links in the file, not external references."
             )
         choice_title = _("Search results")
         if self.listing or self.method.get_active_id() == "archive_record":
@@ -1826,7 +1864,7 @@ class RecordSearch(Gtk.Box):
         search.get_accessible().set_name(_("Filter results on this page locally"))
         search.set_tooltip_text(
             _(
-                "Find names, dates, places, references or decisions. Filtering clears the comparison. Nothing is sent."
+                "Find names, relatives, dates, places, references or decisions. Filtering clears the comparison. Nothing is sent."
             )
         )
         prompt = _label(_("Filter this page locally"))
@@ -1843,17 +1881,34 @@ class RecordSearch(Gtk.Box):
             prompt.set_no_show_all(True)
         browser.pack_start(prompt, False, False, 0)
         browser.pack_start(search, False, False, 0)
+        shared = _check(_("Only results with a matching relative"))
+        shared.set_tooltip_text(
+            _(
+                "Show results on this page with a matching parent, partner or child name. This does not prove a relationship."
+            )
+        )
+        browser.pack_start(shared, False, False, 0)
         browser.pack_start(choice, False, False, 0)
         browser.pack_start(controls, False, False, 0)
         labels = []
+        family_matches = set()
         for number, (hit, assessment, state) in enumerate(self.rows, 1):
             name = " · ".join(dict.fromkeys((*hit.record.names, hit.title)))
             if hit.record.provider == "Geni":
                 name = f"{name} · {hit.record.identifier}"
             terms = [name, hit.locator, *(fact.value for fact in hit.record.facts)]
+            if hit.gedcom_snapshot:
+                terms.extend(relative for _role, relative in hit.record.relatives)
+                if any(
+                    "relative:" + role in assessment["claims"] for role in FAMILY_LABELS
+                ):
+                    family_matches.add(hit.record.identifier)
+                    name += " · " + _("Shared relative name")
             if self.review:
                 terms.extend((LABELS[assessment["outcome"]], _DECISIONS.get(state, "")))
             labels.append((f"{number}. {name}", " ".join(terms).casefold()))
+        if not family_matches or len(family_matches) == len(self.rows):
+            shared.set_no_show_all(True)
 
         def cb_position(combo: Gtk.ComboBoxText) -> None:
             """Announce the list position separately from the stable result number."""
@@ -1873,7 +1928,7 @@ class RecordSearch(Gtk.Box):
                     % {"title": title, "current": index + 1, "total": count}
                 )
 
-        def cb_narrow(entry: Gtk.SearchEntry) -> None:
+        def cb_narrow(widget: Gtk.Widget) -> None:
             """Withdraw old actions before applying a local visibility change."""
             if not choice.is_ancestor(self.results):
                 return
@@ -1881,13 +1936,16 @@ class RecordSearch(Gtk.Box):
             _clear(self.detail)
             selected = self.selection
             self.selection = ""
-            terms = entry.get_text().casefold().split()
+            terms = search.get_text().casefold().split()
             with choice.handler_block(handler):
                 choice.remove_all()
                 active = 0
                 for index, (label, values) in enumerate(labels):
+                    identifier = self.rows[index][0].record.identifier
+                    if shared.get_active() and identifier not in family_matches:
+                        continue
                     if all(term in values for term in terms):
-                        if self.rows[index][0].record.identifier == selected:
+                        if identifier == selected:
                             active = len(choice.get_model())
                         choice.append(str(index), label)
             if len(choice.get_model()):
@@ -1898,6 +1956,7 @@ class RecordSearch(Gtk.Box):
         choice.connect("changed", cb_position)
         handler = choice.connect("changed", self.cb_result)
         search.connect("changed", cb_narrow)
+        shared.connect("toggled", cb_narrow)
         search.connect("activate", self.cb_step_result, choice, 1)
         cb_narrow(search)
 
@@ -1982,6 +2041,17 @@ class RecordSearch(Gtk.Box):
             else self.column(hit.record)
         )
         self.detail.pack_start(comparison, False, False, 0)
+        if hit.gedcom_snapshot and hit.record.relatives:
+            self.detail.pack_start(
+                _label(
+                    _(
+                        "Only eligible relatives linked both ways are shown. Roles do not establish marriage or biological parentage. Missing names are not evidence against a match."
+                    )
+                ),
+                False,
+                False,
+                0,
+            )
         if not hit.has_public_link:
             heading = (
                 _("GEDCOM snapshot · private citation preview")
@@ -2058,7 +2128,7 @@ class RecordSearch(Gtk.Box):
         self.detail.show_all()
 
     @staticmethod
-    def column(record: HintRecord) -> Gtk.Box:
+    def column(record: HintRecord, *, family: bool = False) -> Gtk.Box:
         """Keep equivalent fields in the same order on both sides."""
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
         box.get_style_context().add_class("gramps-person-card")
@@ -2073,6 +2143,10 @@ class RecordSearch(Gtk.Box):
                     for fact in record.facts
                     if fact.claim == claim and fact.value
                 ]
+        if family or record.provider in GEDCOM_PROVIDERS:
+            for role, caption in FAMILY_LABELS.items():
+                if names := record.family_names(role):
+                    values[caption] = list(names)
         for caption, entries in values.items():
             text = "; ".join(entries) or _("Not supplied")
             box.pack_start(
@@ -2188,7 +2262,12 @@ class RecordSearch(Gtk.Box):
         cards = _actions()
         cards.set_max_children_per_line(MAX_COMPARISON + 1)
         cards.set_homogeneous(True)
-        cards.add(self.column(review.local))
+        include_family = any(
+            hit.gedcom_snapshot and hit.record.relatives
+            for hit, _assessment, _state in self.rows
+            if hit.record.identifier in self.selected
+        )
+        cards.add(self.column(review.local, family=include_family))
         selected = []
         confirmations = []
         writable = not review.database.readonly and review.revision is not None
@@ -2768,7 +2847,7 @@ class ServiceDirectory(Gtk.Box):
                 )
         if service.name == "Gramps Web":
             addons = Gtk.Button(label=_("Manage add-ons"))
-            _wrap_action(addons)
+            wrap_review_action(addons)
             addons.set_action_name("win.AddonManager")
             actions.add(addons)
         actions.add(_link("https://" + service.site, _("Open website")))
@@ -2810,7 +2889,7 @@ class ServiceDirectory(Gtk.Box):
                         else _("Import downloaded file")
                     )
                 )
-                _wrap_action(load)
+                wrap_review_action(load)
                 load.set_action_name("win.Import")
                 files.add(load)
                 files.add(_button(_("Compare local GEDCOM"), self.cb_search, "gedcom"))

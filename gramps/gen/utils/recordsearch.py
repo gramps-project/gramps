@@ -57,7 +57,15 @@ except ImportError:
 # -------------------------------------------------------------------------
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.errors import ValidationError
-from gramps.gen.utils.hints import HintFact, HintRecord, HintSource, fingerprint, normal
+from gramps.gen.utils.hints import (
+    GEDCOM_PROVIDERS,
+    HintFact,
+    HintRecord,
+    HintSource,
+    family_role,
+    fingerprint,
+    normal,
+)
 
 _ = glocale.translation.gettext
 PAGE_SIZE = 10
@@ -451,7 +459,7 @@ class SearchHit:
     @property
     def gedcom_snapshot(self) -> bool:
         """Both local and downloaded GEDCOM references are text, not links."""
-        return self.record.provider in ("GEDCOM", "Genealogy Online GEDCOM")
+        return self.record.provider in GEDCOM_PROVIDERS
 
     @property
     def has_public_link(self) -> bool:
@@ -561,6 +569,7 @@ def _hit(
     excerpts: tuple[str, ...] = (),
     *,
     version: str = "",
+    relatives: tuple[tuple[str, str], ...] = (),
 ) -> SearchHit:
     """Version returned metadata only, without inferring a match or inspection."""
     metadata: list[Any] = [
@@ -577,6 +586,7 @@ def _hit(
         version or fingerprint(metadata),
         names,
         facts,
+        relatives=relatives,
         sources=(HintSource(identifier, url),),
     )
     return SearchHit(
@@ -734,7 +744,11 @@ _GEDCOM_LINE = re.compile(
     r"([0-9]{1,2}) (?:@([A-Za-z0-9_.:-]{1,100})@ )?([A-Z_][A-Z0-9_-]{0,63})(?: (.*))?"
 )
 _GEDCOM_MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split()
+_GEDCOM_RESTRICTED = {"RESN", "_PRIV", "_PRIVATE", "_LIVING", "_LIV", "_CONFIDENTIAL"}
+_GEDCOM_POINTER = re.compile(r"@([A-Za-z0-9_.:-]{1,100})@")
+_MAX_FAMILY_LINKS = 32
 _GedcomFields = list[tuple[int, str, str]]
+_FamilyOffsets = dict[int, tuple[tuple[str, int], ...]]
 
 
 def _gedcom_records(
@@ -764,10 +778,10 @@ def _gedcom_records(
                 raise ValueError
             if tag in ("HEAD", "TRLR") and (match[2] or value):
                 raise ValueError
-            if tag == "INDI" and (not match[2] or value):
+            if tag in ("INDI", "FAM") and (not match[2] or value):
                 raise ValueError
             record, identifier, fields = tag, match[2] or "", []
-        elif record in ("HEAD", "INDI"):
+        elif record in ("HEAD", "INDI", "FAM"):
             if match[2] or len(fields) >= 4096:
                 raise ValueError
             fields.append((level, tag, value))
@@ -793,7 +807,7 @@ def _gedcom_person(
     events: set[str] = set()
     parent = ""
     for level, tag, value in fields:
-        if tag in ("RESN", "_PRIV", "_PRIVATE", "_LIVING", "_LIV", "_CONFIDENTIAL"):
+        if tag in _GEDCOM_RESTRICTED:
             raise ValueError
         if level == 1:
             parent = tag
@@ -830,6 +844,70 @@ def _gedcom_person(
     return tuple(names), tuple(facts)
 
 
+def _family_links(fields: _GedcomFields, *, family: bool) -> dict[str, str]:
+    """Discard ambiguous, disputed or restricted links without discarding a person."""
+    tags = ("HUSB", "WIFE", "CHIL") if family else ("FAMC", "FAMS")
+    links: dict[str, str] = {}
+    parent = ""
+    for level, tag, value in fields:
+        if tag in _GEDCOM_RESTRICTED:
+            return {}
+        if level == 1:
+            parent = tag
+            if tag not in tags:
+                continue
+            pointer = _GEDCOM_POINTER.fullmatch(value)
+            if (
+                not pointer
+                or pointer[1] in links
+                or pointer[1] == "VOID"
+                or len(links) >= _MAX_FAMILY_LINKS
+                or (tag in ("HUSB", "WIFE") and tag in links.values())
+            ):
+                return {}
+            links[pointer[1]] = tag
+        elif parent in tags and (
+            tag in ("CONT", "CONC") or (tag == "STAT" and value.upper() != "PROVEN")
+        ):
+            return {}
+    return links
+
+
+@dataclass(repr=False)
+class _GedcomFamilies:
+    """Resolve reciprocal pointers only after screening both ends and the trailer."""
+
+    people: dict[str, tuple[int, dict[str, str]]] = field(default_factory=dict)
+    families: dict[str, dict[str, str]] = field(default_factory=dict)
+
+    def offsets(self, cancelled: Event) -> _FamilyOffsets:
+        """Retain only direct role and character offsets, never names or file IDs."""
+        neighbours: dict[int, set[tuple[str, int]]] = {}
+        for identifier, members in self.families.items():
+            if cancelled.is_set():
+                raise ValidationError(_("Search cancelled."))
+            parents, children = [], []
+            for member, role in members.items():
+                if member not in self.people:
+                    continue
+                position, links = self.people[member]
+                if role == "CHIL" and links.get(identifier) == "FAMC":
+                    children.append(position)
+                elif role != "CHIL" and links.get(identifier) == "FAMS":
+                    parents.append(position)
+            for parent in parents:
+                group = neighbours.setdefault(parent, set())
+                group.update(("partner", other) for other in parents if other != parent)
+                for child in children:
+                    group.add(("child", child))
+                    neighbours.setdefault(child, set()).add(("parent", parent))
+        return {
+            position: tuple(sorted(group))
+            for position, group in neighbours.items()
+            if 0 < len(group) <= _MAX_FAMILY_LINKS
+        }
+
+
 def _gedcom_hit(
     digest: str,
     identifier: str,
@@ -837,6 +915,7 @@ def _gedcom_hit(
     facts: tuple[HintFact, ...],
     *,
     publication: str = "",
+    relatives: tuple[tuple[str, str], ...] = (),
 ) -> SearchHit:
     """Keep citations and decisions independent of the page and sort order."""
     reference = f"@{identifier}@"
@@ -849,6 +928,7 @@ def _gedcom_hit(
             reference,
             names,
             facts,
+            relatives=relatives,
         )
     return _hit(
         "GEDCOM",
@@ -857,7 +937,62 @@ def _gedcom_hit(
         reference,
         names,
         facts,
+        relatives=relatives,
     )
+
+
+def _gedcom_page(
+    data: bytes,
+    digest: str,
+    positions: tuple[int, ...],
+    families: _FamilyOffsets,
+    cancelled: Event,
+    publication: str = "",
+) -> tuple[SearchHit, ...]:
+    """Read one bounded page and its immediate eligible relatives from the same bytes."""
+    if not positions:
+        return ()
+    hits = []
+    labels: dict[int, str] = {}
+    try:
+        with StringIO(data.decode("utf-8-sig"), newline=None) as stream:
+
+            def read(
+                position: int,
+            ) -> tuple[str, tuple[str, ...], tuple[HintFact, ...]]:
+                """Recheck eligibility at each indexed offset without following links."""
+                stream.seek(position)
+                start, tag, identifier, fields = next(
+                    _gedcom_records(stream, cancelled)
+                )
+                if tag != "INDI" or start != position:
+                    raise ValueError
+                names, facts = _gedcom_person(fields)
+                return identifier, names, facts
+
+            for position in positions:
+                identifier, names, facts = read(position)
+                labels[position] = names[0]
+                relatives = []
+                for role, neighbour in families.get(position, ()):
+                    if neighbour not in labels:
+                        labels[neighbour] = read(neighbour)[1][0]
+                    relatives.append((role, labels[neighbour]))
+                hits.append(
+                    _gedcom_hit(
+                        digest,
+                        identifier,
+                        names,
+                        facts,
+                        publication=publication,
+                        relatives=tuple(relatives),
+                    )
+                )
+    except (ValueError, StopIteration):
+        raise ValidationError(
+            _("This page is unavailable. Choose the file again.")
+        ) from None
+    return tuple(hits)
 
 
 # -------------------------------------------------------------------------
@@ -865,11 +1000,12 @@ def _gedcom_hit(
 # -------------------------------------------------------------------------
 @dataclass(frozen=True)
 class GedcomIndex:
-    """Keep only the local file identity and eligible offsets between pages."""
+    """Keep only the local file identity, eligible offsets and roles between pages."""
 
     path: Path = field(repr=False)
     digest: str = field(repr=False)
     positions: tuple[int, ...] = field(repr=False)
+    families: _FamilyOffsets = field(default_factory=dict, repr=False)
 
     def load(self, offset: int, cancelled: Event) -> SearchPage:
         """Recheck the whole file, then project only the requested matches."""
@@ -884,27 +1020,11 @@ class GedcomIndex:
         if sha256(data).hexdigest() != self.digest:
             raise ValidationError(_("The GEDCOM file changed. Choose the file again."))
         stop = offset + GEDCOM_PAGE_SIZE
-        hits = []
-        try:
-            with StringIO(data.decode("utf-8-sig"), newline=None) as stream:
-                for position in self.positions[offset:stop]:
-                    stream.seek(position)
-                    start, tag, identifier, fields = next(
-                        _gedcom_records(stream, cancelled)
-                    )
-                    if tag != "INDI" or start != position:
-                        raise ValueError
-                    hits.append(
-                        _gedcom_hit(self.digest, identifier, *_gedcom_person(fields))
-                    )
-        except (ValueError, StopIteration):
-            raise ValidationError(
-                _("This page is unavailable. Choose the file again.")
-            ) from None
-        total = len(self.positions)
-        return SearchPage(
-            tuple(hits), total, 0, stop if stop < total else None, gedcom=self
+        hits = _gedcom_page(
+            data, self.digest, self.positions[offset:stop], self.families, cancelled
         )
+        total = len(self.positions)
+        return SearchPage(hits, total, 0, stop if stop < total else None, gedcom=self)
 
 
 # -------------------------------------------------------------------------
@@ -931,7 +1051,7 @@ class GedcomSearch:
 
     @staticmethod
     def _people(
-        data: bytes, cancelled: Event, publication: str = ""
+        data: bytes, cancelled: Event, families: _GedcomFamilies, publication: str = ""
     ) -> Iterator[tuple[int, str, tuple[str, ...], tuple[HintFact, ...]]]:
         """Screen the entire file before any caller releases its results."""
         seen: set[str] = set()
@@ -944,12 +1064,16 @@ class GedcomSearch:
                     seen.add(identifier)
                 if tag == "HEAD":
                     GedcomSearch._check_header(fields)
+                if tag == "FAM" and (members := _family_links(fields, family=True)):
+                    families.families[identifier] = members
                 if tag != "INDI":
                     continue
                 try:
                     candidates, facts = _gedcom_person(fields)
                 except ValueError:
                     continue
+                if links := _family_links(fields, family=False):
+                    families.people[identifier] = position, links
                 yield position, identifier, candidates, facts
         except ValueError:
             if publication:
@@ -978,10 +1102,10 @@ class GedcomSearch:
         if (path is None) != bool(publication) or not (terms or names):
             raise ValidationError(_INVALID)
         digest = sha256(data).hexdigest()
-        hits: list[SearchHit] = []
+        families = _GedcomFamilies()
         positions: list[int] = []
-        for position, identifier, candidates, facts in GedcomSearch._people(
-            data, cancelled, publication
+        for position, _identifier, candidates, _facts in GedcomSearch._people(
+            data, cancelled, families, publication
         ):
             normalised = {normal(candidate) for candidate in candidates}
             if terms:
@@ -990,17 +1114,20 @@ class GedcomSearch:
             elif not normalised.intersection(names):
                 continue
             positions.append(position)
-            if len(hits) < GEDCOM_PAGE_SIZE:
-                hits.append(
-                    _gedcom_hit(
-                        digest, identifier, candidates, facts, publication=publication
-                    )
-                )
         total = len(positions)
+        offsets = families.offsets(cancelled)
+        hits = _gedcom_page(
+            data,
+            digest,
+            tuple(positions[:GEDCOM_PAGE_SIZE]),
+            offsets,
+            cancelled,
+            publication,
+        )
         if path is None or total <= GEDCOM_PAGE_SIZE:
-            return SearchPage(tuple(hits), total, 0, None)
-        index = GedcomIndex(path, digest, tuple(positions))
-        return SearchPage(tuple(hits), total, 0, GEDCOM_PAGE_SIZE, gedcom=index)
+            return SearchPage(hits, total, 0, None)
+        index = GedcomIndex(path, digest, tuple(positions), offsets)
+        return SearchPage(hits, total, 0, GEDCOM_PAGE_SIZE, gedcom=index)
 
     @staticmethod
     def _check_header(fields: _GedcomFields) -> None:
@@ -1035,6 +1162,8 @@ class GedcomBranch:
     dated_offsets: dict[bytes, tuple[int, ...]] = field(
         default_factory=dict, repr=False
     )
+    families: _FamilyOffsets = field(default_factory=dict, repr=False)
+    relative_keys: dict[int, bytes] = field(default_factory=dict, repr=False)
 
     @staticmethod
     def keys(names: tuple[str, ...]) -> set[bytes]:
@@ -1070,9 +1199,13 @@ class GedcomBranch:
         data = _local_snapshot(path, MAX_GEDCOM_BYTES)
         offsets: dict[bytes, list[int]] = {}
         dated: dict[bytes, list[int]] = {}
-        for position, _identifier, names, facts in GedcomSearch._people(
-            data, cancelled
+        families = _GedcomFamilies()
+        relative_keys: dict[int, bytes] = {}
+        for position, identifier, names, facts in GedcomSearch._people(
+            data, cancelled, families
         ):
+            if identifier in families.people:
+                relative_keys[position] = sha256(normal(names[0]).encode()).digest()
             for key in cls.keys(names):
                 offsets.setdefault(key, []).append(position)
             for key in cls.dated_keys(names, facts):
@@ -1082,6 +1215,8 @@ class GedcomBranch:
             sha256(data).hexdigest(),
             {key: tuple(values) for key, values in offsets.items()},
             {key: tuple(values) for key, values in dated.items()},
+            families.offsets(cancelled),
+            relative_keys,
         )
 
     def matches(self, names: tuple[str, ...]) -> bool:
@@ -1092,29 +1227,62 @@ class GedcomBranch:
         """Flag a reason to compare records, not an identity or agreement on all dates."""
         return any(key in self.dated_offsets for key in self.dated_keys(names, facts))
 
+    def relative_matches(
+        self, names: tuple[str, ...], relatives: tuple[tuple[str, str], ...]
+    ) -> Iterator[int]:
+        """Require both names and the relative's role on the same eligible person."""
+        expected = {
+            (family_role(role), sha256(value.encode()).digest())
+            for role, display in relatives
+            if (value := normal(display))
+        }
+        if not expected:
+            return
+        for key in self.keys(names):
+            for position in self.offsets.get(key, ()):
+                if any(
+                    (role, self.relative_keys.get(neighbour)) in expected
+                    for role, neighbour in self.families.get(position, ())
+                ):
+                    yield position
+
     def review(
-        self, names: tuple[str, ...], *, shared_year: tuple[HintFact, ...] | None = None
+        self,
+        names: tuple[str, ...],
+        *,
+        shared_year: tuple[HintFact, ...] | None = None,
+        shared_relative: tuple[tuple[str, str], ...] | None = None,
     ) -> GedcomIndex:
         """Merge alternate-name hits in file order and recheck bytes on every page."""
         if shared_year is not None:
-            dated = {
+            positions = {
                 position
                 for key in self.dated_keys(names, shared_year)
                 for position in self.dated_offsets.get(key, ())
             }
-            if not dated:
+            if not positions:
                 raise ValidationError(
                     _("No shared birth or death year. Review all name matches instead.")
                 )
-            return GedcomIndex(self.path, self.digest, tuple(sorted(dated)))
-        positions = {
-            position
-            for key in self.keys(names)
-            for position in self.offsets.get(key, ())
-        }
+        else:
+            positions = {
+                position
+                for key in self.keys(names)
+                for position in self.offsets.get(key, ())
+            }
+        if shared_relative is not None:
+            positions.intersection_update(self.relative_matches(names, shared_relative))
+            if not positions:
+                raise ValidationError(
+                    _(
+                        "No shared relative name and role. Review all name matches instead."
+                    )
+                )
         if not positions:
             raise ValidationError(_("No matching name. Check the person and file."))
-        return GedcomIndex(self.path, self.digest, tuple(sorted(positions)))
+        return GedcomIndex(
+            self.path, self.digest, tuple(sorted(positions)), self.families
+        )
 
 
 def _publication_person(publication: str, row: dict[str, Any]) -> SearchHit:
