@@ -52,7 +52,7 @@ from gramps.gui.dialog import WarningDialog
 from gramps.gui.fs.session import get_active_session
 from gramps.gui.hintscreening import HintQueue, ReviewPage, queue_state
 from gramps.gui.integrationstatus import linked_familysearch_id
-from gramps.gui.recordsearch import RecordSearch
+from gramps.gui.recordsearch import BranchFile, RecordSearch
 from gramps.gui.recordworkspace import person_avatar, person_evidence, person_lifespan
 from gramps.plugins.view.personworkspace import PersonWorkspaceView, read_record
 
@@ -71,6 +71,7 @@ class FamilyInspector(PersonWorkspaceView):
 
     inspector: Gtk.ScrolledWindow
     chart_sections: tuple[Gtk.Widget, ...]
+    branch_file: BranchFile
     layout_mode: str
     selected_handle: PersonHandle | None
     anchor: PersonHandle | None
@@ -323,6 +324,7 @@ class FamilyInspector(PersonWorkspaceView):
                 self.uistate,
                 person=handle,
                 on_decision=self.read_catalogue_leads,
+                branch=self.branch_file,
             )
             search.set_border_width(0)
             search.get_accessible().set_name(

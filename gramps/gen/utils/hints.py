@@ -194,9 +194,9 @@ def year_interval(date: Date | None) -> tuple[int, int] | None:
     return year, year
 
 
-def local_record(database: Any, person: Person) -> HintRecord:
-    """Read only the person, directly linked relatives and event assertions."""
-    names = tuple(
+def record_names(person: Person) -> tuple[str, ...]:
+    """Collect the same primary and alternate names for charts and reviews."""
+    return tuple(
         sorted(
             {
                 display
@@ -205,6 +205,11 @@ def local_record(database: Any, person: Person) -> HintRecord:
             }
         )
     )
+
+
+def local_record(database: Any, person: Person) -> HintRecord:
+    """Read only the person, directly linked relatives and event assertions."""
+    names = record_names(person)
     facts: list[HintFact] = []
     for reference in person.get_event_ref_list():
         if not reference.ref or not reference.get_role().is_primary():

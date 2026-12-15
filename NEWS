@@ -1,4 +1,9 @@
 Desktop edition 7.0.0 — development update, 15 December 2026
+* feat(charts): Compare the displayed family with a downloaded GEDCOM.
+  Find name matches, review hints or find recorded links without changing
+  the starting person. Review each match before saving a private citation.
+* feat(charts): Trace a selected relative through the recorded links. Fold
+  controls away on small screens and centre search results in the viewport.
 * feat(research): Compare each field across local and online results, keep
   conflicting values visible and filter identical wording without saving.
 * feat(familysearch): Review possible duplicate profiles with separate

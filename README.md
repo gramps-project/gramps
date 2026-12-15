@@ -52,7 +52,14 @@ controls. **Preferences → Appearance** offers two high-contrast palettes,
 text scaling, compact spacing and reduced style transitions. The classic
 workspace remains available.
 
-In **Family tree**, select a card and choose **Records**. The comparison is
+In **Family tree**, choose **Compare tree…** to check a local GEDCOM against
+the people on the chart. On smaller screens open the menu beside **Choose…**.
+Use the arrows to visit exact name matches, then **Review GEDCOM matches**
+in **Records**. The highlighted path starts at the chart root. The card's
+relationship is relative to the Home Person when one is set. A name match
+is neither proof of identity nor a provider's Smart Match. Nothing is uploaded.
+
+For other searches, select a card and choose **Records**. The comparison is
 for that person, not necessarily the Home Person or the centre of the chart.
 Use **Expand person details** for more room, then **Show family tree** to
 return without losing the comparison. Switching cards or leaving the Records
@@ -401,6 +408,9 @@ flowchart TD
         Columns --> Current
         Download[Local GEDCOM] --> Eligible[Check format, restrictions and death date]
         Eligible --> Names[Match selected names or typed fragments locally]
+        Eligible --> Index[Temporary name fingerprints and file positions]
+        Index --> Cards[Flag exact names on this branch]
+        Cards -->|Review selected person| Digest
         Names --> Current
         Names -->|Another page| Digest{Same file fingerprint?}
         Digest -->|Yes| Current

@@ -54,6 +54,7 @@ from gramps.gen.utils.hints import HintHistory, HintSettings, assess_hint
 from gramps.gen.utils.recordsearch import (
     CatalogueKey,
     FreeBMDIndex,
+    GedcomBranch,
     GedcomSearch,
     SearchQuery,
     WikiRelatives,
@@ -233,6 +234,44 @@ def archive_document() -> dict[str, Any]:
 # -------------------------------------------------------------------------
 class RecordContractTest(unittest.TestCase):
     """Ensure catalogue responses cannot invent facts or disclose local metadata."""
+
+    def test_gedcom_branch_respects_file_order_aliases_and_privacy(self) -> None:
+        """Compare names locally without multiplying aliases or exposing skipped rows."""
+        with TemporaryDirectory() as folder:
+            path = Path(folder, "private-filename.ged")
+            header = "0 HEAD\n1 GEDC\n2 VERS 7.0\n"
+            first = (
+                "0 @I1@ INDI\n1 NAME Maë /Fictionalzz/\n1 NAME Other /Name/\n"
+                "1 DEAT\n2 DATE 1910\n"
+            )
+            extra = (
+                "0 @I2@ INDI\n1 NAME Other /Name/\n1 DEAT\n2 DATE 1870\n"
+                "0 @I3@ INDI\n1 NAME Living /Example/\n"
+                "0 @I4@ INDI\n1 NAME Hidden /Sample/\n1 RESN privacy\n1 DEAT\n2 DATE 1900\n"
+            )
+            path.write_text(header + first + extra + "0 TRLR\n", encoding="utf-8-sig")
+            branch = GedcomBranch.load(path, Event())
+            names = ("OTHER    name", "Mae\u0308 Fictionalzz", "other name")
+            self.assertTrue(branch.matches(names))
+            self.assertFalse(branch.matches(("Maë", "Living Example", "Hidden Sample")))
+            self.assertNotIn("private-filename", repr(branch))
+            self.assertNotIn("Fictionalzz", repr(branch.offsets))
+            with self.assertRaises(ValidationError):
+                branch.review(("Other",))
+            index = branch.review(names)
+            page = index.load(0, Event())
+            self.assertEqual(
+                page.hits, GedcomSearch(path, "", names).load(Event()).hits
+            )
+            self.assertEqual(page.total, 2)
+            path.write_text(header + first + first + "0 TRLR\n", encoding="utf-8")
+            with self.assertRaises(ValidationError):
+                index.load(0, Event())
+            with self.assertRaises(ValidationError):
+                GedcomBranch.load(path, Event())
+            path.write_text(header + first, encoding="utf-8")
+            with self.assertRaises(ValidationError):
+                GedcomBranch.load(path, Event())
 
     def test_gedcom_local_projection(self) -> None:
         """Compare names and explicit dates, never inferring restricted facts."""

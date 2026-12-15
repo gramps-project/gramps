@@ -46,7 +46,16 @@ from gramps.gen.config import config
 from gramps.gen.db import DbTxn
 from gramps.gen.db.utils import make_database
 from gramps.gen.dbstate import DbState
-from gramps.gen.lib import Date, Event as LifeEvent, EventRef, EventType, Person
+from gramps.gen.lib import (
+    ChildRef,
+    Date,
+    Event as LifeEvent,
+    EventRef,
+    EventType,
+    Family,
+    Person,
+    Url,
+)
 from gramps.gen.utils.hints import HintFact, HintHistory, HintRecord
 from gramps.gen.utils.recordsearch import (
     FreeBMDIndex,
@@ -340,6 +349,102 @@ class CatalogueTest(unittest.TestCase):
             self.assertNotIn("Back to listings", buttons)
             self.assertEqual(self.database.get_number_of_citations(), 0)
             send.assert_called_once()
+
+    def test_chart_gedcom_scan_and_review_without_network(self) -> None:
+        """Review a parent without changing the starting person or trusting a stale file."""
+        from gramps.plugins.view.familyworkspace import FamilyWorkspaceView
+
+        parent = Person()
+        parent.get_primary_name().set_first_name("River Fictionalzz")
+        link = Url()
+        link.set_path("https://example.invalid/fictional")
+        parent.add_url(link)
+        family = Family()
+        child = ChildRef()
+        child.ref = self.person.handle
+        family.add_child_ref(child)
+        with DbTxn("Fictional branch", self.database) as transaction:
+            self.database.add_person(parent, transaction)
+            family.set_father_handle(parent.handle)
+            self.database.add_family(family, transaction)
+            parent.add_family_handle(family.handle)
+            self.person.add_parent_family_handle(family.handle)
+            self.database.commit_person(parent, transaction)
+            self.database.commit_person(self.person, transaction)
+        chart = object.__new__(FamilyWorkspaceView)
+        chart.dbstate = self.state
+        chart.uistate = self.ui
+        chart.nav_group = 0
+        self.ui.viewmanager.get_views.return_value = []
+        widget = chart.build_widget()
+        self.addCleanup(widget.destroy)
+        chart.goto_handle(self.person.handle)
+        widget.show_all()
+        chart.find_scope.set_active_id("links")
+        self.assertEqual(chart.matches, [parent.handle])
+        chart.find_scope.set_active_id("leads")
+        self.assertFalse(chart.matches)
+        with (
+            TemporaryDirectory() as folder,
+            patch("gramps.gui.recordsearch.search_records") as send,
+        ):
+            path = Path(folder, "fictional.ged")
+            path.write_text(
+                "0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @I9@ INDI\n1 NAME River /Fictionalzz/\n"
+                "1 DEAT\n2 DATE 1888\n0 TRLR\n",
+                encoding="utf-8",
+            )
+            chart.branch_file.start(path)
+            deadline = monotonic() + 5
+            while chart.branch_file.token and monotonic() < deadline:
+                GLib.MainContext.default().iteration(False)
+                sleep(0.002)
+            self.assertIsNotNone(chart.branch_file.index)
+            self.assertEqual(chart.find_scope.get_active_id(), "file")
+            self.assertEqual(chart.matches, [parent.handle])
+            self.assertIn(
+                "GEDCOM name match",
+                chart.person_cards[parent.handle].get_accessible().get_name(),
+            )
+            chart.find_branch.set_text("No such name")
+            self.assertFalse(chart.next_match.get_sensitive())
+            chart.find_branch.set_text("")
+            chart.layout_choice.set_active_id("list")
+            self.assertIn(
+                "GEDCOM name match", chart.list_cards[parent.handle].get_label()
+            )
+            chart.next_match.clicked()
+            self.assertEqual(chart.anchor, self.person.handle)
+            self.assertEqual(chart.selected_handle, parent.handle)
+            self.panel = next(
+                item
+                for item in descendants(chart.inspector)
+                if isinstance(item, RecordSearch)
+            )
+            self.assertTrue(self.panel.file_action.get_visible())
+            self.panel.file_action.clicked()
+            self.wait()
+            assert self.panel.review is not None and self.panel.page is not None
+            self.assertEqual(self.panel.review.handle, parent.handle)
+            self.assertEqual(self.panel.page.total, 1)
+            self.assertFalse(self.panel.consent.get_active())
+            path.write_text("0 HEAD\n0 TRLR\n", encoding="utf-8")
+            self.panel.file_action.clicked()
+            self.wait()
+            self.assertIsNone(self.panel.page)
+            self.assertIsNone(chart.branch_file.index)
+            self.assertFalse(chart.file_matches)
+            self.assertIn("changed", chart.branch_file.status.get_text())
+            chart.branch_file.start(path)
+            pending = chart.branch_file.token
+            assert pending is not None
+            chart.goto_handle(parent.handle)
+            self.assertTrue(pending.is_set())
+            chart.branch_file.finish(pending, None, "late result")
+            self.assertFalse(chart.branch_file.status.get_visible())
+            self.assertIsNone(chart.branch_file.index)
+            send.assert_not_called()
+            self.assertEqual(self.database.get_number_of_citations(), 0)
 
     def test_chart_review_follows_the_inspected_person_not_the_active_person(
         self,

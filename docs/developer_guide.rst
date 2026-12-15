@@ -328,6 +328,20 @@ rechecks the selected person and tree revision before any decision or write.
 The preview is independent of the full GEDCOM importer. No media, note,
 source, relationship pointer or external URL is resolved.
 
+``GedcomBranch.load(path, cancelled)`` shares the same complete-file reader
+and eligibility rules. A bounded worker builds an in-memory mapping of
+normalised name digests to character offsets. The GTK thread checks the
+displayed people's names against it. No database object is given to the
+worker. The index contains a local path and potentially identifying digests;
+do not serialise it, log it or include it in task state. Changing the branch,
+leaving the view or clearing the file retires the worker and comparison.
+
+``GedcomBranch.review(names)`` combines exact primary and alternative name
+matches in file order and deduplicates offsets. The resulting ``GedcomIndex``
+checks the selected file's digest on the first page as well as subsequent
+pages. The chart's count is of displayed people, not of candidate records.
+An independently entered provider search is not a branch-file comparison.
+
 The reader accepts a single regular UTF-8 file (optional BOM) up to 8 MiB,
 250,000 lines, 8,192 characters per line and 4,096 subordinate lines per
 header or individual. Require a 5.5.1 header with UTF-8 declared or a 7.0

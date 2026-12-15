@@ -876,22 +876,11 @@ class GedcomSearch:
         return self.project(data, terms, names, cancelled, path=self.path)
 
     @staticmethod
-    def project(
-        data: bytes,
-        terms: list[str],
-        names: set[str],
-        cancelled: Event,
-        *,
-        path: Path | None = None,
-        publication: str = "",
-    ) -> SearchPage:
-        """Project one complete snapshot without retaining downloaded tree bytes."""
-        if (path is None) != bool(publication) or not (terms or names):
-            raise ValidationError(_INVALID)
-        digest = sha256(data).hexdigest()
-        hits: list[SearchHit] = []
+    def _people(
+        data: bytes, cancelled: Event, publication: str = ""
+    ) -> Iterator[tuple[int, str, tuple[str, ...], tuple[HintFact, ...]]]:
+        """Screen the entire file before any caller releases its results."""
         seen: set[str] = set()
-        positions: list[int] = []
         try:
             stream = StringIO(data.decode("utf-8-sig"), newline=None)
             for position, tag, identifier, fields in _gedcom_records(stream, cancelled):
@@ -907,25 +896,7 @@ class GedcomSearch:
                     candidates, facts = _gedcom_person(fields)
                 except ValueError:
                     continue
-                normalised = {normal(candidate) for candidate in candidates}
-                if terms:
-                    if not any(
-                        all(term in name for term in terms) for name in normalised
-                    ):
-                        continue
-                elif not normalised.intersection(names):
-                    continue
-                positions.append(position)
-                if len(hits) < GEDCOM_PAGE_SIZE:
-                    hits.append(
-                        _gedcom_hit(
-                            digest,
-                            identifier,
-                            candidates,
-                            facts,
-                            publication=publication,
-                        )
-                    )
+                yield position, identifier, candidates, facts
         except ValueError:
             if publication:
                 raise ValidationError(
@@ -938,6 +909,39 @@ class GedcomSearch:
                     "Cannot preview this file. Choose a complete UTF-8 GEDCOM 5.5.1 or 7 file with unique record IDs. Use Import in an empty tree for other formats or larger records."
                 )
             ) from None
+
+    @staticmethod
+    def project(
+        data: bytes,
+        terms: list[str],
+        names: set[str],
+        cancelled: Event,
+        *,
+        path: Path | None = None,
+        publication: str = "",
+    ) -> SearchPage:
+        """Project one complete snapshot without retaining downloaded tree bytes."""
+        if (path is None) != bool(publication) or not (terms or names):
+            raise ValidationError(_INVALID)
+        digest = sha256(data).hexdigest()
+        hits: list[SearchHit] = []
+        positions: list[int] = []
+        for position, identifier, candidates, facts in GedcomSearch._people(
+            data, cancelled, publication
+        ):
+            normalised = {normal(candidate) for candidate in candidates}
+            if terms:
+                if not any(all(term in name for term in terms) for name in normalised):
+                    continue
+            elif not normalised.intersection(names):
+                continue
+            positions.append(position)
+            if len(hits) < GEDCOM_PAGE_SIZE:
+                hits.append(
+                    _gedcom_hit(
+                        digest, identifier, candidates, facts, publication=publication
+                    )
+                )
         total = len(positions)
         if path is None or total <= GEDCOM_PAGE_SIZE:
             return SearchPage(tuple(hits), total, 0, None)
@@ -965,6 +969,57 @@ class GedcomSearch:
         ):
             return
         raise ValueError
+
+
+@dataclass(frozen=True)
+class GedcomBranch:
+    """An in-memory name index for one user-selected, screened GEDCOM snapshot."""
+
+    path: Path = field(repr=False)
+    digest: str = field(repr=False)
+    offsets: dict[bytes, tuple[int, ...]] = field(repr=False)
+
+    @staticmethod
+    def keys(names: tuple[str, ...]) -> set[bytes]:
+        """Index exact names, not substrings, blank names or inferred identities."""
+        return {
+            sha256(value.encode("utf-8")).digest()
+            for name in names
+            if (value := normal(name))
+        }
+
+    @classmethod
+    def load(cls, path: Path, cancelled: Event) -> GedcomBranch:
+        """Read each eligible record once without sending local names to a worker."""
+        if cancelled.is_set():
+            raise ValidationError(_("Search cancelled."))
+        data = _local_snapshot(path, MAX_GEDCOM_BYTES)
+        offsets: dict[bytes, list[int]] = {}
+        for position, _identifier, names, _facts in GedcomSearch._people(
+            data, cancelled
+        ):
+            for key in cls.keys(names):
+                offsets.setdefault(key, []).append(position)
+        return cls(
+            path,
+            sha256(data).hexdigest(),
+            {key: tuple(values) for key, values in offsets.items()},
+        )
+
+    def matches(self, names: tuple[str, ...]) -> bool:
+        """Test membership without materialising a list for every namesake."""
+        return any(key in self.offsets for key in self.keys(names))
+
+    def review(self, names: tuple[str, ...]) -> GedcomIndex:
+        """Merge alternate-name hits in file order and recheck bytes on every page."""
+        positions = {
+            position
+            for key in self.keys(names)
+            for position in self.offsets.get(key, ())
+        }
+        if not positions:
+            raise ValidationError(_("No matching name. Check the person and file."))
+        return GedcomIndex(self.path, self.digest, tuple(sorted(positions)))
 
 
 def _publication_person(publication: str, row: dict[str, Any]) -> SearchHit:

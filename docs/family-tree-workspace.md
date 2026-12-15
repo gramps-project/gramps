@@ -11,17 +11,41 @@ Search the displayed generations by name or ID. Press Enter for the next
 match, Ctrl+Shift+G for the previous match, or use the arrow buttons.
 The match number follows your selection. Changing the generation limit also
 changes which people can be found. At larger text sizes the search moves
-below the branch title. Zoom in for additional card detail. A local review
-lead is not
-a provider match, and the lack of a badge does not mean no evidence exists.
+below the branch title. On narrow windows use the menu beside **Choose…**
+to show the chart controls. Zoom in for additional card detail. Choose
+**Hints and reviews** to step through pending reviews, or **Recorded links**
+to locate stored web or FamilySearch links. These filters leave other people
+on the chart. The lack of a badge does not mean no evidence exists.
 The list includes the recorded relationship types. Dashed parent links indicate
 a relationship other than recorded birth, including an unspecified relationship.
 
 Select a person with the pointer or focus their card and press Space. The
 details panel follows your selection; the starting person stays in place.
+The heavier line and the **Family path** text trace one shortest recorded
+route from the starting person. Other links remain visible. This route
+need not be the only relationship or a birth relationship.
 **Explore this branch** makes the selection the new starting person. **Charts**
 opens the other installed charts and chart settings. **Fit** adjusts the scale
 when space changes; use the zoom controls for a fixed scale.
+
+## Compare a downloaded tree without importing it
+
+1. Choose **Compare tree…** and select an authorised local UTF-8 GEDCOM
+   5.5.1 or 7.0 file up to 8 MiB. Nothing is sent to a website. Gramps
+   skips restricted or ambiguous entries and requires an explicit past
+   death date in the file. No media or external links are opened.
+2. **GEDCOM matches** finds people on the displayed branch whose primary
+   or alternative name matches an eligible name in the file. Case and
+   spacing do not matter. A badge counts a person once, not the number
+   of records. Clear the search box to see every matching person.
+3. Use the arrow buttons to select a person, then **Review GEDCOM matches**
+   in **Records**. Compare dates, places and sources before deciding.
+   Namesakes can be unrelated. These are local suggestions, not private
+   website hints or Smart Matches. No decision merges people automatically.
+4. Use the close button next to the count to clear the comparison. Leaving
+   the chart or changing the starting person also releases the file index.
+   If the file changes, select it again. Clearing the comparison does not
+   remove citations or review decisions you have already saved.
 
 In **Details**, edit given names and choose **Save name**. Switching cards keeps
 an unsaved name draft for that person while this tree is open. **Discard** loads

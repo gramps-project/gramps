@@ -45,6 +45,8 @@ from gramps.gen.fs import lifecycle
 from gramps.gen.fs.utils import get_fsftid
 from gramps.gen.relationship import get_relationship_calculator
 from gramps.gen.types import FamilyHandle, PersonHandle
+from gramps.gen.utils.hints import record_names
+from gramps.gui.recordsearch import BranchFile
 from gramps.gui.recordworkspace import (
     family_union_text,
     person_avatar,
@@ -70,6 +72,7 @@ class FamilyGraph:
     rows: dict[int, list[PersonHandle]] = field(default_factory=dict)
     qualifiers: dict[PersonHandle, str] = field(default_factory=dict)
     paths: dict[PersonHandle, str] = field(default_factory=dict)
+    towards_anchor: dict[PersonHandle, PersonHandle] = field(default_factory=dict)
     edges: list[tuple[PersonHandle, PersonHandle, str]] = field(default_factory=list)
     unions: dict[FamilyHandle, tuple[PersonHandle, PersonHandle]] = field(
         default_factory=dict
@@ -77,6 +80,17 @@ class FamilyGraph:
     lineages: dict[tuple[FamilyHandle, PersonHandle, str], list[PersonHandle]] = field(
         default_factory=dict
     )
+
+    def trail(self, handle: PersonHandle | None) -> list[PersonHandle]:
+        """Return one shortest recorded route, without expanding shared ancestors twice."""
+        if handle is None:
+            return []
+        route = [handle]
+        while handle in self.towards_anchor:
+            handle = self.towards_anchor[handle]
+            route.append(handle)
+        route.reverse()
+        return route
 
 
 def family_graph(
@@ -134,6 +148,7 @@ def family_graph(
                     ).append(parent_handle)
                     if parent_handle not in visited:
                         visited.add(parent_handle)
+                        graph.towards_anchor[parent_handle] = child.handle
                         side = (
                             "f" if parent_handle == family.get_father_handle() else "m"
                         )
@@ -170,6 +185,7 @@ def family_graph(
                 database, "Person", partner_handle
             ):
                 visited.add(partner_handle)
+                graph.towards_anchor[partner_handle] = handle
                 graph.rows[0].append(partner_handle)
             if partner_handle != handle:
                 graph.edges.append(
@@ -180,6 +196,7 @@ def family_graph(
                 continue
             if ref.ref not in visited:
                 visited.add(ref.ref)
+                graph.towards_anchor[ref.ref] = handle
                 relation = (
                     ref.get_father_relation()
                     if handle == family.get_father_handle()
@@ -280,12 +297,17 @@ class FamilyWorkspaceView(FamilyInspector):
         self.review_idle = 0
         self.centre_idle = 0
         self.match_idle = 0
+        self.controls_idle = 0
+        self.compact_controls = False
         self.review_observer = lifecycle.observe(self.cb_queue_changed)
         self.inspector_tab = "details"
         self.graph = FamilyGraph()
         self.positions: dict[PersonHandle, tuple[int, int, int, int]] = {}
         self.list_cards: dict[PersonHandle, Gtk.Button] = {}
         self.branch_index: dict[PersonHandle, str] = {}
+        self.chart_names: dict[PersonHandle, str] = {}
+        self.file_matches: set[PersonHandle] = set()
+        self.linked_people: set[PersonHandle] = set()
         self.matches: list[PersonHandle] = []
         self.person_cards: dict[PersonHandle, Gtk.Button] = {}
         self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -394,12 +416,19 @@ class FamilyWorkspaceView(FamilyInspector):
         self.layout_choice.get_accessible().set_name(_("Family tree layout"))
         self.layout_signal = self.layout_choice.connect("changed", self.cb_layout)
         toolbar.insert(self.layout_choice, 0)
+        self.branch_file = BranchFile()
+        self.branch_file.set_sensitive(False)
+        self.branch_file_signal = self.branch_file.connect(
+            "index-changed", self.cb_branch_file
+        )
+        toolbar.insert(self.branch_file, 2)
         # Keep less frequent commands in Charts. Person actions belong to
         # the inspected person, never ambiguously to the branch behind them.
         for child in toolbar.get_children():
             child.set_can_focus(False)
         heading = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        heading.connect("size-allocate", cb_workspace_pair, 720)
+        heading.connect("size-allocate", cb_workspace_pair, 1000)
+        heading.connect("size-allocate", self.cb_heading_size)
         heading.set_border_width(10)
         heading.get_style_context().add_class("gramps-branch-heading")
         identity = Gtk.Box(spacing=12)
@@ -414,7 +443,23 @@ class FamilyWorkspaceView(FamilyInspector):
         titles.pack_start(self.branch_title, False, False, 0)
         titles.pack_start(self.branch_caption, False, False, 0)
         identity.pack_start(titles, True, True, 0)
+        self.controls_toggle = Gtk.ToggleButton()
+        self.controls_toggle.set_image(
+            Gtk.Image.new_from_icon_name("open-menu-symbolic", Gtk.IconSize.BUTTON)
+        )
+        self.controls_toggle.set_always_show_image(True)
+        self.controls_toggle.set_size_request(44, 44)
+        self.controls_toggle.set_valign(Gtk.Align.CENTER)
+        self.controls_toggle.set_tooltip_text(_("Chart controls and tree comparison"))
+        self.controls_toggle.get_accessible().set_name(
+            self.controls_toggle.get_tooltip_text()
+        )
+        self.controls_toggle.set_no_show_all(True)
+        self.controls_toggle.connect("toggled", self.cb_controls)
+        identity.pack_end(self.controls_toggle, False, False, 0)
         choose = Gtk.Button(label=_("Choose person…"))
+        choose.set_size_request(-1, 44)
+        self.choose_anchor = choose
         choose.get_child().set_ellipsize(Pango.EllipsizeMode.END)
         choose.set_tooltip_text(_("Choose the starting person"))
         choose.set_valign(Gtk.Align.CENTER)
@@ -422,6 +467,25 @@ class FamilyWorkspaceView(FamilyInspector):
         identity.pack_end(choose, False, False, 0)
         heading.pack_start(identity, True, True, 0)
         search = Gtk.Box(spacing=6)
+        self.find_scope = Gtk.ComboBoxText()
+        for key, title in (
+            ("all", _("Everyone")),
+            ("leads", _("Hints and reviews")),
+            ("file", _("GEDCOM matches")),
+            ("links", _("Recorded links")),
+        ):
+            self.find_scope.append(key, title)
+        self.find_scope.set_active_id("all")
+        self.find_scope.get_accessible().set_name(_("Find on this chart"))
+        self.find_scope.set_tooltip_text(
+            _("Narrow the search without hiding people or changing the tree.")
+        )
+        self.find_scope.connect("changed", self.cb_find_scope)
+        self.find_scope.set_valign(Gtk.Align.CENTER)
+        search_group = Gtk.Box(spacing=6)
+        self.search_group = search_group
+        search_group.pack_start(self.find_scope, False, False, 0)
+        search_group.pack_start(search, True, True, 0)
         self.find_branch = Gtk.SearchEntry()
         self.find_branch.set_width_chars(10)
         self.find_branch.set_max_width_chars(16)
@@ -449,16 +513,26 @@ class FamilyWorkspaceView(FamilyInspector):
             button.set_tooltip_text(title)
             button.get_accessible().set_name(title)
             button.set_valign(Gtk.Align.CENTER)
+            button.set_size_request(44, 44)
             button.set_sensitive(False)
             button.connect("clicked", self.cb_next_match, step)
             search.pack_start(button, False, False, 0)
-        heading.pack_start(search, False, False, 0)
+        heading.pack_start(search_group, False, False, 0)
         self.content.pack_start(heading, False, False, 0)
-        self.content.pack_start(toolbar, False, False, 0)
+        self.controls = Gtk.Revealer()
+        self.controls.set_transition_type(Gtk.RevealerTransitionType.NONE)
+        self.controls.add(toolbar)
+        self.controls.set_reveal_child(True)
+        self.content.pack_start(self.controls, False, False, 0)
+        notice = Gtk.Box(spacing=4)
+        notice.pack_start(self.branch_file.status, True, True, 0)
+        notice.pack_end(self.branch_file.clear, False, False, 0)
+        self.content.pack_start(notice, False, False, 0)
         self.scroll = Gtk.ScrolledWindow()
         self.scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         self.scroll.connect("size-allocate", self.cb_viewport_size)
         self.content.connect("destroy", self.cb_chart_destroyed)
+        self.content.connect("unmap", self.cb_leave_chart)
         self.canvas = Gtk.Layout()
         self.canvas.get_style_context().add_class("gramps-family-canvas")
         self.scroll.add(self.canvas)
@@ -483,24 +557,93 @@ class FamilyWorkspaceView(FamilyInspector):
         self.panes.connect("size-allocate", self.cb_pane_size)
         self.content.pack_start(self.panes, True, True, 0)
         self.summary = Gtk.Label(xalign=0)
-        self.summary.set_line_wrap(True)
+        self.summary.set_ellipsize(Pango.EllipsizeMode.END)
         self.summary.set_margin_start(12)
         self.summary.get_style_context().add_class("gramps-caption")
         self.summary.set_margin_top(4)
         self.summary.set_margin_bottom(6)
         self.content.pack_start(self.summary, False, False, 0)
-        self.chart_sections = (heading, toolbar, self.chart_stack, self.summary)
+        self.chart_sections = (
+            heading,
+            self.controls,
+            notice,
+            self.chart_stack,
+            self.summary,
+        )
         return self.content
+
+    def cb_heading_size(self, heading: Gtk.Box, allocation: Any) -> None:
+        """Measure the full header before choosing a compact control layout."""
+        if allocation.width > 1 and not self.controls_idle:
+            self.controls_idle = GLib.idle_add(self.cb_reflow_controls, heading)
+
+    def cb_reflow_controls(self, heading: Gtk.Box) -> bool:
+        """Keep space for the chart and its inspector even with enlarged text."""
+        self.controls_idle = 0
+        width = heading.get_allocated_width()
+        scale = config.get("interface.workspace-text-scale")
+        compact = width * 125 < 940 * scale
+        stacked = width * 125 < 500 * scale
+        self.search_group.set_orientation(
+            Gtk.Orientation.VERTICAL if stacked else Gtk.Orientation.HORIZONTAL
+        )
+        self.controls_toggle.set_visible(compact)
+        if self.compact_controls != compact:
+            self.compact_controls = compact
+            self.controls.set_reveal_child(
+                not compact or self.controls_toggle.get_active()
+            )
+        title = _("Choose person…")
+        caption = _("Choose…") if stacked else title
+        if self.choose_anchor.get_label() != caption:
+            self.choose_anchor.set_label(caption)
+        self.choose_anchor.get_accessible().set_name(title)
+        return GLib.SOURCE_REMOVE
+
+    def cb_controls(self, button: Gtk.ToggleButton) -> None:
+        """Expose the complete chart toolbar on narrow windows, without animation."""
+        self.controls.set_reveal_child(not self.compact_controls or button.get_active())
+
+    def cb_leave_chart(self, widget: Gtk.Widget) -> None:
+        """Discard file references and outstanding reads when leaving the view."""
+        self.branch_file.reset()
+
+    def cb_branch_file(self, branch: BranchFile) -> None:
+        """Show the results in place, preserving the anchor and record selection."""
+        if not branch.index:
+            self.file_matches.clear()
+        if self.chart_database is not self.dbstate.db or not self.anchor:
+            return
+        self.render_graph()
+        if self.layout_mode == "list":
+            self.render_text()
+        if branch.index:
+            self.find_scope.set_active_id("file")
+            if self.compact_controls:
+                self.controls_toggle.set_active(False)
+        elif self.find_scope.get_active_id() == "file":
+            self.find_scope.set_active_id("all")
+
+    def cb_find_scope(self, choice: Gtk.ComboBoxText) -> None:
+        """Refresh search navigation without changing the record being inspected."""
+        self.cb_find_branch(self.find_branch)
 
     def cb_find_branch(self, entry: Gtk.SearchEntry) -> None:
         """Search only the visible generation set, without changing the branch."""
         words = entry.get_text().casefold().split()
+        scope = self.find_scope.get_active_id()
+        eligible = {
+            "leads": self.lead_handles | self.deferred_handles,
+            "file": self.file_matches,
+            "links": self.linked_people,
+        }.get(scope)
         self.matches = []
-        if words:
+        if words or eligible is not None:
             self.matches = [
                 handle
                 for handle, text in self.branch_index.items()
-                if all(word in text for word in words)
+                if (eligible is None or handle in eligible)
+                and all(word in text for word in words)
             ]
         self.previous_match.set_sensitive(bool(self.matches))
         self.next_match.set_sensitive(bool(self.matches))
@@ -509,7 +652,38 @@ class FamilyWorkspaceView(FamilyInspector):
     def mark_selection(self, previous: PersonHandle | None) -> None:
         """Keep the search position in sync with card and list selection."""
         super().mark_selection(previous)
+        self.highlight_trail(previous)
         self.update_branch_caption()
+
+    def highlight_trail(self, previous: PersonHandle | None = None) -> None:
+        """Distinguish the route to the inspected person from other recorded links."""
+        for handle in self.graph.trail(previous):
+            if handle in self.person_cards:
+                self.person_cards[handle].get_style_context().remove_class(
+                    "gramps-tree-trail"
+                )
+        route = self.graph.trail(self.selected_handle)
+        for handle in route[1:-1]:
+            if handle in self.person_cards:
+                self.person_cards[handle].get_style_context().add_class(
+                    "gramps-tree-trail"
+                )
+        names = [
+            self.chart_names[handle] for handle in route if handle in self.chart_names
+        ]
+        if len(names) > 1:
+            text = _("Family path: %s") % " → ".join(names)
+        else:
+            count = len(self.person_cards)
+            text = (
+                ngettext("%d person", "%d people", count) % count
+                + " · "
+                + _("Dashed lines: other or unspecified parent relationships")
+            )
+        self.summary.set_text(text)
+        self.summary.set_tooltip_text(text)
+        self.summary.get_accessible().set_name(text)
+        self.canvas.queue_draw()
 
     def update_branch_caption(self) -> None:
         """Report the selection relative to this chart, not a provider search."""
@@ -518,7 +692,12 @@ class FamilyWorkspaceView(FamilyInspector):
                 "number": self.matches.index(self.selected_handle) + 1,
                 "total": len(self.matches),
             }
-        elif self.find_branch.get_text().strip():
+        elif self.find_scope.get_active_id() == "file" and not self.branch_file.index:
+            caption = _("Choose Compare tree to find names in a GEDCOM file.")
+        elif (
+            self.find_branch.get_text().strip()
+            or self.find_scope.get_active_id() != "all"
+        ):
             count = len(self.matches)
             caption = (
                 ngettext("%d match on this chart", "%d matches on this chart", count)
@@ -549,6 +728,11 @@ class FamilyWorkspaceView(FamilyInspector):
         handle = self.matches[index % len(self.matches)]
         if handle not in self.positions:
             return
+        scope = self.find_scope.get_active_id()
+        if scope == "file":
+            self.inspector_tab = "records"
+        elif scope == "leads":
+            self.inspector_tab = "leads"
         self.cb_person_link(None, handle)
         if self.layout_mode == "list":
             card = self.list_cards.get(handle)
@@ -604,6 +788,11 @@ class FamilyWorkspaceView(FamilyInspector):
         self.roles.clear()
         person = read_record(database, "Person", handle)
         new_branch = self.chart_database is not self.dbstate.db or self.anchor != handle
+        if new_branch or person is None:
+            with self.branch_file.handler_block(self.branch_file_signal):
+                self.branch_file.reset()
+            self.find_scope.set_active_id("all")
+        self.branch_file.set_sensitive(person is not None)
         if self.chart_database is not self.dbstate.db or person is None:
             self.name_drafts.clear()
             self.branch_index.clear()
@@ -696,17 +885,29 @@ class FamilyWorkspaceView(FamilyInspector):
         self.roles[handle] = role
         return role
 
-    def research_labels(self, person: Person) -> list[str]:
-        """Separate recorded links from visible, unverified review suggestions."""
+    def pending_labels(self, person: Person) -> list[str]:
+        """Distinguish file name matches from account hints and local reminders."""
         labels = sorted(self.lead_labels.get(person.handle, set()))
         if person.handle in self.deferred_handles:
             labels.append(_("Deferred record review"))
+        if person.handle in getattr(self, "file_matches", ()):
+            labels.append(_("GEDCOM name match"))
+        return labels
+
+    @staticmethod
+    def link_labels(person: Person) -> list[str]:
+        """Report recorded links without implying that they are suggestions."""
+        labels = []
         if get_fsftid(person):
             labels.append(_("FamilySearch linked"))
         if person.get_url_list():
             count = len(person.get_url_list())
             labels.append(ngettext("%d web link", "%d web links", count) % count)
         return labels
+
+    def research_labels(self, person: Person) -> list[str]:
+        """Keep the list and the chart in the same reading order."""
+        return self.pending_labels(person) + self.link_labels(person)
 
     def render_text(self) -> None:
         """Expose every drawn relationship in reading order, including its saved type."""
@@ -746,7 +947,11 @@ class FamilyWorkspaceView(FamilyInspector):
                 self.list_cards[handle] = link
                 if self.selected_handle == handle:
                     link.get_style_context().add_class("gramps-tree-selected")
-                link.set_halign(Gtk.Align.START)
+                caption = link.get_child()
+                caption.set_line_wrap(True)
+                caption.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+                caption.set_xalign(0)
+                link.set_size_request(-1, 44)
                 link.connect("clicked", self.cb_person_link, handle)
                 group.pack_start(link, False, False, 0)
                 group.pack_start(
@@ -813,7 +1018,7 @@ class FamilyWorkspaceView(FamilyInspector):
     def cb_reveal_anchor(self) -> bool:
         """Scroll to the anchor once GTK has measured the new canvas."""
         self.centre_idle = 0
-        self.reveal_card(self.anchor)
+        self.reveal_card(self.selected_handle or self.anchor)
         return False
 
     def reveal_card(self, handle: PersonHandle | None) -> None:
@@ -825,7 +1030,9 @@ class FamilyWorkspaceView(FamilyInspector):
                 (self.scroll.get_hadjustment(), x, w),
                 (self.scroll.get_vadjustment(), y, h),
             ):
-                adjustment.clamp_page(start, start + size)
+                page = adjustment.get_page_size()
+                if page > 0:
+                    adjustment.set_value(start - max(0, (page - size) / 2))
 
     def render_graph(self) -> None:
         """Size cards and connection hit areas together at the selected zoom."""
@@ -835,11 +1042,17 @@ class FamilyWorkspaceView(FamilyInspector):
             child.destroy()
         self.positions.clear()
         self.branch_index.clear()
+        self.chart_names.clear()
+        self.file_matches.clear()
+        self.linked_people.clear()
         self.person_cards = {}
         widths = [len(row) for row in self.graph.rows.values()]
         if not widths:
             self.cb_find_branch(self.find_branch)
-            self.summary.set_text(_("Choose a person to explore their family."))
+            message = _("Choose a person to explore their family.")
+            self.summary.set_text(message)
+            self.summary.set_tooltip_text(message)
+            self.summary.get_accessible().set_name(message)
             self.canvas.set_size(1, 1)
             self.queue_card_focus_restore()
             return
@@ -866,6 +1079,12 @@ class FamilyWorkspaceView(FamilyInspector):
             for handle in row:
                 person = read_record(self.dbstate.db, "Person", handle)
                 if person:
+                    if get_fsftid(person) or person.get_url_list():
+                        self.linked_people.add(handle)
+                    if self.branch_file.index and self.branch_file.index.matches(
+                        record_names(person)
+                    ):
+                        self.file_matches.add(handle)
                     card = self.person_card(
                         person,
                         card_width,
@@ -874,12 +1093,25 @@ class FamilyWorkspaceView(FamilyInspector):
                     )
                     cards[handle] = card
                     identifier = person.get_gramps_id() or ""
+                    self.chart_names[handle] = name_displayer.display(person)
                     self.branch_index[handle] = (
-                        f"{name_displayer.display(person)} {identifier}".casefold()
+                        f"{self.chart_names[handle]} {identifier}".casefold()
                     )
                     self.canvas.put(card, 0, 0)
                     card.show_all()
                     card_width = max(card_width, card.get_preferred_width()[0])
+        if self.branch_file.index:
+            count = len(self.file_matches)
+            self.branch_file.status.set_text(
+                ngettext(
+                    "%d GEDCOM name match · Review in Records",
+                    "%d GEDCOM name matches · Review in Records",
+                    count,
+                )
+                % count
+                if count
+                else _("No exact names found in eligible GEDCOM records.")
+            )
         self.cb_find_branch(self.find_branch)
         if not cards:
             self.canvas.set_size(1, 1)
@@ -941,22 +1173,11 @@ class FamilyWorkspaceView(FamilyInspector):
                 self.canvas.put(label, x, y)
         self.canvas.show_all()
         self.person_cards = cards
+        self.highlight_trail()
         self.queue_card_focus_restore()
         with self.zoom_choice.handler_block(self.zoom_choice_signal):
             self.zoom_choice.set_active(-1)
             self.zoom_label.set_text("%d%%" % round(self.zoom * 100))
-        root = read_record(self.dbstate.db, "Person", self.anchor)
-        if root:
-            self.summary.set_text(
-                _(
-                    "Branch: %(name)s   ·   %(people)s   ·   Dashed lines: other or unspecified parent relationships"
-                )
-                % {
-                    "name": name_displayer.display(root),
-                    "people": ngettext("%d person", "%d people", len(cards))
-                    % len(cards),
-                }
-            )
 
     def preserve_card_focus(self) -> None:
         """Remember a focused person card without taking focus from other controls."""
@@ -1067,13 +1288,11 @@ class FamilyWorkspaceView(FamilyInspector):
                     place_label.get_style_context().add_class("gramps-caption")
                     place_label.set_max_width_chars(24)
                     detail.pack_start(place_label, False, False, 0)
-        labels = self.research_labels(person)
-        for label in labels:
+        pending = self.pending_labels(person)
+        labels = pending + self.link_labels(person)
+        for index, label in enumerate(labels):
             evidence = self.text(label, "gramps-tree-evidence")
-            if (
-                person.handle in self.lead_handles
-                or person.handle in self.deferred_handles
-            ):
+            if index < len(pending):
                 evidence.get_style_context().add_class("gramps-tree-lead")
             detail.pack_start(evidence, False, False, 0)
         if self.zoom >= 1.2 or (self.zoom >= 0.8 and generation >= -1):
@@ -1113,7 +1332,17 @@ class FamilyWorkspaceView(FamilyInspector):
                 context.rectangle(column, row, 1.4, 1.4)
         context.fill()
         context.set_source_rgba(colour.red, colour.green, colour.blue, 0.68)
-        context.set_line_width(1.6)
+        route = self.graph.trail(self.selected_handle)
+        highlighted = set(zip(route, route[1:]))
+
+        def set_link(first: PersonHandle, second: PersonHandle) -> None:
+            """Preserve dash semantics and distinguish the route by width too."""
+            active = (first, second) in highlighted or (second, first) in highlighted
+            context.set_line_width(4 if active else 1.6)
+            context.set_source_rgba(
+                colour.red, colour.green, colour.blue, 1 if active else 0.68
+            )
+
         for source, target in self.graph.unions.values():
             if (
                 source not in self.positions
@@ -1123,6 +1352,7 @@ class FamilyWorkspaceView(FamilyInspector):
                 continue
             sx, sy, sw, sh = self.positions[source]
             tx, ty, tw, th = self.positions[target]
+            set_link(source, target)
             context.set_dash([])
             context.move_to(sx + sw / 2, sy + sh / 2)
             context.line_to(tx + tw / 2, ty + th / 2)
@@ -1137,6 +1367,7 @@ class FamilyWorkspaceView(FamilyInspector):
             for parent in dict.fromkeys(handles):
                 if parent == child or parent not in self.positions:
                     continue
+                set_link(parent, child)
                 px, py, pw, ph = self.positions[parent]
                 if self.layout_mode in {"vertical", "down"}:
                     x1, x2 = px + pw / 2, cx + cw / 2
@@ -1310,8 +1541,15 @@ class FamilyWorkspaceView(FamilyInspector):
     def cb_chart_destroyed(self, widget: Gtk.Widget) -> None:
         """Cancel a deferred fit before chart widgets are released."""
         self.cancel_chart_leads()
+        with self.branch_file.handler_block(self.branch_file_signal):
+            self.branch_file.reset()
         lifecycle.unobserve(self.review_observer)
-        for source in (self.review_idle, self.centre_idle, self.match_idle):
+        for source in (
+            self.review_idle,
+            self.centre_idle,
+            self.match_idle,
+            self.controls_idle,
+        ):
             if source:
                 GLib.source_remove(source)
         self.name_drafts.clear()

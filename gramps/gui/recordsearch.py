@@ -55,6 +55,7 @@ from gramps.gen.utils.hints import (
     HintSettings,
     assess_hint,
     order_hints,
+    record_names,
     visible_hint,
 )
 from gramps.gen.utils.recordsearch import (
@@ -63,6 +64,7 @@ from gramps.gen.utils.recordsearch import (
     PAGE_SIZE,
     CatalogueKey,
     FreeBMDIndex,
+    GedcomBranch,
     GedcomIndex,
     GedcomSearch,
     SearchHit,
@@ -341,6 +343,33 @@ def _clear(container: Gtk.Container) -> None:
         child.destroy()
 
 
+def _file_dialog(parent: Gtk.Widget, gedcom: bool) -> Gtk.FileChooserDialog:
+    """Use the same local-only picker for one record and the current branch."""
+    chooser = Gtk.FileChooserDialog(
+        title=_("Choose GEDCOM file") if gedcom else _("Choose FreeBMD results"),
+        transient_for=parent if isinstance(parent, Gtk.Window) else None,
+        action=Gtk.FileChooserAction.OPEN,
+        modal=True,
+    )
+    chooser.set_local_only(True)
+    chooser.add_buttons(
+        _("_Cancel"), Gtk.ResponseType.CANCEL, _("_Open"), Gtk.ResponseType.OK
+    )
+    formats = Gtk.FileFilter()
+    formats.set_name(
+        _("GEDCOM files") if gedcom else _("CSV and tab-separated results")
+    )
+    patterns = (
+        ("*.ged", "*.GED", "*.gedcom", "*.GEDCOM")
+        if gedcom
+        else ("*.csv", "*.CSV", "*.tsv", "*.TSV", "*.txt", "*.TXT")
+    )
+    for pattern in patterns:
+        formats.add_pattern(pattern)
+    chooser.add_filter(formats)
+    return chooser
+
+
 def _fetch(
     target: ReferenceType[RecordSearch],
     token: Event,
@@ -393,6 +422,138 @@ def _deliver(
     return False
 
 
+class BranchFile(Gtk.Box):
+    """Keep a cancellable local comparison scoped to the displayed branch."""
+
+    __gsignals__ = {"index-changed": (GObject.SignalFlags.RUN_LAST, None, ())}
+
+    def __init__(self) -> None:
+        """Offer a local file only on explicit request."""
+        super().__init__(spacing=4)
+        self.index: GedcomBranch | None = None
+        self.chooser: Gtk.FileChooserDialog | None = None
+        self.token: Event | None = None
+        self.choose = _button(_("Compare tree…"), self.cb_choose)
+        self.choose.set_tooltip_text(
+            _(
+                "Find exact names in a local UTF-8 GEDCOM 5.5.1 or 7 file up to 8 MiB. Nothing is imported or uploaded."
+            )
+        )
+        self.choose.get_accessible().set_description(self.choose.get_tooltip_text())
+        self.pack_start(self.choose, True, True, 0)
+        self.clear = Gtk.Button.new_from_icon_name(
+            "window-close-symbolic", Gtk.IconSize.MENU
+        )
+        self.clear.set_size_request(44, 44)
+        self.clear.set_tooltip_text(_("Cancel or clear tree comparison"))
+        self.clear.get_accessible().set_name(self.clear.get_tooltip_text())
+        self.clear.set_no_show_all(True)
+        self.clear.connect("clicked", self.cb_clear)
+        self.status = _label("")
+        self.status.set_no_show_all(True)
+        self.status.set_margin_start(12)
+        self.status.set_margin_end(12)
+        self.status.get_accessible().set_role(Atk.Role.STATUSBAR)
+        explanation = _(
+            "Only exact names on eligible records with a past death date are compared. A name alone does not prove identity."
+        )
+        self.status.set_tooltip_text(explanation)
+        self.status.get_accessible().set_description(explanation)
+
+    def cb_choose(self, button: Gtk.Button) -> None:
+        """Keep the current comparison if the picker is cancelled."""
+        if self.chooser is None and self.is_sensitive():
+            self.chooser = _file_dialog(self.get_toplevel(), True)
+            self.chooser.connect("response", self.cb_chosen)
+            self.chooser.show()
+
+    def cb_chosen(self, chooser: Gtk.FileChooserDialog, response: int) -> None:
+        """Ignore a picker belonging to a branch that has already closed."""
+        if self.chooser is None or chooser is not self.chooser:
+            return
+        path = chooser.get_filename() if response == Gtk.ResponseType.OK else None
+        self.chooser = None
+        chooser.destroy()
+        if path and self.is_sensitive():
+            self.start(Path(path))
+
+    def reset(self, message: str = "") -> None:
+        """Retire the file, picker, worker and any dependent reviews together."""
+        if self.chooser:
+            chooser, self.chooser = self.chooser, None
+            chooser.destroy()
+        if self.token:
+            self.token.set()
+            self.token = None
+        had_index = self.index is not None
+        self.index = None
+        self.choose.set_sensitive(True)
+        self.clear.set_visible(bool(message))
+        self.status.set_text(message)
+        self.status.set_visible(bool(message))
+        if had_index:
+            self.emit("index-changed")
+
+    def cb_clear(self, button: Gtk.Button) -> None:
+        """Return focus to the picker after removing a comparison."""
+        self.reset()
+        self.choose.grab_focus()
+
+    def start(self, path: Path) -> None:
+        """Reserve one of the same bounded workers as a single-person lookup."""
+        self.reset(_("Checking names in the local GEDCOM…"))
+        if not _WORKERS.acquire(blocking=False):
+            self.reset(_("A previous search is still finishing. Try again shortly."))
+            return
+        self.token = Event()
+        self.choose.set_sensitive(False)
+        try:
+            Thread(
+                target=_read_branch,
+                args=(ref(self), self.token, path),
+                daemon=True,
+            ).start()
+        except RuntimeError:
+            _WORKERS.release()
+            self.reset(_("The search could not start."))
+
+    def finish(self, token: Event, index: GedcomBranch | None, error: str) -> None:
+        """Publish only this branch's most recent completed read."""
+        if token is not self.token or token.is_set():
+            return
+        if index is None:
+            self.reset(error)
+            return
+        self.token = None
+        self.choose.set_sensitive(True)
+        self.index = index
+        self.emit("index-changed")
+
+
+def _read_branch(target: ReferenceType[BranchFile], token: Event, path: Path) -> None:
+    """Never access the database or any GTK object on the file worker."""
+    index = None
+    error = ""
+    try:
+        index = GedcomBranch.load(path, token)
+    except ValidationError as failure:
+        error = str(failure)
+    except Exception:
+        error = _("The GEDCOM could not be read. No records were changed.")
+    finally:
+        _WORKERS.release()
+
+    def cb_deliver() -> bool:
+        """Resolve the widget on the main thread only."""
+        widget = target()
+        if widget is not None and not token.is_set():
+            widget.finish(token, index, error)
+        return GLib.SOURCE_REMOVE
+
+    if not token.is_set():
+        GLib.idle_add(cb_deliver)
+
+
 # -------------------------------------------------------------------------
 # RecordSearch
 # -------------------------------------------------------------------------
@@ -406,6 +567,7 @@ class RecordSearch(Gtk.Box):
         *,
         person: PersonHandle | None = None,
         on_decision: Callable[[], None] | None = None,
+        branch: BranchFile | None = None,
     ) -> None:
         """Build a local-only initial view; no requests on launch or navigation."""
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10)
@@ -424,6 +586,16 @@ class RecordSearch(Gtk.Box):
         self.cursors: dict[int, str] = {}
         self.rows: list[tuple[SearchHit, dict[str, Any], str]] = []
         self.chooser: Gtk.FileChooserDialog | None = None
+        self.branch = branch
+        self.reviewing_branch = False
+        if branch is not None:
+            self.file_action = _button(_("Review GEDCOM matches"), self.cb_review_file)
+            self.file_action.get_style_context().add_class("suggested-action")
+            self.file_action.get_child().show()
+            self.file_action.set_no_show_all(True)
+            self.pack_start(self.file_action, False, False, 0)
+            self.branch_signal = branch.connect("index-changed", self.cb_branch_index)
+            self.cb_branch_index(branch)
         self.pack_start(_label(_("Find and compare records"), True), False, False, 0)
         self.instructions = _label("")
         self.pack_start(self.instructions, False, False, 0)
@@ -501,6 +673,10 @@ class RecordSearch(Gtk.Box):
     def cb_destroy(self, widget: Gtk.Widget) -> None:
         """Detach listeners and prevent late requests from reaching another tree."""
         self.closed = True
+        if self.branch is not None:
+            if self.branch.handler_is_connected(self.branch_signal):
+                self.branch.disconnect(self.branch_signal)
+            self.branch = None
         self.on_decision = None
         self.target = None
         self.close_chooser()
@@ -837,35 +1013,53 @@ class RecordSearch(Gtk.Box):
         if chooser is not None:
             chooser.destroy()
 
+    def cb_branch_index(self, branch: BranchFile) -> None:
+        """Do not retire unrelated provider searches when a file is removed."""
+        if self.reviewing_branch:
+            self.invalidate(_("The chart comparison changed. Review the file again."))
+        self.file_action.hide()
+        if branch.index is None or self.closed or not self.target:
+            return
+        try:
+            database, active = self.scope()
+            person = database.get_person_from_handle(active) if active else None
+            if person and branch.index.matches(record_names(person)):
+                self.file_action.show()
+        except (ValidationError, RuntimeError):
+            return
+
+    def cb_review_file(self, button: Gtk.Button) -> None:
+        """Resolve the current card again before opening a digest-checked page."""
+        if not self.branch or not self.branch.index or not self.target or self.closed:
+            return
+        self.select_method("gedcom")
+        try:
+            self.context = self.scope()
+            database, active = self.context
+            if not active:
+                raise ValidationError(_("Select a person in an open family tree."))
+            self.review = SearchReview.capture(database, active)
+            query = self.branch.index.review(self.review.local.names)
+        except ValidationError as failure:
+            self.invalidate(str(failure))
+            return
+        except Exception:
+            self.invalidate(_("The selected person could not be read. Try again."))
+            return
+        if not _WORKERS.acquire(blocking=False):
+            self.invalidate(
+                _("A previous search is still finishing. Try again shortly.")
+            )
+            return
+        self.reviewing_branch = True
+        self.start_loading(query)
+
     def cb_choose_file(self, button: Gtk.Widget) -> None:
         """Open the file picker only after an explicit request."""
         method = self.method.get_active_id()
         if self.closed or self.chooser or method not in _LOCAL_METHODS:
             return
-        gedcom = method == "gedcom"
-        parent = self.get_toplevel()
-        chooser = Gtk.FileChooserDialog(
-            title=_("Choose GEDCOM file") if gedcom else _("Choose FreeBMD results"),
-            transient_for=parent if isinstance(parent, Gtk.Window) else None,
-            action=Gtk.FileChooserAction.OPEN,
-            modal=True,
-        )
-        chooser.set_local_only(True)
-        chooser.add_buttons(
-            _("_Cancel"), Gtk.ResponseType.CANCEL, _("_Open"), Gtk.ResponseType.OK
-        )
-        formats = Gtk.FileFilter()
-        formats.set_name(
-            _("GEDCOM files") if gedcom else _("CSV and tab-separated results")
-        )
-        patterns = (
-            ("*.ged", "*.GED", "*.gedcom", "*.GEDCOM")
-            if gedcom
-            else ("*.csv", "*.CSV", "*.tsv", "*.TSV", "*.txt", "*.TXT")
-        )
-        for pattern in patterns:
-            formats.add_pattern(pattern)
-        chooser.add_filter(formats)
+        chooser = _file_dialog(self.get_toplevel(), method == "gedcom")
         chooser.connect("response", self.cb_file_chosen)
         self.chooser = chooser
         chooser.show()
@@ -1000,6 +1194,7 @@ class RecordSearch(Gtk.Box):
 
     def invalidate(self, message: str) -> None:
         """Retire the current generation, irrespective of transport completion."""
+        self.reviewing_branch = False
         if self.token is not None:
             self.token.set()
         self.token = self.review = self.context = self.page = None
@@ -1230,6 +1425,8 @@ class RecordSearch(Gtk.Box):
         self.page = page
         if page is None:
             if self.method.get_active_id() == "gedcom":
+                if self.reviewing_branch and self.branch:
+                    self.branch.reset(error)
                 self.invalidate(error)
                 return
             if self.listing:

@@ -457,6 +457,10 @@ assistant.gramps-managed-window .sidebar label.highlight {
   border-color: @workspace_accent;
   box-shadow: inset 4px 0 @workspace_accent, 0 2px 4px alpha(@workspace_text, 0.1);
 }
+.gramps-workspace .gramps-family-workspace button.gramps-tree-trail {
+  border-color: @workspace_accent;
+  box-shadow: inset 0 -4px @workspace_accent;
+}
 .gramps-workspace .gramps-family-workspace button.gramps-tree-selected,
 .gramps-workspace .gramps-family-workspace button.gramps-tree-card:focus {
   border-color: @workspace_accent;

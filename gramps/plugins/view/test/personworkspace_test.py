@@ -185,6 +185,11 @@ class PersonWorkspaceDataTest(PersonWorkspaceFixture):
         self.assertEqual(min(graph.rows), -12)
         self.assertEqual(sum(map(len, graph.rows.values())), 13)
         self.assertEqual(
+            graph.trail(PersonHandle("ancestor11")),
+            [self.person.handle, *(f"ancestor{index}" for index in range(12))],
+        )
+        self.assertEqual(graph.trail(None), [])
+        self.assertEqual(
             min(family_graph(self.database, self.person.handle, 7).rows), -7
         )
         for mode, point in (
@@ -225,6 +230,8 @@ class PersonWorkspaceDataTest(PersonWorkspaceFixture):
         self.person.add_family_handle(family.handle)
         before = self.person.serialize()
         graph = family_graph(self.database, self.person.handle, 4)
+        for relative in ("partner", "parent", "child"):
+            self.assertEqual(graph.trail(PersonHandle(relative)), ["person", relative])
         self.assertEqual(
             graph.rows, {-1: ["parent"], 0: ["person", "partner"], 1: ["child"]}
         )
@@ -549,11 +556,17 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
             self.assertEqual(len(chart.matches), 5)
             chart.find_branch.emit("previous-match")
             self.assertEqual(chart.selected_handle, PersonHandle("father4"))
+            self.assertIn("Fictional parent 3", chart.summary.get_text())
+            intermediate = chart.person_cards[
+                PersonHandle("father3")
+            ].get_style_context()
+            self.assertTrue(intermediate.has_class("gramps-tree-trail"))
             self.assertIn(
                 "5 of 5", chart.find_branch.get_accessible().get_description()
             )
             chart.find_branch.emit("activate")
             self.assertEqual(chart.selected_handle, PersonHandle("father0"))
+            self.assertFalse(intermediate.has_class("gramps-tree-trail"))
             chart.previous_match.clicked()
             self.assertEqual(chart.selected_handle, PersonHandle("father4"))
             self.assertEqual(chart.anchor, self.person.handle)
