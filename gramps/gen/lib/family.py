@@ -95,7 +95,7 @@ class Family(
     mother_handle: "PersonHandle | None"
     child_ref_list: list[ChildRef]
 
-    def __init__(self):
+    def __init__(self) -> None:
         """
         Create a new Family instance.
 
@@ -115,7 +115,7 @@ class Family(
         self.type = FamilyRelType()
         self.complete = 0
 
-    def serialize(self):
+    def serialize(self) -> tuple[object, ...]:
         """
         Convert the data held in the event to a Python tuple that
         represents all the data elements.
@@ -550,7 +550,7 @@ class Family(
         """
         return self.mother_handle
 
-    def add_child_ref(self, child_ref):
+    def add_child_ref(self, child_ref: ChildRef) -> None:
         """
         Add the database handle for :class:`~.person.Person` to the Family's
         list of children.

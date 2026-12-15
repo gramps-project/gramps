@@ -1282,7 +1282,7 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
             ref.set_mother_relation(relation)
             family.add_child_ref(ref)
             self.records["Family", handle] = family
-            self.person.add_parent_family_handle(handle)
+            self.person.add_parent_family_handle(FamilyHandle(handle))
         panel = self.view.connections(self.person)
         text = "\n".join(labels(panel))
         self.assertIn("birth-family", text)

@@ -103,7 +103,7 @@ class UrlBase:
             else:
                 self.urls.append(addendum)
 
-    def add_url(self, url):
+    def add_url(self, url: Url) -> None:
         """
         Add a :class:`~.url.Url` instance to the object's list of
         :class:`~.url.Url` instances.

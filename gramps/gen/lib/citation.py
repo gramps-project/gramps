@@ -154,7 +154,7 @@ class Citation(
             },
         }
 
-    def serialize(self, no_text_date=False):
+    def serialize(self, no_text_date: bool = False) -> tuple[object, ...]:
         """
         Convert the object to a serialized tuple of data.
         """

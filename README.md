@@ -72,6 +72,15 @@ no longer interrupts startup. See the [desktop guide](docs/family-tree-workspace
 entry is not a signed-in account, a provider approval or a live hint feed.
 Check the displayed capabilities and review any fields before sending them.
 
+For a downloaded GEDCOM, select a person, open **Record search**, choose
+the local GEDCOM option and leave the name blank. **Across the file** can
+find a shared birth or death year and a matching parent, partner or child
+even beyond the first 50 results. With date and relative screening enabled
+in **Standard** or **Strong matches first**, **Different name · year + relative**
+opens a separate list of leads. Both clues must be on the same record.
+Nothing is uploaded, imported or merged. See the
+[file comparison guide](docs/family-tree-workspace.md#find-leads-across-a-whole-file).
+
 The shared GTK header shows the active view when space permits. Narrower
 windows keep tree selection, search and the inspector available with labelled
 controls. **Preferences → Appearance** offers two high-contrast palettes,

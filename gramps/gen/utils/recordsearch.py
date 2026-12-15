@@ -61,6 +61,7 @@ from gramps.gen.utils.hints import (
     GEDCOM_PROVIDERS,
     HintFact,
     HintRecord,
+    HintSettings,
     HintSource,
     family_role,
     fingerprint,
@@ -1209,6 +1210,91 @@ def _gedcom_page(
     return tuple(hits)
 
 
+def _event_years(facts: tuple[HintFact, ...]) -> Iterator[bytes]:
+    """Use only one unambiguous year per vital event, never the screening tolerance."""
+    for claim in ("birth:date", "death:date"):
+        years = {fact.years for fact in facts if fact.claim == claim}
+        if len(years) == 1:
+            interval = years.pop()
+            if interval is not None and interval[0] == interval[1]:
+                yield f"{claim}:{interval[0]}".encode("ascii")
+
+
+def _relative_keys(
+    relatives: tuple[tuple[str, str], ...],
+) -> frozenset[tuple[str, bytes]]:
+    """Bind each normalised name to the supplied broad family role."""
+    return frozenset(
+        (family_role(role), sha256(value.encode()).digest())
+        for role, display in relatives
+        if (value := normal(display))
+    )
+
+
+class GedcomGroup(Enum):
+    """Distinct local review scopes, independent of the per-page text filter."""
+
+    NAMES = "names"
+    YEAR = "year"
+    FAMILY = "family"
+    BOTH = "both"
+    OTHER = "other"
+
+
+@dataclass(frozen=True, repr=False)
+class GedcomClues:
+    """Carry enabled comparison keys, never a person, database or relative's text."""
+
+    years: frozenset[bytes]
+    relatives: frozenset[tuple[str, bytes]]
+
+    @classmethod
+    def capture(cls, local: HintRecord, settings: HintSettings) -> GedcomClues | None:
+        """Leave manual text search and disabled screening outside the shortlist."""
+        if settings.mode == "off":
+            return None
+        years = frozenset(_event_years(local.facts)) if settings.dates else frozenset()
+        relatives = (
+            _relative_keys(local.relatives)
+            if settings.compare_relatives
+            else frozenset()
+        )
+        return cls(years, relatives) if years or relatives else None
+
+    def groups(
+        self,
+        names: tuple[int, ...],
+        years: set[int],
+        families: _FamilyOffsets,
+        labels: dict[int, bytes],
+        cancelled: Event,
+    ) -> dict[GedcomGroup, tuple[int, ...]]:
+        """Intersect evidence by file offset, not by a potentially shared name."""
+        exact = set(names)
+        related = set()
+        if self.relatives:
+            for position, links in families.items():
+                if cancelled.is_set():
+                    raise ValidationError(_("Search cancelled."))
+                if position not in exact and position not in years:
+                    continue
+                if any(
+                    (role, labels.get(other)) in self.relatives for role, other in links
+                ):
+                    related.add(position)
+        both = years & related
+        groups = {GedcomGroup.NAMES: names}
+        for group, positions in (
+            (GedcomGroup.YEAR, exact & years),
+            (GedcomGroup.FAMILY, exact & related),
+            (GedcomGroup.BOTH, exact & both),
+            (GedcomGroup.OTHER, both - exact),
+        ):
+            if positions:
+                groups[group] = tuple(sorted(positions))
+        return groups if any(values != names for values in groups.values()) else {}
+
+
 # -------------------------------------------------------------------------
 # GedcomIndex
 # -------------------------------------------------------------------------
@@ -1220,12 +1306,23 @@ class GedcomIndex:
     digest: str = field(repr=False)
     positions: tuple[int, ...] = field(repr=False)
     families: _FamilyOffsets = field(default_factory=dict, repr=False)
+    groups: dict[GedcomGroup, tuple[int, ...]] = field(default_factory=dict, repr=False)
+    group: GedcomGroup = GedcomGroup.NAMES
+
+    def select(self, group: GedcomGroup) -> GedcomIndex:
+        """Start one explicit group without changing the file or evidence identity."""
+        if group not in self.groups:
+            raise ValidationError(
+                _("This comparison is unavailable. Choose the file again.")
+            )
+        return replace(self, group=group, positions=self.groups[group])
 
     def load(self, offset: int, cancelled: Event) -> SearchPage:
         """Recheck the whole file, then project only the requested matches."""
         if (
             type(offset) is not int
-            or not 0 <= offset < len(self.positions)
+            or not 0 <= offset < max(1, len(self.positions))
+            or (not self.positions and self.groups.get(self.group) != ())
             or offset % GEDCOM_PAGE_SIZE
             or cancelled.is_set()
         ):
@@ -1251,6 +1348,7 @@ class GedcomSearch:
     path: Path = field(repr=False)
     terms: str = field(repr=False)
     names: tuple[str, ...] = field(repr=False)
+    clues: GedcomClues | None = field(default=None, repr=False)
 
     def load(self, cancelled: Event) -> SearchPage:
         """Find exact selected names or all typed fragments in the same name."""
@@ -1261,7 +1359,14 @@ class GedcomSearch:
         if cancelled.is_set():
             raise ValidationError(_("Search cancelled."))
         data = _local_snapshot(self.path, MAX_GEDCOM_BYTES)
-        return self.project(data, terms, names, cancelled, path=self.path)
+        return self.project(
+            data,
+            terms,
+            names,
+            cancelled,
+            path=self.path,
+            clues=None if terms else self.clues,
+        )
 
     @staticmethod
     def _people(
@@ -1311,16 +1416,28 @@ class GedcomSearch:
         *,
         path: Path | None = None,
         publication: str = "",
+        clues: GedcomClues | None = None,
     ) -> SearchPage:
         """Project one complete snapshot without retaining downloaded tree bytes."""
-        if (path is None) != bool(publication) or not (terms or names):
+        if (
+            (path is None) != bool(publication)
+            or not (terms or names)
+            or (clues is not None and (path is None or terms))
+        ):
             raise ValidationError(_INVALID)
         digest = sha256(data).hexdigest()
         families = _GedcomFamilies()
         positions: list[int] = []
-        for position, _identifier, candidates, _facts in GedcomSearch._people(
+        years: set[int] = set()
+        labels: dict[int, bytes] = {}
+        for position, identifier, candidates, facts in GedcomSearch._people(
             data, cancelled, families, publication
         ):
+            if clues:
+                if clues.years and not clues.years.isdisjoint(_event_years(facts)):
+                    years.add(position)
+                if clues.relatives and identifier in families.people:
+                    labels[position] = sha256(normal(candidates[0]).encode()).digest()
             normalised = {normal(candidate) for candidate in candidates}
             if terms:
                 if not any(all(term in name for term in terms) for name in normalised):
@@ -1330,18 +1447,23 @@ class GedcomSearch:
             positions.append(position)
         total = len(positions)
         offsets = families.offsets(cancelled)
+        matches = tuple(positions)
+        groups = (
+            clues.groups(matches, years, offsets, labels, cancelled) if clues else {}
+        )
         hits = _gedcom_page(
             data,
             digest,
-            tuple(positions[:GEDCOM_PAGE_SIZE]),
+            matches[:GEDCOM_PAGE_SIZE],
             offsets,
             cancelled,
             publication,
         )
-        if path is None or total <= GEDCOM_PAGE_SIZE:
+        if path is None or (not groups and total <= GEDCOM_PAGE_SIZE):
             return SearchPage(hits, total, 0, None)
-        index = GedcomIndex(path, digest, tuple(positions), offsets)
-        return SearchPage(hits, total, 0, GEDCOM_PAGE_SIZE, gedcom=index)
+        index = GedcomIndex(path, digest, matches, offsets, groups)
+        following = GEDCOM_PAGE_SIZE if total > GEDCOM_PAGE_SIZE else None
+        return SearchPage(hits, total, 0, following, gedcom=index)
 
     @staticmethod
     def _check_header(fields: _GedcomFields) -> None:
@@ -1394,14 +1516,7 @@ class GedcomBranch:
     ) -> Iterator[bytes]:
         """Bind each name to a single unambiguous year for the same kind of event."""
         keys = cls.keys(names)
-        for claim in ("birth:date", "death:date"):
-            years = {fact.years for fact in facts if fact.claim == claim}
-            if len(years) != 1:
-                continue
-            interval = years.pop()
-            if interval is None or interval[0] != interval[1]:
-                continue
-            suffix = f"{claim}:{interval[0]}".encode("ascii")
+        for suffix in _event_years(facts):
             for key in keys:
                 yield sha256(key + suffix).digest()
 
@@ -1445,11 +1560,7 @@ class GedcomBranch:
         self, names: tuple[str, ...], relatives: tuple[tuple[str, str], ...]
     ) -> Iterator[int]:
         """Require both names and the relative's role on the same eligible person."""
-        expected = {
-            (family_role(role), sha256(value.encode()).digest())
-            for role, display in relatives
-            if (value := normal(display))
-        }
+        expected = _relative_keys(relatives)
         if not expected:
             return
         for key in self.keys(names):

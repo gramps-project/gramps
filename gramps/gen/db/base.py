@@ -1885,7 +1885,9 @@ class DbWriteBase(DbReadBase):
         """
         raise NotImplementedError
 
-    def commit_family(self, family, transaction, change_time=None):
+    def commit_family(
+        self, family: "Family", transaction: DbTxn, change_time: int | None = None
+    ) -> None:
         """
         Commit the specified Family to the database, storing the changes as
         part of the transaction.

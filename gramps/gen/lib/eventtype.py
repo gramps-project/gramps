@@ -28,7 +28,7 @@ Provide the different event types
 #
 # -------------------------------------------------------------------------
 from ..const import GRAMPS_LOCALE as glocale
-from .grampstype import GrampsType
+from .grampstype import GrampsType, GrampsTypeValue
 
 _ = glocale.translation.sgettext
 
@@ -293,7 +293,8 @@ class EventType(GrampsType):
         STILLBIRTH: _T_("still.", "Stillbirth abbreviation"),
     }
 
-    def __init__(self, value=None):
+    def __init__(self, value: GrampsTypeValue = None) -> None:
+        """Initialise a built-in, custom or serialised event type."""
         GrampsType.__init__(self, value)
 
     def is_birth(self):

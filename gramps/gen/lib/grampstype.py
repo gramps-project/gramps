@@ -352,3 +352,5 @@ class GrampsType(metaclass=GrampsTypeMeta):
 
 
 GrampsType.set.register(GrampsType, GrampsType._GrampsType__set_instance)  # type: ignore[attr-defined]
+
+GrampsTypeValue = GrampsType | int | str | tuple[object, ...] | dict[str, object] | None

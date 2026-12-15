@@ -30,7 +30,7 @@ MAX_PERSONS = 200
 
 # https://www.familysearch.org/developers/docs/guides/facts
 # https://github.com/FamilySearch/gedcomx/blob/master/specifications/fact-types-specification.md
-GEDCOMX_TO_GRAMPS_FACTS = {
+GEDCOMX_TO_GRAMPS_FACTS: dict[str, int | str] = {
     # direct mappings to Gramps predefined event types
     "http://gedcomx.org/Adoption": EventType.ADOPT,
     "http://gedcomx.org/AdultChristening": EventType.ADULT_CHRISTEN,

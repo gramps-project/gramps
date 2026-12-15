@@ -33,8 +33,8 @@ from contextlib import contextmanager
 from .... import filters as filter_registry
 from ....db.utils import import_as_dict
 from ....db import DbGeneric
-from ....lib import ChildRef, Family, Person
-from ....types import FamilyHandle, PersonGrampsID, PersonHandle
+from ....lib import ChildRef, EventRef, Family, Person
+from ....types import EventHandle, FamilyHandle, PersonGrampsID, PersonHandle
 from ....filters import GenericFilter
 from ....const import TEST_DIR
 from ....user import User
@@ -1263,6 +1263,22 @@ class BaseTest(unittest.TestCase):
         rule = NeverMarried([])
         # too many to list out to test explicitly
         self.assertEqual(len(self.filter_with_rule(rule)), 751)
+
+    def test_empty_vital_reference_is_not_a_filtered_event(self) -> None:
+        """Never query an empty handle or infer a missing date from a hidden event."""
+        for rule in (NoBirthdate([]), NoDeathdate([])):
+            with self.subTest(rule=rule.name):
+                person = Person()
+                reference = EventRef()
+                person.event_ref_list = [reference]
+                person.birth_ref_index = person.death_ref_index = 0
+                database = Mock()
+                self.assertTrue(rule.apply_to_one(database, person))
+                database.get_event_from_handle.assert_not_called()
+                reference.ref = EventHandle("fictional-hidden-event")
+                database.get_event_from_handle.return_value = None
+                self.assertFalse(rule.apply_to_one(database, person))
+                database.get_event_from_handle.assert_called_once_with(reference.ref)
 
     def test_nobirthdate(self):
         """

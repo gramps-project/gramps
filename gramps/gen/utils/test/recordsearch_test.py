@@ -50,7 +50,13 @@ from gramps.gen.lib import (
 )
 from gramps.gen.utils.familyecho import EchoPreview, request_view
 from gramps.gen.utils import recordsearch
-from gramps.gen.utils.hints import HintFact, HintHistory, HintSettings, assess_hint
+from gramps.gen.utils.hints import (
+    HintFact,
+    HintHistory,
+    HintRecord,
+    HintSettings,
+    assess_hint,
+)
 from gramps.gen.utils.recordsearch import (
     ArchiveDirectory,
     CatalogueKey,
@@ -67,6 +73,27 @@ from gramps.gen.utils.recordsearch import (
     search_records,
 )
 from gramps.gen.utils.research import SearchReview
+
+
+def gedcom_clue_file() -> str:
+    """Keep decisive and excluded fictional clues beyond the first review page."""
+    people = "".join(
+        f"0 @I{number}@ INDI\n1 NAME Local-only /Fictionalzz/\n1 DEAT\n2 DATE 1800\n"
+        for number in range(50)
+    )
+    return (
+        "0 HEAD\n1 GEDC\n2 VERS 7.0\n"
+        + people
+        + "0 @Y@ INDI\n1 NAME Local-only /Fictionalzz/\n1 DEAT\n2 DATE 1810\n"
+        "0 @R@ INDI\n1 NAME Local-only /Fictionalzz/\n1 DEAT\n2 DATE 1800\n1 FAMC @F@\n"
+        "0 @A@ INDI\n1 NAME Local-only /Fictionalzz/\n1 NAME Recorded /Aliaszz/\n1 DEAT\n2 DATE 1800\n"
+        "0 @B@ INDI\n1 NAME Local-only /Fictionalzz/\n1 NAME Recorded /Aliaszz/\n1 DEAT\n2 DATE 1810\n1 FAMC @F@\n"
+        "0 @O@ INDI\n1 NAME Other /Spellingzz/\n1 DEAT\n2 DATE 1810\n1 FAMC @F@\n"
+        "0 @Z@ INDI\n1 NAME Restricted /Fictionalzz/\n1 DEAT\n2 DATE 1810\n1 FAMC @F@\n1 RESN privacy\n"
+        "0 @D@ INDI\n1 NAME Disputed /Fictionalzz/\n1 DEAT\n2 DATE 1810\n1 FAMC @F@\n2 STAT DISPROVEN\n"
+        "0 @P@ INDI\n1 NAME Maë /Examplezz/\n1 FAMS @F@\n1 DEAT\n2 DATE 1780\n"
+        "0 @F@ FAM\n1 WIFE @P@\n1 CHIL @R@\n1 CHIL @B@\n1 CHIL @O@\n1 CHIL @Z@\n1 CHIL @D@\n0 TRLR\n"
+    )
 
 
 def transcription_document() -> dict[str, Any]:
@@ -253,6 +280,113 @@ def archive_document() -> dict[str, Any]:
 # -------------------------------------------------------------------------
 class RecordContractTest(unittest.TestCase):
     """Ensure catalogue responses cannot invent facts or disclose local metadata."""
+
+    def test_gedcom_clues_require_the_same_record_across_pages(self) -> None:
+        """Find a later lead without joining separate namesakes or trusting aliases twice."""
+        with TemporaryDirectory() as folder:
+            path = Path(folder, "fictional.ged")
+            path.write_text(gedcom_clue_file(), encoding="utf-8-sig")
+            local = HintRecord(
+                "Gramps",
+                "fictional",
+                names=("Local-only Fictionalzz", "Recorded Aliaszz"),
+                facts=(HintFact("death:date", "1810", (1810, 1810)),),
+                relatives=(("father", "MAE\u0308 Examplezz"),),
+            )
+            clues = recordsearch.GedcomClues.capture(
+                local, HintSettings(mode="standard")
+            )
+            query = GedcomSearch(path, "", local.names, clues)
+            page = query.load(Event())
+            self.assertEqual(page.total, 54)
+            self.assertEqual(len(page.hits), 50)
+            index = page.gedcom
+            assert index is not None
+            group = recordsearch.GedcomGroup
+            self.assertNotIn("Fictionalzz", repr(index))
+            self.assertNotIn("Examplezz", repr(clues))
+            for scope, titles in (
+                (group.YEAR, ["@Y@", "@B@"]),
+                (group.FAMILY, ["@R@", "@B@"]),
+                (group.BOTH, ["@B@"]),
+                (group.OTHER, ["@O@"]),
+            ):
+                section = index.select(scope).load(0, Event())
+                self.assertEqual([item.title for item in section.hits], titles)
+                assert section.gedcom is not None
+                self.assertEqual(section.gedcom.select(group.NAMES), index)
+            other = index.select(group.OTHER).load(0, Event()).hits[0]
+            self.assertEqual(
+                assess_hint(local, other.record, HintSettings(mode="standard"))[
+                    "outcome"
+                ],
+                "possible",
+            )
+            self.assertEqual(
+                index.select(group.BOTH).load(0, Event()).hits[0].record,
+                index.load(50, Event()).hits[-1].record,
+            )
+            cancelled = Event()
+            cancelled.set()
+            with self.assertRaises(ValidationError):
+                index.select(group.OTHER).load(0, cancelled)
+            path.write_text(
+                gedcom_clue_file().replace("@Y@", "@Changed@"), encoding="utf-8"
+            )
+            with self.assertRaises(ValidationError):
+                index.select(group.BOTH).load(0, Event())
+
+    def test_gedcom_clues_do_not_widen_typed_or_disabled_searches(self) -> None:
+        """Roles, year ambiguity and explicit search terms constrain whole-file leads."""
+        with TemporaryDirectory() as folder:
+            path = Path(folder, "fictional.ged")
+            path.write_text(gedcom_clue_file(), encoding="utf-8")
+            death = HintFact("death:date", "1810", (1810, 1810))
+            local = HintRecord(
+                "Gramps",
+                "fictional",
+                names=("No such name",),
+                facts=(death,),
+                relatives=(("parent", "Maë Examplezz"),),
+            )
+            settings = HintSettings(mode="standard")
+            clues = recordsearch.GedcomClues.capture(local, settings)
+            page = GedcomSearch(path, "", local.names, clues).load(Event())
+            self.assertEqual(page.total, 0)
+            self.assertFalse(page.hits)
+            assert page.gedcom is not None
+            group = recordsearch.GedcomGroup
+            variants = page.gedcom.select(group.OTHER)
+            self.assertEqual(
+                [item.title for item in variants.load(0, Event()).hits], ["@B@", "@O@"]
+            )
+            self.assertEqual(variants.select(group.NAMES).load(0, Event()).total, 0)
+            with self.assertRaises(ValidationError):
+                page.gedcom.select(group.YEAR)
+            typed = GedcomSearch(path, "no such", local.names, clues).load(Event())
+            self.assertIsNone(typed.gedcom)
+            self.assertFalse(typed.hits)
+            for policy, reference in (
+                (HintSettings(mode="off"), local),
+                (HintSettings(mode="basic"), local),
+                (HintSettings(mode="standard", dates=False), local),
+                (HintSettings(mode="standard", relatives=False), local),
+                (settings, replace(local, relatives=(("child", "Maë Examplezz"),))),
+                (settings, replace(local, facts=(death, HintFact("death:date", "?")))),
+                (
+                    settings,
+                    replace(
+                        local, facts=(HintFact("birth:date", "1810", (1810, 1810)),)
+                    ),
+                ),
+            ):
+                query = GedcomSearch(
+                    path,
+                    "",
+                    reference.names,
+                    recordsearch.GedcomClues.capture(reference, policy),
+                )
+                self.assertIsNone(query.load(Event()).gedcom)
 
     def test_gedcom_family_context_across_pages_and_branch(self) -> None:
         """Compare only reciprocal links between screened people in the same file."""
@@ -2779,6 +2913,27 @@ class SearchReviewTest(unittest.TestCase):
                     ).local.relatives
                 )
             hidden.set_privacy(False)
+
+    def test_ambiguous_child_link_is_not_a_public_match(self) -> None:
+        """An extra public link must not expose a duplicate private child reference."""
+        self.other.get_primary_name().set_first_name("Aster Fictionalzz")
+        family = Family()
+        family.set_mother_handle(self.other.handle)
+        for private in (True, False):
+            link = ChildRef()
+            link.ref = self.person.handle
+            link.set_privacy(private)
+            family.add_child_ref(link)
+        with DbTxn("Duplicate fictional child", self.database) as transaction:
+            self.database.add_family(family, transaction)
+            self.person.add_parent_family_handle(family.handle)
+            self.other.add_family_handle(family.handle)
+            self.database.commit_person(self.person, transaction)
+            self.database.commit_person(self.other, transaction)
+        for person in (self.person, self.other):
+            self.assertFalse(
+                SearchReview.capture(self.database, person.handle).local.relatives
+            )
 
     def test_index_citation_is_private_exact_and_undoable(self) -> None:
         """Reopening the same reference cannot attach a duplicate or replace facts."""

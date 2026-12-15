@@ -72,6 +72,7 @@ from gramps.gen.utils.services import SERVICES, ServiceTask, Transfer, matching_
 from gramps.gen.utils.test.recordsearch_test import (
     archive_document,
     gallica_page,
+    gedcom_clue_file,
     portal_page,
     transcription_document,
 )
@@ -1034,6 +1035,7 @@ class CatalogueTest(unittest.TestCase):
             if isinstance(widget, Gtk.Label)
         }
         names = labels["Names · Same wording"].get_parent()
+        assert names is not None
         self.assertIn("Birth date · Different wording", labels)
         self.assertIn("Birth place · Only in Example", labels)
         self.assertIn("Death date · Only in Gramps", labels)
@@ -1042,7 +1044,9 @@ class CatalogueTest(unittest.TestCase):
         self.assertTrue(place.get_selectable())
         self.assertFalse(place.get_use_markup())
         self.assertIn("Birth place", place.get_accessible().get_name())
-        first, second = place.get_parent().get_children()
+        pair = place.get_parent()
+        assert isinstance(pair, Gtk.Container)
+        first, second = pair.get_children()
         deadline = monotonic() + 5
         while monotonic() < deadline:
             GLib.MainContext.default().iteration(False)
@@ -1054,7 +1058,9 @@ class CatalogueTest(unittest.TestCase):
         control.clicked()
         board.show_all()
         self.assertFalse(names.get_visible())
-        self.assertTrue(place.get_parent().get_parent().get_visible())
+        card = pair.get_parent()
+        assert card is not None
+        self.assertTrue(card.get_visible())
         control.clicked()
         self.assertTrue(names.get_visible())
         self.assertEqual(incoming.facts[1].value, "1802")
@@ -1063,6 +1069,7 @@ class CatalogueTest(unittest.TestCase):
     def test_comparison_reflows_and_keeps_the_remaining_selection(self) -> None:
         """Retain full controls at large text sizes in either reading direction."""
         screen = Gdk.Screen.get_default()
+        assert screen is not None
         style = Gtk.CssProvider()
         style.load_from_data(b"* { font-size: 26px; }")
         Gtk.StyleContext.add_provider_for_screen(
@@ -1084,7 +1091,9 @@ class CatalogueTest(unittest.TestCase):
             ):
                 control = action(self.panel.comparison, name)
                 self.assertTrue(control.get_can_focus())
-                self.assertTrue(control.get_child().get_line_wrap())
+                caption = control.get_child()
+                assert isinstance(caption, Gtk.Label)
+                self.assertTrue(caption.get_line_wrap())
                 self.assertGreaterEqual(
                     control.get_preferred_height_for_width(260)[0], 44
                 )
@@ -1107,9 +1116,9 @@ class CatalogueTest(unittest.TestCase):
             self.panel.show_all()
             self.assertFalse(self.panel.entries or self.panel.network.get_visible())
             self.assertIn("lxml", self.panel.instructions.get_text())
-            self.assertEqual(
-                action(self.panel, "Open Gallica").get_uri(), "https://gallica.bnf.fr/"
-            )
+            link = action(self.panel, "Open Gallica")
+            assert isinstance(link, Gtk.LinkButton)
+            self.assertEqual(link.get_uri(), "https://gallica.bnf.fr/")
             self.panel.method.set_active_id("archives")
             self.assertTrue(self.panel.network.get_visible())
             self.assertFalse(self.panel.consent.get_active())
@@ -1165,8 +1174,8 @@ class CatalogueTest(unittest.TestCase):
             self.assertFalse(self.panel.entries["terms"].get_text())
             self.assertEqual(send.call_count, 2)
 
-    def test_native_tab_order(self) -> None:
-        """Traverse live GTK fields in either direction without empty layout stops."""
+    def keyboard_window(self) -> Gtk.Window:
+        """Give the panel genuine native focus before dispatching GTK key events."""
         window = Gtk.Window(title="Fictional catalogue keyboard test")
         self.addCleanup(window.destroy)
         window.set_skip_taskbar_hint(True)
@@ -1187,17 +1196,40 @@ class CatalogueTest(unittest.TestCase):
         )
         window.show_all()
         window.present()
-        window.get_window().focus(Gdk.CURRENT_TIME)
+        native = window.get_window()
+        assert native is not None
+        native.focus(Gdk.CURRENT_TIME)
         deadline = monotonic() + 3
         while not window.has_toplevel_focus() and monotonic() < deadline:
             GLib.MainContext.default().iteration(False)
             sleep(0.005)
         self.assertTrue(window.has_toplevel_focus())
+        return window
+
+    def send_tab(self, window: Gtk.Window, backward: bool) -> None:
+        """Route a Tab or Shift+Tab press to the fixture window only."""
+        native = window.get_window()
+        assert native is not None
         display = window.get_display()
         keyboard = display.get_default_seat().get_keyboard()
+        assert keyboard is not None
         keymap = Gdk.Keymap.get_for_display(display)
         found, keys = keymap.get_entries_for_keyval(Gdk.KEY_Tab)
         self.assertTrue(found)
+        event = Gdk.Event.new(Gdk.EventType.KEY_PRESS)
+        event.key.window = native
+        event.set_device(keyboard)
+        event.key.send_event = True
+        event.key.hardware_keycode = keys[0].keycode
+        event.key.keyval = Gdk.KEY_ISO_Left_Tab if backward else Gdk.KEY_Tab
+        event.key.state = (
+            Gdk.ModifierType.SHIFT_MASK if backward else Gdk.ModifierType(0)
+        )
+        self.assertTrue(window.event(event))
+
+    def test_native_tab_order(self) -> None:
+        """Traverse live GTK fields in either direction without empty layout stops."""
+        window = self.keyboard_window()
         for direction in (Gtk.TextDirection.LTR, Gtk.TextDirection.RTL):
             Gtk.Widget.set_default_direction(direction)
             for method in (
@@ -1218,7 +1250,7 @@ class CatalogueTest(unittest.TestCase):
                 "freebmd",
             ):
                 self.panel.method.set_active_id(method)
-                controls = [self.panel.method]
+                controls: list[Gtk.Widget] = [self.panel.method]
                 controls.extend(self.panel.entries.values())
                 controls.extend(
                     button
@@ -1262,7 +1294,7 @@ class CatalogueTest(unittest.TestCase):
                         visited: list[Gtk.Widget] = []
                         for step in range(len(controls) + 1):
                             focus = window.get_focus()
-                            self.assertIsNotNone(focus)
+                            assert focus is not None
                             self.assertTrue(focus.has_focus())
                             matches = [
                                 control
@@ -1277,20 +1309,7 @@ class CatalogueTest(unittest.TestCase):
                                 break
                             self.assertNotIn(control, visited)
                             visited.append(control)
-                            event = Gdk.Event.new(Gdk.EventType.KEY_PRESS)
-                            event.window = window.get_window()
-                            event.set_device(keyboard)
-                            event.send_event = True
-                            event.hardware_keycode = keys[0].keycode
-                            event.keyval = (
-                                Gdk.KEY_ISO_Left_Tab if backward else Gdk.KEY_Tab
-                            )
-                            event.state = (
-                                Gdk.ModifierType.SHIFT_MASK
-                                if backward
-                                else Gdk.ModifierType(0)
-                            )
-                            self.assertTrue(window.event(event))
+                            self.send_tab(window, backward)
                         self.assertCountEqual(visited, controls)
 
     def test_portal_compare_and_cite_references(self) -> None:
@@ -1308,10 +1327,9 @@ class CatalogueTest(unittest.TestCase):
             self.panel.consent.set_active(True)
             self.panel.search.clicked()
             self.wait()
-            self.assertEqual(
-                action(self.panel, "Open Archives Portal Europe").get_uri(),
-                "https://www.archivesportaleurope.net/",
-            )
+            link = action(self.panel, "Open Archives Portal Europe")
+            assert isinstance(link, Gtk.LinkButton)
+            self.assertEqual(link.get_uri(), "https://www.archivesportaleurope.net/")
             choice = next(
                 child
                 for child in descendants(self.panel.results)
@@ -1584,9 +1602,10 @@ class CatalogueTest(unittest.TestCase):
 
     def test_wiki_branch_round_trip_keeps_profile_and_review_separate(self) -> None:
         """One button click, one bounded request and no implicit family links."""
-        anchor = {"Name": "Examplezz-222", "Id": 222, "IsLiving": 0, "Privacy": 60}
+        key = "Examplezz-222"
+        anchor = {"Name": key, "Id": 222, "IsLiving": 0, "Privacy": 60}
         self.panel.method.set_active_id("wiki_id")
-        self.panel.entries["terms"].set_text(anchor["Name"])
+        self.panel.entries["terms"].set_text(key)
         self.panel.consent.set_active(True)
         with patch("gramps.gen.utils.recordsearch._request_json") as request:
             request.return_value = [
@@ -1806,11 +1825,16 @@ class CatalogueTest(unittest.TestCase):
             )
             entry.set_text("WORDS")
             entry.emit("activate")
-            self.assertEqual(buffer.get_selection_bounds()[0].get_line(), 0)
-            action(self.panel, "Next occurrence").clicked()
-            self.assertEqual(buffer.get_selection_bounds()[0].get_line(), 1)
-            action(self.panel, "Previous occurrence").clicked()
-            self.assertEqual(buffer.get_selection_bounds()[0].get_line(), 0)
+            for label, line in (
+                ("", 0),
+                ("Next occurrence", 1),
+                ("Previous occurrence", 0),
+            ):
+                if label:
+                    action(self.panel, label).clicked()
+                selection = buffer.get_selection_bounds()
+                assert selection
+                self.assertEqual(selection[0].get_line(), line)
             entry.set_text("missing")
             entry.emit("activate")
             self.assertFalse(buffer.get_selection_bounds())
@@ -1844,7 +1868,9 @@ class CatalogueTest(unittest.TestCase):
         for term in ("lastkeyword", "Fictional"):
             entry.set_text(term)
             entry.emit("activate")
-            start, end = buffer.get_selection_bounds()
+            selection = buffer.get_selection_bounds()
+            assert selection
+            start, end = selection
             self.assertEqual(
                 buffer.get_text(start, end, True).casefold(), term.casefold()
             )
@@ -2034,6 +2060,175 @@ class CatalogueTest(unittest.TestCase):
             chooser.get_filename.return_value = str(path)
             chooser.connect.call_args.args[1](chooser, Gtk.ResponseType.OK)
             chooser.destroy.assert_called_once()
+
+    def prepare_gedcom_clues(self) -> None:
+        """Give the selected person a primary death date and a public parent."""
+        for setting, value in (
+            ("hints.mode", "standard"),
+            ("hints.dates", True),
+            ("hints.relatives", True),
+        ):
+            self.addCleanup(config.set, setting, config.get(setting))
+            config.set(setting, value)
+        parent = Person()
+        parent.get_primary_name().set_first_name("Maë Examplezz")
+        family = Family()
+        child = ChildRef()
+        child.ref = self.person.handle
+        family.add_child_ref(child)
+        with DbTxn("Fictional past event and parent", self.database) as transaction:
+            self.database.add_person(parent, transaction)
+            family.set_father_handle(parent.handle)
+            self.database.add_family(family, transaction)
+            self.person.add_parent_family_handle(family.handle)
+            death = LifeEvent()
+            death.set_type(EventType(EventType.DEATH))
+            recorded = Date()
+            recorded.set_yr_mon_day(1810, 1, 2)
+            death.set_date_object(recorded)
+            self.database.add_event(death, transaction)
+            reference = EventRef()
+            reference.set_reference_handle(death.handle)
+            self.person.set_death_ref(reference)
+            self.database.commit_person(self.person, transaction)
+        self.panel.method.set_active_id("gedcom")
+
+    def test_gedcom_group_keyboard_traversal(self) -> None:
+        """Reach every whole-file action once, without stopping on a layout wrapper."""
+        self.prepare_gedcom_clues()
+        window = self.keyboard_window()
+        with TemporaryDirectory() as folder:
+            path = Path(folder, "fictional.ged")
+            path.write_text(gedcom_clue_file(), encoding="utf-8")
+            self.choose_index(path, "Choose GEDCOM file")
+            self.wait()
+            controls = [
+                action(self.panel.results, label)
+                for label in (
+                    "Name + year: 2",
+                    "Name + relative: 2",
+                    "Name + year + relative: 1",
+                    "Different name · year + relative: 1",
+                )
+            ]
+            row = controls[0].get_parent()
+            assert isinstance(row, Gtk.FlowBoxChild)
+            group = row.get_parent()
+            assert isinstance(group, Gtk.FlowBox)
+            for direction in (Gtk.TextDirection.LTR, Gtk.TextDirection.RTL):
+                Gtk.Widget.set_default_direction(direction)
+                for step in (
+                    Gtk.DirectionType.TAB_FORWARD,
+                    Gtk.DirectionType.TAB_BACKWARD,
+                ):
+                    window.set_focus(None)
+                    visited = []
+                    self.assertTrue(group.child_focus(step))
+                    for _control in controls:
+                        focus = window.get_focus()
+                        assert isinstance(focus, Gtk.Button)
+                        self.assertTrue(focus.has_focus())
+                        self.assertEqual(
+                            focus.get_accessible().get_name(), focus.get_label()
+                        )
+                        visited.append(focus)
+                        self.send_tab(window, step == Gtk.DirectionType.TAB_BACKWARD)
+                    self.assertCountEqual(visited, controls)
+                    self.assertNotIn(window.get_focus(), controls)
+            self.assertIsNone(self.panel.token)
+            self.assertEqual(len(self.panel.rows), 50)
+
+    def test_gedcom_groups_find_late_leads_and_retire_approval(self) -> None:
+        """Review distinct whole-file groups without merging or carrying consent."""
+        self.prepare_gedcom_clues()
+        with TemporaryDirectory() as folder, patch("socket.socket.connect") as network:
+            path = Path(folder, "fictional.ged")
+            path.write_text(gedcom_clue_file(), encoding="utf-8")
+            self.choose_index(path, "Choose GEDCOM file")
+            self.wait()
+            self.assertEqual(len(self.panel.rows), 50)
+            action(self.panel, "I reviewed this source").clicked()
+            previous = action(self.panel, "Add private citation")
+            stale = action(self.panel, "Name + year: 2")
+            action(self.panel, "Name + year + relative: 1").clicked()
+            self.wait()
+            self.assertEqual([hit.title for hit, *_rest in self.panel.rows], ["@B@"])
+            previous.clicked()
+            stale.clicked()
+            self.assertIsNone(self.panel.token)
+            self.assertFalse(action(self.panel, "Add private citation").get_sensitive())
+            self.assertFalse(self.database.get_number_of_citations())
+            action(self.panel, "Name + relative: 2").clicked()
+            self.wait()
+            self.assertEqual(
+                [hit.title for hit, *_rest in self.panel.rows], ["@R@", "@B@"]
+            )
+            action(self.panel, "Select for comparison").clicked()
+            action(self.panel, "Different name · year + relative: 1").clicked()
+            self.wait()
+            self.assertFalse(self.panel.selected)
+            self.assertEqual(self.panel.rows[0][0].title, "@O@")
+            self.assertEqual(self.panel.rows[0][1]["outcome"], "possible")
+            action(self.panel, "Reject").clicked()
+            self.assertFalse(self.panel.rows)
+            action(self.panel, "All name matches: 54").clicked()
+            self.wait()
+            action(self.panel, "Next page").clicked()
+            self.wait()
+            self.assertEqual(len(self.panel.rows), 4)
+            action(self.panel, "Different name · year + relative: 1").clicked()
+            self.wait()
+            self.assertFalse(self.panel.rows)
+            self.panel.all_results.set_active(True)
+            action(self.panel, "Reopen").clicked()
+            action(self.panel, "I reviewed this source").clicked()
+            action(self.panel, "Add private citation").clicked()
+            (citation,) = self.database.iter_citations()
+            self.assertTrue(
+                citation.get_privacy() and citation.get_page().endswith("@O@")
+            )
+            self.assertNotIn("Spellingzz", citation.get_page())
+            self.assertNotIn(path.name, citation.get_page())
+            self.assertEqual(self.database.get_number_of_people(), 2)
+            self.database.undo()
+            self.assertFalse(self.database.get_number_of_citations())
+            network.assert_not_called()
+
+    def test_gedcom_groups_keep_other_names_separate_and_recheck_settings(self) -> None:
+        """Do not display a different name by default or keep outdated evidence controls."""
+        self.prepare_gedcom_clues()
+        with TemporaryDirectory() as folder, patch("socket.socket.connect") as network:
+            path = Path(folder, "fictional.ged")
+            text = gedcom_clue_file().replace("Local-only", "Unrelated")
+            path.write_text(text, encoding="utf-8")
+            self.choose_index(path, "Choose GEDCOM file")
+            self.wait()
+            self.assertIn("No exact name matches", self.panel.status.get_text())
+            self.assertFalse(self.panel.rows)
+            button = action(self.panel, "Different name · year + relative: 2")
+            self.assertTrue(button.get_visible() and button.get_can_focus())
+            button.clicked()
+            self.wait()
+            self.assertEqual(
+                [hit.title for hit, *_rest in self.panel.rows], ["@B@", "@O@"]
+            )
+            action(self.panel, "I reviewed this source").clicked()
+            config.set("hints.relatives", False)
+            action(self.panel, "Add private citation").clicked()
+            self.assertFalse(self.database.get_number_of_citations())
+            self.assertIsNone(self.panel.page)
+            self.assertIn("Screening settings changed", self.panel.status.get_text())
+            config.set("hints.relatives", True)
+            self.choose_index(path, "Choose GEDCOM file")
+            self.wait()
+            path.write_text(text.replace("@Y@", "@New@"), encoding="utf-8")
+            action(self.panel, "Different name · year + relative: 2").clicked()
+            self.wait()
+            self.assertIsNone(self.panel.page)
+            self.assertIsNone(self.panel.file_clues)
+            self.assertIn("changed", self.panel.status.get_text())
+            self.assertNotIn(path.name, self.panel.status.get_text())
+            network.assert_not_called()
 
     def test_gedcom_review_compares_family_names_locally(self) -> None:
         """Narrow namesakes by a shared relative without changing citation identity."""
@@ -2396,6 +2591,7 @@ class CatalogueTest(unittest.TestCase):
     def test_zoomed_actions_keep_labels_and_keyboard_targets(self) -> None:
         """Fit import and attribution actions without shrinking the text or hit area."""
         screen = Gdk.Screen.get_default()
+        assert screen is not None
         style = Gtk.CssProvider()
         style.load_from_data(b"* { font-size: 26px; }")
         Gtk.StyleContext.add_provider_for_screen(
@@ -2417,7 +2613,9 @@ class CatalogueTest(unittest.TestCase):
             with self.subTest(title=title):
                 control = action(view, title)
                 self.assertTrue(control.get_can_focus())
-                self.assertTrue(control.get_child().get_line_wrap())
+                caption = control.get_child()
+                assert isinstance(caption, Gtk.Label)
+                self.assertTrue(caption.get_line_wrap())
                 self.assertGreaterEqual(
                     control.get_preferred_height_for_width(260)[0], 44
                 )
@@ -2430,7 +2628,9 @@ class CatalogueTest(unittest.TestCase):
         self.addCleanup(directory.destroy)
         directory.show_all()
         with patch("gramps.gui.recordsearch.search_records") as request:
-            directory.browser.get_selection().select_path(1)
+            directory.browser.get_selection().select_path(
+                Gtk.TreePath.new_from_indices([1])
+            )
             self.assertEqual(directory.choice.get_active(), 1)
             directory.filter.set_text("WikiTree")
             self.assertEqual(directory.choice.get_active_id(), "WikiTree")
@@ -2439,6 +2639,7 @@ class CatalogueTest(unittest.TestCase):
             directory.reset.clicked()
             self.assertTrue(directory.choice.set_active_id("Geni"))
             model, node = directory.browser.get_selection().get_selected()
+            assert node is not None
             self.assertEqual(model[node][0], "Geni")
             request.assert_not_called()
             switch.assert_not_called()
@@ -2550,6 +2751,8 @@ class CatalogueTest(unittest.TestCase):
             window.show_all()
             tabs = current_tabs()
             accounts, hints, _, _, search, directory = tabs.get_children()
+            assert isinstance(directory, ServiceDirectory)
+            assert isinstance(search, RecordSearch)
             directory.task.set_active_id("hints")
             tabs.set_current_page(tabs.page_num(directory))
             directory.choice.set_active_id("FamilySearch")
@@ -2588,12 +2791,14 @@ class CatalogueTest(unittest.TestCase):
                 with self.subTest(provider=name, method=method):
                     tabs.set_current_page(tabs.page_num(accounts))
                     select = view.provider_rows[name].get_children()[0]
+                    assert isinstance(select, Gtk.Button)
                     self.assertIn(
                         name.partition(" / ")[0], select.get_accessible().get_name()
                     )
                     select.clicked()
                     self.assertIs(view.tabs, tabs)
                     card = view.provider_cards.get_visible_child()
+                    assert card is not None
                     self.assertEqual(view.provider_cards.get_visible_child_name(), name)
                     action(card, label).clicked()
                     self.assertEqual(tabs.get_current_page(), tabs.page_num(search))
@@ -2603,11 +2808,13 @@ class CatalogueTest(unittest.TestCase):
                     self.assertFalse(search.consent.get_active())
                     search.entries["terms"].set_text("Fictionalzz")
                     search.consent.set_active(True)
+            assert search.key_field is not None
             token = search.key_field[1]
             token.set_text("fictional-secret")
             search.consent.set_active(True)
             tabs.set_current_page(tabs.page_num(accounts))
             self.assertEqual(token.get_text(), "")
+            assert card is not None
             action(card, "View service options").clicked()
             self.assertEqual(tabs.get_current_page(), tabs.page_num(directory))
             self.assertEqual(directory.choice.get_active_id(), "Geni")
@@ -2620,6 +2827,7 @@ class CatalogueTest(unittest.TestCase):
             self.assertEqual(tabs.get_current_page(), tabs.page_num(directory))
             view.build_tree()
             directory.open_search("wiki")
+            assert directory.open_section is not None
             directory.open_section(ServiceTask.ACCOUNT)
             replacement = current_tabs()
             self.assertIsNot(replacement, tabs)

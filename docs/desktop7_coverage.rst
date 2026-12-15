@@ -74,6 +74,8 @@ Workflow contracts
    sidebar forms, including reset labelling, wrapping status text and restoring
    unfinished input without applying a filter. ``workspace_test`` covers saved
    column and sort identities.
+   ``person_rules_test`` distinguishes an empty primary birth or death
+   reference from a real event withheld by a filtered database.
 4. **Person.** ``personworkspace_test`` checks timeline roles, missing records
    and multiple families. ``name_test`` compares live and raw rendering of
    names, punctuation, initials, Unicode and invalid substitutions.
@@ -231,6 +233,13 @@ Workflow contracts
     names, challenged links, swapped roles, disabled screening, citation
     identity after filtering and undo. A separate year match on a namesake
     cannot supply the missing relative. These checks use fictional records.
+    Whole-file cases distinguish the exact-name list from a separate list
+    requiring both a year and a relative on the same differently named
+    person. They cover an empty initial list, aliases, duplicate private
+    child references, late matches, explicit typed terms, disabled options,
+    changed files, rejection, reopening and private citation undo. The GTK
+    fixture dispatches Tab and Shift+Tab to a focused window and checks
+    all four group buttons and accessible names in both reading directions.
     A continuously pending high-idle source exercises delivery of completed
     comparisons. The Research Desk fixture checks immediate focus retention
     through successive refreshes and query removal on a direct tree change.

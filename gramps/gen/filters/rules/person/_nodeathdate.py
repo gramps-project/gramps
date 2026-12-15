@@ -53,17 +53,9 @@ class NoDeathdate(Rule):
     category = _("General filters")
 
     def apply_to_one(self, db: Database, person: Person) -> bool:
-        if 0 <= person.death_ref_index < len(person.event_ref_list):
-            death_ref = person.event_ref_list[person.death_ref_index]
-            if not death_ref:
-                return True
-            death = db.get_event_from_handle(death_ref.ref)
-            if death:
-                death_obj = death.date
-                if not death_obj:
-                    return True
-                if death_obj.sortval == 0:
-                    return True
-            return False
-        else:
+        """Match an absent date without treating a filtered event as missing."""
+        death_ref = person.get_death_ref()
+        if not death_ref or not death_ref.ref:
             return True
+        death = db.get_event_from_handle(death_ref.ref)
+        return death is not None and (not death.date or death.date.sortval == 0)

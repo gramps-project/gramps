@@ -378,6 +378,25 @@ The preview is independent of the full GEDCOM importer. It follows only
 reciprocal, one-hop family pointers inside the same screened bytes. It never
 opens linked media, notes, source records or external URLs.
 
+For a blank local query, ``GedcomClues.capture(local, settings)`` projects
+only enabled event-year keys and role-bound name digests. No relative text,
+source details, database or history object goes to the worker. Explicit
+terms bypass discovery; the publication route cannot supply these keys.
+The reader resolves reciprocal pointers after the trailer, then intersects
+year and family evidence by individual offset. Either side can withhold a
+link. A duplicate local child reference is not a public comparison clue,
+even if just one copy is private. Other dates can still conflict.
+
+``GedcomIndex.select(group)`` returns a new view of the same snapshot.
+``GedcomGroup.OTHER`` requires both clues and excludes every exact alias
+match. It is never selected automatically. Empty exact results stay empty,
+and an absent group cannot fall back to a less restrictive search. Switching
+groups uses the digest-checked page reader at offset zero, clears approvals
+and restores default visibility. Deciding on a record in one group affects
+that same version in the others. A changed person, revision or enabled clue
+set invalidates the review before delivery or attachment. These local
+projections never authorise an external request or a change to a fact.
+
 ``GedcomBranch.load(path, cancelled)`` shares the same complete-file reader
 and eligibility rules. A bounded worker builds an in-memory mapping of
 normalised name digests to character offsets. A second mapping binds each
@@ -411,7 +430,7 @@ header, a trailer and unique record identifiers. Invalid framing invalidates
 the entire preview, even after the first 50 matching individuals. This is a
 deliberate subset, not a general GEDCOM validator.
 
-For more than 50 matches, ``SearchPage.gedcom`` holds a temporary
+For multiple groups or more than 50 local matches, ``SearchPage.gedcom`` holds a temporary
 ``GedcomIndex``: the chosen local path, SHA-256 digest, direct roles and
 character offsets of eligible records. It does not retain the downloaded bytes or names from
 other pages. ``index.load(offset, cancelled)`` accepts a zero-based multiple

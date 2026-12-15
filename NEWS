@@ -1,4 +1,11 @@
 Desktop edition 7.0.0 — development update, 15 December 2026
+* feat(research): Compare years and family roles across all eligible local
+  GEDCOM records. Review different names separately when the same record
+  shares both clues, even when there are no exact name matches.
+* fix(privacy): Withhold ambiguous child links in public comparisons. Clear
+  approvals after switching file groups or changing the screening criteria.
+* fix(filters): Distinguish a missing birth or death reference from a
+  filtered event. Do not look up an empty event handle.
 * fix(desktop): Reveal a transcription match even when the page is still
   wrapping. Keep the highlighted words visible while using the search box.
 * feat(research): Search Open Archives births, marriages and deaths.

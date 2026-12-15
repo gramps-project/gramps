@@ -78,7 +78,7 @@ class Source(
         self.abbrev = ""
         self.reporef_list: list[RepoRef] = []
 
-    def serialize(self):
+    def serialize(self) -> tuple[object, ...]:
         """
         Convert the object to a serialized tuple of data.
         """

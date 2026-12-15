@@ -21,6 +21,7 @@
 # -------------------------------------------------------------------------
 # Standard Python modules
 # -------------------------------------------------------------------------
+from collections import Counter
 from collections.abc import Iterator
 from copy import deepcopy
 from dataclasses import asdict, dataclass, fields
@@ -358,8 +359,12 @@ def record_relatives(
         for relative_handle in parents:
             if relative_handle and relative_handle != person.handle:
                 add_relative("spouse", relative_handle)
-        for child_ref in family.get_child_ref_list():
-            if not public_only or not child_ref.get_privacy():
+        children = family.get_child_ref_list()
+        counts = Counter(child.ref for child in children) if public_only else None
+        for child_ref in children:
+            if counts is None or (
+                counts[child_ref.ref] == 1 and not child_ref.get_privacy()
+            ):
                 add_relative("child", child_ref.ref)
     return tuple(sorted(relatives))
 

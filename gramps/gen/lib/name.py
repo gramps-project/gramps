@@ -466,7 +466,7 @@ class Name(SecondaryObject, PrivacyBase, SurnameBase, CitationBase, NoteBase, Da
         """Return the type of the Name instance."""
         return self.type
 
-    def set_first_name(self, name):
+    def set_first_name(self, name: str) -> None:
         """Set the given name for the Name instance."""
         self.first_name = name
 

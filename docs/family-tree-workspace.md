@@ -114,6 +114,36 @@ Use **Edit all person details** for surnames, alternative names, attributes,
 events and other details. **Sources** opens the sources and citations already
 attached to the person, family or recorded events.
 
+## Find leads across a whole file
+
+Select the person you want to compare. In **Records** or **Record search**,
+choose the local GEDCOM option, leave **Name in the file** blank and choose
+the file. Entering words runs a text search instead. The chart's separate
+**Review GEDCOM matches** action still reviews namesakes only.
+
+**Across the file** appears when screening finds a different group to review.
+It starts with the person's recorded names, including alternatives. Counts
+include hidden decisions. The groups overlap; do not add their counts.
+
+- **Name + year** compares birth with birth or death with death. The year
+  must be unambiguous. A date tolerance does not widen this group.
+- **Name + relative** requires a matching name in the same role: parent,
+  partner or child. A person listed as a child cannot count as a parent.
+- **Name + year + relative** requires both clues on one namesake. A year
+  from one person and a relative from another cannot be combined.
+- **Different name · year + relative** shows only people whose names do
+  not match but who share both clues. This group can be available even if
+  the initial list is empty. It might reveal a spelling change or another
+  surname, but it can also contain unrelated people. Check the original.
+
+Enable date and relative comparison in **Standard** or **Strong matches first**
+for all four groups. A missing choice is not proof that no relationship
+exists. Only eligible records and direct, reciprocal links in the file are
+compared. Changing group starts at its first page, clears selections and
+approvals and hides rejected results again. **All name matches** returns
+to the original group. **Clear file** stops the search and releases the file.
+Adding a private citation does not change a name or create a relationship.
+
 ## Review a page of records
 
 Choose **Records** and select **Open Archives · name search**. **Load archives**

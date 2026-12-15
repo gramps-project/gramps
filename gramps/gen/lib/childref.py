@@ -34,6 +34,7 @@ from typing import TYPE_CHECKING
 
 from ..const import GRAMPS_LOCALE as glocale
 from .childreftype import ChildRefType
+from .grampstype import GrampsTypeValue
 from .citationbase import CitationBase
 from .const import DIFFERENT, EQUAL, IDENTICAL
 from .notebase import NoteBase
@@ -224,7 +225,7 @@ class ChildRef(
             if self.frel == ChildRefType.UNKNOWN:
                 self.set_father_relation(acquisition.frel)
 
-    def set_mother_relation(self, rel):
+    def set_mother_relation(self, rel: GrampsTypeValue) -> None:
         """Set relation between the person and mother."""
         self.mrel.set(rel)
 
@@ -232,7 +233,7 @@ class ChildRef(
         """Return the relation between the person and mother."""
         return self.mrel
 
-    def set_father_relation(self, frel):
+    def set_father_relation(self, frel: GrampsTypeValue) -> None:
         """Set relation between the person and father."""
         self.frel.set(frel)
 

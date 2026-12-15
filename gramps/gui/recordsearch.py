@@ -73,6 +73,8 @@ from gramps.gen.utils.recordsearch import (
     CatalogueKey,
     FreeBMDIndex,
     GedcomBranch,
+    GedcomClues,
+    GedcomGroup,
     GedcomIndex,
     GedcomSearch,
     SearchHit,
@@ -139,6 +141,13 @@ _DIRECTORY_LABELS: dict[_Directory, tuple[str, str, str]] = {
 }
 _WORKERS = BoundedSemaphore(3)
 _LOCAL_METHODS = ("freebmd", "gedcom")
+_GEDCOM_GROUPS = {
+    GedcomGroup.NAMES: _("All name matches"),
+    GedcomGroup.YEAR: _("Name + year"),
+    GedcomGroup.FAMILY: _("Name + relative"),
+    GedcomGroup.BOTH: _("Name + year + relative"),
+    GedcomGroup.OTHER: _("Different name · year + relative"),
+}
 _SERVICE_TASKS = {
     ServiceTask.ALL: _("All services"),
     ServiceTask.SEARCH: _("Search online records"),
@@ -852,6 +861,7 @@ class RecordSearch(Gtk.Box):
         self.rows: list[tuple[SearchHit, dict[str, Any], str]] = []
         self.chooser: Gtk.FileChooserDialog | None = None
         self.branch = branch
+        self.file_clues: GedcomClues | None = None
         self.reviewing_branch = False
         self.branch_filter = ""
         if branch is not None:
@@ -977,6 +987,7 @@ class RecordSearch(Gtk.Box):
         for signal in self.tree_signals:
             self.dbstate.disconnect(signal)
         self.review = self.context = self.page = None
+        self.file_clues = None
         self.listing = None
         self.rows.clear()
         self.selected.clear()
@@ -1102,7 +1113,7 @@ class RecordSearch(Gtk.Box):
             self.network.hide()
             self.instructions.set_text(
                 _(
-                    "Choose a local UTF-8 GEDCOM 5.5.1 or 7 file up to 8 MiB. Leave the name blank to match the selected person's names exactly, or enter parts of one name. Nothing is imported or sent."
+                    "Choose a local UTF-8 GEDCOM 5.5.1 or 7 file up to 8 MiB. Leave the name blank for exact names and enabled year or family comparisons across the file. Enter parts of a name for a text search instead. Nothing is imported or sent."
                 )
             )
             title = _("Name in the file (optional)")
@@ -1599,10 +1610,16 @@ class RecordSearch(Gtk.Box):
             database, active = self.context
             try:
                 self.review = SearchReview.capture(database, active) if active else None
+                terms = self.entries["terms"].get_text()
+                if self.review and not terms.strip():
+                    self.file_clues = GedcomClues.capture(
+                        self.review.local, HintSettings.current()
+                    )
                 query = GedcomSearch(
                     Path(path),
-                    self.entries["terms"].get_text(),
+                    terms,
                     self.review.local.names if self.review else (),
+                    self.file_clues,
                 )
             except Exception:
                 self.invalidate(_("The selected person could not be read. Try again."))
@@ -1710,6 +1727,7 @@ class RecordSearch(Gtk.Box):
         """Retire the current generation, irrespective of transport completion."""
         self.reviewing_branch = False
         self.branch_filter = ""
+        self.file_clues = None
         if self.token is not None:
             self.token.set()
         self.token = self.review = self.context = self.page = None
@@ -1745,8 +1763,10 @@ class RecordSearch(Gtk.Box):
         active = self.uistate.get_active("Person") if database.is_open() else None
         return database, active or None
 
-    def cb_gedcom_page(self, button: Gtk.Button, offset: int) -> None:
-        """Only follow the visible local page in the original review context."""
+    def cb_gedcom_page(
+        self, button: Gtk.Button, offset: int, group: GedcomGroup | None = None
+    ) -> None:
+        """Recheck the same local file before navigating or changing comparison group."""
         page = self.page
         if (
             self.closed
@@ -1755,10 +1775,16 @@ class RecordSearch(Gtk.Box):
             or page.gedcom is None
             or self.method.get_active_id() != "gedcom"
             or not button.is_ancestor(self.results)
-            or offset not in (page.next_offset, self.offset - GEDCOM_PAGE_SIZE)
             or not self.current()
             or page is not self.page
         ):
+            return
+        index = page.gedcom
+        if group is not None:
+            if offset or group not in index.groups or group == index.group:
+                return
+            index = index.select(group)
+        elif offset not in (page.next_offset, self.offset - GEDCOM_PAGE_SIZE):
             return
         if not _WORKERS.acquire(blocking=False):
             self.status.set_text(
@@ -1767,7 +1793,9 @@ class RecordSearch(Gtk.Box):
             return
         self.selection = ""
         self.offset = offset
-        self.start_loading(page.gedcom)
+        self.start_loading(index)
+        if group is not None:
+            self.all_results.set_active(False)
 
     def cb_search(self, button: Gtk.Button, offset: int) -> None:
         """Snapshot the local review on GTK; send only the separate query."""
@@ -1942,6 +1970,20 @@ class RecordSearch(Gtk.Box):
             if self.context == (database, active):
                 if self.review:
                     self.review.require_current(database, active)
+                    if (
+                        self.file_clues is not None
+                        and self.file_clues
+                        != GedcomClues.capture(
+                            self.review.local, HintSettings.current()
+                        )
+                    ) or (
+                        self.branch_filter == "family"
+                        and not HintSettings.current().compare_relatives
+                    ):
+                        self.invalidate(
+                            _("Screening settings changed. Review the file again.")
+                        )
+                        return False
                 return True
         except Exception:
             self.invalidate(
@@ -2042,6 +2084,14 @@ class RecordSearch(Gtk.Box):
             "hidden": len(page.hits) - len(self.rows),
             "omitted": page.omitted,
         }
+        if self.method.get_active_id() in ("gedcom", "genealogy_online"):
+            message = _(
+                "Found: %(total)d · On this page: %(shown)d · Hidden: %(hidden)d"
+            ) % {
+                "total": page.total,
+                "shown": len(self.rows),
+                "hidden": len(page.hits) - len(self.rows),
+            }
         if self.branch_filter == "year" and page.gedcom:
             message = (
                 _("Shared birth or death year only. Other facts may conflict.")
@@ -2054,7 +2104,13 @@ class RecordSearch(Gtk.Box):
                 + " "
                 + message
             )
-        if not page.total:
+        if page.gedcom and page.gedcom.groups:
+            self.show_gedcom_groups(page.gedcom)
+        if not page.total and page.gedcom and page.gedcom.groups:
+            message = _(
+                "No exact name matches. You can review different names separately."
+            )
+        elif not page.total:
             message = _("No records found. Try a different spelling or fewer details.")
         elif (
             not self.listing
@@ -2078,13 +2134,13 @@ class RecordSearch(Gtk.Box):
                 "First page only. Narrow the name to refine the search. A shared name does not establish identity."
             )
         if self.method.get_active_id() in ("gedcom", "genealogy_online"):
-            if page.hits:
-                message += " " + _("Matches %(start)d–%(end)d in file order.") % {
+            if page.total > len(page.hits) and page.hits:
+                message += "\n" + _("Matches %(start)d–%(end)d in file order.") % {
                     "start": self.offset + 1,
                     "end": self.offset + len(page.hits),
                 }
-            message += " " + _(
-                "Each page is screened locally. This preview skips restricted or ambiguous entries and requires an explicit death date before this year. It checks direct family links in the file, not external references."
+            message += "\n" + _(
+                "Local preview only. Records need an explicit death date before this year. Restricted or ambiguous entries are skipped. Only direct family links in the file are checked."
             )
         choice_title = _("Search results")
         if self.listing or self.method.get_active_id() == "archive_record":
@@ -2144,6 +2200,30 @@ class RecordSearch(Gtk.Box):
             pages.add(_button(_("Next page"), navigate, page.next_offset))
         self.results.pack_start(pages, False, False, 0)
         self.results.show_all()
+
+    def show_gedcom_groups(self, index: GedcomIndex) -> None:
+        """Offer whole-file offsets separately from the current page and its decisions."""
+        heading = _("Across the file · %s") % _GEDCOM_GROUPS[index.group]
+        self.results.pack_start(_label(heading, True), False, False, 0)
+        if index.group == GedcomGroup.OTHER:
+            guidance = _(
+                "The names differ. The same record shares a birth or death year and a relative's name in the same role. Check the original before deciding."
+            )
+        else:
+            guidance = _(
+                "Compare the same birth or death year, or a parent, partner or child with the same name and role. Counts include hidden results."
+            )
+        self.results.pack_start(_label(guidance), False, False, 0)
+        actions = _actions()
+        actions.set_max_children_per_line(2)
+        for group, positions in index.groups.items():
+            if group != index.group:
+                title = _("%(group)s: %(count)d") % {
+                    "group": _GEDCOM_GROUPS[group],
+                    "count": len(positions),
+                }
+                actions.add(_button(title, self.cb_gedcom_page, 0, group))
+        self.results.pack_start(actions, False, False, 0)
 
     def show_result_browser(self, title: str) -> None:
         """Browse a screened page without changing the provider query or page."""
@@ -2427,7 +2507,7 @@ class RecordSearch(Gtk.Box):
                 )
             elif hit.record.provider == "GEDCOM":
                 notice = _(
-                    "A name match is not proof of identity. Keep the original file. A private citation saves its fingerprint and record ID, not the path, personal facts or documents."
+                    "A lead is not proof of identity. Keep the original file. A private citation saves its fingerprint and record ID, not the path, personal facts or documents."
                 )
             elif hit.local_index:
                 notice = _(
@@ -2982,7 +3062,7 @@ class ServiceDirectory(Gtk.Box):
         self,
         dbstate: DbState,
         uistate: DisplayState,
-        open_search: Callable[[str], None],
+        open_search: Callable[[str], bool | None],
         open_section: Callable[[ServiceTask], None] | None = None,
     ) -> None:
         """Build the service selector from fixed links, without contacting a provider."""

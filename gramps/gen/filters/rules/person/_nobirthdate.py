@@ -53,17 +53,9 @@ class NoBirthdate(Rule):
     category = _("General filters")
 
     def apply_to_one(self, db: Database, person: Person) -> bool:
-        if 0 <= person.birth_ref_index < len(person.event_ref_list):
-            birth_ref = person.event_ref_list[person.birth_ref_index]
-            if not birth_ref:
-                return True
-            birth = db.get_event_from_handle(birth_ref.ref)
-            if birth:
-                birth_obj = birth.date
-                if not birth_obj:
-                    return True
-                if birth_obj.sortval == 0:
-                    return True
-            return False
-        else:
+        """Match an absent date without treating a filtered event as missing."""
+        birth_ref = person.get_birth_ref()
+        if not birth_ref or not birth_ref.ref:
             return True
+        birth = db.get_event_from_handle(birth_ref.ref)
+        return birth is not None and (not birth.date or birth.date.sortval == 0)

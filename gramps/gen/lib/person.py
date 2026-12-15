@@ -100,10 +100,11 @@ class Person(
     primary_name: Name
     __gender: int
     alternate_names: list[Name]
+    person_ref_list: list[PersonRef]
     parent_family_list: list["FamilyHandle"]
     family_list: list["FamilyHandle"]
 
-    def __init__(self, data=None):
+    def __init__(self, data: tuple[object, ...] | list[object] | None = None) -> None:
         """
         Create a new Person instance.
 
@@ -876,7 +877,7 @@ class Person(
                 if self.death_ref_index == -1 and idx == acquisition.death_ref_index:
                     self.death_ref_index = len(self.event_ref_list) - 1
 
-    def add_family_handle(self, family_handle):
+    def add_family_handle(self, family_handle: "FamilyHandle") -> None:
         """
         Add the :class:`~.family.Family` handle to the Person instance's
         :class:`~.family.Family` list.
@@ -997,7 +998,7 @@ class Person(
         """
         self.parent_family_list = family_list
 
-    def add_parent_family_handle(self, family_handle):
+    def add_parent_family_handle(self, family_handle: "FamilyHandle") -> None:
         """
         Add the :class:`~.family.Family` handle to the Person instance's list of
         families in which it is a child.

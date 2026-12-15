@@ -437,6 +437,7 @@ class TestParentComparisonIds(unittest.TestCase):
         """Both payload forms preserve IDs for absent, differing and matching parents."""
         from gramps.gen.fs.fs_import import deserializer
         from gramps.gen.lib import Attribute, Family, Person
+        from gramps.gen.types import FamilyHandle
 
         for kind, gender in (("father", "Male"), ("mother", "Female")):
             for payload in ("_parents", "_parentsCP"):
@@ -452,7 +453,7 @@ class TestParentComparisonIds(unittest.TestCase):
                         family = Family()
                         getattr(family, "set_" + kind + "_handle")(local.handle)
                         if state != "incoming":
-                            child.add_parent_family_handle("local-family")
+                            child.add_parent_family_handle(FamilyHandle("local-family"))
                         db = MagicMock()
                         db.get_family_from_handle.return_value = family
                         db.get_person_from_handle.return_value = local

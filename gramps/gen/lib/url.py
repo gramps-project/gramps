@@ -56,7 +56,11 @@ class Url(SecondaryObject, PrivacyBase):
     allowing gramps to store information about internet resources.
     """
 
-    def __init__(self, source=None):
+    path: str
+    desc: str
+    type: UrlType
+
+    def __init__(self, source: "Url | None" = None) -> None:
         """Create a new URL instance, copying from the source if present."""
         PrivacyBase.__init__(self, source)
         if source:
@@ -134,7 +138,7 @@ class Url(SecondaryObject, PrivacyBase):
         """
         self._merge_privacy(acquisition)
 
-    def set_path(self, path):
+    def set_path(self, path: str) -> None:
         """Set the URL path."""
         self.path = path
 

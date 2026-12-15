@@ -41,6 +41,7 @@ from .attrbase import AttributeBase
 from .citationbase import CitationBase
 from .datebase import DateBase
 from .eventtype import EventType
+from .grampstype import GrampsTypeValue
 from .mediabase import MediaBase
 from .notebase import NoteBase
 from .placebase import PlaceBase
@@ -430,7 +431,7 @@ class Event(
         self._merge_media_list(acquisition)
         self._merge_tag_list(acquisition)
 
-    def set_type(self, the_type):
+    def set_type(self, the_type: GrampsTypeValue) -> None:
         """
         Set the type of the Event to the passed (int,str) tuple.
 
