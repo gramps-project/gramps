@@ -189,15 +189,16 @@ def reveal_workspace_target(
                     if content is not None
                     else None
                 )
-                if coordinates is not None:
+                if content is not None and coordinates is not None:
+                    allocation = content.get_allocation()
                     for start, size, adjustment in (
                         (
-                            coordinates[0],
+                            allocation.x + coordinates[0],
                             target.get_allocated_width(),
                             parent.get_hadjustment(),
                         ),
                         (
-                            coordinates[1],
+                            allocation.y + coordinates[1],
                             target.get_allocated_height(),
                             parent.get_vadjustment(),
                         ),

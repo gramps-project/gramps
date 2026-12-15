@@ -1026,6 +1026,8 @@ class CatalogueTest(unittest.TestCase):
         self.addCleanup(window.destroy)
         window.set_default_size(320, 340)
         scroll = Gtk.ScrolledWindow()
+        self.panel.set_margin_top(36)
+        self.panel.set_margin_bottom(36)
         scroll.add(self.panel)
         window.add(scroll)
         window.show_all()
@@ -1063,7 +1065,10 @@ class CatalogueTest(unittest.TestCase):
                 ):
                     break
             else:
-                self.fail(f"Focus outside viewport after {decision}")
+                self.fail(
+                    f"Focus outside viewport after {decision}: {coordinates}, "
+                    f"height {height}, viewport {viewport.get_allocated_height()}"
+                )
             focused = window.get_focus()
             assert focused is not None
             self.assertTrue(focused is target or focused.is_ancestor(target))

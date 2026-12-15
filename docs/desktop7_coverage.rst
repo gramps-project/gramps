@@ -205,9 +205,11 @@ Workflow contracts
     filtered parent, stale controls during a chart notification, journal
     failure and a successful decision followed by a failed refresh. The
     SQLite fixture changes the revision during capture and during review.
-    In a 320 by 340 viewport the result or reset control must be fully
-    visible after layout. A later focus change to the form cancels the
-    reveal. Settings search also exercises nested viewports. The separate
+    The review fixture requests a 320 by 340 window and measures the
+    actual viewport after layout. The entire result or reset control must
+    fit inside it, including when panel borders and margins shift the
+    content origin. A later focus change to the form cancels the reveal.
+    Settings search also exercises nested viewports. The separate
     off-screen review sample measures 20 transitions at widths of 320,
     440, 560 and 1,180 pixels, including right-to-left text at 200%.
     These checks do not test spoken output or certify accessibility.
