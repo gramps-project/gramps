@@ -227,6 +227,10 @@ Workflow contracts
     header-only token use, an optional publication list, duplicate IDs,
     repeated titles, incomplete pages, late replies and a changed token.
     A choice must not submit the old ID or transfer earlier approval.
+    A 101-match fixture exercises three pages from a single intercepted
+    download, rejected private records, invalid page numbers, cancellation
+    and a duplicate ID at the end. GTK checks direct jumps, a changed local
+    file, a retired token and private citation undo on a later page.
     Open Archives fixtures keep document dates out of personal facts and
     refuse a different echoed match query. Other cases cover named-page
     searches, local filtering, non-clickable file references, refused

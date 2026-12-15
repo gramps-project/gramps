@@ -508,6 +508,13 @@ class RecordContractTest(unittest.TestCase):
                 partner.record.relatives,
                 (("partner", "River Example"), ("child", "Sky Example")),
             )
+            downloaded = GedcomSearch.project(
+                data, ["river"], set(), Event(), publication="903"
+            )
+            assert downloaded.publication is not None
+            (final,) = downloaded.publication.load(50, Event()).hits
+            self.assertEqual(final.record.relatives, last.record.relatives)
+            self.assertNotEqual(final.record.identifier, last.record.identifier)
             path.write_bytes(data.replace(b"Sky", b"Elm"))
             with self.assertRaises(ValidationError):
                 branch.review(names).load(50, Event())
@@ -1072,6 +1079,60 @@ class RecordContractTest(unittest.TestCase):
         self.assertTrue(hit.locator.endswith("@I1@"))
         for text in (access.value, "Living", "Hidden", "example.invalid"):
             self.assertNotIn(text, repr(page))
+
+    def test_publication_pages_only_keep_screened_matches(self) -> None:
+        """Review every eligible row without another download or a local file."""
+        query = SearchQuery("genealogy_online", "Fictionalzz", publication="903")
+        access = CatalogueKey(query.method, "fictional-publication-token")
+        body = (
+            "0 HEAD\n1 GEDC\n2 VERS 7.0\n"
+            + "".join(
+                f"0 @I{number}@ INDI\n1 NAME Test{number} /Fictionalzz/\n"
+                "1 DEAT\n2 DATE 1880\n1 NOTE Not for review\n"
+                for number in range(101)
+            )
+            + "0 @L@ INDI\n1 NAME Living /Fictionalzz/\n"
+            "0 @H@ INDI\n1 NAME Hidden /Fictionalzz/\n1 RESN privacy\n1 DEAT\n2 DATE 1860\n"
+            "0 @U@ INDI\n1 NAME Unrelated /Other/\n1 DEAT\n2 DATE 1860\n0 TRLR\n"
+        ).encode()
+        with (
+            patch.object(recordsearch, "_request_body", return_value=body) as request,
+            patch.object(recordsearch, "_local_snapshot") as local,
+        ):
+            first = search_records(query, 0, Event(), access=access)
+            self.assertEqual((first.total, first.next_offset), (101, 50))
+            self.assertIsNone(first.gedcom)
+            index = first.publication
+            assert index is not None
+            self.assertNotIn("Fictionalzz", repr(index))
+            for excluded in ("Living", "Hidden", "Unrelated", "Not for review"):
+                self.assertNotIn(excluded, repr(index.rows))
+            middle = index.load(50, Event())
+            self.assertEqual((len(middle.hits), middle.next_offset), (50, 100))
+            final = index.load(100, Event())
+            self.assertIs(final.publication, index)
+            self.assertIsNone(final.next_offset)
+            (last,) = final.hits
+            self.assertTrue(last.locator.endswith("@I100@"))
+            self.assertEqual(last.retrieved, first.hits[0].retrieved)
+            self.assertEqual(index.load(0, Event()).hits, first.hits)
+            for offset in (-50, 1, 150, False):
+                with self.assertRaises(ValidationError):
+                    index.load(offset, Event())
+            cancelled = Event()
+            cancelled.set()
+            with self.assertRaises(ValidationError):
+                index.load(50, cancelled)
+            request.assert_called_once()
+            local.assert_not_called()
+        with self.assertRaises(ValidationError):
+            GedcomSearch.project(
+                body.replace(b"@U@", b"@I0@"),
+                ["fictionalzz"],
+                set(),
+                Event(),
+                publication="903",
+            )
 
     def test_publication_rejects_unscoped_or_unsafe_downloads(self) -> None:
         """Abort before contact on bad inputs and discard incomplete or reflected data."""

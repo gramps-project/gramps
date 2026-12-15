@@ -769,9 +769,16 @@ pauses all methods on that host, with no automatic retry.
   ``genealogy_online`` (``gedcom``) accepts a local name filter at offset
   zero. GET ``/v1/publications/{id}/gedcom?gzip=0`` requests plain text.
   ``GedcomSearch.project`` checks the complete response, including the
-  trailer and unique IDs, before returning the first 50 eligible matches.
-  Downloaded bytes and record offsets are not retained for paging. Local
-  file comparison still checks the original digest on every page. A
+  trailer and unique IDs, before returning up to 50 eligible matches per
+  page. For longer lists, ``SearchPage.publication`` holds an in-memory
+  ``PublicationMatches`` projection: matching IDs, names, vital facts and
+  screened direct family labels, with the publication ID, digest and one
+  retrieval time. Do not log or serialise it. It has no credentials, raw
+  file, offsets, unconnected people, notes or media. ``load(offset, cancelled)``
+  accepts a zero-based multiple of 50 within the results. It constructs one
+  page without network or disk access. Editing the form, withdrawing consent
+  or leaving the panel retires the projection. Local file comparison still
+  checks the original digest on every page, including direct jumps. A
   publication reference is plain text, never a clickable API URL, and its
   review identity includes the publication number and file digest.
 

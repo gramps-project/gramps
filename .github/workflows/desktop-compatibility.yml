@@ -132,6 +132,9 @@ jobs:
               'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_match_event_dates_describe_documents_not_people',
               'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_publication_list_has_no_terms_or_follow_up',
               'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_publication_list_rejects_ambiguous_or_unapproved_choices',
+              'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_publication_pages_only_keep_screened_matches',
+              'gramps.gui.test.recordsearch_test.CatalogueTest.test_publication_pages_stay_local_and_retire_with_consent',
+              'gramps.gui.test.recordsearch_test.CatalogueTest.test_gedcom_jump_checks_bounds_and_uses_the_original_scope',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_publication_picker_requires_an_explicit_choice_and_consent',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_publication_picker_retires_late_and_empty_results',
               'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_transcription_directory_requires_consistent_parents',
@@ -315,7 +318,7 @@ jobs:
               if missing or 'msgctxt "Given names"' not in text or 'Family relationship loops' not in text:
                   raise SystemExit(f'Missing message sources or context: {missing}')
           PY
-      - name: Read command and service searches through the native accessibility bus
+      - name: Exercise commands, services and GEDCOM paging over the accessibility bus
         env:
           GRAMPSHOME: ${{ runner.temp }}/command-profile
           GRAMPS_RESOURCES: ${{ runner.temp }}/resources
@@ -364,6 +367,30 @@ jobs:
           GLib.timeout_add_seconds(30, Gtk.main_quit)
           Gtk.main()
           '''
+          paging = r'''
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from gramps.gui.test.recordsearch_test import CatalogueTest, GLib, Gtk
+          case = CatalogueTest()
+          case.setUp()
+          window = Gtk.Window()
+          window.set_default_size(640, 560)
+          scroll = Gtk.ScrolledWindow()
+          scroll.add(case.panel)
+          window.add(scroll)
+          window.show_all()
+          with TemporaryDirectory() as folder:
+              path = Path(folder, 'fictional.ged')
+              people = ''.join(
+                  f'0 @I{number}@ INDI\n1 NAME Local-only /Fictionalzz/\n1 DEAT\n2 DATE 1801\n'
+                  for number in range(101)
+              )
+              path.write_text('0 HEAD\n1 GEDC\n2 VERS 7.0\n' + people + '0 TRLR\n', encoding='utf-8')
+              case.panel.method.set_active_id('gedcom')
+              case.choose_index(path, 'Choose GEDCOM file')
+              GLib.timeout_add_seconds(30, Gtk.main_quit)
+              Gtk.main()
+          '''
 
           def snapshot(child):
               pending = [desktop.get_child_at_index(index) for index in range(desktop.get_child_count())]
@@ -379,7 +406,7 @@ jobs:
                       continue
               return observed
 
-          def exercise(source, field, query, initial, expected):
+          def exercise(source, field, query, initial, expected, activate=None):
               child = subprocess.Popen([sys.executable, '-c', source])
               try:
                   nodes = {}
@@ -393,6 +420,8 @@ jobs:
                           entry = nodes[field]
                           if not entry.get_description() or not Atspi.EditableText.set_text_contents(entry, query):
                               raise SystemExit(f'{field} was not described and editable.')
+                          if activate and not Atspi.Action.do_action(nodes[activate], 0):
+                              raise SystemExit(f'{activate} did not accept the accessibility action.')
                           edited = True
                       if edited and expected <= nodes.keys():
                           return
@@ -411,6 +440,10 @@ jobs:
                        {'Service task', '60 matching services'},
                        {'1 matching service', 'Clear filters', 'Search records'})
               print('AT-SPI filtered the directory to one service and read its actions.')
+              exercise(paging, 'GEDCOM page number', '3',
+                       {'Page 1 of 3', 'Go to page'},
+                       {'Page 3 of 3', 'Previous page'}, activate='Go to page')
+              print('AT-SPI entered a page number, invoked Go to page and read the final page.')
           finally:
               Atspi.exit()
           PY

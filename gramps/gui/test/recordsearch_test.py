@@ -350,6 +350,130 @@ class CatalogueTest(unittest.TestCase):
             self.assertFalse(self.panel.consent.get_active())
             self.assertIsNone(self.panel.page)
 
+    def test_publication_pages_stay_local_and_retire_with_consent(self) -> None:
+        """A new page needs a new citation review, never another API call."""
+        self.panel.method.set_active_id("genealogy_online")
+        assert self.panel.key_field is not None
+        token = self.panel.key_field[1]
+        token.set_text("fictional-access-token")
+        self.panel.entries["publication"].set_text("112")
+        self.panel.entries["terms"].set_text("Fictionalzz")
+        data = (
+            "0 HEAD\n1 GEDC\n2 VERS 7.0\n"
+            + "".join(
+                f"0 @I{number}@ INDI\n1 NAME Other /Fictionalzz/\n1 DEAT\n2 DATE 1870\n"
+                for number in range(51)
+            )
+            + "0 TRLR\n"
+        ).encode()
+        with patch(
+            "gramps.gen.utils.recordsearch._request_body", return_value=data
+        ) as request:
+            self.panel.consent.set_active(True)
+            self.panel.search.clicked()
+            self.wait()
+            self.panel.all_results.set_active(True)
+            action(self.panel, "I reviewed this source").clicked()
+            next_button = action(self.panel, "Next page")
+            next_button.clicked()
+            self.wait()
+            self.assertEqual(self.panel.offset, 50)
+            self.assertIn("51–51", self.panel.status.get_text())
+            self.assertFalse(action(self.panel, "Add private citation").get_sensitive())
+            action(self.panel, "Previous page").clicked()
+            self.wait()
+            self.assertEqual(self.panel.offset, 0)
+            self.panel.cb_gedcom_page(next_button, 50)
+            self.assertIsNone(self.panel.token)
+            action(self.panel, "Next page").clicked()
+            self.wait()
+            action(self.panel, "I reviewed this source").clicked()
+            action(self.panel, "Add private citation").clicked()
+            (citation,) = self.database.iter_citations()
+            self.assertTrue(citation.get_page().endswith("@I50@"))
+            self.assertTrue(citation.get_privacy())
+            self.database.undo()
+            self.assertEqual(self.database.get_number_of_citations(), 0)
+            self.panel.consent.set_active(False)
+            self.assertIsNone(self.panel.page)
+            self.assertFalse(self.panel.rows)
+            request.assert_called_once()
+
+    def test_gedcom_jump_checks_bounds_and_uses_the_original_scope(self) -> None:
+        """Enter jumps to a chosen page; a changed file or token retires it."""
+        data = (
+            "0 HEAD\n1 GEDC\n2 VERS 7.0\n"
+            + "".join(
+                f"0 @I{number}@ INDI\n1 NAME Local-only /Fictionalzz/\n1 DEAT\n2 DATE 1801\n"
+                for number in range(101)
+            )
+            + "0 TRLR\n"
+        ).encode()
+
+        def page_field() -> Gtk.Entry:
+            """Locate the field by its exposed name, not its layout position."""
+            return next(
+                child
+                for child in descendants(self.panel.results)
+                if isinstance(child, Gtk.Entry)
+                and child.get_accessible().get_name() == "GEDCOM page number"
+            )
+
+        with (
+            TemporaryDirectory() as folder,
+            patch(
+                "gramps.gen.utils.recordsearch._request_body", return_value=data
+            ) as request,
+        ):
+            path = Path(folder, "Example.ged")
+            path.write_bytes(data)
+            for method in ("gedcom", "genealogy_online"):
+                self.panel.method.set_active_id(method)
+                if method == "gedcom":
+                    self.choose_index(path, "Choose GEDCOM file")
+                else:
+                    assert self.panel.key_field is not None
+                    self.panel.key_field[1].set_text("fictional-access-token")
+                    self.panel.entries["publication"].set_text("112")
+                    self.panel.entries["terms"].set_text("Fictionalzz")
+                    self.panel.consent.set_active(True)
+                    self.panel.search.clicked()
+                self.wait()
+                field = page_field()
+                self.assertEqual(
+                    field.get_accessible().get_description(), "Page 1 of 3"
+                )
+                for invalid in ("", "0", "-1", "4", "1.5", "9" * 5000):
+                    field.set_text(invalid)
+                    field.emit("activate")
+                    self.assertIsNone(self.panel.token)
+                    self.assertEqual(self.panel.offset, 0)
+                    self.assertIn("1 to 3", field.get_accessible().get_description())
+                field.set_text("3")
+                field.emit("activate")
+                self.wait()
+                self.assertEqual(self.panel.offset, 100)
+                self.assertEqual([row[0].title for row in self.panel.rows], ["@I100@"])
+                field = page_field()
+                self.assertEqual(
+                    field.get_accessible().get_description(), "Page 3 of 3"
+                )
+                field.set_text("1")
+                if method == "gedcom":
+                    path.write_bytes(data.replace(b"1801", b"1802"))
+                    action(self.panel, "Go to page").clicked()
+                    self.wait()
+                    self.assertIn("changed", self.panel.status.get_text())
+                    request.assert_not_called()
+                else:
+                    assert self.panel.key_field is not None
+                    self.panel.key_field[1].set_text("fictional-second-token")
+                    field.emit("activate")
+                    self.assertIsNone(self.panel.token)
+                    request.assert_called_once()
+                self.assertIsNone(self.panel.page)
+                self.assertFalse(self.panel.rows)
+
     def test_geni_search_keeps_names_consent_and_token_in_one_scope(self) -> None:
         """Never send the active record or carry search authorisation into ID lookup."""
         self.assertTrue(self.panel.method.set_active_id("geni_search"))

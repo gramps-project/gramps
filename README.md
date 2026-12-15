@@ -446,10 +446,17 @@ enter its ID manually. Editing the token clears an ID chosen from the list.
   service. The name stays on this computer. Gramps reads the whole file
   in memory without saving it or importing people.
 
-The GEDCOM preview accepts UTF-8 GEDCOM 5.5.1 or 7 up to 8 MiB. It shows at most
-50 matches, excluding restricted entries and people without a supported
-death date before this year. Narrow the name to see other matches; each
-search downloads the publication again. A private citation references the
+The GEDCOM preview accepts UTF-8 GEDCOM 5.5.1 or 7 up to 8 MiB. It excludes
+restricted entries and people without a supported death date before this
+year. Use **Next page** and **Previous page** to review 50 matches at a time
+without downloading the file again. For three or more pages, enter the page
+number and press Enter or choose **Go to page**. This works for local GEDCOM
+files too. Changing pages clears your comparison and citation approvals.
+
+Gramps keeps the screened matches and their direct family labels in memory
+while you review the results. It discards the download itself. Changing the
+name, publication ID or token clears the results. Starting another search
+downloads the publication again. A private citation references the
 publication, file fingerprint and record ID. It does not copy the person's
 facts or prove a relationship. **Undo** removes the citation. Leave the
 panel to clear the token and results. This is not a website hint feed.

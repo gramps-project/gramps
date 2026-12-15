@@ -79,6 +79,7 @@ from gramps.gen.utils.recordsearch import (
     GedcomIndex,
     GedcomSearch,
     GedcomShortlist,
+    PublicationMatches,
     PublicationOptions,
     SearchHit,
     SearchPage,
@@ -113,6 +114,7 @@ _SearchTask = (
     | GedcomSearch
     | GedcomShortlist
     | GedcomIndex
+    | PublicationMatches
     | str
     | Path
 )
@@ -609,7 +611,7 @@ def _fetch(
             page = FreeBMDIndex.load(query)
         elif isinstance(query, CatalogueKey):
             page = load_publications(query, token)
-        elif isinstance(query, GedcomIndex):
+        elif isinstance(query, (GedcomIndex, PublicationMatches)):
             page = query.load(offset, token)
         elif isinstance(
             query,
@@ -1317,7 +1319,7 @@ class RecordSearch(Gtk.Box):
         elif method == "genealogy_online":
             self.instructions.set_text(
                 _(
-                    "Use only a publication you have permission to download. Gramps reads the whole GEDCOM in memory (UTF-8 5.5.1 or 7, up to 8 MiB). It does not save the file or import the tree."
+                    "Use only a publication you have permission to download. Gramps reads the whole GEDCOM in memory (UTF-8 5.5.1 or 7, up to 8 MiB). It keeps screened matches for paging, without saving the file or importing the tree."
                 )
             )
             names = {
@@ -1999,27 +2001,43 @@ class RecordSearch(Gtk.Box):
         return database, active or None
 
     def cb_gedcom_page(
-        self, button: Gtk.Button, offset: int, group: GedcomGroup | None = None
+        self, button: Gtk.Widget, offset: int, group: GedcomGroup | None = None
     ) -> None:
-        """Recheck the same local file before navigating or changing comparison group."""
+        """Page through a checked local file or the approved publication results."""
         page = self.page
         if (
             self.closed
             or self.token is not None
             or page is None
-            or page.gedcom is None
-            or self.method.get_active_id() != "gedcom"
+            or type(offset) is not int
+            or offset < 0
             or not button.is_ancestor(self.results)
             or not self.current()
             or page is not self.page
         ):
             return
-        index = page.gedcom
+        method = self.method.get_active_id()
+        index: GedcomIndex | PublicationMatches
+        if page.gedcom and method == "gedcom":
+            index = page.gedcom
+        elif (
+            page.publication
+            and method == "genealogy_online"
+            and self.consent.get_active()
+        ):
+            index = page.publication
+        else:
+            return
         if group is not None:
-            if offset or group not in index.groups or group == index.group:
+            if (
+                not isinstance(index, GedcomIndex)
+                or offset
+                or group not in index.groups
+                or group == index.group
+            ):
                 return
             index = index.select(group)
-        elif offset not in (page.next_offset, self.offset - GEDCOM_PAGE_SIZE):
+        elif offset == self.offset or offset >= page.total or offset % GEDCOM_PAGE_SIZE:
             return
         if not _WORKERS.acquire(blocking=False):
             self.status.set_text(
@@ -2192,6 +2210,8 @@ class RecordSearch(Gtk.Box):
             self.status.set_text(_("Reading the selected transcription…"))
         elif isinstance(query, GedcomShortlist):
             self.status.set_text(_("Checking the chart's GEDCOM for shared clues…"))
+        elif isinstance(query, PublicationMatches):
+            self.status.set_text(_("Reading matches from this download…"))
         elif isinstance(query, (GedcomSearch, GedcomIndex)):
             self.status.set_text(_("Comparing names in the local GEDCOM…"))
         elif isinstance(query, Path):
@@ -2303,12 +2323,16 @@ class RecordSearch(Gtk.Box):
         self.render()
         if (
             page.gedcom
+            or page.publication
             or self.listing
             or self.method.get_active_id() == "transcription_page"
         ) and self.get_mapped():
             window = self.get_toplevel()
             if isinstance(window, Gtk.Window) and window.get_focus() is None:
                 self.results.child_focus(Gtk.DirectionType.TAB_FORWARD)
+                target = window.get_focus()
+                if target and target.is_ancestor(self.results):
+                    _focus_result(target)
 
     def cb_filter(self, button: Gtk.CheckButton) -> None:
         """Restore hidden candidates without querying the service again."""
@@ -2420,6 +2444,8 @@ class RecordSearch(Gtk.Box):
                     "start": self.offset + 1,
                     "end": self.offset + len(page.hits),
                 }
+            if page.publication:
+                message += " " + _("Changing pages does not download the file again.")
             message += "\n" + _(
                 "Local preview only. Records need an explicit death date before this year. Restricted or ambiguous entries are skipped. Only direct family links in the file are checked."
             )
@@ -2492,8 +2518,9 @@ class RecordSearch(Gtk.Box):
             return
         if not self.listing:
             pages = _actions()
-            navigate = self.cb_gedcom_page if page.gedcom else self.cb_search
-            page_size = GEDCOM_PAGE_SIZE if page.gedcom else PAGE_SIZE
+            snapshot = page.gedcom or page.publication
+            navigate = self.cb_gedcom_page if snapshot else self.cb_search
+            page_size = GEDCOM_PAGE_SIZE if snapshot else PAGE_SIZE
             if self.offset:
                 pages.add(
                     _button(_("Previous page"), navigate, self.offset - page_size)
@@ -2501,9 +2528,54 @@ class RecordSearch(Gtk.Box):
             if page.next_offset is not None:
                 pages.add(_button(_("Next page"), navigate, page.next_offset))
             self.results.pack_start(pages, False, False, 0)
+            if snapshot and page.total > 2 * GEDCOM_PAGE_SIZE:
+                self.show_page_jump(page.total)
         self.results.show_all()
         if restore_focus and target.get_mapped():
             _focus_result(target)
+
+    def show_page_jump(self, total: int) -> None:
+        """Offer direct keyboard navigation only for locally screened matches."""
+        count = (total + GEDCOM_PAGE_SIZE - 1) // GEDCOM_PAGE_SIZE
+        number = self.offset // GEDCOM_PAGE_SIZE + 1
+        title = _("Page %(number)d of %(count)d") % {"number": number, "count": count}
+        prompt = _label(title)
+        prompt.get_accessible().set_role(Atk.Role.STATUSBAR)
+        entry = Gtk.Entry()
+        entry.set_input_purpose(Gtk.InputPurpose.DIGITS)
+        entry.set_width_chars(6)
+        entry.set_size_request(-1, 44)
+        entry.set_text(str(number))
+        entry.get_accessible().set_name(_("GEDCOM page number"))
+        entry.get_accessible().set_description(title)
+        prompt.set_mnemonic_widget(entry)
+
+        def cb_jump(widget: Gtk.Widget) -> None:
+            """Reject invalid input without leaving the current review."""
+            if not entry.is_ancestor(self.results):
+                return
+            value = entry.get_text().strip()
+            if not (
+                len(value) <= len(str(count))
+                and value.isdecimal()
+                and 1 <= int(value) <= count
+            ):
+                message = _("Enter a page number from 1 to %d.") % count
+                prompt.set_text(message)
+                entry.get_accessible().set_description(message)
+                _focus_result(entry)
+                entry.select_region(0, -1)
+                return
+            prompt.set_text(title)
+            entry.get_accessible().set_description(title)
+            self.cb_gedcom_page(widget, (int(value) - 1) * GEDCOM_PAGE_SIZE)
+
+        entry.connect("activate", cb_jump)
+        controls = _actions()
+        controls.add(prompt)
+        controls.add(entry)
+        controls.add(_button(_("Go to page"), cb_jump))
+        self.results.pack_start(controls, False, False, 0)
 
     def show_gedcom_groups(self, index: GedcomIndex) -> None:
         """Offer whole-file offsets separately from the current page and its decisions."""

@@ -1,4 +1,7 @@
 Desktop edition 7.0.0 — development update, 16 December 2026
+* feat(research): Review every eligible Genealogy Online GEDCOM match in
+  pages of 50 from one approved download. Jump to a page by number in
+  downloaded or local GEDCOM results. Confirm citations anew on each page.
 * feat(research): Choose a Genealogy Online publication by title and ID
   before approving a name search or download. Switching tokens clears a
   picked ID. Entering a known ID manually still works without a list request.

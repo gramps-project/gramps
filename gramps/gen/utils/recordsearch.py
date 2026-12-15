@@ -355,9 +355,7 @@ class SearchQuery:
             if self.method == "publication_people":
                 return {"page": str(1 + offset // PAGE_SIZE), "gedcom_name": self.terms}
             if offset:
-                raise ValidationError(
-                    _("Narrow the name to refine this publication preview.")
-                )
+                raise ValidationError(_("Use the downloaded matches to change pages."))
             if not normal(self.terms).split():
                 raise ValidationError(_("Enter a name to compare locally."))
             return {"gzip": "0"}
@@ -616,6 +614,9 @@ class SearchPage:
     next_offset: int | None
     next_cursor: str = field(default="", repr=False)
     gedcom: GedcomIndex | None = field(default=None, repr=False, compare=False)
+    publication: PublicationMatches | None = field(
+        default=None, repr=False, compare=False
+    )
 
 
 def _text(value: object, maximum: int = 512) -> str:
@@ -792,6 +793,7 @@ def _hit(
     *,
     version: str = "",
     relatives: tuple[tuple[str, str], ...] = (),
+    retrieved: str = "",
 ) -> SearchHit:
     """Version returned metadata only, without inferring a match or inspection."""
     metadata: list[Any] = [
@@ -814,7 +816,7 @@ def _hit(
     return SearchHit(
         record,
         title,
-        datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        retrieved or datetime.now(timezone.utc).isoformat(timespec="seconds"),
         excerpts,
     )
 
@@ -970,6 +972,7 @@ _GEDCOM_RESTRICTED = {"RESN", "_PRIV", "_PRIVATE", "_LIVING", "_LIV", "_CONFIDEN
 _GEDCOM_POINTER = re.compile(r"@([A-Za-z0-9_.:-]{1,100})@")
 _MAX_FAMILY_LINKS = 32
 _GedcomFields = list[tuple[int, str, str]]
+_GedcomEntry = tuple[str, tuple[str, ...], tuple[HintFact, ...]]
 _FamilyOffsets = dict[int, tuple[tuple[str, int], ...]]
 
 
@@ -1138,6 +1141,7 @@ def _gedcom_hit(
     *,
     publication: str = "",
     relatives: tuple[tuple[str, str], ...] = (),
+    retrieved: str = "",
 ) -> SearchHit:
     """Keep citations and decisions independent of the page and sort order."""
     reference = f"@{identifier}@"
@@ -1151,6 +1155,7 @@ def _gedcom_hit(
             names,
             facts,
             relatives=relatives,
+            retrieved=retrieved,
         )
     return _hit(
         "GEDCOM",
@@ -1169,7 +1174,6 @@ def _gedcom_page(
     positions: tuple[int, ...],
     families: _FamilyOffsets,
     cancelled: Event,
-    publication: str = "",
 ) -> tuple[SearchHit, ...]:
     """Read one bounded page and its immediate eligible relatives from the same bytes."""
     if not positions:
@@ -1179,9 +1183,7 @@ def _gedcom_page(
     try:
         with StringIO(data.decode("utf-8-sig"), newline=None) as stream:
 
-            def read(
-                position: int,
-            ) -> tuple[str, tuple[str, ...], tuple[HintFact, ...]]:
+            def read(position: int) -> _GedcomEntry:
                 """Recheck eligibility at each indexed offset without following links."""
                 stream.seek(position)
                 start, tag, identifier, fields = next(
@@ -1206,7 +1208,6 @@ def _gedcom_page(
                         identifier,
                         names,
                         facts,
-                        publication=publication,
                         relatives=tuple(relatives),
                     )
                 )
@@ -1352,6 +1353,49 @@ class GedcomIndex:
 
 
 # -------------------------------------------------------------------------
+# PublicationMatches
+# -------------------------------------------------------------------------
+@dataclass(frozen=True, repr=False)
+class PublicationMatches:
+    """Keep only eligible matches and the direct family labels needed for review."""
+
+    publication: str
+    digest: str
+    retrieved: str
+    rows: tuple[tuple[_GedcomEntry, tuple[tuple[str, str], ...]], ...]
+
+    def load(self, offset: int, cancelled: Event) -> SearchPage:
+        """Build one page of citations from the same approved download."""
+        total = len(self.rows)
+        if (
+            type(offset) is not int
+            or not 0 <= offset < max(total, 1)
+            or offset % GEDCOM_PAGE_SIZE
+        ):
+            raise ValidationError(_("This page is unavailable. Search again."))
+        if cancelled.is_set():
+            raise ValidationError(_("Search cancelled."))
+        stop = offset + GEDCOM_PAGE_SIZE
+        hits = tuple(
+            _gedcom_hit(
+                self.digest,
+                *person,
+                publication=self.publication,
+                relatives=relatives,
+                retrieved=self.retrieved,
+            )
+            for person, relatives in self.rows[offset:stop]
+        )
+        return SearchPage(
+            hits,
+            total,
+            0,
+            stop if stop < total else None,
+            publication=self if total > GEDCOM_PAGE_SIZE else None,
+        )
+
+
+# -------------------------------------------------------------------------
 # GedcomSearch
 # -------------------------------------------------------------------------
 @dataclass(frozen=True)
@@ -1441,11 +1485,15 @@ class GedcomSearch:
         digest = sha256(data).hexdigest()
         families = _GedcomFamilies()
         positions: list[int] = []
+        published: dict[int, _GedcomEntry] = {}
+        family_names: dict[int, str] = {}
         years: set[int] = set()
         labels: dict[int, bytes] = {}
         for position, identifier, candidates, facts in GedcomSearch._people(
             data, cancelled, families, publication
         ):
+            if publication and identifier in families.people:
+                family_names[position] = candidates[0]
             if clues:
                 if clues.years and not clues.years.isdisjoint(_event_years(facts)):
                     years.add(position)
@@ -1457,9 +1505,29 @@ class GedcomSearch:
                     continue
             elif not normalised.intersection(names):
                 continue
-            positions.append(position)
-        total = len(positions)
+            if publication:
+                published[position] = identifier, candidates, facts
+            else:
+                positions.append(position)
         offsets = families.offsets(cancelled)
+        if path is None:
+            snapshot = PublicationMatches(
+                publication,
+                digest,
+                datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                tuple(
+                    (
+                        person,
+                        tuple(
+                            (role, family_names[relative])
+                            for role, relative in offsets.get(position, ())
+                        ),
+                    )
+                    for position, person in published.items()
+                ),
+            )
+            return snapshot.load(0, cancelled)
+        total = len(positions)
         matches = tuple(positions)
         groups = (
             clues.groups(matches, years, offsets, labels, cancelled) if clues else {}
@@ -1470,9 +1538,8 @@ class GedcomSearch:
             matches[:GEDCOM_PAGE_SIZE],
             offsets,
             cancelled,
-            publication,
         )
-        if path is None or (not groups and total <= GEDCOM_PAGE_SIZE):
+        if not groups and total <= GEDCOM_PAGE_SIZE:
             return SearchPage(hits, total, 0, None)
         index = GedcomIndex(path, digest, matches, offsets, groups)
         following = GEDCOM_PAGE_SIZE if total > GEDCOM_PAGE_SIZE else None
