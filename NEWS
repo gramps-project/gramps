@@ -1,4 +1,7 @@
-Desktop edition 7.0.0 — development update, 15 December 2026
+Desktop edition 7.0.0 — development update, 16 December 2026
+* fix(export): Stop a write if the tree, filters, format or destination
+  changes after confirmation. Review the export again without restarting
+  the assistant. Keep calculated previews separate from the written copy.
 * feat(research): Check year and relative clues from the family chart without
   choosing the same GEDCOM again. Review different names separately even
   when there is no exact name match on the selected card.

@@ -576,16 +576,337 @@ class ExportReviewTest(unittest.TestCase):
             options.export_outputs["recovery"], str(companion / "restore.gpkg")
         )
 
+    def test_filter_order_invalidates_preview_and_stays_locked_for_service(
+        self,
+    ) -> None:
+        """Keep the standard arrow controls distinct from the locked service order."""
+        for exchange in (False, True):
+            with self.subTest(exchange=exchange):
+                options = WriterOptionBox(None, self.state, self.ui)
+                options.prepare_exchange()
+                options.exchange = exchange
+                with patch("gramps.gen.filters.CustomFilters", None):
+                    self.widgets.append(options.get_option_box())
+                original = options.get_proxy_names()
+                options.advanced_button.clicked()
+                options.preview_dbase = self.database
+                options.down_n[0].clicked()
+                if exchange:
+                    self.assertEqual(options.get_proxy_names(), original)
+                else:
+                    self.assertEqual(options.get_proxy_names()[:2], original[:2][::-1])
+                    self.assertIsNone(options.preview_dbase)
+                    options.up_n[1].clicked()
+                    self.assertEqual(options.get_proxy_names(), original)
+                    self.assertEqual(
+                        options.up_n[1].get_accessible().get_name(), "Move filter up"
+                    )
+                    options.advanced_button.clicked()
+                    self.assertFalse(options.up_n[1].get_visible())
+
+    def test_export_never_writes_another_trees_preview(self) -> None:
+        """Keep a calculated preview for display only, never as a writer's source."""
+        with DbTxn("Fictional first tree", self.database) as transaction:
+            self.database.add_person(Person(), transaction)
+        options = self.options()
+        options.parse_options()
+        options.preview_button = Mock()
+        options.preview_proxy_button = {
+            name: Mock() for name in options.get_proxy_names()
+        }
+        with patch("gramps.gui.plug.export._exportoptions.Progress") as progress:
+            progress.return_value.progress_cnt = 0
+            options.preview(options.preview_button)
+        self.assertEqual(options.preview_dbase.get_number_of_people(), 1)
+        with TemporaryDirectory() as directory:
+            other = SQLite()
+            other.load(directory)
+            try:
+                self.state.db = other
+                selected = options.get_filtered_database(other)
+                self.assertEqual(selected.get_number_of_people(), 0)
+                with patch("gramps.gui.plug.quick.run_quick_report_by_name") as show:
+                    options.show_preview_data(Mock(proxy_name="person"))
+                    show.assert_not_called()
+                self.assertFalse(options.proxy_dbase)
+            finally:
+                self.state.db = self.database
+                other.close()
+
+    def test_export_rejects_an_equally_named_filter_change(self) -> None:
+        """Renaming is not required for a change of selected filter to matter."""
+        assistant = self.assistant(None)
+        options = self.options()
+        assistant.option_box_instance = options
+        model = options.filter_obj.get_model()
+        model.append([model[0][0], object()])
+        with patch.object(
+            assistant.chooser,
+            "get_filename",
+            return_value=str(self.root / "filtered.test"),
+        ):
+            assistant.set_current_page(assistant.pages["confirm"])
+            self.assertIn("filtered.test", assistant.confirm.get_text())
+            options.filter_obj.set_active(1)
+            self.assertFalse(assistant.save())
+            self.mock_exporter(assistant).assert_not_called()
+
+    def test_changed_export_destination_requires_new_confirmation(self) -> None:
+        """A chooser callback during the progress redraw cannot redirect a write."""
+        for modern in (True, False):
+            with self.subTest(modern=modern):
+                assistant = self.assistant(None, modern)
+                exporter = self.mock_exporter(assistant)
+                original = str(self.root / "reviewed.test")
+                replacement = str(self.root / "unreviewed.test")
+                with (
+                    patch.object(
+                        assistant.chooser,
+                        "get_current_folder",
+                        return_value=str(self.root),
+                    ),
+                    patch.object(
+                        assistant.chooser, "get_filename", return_value=original
+                    ) as chooser,
+                    patch.object(config, "set") as preference,
+                ):
+                    assistant.set_current_page(assistant.pages["confirm"])
+                    assert assistant.confirm is not None
+                    self.assertIn("reviewed.test", assistant.confirm.get_text())
+
+                    def cb_selection_changed() -> bool:
+                        """Deliver the delayed destination change on GTK's main thread."""
+                        chooser.return_value = replacement
+                        return GLib.SOURCE_REMOVE
+
+                    GLib.idle_add(cb_selection_changed)
+                    assistant.set_current_page(assistant.pages["summary"])
+                    self.assertEqual(chooser.return_value, replacement)
+                    exporter.assert_not_called()
+                    preference.assert_not_called()
+                    self.assertIn("changed", " ".join(assistant.export_diagnostics))
+                    self.assertIn("before writing", assistant.labelsum.get_text())
+                    self.assertTrue(assistant.review_again.get_visible())
+                    self.assertTrue(assistant.review_again.get_can_focus())
+                    assistant.review_again.clicked()
+                    self.assertEqual(
+                        assistant.get_current_page(), assistant.pages["confirm"]
+                    )
+                    self.assertIn("unreviewed.test", assistant.confirm.get_text())
+                    self.assertTrue(assistant.save())
+                    self.assertEqual(exporter.call_args.args[1], replacement)
+                    self.assertFalse(assistant.save())
+                    exporter.assert_called_once()
+
+    def test_export_rechecks_tree_format_and_options(self) -> None:
+        """Bind the file approval to this tree, revision, writer and option box."""
+        for change in (
+            "tree",
+            "closed",
+            "revision",
+            "format",
+            "options",
+            "missing",
+            "back",
+        ):
+            with self.subTest(change=change):
+                assistant = self.assistant(None, second_exporter=True)
+                original = str(self.root / "reviewed.test")
+                with (
+                    patch.object(
+                        assistant.chooser,
+                        "get_current_folder",
+                        return_value=str(self.root),
+                    ),
+                    patch.object(
+                        assistant.chooser, "get_filename", return_value=original
+                    ),
+                    patch.object(config, "set") as preference,
+                ):
+                    if change != "missing":
+                        assistant.set_current_page(assistant.pages["confirm"])
+                        assert assistant.confirm is not None
+                        self.assertIn("reviewed.test", assistant.confirm.get_text())
+                    if change == "tree":
+                        assistant.dbstate = DbState()
+                        with TemporaryDirectory() as directory:
+                            replacement = SQLite()
+                            replacement.load(directory)
+                            try:
+                                assistant.dbstate.db = replacement
+                                self.assertFalse(assistant.save())
+                            finally:
+                                replacement.close()
+                    elif change == "closed":
+                        with patch.object(self.database, "is_open", return_value=False):
+                            self.assertFalse(assistant.save())
+                    elif change == "back":
+                        assistant.set_current_page(assistant.pages["fileselect"])
+                    elif change == "revision":
+                        with DbTxn("Fictional revision", self.database) as transaction:
+                            self.database.add_person(Person(), transaction)
+                    elif change == "format":
+                        other = 1 - assistant.get_selected_format_index()
+                        assistant.format_buttons[other].set_active(True)
+                    elif change == "options":
+                        assistant.option_box_instance = object()
+                    self.assertFalse(assistant.save())
+                    preference.assert_not_called()
+                    for plugin in assistant.map_exporters.values():
+                        writer = plugin.get_export_function()
+                        assert isinstance(writer, Mock)
+                        writer.assert_not_called()
+
+    def test_export_requires_a_valid_unchanged_file(self) -> None:
+        """Check actual parents, missing filenames and newly occupied destinations."""
+        assistant = self.assistant(None)
+        writer = self.mock_exporter(assistant)
+        destination = self.root / "Fictional & local.test"
+        with (
+            patch.object(assistant.chooser, "get_current_folder", return_value=None),
+            patch.object(assistant.chooser, "get_filename") as chooser,
+            patch.object(config, "set") as preference,
+        ):
+            for invalid in (
+                None,
+                "",
+                "relative.test",
+                str(self.root),
+                str(self.root / "absent" / "file.test"),
+            ):
+                with self.subTest(invalid=invalid):
+                    chooser.return_value = invalid
+                    assistant.set_current_page(assistant.pages["confirm"])
+                    self.assertFalse(assistant.save())
+                    assistant.set_current_page(assistant.pages["fileselect"])
+            chooser.return_value = str(destination)
+            assistant.check_fileselect(assistant.chooser)
+            self.assertTrue(assistant.get_page_complete(assistant.chooser))
+            assistant.set_current_page(assistant.pages["confirm"])
+            self.assertIn(destination.name, assistant.confirm.get_text())
+            destination.write_bytes(b"new arrival")
+            self.assertFalse(assistant.save())
+            assistant.set_current_page(assistant.pages["fileselect"])
+            assistant.set_current_page(assistant.pages["confirm"])
+            self.assertIn("already exists", assistant.confirm.get_text())
+            destination.write_bytes(b"changed since confirmation")
+            self.assertFalse(assistant.save())
+            self.assertEqual(destination.read_bytes(), b"changed since confirmation")
+            writer.assert_not_called()
+            preference.assert_not_called()
+
+    def test_export_reports_only_the_invoked_destination(self) -> None:
+        """A writer callback cannot redirect recovery, the result or a second save."""
+        for modern in (True, False):
+            with self.subTest(modern=modern):
+                assistant = self.assistant(None, modern, second_exporter=True)
+                assistant.format_buttons[0].set_active(True)
+                writer = self.mock_exporter(assistant)
+                destination = self.root / f"Fictional-{modern}.test"
+                with (
+                    patch.object(
+                        assistant.chooser, "get_filename", return_value=str(destination)
+                    ) as chooser,
+                    patch.object(config, "set"),
+                    patch(
+                        "gramps.gui.plug.export._exportassistant.saved_copies_for"
+                    ) as copies,
+                ):
+                    copies.return_value.remember.return_value = None, ""
+
+                    def cb_write(
+                        database: object, filename: str, user: object, options: object
+                    ) -> bool:
+                        """Simulate the event loop inside a third-party writer."""
+                        self.assertIs(database, self.database)
+                        self.assertEqual(filename, str(destination))
+                        self.assertFalse(assistant.save())
+                        Path(filename).write_bytes(b"fictional output")
+                        chooser.return_value = str(self.root / "unreviewed.test")
+                        assistant.format_buttons[1].set_active(True)
+                        assistant.option_box_instance = Mock(
+                            export_message="unreviewed"
+                        )
+                        return True
+
+                    writer.side_effect = cb_write
+                    assistant.set_current_page(assistant.pages["confirm"])
+                    assistant.set_current_page(assistant.pages["summary"])
+                    writer.assert_called_once()
+                    label = assistant.result_details if modern else assistant.labelsum
+                    self.assertIn(str(destination), label.get_text())
+                    self.assertNotIn("unreviewed", label.get_text())
+                    receipt = copies.return_value.remember.call_args.args
+                    self.assertEqual(receipt[:2], (str(destination), "test_exporter"))
+                    self.assertIsNone(receipt[-1])
+
+    def test_service_export_rechecks_destination_and_privacy(self) -> None:
+        """Neither a new path nor altered filter controls can reuse Apply."""
+        for extension, box, module in (
+            ("ged", GedcomOptionBox, "exportgedcom"),
+            ("gramps", WriterOptionBoxWithCompression, "exportxml"),
+        ):
+            with self.subTest(extension=extension):
+                writer = Mock(__module__=module, return_value=True)
+                plugin = ExportPlugin(
+                    "Service", "Local", writer, extension, ("Options", box)
+                )
+                with patch(
+                    "gramps.gui.plug.export._exportassistant.GuiPluginManager.get_instance"
+                ) as manager:
+                    manager.return_value.get_export_plugins.return_value = [plugin]
+                    assistant = ExportAssistant(self.state, self.ui)
+                self.widgets.append(assistant)
+                self.assertTrue(assistant.select_exchange_format(extension))
+                options = self.exchange_options(box)
+                assistant.option_box_instance = options
+                with (
+                    patch.object(
+                        assistant.chooser,
+                        "get_filename",
+                        return_value=str(self.root / ("first." + extension)),
+                    ) as chooser,
+                    patch.object(config, "set") as preference,
+                ):
+                    assistant.set_current_page(assistant.pages["confirm"])
+                    chooser.return_value = str(self.root / ("second." + extension))
+                    assistant.set_current_page(assistant.pages["summary"])
+                    self.assertIn("changed", assistant.result_details.get_text())
+                    assistant.set_current_page(assistant.pages["confirm"])
+                    options.private_check.set_active(False)
+                    self.assertFalse(assistant.save())
+                    writer.assert_not_called()
+                    preference.assert_not_called()
+
+    def choose_file(self, assistant: ExportAssistant, name: str) -> None:
+        """Wait for GTK to load the test folder before advancing to confirmation."""
+        expected = str(self.root / name)
+        with patch.object(
+            assistant, "suggest_filename", return_value=(str(self.root), name)
+        ):
+            assistant.set_current_page(assistant.pages["fileselect"])
+        context = GLib.MainContext.default()
+        deadline = GLib.get_monotonic_time() + 3 * GLib.USEC_PER_SEC
+        while (
+            assistant.chooser.get_filename() != expected
+            and GLib.get_monotonic_time() < deadline
+        ):
+            if not context.iteration(False):
+                GLib.usleep(1000)
+        self.assertEqual(assistant.chooser.get_filename(), expected)
+        assistant.check_fileselect(assistant.chooser)
+        self.assertTrue(assistant.get_page_complete(assistant.chooser))
+
     def test_result_page_retains_exception_text_as_selectable_plain_text(self) -> None:
         """An unexpected exporter exception is visible without markup parsing."""
         assistant = self.assistant(None)
-        assistant.chooser.set_current_folder(str(self.root))
-        assistant.chooser.set_current_name("cannot-write.ged")
+        self.choose_file(assistant, "cannot-write.ged")
         exporter = self.mock_exporter(assistant)
         diagnostic = "Cannot write family & <draft>.ged"
         exporter.side_effect = OSError(diagnostic)
 
         with patch.object(config, "set"):
+            assistant.set_current_page(assistant.pages["confirm"])
             assistant.set_current_page(assistant.pages["summary"])
 
         self.assertIn(diagnostic, assistant.result_details.get_text())
@@ -599,8 +920,7 @@ class ExportReviewTest(unittest.TestCase):
     ) -> None:
         """Callback dialogs remain native while result text belongs to this attempt."""
         assistant = self.assistant(None)
-        assistant.chooser.set_current_folder(str(self.root))
-        assistant.chooser.set_current_name("callback-export.ged")
+        self.choose_file(assistant, "callback-export.ged")
         exporter = self.mock_exporter(assistant)
         diagnostic = "Cannot write source & <evidence>.ged"
 
@@ -616,6 +936,7 @@ class ExportReviewTest(unittest.TestCase):
             patch.object(config, "set"),
             patch("gramps.gui.plug.export._exportassistant.ErrorDialog") as dialog,
         ):
+            assistant.set_current_page(assistant.pages["confirm"])
             assistant.set_current_page(assistant.pages["summary"])
 
         self.assertEqual(
@@ -627,7 +948,7 @@ class ExportReviewTest(unittest.TestCase):
         exporter.side_effect = None
         exporter.return_value = False
         with patch.object(config, "set"):
-            assistant.set_current_page(assistant.pages["confirm"])
+            assistant.review_again.clicked()
             assistant.set_current_page(assistant.pages["summary"])
         failed_silently = assistant.result_details.get_text()
         self.assertIn("No further error details were provided", failed_silently)
@@ -635,8 +956,10 @@ class ExportReviewTest(unittest.TestCase):
 
         exporter.return_value = True
         with patch.object(config, "set"):
-            assistant.set_current_page(assistant.pages["confirm"])
+            assistant.review_again.clicked()
             assistant.set_current_page(assistant.pages["summary"])
+        self.assertFalse(assistant.review_again.get_visible())
+        self.assertEqual(exporter.call_count, 3)
         successful = assistant.result_details.get_text()
         self.assertNotIn(diagnostic, successful)
         self.assertNotIn("No further error details were provided", successful)
@@ -816,7 +1139,13 @@ class ExportReviewTest(unittest.TestCase):
             complete.assert_not_called()
         del chooser
         timeout = GLib.timeout_source_new(2000)
-        timeout.set_callback(lambda *_args: loop.quit())
+
+        def cb_timeout(*_args: object) -> bool:
+            """Stop waiting if GTK fails to release the chooser."""
+            loop.quit()
+            return GLib.SOURCE_REMOVE
+
+        timeout.set_callback(cb_timeout)
         timeout.attach()
         try:
             loop.run()
@@ -868,6 +1197,7 @@ class ExportReviewTest(unittest.TestCase):
                 assistant = self.assistant(CompanionOptions, modern)
                 assistant.set_current_page(assistant.pages["options"])
                 with patch.object(config, "set"):
+                    assistant.set_current_page(assistant.pages["confirm"])
                     assistant.set_current_page(assistant.pages["summary"])
                 label = assistant.result_details if modern else assistant.labelsum
                 self.assertIn(message, label.get_text())

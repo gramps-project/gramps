@@ -306,6 +306,17 @@ site. A selected service retains its panel until it leaves the result set.
 Removing a service destroys the panel, including any temporary diagram preview.
 The key filter describes the configured route, not current network availability.
 
+The GTK Export Assistant consumes one confirmation before processing progress
+events. It checks the open database and revision, writer and options identities,
+native control values and filter positions, absolute path, parent identity
+and any existing regular file before invoking the writer. A changed selection
+requires fresh confirmation. Results and recovery use the invoked selection,
+not the chooser after a progress callback. Add-ons using ``no_fileselect``
+still receive an empty filename. Filter previews are for inspection only;
+the writer applies filters to its actual input. These checks do not lock the
+filesystem during a write. Each exporter remains responsible for publishing
+its output safely and handling failures.
+
 ``WriterOptionBox.prepare_exchange`` uses a separate in-memory configuration.
 The service path fixes privacy, living-person exclusion and the final
 referenced-records filter; the ordinary export command retains its settings.

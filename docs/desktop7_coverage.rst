@@ -166,6 +166,12 @@ Workflow contracts
 18. **Export and backup.** ``exportreview_test``, ``exportgedcom_test`` and
     ``quickbackup_test`` cover scope, privacy controls, media selection,
     output replacement, incomplete writes and pending file chooser callbacks.
+    In Modern and Classic, an idle callback changes the filename during
+    progress redraw. Tests check refusal, a fresh confirmation on retry,
+    single use, re-entry and the filename reported after a writer callback.
+    Separate fixtures change the tree, revision, options, format, an existing
+    file and a filter with an identical label. A calculated preview from
+    one SQLite tree cannot supply another tree's export.
     Service-copy cases exercise private, living and visible people, header
     omission, absolute media paths, stale revisions and existing destinations.
     ``EvidenceProjectionTest`` checks proxy construction failure, nested

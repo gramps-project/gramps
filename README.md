@@ -255,6 +255,13 @@ records. They omit the researcher's header details. Use a new filename and
 inspect the result: notes and citations may still mention living people.
 The ordinary **Export** command remains available for backups and custom scope.
 
+In **Final confirmation**, check the name and folder. If the file already
+exists, applying an ordinary export may replace it. If the tree, selection or
+destination changes before writing starts, Gramps stops. Choose **Review
+export again**, then **Back** to change the options or destination. If you
+switched trees, close the assistant and start from the intended tree. If a
+writer reported an error, check for partial output before retrying.
+
 For a native XML or package backup, use an **unfiltered** export to preserve
 DNA tests and matches. A filtered export stops if the tree contains DNA or
 Gramps cannot check it. Ordinary XML keeps the selected media paths; it does

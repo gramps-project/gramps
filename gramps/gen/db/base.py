@@ -146,7 +146,7 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def find_initial_person(self):
+    def find_initial_person(self) -> "Person | None":
         """
         Returns first person in the database
         """

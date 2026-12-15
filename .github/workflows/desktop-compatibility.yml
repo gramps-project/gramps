@@ -19,6 +19,9 @@ on:
       - 'gramps/gen/utils/test/file_test.py'
       - 'gramps/gui/test/medialibrary_test.py'
       - 'gramps/plugins/thumbnailer/**'
+      - 'gramps/gui/plug/export/**'
+      - 'gramps/gui/test/exportreview_test.py'
+      - 'gramps/plugins/export/exportgedcom.py'
       - 'gramps/plugins/export/exportxml.py'
       - 'gramps/plugins/export/exportpkg.py'
       - 'gramps/gen/filters/rules/**'
@@ -215,6 +218,15 @@ jobs:
               'gramps.gen.utils.test.recordsearch_test.SearchReviewTest.test_index_citation_is_private_exact_and_undoable',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_local_index_review_cannot_become_a_remote_search',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_index_scope_change_and_late_reads',
+              'gramps.gui.test.exportreview_test.ExportReviewTest.test_changed_export_destination_requires_new_confirmation',
+              'gramps.gui.test.exportreview_test.ExportReviewTest.test_export_rechecks_tree_format_and_options',
+              'gramps.gui.test.exportreview_test.ExportReviewTest.test_export_requires_a_valid_unchanged_file',
+              'gramps.gui.test.exportreview_test.ExportReviewTest.test_export_reports_only_the_invoked_destination',
+              'gramps.gui.test.exportreview_test.ExportReviewTest.test_export_never_writes_another_trees_preview',
+              'gramps.gui.test.exportreview_test.ExportReviewTest.test_export_rejects_an_equally_named_filter_change',
+              'gramps.gui.test.exportreview_test.ExportReviewTest.test_service_export_rechecks_destination_and_privacy',
+              'gramps.gui.test.exportreview_test.ExportReviewTest.test_error_callback_is_preserved_and_each_retry_clears_old_details',
+              'gramps.gui.test.exportreview_test.ExportReviewTest.test_plugin_destination_and_markup_contract',
               'gramps.plugins.export.test.exportgedcom_test.PortableGedcomTest.test_filtered_non_dna_bookmarks_still_export',
               'gramps.plugins.export.test.exportgedcom_test.PortableGedcomTest.test_filtered_dna_fails_without_replacing_previous_export',
               'gramps.plugins.export.test.exportgedcom_test.PortableGedcomTest.test_filtered_export_requires_an_attached_database',
