@@ -560,6 +560,15 @@ assistant.gramps-managed-window .sidebar label.highlight {
   background: @workspace_surface;
   color: @workspace_text;
 }
+.gramps-family-workspace .gramps-branch-overview {
+  background-color: @workspace_surface;
+  color: @workspace_text;
+  border-top: 1px solid alpha(@workspace_text, 0.35);
+}
+.gramps-family-workspace .gramps-branch-overview:focus {
+  outline: 3px solid @workspace_accent;
+  outline-offset: -4px;
+}
 .gramps-family-workspace .gramps-chart-route button {
   border-radius: 8px;
   background: @workspace_background;

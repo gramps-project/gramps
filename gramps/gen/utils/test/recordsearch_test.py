@@ -50,7 +50,7 @@ from gramps.gen.lib import (
 )
 from gramps.gen.utils.familyecho import EchoPreview, request_view
 from gramps.gen.utils import recordsearch
-from gramps.gen.utils.hints import HintHistory, HintSettings, assess_hint
+from gramps.gen.utils.hints import HintFact, HintHistory, HintSettings, assess_hint
 from gramps.gen.utils.recordsearch import (
     ArchiveDirectory,
     CatalogueKey,
@@ -273,6 +273,46 @@ class RecordContractTest(unittest.TestCase):
             path.write_text(header + first, encoding="utf-8")
             with self.assertRaises(ValidationError):
                 GedcomBranch.load(path, Event())
+
+    def test_gedcom_shared_year_requires_same_name_and_event(self) -> None:
+        """Never combine a year from a different individual or a restricted entry."""
+        names = ("River Example", "Sky Alias")
+        birth = HintFact("birth:date", "1881", (1881, 1881))
+        death = HintFact("death:date", "1940", (1940, 1940))
+        with TemporaryDirectory() as folder:
+            path = Path(folder, "fictional.ged")
+            path.write_text(
+                "0 HEAD\n1 GEDC\n2 VERS 7.0\n"
+                "0 @I1@ INDI\n1 NAME River /Example/\n1 DEAT\n2 DATE 1881\n"
+                "0 @I2@ INDI\n1 NAME Other /Name/\n1 DEAT\n2 DATE 1940\n"
+                "0 @I3@ INDI\n1 NAME Sky /Alias/\n1 RESN privacy\n1 DEAT\n2 DATE 1940\n"
+                "0 @I4@ INDI\n1 NAME River /Example/\n1 NAME Sky /Alias/\n"
+                "1 BIRT\n2 DATE 21 MAR 1881\n1 DEAT\n2 DATE 1940\n"
+                "0 @I5@ INDI\n1 NAME Sky /Alias/\n1 BIRT\n2 DATE ABT 1881\n1 DEAT\n2 DATE 1919\n"
+                "0 TRLR\n",
+                encoding="utf-8",
+            )
+            branch = GedcomBranch.load(path, Event())
+            self.assertEqual(len(branch.review(names).positions), 3)
+            self.assertTrue(branch.shares_year(names, (birth, death)))
+            self.assertFalse(branch.shares_year(("Other Name",), (birth,)))
+            for facts in (
+                (),
+                (replace(birth, years=None),),
+                (replace(birth, years=(1881, 1882)),),
+                (replace(birth, years=(1940, 1940)),),
+                (birth, replace(birth, years=(1882, 1882))),
+            ):
+                self.assertFalse(branch.shares_year(names, facts))
+                with self.assertRaises(ValidationError):
+                    branch.review(names, shared_year=facts)
+            selected = branch.review(names, shared_year=(birth, death))
+            page = selected.load(0, Event())
+            self.assertEqual(page.total, 1)
+            self.assertEqual(page.hits, branch.review(names).load(0, Event()).hits[1:2])
+            path.write_text("0 TRLR\n", encoding="utf-8")
+            with self.assertRaises(ValidationError):
+                selected.load(0, Event())
 
     def test_gedcom_local_projection(self) -> None:
         """Compare names and explicit dates, never inferring restricted facts."""

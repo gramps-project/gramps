@@ -46,6 +46,21 @@ With focus on a card or list entry, **Home** goes to the start and **End**
 goes to the farthest displayed ancestor level. Press **Enter** to inspect
 the focused person. Changing the generation limit rebuilds the choices.
 
+**Overview** at the foot of the chart shows the shape of the branch, not a
+geographical map. The rectangle marks the part you can see. Rings mark
+search results and a filled circle marks the inspected person or starting
+person. Click near a person to bring their card into focus without opening
+it. While the overview has focus, use the arrow keys to pan by half a screen
+or **Escape** to close it. The two axes are scaled separately.
+
+On an ancestor card, **Page Up** follows the first displayed parent on the
+branch and **Page Down** retraces the displayed route towards the starting
+person. A shared ancestor can have other routes. These keys move focus only.
+On a large tree, the relationship list displays 64 people per page. Use
+the buttons beside the range to change pages. A jump or search result can
+take you directly to a person on another page. The generation limit, not
+the current page or visible part of the canvas, determines the search scope.
+
 Search the displayed generations by name or ID. Press Enter for the next
 match, Ctrl+Shift+G for the previous match, or use the arrow buttons.
 The match number follows your selection. Changing the generation limit also
@@ -77,11 +92,17 @@ when space changes; use the zoom controls for a fixed scale.
    or alternative name matches an eligible name in the file. Case and
    spacing do not matter. A badge counts a person once, not the number
    of records. Clear the search box to see every matching person.
-3. Use the arrow buttons to select a person, then **Review GEDCOM matches**
+3. Choose **Name + year** to find namesakes who also share a birth year
+   or a death year. Gramps compares birth with birth and death with death.
+   It skips uncertain or competing years for that event. A shared year
+   does not mean the month, day, other events or identity agree.
+4. Use the arrow buttons to select a person, then **Review GEDCOM matches**
    in **Records**. Compare dates, places and sources before deciding.
+   **Compare names with a shared year** shows just those candidates.
+   **Review GEDCOM matches** restores the full set of eligible namesakes.
    Namesakes can be unrelated. These are local suggestions, not private
    website hints or Smart Matches. No decision merges people automatically.
-4. Use the close button next to the count to clear the comparison. Leaving
+5. Use the close button next to the count to clear the comparison. Leaving
    the chart or changing the starting person also releases the file index.
    If the file changes, select it again. Clearing the comparison does not
    remove citations or review decisions you have already saved.

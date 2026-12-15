@@ -335,6 +335,16 @@ The chart's generation menu is built from displayed handles. Navigation
 checks graph identity, tree identity and liveness before focusing a card.
 It does not modify native history, the Home Person or the record inspector.
 
+``BranchSurface`` maps logical chart coordinates to a bounded GTK layout.
+The full branch retains handles, generation order, search text and graph
+edges, not a GTK widget for every person. On large graphs, a spatial index
+selects nearby cards plus the focused card. Scroll endpoints, keyboard
+jumps and the overview use the same coordinate conversion. The relationship
+list mounts one page of 64 people. A page is a rendering limit, not an
+ancestry limit. Parent sides are stored once per ancestor; relationship
+paths are assembled when needed. A change of graph or local file invalidates
+the search index, while panning and zooming do not reread all names.
+
 Local GEDCOM review
 ~~~~~~~~~~~~~~~~~~~
 
@@ -348,8 +358,15 @@ source, relationship pointer or external URL is resolved.
 
 ``GedcomBranch.load(path, cancelled)`` shares the same complete-file reader
 and eligibility rules. A bounded worker builds an in-memory mapping of
-normalised name digests to character offsets. The GTK thread checks the
-displayed people's names against it. No database object is given to the
+normalised name digests to character offsets. A second mapping binds each
+name digest to an event kind and year on that same eligible individual.
+The GTK thread checks primary birth and death assertions only for matching
+names. ``GedcomBranch.review(names, shared_year=facts)`` requires one
+unambiguous single-year interval for at least one corresponding claim.
+It de-duplicates aliases by file position. An empty tuple is a restricted
+query with no matches; omitting the argument retains the full name search.
+Order and record identities are independent of this optional filter.
+No database object is given to the
 worker. The index contains a local path and potentially identifying digests;
 do not serialise it, log it or include it in task state. Changing the branch,
 leaving the view or clearing the file retires the worker and comparison.

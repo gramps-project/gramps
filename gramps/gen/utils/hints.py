@@ -43,8 +43,9 @@ from uuid import uuid4
 # -------------------------------------------------------------------------
 from gramps.gen.config import config
 from gramps.gen.const import GRAMPS_LOCALE as glocale, USER_DATA
+from gramps.gen.db import DbReadBase
 from gramps.gen.datehandler import displayer as date_display
-from gramps.gen.lib import Date, EventType, Person
+from gramps.gen.lib import Date, Event as LifeEvent, EventRef, EventType, Person
 from gramps.gen.types import PersonHandle
 
 _ = glocale.translation.gettext
@@ -207,10 +208,10 @@ def record_names(person: Person) -> tuple[str, ...]:
     )
 
 
-def local_record(database: Any, person: Person) -> HintRecord:
-    """Read only the person, directly linked relatives and event assertions."""
-    names = record_names(person)
-    facts: list[HintFact] = []
+def primary_events(
+    database: DbReadBase, person: Person
+) -> Iterator[tuple[str, EventRef, LifeEvent]]:
+    """Use the same personal event roles for branch badges and record reviews."""
     for reference in person.get_event_ref_list():
         if not reference.ref or not reference.get_role().is_primary():
             continue
@@ -222,8 +223,24 @@ def local_record(database: Any, person: Person) -> HintRecord:
             EventType.DEATH: "death",
             EventType.OCCUPATION: "occupation",
         }.get(int(event.type))
-        if not kind:
-            continue
+        if kind:
+            yield kind, reference, event
+
+
+def vital_dates(database: DbReadBase, person: Person) -> tuple[HintFact, ...]:
+    """Read only primary birth and death claims, without resolving places or kin."""
+    return tuple(
+        HintFact(kind + ":date", "", year_interval(event.get_date_object()))
+        for kind, _reference, event in primary_events(database, person)
+        if kind in {"birth", "death"}
+    )
+
+
+def local_record(database: DbReadBase, person: Person) -> HintRecord:
+    """Read only the person, directly linked relatives and event assertions."""
+    names = record_names(person)
+    facts: list[HintFact] = []
+    for kind, reference, event in primary_events(database, person):
         evidence = tuple(
             sorted(set(event.get_citation_list() + reference.get_citation_list()))
         )
@@ -247,11 +264,8 @@ def local_record(database: Any, person: Person) -> HintRecord:
                 event.handle,
             )
         )
-        place = (
-            database.get_place_from_handle(event.get_place_handle())
-            if event.get_place_handle()
-            else None
-        )
+        place_handle = event.get_place_handle()
+        place = database.get_place_from_handle(place_handle) if place_handle else None
         facts.append(
             HintFact(
                 kind + ":place",

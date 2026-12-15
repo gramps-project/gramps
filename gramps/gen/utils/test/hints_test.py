@@ -27,11 +27,12 @@ import shutil
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 # -------------------------------------------------------------------------
 # Gramps modules
 # -------------------------------------------------------------------------
+from gramps.gen.db import DbReadBase
 from gramps.gen.utils.hints import (
     HintFact,
     HintHistory,
@@ -40,6 +41,7 @@ from gramps.gen.utils.hints import (
     HintSource,
     assess_hint,
     screen_hints,
+    vital_dates,
 )
 from gramps.gen.errors import ValidationError
 from gramps.gen.fs.hints import (
@@ -282,8 +284,13 @@ class HintScreeningTest(unittest.TestCase):
             reference.add_citation(CitationHandle("PARTICIPATION-SOURCE"))
             person.add_event_ref(reference)
         own.add_citation(CitationHandle("EVENT-SOURCE"))
-        database = SimpleNamespace(
-            get_event_from_handle={"OWN": own, "WITNESS": witnessed}.get
+        database = Mock(spec=DbReadBase)
+        database.get_event_from_handle.side_effect = {
+            "OWN": own,
+            "WITNESS": witnessed,
+        }.get
+        self.assertEqual(
+            vital_dates(database, person), (HintFact("birth:date", "", (1900, 1900)),)
         )
         record = local_record(database, person)
         self.assertEqual({fact.identifier for fact in record.facts}, {"OWN"})

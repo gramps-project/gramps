@@ -1032,6 +1032,9 @@ class GedcomBranch:
     path: Path = field(repr=False)
     digest: str = field(repr=False)
     offsets: dict[bytes, tuple[int, ...]] = field(repr=False)
+    dated_offsets: dict[bytes, tuple[int, ...]] = field(
+        default_factory=dict, repr=False
+    )
 
     @staticmethod
     def keys(names: tuple[str, ...]) -> set[bytes]:
@@ -1043,29 +1046,67 @@ class GedcomBranch:
         }
 
     @classmethod
+    def dated_keys(
+        cls, names: tuple[str, ...], facts: tuple[HintFact, ...]
+    ) -> Iterator[bytes]:
+        """Bind each name to a single unambiguous year for the same kind of event."""
+        keys = cls.keys(names)
+        for claim in ("birth:date", "death:date"):
+            years = {fact.years for fact in facts if fact.claim == claim}
+            if len(years) != 1:
+                continue
+            interval = years.pop()
+            if interval is None or interval[0] != interval[1]:
+                continue
+            suffix = f"{claim}:{interval[0]}".encode("ascii")
+            for key in keys:
+                yield sha256(key + suffix).digest()
+
+    @classmethod
     def load(cls, path: Path, cancelled: Event) -> GedcomBranch:
         """Read each eligible record once without sending local names to a worker."""
         if cancelled.is_set():
             raise ValidationError(_("Search cancelled."))
         data = _local_snapshot(path, MAX_GEDCOM_BYTES)
         offsets: dict[bytes, list[int]] = {}
-        for position, _identifier, names, _facts in GedcomSearch._people(
+        dated: dict[bytes, list[int]] = {}
+        for position, _identifier, names, facts in GedcomSearch._people(
             data, cancelled
         ):
             for key in cls.keys(names):
                 offsets.setdefault(key, []).append(position)
+            for key in cls.dated_keys(names, facts):
+                dated.setdefault(key, []).append(position)
         return cls(
             path,
             sha256(data).hexdigest(),
             {key: tuple(values) for key, values in offsets.items()},
+            {key: tuple(values) for key, values in dated.items()},
         )
 
     def matches(self, names: tuple[str, ...]) -> bool:
         """Test membership without materialising a list for every namesake."""
         return any(key in self.offsets for key in self.keys(names))
 
-    def review(self, names: tuple[str, ...]) -> GedcomIndex:
+    def shares_year(self, names: tuple[str, ...], facts: tuple[HintFact, ...]) -> bool:
+        """Flag a reason to compare records, not an identity or agreement on all dates."""
+        return any(key in self.dated_offsets for key in self.dated_keys(names, facts))
+
+    def review(
+        self, names: tuple[str, ...], *, shared_year: tuple[HintFact, ...] | None = None
+    ) -> GedcomIndex:
         """Merge alternate-name hits in file order and recheck bytes on every page."""
+        if shared_year is not None:
+            dated = {
+                position
+                for key in self.dated_keys(names, shared_year)
+                for position in self.dated_offsets.get(key, ())
+            }
+            if not dated:
+                raise ValidationError(
+                    _("No shared birth or death year. Review all name matches instead.")
+                )
+            return GedcomIndex(self.path, self.digest, tuple(sorted(dated)))
         positions = {
             position
             for key in self.keys(names)

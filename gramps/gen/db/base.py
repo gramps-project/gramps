@@ -48,7 +48,7 @@ from .txn import DbTxn
 from .undoredo import DbUndo
 
 if TYPE_CHECKING:
-    from ..lib import Citation, Event, Family, Person, Source
+    from ..lib import Citation, Event, Family, Person, Place, Source
     from ..types import (
         CitationHandle,
         DNAMatchHandle,
@@ -641,7 +641,7 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def get_place_from_handle(self, handle):
+    def get_place_from_handle(self, handle: "PlaceHandle") -> "Place | None":
         """
         Return a Place in the database from the passed handle.
 

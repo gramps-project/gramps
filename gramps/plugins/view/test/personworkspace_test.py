@@ -78,6 +78,7 @@ from gramps.plugins.view.personworkspace import (
     person_detail_snapshot,
 )
 from gramps.plugins.view.familyworkspace import (
+    BranchSurface,
     FamilyGraph,
     FamilyWorkspaceView,
     chart_positions,
@@ -189,6 +190,7 @@ class PersonWorkspaceDataTest(PersonWorkspaceFixture):
             [self.person.handle, *(f"ancestor{index}" for index in range(12))],
         )
         self.assertEqual(graph.trail(None), [])
+        self.assertEqual(graph.ancestry_path(PersonHandle("ancestor11")), "f" * 12)
         self.assertEqual(
             min(family_graph(self.database, self.person.handle, 7).rows), -7
         )
@@ -203,6 +205,20 @@ class PersonWorkspaceDataTest(PersonWorkspaceFixture):
         self.assertEqual(
             len(set(chart_positions(graph.rows, "fan", 10, 20).values())), 13
         )
+
+    def test_chart_scroll_preserves_extremes_and_partial_cards(self) -> None:
+        """Large chart coordinates must not wrap or lose the last ancestor."""
+        surface = BranchSurface(2_000_000, 480, 300, 200)
+        native, height = surface.size
+        self.assertEqual(height, 480)
+        self.assertEqual(surface.offset(0, 600, native, surface.width), 0)
+        self.assertEqual(
+            surface.offset(native - 600, 600, native, surface.width), 1_999_400
+        )
+        self.assertEqual(surface.offset(100, 480, height, height), 0)
+        surface.add(self.person.handle, 1_999_200, 100)
+        self.assertIn(self.person.handle, surface.nearby(1_999_400, 0, 600, 480))
+        self.assertNotIn(self.person.handle, surface.nearby(0, 0, 600, 480))
 
     def test_family_graph_keeps_multiple_families_and_breaks_cycles(self) -> None:
         """Every linked family remains visible without recursive loops or writes."""
@@ -628,6 +644,107 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
             self.assertFalse(chart.focus_relative(self.person.handle))
         finally:
             widget.destroy()
+
+    def test_offscreen_relatives_remain_searchable_and_reachable(self) -> None:
+        """Navigate past the native coordinate limit and back without retargeting edits."""
+        self.database.get_default_person.return_value = self.person
+        child = self.person
+        for index in range(145):
+            parent = Person()
+            parent.handle = PersonHandle(f"relative{index}")
+            parent.get_primary_name().set_first_name(f"Ancestor {index}")
+            self.records["Person", parent.handle] = parent
+            family = Family()
+            family.handle = FamilyHandle(f"generation{index}")
+            family.set_father_handle(parent.handle)
+            reference = ChildRef()
+            reference.ref = child.handle
+            family.add_child_ref(reference)
+            self.records["Family", family.handle] = family
+            child.add_parent_family_handle(family.handle)
+            child = parent
+        chart = object.__new__(FamilyWorkspaceView)
+        chart.dbstate = self.view.dbstate
+        chart.uistate = self.view.uistate
+        chart.uistate.viewmanager.get_views.return_value = []
+        chart.nav_group = 0
+        window = Gtk.OffscreenWindow()
+        self.addCleanup(window.destroy)
+        window.set_default_size(960, 640)
+        window.add(chart.build_widget())
+        chart.goto_handle(self.person.handle)
+        window.show_all()
+
+        def settle() -> None:
+            """Dispatch pending allocations and deferred card updates."""
+            for attempt in range(200):
+                if not Gtk.events_pending():
+                    return
+                Gtk.main_iteration()
+            self.fail("Chart allocations did not settle")
+
+        settle()
+        self.assertEqual(len(chart.positions), 146)
+        self.assertLess(len(chart.person_cards), 30)
+        self.assertGreater(chart.surface.width, 32000)
+        chart.overview_button.set_active(True)
+        window.check_resize()
+        settle()
+        self.assertTrue(chart.overview.get_visible())
+        self.assertGreater(chart.overview.get_allocated_width(), 800)
+        pointer = Mock(button=1, x=chart.overview.get_allocated_width() - 1, y=55)
+        self.assertTrue(chart.cb_overview_click(chart.overview, pointer))
+        settle()
+        self.assertIn(child.handle, chart.person_cards)
+        self.assertIsNone(chart.selected_handle)
+        self.assertGreater(chart.viewport()[0], 30000)
+        previous = Mock(keyval=Gdk.KEY_Page_Down, state=Gdk.ModifierType(0))
+        self.assertTrue(chart.cb_card_key(chart.person_cards[child.handle], previous))
+        self.assertTrue(chart.person_cards[PersonHandle("relative143")].is_focus())
+        previous.keyval = Gdk.KEY_Page_Up
+        self.assertTrue(
+            chart.cb_card_key(chart.person_cards[PersonHandle("relative143")], previous)
+        )
+        self.assertTrue(chart.person_cards[child.handle].is_focus())
+        chart.zoom_choice.grab_focus()
+        chart.zoom_choice.set_active_id("100")
+        settle()
+        self.assertIn(child.handle, chart.person_cards)
+        self.assertGreater(chart.viewport()[0], 45000)
+        self.assertIsNone(chart.selected_handle)
+        chart.find_branch.set_text("ancestor 144")
+        self.assertEqual(chart.matches, [child.handle])
+        chart.layout_choice.set_active_id("list")
+        self.assertFalse(chart.overview.get_visible())
+        self.assertTrue(chart.list_nav.get_visible())
+        self.assertEqual(len(chart.list_cards), 64)
+        chart.next_match.clicked()
+        self.assertEqual(chart.selected_handle, child.handle)
+        self.assertIn(child.handle, chart.list_cards)
+        self.assertFalse(chart.page_buttons[1].get_sensitive())
+        chart.page_buttons[-1].clicked()
+        self.assertNotIn(child.handle, chart.list_cards)
+        self.assertEqual(chart.selected_handle, child.handle)
+        self.assertEqual(chart.anchor, self.person.handle)
+        chart.layout_choice.set_active_id("left")
+        settle()
+        self.assertTrue(chart.overview.get_visible())
+        chart.start_button.clicked()
+        settle()
+        self.assertIn(self.person.handle, chart.person_cards)
+        self.assertGreater(chart.viewport()[0], 30000)
+        self.assertEqual(chart.selected_handle, child.handle)
+        chart.generations.set_active_id("1")
+        self.assertNotIn(child.handle, chart.positions)
+        self.assertFalse(chart.matches)
+        self.assertFalse(chart.focus_relative(child.handle))
+        self.database.is_open.return_value = False
+        chart.goto_handle(None)
+        settle()
+        self.assertFalse(chart.surface.cells)
+        self.assertFalse(chart.chart_names)
+        self.assertFalse(chart.overview.get_visible())
+        self.assertFalse(chart.overview_button.get_sensitive())
 
     def test_family_chart_zoom_and_empty_state_use_native_handles(self) -> None:
         """Chart zoom retains record targets and closing the tree clears its cards."""

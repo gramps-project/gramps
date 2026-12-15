@@ -489,6 +489,15 @@ class CatalogueTest(unittest.TestCase):
         child.ref = self.person.handle
         family.add_child_ref(child)
         with DbTxn("Fictional branch", self.database) as transaction:
+            death = LifeEvent()
+            death.set_type(EventType(EventType.DEATH))
+            recorded = Date()
+            recorded.set_yr_mon_day(1888, 1, 2)
+            death.set_date_object(recorded)
+            self.database.add_event(death, transaction)
+            reference = EventRef()
+            reference.set_reference_handle(death.handle)
+            parent.set_death_ref(reference)
             self.database.add_person(parent, transaction)
             family.set_father_handle(parent.handle)
             self.database.add_family(family, transaction)
@@ -516,7 +525,8 @@ class CatalogueTest(unittest.TestCase):
             path = Path(folder, "fictional.ged")
             path.write_text(
                 "0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @I9@ INDI\n1 NAME River /Fictionalzz/\n"
-                "1 DEAT\n2 DATE 1888\n0 TRLR\n",
+                "1 DEAT\n2 DATE 1888\n0 @I10@ INDI\n1 NAME River /Fictionalzz/\n"
+                "1 DEAT\n2 DATE 1870\n0 TRLR\n",
                 encoding="utf-8",
             )
             chart.branch_file.start(path)
@@ -527,6 +537,12 @@ class CatalogueTest(unittest.TestCase):
             self.assertIsNotNone(chart.branch_file.index)
             self.assertEqual(chart.find_scope.get_active_id(), "file")
             self.assertEqual(chart.matches, [parent.handle])
+            chart.find_scope.set_active_id("year")
+            self.assertEqual(chart.matches, [parent.handle])
+            self.assertIn(
+                "shared year",
+                chart.person_cards[parent.handle].get_accessible().get_name(),
+            )
             self.assertIn(
                 "GEDCOM name match",
                 chart.person_cards[parent.handle].get_accessible().get_name(),
@@ -547,11 +563,19 @@ class CatalogueTest(unittest.TestCase):
                 if isinstance(item, RecordSearch)
             )
             self.assertTrue(self.panel.file_action.get_visible())
-            self.panel.file_action.clicked()
+            self.assertTrue(self.panel.year_action.get_visible())
+            self.panel.year_action.clicked()
             self.wait()
             assert self.panel.review is not None and self.panel.page is not None
             self.assertEqual(self.panel.review.handle, parent.handle)
             self.assertEqual(self.panel.page.total, 1)
+            self.assertIn("Other facts may conflict", self.panel.status.get_text())
+            filtered = self.panel.page.hits
+            self.panel.file_action.clicked()
+            self.wait()
+            assert self.panel.page is not None
+            self.assertEqual(self.panel.page.total, 2)
+            self.assertEqual(filtered, self.panel.page.hits[:1])
             self.assertFalse(self.panel.consent.get_active())
             path.write_text("0 HEAD\n0 TRLR\n", encoding="utf-8")
             self.panel.file_action.clicked()
@@ -559,6 +583,8 @@ class CatalogueTest(unittest.TestCase):
             self.assertIsNone(self.panel.page)
             self.assertIsNone(chart.branch_file.index)
             self.assertFalse(chart.file_matches)
+            self.assertFalse(chart.year_matches)
+            self.assertFalse(self.panel.year_action.get_visible())
             self.assertIn("changed", chart.branch_file.status.get_text())
             chart.branch_file.start(path)
             pending = chart.branch_file.token

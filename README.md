@@ -56,6 +56,10 @@ you can type **Family focus**, **Family tree**, **horizontal left** or
 **vertical above**. To see mapped places, use **Tree Mapper** when installed.
 Use **Jump to** at the foot of the chart to focus a generation or follow
 the highlighted family path without opening a different record.
+Choose **Overview** to see the whole branch. Click near a person to focus
+their card, or use the arrow keys in the overview to pan. **Page Up** and
+**Page Down** on a card follow generations. Search includes off-screen
+relatives and every page of the relationship list.
 
 The person overview puts a timeline beside close family where space permits.
 Type a name or ID in **Family tree** and press Enter to inspect a match
@@ -80,6 +84,10 @@ Use the arrows to visit exact name matches, then **Review GEDCOM matches**
 in **Records**. The highlighted path starts at the chart root. The card's
 relationship is relative to the Home Person when one is set. A name match
 is neither proof of identity nor a provider's Smart Match. Nothing is uploaded.
+Choose **Name + year** to narrow the chart to namesakes with a shared birth
+or death year. In **Records**, choose **Compare names with a shared year**
+to see those candidates or **Review GEDCOM matches** to compare all namesakes.
+Other dates, places and relationships may still conflict.
 
 For other searches, select a card and choose **Records**. The comparison is
 for that person, not necessarily the Home Person or the centre of the chart.
@@ -429,7 +437,10 @@ flowchart TD
         OpenTree -->|No| Library
         OpenTree -->|Yes| Person[Native person workspace]
         Person --> Branch[Local chart and in-branch search]
-        Branch --> Card
+        Branch --> Positions[All displayed generations and layout positions]
+        Positions --> Overview[Branch overview and keyboard jumps]
+        Positions --> Card
+        Overview --> Card
         Person --> Evidence[Source catalogue and original evidence]
         Desk --> Services
     end
@@ -446,9 +457,10 @@ flowchart TD
         Columns --> Current
         Download[Local GEDCOM] --> Eligible[Check format, restrictions and death date]
         Eligible --> Names[Match selected names or typed fragments locally]
-        Eligible --> Index[Temporary name fingerprints and file positions]
+        Eligible --> Index[Temporary name and event-year fingerprints and file positions]
         Index --> Cards[Flag exact names on this branch]
         Cards -->|Review selected person| Digest
+        Cards -->|Optional shared birth or death year| Digest
         Names --> Current
         Names -->|Another page| Digest{Same file fingerprint?}
         Digest -->|Yes| Current

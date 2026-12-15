@@ -447,7 +447,7 @@ class Event(
 
     type = property(get_type, set_type, None, "Returns or sets type of the event")
 
-    def set_description(self, description):
+    def set_description(self, description: str) -> None:
         """
         Set the description of the Event to the passed string.
 
@@ -458,7 +458,7 @@ class Event(
         """
         self.__description = description
 
-    def get_description(self):
+    def get_description(self) -> str:
         """
         Return the description of the Event.
 

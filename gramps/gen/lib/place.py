@@ -362,7 +362,7 @@ class Place(CitationBase, NoteBase, MediaBase, UrlBase, PrimaryObject):
             raise ValueError("Place.set_name(name) requires a PlaceName()")
         self.name = name
 
-    def get_name(self):
+    def get_name(self) -> PlaceName:
         """
         Return the name of the Place object.
 

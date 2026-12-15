@@ -1,4 +1,10 @@
 Desktop edition 7.0.0 — development update, 15 December 2026
+* feat(charts): Navigate the whole family with a branch overview, direct
+  generation keys and a paged relationship list. Keep distant relatives
+  searchable without building thousands of off-screen buttons at each zoom.
+* feat(research): Narrow local GEDCOM name matches by a shared birth or
+  death year. Compare the filtered records or return to all namesakes.
+  Neither choice uploads a tree or accepts an identity automatically.
 * feat(desktop): Switch installed views and chart layouts from the current
   view title or Ctrl+Shift+K when available, even with navigation hidden.
   Keep the selected sidebar across language changes and preserve add-on keys.

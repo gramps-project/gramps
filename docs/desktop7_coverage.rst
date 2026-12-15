@@ -86,7 +86,11 @@ Workflow contracts
    tree or view. It also covers hidden-sidebar dispatch, existing shortcut
    assignments, literal add-on titles and bounded toolbar replacement across
    100 switches. ``personworkspace_test`` exercises generation jumps, keyboard
-   focus, stale targets and selection across the six layouts.
+   focus, stale targets and selection across the six layouts. A fictional
+   145-level branch exercises a far-edge overview click, zoom, directional
+   navigation, search across list pages, generation limits and closing a
+   tree. The coordinate checks cover a two-million-unit logical surface,
+   not a two-million-person database.
    ``fanchart_test`` checks independent chart data slots;
    ``graphdoc_test`` checks rendering and output failure. ``ChartOptionsTest``
    checks fill depths when the generation limit shrinks or grows. These are not screen
@@ -210,6 +214,10 @@ Workflow contracts
     file replacement, incomplete downloads after the first page, cancellation,
     eligible matches across page boundaries, retired approvals, saved decisions,
     private citation creation and undo without a network or full tree import.
+    Shared-year checks distinguish birth from death, primary events from
+    witness roles, aliases from separate records and unknown or disputed
+    years from single-year intervals. The GTK review switches back to all
+    namesakes before checking a changed file.
     Directory tests combine task and hostname filters, check key requirements,
     verify preview retirement and return keyboard focus on reset. The Linux
     AT-SPI check edits the filter and reads the count and actions.

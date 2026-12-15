@@ -140,7 +140,7 @@ class HasTextMatchingSubstringOf(Rule):
             event = resolve_link(self.db.get_event_from_handle, event_handle)
             self.event_map[event_handle] = event is not None and (
                 self.match_object(event)
-                or self.search_place(event.place)
+                or self.search_place(event.place or None)
                 or any(self.search_media(link.ref) for link in event.media_list)
             )
         return self.event_map[event_handle]

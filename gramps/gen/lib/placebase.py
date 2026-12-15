@@ -21,6 +21,11 @@
 PlaceBase class for Gramps.
 """
 
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from ..types import PlaceHandle
+
 
 # -------------------------------------------------------------------------
 #
@@ -32,7 +37,9 @@ class PlaceBase:
     Base class for place-aware objects.
     """
 
-    def __init__(self, source=None):
+    place: "PlaceHandle | Literal['']"
+
+    def __init__(self, source: "PlaceBase | None" = None) -> None:
         """
         Initialize a PlaceBase.
 
@@ -47,7 +54,7 @@ class PlaceBase:
         else:
             self.place = ""
 
-    def set_place_handle(self, place_handle):
+    def set_place_handle(self, place_handle: "PlaceHandle | Literal['']") -> None:
         """
         Set the database handle for :class:`~.place.Place` associated with the
         object.
@@ -57,7 +64,7 @@ class PlaceBase:
         """
         self.place = place_handle
 
-    def get_place_handle(self):
+    def get_place_handle(self) -> "PlaceHandle | Literal['']":
         """
         Return the database handle of the :class:`~.place.Place` associated
         with the :class:`~.event.Event`.

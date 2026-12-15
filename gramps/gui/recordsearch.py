@@ -45,7 +45,7 @@ from gi.repository import Atk, Gdk, GLib, GObject, Gtk, Pango
 # -------------------------------------------------------------------------
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.dbstate import DbState
-from gramps.gen.errors import ValidationError, WindowActiveError
+from gramps.gen.errors import HandleError, ValidationError, WindowActiveError
 from gramps.gen.types import PersonHandle
 from gramps.gen.utils.familyecho import EchoPreview, request_view
 from gramps.gen.utils.hints import (
@@ -56,6 +56,7 @@ from gramps.gen.utils.hints import (
     assess_hint,
     order_hints,
     record_names,
+    vital_dates,
     visible_hint,
 )
 from gramps.gen.utils.recordsearch import (
@@ -693,11 +694,22 @@ class RecordSearch(Gtk.Box):
         self.chooser: Gtk.FileChooserDialog | None = None
         self.branch = branch
         self.reviewing_branch = False
+        self.reviewing_year = False
         if branch is not None:
             self.file_action = _button(_("Review GEDCOM matches"), self.cb_review_file)
             self.file_action.get_style_context().add_class("suggested-action")
             self.file_action.set_no_show_all(True)
             self.pack_start(self.file_action, False, False, 0)
+            self.year_action = _button(
+                _("Compare names with a shared year"), self.cb_review_file, True
+            )
+            self.year_action.set_tooltip_text(
+                _(
+                    "Compare only records with the same name and birth or death year. Other facts may conflict."
+                )
+            )
+            self.year_action.set_no_show_all(True)
+            self.pack_start(self.year_action, False, False, 0)
             self.branch_signal = branch.connect("index-changed", self.cb_branch_index)
             self.cb_branch_index(branch)
         self.pack_start(_label(_("Find and compare records"), True), False, False, 0)
@@ -1226,6 +1238,7 @@ class RecordSearch(Gtk.Box):
         if self.reviewing_branch:
             self.invalidate(_("The chart comparison changed. Review the file again."))
         self.file_action.hide()
+        self.year_action.hide()
         if branch.index is None or self.closed or not self.target:
             return
         try:
@@ -1233,10 +1246,14 @@ class RecordSearch(Gtk.Box):
             person = database.get_person_from_handle(active) if active else None
             if person and branch.index.matches(record_names(person)):
                 self.file_action.show()
-        except (ValidationError, RuntimeError):
+                if branch.index.shares_year(
+                    record_names(person), vital_dates(database, person)
+                ):
+                    self.year_action.show()
+        except (HandleError, ValidationError, RuntimeError):
             return
 
-    def cb_review_file(self, button: Gtk.Button) -> None:
+    def cb_review_file(self, button: Gtk.Button, shared_year: bool = False) -> None:
         """Resolve the current card again before opening a digest-checked page."""
         if not self.branch or not self.branch.index or not self.target or self.closed:
             return
@@ -1247,7 +1264,10 @@ class RecordSearch(Gtk.Box):
             if not active:
                 raise ValidationError(_("Select a person in an open family tree."))
             self.review = SearchReview.capture(database, active)
-            query = self.branch.index.review(self.review.local.names)
+            query = self.branch.index.review(
+                self.review.local.names,
+                shared_year=self.review.local.facts if shared_year else None,
+            )
         except ValidationError as failure:
             self.invalidate(str(failure))
             return
@@ -1260,6 +1280,7 @@ class RecordSearch(Gtk.Box):
             )
             return
         self.reviewing_branch = True
+        self.reviewing_year = shared_year
         self.start_loading(query)
 
     def cb_choose_file(self, button: Gtk.Widget) -> None:
@@ -1403,6 +1424,7 @@ class RecordSearch(Gtk.Box):
     def invalidate(self, message: str) -> None:
         """Retire the current generation, irrespective of transport completion."""
         self.reviewing_branch = False
+        self.reviewing_year = False
         if self.token is not None:
             self.token.set()
         self.token = self.review = self.context = self.page = None
@@ -1706,6 +1728,12 @@ class RecordSearch(Gtk.Box):
             "hidden": len(page.hits) - len(self.rows),
             "omitted": page.omitted,
         }
+        if self.reviewing_year and page.gedcom:
+            message = (
+                _("Shared birth or death year only. Other facts may conflict.")
+                + " "
+                + message
+            )
         if not page.total:
             message = _("No records found. Try a different spelling or fewer details.")
         elif (

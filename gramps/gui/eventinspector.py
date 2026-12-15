@@ -766,10 +766,9 @@ def event_pages(
         (_("Place at the event date"), place_displayer.display_event(database, record)),
     ):
         details.pack_start(event_field(title, value), False, False, 0)
-    if record.get_place_handle():
-        details.pack_start(
-            links([("Place", record.get_place_handle())]), False, False, 0
-        )
+    place_handle = record.get_place_handle()
+    if place_handle:
+        details.pack_start(links([("Place", place_handle)]), False, False, 0)
         event_date = deepcopy(record.get_date_object())
         if open_place is not None and not event_date.is_empty():
             open_place_button = Gtk.Button(label=_("Open place using event date"))
@@ -782,9 +781,7 @@ def event_pages(
             open_place_button.set_halign(Gtk.Align.START)
             open_place_button.connect(
                 "clicked",
-                lambda _button: open_place(
-                    record.get_place_handle(), deepcopy(event_date)
-                ),
+                lambda _button: open_place(place_handle, deepcopy(event_date)),
             )
             details.pack_start(open_place_button, False, False, 0)
     details.pack_start(

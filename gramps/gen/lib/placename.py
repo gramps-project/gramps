@@ -191,7 +191,7 @@ class PlaceName(SecondaryObject, DateBase):
         """
         self.value = value
 
-    def get_value(self):
+    def get_value(self) -> str:
         """
         Return the name for the PlaceName instance.
         """
