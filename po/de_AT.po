@@ -32,7 +32,7 @@ msgstr ""
 "Project-Id-Version: de\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-09-13 00:06+0100\n"
-"PO-Revision-Date: 2026-11-19 05:13+0000\n"
+"PO-Revision-Date: 2026-12-15 22:51+0000\n"
 "Last-Translator: Christoph Eder <cedecode@users.noreply.hosted.weblate.org>\n"
 "Language-Team: German (Austria) <https://hosted.weblate.org/projects/gramps-"
 "project/gramps/de_AT/>\n"
@@ -41,7 +41,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
-"X-Generator: Weblate 2026.12.dev0\n"
+"X-Generator: Weblate 2027.1.0.dev0\n"
 
 #: ../data/holidays.xml:3
 msgid "Bulgaria"
@@ -105,27 +105,27 @@ msgstr "Passah"
 
 #: ../data/holidays.xml:361
 msgid "2 of Passover"
-msgstr "2 vor Passah"
+msgstr "2. Tag von Passah"
 
 #: ../data/holidays.xml:362
 msgid "3 of Passover"
-msgstr "3 vor Passah"
+msgstr "3. Tag von Passah"
 
 #: ../data/holidays.xml:363
 msgid "4 of Passover"
-msgstr "4 vor Passah"
+msgstr "4. Tag von Passah"
 
 #: ../data/holidays.xml:364
 msgid "5 of Passover"
-msgstr "5 vor Passah"
+msgstr "5. Tag von Passah"
 
 #: ../data/holidays.xml:365
 msgid "6 of Passover"
-msgstr "6 vor Passah"
+msgstr "6. Tag von Passah"
 
 #: ../data/holidays.xml:366
 msgid "7 of Passover"
-msgstr "7 vor Passah"
+msgstr "7. Tag von Passah"
 
 #: ../data/holidays.xml:367
 msgid "Shavuot"
@@ -431,10 +431,10 @@ msgid ""
 "documents and other digital sources."
 msgstr ""
 "<b>Bilder hinzufügen</b><br/>Ein Bild kann zu jeder Galerie oder "
-"Medienansicht durch das Ziehen von einer Dateiverwaltung zu einem Browser "
-"hinzugefügt werden. Aktuell kannst du jede Art von Datei auf diese Weise "
-"hinzufügen, was hilfreich für gescannte Dokumente und andere digitale "
-"Quellen ist."
+"Medienansicht durch das Ziehen aus einem Dateimanager oder Webbrowser "
+"hinzugefügt werden. Tatsächlich kannst du jede Art von Datei auf diese Weise "
+"hinzufügen, was für gescannte Dokumente und andere digitale Quellen "
+"hilfreich ist."
 
 #: ../data/tips.xml:15
 msgid ""
@@ -532,7 +532,7 @@ msgstr ""
 "<b>Die aktive Person wechseln</b><br/>Die aktive Person in Ansichten zu "
 "ändern ist einfach. Klicke in der Beziehungen-Ansicht einfach auf "
 "irgendjemanden. In der Ahnentafel-Ansicht klicke doppelt auf die Person oder "
-"klicke rechts, um Partner, Geschwister, Kind oder Eltern auszuwählen."
+"klicke rechts, um Partner, Geschwister, Kinder oder Eltern auszuwählen."
 
 #: ../data/tips.xml:29
 msgid ""
@@ -587,12 +587,12 @@ msgid ""
 msgstr ""
 "<b>SoundEx kann bei der Familienforschung helfen</b><br/>SoundEx löst ein "
 "lange bestehendes Problem in der Ahnenforschung – nämlich, wie man "
-"Ausspracheunterschiede behandelt. Das SoundEx-Gramplet nimmt einen Nachnamen "
-"und generiert eine vereinheitlichende Form für die entsprechend gleich "
-"klingenden Namen. Den SoundEx-Code für einen Nachnamen zu wissen, ist beim "
-"Forschen in Volkszählungsdateien (Mikrofiche) in einer Bibliothek oder einer "
-"anderen Forschungsstelle sehr hilfreich. Um die SoundEx-Codes für Nachnamen "
-"in deiner Datenbank zu bekommen, füge das SoundEx-Gramplet hinzu."
+"unterschiedliche Schreibweisen behandelt. Das SoundEx-Gramplet nimmt einen "
+"Nachnamen und generiert eine vereinheitlichte Form für die entsprechend "
+"gleich klingenden Namen. Den SoundEx-Code für einen Nachnamen zu kennen, ist "
+"beim Forschen in Volkszählungsdateien (Mikrofiche) in einer Bibliothek oder "
+"einer anderen Forschungsstelle sehr hilfreich. Um die SoundEx-Codes für "
+"Nachnamen in deiner Datenbank zu bekommen, füge das SoundEx-Gramplet hinzu."
 
 #: ../data/tips.xml:37
 msgid ""
@@ -652,9 +652,9 @@ msgid ""
 "birth date in Gramps. Click the \"Invoke date editor\" button next to the "
 "date field. See the Gramps Manual to learn more."
 msgstr ""
-"<b>Bist du dir bei einem Datum unsicher?</b><br/>Wenn du dir bei einem "
-"vorkommenden Datum unsicher bist, erlaubt dir Gramps mit einem weiten "
-"Zeitraum zu arbeiten, der auf einer Vermutung oder Abschätzung beruht. "
+"<b>Bist du dir bei einem Datum unsicher?</b><br/>Wenn du dir beim Datum "
+"eines Ereignisses unsicher bist, erlaubt dir Gramps viele verschiedene "
+"Datumsformate zu verwenden, die auf einer Vermutung oder Schätzung beruhen. "
 "Beispielsweise ist \"um 1908\" ein erlaubter Eintrag für ein Geburtsdatum in "
 "Gramps. Klicke die Schaltfläche \"Datumseditor aufrufen\" neben dem "
 "Datumseingabefeld an. Schaue in das Gramps-Handbuch, um mehr zu erfahren."
@@ -678,13 +678,13 @@ msgid ""
 "differing names for one individual. Merging is available in all list views "
 "for all primary object types."
 msgstr ""
-"<b>Einträge zusammenführen</b><br/>Die Funktion \"Bearbeiten > "
-"Zusammenführen…\" kann separat aufgelistete Personen zu einer zu "
-"zusammenführen. Wähle den zweiten Eintrag durch Gedrückthalten der Strg-"
-"Taste, während du klickst. Dies ist sehr nützlich, wenn man zwei Stammbäume "
-"mit sich überlappenden Personen oder irrtümlicherweise sich unterscheidende "
-"Namen angelegt hat, und zu einer Person vereinigen will. Zusammenführen ist "
-"für alle Listenansichten für alle primären Objektarten verfügbar."
+"<b>Einträge zusammenführen</b><br/>Die Funktion \"Bearbeiten > Zusammenführen"
+"…\" kann separat aufgelistete Personen zu einer zusammenführen. Wähle den "
+"zweiten Eintrag durch Gedrückthalten der Strg-Taste, während du klickst. "
+"Dies ist sehr nützlich, wenn man zwei Stammbäume mit sich überlappenden "
+"Personen oder irrtümlich unterschiedlich benannte Personen angelegt hat und "
+"diese zu einer Person vereinigen will. Zusammenführen ist für alle "
+"Listenansichten für alle primären Objektarten verfügbar."
 
 #: ../data/tips.xml:51
 msgid ""
@@ -784,7 +784,7 @@ msgstr ""
 "<b>Verbesserung von Gramps</b><br/>Anwender werden ermutigt, Verbesserungen "
 "für Gramps zu beantragen. Das Anfordern einer Verbesserung kann entweder "
 "durch die Gramps-Benutzer oder Gramps-devel Mailinglisten, oder indem du auf "
-"&bugs_url; eine Funktionsanfrage stellst erfolgen. Die Einreichung einer "
+"&bugs_url; eine Funktionsanfrage stellst, erfolgen. Die Einreichung einer "
 "Funktionsanfrage wird bevorzugt, aber es kann gut sein, deine Ideen auf den "
 "E-Mail-Listen zu diskutieren."
 
@@ -1015,8 +1015,8 @@ msgid ""
 "<b>Reporting Bugs in Gramps</b><br/>The best way to report a bug in Gramps "
 "is to use the Gramps bug tracking system at &bugs_url;."
 msgstr ""
-"<b>Fehler in Gramps melden</b><br/>Der beste Weg einen Fehler in Gramps zu "
-"melden, ist das Gramps bug tracking system auf &bugs_url;."
+"<b>Fehler in Gramps melden</b><br/>Der beste Weg, einen Fehler in Gramps zu "
+"melden, ist das Gramps-Bugtracking-System auf &bugs_url;."
 
 #: ../data/tips.xml:101
 msgid "<b>The Gramps Homepage</b><br/>The Gramps homepage is at &gramps_url;."
@@ -1051,7 +1051,7 @@ msgstr ""
 "Primärinformationen einträgst; schreibe sie genau so auf, wie du sie "
 "vorfindest. Verwende Kommentare in Klammern, um deine Ergänzungen, "
 "Streichungen oder Kommentare anzugeben. Die Verwendung des lateinischen "
-"\"[sic]\" wird empfohlen, um die genaue Übersetzung eines anscheinend "
+"\"[sic]\" wird empfohlen, um die genaue Abschrift eines anscheinend "
 "fehlerhaften Quelltextes zu bestätigen."
 
 #: ../data/tips.xml:107
@@ -1109,12 +1109,12 @@ msgid ""
 "time looking through thousands of records hoping for a trail when you have "
 "other unexplored leads."
 msgstr ""
-"<b>Strukturiere deine Forschungsarbeit</b><br/>Arbeite dich von dem, was Du "
+"<b>Strukturiere deine Forschungsarbeit</b><br/>Arbeite dich von dem, was du "
 "weißt, zu dem vor, was du nicht weißt. Schreibe zuerst immer alles Bekannte "
 "auf, bevor du Vermutungen anstellst. Auch können die schon vorhandenen "
 "Fakten eine Fülle an Hinweisen auf weitere Quellen enthalten. Verschwende "
 "keine Zeit damit, Tausende Einträge in der Hoffnung auf Spuren zu "
-"durchsuchen, solange du noch unerforschte Anhaltspunkte vorliegen hast."
+"durchsuchen, solange du noch unerforschte Anhaltspunkte hast."
 
 #: ../data/tips.xml:117
 msgid ""
@@ -1148,7 +1148,7 @@ msgid ""
 msgstr ""
 "<b>Gramps-Übersetzer</b><br/>Gramps wurde so programmiert, dass neue "
 "Übersetzungen einfach mit kleinem Entwicklungsaufwand integriert werden "
-"können. Wenn du am Übersetzen interessiert bist, sende bitte ein Email an "
+"können. Wenn du am Übersetzen interessiert bist, sende bitte ein E-Mail an "
 "gramps-devel@lists.sf.net."
 
 #: ../data/tips.xml:123
@@ -1181,8 +1181,8 @@ msgid ""
 msgstr ""
 "<b>Der Gramps-Quelltext</b><br/>Gramps ist in der Programmiersprache Python "
 "geschrieben, die GTK- und GNOME-Bibliotheken für die grafische Oberfläche "
-"verwendet. Gramps wird von jedem Computersystem unterstützt, wohin diese "
-"Programme portiert sind. Es ist bekannt, dass Gramps unter Linux, BSD, "
+"verwendet. Gramps wird auf jedem Computersystem unterstützt, auf das diese "
+"Programme portiert wurden. Es ist bekannt, dass Gramps unter Linux, BSD, "
 "Solaris, Windows und macOS läuft."
 
 #: ../data/tips.xml:129
@@ -1511,11 +1511,11 @@ msgstr ""
 "Tabulator getrennt\n"
 "  -u, --force-unlock                     Erzwingt die Entsperrung des "
 "Stammbaums\n"
-"  -s, --show                             Zeigt die "
-"Konfigurationseinstellung(en) an\n"
-"  -c ,--config=[config.setting[:Wert]]   Setzt die "
-"Konfigurationseinstellung(en) und startet Gramps\n"
-"  -y, --yes                               Bei gefährlichen Aktion nicht "
+"  -s, --show                             Zeigt die Konfigurationseinstellung"
+"(en) an\n"
+"  -c ,--config=[config.setting[:Wert]]   Setzt die Konfigurationseinstellung"
+"(en) und startet Gramps\n"
+"  -y, --yes                               Bei gefährlichen Aktionen nicht "
 "nachfragen (nur nicht-GUI-Modus)\n"
 "  -q, --quiet                            Blendet die Fortschrittsanzeige aus "
 "(nur nicht-GUI-Modus)\n"
@@ -1595,12 +1595,13 @@ msgstr ""
 "1. Zum Import von vier Datenbanken (deren Format aus deren Namen erkennbar "
 "ist)\n"
 "und Fehlerprüfung der resultierenden Datenbank kann man folgendes eingeben:\n"
-"gramps -i Datei1.ged -i Datei2.gpkg -i ~/db3.gramps -i Datei4.wft -a check\n"
+"gramps -i Datei1.ged -i Datei2.gpkg -i ~/db3.gramps -i Datei4.wft -a tool -p "
+"name=check\n"
 "\n"
 "2. Um das Format im obigen Beispiel explizit anzugeben, erweitere die "
 "Dateinamen mit passenden -f-Optionen:\n"
-"gramps -i Datei1.ged -f gedcom -i Datei2.gpkg -f gramps-pkg -i ~/db3.gramps "
-"-f gramps -i Datei4.wft -f wft -a check\n"
+"gramps -i Datei1.ged -f gedcom -i Datei2.gpkg -f gramps-pkg -i ~/db3.gramps -"
+"f gramps -i Datei4.wft -f wft -a check\n"
 "\n"
 "3. Zum Aufzeichnen der Datenbank, die aus allen Importen resultiert, "
 "verwende die Option -e\n"
@@ -1610,8 +1611,8 @@ msgstr ""
 "\n"
 "4. Zum Speichern aller Fehlermeldungen aus dem obigen Beispiel in die "
 "Dateien Ausgabedatei und Fehlerdatei, starte:\n"
-"gramps -i Datei1.ged -i Datei2.dpkg -e ~/new-package -f gramps-pkg "
-">Ausgabedatei 2>Fehlerdatei\n"
+"gramps -i Datei1.ged -i Datei2.dpkg -e ~/new-package -f gramps-pkg >"
+"Ausgabedatei 2>Fehlerdatei\n"
 "\n"
 "5. Um drei Datenbanken zu importieren und eine interaktive Gramps-Sitzung "
 "mit dem Ergebnis zu starten:\n"
@@ -1629,8 +1630,8 @@ msgstr ""
 "8. Berichtsoptionen auflisten\n"
 "Verwende name=timeline,show=all um alle Optionen für den Zeitlinienbericht "
 "zu erhalten.\n"
-"Um Details zu einer bestimmten Option zu erhalten, verwende "
-"show=Optionsname , z.B.. name=timeline,show=off string.\n"
+"Um Details zu einer bestimmten Option zu erhalten, verwende show=Optionsname "
+", z.B. name=timeline,show=off string.\n"
 "Um die verfügbaren Berichtsnamen zu sehen, verwende name=show string.\n"
 "\n"
 "9. Um einen Stammbaum schnell in eine Gramps XML-Datei umzuwandeln, "
@@ -1782,7 +1783,7 @@ msgstr "Daten importieren..."
 
 #: ../gramps/cli/clidbman.py:465
 msgid "Remove family tree warning"
-msgstr "Stammbaum entfernen Warnung"
+msgstr "Warnung: Stammbaum entfernen"
 
 #: ../gramps/cli/clidbman.py:466
 #, python-format
@@ -1790,8 +1791,8 @@ msgid ""
 "Are you sure you want to remove the family tree named\n"
 "\"%s\"?"
 msgstr ""
-"Willst du wirklich den Stammbaum entfernen mit dem Namen\n"
-"\"%s\"?"
+"Willst du wirklich den Stammbaum mit dem Namen\n"
+"\"%s\" entfernen?"
 
 #: ../gramps/cli/clidbman.py:478 ../gramps/gui/dbman.py:790
 msgid "Could not delete Family Tree"
@@ -1972,7 +1973,7 @@ msgid ""
 "Use the --force-unlock option if you are sure that the database is not in "
 "use."
 msgstr ""
-"Verwende die Option --force-unlock wenn du dir sicher bist, dass die "
+"Verwende die Option --force-unlock, wenn du dir sicher bist, dass die "
 "Datenbank aktuell nicht verwendet wird."
 
 #: ../gramps/cli/grampscli.py:347
@@ -3231,8 +3232,8 @@ msgid ""
 msgstr ""
 "Die Python-Version wird nicht von dieser Gramps-Version unterstützt.\n"
 "\n"
-"Dieser Stammbaum ist Python-Version %(tree_vers)s und diese Gramps-Version "
-"unterstützt Versionen %(min_vers)s bis %(max_vers)s\n"
+"Dieser Stammbaum hat die Python-Version %(tree_vers)s und diese Gramps-"
+"Version unterstützt Versionen %(min_vers)s bis %(max_vers)s\n"
 "\n"
 "Bitte aktualisiere auf die entsprechende Version oder verwende XML, um die "
 "Daten zwischen verschiedenen Python-Versionen zu portieren."
@@ -3260,19 +3261,19 @@ msgstr ""
 "Der Stammbaum, den du versuchst zu laden, befindet sich im Format der "
 "Schemaversion %(oldschema)s. Diese Gramps-Version verwendet die "
 "Schemaversion %(newschema)s. Daher kannst du diesen Stammbaum nicht laden, "
-"ohne vorher die Schemaversion des Stammbaumes zu aktualisieren.\n"
+"ohne vorher die Schemaversion des Stammbaums zu aktualisieren.\n"
 "\n"
 "Sobald du aktualisierst, kannst du die vorhergehende Version von Gramps "
 "nicht mehr verwenden, auch wenn du hinterher deinen aktualisierten Stammbaum "
-"%(wiki_manual_backup_html_start)ssicherst%(html_end)s oder "
-"%(wiki_manual_export_html_start)s exportierst%(html_end)s .\n"
+"%(wiki_manual_backup_html_start)ssicherst%(html_end)s oder %"
+"(wiki_manual_export_html_start)s exportierst%(html_end)s .\n"
 "\n"
 "Die Aktualisierung ist ein schwieriger Vorgang, der deinen Stammbaum "
 "irreparabel beschädigen kann, wenn er unterbrochen wird oder fehlschlägt.\n"
 "\n"
 "Wenn du nicht bereits ein Backup deines Stammbaum erstellt hast, solltest du "
-"deine %(bold_start)salte%(bold_end)s Gramps-Version starten und "
-"%(wiki_backup_html_start)sein Backup%(html_end)s von deinem Stammbaum "
+"deine %(bold_start)salte%(bold_end)s Gramps-Version starten und %"
+"(wiki_backup_html_start)sein Backup%(html_end)s von deinem Stammbaum "
 "erstellen."
 
 #: ../gramps/gen/db/exceptions.py:194
@@ -3315,8 +3316,8 @@ msgstr ""
 "\n"
 "Wenn du aktualisierst, kannst du anschließend die vorhergehende Version von "
 "Gramps nicht mehr verwenden, auch wenn du hinterher deinen aktualisierten "
-"Stammbaum%(wiki_manual_backup_html_start)ssicherst%(html_end)s oder "
-"%(wiki_manual_export_html_start)sexportierst%(html_end)s .\n"
+"Stammbaum %(wiki_manual_backup_html_start)ssicherst%(html_end)s oder %"
+"(wiki_manual_export_html_start)sexportierst%(html_end)s .\n"
 "\n"
 "Dringender Rat: Bitte erstelle ein Backup deines Stammbaumes.\n"
 "\n"
@@ -3465,7 +3466,7 @@ msgstr ""
 
 #: ../gramps/gen/db/upgrade.py:1324
 msgid "Upgrade Statistics"
-msgstr "Aktualisiere Statistiken"
+msgstr "Aktualisierungsstatistik"
 
 #. Translators: needed for Arabic, ignore otherwise
 #: ../gramps/gen/display/name.py:392 ../gramps/plugins/lib/libtreebase.py:724
@@ -4117,7 +4118,7 @@ msgstr "Fundstelle mit <ID>"
 
 #: ../gramps/gen/filters/rules/citation/_hasidof.py:48
 msgid "Matches a citation with a specified Gramps ID"
-msgstr "Entspricht eine Fundstelle mit einer bestimmten Gramps-ID"
+msgstr "Entspricht einer Fundstelle mit einer bestimmten Gramps-ID"
 
 #: ../gramps/gen/filters/rules/citation/_hasnote.py:47
 msgid "Citations having <count> notes"
@@ -4177,7 +4178,7 @@ msgstr "Notizenfilter"
 
 #: ../gramps/gen/filters/rules/citation/_hasnotetype.py:47
 msgid "Citations with a note of type <type>"
-msgstr "Fundstellen mit einer Notizart <Art>"
+msgstr "Fundstellen mit einer Notiz der Art <Art>"
 
 #: ../gramps/gen/filters/rules/citation/_hasnotetype.py:48
 msgid "Matches citations with a note of the specified type"
@@ -4293,7 +4294,7 @@ msgstr "Entspricht Fundstellen, die dem angegebenen Filter entsprechen"
 
 #: ../gramps/gen/filters/rules/citation/_matchespagesubstringof.py:52
 msgid "Citations with Volume/Page containing <text>"
-msgstr "Fundstelle Band/Seite enthält <Text>"
+msgstr "Fundstellen, deren Band/Seite <Text> enthält"
 
 #: ../gramps/gen/filters/rules/citation/_matchespagesubstringof.py:54
 msgid "Matches citations whose Volume/Page contains a certain substring"
@@ -4447,7 +4448,7 @@ msgstr "Ereignisse mit <Daten>"
 
 #: ../gramps/gen/filters/rules/event/_hasdata.py:59
 msgid "Matches events with data of a particular value"
-msgstr "Entspricht Ereignisse mit Daten eines bestimmten Wertes"
+msgstr "Entspricht Ereignissen mit Daten eines bestimmten Wertes"
 
 #: ../gramps/gen/filters/rules/event/_hasdayofweek.py:48
 #: ../gramps/gui/editors/filtereditor.py:631
@@ -4563,7 +4564,7 @@ msgstr "Entspricht Ereignissen mit bestimmter Markierung"
 
 #: ../gramps/gen/filters/rules/event/_hastype.py:56
 msgid "Events with the particular type"
-msgstr "Ereignis einer bestimmten Art"
+msgstr "Ereignisse einer bestimmten Art"
 
 #: ../gramps/gen/filters/rules/event/_hastype.py:57
 msgid "Matches events with the particular type "
@@ -4611,7 +4612,7 @@ msgid ""
 "Matches events that occurred at places that match the specified place filter "
 "name"
 msgstr ""
-"Entspricht Ereignissen die an Orten stattfanden, die einem bestimmten "
+"Entspricht Ereignissen, die an Orten stattfanden, die einem bestimmten "
 "Ortsfilternamen entsprechen"
 
 #: ../gramps/gen/filters/rules/event/_matchessourceconfidence.py:46
@@ -4622,7 +4623,7 @@ msgstr ""
 #: ../gramps/gen/filters/rules/event/_matchessourceconfidence.py:48
 msgid "Matches events with at least one direct source with confidence level(s)"
 msgstr ""
-"Entspricht Ereignissen mit mindestens einer Quelle mit "
+"Entspricht Ereignissen mit mindestens einer direkten Quelle mit "
 "Zuverlässigkeitsgrad(en)"
 
 #: ../gramps/gen/filters/rules/event/_matchessourcefilter.py:50
@@ -4674,7 +4675,7 @@ msgstr "Personen-ID:"
 
 #: ../gramps/gen/filters/rules/family/_childhasidof.py:54
 msgid "Families having child with Id containing <text>"
-msgstr "Liefert Familien mit einem Kind, deren ID <Text> enthält"
+msgstr "Liefert Familien mit einem Kind, dessen ID <Text> enthält"
 
 #: ../gramps/gen/filters/rules/family/_childhasidof.py:55
 msgid "Matches families where child has a specified Gramps ID"
@@ -5205,7 +5206,7 @@ msgstr "Entspricht Medienobjekten, die dem angegebenen Filter entsprechen"
 
 #: ../gramps/gen/filters/rules/media/_matchessourceconfidence.py:45
 msgid "Media with a direct source >= <confidence level>"
-msgstr "Medien mit einer direkten Quelle >= <Zuverlässigkeitsgrad >"
+msgstr "Medien mit einer direkten Quelle >= <Zuverlässigkeitsgrad>"
 
 #: ../gramps/gen/filters/rules/media/_matchessourceconfidence.py:47
 msgid "Matches media with at least one direct source with confidence level(s)"
@@ -5248,8 +5249,8 @@ msgid ""
 "hh:mm:ss) or in the range, if a second date-time is given."
 msgstr ""
 "Entspricht Notizeinträgen, die nach einem bestimmten Datum/Zeitpunkt (JJJJ-"
-"MM-TT HH:MM:ss) oder in einem Zeitraum geändert wurden, falls ein zweites "
-"Datum/Zeitpunkt angegeben wird."
+"MM-TT HH:MM:ss) oder in einem Zeitraum geändert wurden, falls ein zweiter "
+"Zeitpunkt angegeben wird."
 
 #: ../gramps/gen/filters/rules/note/_hasidof.py:46
 msgid "Note with <Id>"
@@ -5341,7 +5342,7 @@ msgid ""
 msgstr ""
 "Entspricht Personeneinträgen, die nach einem bestimmten Datum/Zeitpunkt "
 "(JJJJ-MM-TT HH:MM:ss) oder in einem Zeitraum geändert wurden, falls ein "
-"zweites Datum/Zeitpunkt angegeben wird."
+"zweiter Zeitpunkt angegeben wird."
 
 #: ../gramps/gen/filters/rules/person/_deeprelationshippathbetween.py:148
 msgid "Relationship path between <person> and people matching <filter>"
@@ -5392,7 +5393,7 @@ msgstr ""
 #: ../gramps/gen/filters/rules/person/_everyone.py:53
 #: ../gramps/gen/plug/_pluginreg.py:79 ../gramps/gui/fs/compare/options.py:68
 msgid "Everyone"
-msgstr "Jeden"
+msgstr "Alle"
 
 #: ../gramps/gen/filters/rules/person/_everyone.py:55
 msgid "Matches everyone in the database"
@@ -5413,7 +5414,7 @@ msgstr "Personen mit <Anzahl> Adressen"
 
 #: ../gramps/gen/filters/rules/person/_hasaddress.py:59
 msgid "Matches people with a certain number of personal addresses"
-msgstr "Entspricht Personen mit einer bestimmtem Anzahl persönlicher Adressen"
+msgstr "Entspricht Personen mit einer bestimmten Anzahl persönlicher Adressen"
 
 #: ../gramps/gen/filters/rules/person/_hasaddresstext.py:52
 msgid "People with an address containing <text>"
@@ -5460,7 +5461,7 @@ msgstr "Personen mit <Geburtsdaten>"
 
 #: ../gramps/gen/filters/rules/person/_hasbirth.py:59
 msgid "Matches people with birth data of a particular value"
-msgstr "Entspricht Personen mit einem bestimmten Geburtsdatum"
+msgstr "Entspricht Personen mit bestimmten Geburtsdaten"
 
 #: ../gramps/gen/filters/rules/person/_hascitation.py:50
 msgid "People with the <citation>"
@@ -5761,8 +5762,8 @@ msgid ""
 "Soundex Match of people with a specified name. First name, Surname, Call "
 "name, and Nickname are searched in primary and alternate names."
 msgstr ""
-"Soundex entspricht Personen mit einem bestimmten Namen. Vorname, Nachname, "
-"Rufname und Spitzname werden im primären und in alternativen Namen "
+"Entspricht per Soundex Personen mit einem bestimmten Namen. Vorname, "
+"Nachname, Rufname und Spitzname werden im primären und in alternativen Namen "
 "durchsucht."
 
 #: ../gramps/gen/filters/rules/person/_hassourcecount.py:46
@@ -5854,7 +5855,7 @@ msgstr "Vorfahren von <Filter>-Übereinstimmung"
 msgid "Matches people that are ancestors of anybody matched by a filter"
 msgstr ""
 "Entspricht Personen, die Vorfahren von jemandem sind, der einem Filter "
-"enstpricht"
+"entspricht"
 
 #: ../gramps/gen/filters/rules/person/_isbookmarked.py:55
 msgid "Bookmarked people"
@@ -5967,7 +5968,7 @@ msgstr "Anzahl der Generationen:"
 
 #: ../gramps/gen/filters/rules/person/_islessthannthgenerationancestorof.py:57
 msgid "Ancestors of <person> not more than <N> generations away"
-msgstr "Vorfahren einer <Person>, nicht mehr als <N> Generationen entfernt"
+msgstr "Vorfahren von <Person>, nicht mehr als <N> Generationen entfernt"
 
 #: ../gramps/gen/filters/rules/person/_islessthannthgenerationancestorof.py:60
 msgid ""
@@ -5993,7 +5994,7 @@ msgstr ""
 
 #: ../gramps/gen/filters/rules/person/_islessthannthgenerationancestorofdefaultperson.py:58
 msgid "Ancestors of the Home Person not more than <N> generations away"
-msgstr "Vorfahren der Hauptperson, weniger als <N> Generationen entfernt"
+msgstr "Vorfahren der Hauptperson, nicht mehr als <N> Generationen entfernt"
 
 #: ../gramps/gen/filters/rules/person/_islessthannthgenerationancestorofdefaultperson.py:61
 msgid "Matches ancestors of the Home Person not more than N generations away"
@@ -6029,7 +6030,7 @@ msgstr "Entspricht allen Männern"
 
 #: ../gramps/gen/filters/rules/person/_ismorethannthgenerationancestorof.py:57
 msgid "Ancestors of <person> at least <N> generations away"
-msgstr "Vorfahren einer <Person>, wenigstens <N> Generationen entfernt"
+msgstr "Vorfahren von <Person>, wenigstens <N> Generationen entfernt"
 
 #: ../gramps/gen/filters/rules/person/_ismorethannthgenerationancestorof.py:60
 msgid ""
@@ -6041,7 +6042,7 @@ msgstr ""
 
 #: ../gramps/gen/filters/rules/person/_ismorethannthgenerationdescendantof.py:56
 msgid "Descendants of <person> at least <N> generations away"
-msgstr "Ist ein Nachkomme von <Person>, wenigstens <N> Generationen entfernt"
+msgstr "Nachkommen von <Person>, wenigstens <N> Generationen entfernt"
 
 #: ../gramps/gen/filters/rules/person/_ismorethannthgenerationdescendantof.py:59
 msgid ""
@@ -6119,8 +6120,7 @@ msgstr "Entspricht Personen, die dem angegebenen Filter entsprechen"
 
 #: ../gramps/gen/filters/rules/person/_matchessourceconfidence.py:45
 msgid "Persons with at least one direct source >= <confidence level>"
-msgstr ""
-"Personen mit mindestens einer direkten Quelle >= <Zuverlässigkeitsgrad >"
+msgstr "Personen mit mindestens einer direkten Quelle >= <Zuverlässigkeitsgrad>"
 
 #: ../gramps/gen/filters/rules/person/_matchessourceconfidence.py:47
 msgid ""
@@ -6163,7 +6163,7 @@ msgstr "Personen ohne bekanntes Geburtsdatum"
 
 #: ../gramps/gen/filters/rules/person/_nobirthdate.py:52
 msgid "Matches people without a known birthdate"
-msgstr "Entspricht Personen ohne bekanntem Geburtsdatum"
+msgstr "Entspricht Personen ohne bekanntes Geburtsdatum"
 
 #: ../gramps/gen/filters/rules/person/_nodeathdate.py:51
 msgid "People without a known death date"
@@ -6171,7 +6171,7 @@ msgstr "Personen ohne bekanntes Todesdatum"
 
 #: ../gramps/gen/filters/rules/person/_nodeathdate.py:52
 msgid "Matches people without a known deathdate"
-msgstr "Entspricht Personen ohne bekanntem Sterbedatum"
+msgstr "Entspricht Personen ohne bekanntes Sterbedatum"
 
 #: ../gramps/gen/filters/rules/person/_peopleprivate.py:43
 msgid "People marked private"
@@ -6276,7 +6276,7 @@ msgid ""
 "hh:mm:ss) or in the range, if a second date-time is given."
 msgstr ""
 "Entspricht Ortseinträgen, die nach einem bestimmten Datum/Zeitpunkt (JJJJ-MM-"
-"TT HH:MM:ss) oder in einem Zeitraum geändert wurden, falls ein zweites Datum/"
+"TT HH:MM:ss) oder in einem Zeitraum geändert wurden, falls ein zweiter "
 "Zeitpunkt angegeben wird."
 
 #: ../gramps/gen/filters/rules/place/_hascitation.py:51
@@ -6344,7 +6344,7 @@ msgstr "Entspricht einem Ort mit einer bestimmten Gramps-ID"
 
 #: ../gramps/gen/filters/rules/place/_hasnolatorlon.py:56
 msgid "Places with no latitude or longitude given"
-msgstr "Orte ohne angegebenem Längen- oder Breitengrad"
+msgstr "Orte ohne angegebenen Längen- oder Breitengrad"
 
 #: ../gramps/gen/filters/rules/place/_hasnolatorlon.py:57
 msgid "Matches places with empty latitude or longitude"
@@ -6509,7 +6509,7 @@ msgid ""
 "longitude."
 msgstr ""
 "Entspricht Orten, deren Breiten- oder Längengrad in einem Rechteck mit "
-"angegebener Höhe und Länge (in Grad) liegt und deren Mittelpunkt der "
+"angegebener Höhe und Breite (in Grad) liegt und deren Mittelpunkt der "
 "angegebene Breiten- und Längengrad ist."
 
 #: ../gramps/gen/filters/rules/place/_isenclosedby.py:58
@@ -6529,8 +6529,8 @@ msgid ""
 "Matches places where events happened that match the specified event filter "
 "name"
 msgstr ""
-"Entspricht Orten, an denen Ereignisse stattgefunden haben, die dem angegeben "
-"Ereignisfilter entsprechen"
+"Entspricht Orten, an denen Ereignisse stattgefunden haben, die dem "
+"angegebenen Ereignisfilter entsprechen"
 
 #: ../gramps/gen/filters/rules/place/_matchesfilter.py:45
 msgid "Places matching the <filter>"
@@ -6542,7 +6542,7 @@ msgstr "Entspricht Orten, die dem angegebenen Filternamen entsprechen"
 
 #: ../gramps/gen/filters/rules/place/_matchessourceconfidence.py:45
 msgid "Place with a direct source >= <confidence level>"
-msgstr "Ort mit einer direkten Quelle >= <Zuverlässigkeitsgrad >"
+msgstr "Ort mit einer direkten Quelle >= <Zuverlässigkeitsgrad>"
 
 #: ../gramps/gen/filters/rules/place/_matchessourceconfidence.py:47
 msgid "Matches places with at least one direct source with confidence level(s)"
@@ -6611,7 +6611,7 @@ msgid ""
 msgstr ""
 "Entspricht Einträgen von Aufbewahrungsorten, die nach einem bestimmten Datum/"
 "Zeitpunkt (JJJJ-MM-TT HH:MM:ss) oder in einem Zeitraum geändert wurden, "
-"falls ein zweites Datum/Zeitpunkt angegeben wird."
+"falls ein zweiter Zeitpunkt angegeben wird."
 
 #: ../gramps/gen/filters/rules/repository/_hasattribute.py:46
 msgid "Repository attribute:"
@@ -6676,7 +6676,7 @@ msgstr "Aufbewahrungsorte mit einer Anzahl an Referenzen von <Anzahl>"
 
 #: ../gramps/gen/filters/rules/repository/_hasreferencecountof.py:44
 msgid "Matches repositories with a certain reference count"
-msgstr "Entspricht Aufbewahrungsorte mit einer bestimmten Anzahl an Referenzen"
+msgstr "Entspricht Aufbewahrungsorten mit einer bestimmten Anzahl an Referenzen"
 
 #: ../gramps/gen/filters/rules/repository/_hasrepo.py:55
 #: ../gramps/gui/glade/mergerepository.glade:208
@@ -6725,8 +6725,8 @@ msgstr "Aufbewahrungsorte, deren Name <Text> enthält"
 #: ../gramps/gen/filters/rules/repository/_matchesnamesubstringof.py:53
 msgid "Matches repositories whose name contains a certain substring"
 msgstr ""
-"Entspricht Aufbewahrungsorten, deren Name einer bestimmte Teilzeichenfolge "
-"entspricht"
+"Entspricht Aufbewahrungsorten, deren Name eine bestimmte Teilzeichenfolge "
+"enthält"
 
 #: ../gramps/gen/filters/rules/repository/_regexpidof.py:48
 msgid "Repositories with Id containing <text>"
@@ -6735,7 +6735,7 @@ msgstr "Aufbewahrungsorte, deren ID <Text> enthält"
 #: ../gramps/gen/filters/rules/repository/_regexpidof.py:50
 msgid "Matches repositories whose Gramps ID matches the regular expression"
 msgstr ""
-"Entspricht Aufbewahrungsorte, deren Gramps-ID dem regulären Ausdruck "
+"Entspricht Aufbewahrungsorten, deren Gramps-ID dem regulären Ausdruck "
 "entspricht"
 
 #: ../gramps/gen/filters/rules/repository/_repoprivate.py:43
@@ -6764,8 +6764,8 @@ msgid ""
 "hh:mm:ss) or in the range, if a second date-time is given."
 msgstr ""
 "Entspricht Quelleneinträgen, die nach einem bestimmten Datum/Zeitpunkt (JJJJ-"
-"MM-TT HH:MM:ss) oder in einem Zeitraum geändert wurden, falls ein zweites "
-"Datum/Zeitpunkt angegeben wird."
+"MM-TT HH:MM:ss) oder in einem Zeitraum geändert wurden, falls ein zweiter "
+"Zeitpunkt angegeben wird."
 
 #: ../gramps/gen/filters/rules/source/_hasattribute.py:46
 msgid "Source attribute:"
@@ -7399,8 +7399,8 @@ msgstr ""
 "Die Farben der FamilySearch-Status-Markierungen können in Gramps über "
 "Bearbeiten > Markierung > Markierungen organisieren angepasst werden. Diese "
 "Integration legt nur Standardfarben fest, wenn die Markierungen zum ersten "
-"Mal erstellt werden und überschreibt deine benutzerdefinierten Einstellungen "
-"nicht."
+"Mal erstellt werden, und überschreibt deine benutzerdefinierten "
+"Einstellungen nicht."
 
 #: ../gramps/gen/fs/utils/linking.py:48
 msgid "FamilySearch tags"
@@ -8167,7 +8167,7 @@ msgstr "Text"
 
 #: ../gramps/gen/lib/date.py:797
 msgid "Sort value"
-msgstr "Wert sortieren"
+msgstr "Sortierwert"
 
 #: ../gramps/gen/lib/date.py:798
 msgid "New year begins"
@@ -8356,7 +8356,7 @@ msgstr "Elter"
 
 #: ../gramps/gen/lib/eventroletype.py:86
 msgid "Multiple birth"
-msgstr "Mehrere Geburten"
+msgstr "Mehrlingsgeburt"
 
 #: ../gramps/gen/lib/eventroletype.py:87
 msgid "Friend"
@@ -8506,7 +8506,7 @@ msgstr "Segnung"
 
 #: ../gramps/gen/lib/eventtype.py:207
 msgid "Burial"
-msgstr "Beerdigung"
+msgstr "Begräbnis"
 
 #: ../gramps/gen/lib/eventtype.py:208
 msgid "Cause Of Death"
@@ -9086,7 +9086,7 @@ msgstr "Abgebrochen"
 
 #: ../gramps/gen/lib/ldsord.py:107
 msgid "Cleared"
-msgstr "Gelöscht"
+msgstr "Freigegeben"
 
 #: ../gramps/gen/lib/ldsord.py:108
 msgid "Completed"
@@ -9163,7 +9163,7 @@ msgstr "Standort"
 #: ../gramps/gen/lib/location.py:99 ../gramps/gen/lib/placetype.py:78
 #: ../gramps/plugins/view/geoplaces.py:626
 msgid "Parish"
-msgstr "Gemeinde"
+msgstr "Pfarre"
 
 #: ../gramps/gen/lib/markertype.py:59
 #: ../gramps/gui/logger/_errorreportassistant.py:791
@@ -9246,11 +9246,11 @@ msgstr "Titel"
 
 #: ../gramps/gen/lib/name.py:189 ../gramps/plugins/webreport/person.py:421
 msgid "Group as"
-msgstr "Gruppieren nach"
+msgstr "Gruppieren als"
 
 #: ../gramps/gen/lib/name.py:190
 msgid "Sort as"
-msgstr "Sortieren nach"
+msgstr "Sortieren als"
 
 #: ../gramps/gen/lib/name.py:191
 msgid "Display as"
@@ -9426,7 +9426,7 @@ msgstr "Link"
 
 #: ../gramps/gen/lib/notetype.py:98
 msgid "Person Note"
-msgstr "Person Notiz"
+msgstr "Personennotiz"
 
 #: ../gramps/gen/lib/notetype.py:99
 msgid "Name Note"
@@ -9549,7 +9549,7 @@ msgstr "Zusammengeführte Gramps-ID"
 
 #: ../gramps/gen/lib/personref.py:101 ../gramps/gui/clipboard.py:684
 msgid "Person ref"
-msgstr "Personrefenz"
+msgstr "Personenreferenz"
 
 #: ../gramps/gen/lib/personref.py:120
 #: ../gramps/gui/editors/displaytabs/personrefembedlist.py:67
@@ -9647,7 +9647,7 @@ msgstr "Borough"
 
 #: ../gramps/gen/lib/placetype.py:87 ../gramps/plugins/view/geoplaces.py:630
 msgid "Municipality"
-msgstr "Munizipalität"
+msgstr "Gemeinde"
 
 #: ../gramps/gen/lib/placetype.py:88 ../gramps/plugins/view/geoplaces.py:628
 msgid "Town"
@@ -9674,7 +9674,7 @@ msgstr "Gebäude"
 #: ../gramps/plugins/webreport/basepage.py:3638
 #: ../gramps/plugins/webreport/source.py:206
 msgid "Number"
-msgstr "Standortnummer/Signatur"
+msgstr "Nummer"
 
 #: ../gramps/gen/lib/reporef.py:98 ../gramps/gui/clipboard.py:523
 msgid "Repository ref"
@@ -10436,7 +10436,7 @@ msgstr ""
 
 #: ../gramps/gen/plug/docgen/graphdoc.py:225
 msgid "Paging Direction"
-msgstr "Seitenwechsel Richtung"
+msgstr "Richtung des Seitenwechsels"
 
 #: ../gramps/gen/plug/docgen/graphdoc.py:230
 msgid ""
@@ -10460,7 +10460,7 @@ msgstr "Alternative Linie zeichnen"
 
 #: ../gramps/gen/plug/docgen/graphdoc.py:244
 msgid "Whether lines attach to nodes differently"
-msgstr "Ob Linien an Notizen unterschiedlich angehängt werden"
+msgstr "Ob Linien an Knoten unterschiedlich angehängt werden"
 
 #: ../gramps/gen/plug/docgen/graphdoc.py:260
 msgid "Graphviz Options"
@@ -10513,7 +10513,7 @@ msgid ""
 msgstr ""
 "Punkte pro Zoll. Beim Erstellen von Bildern wie .gif- oder .png-Dateien für "
 "das Web versuche Werte wie 100 oder 300 DPI. Für PostScript und PDF-Dateien "
-"verwende immer 72 DPI."
+"verwenden immer 72 DPI."
 
 #: ../gramps/gen/plug/docgen/graphdoc.py:296
 msgid "Node spacing"
@@ -10568,7 +10568,7 @@ msgstr "Notizgröße"
 
 #: ../gramps/gen/plug/docgen/graphdoc.py:335
 msgid "The size of note text, in points."
-msgstr "Die Größe des Notizentext in Punkten."
+msgstr "Die Größe des Notiztexts in Punkten."
 
 #: ../gramps/gen/plug/docgen/graphdoc.py:1189
 msgid "PDF (Ghostscript)"
@@ -10851,7 +10851,7 @@ msgstr ""
 
 #: ../gramps/gen/plug/docgen/treedoc.py:294
 msgid "Note to add to the tree"
-msgstr "Notiz zum hinzufügen zum Baum"
+msgstr "Notiz, die zum Baum hinzugefügt wird"
 
 #: ../gramps/gen/plug/docgen/treedoc.py:295
 msgid "This text will be added to the tree."
@@ -10859,7 +10859,7 @@ msgstr "Dieser Text wird dem Baum hinzugefügt."
 
 #: ../gramps/gen/plug/docgen/treedoc.py:310
 msgid "The size of note text."
-msgstr "Die Größe des Notizentext."
+msgstr "Die Größe des Notiztexts."
 
 #: ../gramps/gen/plug/docgen/treedoc.py:832
 #: ../gramps/plugins/graph/gvfamilylines.py:496
@@ -10878,7 +10878,7 @@ msgstr "Grafikdatei für Stammbaum"
 
 #: ../gramps/gen/plug/docgen/treedoc.py:867
 msgid "LaTeX File"
-msgstr "LaTeX Datei"
+msgstr "LaTeX-Datei"
 
 #: ../gramps/gen/plug/menu/_enumeratedlist.py:147
 #, python-format
@@ -11034,7 +11034,7 @@ msgstr "Eingefügt, und alle Daten"
 #: ../gramps/gen/plug/report/stdoptions.py:210
 msgctxt "'living people'"
 msgid "Full names, but data removed"
-msgstr "Vollständige Namen, aber Daten entfernen"
+msgstr "Vollständige Namen, aber Daten entfernt"
 
 #: ../gramps/gen/plug/report/stdoptions.py:214
 msgctxt "'living people'"
@@ -11057,7 +11057,7 @@ msgstr "Wie lebende Personen behandelt werden"
 
 #: ../gramps/gen/plug/report/stdoptions.py:227
 msgid "Years from death to consider living"
-msgstr "Jahre nach dem Tod, um als lebend zu gelten"
+msgstr "Jahre nach dem Tod als lebend behandeln"
 
 #: ../gramps/gen/plug/report/stdoptions.py:229
 msgid "Whether to restrict data on recently-dead people"
@@ -11111,7 +11111,7 @@ msgstr "Ob Gramps-IDs eingefügt werden"
 
 #: ../gramps/gen/plug/report/stdoptions.py:410
 msgid "Place format"
-msgstr "Orteformat"
+msgstr "Ortsformat"
 
 #: ../gramps/gen/plug/report/stdoptions.py:414
 msgid "Select the format to display places"
@@ -11176,7 +11176,7 @@ msgstr "Vorfahren von %s"
 #: ../gramps/gui/plug/export/_exportoptions.py:502
 #, python-format
 msgid "People with common ancestor with %s"
-msgstr "Personen mit gemeinsamen Vorfahren wie %s"
+msgstr "Personen mit gemeinsamen Vorfahren mit %s"
 
 #: ../gramps/gen/plug/report/utils.py:388 ../gramps/gui/plug/_guioptions.py:907
 msgid "unknown father"
@@ -11232,12 +11232,12 @@ msgstr "Untersuche '%s'…"
 #: ../gramps/gen/plug/utils.py:412
 #, python-format
 msgid "'%s' is for this version of Gramps."
-msgstr "'%s' ist für diese Gramps Version."
+msgstr "'%s' ist für diese Gramps-Version."
 
 #: ../gramps/gen/plug/utils.py:420
 #, python-format
 msgid "'%s' is NOT for this version of Gramps."
-msgstr "'%s' ist NICHT für diese Gramps Version."
+msgstr "'%s' ist NICHT für diese Gramps-Version."
 
 #: ../gramps/gen/plug/utils.py:426
 #, python-format
@@ -11269,7 +11269,7 @@ msgstr ""
 #, python-brace-format
 msgid "Unable to open list of recent DBs file {fname}: {error}"
 msgstr ""
-"Kann Liste der letzten Datenbanken in Dateiname {fname} nicht öffnen: {error}"
+"Kann Liste der letzten Datenbanken in Datei {fname} nicht öffnen: {error}"
 
 #: ../gramps/gen/recentfiles.py:256
 #, python-brace-format
@@ -11279,10 +11279,10 @@ msgid ""
 "If you're sure there is no problem with other files, delete it, and restart "
 "Gramps."
 msgstr ""
-"Fehler beim Zerlegen der Liste aktueller DBs aus der Datei {fname}: "
-"{error}.\n"
+"Fehler beim Zerlegen der Liste aktueller DBs aus der Datei {fname}: {error}"
+".\n"
 "Dies könnte eine Beschädigung deiner Dateien anzeigen.\n"
-"Wenn du dir sicher bist, das es kein Problem mit anderen Dateien gibt, "
+"Wenn du dir sicher bist, dass es kein Problem mit anderen Dateien gibt, "
 "lösche sie und starte Gramps neu."
 
 #: ../gramps/gen/relationship.py:1418
@@ -11437,8 +11437,8 @@ msgid ""
 "Family relationship translator not available for language '%s'. Using "
 "'english' instead."
 msgstr ""
-"Für diese Sprache '%s' ist keine Übersetzung der Familienbeziehungen "
-"verfügbar.Verwende stattdessen Englisch."
+"Für die Sprache '%s' ist keine Übersetzung der Familienbeziehungen "
+"verfügbar. Verwende stattdessen Englisch."
 
 #: ../gramps/gen/utils/alive.py:195 ../gramps/gen/utils/alive.py:231
 #: ../gramps/plugins/importer/importcsv.py:382
@@ -11479,7 +11479,7 @@ msgstr "Tod des Vaters"
 
 #: ../gramps/gen/utils/alive.py:376
 msgid "person's death"
-msgstr "Geburt der Person"
+msgstr "Tod der Person"
 
 #: ../gramps/gen/utils/alive.py:383
 msgid "oldest sibling's age"
@@ -11517,11 +11517,11 @@ msgstr ""
 
 #: ../gramps/gen/utils/alive.py:546
 msgid "a spouse's birth-related date, "
-msgstr "Partner(in) geburtsbezogenes Datum, "
+msgstr "das geburtsbezogene Datum eines Partners, "
 
 #: ../gramps/gen/utils/alive.py:559
 msgid "a spouse's death-related date, "
-msgstr "Partner(in) todesbezogenes Datum, "
+msgstr "das todesbezogene Datum eines Partners, "
 
 #: ../gramps/gen/utils/alive.py:589
 msgid "event with spouse"
@@ -11883,7 +11883,7 @@ msgstr ""
 "\n"
 "\n"
 "Unter macOS hat Python möglicherweise keinen Zugriff auf die System-SSL-"
-"Zertifikate. Versuch eine der folgenden Möglichkeiten:\n"
+"Zertifikate. Versuche eine der folgenden Möglichkeiten:\n"
 "  1. Installation von python.org: Führe die Datei \"Install "
 "Certificates.command\" in deinem Python-Installationsordner aus (z. B. /"
 "Applications/Python 3.x/).\n"
@@ -11956,7 +11956,7 @@ msgstr "Python-Module"
 
 #: ../gramps/gen/utils/requirements.py:180
 msgid "GObject introspection modules"
-msgstr "GObject Introspectionsmodule"
+msgstr "GObject-Introspektionsmodule"
 
 #: ../gramps/gen/utils/requirements.py:188
 msgid "Executables"
@@ -12007,8 +12007,8 @@ msgid ""
 "The data can only be recovered by Undo operation or by quitting with "
 "abandoning changes."
 msgstr ""
-"Die Daten können nur durch Rückgängigmachen wiederhergestellt oder die "
-"Änderungen durch Abbrechen verworfen werden."
+"Die Daten können nur durch Rückgängigmachen oder durch Beenden mit Verwerfen "
+"der Änderungen wiederhergestellt werden."
 
 #: ../gramps/gen/utils/symbols.py:83 ../gramps/gui/editors/editfamily.py:1001
 #: ../gramps/plugins/graph/gvfamilylines.py:96
@@ -12495,7 +12495,7 @@ msgstr "Ereignisref"
 
 #: ../gramps/gui/clipboard.py:702
 msgid "Child ref"
-msgstr "Kinderef"
+msgstr "Kindref"
 
 #: ../gramps/gui/clipboard.py:711
 #, python-format
@@ -12647,17 +12647,17 @@ msgstr ""
 "(Jr., Sr.)\n"
 "  <b>Rufname</b>       - Rufname              <b>Spitzname</b>     - "
 "Spitzname\n"
-"  <b>Initialen</b>   - erste Buchstabe der Vornamen  <b>Üblich</b>       - "
+"  <b>Initialen</b>   - erste Buchstaben der Vornamen  <b>Üblich</b>       - "
 "Spitzname sonst erster Vorname\n"
-"  <b>Präfix</b>       - alle Präfixes (von, de)  \n"
+"  <b>Präfix</b>       - alle Präfixe (von, de)  \n"
 "Nachnamen:\n"
 "  <b>Rest</b>       - nicht primäre Nachnamen    <b>Kein Patronymikon</b>- "
 "alle Nachnamen außer pa/matronymic &amp; primär\n"
-"  <b>Familienspitzname</b> - Familienspitzname          <b>unbearbeitete "
-"Nachnamen</b>- Nachnamen (keine Präfixe und Verbindungen)\n"
-"  <b>Primär, Primär[Prä] oder [Nach] oder [Verb]</b>- voller primärer "
+"  <b>Familienspitzname</b> - Familienspitzname          <b>"
+"OriginalNachnamen</b>- Nachnamen (keine Präfixe und Verbindungen)\n"
+"  <b>Primär, Primär[pri] oder [Nach] oder [übl]</b>- voller primärer "
 "Nachname, Präfix, nur Nachname, Verbindung   \n"
-"  <b>Patronymikon oder [Prä] oder [Nach] oder [Verb]</b> - voller Pa/"
+"  <b>Patronymikon oder [pri] oder [Nach] oder [übl]</b> - voller Pa/"
 "Matronymikon Nachname, Präfix, nur Nachname, Verbindung \n"
 "</tt>\n"
 "GROẞGESCHRIEBENE Schlüsselwörter erzwingen Großschreibung. Zusätzliche "
@@ -12669,9 +12669,8 @@ msgstr ""
 "      <i>Edwin Jose</i> ist der Vorname, <i>von der</i> ist der vorgestellte "
 "Namenszusatz (Präfix), <i>Smith</i> und <i>Weston</i> Nachnamen, <i>und</i> "
 "eine Verbindung, <i>Wilson</i> Patronymikon,\n"
-"      <i>Dr.</i> Titel, <i>Sr</i> nachgestellter Namenszusatz (Suffix), "
-"<i>Ed</i> Spitzname, <i>Underhills</i> Familienspitzname, <i>Jose</i> "
-"Rufname.\n"
+"      <i>Dr.</i> Titel, <i>Sr</i> nachgestellter Namenszusatz (Suffix), <i>"
+"Ed</i> Spitzname, <i>Underhills</i> Familienspitzname, <i>Jose</i> Rufname.\n"
 
 #: ../gramps/gui/configure.py:163
 msgid " Name Editor"
@@ -12812,9 +12811,9 @@ msgid ""
 "need larger IDs. \"I%06d\" creates IDs from I000000 to I999999.\n"
 msgstr ""
 "Standard-Gramps-ID-Formate bestehend aus einem Buchstabenpräfix gefolgt von "
-"einer numerischen Zeichenfolge. \"I%05d\" erstellt IDs von I0000 bis I9999. "
-"Große Datenbanken benötigen möglicherweise größere IDs. \"I%06d\" erstellt "
-"IDs von I000000 bis I999999.\n"
+"einer numerischen Zeichenfolge. \"I%05d\" erstellt IDs von I00000 bis "
+"I99999. Große Datenbanken benötigen möglicherweise größere IDs. \"I%06d\" "
+"erstellt IDs von I000000 bis I999999.\n"
 
 #: ../gramps/gui/configure.py:919
 msgid "Colors used for boxes in the graphical views"
@@ -12826,7 +12825,7 @@ msgstr "Dunkle Farben"
 
 #: ../gramps/gui/configure.py:930
 msgid "Light colors"
-msgstr "Helle Farbe"
+msgstr "Helle Farben"
 
 #: ../gramps/gui/configure.py:935
 msgid "Color scheme"
@@ -12854,7 +12853,7 @@ msgstr "Farben für Personen, die weder männlich noch weiblich sind"
 
 #: ../gramps/gui/configure.py:950
 msgid "Colors for Unknown persons"
-msgstr "Farben für Unbekannt-Personen"
+msgstr "Farben für unbekannte Personen"
 
 #: ../gramps/gui/configure.py:951
 msgid "Colors for Family nodes"
@@ -13247,7 +13246,7 @@ msgstr "Berechnungsgrenzen"
 
 #: ../gramps/gui/configure.py:2063
 msgid "Date 'about' year range: (date ± #)"
-msgstr "Datum \"um\" Jahresbereich: (Datum ± #)"
+msgstr "Jahresbereich für „um“-Daten: (Datum ± #)"
 
 #: ../gramps/gui/configure.py:2071
 msgid "Date 'after' year range:  (date + #)"
@@ -13255,7 +13254,7 @@ msgstr "Datum \"nach\" Jahresbereich:  (Datum + #)"
 
 #: ../gramps/gui/configure.py:2079
 msgid "Date 'before' year range: (date - #)"
-msgstr "Datum \"vor\" Jahresbereich: (Datum - #)"
+msgstr "Jahresbereich für „vor“-Daten: (Datum - #)"
 
 #: ../gramps/gui/configure.py:2087
 msgid "Maximum age probably alive"
@@ -13263,7 +13262,7 @@ msgstr "Höchstalter für wahrscheinlich lebend"
 
 #: ../gramps/gui/configure.py:2095
 msgid "Maximum generations to estimate age"
-msgstr "Maximale Generationen um Alter zu schätzen"
+msgstr "Maximale Generationen, um Alter zu schätzen"
 
 #: ../gramps/gui/configure.py:2100
 msgid ""
@@ -13341,7 +13340,7 @@ msgid ""
 "To build it for Gramps see %(gramps_wiki_build_spell_url)s"
 msgstr ""
 "Gspell nicht geladen. Die Rechtschreibprüfung wird nicht verfügbar sein.\n"
-"Um sie für Gramps einzurichten siehe %(gramps_wiki_build_spell_url)s"
+"Um sie für Gramps einzurichten, siehe %(gramps_wiki_build_spell_url)s"
 
 #: ../gramps/gui/configure.py:2225
 msgid "Show text label beside Navigator buttons *"
@@ -13526,7 +13525,7 @@ msgstr "Backup beim Beenden"
 #: ../gramps/gui/configure.py:2514
 msgid "Backup Your family tree on exit to Backup path specified above."
 msgstr ""
-"Backup deines Stammbaums beim Beenden im oben angegeben Pfad erstellen."
+"Backup deines Stammbaums beim Beenden im oben angegebenen Pfad erstellen."
 
 #: ../gramps/gui/configure.py:2522
 msgid "Every 15 minutes"
@@ -13588,7 +13587,7 @@ msgid ""
 "Clear to set default value."
 msgstr ""
 "Die angegebene Markierung wird beim Import zu allen Einträgen hinzugefügt.\n"
-"Löschen um Standardwert festzulegen."
+"Löschen, um Standardwert festzulegen."
 
 #: ../gramps/gui/configure.py:2623
 msgid ""
@@ -13596,7 +13595,7 @@ msgid ""
 "Source GEDCOM import"
 msgstr ""
 "\n"
-"GEDCOM-Importquelle"
+"Quelle beim GEDCOM-Import"
 
 #: ../gramps/gui/configure.py:2635
 msgid "Add default source on GEDCOM import"
@@ -13706,9 +13705,9 @@ msgid ""
 "This can be useful if you want to add phonetic in a note to show how to "
 "pronounce a name or if you mix multiple languages like greek and russian."
 msgstr ""
-"Dies kann hilfreich sein, wenn die Phonetik in einer Notiz zeigen soll, wie "
-"ein Name ausgesprochen wird, wenn du verschiedene Sprachen wie Griechisch "
-"und Russisch mischst."
+"Dies kann hilfreich sein, wenn du in einer Notiz mit Lautschrift zeigen "
+"willst, wie ein Name ausgesprochen wird, oder wenn du verschiedene Sprachen "
+"wie Griechisch und Russisch mischst."
 
 #: ../gramps/gui/configure.py:2856
 msgid "Use symbols"
@@ -13909,7 +13908,7 @@ msgstr ""
 #: ../gramps/gui/dbman.py:98
 #, python-format
 msgid "%s_-_Manage_Family_Trees"
-msgstr "%s_-_Stammbäume _verwalten"
+msgstr "%s_-_Stammbäume_verwalten"
 
 #: ../gramps/gui/dbman.py:99
 msgid "Family_Trees_manager_window"
@@ -14069,7 +14068,7 @@ msgstr "Stammbaum entfernen"
 #: ../gramps/gui/dbman.py:753
 #, python-format
 msgid "Remove the '%(revision)s' version of '%(database)s'"
-msgstr "Entfernt die Version '%(revision)s' von %(database)s'"
+msgstr "Version '%(revision)s' von '%(database)s' entfernen"
 
 #: ../gramps/gui/dbman.py:756
 msgid ""
@@ -14121,8 +14120,8 @@ msgstr "Öffnen der Datenbank '%s'"
 #: ../gramps/gui/dbman.py:859
 msgid "An attempt to convert the database failed. Perhaps it needs updating."
 msgstr ""
-"Der Versuch, die Datenbank zu umzuwandeln ist fehlgeschlagen. Vielleicht "
-"muss sie aktualisiert werden."
+"Der Versuch, die Datenbank umzuwandeln, ist fehlgeschlagen. Vielleicht muss "
+"sie aktualisiert werden."
 
 #: ../gramps/gui/dbman.py:874 ../gramps/gui/dbman.py:901
 #, python-format
@@ -14131,7 +14130,7 @@ msgstr "Umwandeln der Datenbank '%s'"
 
 #: ../gramps/gui/dbman.py:875
 msgid "An attempt to export the database failed."
-msgstr "Ein Versuch die Datenbank zu exportieren ist fehlgeschlagen."
+msgstr "Der Versuch, die Datenbank zu exportieren, ist fehlgeschlagen."
 
 #: ../gramps/gui/dbman.py:880
 msgid "Converting data..."
@@ -14394,10 +14393,10 @@ msgstr ""
 "erfolgt auf eigene Gefahr.\n"
 "\n"
 "Diese Version kann:\n"
-"1) anders funktionieren als du erwartst.\n"
-"2) Kann überhaupt nicht ausgeführt werden.\n"
-"3) Häufig abstürzen.\n"
-"4) Deine Daten beschädigen.\n"
+"1) anders funktionieren als du erwartest.\n"
+"2) überhaupt nicht ausgeführt werden.\n"
+"3) häufig abstürzen.\n"
+"4) deine Daten beschädigen.\n"
 "5) Daten in einem Format speichern, das nicht mit der offiziellen Version "
 "kompatibel ist.\n"
 "\n"
@@ -14644,7 +14643,7 @@ msgstr "Gewählte Fundstelle bearbeiten"
 
 #: ../gramps/gui/editors/displaytabs/citationembedlist.py:73
 msgid "Select an existing citation or source"
-msgstr "Wähle eine vorhandene Quellenangabe oder Quelle aus"
+msgstr "Wähle eine vorhandene Fundstelle oder Quelle aus"
 
 #: ../gramps/gui/editors/displaytabs/citationembedlist.py:74
 msgid "Move the selected citation upwards"
@@ -14693,7 +14692,7 @@ msgstr ""
 "zugehörige Quellenobjekt schon bearbeitet, oder eine andere Fundstelle, die "
 "mit derselben Quelle verbunden ist, wird gerade bearbeitet.\n"
 "\n"
-"Um diese Quelle zu bearbeiten, muss das Objekt geschlossen werden."
+"Um diese Fundstelle zu bearbeiten, muss das Objekt geschlossen werden."
 
 #: ../gramps/gui/editors/displaytabs/embeddedlist.py:170
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:152
@@ -14745,10 +14744,10 @@ msgid ""
 "To edit this event reference, you need to close the event."
 msgstr ""
 "Diese Ereignisreferenz kann im Moment nicht bearbeitet werden. Entweder wird "
-"das verbundene Ereignis schon bearbeitet, oder eine andere Ereignis-"
-"Referenz,die mit derselben Quelle verbunden ist, wird gerade bearbeitet.\n"
+"das verbundene Ereignis schon bearbeitet, oder eine andere Ereignisreferenz, "
+"die mit demselben Ereignis verbunden ist, wird gerade bearbeitet.\n"
 "\n"
-"Um die Ereignisreferenz zu bearbeiten, muss die Quelle geschlossen werden."
+"Um die Ereignisreferenz zu bearbeiten, muss das Ereignis geschlossen werden."
 
 #: ../gramps/gui/editors/displaytabs/eventembedlist.py:341
 #: ../gramps/gui/editors/displaytabs/eventembedlist.py:417
@@ -14810,11 +14809,11 @@ msgstr "_Anschauen"
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:169
 #: ../gramps/plugins/view/mediaview.py:422
 msgid "Open Containing _Folder"
-msgstr "Beinhaltenden _Ordner öffnen"
+msgstr "Übergeordneten _Ordner öffnen"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:177
 msgid "_Make Active Media"
-msgstr "_Medien aktivieren"
+msgstr "Als _aktives Medium festlegen"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:285
 #: ../gramps/gui/editors/editperson.py:1087
@@ -15000,8 +14999,7 @@ msgstr ""
 #: ../gramps/gui/editors/displaytabs/personeventembedlist.py:61
 msgid "Move the selected event downwards or change family order"
 msgstr ""
-"Ausgewähltes Ereignis hinab schieben oder ändere Reihenfolge der Familie "
-"ändern"
+"Ausgewähltes Ereignis hinab schieben oder Reihenfolge der Familie ändern"
 
 #: ../gramps/gui/editors/displaytabs/personeventembedlist.py:144
 msgid "Cannot change Family"
@@ -15268,9 +15266,9 @@ msgid ""
 msgstr ""
 "Eine Quelle ist alles (persönliche Aussage, Videoaufnahme, Foto, "
 "Zeitungsartikel, Grabstein...), aus dem Informationen abgeleitet werden "
-"können. Um eine Fundstelle zu einzutragen, wähle zunächst die gewünschte "
-"Quelle aus und gib dann im Feld 'Band/Seite' den Ort der Information an, auf "
-"die in der Quelle verwiesen wird."
+"können. Um eine Fundstelle einzutragen, wähle zunächst die gewünschte Quelle "
+"aus und gib dann im Feld 'Band/Seite' den Ort der Information an, auf die in "
+"der Quelle verwiesen wird."
 
 #: ../gramps/gui/editors/editcitation.py:376
 msgid "Cannot save citation. ID already exists."
@@ -15402,7 +15400,7 @@ msgstr ""
 #: ../gramps/gui/editors/editevent.py:299
 #: ../gramps/gui/editors/editreference.py:288
 msgid "Cannot save event. ID already exists."
-msgstr "Das Ereignis kann gespeichert werden. ID besteht bereits."
+msgstr "Das Ereignis kann nicht gespeichert werden. ID besteht bereits."
 
 #: ../gramps/gui/editors/editevent.py:314
 msgid "The event type cannot be empty"
@@ -15570,7 +15568,7 @@ msgstr ""
 "erzeugt werden. Um dieses Problem zu vermeiden, sind ausschließlich die "
 "Schaltflächen zur Auswahl der Eltern verfügbar, wenn du eine neue Familie "
 "erstellst. Die übrigen Felder stehen erst zur Verfügung, nachdem du versucht "
-"hast einen Elternteil auszuwählen."
+"hast, einen Elternteil auszuwählen."
 
 #: ../gramps/gui/editors/editfamily.py:566
 msgid "Family has changed"
@@ -15585,7 +15583,7 @@ msgid ""
 "To make sure the information shown is still correct, the data shown has been "
 "updated. Some edits you have made may have been lost."
 msgstr ""
-"Das %(object)s das du bearbeitest, wurde außerhalb dieses Editors geändert. "
+"Das %(object)s, das du bearbeitest, wurde außerhalb dieses Editors geändert. "
 "Dies kann wegen einer Änderung in einer der Hauptansichten geschehen sein, "
 "z.B. wurde eine Quelle, die hier verwendet wird, in der Quellenansicht "
 "gelöscht.\n"
@@ -15755,7 +15753,7 @@ msgstr "Ortseditor"
 #: ../gramps/gui/editors/editmedia.py:72
 msgctxt "manual"
 msgid "New_Media_dialog"
-msgstr "Neue_Markierung_Dialog"
+msgstr "Neues_Medium_Dialog"
 
 #: ../gramps/gui/editors/editmedia.py:108
 #: ../gramps/gui/editors/editmediaref.py:437
@@ -15844,7 +15842,7 @@ msgstr "Namenseditor"
 #: ../gramps/gui/editors/editperson.py:341
 msgid "Call name must be the given name that is normally used."
 msgstr ""
-"Der Rufname ist der Teil des Vornamen, der normalerweise verwendet wird."
+"Der Rufname ist der Teil des Vornamens, der normalerweise verwendet wird."
 
 #: ../gramps/gui/editors/editname.py:342
 msgid "New Name"
@@ -15994,7 +15992,7 @@ msgid ""
 msgstr ""
 "Die Änderung des Geschlechts verursachte Probleme bei den "
 "Eheschließungsdaten.\n"
-"Bitte überprüfe die Ehenschließungen der Person."
+"Bitte überprüfe die Eheschließungen der Person."
 
 #: ../gramps/gui/editors/editperson.py:921
 msgid "Cannot save person"
@@ -16123,7 +16121,7 @@ msgstr "Kann Ort nicht speichern. Name nicht eingegeben."
 #: ../gramps/gui/editors/editplace.py:408
 #: ../gramps/gui/editors/editplaceref.py:384
 msgid "You must enter a name before saving."
-msgstr "Du musst einen Namen eingeben bevor du speicherst."
+msgstr "Du musst einen Namen eingeben, bevor du speicherst."
 
 #: ../gramps/gui/editors/editplace.py:417
 msgid "Cannot save place. ID already exists."
@@ -16155,11 +16153,11 @@ msgstr "Ortsnamenseditor_Dialog"
 #: ../gramps/gui/editors/editplacename.py:93
 #: ../gramps/gui/editors/editplacename.py:135
 msgid "Place Name Editor"
-msgstr "Ortsnameneneditor"
+msgstr "Ortsnameneditor"
 
 #: ../gramps/gui/editors/editplacename.py:125
 msgid "Invalid ISO code"
-msgstr "Ungültiger ISO Schlüssel"
+msgstr "Ungültiger ISO-Code"
 
 #: ../gramps/gui/editors/editplacename.py:140
 msgid "Cannot save place name"
@@ -16229,7 +16227,7 @@ msgstr "Aufbewahrungsort hinzufügen"
 #: ../gramps/gui/editors/editrepository.py:59
 msgctxt "manual"
 msgid "New_Repository_dialog"
-msgstr "Neue_Aufbewahrungsorte_Dialog"
+msgstr "Neuer_Aufbewahrungsort_Dialog"
 
 #: ../gramps/gui/editors/editrepository.py:96
 msgid "Edit Repository"
@@ -16291,17 +16289,17 @@ msgstr "Quelle (%s) hinzufügen"
 #: ../gramps/gui/editors/editsource.py:279
 #, python-format
 msgid "Edit Source (%s)"
-msgstr "Ereignis (%s) bearbeiten"
+msgstr "Quelle (%s) bearbeiten"
 
 #: ../gramps/gui/editors/edittaglist.py:49
 msgctxt "manual"
 msgid "Tag_selection_dialog"
-msgstr "Markierungauswahldialog"
+msgstr "Markierungsauswahldialog"
 
 #: ../gramps/gui/editors/edittaglist.py:72
 #: ../gramps/gui/editors/edittaglist.py:130
 msgid "Tag selection"
-msgstr "Auswahl markieren"
+msgstr "Markierungsauswahl"
 
 #: ../gramps/gui/editors/editurl.py:47
 msgctxt "manual"
@@ -16394,7 +16392,7 @@ msgstr "Wähle %s von einer Liste"
 #: ../gramps/gui/editors/filtereditor.py:406
 msgid "Give or select a source ID, leave empty to find objects with no source."
 msgstr ""
-"Gib eine Quellen-ID ein, wähle eine aus oder lasse sie leer um Objekte ohne "
+"Gib eine Quellen-ID ein, wähle eine aus oder lasse sie leer, um Objekte ohne "
 "Quelle zu finden."
 
 #: ../gramps/gui/editors/filtereditor.py:567
@@ -16559,8 +16557,8 @@ msgid ""
 "this filter will result in removing all other filters that depend on it."
 msgstr ""
 "Dieser Filter wird zur Zeit als Grundlage für andere Filter verwendet. "
-"Löschen dieses Filters hat zur Folge, das alle Filter die von ihm abhängen, "
-"auch gelöscht werden."
+"Löschen dieses Filters hat zur Folge, dass alle Filter, die von ihm "
+"abhängen, auch gelöscht werden."
 
 #: ../gramps/gui/editors/filtereditor.py:1342
 msgid "Delete Filter"
@@ -16574,7 +16572,7 @@ msgstr ""
 #: ../gramps/gui/editors/objectentries.py:307
 msgid "No person given, click button to select one"
 msgstr ""
-"Keine Person angegeben, klicke auf die Schaltfläche um eine auszuwählen"
+"Keine Person angegeben, klicke auf die Schaltfläche, um eine auszuwählen"
 
 #: ../gramps/gui/editors/objectentries.py:308
 msgid "Edit person"
@@ -16836,7 +16834,7 @@ msgid ""
 "be used to actually update the view to its defaults."
 msgstr ""
 "Hiermit werden die Filtereinstellungen auf leer zurückgesetzt. Die "
-"Schaltfläche \"Suchen\" sollte verwendet werden um die Ansicht zu "
+"Schaltfläche \"Suchen\" sollte verwendet werden, um die Ansicht zu "
 "aktualisieren."
 
 #: ../gramps/gui/filters/sidebar/_sidebarfilter.py:92
@@ -17104,7 +17102,7 @@ msgstr ""
 #: ../gramps/gui/fs/actions.py:1037
 msgid "Your tree is empty! Would you like to bulk import from FamilySearch?"
 msgstr ""
-"Dein Stammbaum ist leer! Möchtest du einen Massimport aus FamilySearch "
+"Dein Stammbaum ist leer! Möchtest du einen Massenimport aus FamilySearch "
 "durchführen?"
 
 #: ../gramps/gui/fs/actions.py:1038
@@ -17166,7 +17164,7 @@ msgstr "Abrufen der Kinder fehlgeschlagen: {e}"
 
 #: ../gramps/gui/fs/actions.py:1300
 msgid "No children found on FamilySearch for this person."
-msgstr "Für diese Person wurden auf Familysearch keine Kinder gefunden."
+msgstr "Für diese Person wurden auf FamilySearch keine Kinder gefunden."
 
 #: ../gramps/gui/fs/actions.py:1312
 #, python-brace-format
@@ -17225,7 +17223,7 @@ msgstr "GEDCOMX-In-Memory-Indizes gelöscht: {n}"
 
 #: ../gramps/gui/fs/actions.py:1646
 msgid "Reset shared FS Tree cache: yes"
-msgstr "Cache des gemeinsam genutzten FS-Baums zurücksetzen: ja"
+msgstr "Cache des gemeinsam genutzten FS-Baums zurückgesetzt: ja"
 
 #: ../gramps/gui/fs/actions.py:1648
 #, python-brace-format
@@ -17253,7 +17251,7 @@ msgstr "Schließen"
 
 #: ../gramps/gui/fs/actions.py:1663
 msgid "Retag all (Linked/NotLinked)"
-msgstr "Umschreiben der Markierungen (verlinkt/nicht verlinkt)"
+msgstr "Alle neu markieren (verlinkt/nicht verlinkt)"
 
 #: ../gramps/gui/fs/actions.py:1675
 msgid ""
@@ -18105,7 +18103,7 @@ msgstr "Das Bildauswahlmodul ist nicht verfügbar."
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:481
 msgid "Add Source Image"
-msgstr "Bildquelle hinzufügen"
+msgstr "Quellenbild hinzufügen"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:485
 #, python-brace-format
@@ -18338,7 +18336,7 @@ msgstr "Die Aktualisierung bei FamilySearch ist fehlgeschlagen (Namen/Fakten)."
 
 #: ../gramps/gui/fs/sync_directions.py:1270
 msgid "FamilySearch update failed (notes)."
-msgstr "Die Aktualisierung von FamilySearch ist fehlgeschlagen (Notizen)."
+msgstr "Die Aktualisierung bei FamilySearch ist fehlgeschlagen (Notizen)."
 
 #: ../gramps/gui/fs/sync_directions.py:1305
 #, python-brace-format
@@ -18347,7 +18345,7 @@ msgstr "Die Erstellung der FamilySearch-Quelle ist fehlgeschlagen für: {t}"
 
 #: ../gramps/gui/fs/sync_directions.py:1363
 msgid "FamilySearch update failed (sources)."
-msgstr "Die Aktualisierung von FamilySearch ist fehlgeschlagen (Quellen)."
+msgstr "Die Aktualisierung bei FamilySearch ist fehlgeschlagen (Quellen)."
 
 #: ../gramps/gui/fs/sync_directions.py:1406
 msgid "FamilySearch: Link uploaded memories"
@@ -18516,7 +18514,7 @@ msgstr "Mehrere Generationen importieren"
 
 #: ../gramps/gui/fs/tools_window.py:415
 msgid "Bulk Import Relatives"
-msgstr "Verwandte Massenimport"
+msgstr "Massenimport von Verwandten"
 
 #: ../gramps/gui/fs/tools_window.py:417
 msgid "Import ancestors and descendants from the selected FamilySearch person."
@@ -18592,7 +18590,7 @@ msgstr "FSID-Liste erstellen (1/%(total)d)"
 #: ../gramps/gui/fs/utils/index.py:57 ../gramps/gui/fs/utils/index.py:61
 #, python-format
 msgid "FamilySearch duplicate ID: %s "
-msgstr "FamilySearch doppelte ID: %s "
+msgstr "Doppelte FamilySearch-ID: %s "
 
 #: ../gramps/gui/fs/utils/index.py:60
 msgid "Duplicate FSFTID"
@@ -18600,11 +18598,11 @@ msgstr "Doppelte FSFTID"
 
 #: ../gramps/gui/fs/utils/index.py:62
 msgid "_Continue warning"
-msgstr "_Warnung fortsetzen"
+msgstr "_Weiter warnen"
 
 #: ../gramps/gui/fs/utils/index.py:63
 msgid "_Stop warning"
-msgstr "Warnung _beenden"
+msgstr "Nicht mehr _warnen"
 
 #: ../gramps/gui/fs/utils/index.py:73
 #, python-format
@@ -18628,7 +18626,7 @@ msgstr "_Titel:"
 
 #: ../gramps/gui/glade/addmedia.glade:211
 msgid "Convert to a relative path"
-msgstr "Ändere in ein relatives Verzeichnis"
+msgstr "In relativen Pfad umwandeln"
 
 #: ../gramps/gui/glade/baseselector.glade:119
 msgid "Show all"
@@ -18903,7 +18901,7 @@ msgstr "Nicht wieder fragen"
 
 #: ../gramps/gui/glade/displaystate.glade:7
 msgid "Gramps Warnings"
-msgstr "Gramps Warnungen"
+msgstr "Gramps-Warnungen"
 
 #: ../gramps/gui/glade/editaddress.glade:44
 #: ../gramps/gui/glade/editchildref.glade:45
@@ -19043,7 +19041,7 @@ msgstr "Datum, an dem die Adresse gültig ist."
 #: ../gramps/gui/glade/editlocation.glade:312
 #: ../gramps/plugins/tool/ownereditor.glade:321
 msgid "_Locality:"
-msgstr "_Lokalität:"
+msgstr "_Ortschaft:"
 
 #: ../gramps/gui/glade/editaddress.glade:375
 msgid "The locality of the address"
@@ -19214,7 +19212,7 @@ msgstr "Neues Jahr beginnt:  "
 #: ../gramps/gui/glade/editdate.glade:227
 msgid "Month-Day of first day of new year (e.g., \"1-1\", \"3-1\", \"3-25\")"
 msgstr ""
-"Monat-Tag des ersten Tag im neuen Jahr (z.B. \"1-1\", \"3-1\", \"3-25\")"
+"Monat-Tag des ersten Tages im neuen Jahr (z.B. \"1-1\", \"3-1\", \"3-25\")"
 
 #: ../gramps/gui/glade/editdate.glade:258
 msgid "Q_uality"
@@ -19300,15 +19298,14 @@ msgstr "Selektor"
 
 #: ../gramps/gui/glade/editevent.glade:293
 msgid "What type of event this is. Eg 'Burial', 'Graduation', ... ."
-msgstr ""
-"Was für eine Art Ereignis es ist. Z.B. \"Beerdigung\", \"Promotion\",… ."
+msgstr "Was für eine Art Ereignis es ist. Z.B. \"Begräbnis\", \"Promotion\",… ."
 
 #: ../gramps/gui/glade/editevent.glade:327
 msgid ""
 "Date of the event. This can be an exact date, a range (from ... to, "
 "between, ...), or an inexact date (about, ...)."
 msgstr ""
-"Datum des Ereignis. Dies kann ein exaktes Datum sein, ein Zeitraum (von … "
+"Datum des Ereignisses. Dies kann ein exaktes Datum sein, ein Zeitraum (von … "
 "bis, zwischen, …) oder ein ungenaues Datum (um, …)."
 
 #: ../gramps/gui/glade/editevent.glade:376
@@ -19408,16 +19405,16 @@ msgstr ""
 #: ../gramps/gui/glade/editnote.glade:243
 #: ../gramps/gui/glade/editperson.glade:645
 msgid "_Tags:"
-msgstr "_Markierung:"
+msgstr "_Markierungen:"
 
 #: ../gramps/gui/glade/editfamily.glade:778
 #: ../gramps/gui/widgets/monitoredwidgets.py:863
 msgid "Edit the tag list"
-msgstr "Markierungenliste bearbeiten"
+msgstr "Markierungsliste bearbeiten"
 
 #: ../gramps/gui/glade/editldsord.glade:177
 msgid "Ordinance:"
-msgstr "Ordination:"
+msgstr "Verordnung:"
 
 #: ../gramps/gui/glade/editldsord.glade:189
 msgid "LDS _Temple:"
@@ -19466,7 +19463,7 @@ msgid ""
 "that only mention the parish."
 msgstr ""
 "Unterste kirchliche Gliederung des Ortes. Wird in der Regel für kirchliche "
-"Quellen verwendet, in denen nur die Pfarre bzw. Gemeinde erwähnt wird."
+"Quellen verwendet, in denen nur die Pfarre erwähnt wird."
 
 #: ../gramps/gui/glade/editlocation.glade:162
 msgid "Co_unty:"
@@ -19569,9 +19566,9 @@ msgstr ""
 "Wenn das Medium ein Bild ist, wähle den Bereich des Bildes aus, auf den du "
 "verweisen willst.\n"
 "Du kannst die Maus auf dem Bild verwenden, um einen Bereich auszuwählen oder "
-"diese Drehregler, um die linke obere und rechte untere Ecke des verweisenden "
-"Bereiches festzulegen. Punkt (0,0) ist die linke obere und (100,100) die "
-"rechte untere Ecke des Bildes."
+"diese Drehregler, um die linke obere und rechte untere Ecke des "
+"referenzierten Bereiches festzulegen. Punkt (0,0) ist die linke obere und "
+"(100,100) die rechte untere Ecke des Bildes."
 
 #: ../gramps/gui/glade/editmediaref.glade:179
 msgid ""
@@ -19601,9 +19598,9 @@ msgstr ""
 "Wenn das Medium ein Bild ist, wähle den Bereich des Bildes aus, auf den du "
 "verweisen willst.\n"
 "Du kannst die Maus auf dem Bild verwenden, um einen Bereich auszuwählen oder "
-"diese Drehregler, um die linke obere und rechte untere Ecke des verweisenden "
-"Bereiches festzulegen. Punkt (0,0) ist die linke obere und (100,100) die "
-"rechte untere Ecke des Bildes.\n"
+"diese Drehregler, um die linke obere und rechte untere Ecke des "
+"referenzierten Bereiches festzulegen. Punkt (0,0) ist die linke obere und "
+"(100,100) die rechte untere Ecke des Bildes.\n"
 
 #: ../gramps/gui/glade/editmediaref.glade:461
 msgid ""
@@ -19713,8 +19710,8 @@ msgid ""
 "same family name. Often referred to as eg. Farm name."
 msgstr ""
 "Ein nicht offizieller Name, der einer Familie gegeben wurde, um sie von "
-"Personen mit demselben Nachnamen abzugrenzen. Oft bezieht sich dies auf "
-"einen gesellschaftlichen Namen bei Hofe."
+"Personen mit demselben Nachnamen abzugrenzen. Oft auch als Hofname "
+"bezeichnet."
 
 #: ../gramps/gui/glade/editname.glade:440
 msgid "Family Names "
@@ -19742,8 +19739,8 @@ msgstr ""
 "Personen werden basierend auf dem Namensformat aus den Einstellungen (dem "
 "Standard) angezeigt.\n"
 "Hier kannst du sicherstellen, dass diese Person nach einem "
-"Benutzernamensformat angezeigt wird (zusätzliche Formate können in den "
-"Präferenzen definiert werden)."
+"benutzerdefinierten Namensformat angezeigt wird (zusätzliche Formate können "
+"in den Einstellungen definiert werden)."
 
 #: ../gramps/gui/glade/editname.glade:541
 msgid "Dat_e:"
@@ -19776,7 +19773,7 @@ msgstr ""
 
 #: ../gramps/gui/glade/editname.glade:631
 msgid "O_verride"
-msgstr "_Aufheben"
+msgstr "_Überschreiben"
 
 #: ../gramps/gui/glade/editname.glade:656
 msgid ""
@@ -19872,14 +19869,14 @@ msgstr "Gehe zum Namenseditor, um mehr Daten über diesen Namen hinzuzufügen"
 
 #: ../gramps/gui/glade/editperson.glade:531
 msgid "O_rigin:"
-msgstr "A_nfang:"
+msgstr "He_rkunft:"
 
 #: ../gramps/gui/glade/editperson.glade:546
 msgid ""
 "The origin of this family name for this family, eg 'Inherited' or "
 "'Patronymic'."
 msgstr ""
-"Die Herkunft dieses Nachnamen für diese Familie z.B. 'Geerbt' oder "
+"Die Herkunft dieses Nachnamens für diese Familie z.B. 'Geerbt' oder "
 "'Patronymikon'."
 
 #: ../gramps/gui/glade/editperson.glade:580
@@ -19906,7 +19903,7 @@ msgid ""
 "occasions. Events can be shared between people, each indicating their role "
 "in the event."
 msgstr ""
-"Beschreibung der Verbindung z.B. Pate, Freund, ....\n"
+"Beschreibung der Verbindung z.B. Pate, Freund, …\n"
 "\n"
 "Hinweis: Verwende stattdessen Ereignisse für Beziehungen, die an bestimmte "
 "Zeiträume oder Anlässe gebunden sind. Ereignisse können zwischen Personen "
@@ -20030,7 +20027,7 @@ msgstr "Ebenen:"
 
 #: ../gramps/gui/glade/editplaceformat.glade:137
 msgid "Street format:"
-msgstr "Sraßenformat:"
+msgstr "Straßenformat:"
 
 #: ../gramps/gui/glade/editplaceformat.glade:149
 #: ../gramps/gui/glade/editplacename.glade:109
@@ -20100,7 +20097,7 @@ msgstr "_Name:"
 #: ../gramps/gui/glade/editreporef.glade:301
 #: ../gramps/gui/glade/editrepository.glade:127
 msgid "Name of the repository (where sources are stored)."
-msgstr "Name des Aufbewahrungsort (wo die Quellen abgelegt sind)."
+msgstr "Name des Aufbewahrungsorts (wo die Quellen abgelegt sind)."
 
 #: ../gramps/gui/glade/editreporef.glade:337
 msgid ""
@@ -20172,7 +20169,7 @@ msgstr "_Beschreibung:"
 
 #: ../gramps/gui/glade/editurl.glade:167
 msgid "Type of internet address, eg. E-mail, Web Page, ..."
-msgstr "Art der Internetadresse, z.B. Email, Website, ..."
+msgstr "Art der Internetadresse, z.B. E-Mail, Website, ..."
 
 #: ../gramps/gui/glade/editurl.glade:200
 msgid "Open the web address in the default browser."
@@ -20572,7 +20569,7 @@ msgstr "Starten"
 
 #: ../gramps/gui/glade/plugins.glade:154 ../gramps/gui/plug/_dialogs.py:320
 msgid "Select a report from those available on the left."
-msgstr "Wähle einen Bericht aus, die auf der linken Seite angeboten werden."
+msgstr "Wähle einen der Berichte auf der linken Seite aus."
 
 #: ../gramps/gui/glade/plugins.glade:176
 msgid "Status:"
@@ -20819,7 +20816,7 @@ msgstr "Breite"
 
 #: ../gramps/gui/glade/styleeditor.glade:1196
 msgid "Column widths"
-msgstr "Spaltenbreite"
+msgstr "Spaltenbreiten"
 
 #: ../gramps/gui/glade/styleeditor.glade:1240
 msgid "%"
@@ -20988,7 +20985,7 @@ msgstr "Die aktive Ansicht konfigurieren"
 
 #: ../gramps/gui/grampsgui.py:57
 msgid "Connect to a recent database"
-msgstr "Mit neuer Datenbank verbinden"
+msgstr "Mit zuletzt verwendeter Datenbank verbinden"
 
 #: ../gramps/gui/grampsgui.py:57
 msgid "F_ull Screen"
@@ -21128,8 +21125,8 @@ msgid ""
 "Your version of gi (gnome-introspection) seems to be too old. You need a "
 "version which has the function 'require_version' to start Gramps"
 msgstr ""
-"Deine Version von gi (gnome-instrospection) scheint veraltet zu sein. Du "
-"benötigst eine Version mit der Funktion 'require_version' um Gramps zu "
+"Deine Version von gi (gnome-introspection) scheint veraltet zu sein. Du "
+"benötigst eine Version mit der Funktion 'require_version', um Gramps zu "
 "starten"
 
 #: ../gramps/gui/grampsgui.py:419
@@ -21141,7 +21138,7 @@ msgid ""
 "\n"
 "Gramps will terminate now."
 msgstr ""
-"Deine pygobject Version erfüllt nicht die Vorgaben.\n"
+"Deine pygobject-Version erfüllt nicht die Vorgaben.\n"
 "Mindestens pygobject %(major)d.%(feature)d.%(minor)d wird benötigt, um "
 "Gramps mit GUI zu starten.\n"
 "\n"
@@ -21169,7 +21166,7 @@ msgid ""
 "\n"
 "Gramps will terminate now."
 msgstr ""
-"Ihre Gtk-Version erfüllt nicht die Anforderungen.\n"
+"Deine Gtk-Version erfüllt nicht die Anforderungen.\n"
 "Mindestens %(major)d.%(minor)d wird benötigt, um Gramps mit GUI zu starten.\n"
 "\n"
 "Gramps wird nun beendet."
@@ -21183,8 +21180,8 @@ msgid ""
 "Gramps will terminate now."
 msgstr ""
 "\n"
-"cairo Python Unterstützung nicht installiert. Installiere cairo für deine "
-"Python Version\n"
+"cairo-Python-Unterstützung nicht installiert. Installiere cairo für deine "
+"Python-Version\n"
 "\n"
 "Gramps wird jetzt beendet."
 
@@ -21226,7 +21223,7 @@ msgstr "Fehler beim Analysieren der Argumente"
 
 #: ../gramps/gui/grampsgui.py:655
 msgid "Gramps terminated because of no DISPLAY"
-msgstr "Gramps wurde wegen kein DISPLAY beendet"
+msgstr "Gramps wurde wegen fehlendem DISPLAY beendet"
 
 #: ../gramps/gui/grampsgui.py:685 ../gramps/gui/grampsgui.py:766
 msgid ""
@@ -21283,7 +21280,8 @@ msgid ""
 "If you can see that there is any personal information included in the error "
 "please remove it."
 msgstr ""
-"Wenn du irgendwelche persönliche Daten im Fehler findest, entferne diese."
+"Wenn du irgendwelche persönlichen Daten in der Fehlermeldung findest, "
+"entferne diese."
 
 #: ../gramps/gui/logger/_errorreportassistant.py:374
 #: ../gramps/gui/logger/_errorreportassistant.py:406
@@ -21374,7 +21372,7 @@ msgid ""
 msgstr ""
 "Mit den beiden Schaltflächen unten kannst du den Fehlerbericht zunächst in "
 "die Zwischenablage kopieren und dann einen Webbrowser öffnen, um einen "
-"Fehlerbericht unter "
+"Fehlerbericht zu erstellen, und zwar unter "
 
 #: ../gramps/gui/logger/_errorreportassistant.py:672
 msgid ""
@@ -21392,7 +21390,7 @@ msgid ""
 msgstr ""
 "Benutze diese Schaltfläche, um den Fehlerbericht in die Zwischenablage zu "
 "kopieren. Gehe dann zur Bugtracking-Webseite, indem du die Schaltfläche "
-"unten benutzt. Kopiere den Bericht und klicke Bericht senden"
+"unten benutzt. Füge den Bericht ein und klicke auf „Bericht senden“"
 
 #: ../gramps/gui/logger/_errorreportassistant.py:734
 #: ../gramps/gui/logger/_errorreportassistant.py:765
@@ -21534,7 +21532,7 @@ msgstr "Personen zusammenführen"
 #: ../gramps/gui/merge/mergeperson.py:262
 #: ../gramps/plugins/tool/findloop.py:119
 msgid "Family ID"
-msgstr "Familie-ID"
+msgstr "Familien-ID"
 
 #: ../gramps/gui/merge/mergeperson.py:254
 msgid "No parents found"
@@ -21939,7 +21937,7 @@ msgstr "' und '"
 #: ../gramps/gui/plug/_windows.py:1054
 #, python-format
 msgid "Checked for '%s'"
-msgstr "Prüfe nach '%s'"
+msgstr "Geprüft auf '%s'"
 
 #: ../gramps/gui/plug/_windows.py:1060
 msgid "new"
@@ -21971,7 +21969,7 @@ msgstr "Verbergen/Aufdecken"
 
 #: ../gramps/gui/plug/_windows.py:1165 ../gramps/gui/plug/_windows.py:1224
 msgid "Load"
-msgstr "Lade"
+msgstr "Laden"
 
 #: ../gramps/gui/plug/_windows.py:1171
 msgid "Registered Plugins"
@@ -22080,7 +22078,7 @@ msgstr "Ausführliche Daten"
 
 #: ../gramps/gui/plug/_windows.py:1777
 msgid "Plugin Error"
-msgstr "Zusatzmodul Fehler"
+msgstr "Zusatzmodul-Fehler"
 
 #: ../gramps/gui/plug/_windows.py:1846
 msgid "_Execute"
@@ -22131,7 +22129,7 @@ msgstr "Exportassistent"
 
 #: ../gramps/gui/plug/export/_exportassistant.py:187
 msgid "Saving your data"
-msgstr "Ihre Daten speichern"
+msgstr "Deine Daten speichern"
 
 #: ../gramps/gui/plug/export/_exportassistant.py:233
 msgid "Choose the output format"
@@ -22170,8 +22168,8 @@ msgstr ""
 msgid ""
 "Press Cancel to abort, Back to revisit your options, or Apply to proceed"
 msgstr ""
-"Drücke Abbrechen um abzubrechen, Zurück um zu deinen Einstellungen "
-"zurückzugelangen oder Übernehmen um fortzufahren"
+"Drücke Abbrechen, um abzubrechen, Zurück um zu deinen Einstellungen "
+"zurückzugelangen, oder Übernehmen, um fortzufahren"
 
 #: ../gramps/gui/plug/export/_exportassistant.py:480
 #, python-format
@@ -22218,9 +22216,9 @@ msgid ""
 "not alter the copy you have just made. "
 msgstr ""
 "Die Kopie deiner Daten wurde erfolgreich gespeichert. Du kannst nun auf "
-"Schließen klicken um fortzufahren.\n"
+"Schließen klicken, um fortzufahren.\n"
 "\n"
-"Anmerkung: Die Datenbank, die gerade in deinem Gramps-Fenster geöffnet ist, "
+"Hinweis: Die Datenbank, die gerade in deinem Gramps-Fenster geöffnet ist, "
 "ist NICHT die Datei, die du gerade gespeichert hast. Zukünftige Änderungen "
 "werden die gerade erstellte Kopie nicht verändern. "
 
@@ -22276,7 +22274,7 @@ msgstr ""
 
 #: ../gramps/gui/plug/export/_exportassistant.py:628
 msgid "Error exporting your Family Tree"
-msgstr "Fehler beim Exportieren ihres Stammbaum"
+msgstr "Fehler beim Exportieren deines Stammbaums"
 
 #: ../gramps/gui/plug/export/_exportassistant.py:636
 #: ../gramps/gui/plug/export/_exportassistant.py:672
@@ -22344,7 +22342,7 @@ msgstr "Vertraulichkeitsfilter"
 
 #: ../gramps/gui/plug/export/_exportoptions.py:354
 msgid "Click to see preview after privacy filter"
-msgstr "Klick für ein Vorschau nach dem Vertraulichkeitsfilter"
+msgstr "Klick für eine Vorschau nach dem Vertraulichkeitsfilter"
 
 #: ../gramps/gui/plug/export/_exportoptions.py:357
 msgid "Living Filter"
@@ -22533,7 +22531,7 @@ msgstr "Kein gewähltes Buchelement"
 
 #: ../gramps/gui/plug/report/_bookdialog.py:577
 msgid "Please select a book item to configure."
-msgstr "Bitte ein Buchelement zum konfigurieren wählen."
+msgstr "Bitte ein Buchelement zum Konfigurieren wählen."
 
 #: ../gramps/gui/plug/report/_bookdialog.py:642
 #: ../gramps/gui/views/bookmarks.py:312 ../gramps/gui/views/tags.py:494
@@ -22569,7 +22567,7 @@ msgid ""
 "\n"
 "Please give it a name before saving it away."
 msgstr ""
-"Du versuchst ein Buch ohne Namen zu speichern.\n"
+"Du versuchst, ein Buch ohne Namen zu speichern.\n"
 "\n"
 "Bitte gib ihm vor dem Speichern einen Namen."
 
@@ -22580,7 +22578,7 @@ msgstr "Buchname existiert bereits"
 #: ../gramps/gui/plug/report/_bookdialog.py:766
 msgid "You are about to save away a book with a name which already exists."
 msgstr ""
-"Du bist dabei ein Buch mit einem bereits bestehenden Namen zu speichern."
+"Du bist dabei, ein Buch mit einem bereits bestehenden Namen zu speichern."
 
 #: ../gramps/gui/plug/report/_bookdialog.py:964
 msgid "Generate Book"
@@ -22588,7 +22586,7 @@ msgstr "Buch erstellen"
 
 #: ../gramps/gui/plug/report/_bookdialog.py:1013
 msgid "Gramps Book"
-msgstr "Gramps Buch"
+msgstr "Gramps-Buch"
 
 #: ../gramps/gui/plug/report/_docreportdialog.py:142
 #: ../gramps/gui/plug/report/_graphreportdialog.py:186
@@ -22612,7 +22610,7 @@ msgstr "Im voreingestellten Programm anzeigen"
 
 #: ../gramps/gui/plug/report/_docreportdialog.py:234
 msgid "CSS file"
-msgstr "CSS Datei"
+msgstr "CSS-Datei"
 
 #: ../gramps/gui/plug/report/_papermenu.py:106
 msgid "Portrait"
@@ -22715,7 +22713,7 @@ msgid ""
 "\n"
 "Please select another path or correct the permissions."
 msgstr ""
-"Du hast keine Berechtigung %s zu erstellen.\n"
+"Du hast keine Berechtigung, %s zu erstellen.\n"
 "\n"
 "Bitte wähle ein anderes Verzeichnis oder korrigiere die Berechtigungen."
 
@@ -22846,7 +22844,7 @@ msgid ""
 "backup your database."
 msgstr ""
 "Wenn du dieses Werkzeug verwendest, wird die Bearbeitungschronik dieser "
-"Sitzung gelöscht. Dadurch können vorherige und durch das Werkzeuge getätigte "
+"Sitzung gelöscht. Dadurch können vorherige und durch das Werkzeug getätigte "
 "Änderungen nicht mehr rückgängig gemacht werden.\n"
 "\n"
 "Wenn du jedoch die Änderungen, die durch das Werkzeug gemacht werden, "
@@ -22909,7 +22907,7 @@ msgstr "Notiz wählen"
 #: ../gramps/gui/selectors/selectnote.py:84
 msgctxt "manual"
 msgid "Select_Note_selector"
-msgstr "Notiz_wählen_Ausahl"
+msgstr "Notiz_wählen_Auswahl"
 
 #: ../gramps/gui/selectors/selectobject.py:69
 msgid "Select Media Object"
@@ -22965,7 +22963,7 @@ msgstr "Quelle wählen"
 #: ../gramps/gui/selectors/selectsource.py:80
 msgctxt "manual"
 msgid "Select_Source_selector"
-msgstr "Quellenauswählen_Auswahl"
+msgstr "Quelle_wählen_Auswahl"
 
 #: ../gramps/gui/spell.py:65
 msgid "You have no installed dictionaries."
@@ -23032,7 +23030,8 @@ msgstr "Abbruch…"
 
 #: ../gramps/gui/utils.py:402
 msgid "Please do not force closing this important dialog."
-msgstr "Bitte versuche nicht, diesen wichtigen Dialog zu umgehen."
+msgstr ""
+"Bitte versuche nicht, das Schließen dieses wichtigen Dialogs zu erzwingen."
 
 #: ../gramps/gui/utils.py:471
 msgid "The external program failed to launch or experienced an error"
@@ -23148,15 +23147,15 @@ msgstr "Nur lesen"
 
 #: ../gramps/gui/viewmanager.py:1366
 msgid "Gramps had a problem the last time it was run."
-msgstr "Gramps hatte ein Problem als es das letzte mal gelaufen ist."
+msgstr "Gramps hatte ein Problem, als es das letzte Mal ausgeführt wurde."
 
 #: ../gramps/gui/viewmanager.py:1367
 msgid "Would you like to run the Check and Repair tool?"
-msgstr "Möchtest du Werkzeug \"Datenbank prüfen und reparieren\" starten?"
+msgstr "Möchtest du das Werkzeug \"Datenbank prüfen und reparieren\" starten?"
 
 #: ../gramps/gui/viewmanager.py:1523 ../gramps/gui/viewmanager.py:2143
 msgid "Please wait for backup to complete."
-msgstr "Bitte warte bis das Backup fertiggestellt wurde."
+msgstr "Bitte warte, bis das Backup fertiggestellt wurde."
 
 #: ../gramps/gui/viewmanager.py:1525 ../gramps/gui/viewmanager.py:1529
 msgid "Autobackup..."
@@ -23189,15 +23188,15 @@ msgstr ""
 "%(error_msg)s\n"
 "\n"
 "Wenn du den Fehler nicht selbst beheben kannst, erstelle einen Fehlerbericht "
-"über %(gramps_bugtracker_url)s oder kontaktiere den Autor der Ansicht "
-"(%(firstauthoremail)s).\n"
+"über %(gramps_bugtracker_url)s oder kontaktiere den Autor der Ansicht (%"
+"(firstauthoremail)s).\n"
 "\n"
-"Wenn du nicht willst, dass Gramps weiter versucht diese Ansicht zu laden, "
+"Wenn du nicht willst, dass Gramps weiter versucht, diese Ansicht zu laden, "
 "kannst du sie über die Zusatzmodulverwaltung im Hilfemenü ausblenden."
 
 #: ../gramps/gui/viewmanager.py:1940
 msgid "Failed Loading Plugin"
-msgstr "Laden des Zusatzmodul fehlgeschlagen"
+msgstr "Fehler beim Laden des Zusatzmoduls"
 
 #: ../gramps/gui/viewmanager.py:1942
 #, python-format
@@ -23213,16 +23212,16 @@ msgid ""
 "If you do not want Gramps to try and load this plugin again, you can hide it "
 "by using the Plugin Manager on the Help menu."
 msgstr ""
-"Das Zusatzmodul %(name)s wurde nicht geladen und meldete einen Fehler.\n"
+"Das Zusatzmodul %(name)s wurde nicht geladen und hat einen Fehler gemeldet.\n"
 "\n"
 "%(error_msg)s\n"
 "\n"
 "Wenn du den Fehler nicht selbst beheben kannst, erstelle einen Fehlerbericht "
-"über %(gramps_bugtracker_url)s oder kontaktiere den Zusatzmodulautor "
-"(%(firstauthoremail)s).\n"
+"auf %(gramps_bugtracker_url)s oder kontaktiere den Autor des Zusatzmoduls (%"
+"(firstauthoremail)s).\n"
 "\n"
-"Wenn du nicht willst, dass Gramps weiter versucht diese Ansicht zu laden, "
-"kannst du sie über die Zusatzmodulverwaltung im Hilfemenü ausblenden."
+"Wenn du nicht willst, dass Gramps versucht, dieses Zusatzmodul erneut zu "
+"laden, kannst du es über die Zusatzmodulverwaltung im Menü Hilfe ausblenden."
 
 #: ../gramps/gui/viewmanager.py:2038
 msgid "Gramps XML Backup"
@@ -23413,7 +23412,7 @@ msgid ""
 msgstr ""
 "Du musst eine 'Hauptperson' setzen, um dorthin zu springen. Gehe zur "
 "Personenansicht, wähle die Person aus, die du als 'Hauptperson' festlegen "
-"willst und bestätige deine Wahl über das Menü Bearbeiten -> Hauptperson "
+"willst, und bestätige deine Wahl über das Menü Bearbeiten -> Hauptperson "
 "festlegen."
 
 #: ../gramps/gui/views/navigationview.py:338
@@ -23597,7 +23596,7 @@ msgstr "Familie bearbeiten"
 #: ../gramps/gui/widgets/fanchart.py:2077
 #: ../gramps/plugins/view/relview.py:1019
 msgid "Reorder families"
-msgstr "Familien wieder ordnen"
+msgstr "Familien neu ordnen"
 
 #: ../gramps/gui/widgets/fanchart.py:2083
 #: ../gramps/plugins/view/pedigreeview.py:1878
@@ -23681,13 +23680,13 @@ msgid ""
 "The gramplet bar will be restored to contain its default gramplets.  This "
 "action cannot be undone."
 msgstr ""
-"Die Grampletleiste wird zurückgesetzt, damit sie ihre original Gramplets "
-"enthält. Dieser Vorgang kann nicht rückgängig gemacht werden."
+"Die Grampletleiste wird zurückgesetzt, damit sie ihre ursprünglichen "
+"Gramplets enthält. Dieser Vorgang kann nicht rückgängig gemacht werden."
 
 #: ../gramps/gui/widgets/grampletpane.py:837
 msgid "Drag Properties Button to move and click it for setup"
 msgstr ""
-"Ziehe die Eigenschaften-Schaltfläche, um zu verschieben und klicke zum "
+"Ziehe die Eigenschaften-Schaltfläche, um zu verschieben, und klicke zum "
 "Einrichten"
 
 #: ../gramps/gui/widgets/grampletpane.py:1037
@@ -23801,7 +23800,7 @@ msgid ""
 "Command-Click to follow link"
 msgstr ""
 "\n"
-"Command+Klick um Link zu folgen"
+"Command+Klick, um Link zu folgen"
 
 #: ../gramps/gui/widgets/styledtexteditor.py:476
 msgid ""
@@ -23875,7 +23874,7 @@ msgstr "BSDDB"
 
 #: ../gramps/plugins/db/bsddb/bsddb.gpr.py:27
 msgid "_BSDDB Database"
-msgstr "_BSDDB Datenbank"
+msgstr "_BSDDB-Datenbank"
 
 #: ../gramps/plugins/db/bsddb/bsddb.gpr.py:28
 msgid "Berkeley Software Distribution Database Backend"
@@ -24244,7 +24243,7 @@ msgstr "Drucke den Baum…"
 #: ../gramps/plugins/textreport/kinshipreport.py:372
 #: ../gramps/plugins/textreport/numberofancestorsreport.py:217
 msgid "Center Person"
-msgstr "Hauptperson"
+msgstr "zentrale Person"
 
 #: ../gramps/plugins/drawreport/ancestortree.py:842
 msgid "The center person for the tree"
@@ -24485,7 +24484,7 @@ msgid ""
 "Center person uses\n"
 "which format"
 msgstr ""
-"Hauptperson verwendet\n"
+"Zentrale Person verwendet\n"
 "welches Format"
 
 #: ../gramps/plugins/drawreport/ancestortree.py:996
@@ -24498,7 +24497,7 @@ msgstr "Verwende Anzeigeformat der Mutter"
 
 #: ../gramps/plugins/drawreport/ancestortree.py:998
 msgid "The display format for the center person"
-msgstr "Das Anzeigeformat für die Hauptperson"
+msgstr "Das Anzeigeformat für die zentrale Person"
 
 #: ../gramps/plugins/drawreport/ancestortree.py:1001
 #: ../gramps/plugins/drawreport/descendtree.py:1728
@@ -24566,7 +24565,7 @@ msgid ""
 msgstr ""
 "Eine Notiz hinzufügen\n"
 "\n"
-"$T heutiges Datum einfügen"
+"$T fügt das heutige Datum ein"
 
 #: ../gramps/plugins/drawreport/ancestortree.py:1040
 #: ../gramps/plugins/drawreport/descendtree.py:1759
@@ -24727,8 +24726,7 @@ msgstr[1] ""
 #: ../gramps/plugins/drawreport/calendarreport.py:601
 #: ../gramps/plugins/webreport/webcal.py:1849
 msgid "Select filter to restrict people that appear on calendar"
-msgstr ""
-"Benutze den Filter, um Personen auszuschließen, die im Kalender erscheinen"
+msgstr "Filter wählen, um die im Kalender erscheinenden Personen einzuschränken"
 
 #: ../gramps/plugins/drawreport/calendarreport.py:607
 #: ../gramps/plugins/drawreport/fanchart.py:797
@@ -24741,7 +24739,7 @@ msgstr ""
 #: ../gramps/plugins/textreport/kinshipreport.py:373
 #: ../gramps/plugins/textreport/numberofancestorsreport.py:218
 msgid "The center person for the report"
-msgstr "Die Hauptperson für den Bericht"
+msgstr "Die zentrale Person für den Bericht"
 
 #: ../gramps/plugins/drawreport/calendarreport.py:611
 #: ../gramps/plugins/textreport/birthdayreport.py:574
@@ -24987,7 +24985,7 @@ msgstr "Bericht für"
 
 #: ../gramps/plugins/drawreport/descendtree.py:1577
 msgid "The main person for the report"
-msgstr "Die Hauptperson für den Bericht"
+msgstr "Die zentrale Person für den Bericht"
 
 #: ../gramps/plugins/drawreport/descendtree.py:1581
 msgid "The main family for the report"
@@ -25000,7 +24998,7 @@ msgstr "Ebene der Partner"
 #: ../gramps/plugins/drawreport/descendtree.py:1591
 msgid "0=no Spouses, 1=include Spouses, 2=include Spouses of the spouse, etc"
 msgstr ""
-"0=keine Partner, 1=Partner einfügen, 2=Partnern der Partner, usw. einfügen"
+"0=keine Partner, 1=Partner einfügen, 2=Partner der Partner, usw. einfügen"
 
 #: ../gramps/plugins/drawreport/descendtree.py:1598
 msgid "Start with the parent(s) of the selected first"
@@ -25013,12 +25011,12 @@ msgstr "Zeigt die Eltern, Brüder und Schwestern der gewählten Person an."
 #: ../gramps/plugins/drawreport/descendtree.py:1608
 msgid "Whether to move people up, where possible, resulting in a smaller tree"
 msgstr ""
-"Personen nach Möglichkeit hinauf schieben um einen schmaleren Baum zu "
+"Personen nach Möglichkeit hinauf schieben, um einen schmaleren Baum zu "
 "erhalten"
 
 #: ../gramps/plugins/drawreport/descendtree.py:1614
 msgid "Bold direct descendants"
-msgstr "Direkte Nachkommen fett gedruckt"
+msgstr "Direkte Nachkommen fett drucken"
 
 #: ../gramps/plugins/drawreport/descendtree.py:1617
 msgid ""
@@ -25291,8 +25289,7 @@ msgstr "Namen umdrehen, die sich in der unteren Hälfte des Fächern befinden"
 #: ../gramps/plugins/drawreport/fanchart.py:849
 msgid "Flip names for generations 2, 3 and 4 i.e. those found in circles"
 msgstr ""
-"Namen umdrehen für die Generationen 2, 3 und 4, d.h. die, die in Kreisen "
-"gefundenen"
+"Namen umdrehen für die Generationen 2, 3 und 4, d.h. jene in den Kreisen"
 
 #: ../gramps/plugins/drawreport/fanchart.py:853
 msgid "Exclude the title of the chart"
@@ -25300,7 +25297,7 @@ msgstr "Den Titel des Diagramms ausschließen"
 
 #: ../gramps/plugins/drawreport/fanchart.py:854
 msgid "Exclude the title to make more room for the chart"
-msgstr "Den Titel ausschließen um mehr Platz für das Diagramm zu schaffen"
+msgstr "Den Titel ausschließen, um mehr Platz für das Diagramm zu schaffen"
 
 #: ../gramps/plugins/drawreport/fanchart.py:909
 #, python-format
@@ -25542,7 +25539,7 @@ msgstr "Personen ohne Geburtsjahr einfügen"
 
 #: ../gramps/plugins/drawreport/statisticschart.py:1156
 msgid "Whether to include people without known birth years."
-msgstr "Ob Personen ohne bekanntem Geburtsjahr eingefügt werden."
+msgstr "Ob Personen ohne bekanntes Geburtsjahr eingefügt werden."
 
 #: ../gramps/plugins/drawreport/statisticschart.py:1159
 msgid "Genders included"
@@ -25687,7 +25684,7 @@ msgstr ""
 
 #: ../gramps/plugins/export/export.gpr.py:48
 msgid "CSV spreadsheet options"
-msgstr "CSV Tabelle Optionen"
+msgstr "CSV-Tabellenoptionen"
 
 #: ../gramps/plugins/export/export.gpr.py:59
 msgid "Web Family Tree"
@@ -25703,7 +25700,7 @@ msgstr "Web Family Tree Format"
 
 #: ../gramps/plugins/export/export.gpr.py:69
 msgid "Web Family Tree export options"
-msgstr "Web Family Tree Exportoptionen"
+msgstr "Exportoptionen für Web Family Tree"
 
 #: ../gramps/plugins/export/export.gpr.py:80
 #: ../gramps/plugins/importer/import.gpr.py:54
@@ -25743,15 +25740,15 @@ msgstr "GeneWeb ist ein webbasiertes Ahnenforschungsprogramm."
 
 #: ../gramps/plugins/export/export.gpr.py:114
 msgid "GeneWeb export options"
-msgstr "GeneWeb Exportoptionen"
+msgstr "GeneWeb-Exportoptionen"
 
 #: ../gramps/plugins/export/export.gpr.py:125
 msgid "Gramps XML Package (family tree and media)"
-msgstr "Gramps-XML Paket (Stammbaum und Medien)"
+msgstr "Gramps-XML-Paket (Stammbaum und Medien)"
 
 #: ../gramps/plugins/export/export.gpr.py:126
 msgid "Gra_mps XML Package (family tree and media)"
-msgstr "Gra_mps-XML Paket (Stammbaum und Medien)"
+msgstr "Gra_mps-XML-Paket (Stammbaum und Medien)"
 
 #: ../gramps/plugins/export/export.gpr.py:128
 msgid ""
@@ -25763,7 +25760,7 @@ msgstr ""
 
 #: ../gramps/plugins/export/export.gpr.py:138
 msgid "Gramps package export options"
-msgstr "Gramps-Paket Exportoptionen"
+msgstr "Exportoptionen für Gramps-Pakete"
 
 #: ../gramps/plugins/export/export.gpr.py:149
 msgid "Gramps XML (family tree)"
@@ -25783,7 +25780,7 @@ msgstr ""
 
 #: ../gramps/plugins/export/export.gpr.py:163
 msgid "Gramps XML export options"
-msgstr "Gramps-XML Exportoptionen"
+msgstr "Gramps-XML-Exportoptionen"
 
 #: ../gramps/plugins/export/export.gpr.py:174
 msgid "vCalendar"
@@ -25799,7 +25796,7 @@ msgstr "vKalender wird von vielen Kalender- und PIM-Anwendungen verwendet."
 
 #: ../gramps/plugins/export/export.gpr.py:184
 msgid "vCalendar export options"
-msgstr "vKalender Exportoptionen"
+msgstr "vCalendar-Exportoptionen"
 
 #: ../gramps/plugins/export/export.gpr.py:195
 #: ../gramps/plugins/importer/import.gpr.py:173
@@ -25867,15 +25864,15 @@ msgstr "Tod Quelle"
 
 #: ../gramps/plugins/export/exportcsv.py:436
 msgid "Burial date"
-msgstr "Beerdigungsdatum"
+msgstr "Begräbnisdatum"
 
 #: ../gramps/plugins/export/exportcsv.py:437
 msgid "Burial place"
-msgstr "Beerdigungsort"
+msgstr "Begräbnisort"
 
 #: ../gramps/plugins/export/exportcsv.py:438
 msgid "Burial source"
-msgstr "Beerdigung Quelle"
+msgstr "Begräbnisquelle"
 
 #: ../gramps/plugins/export/exportcsv.py:581
 #: ../gramps/plugins/importer/importcsv.py:377
@@ -25955,8 +25952,8 @@ msgid ""
 "the directory. Please make sure you have write access to the directory and "
 "try again."
 msgstr ""
-"Die Datenbank kann nicht gespeichert werden, weil du keine Berechtigung hast "
-"in dieses Verzeichnis zu schreiben. Bitte stelle sicher, dass du "
+"Die Datenbank kann nicht gespeichert werden, weil du keine Berechtigung "
+"hast, in dieses Verzeichnis zu schreiben. Bitte stelle sicher, dass du "
 "Schreibzugriff auf dieses Verzeichnis hast, und versuche es erneut."
 
 #: ../gramps/plugins/export/exportxml.py:176
@@ -25964,9 +25961,9 @@ msgid ""
 "The database cannot be saved because you do not have permission to write to "
 "the file. Please make sure you have write access to the file and try again."
 msgstr ""
-"Die Datenbank kann nicht gespeichert werden, weil du keine Berechtigung hast "
-"in diese Datei zu schreiben. Bitte stelle sicher, dass du Schreibzugriff auf "
-"diese Datei besitzt, und versuche es erneut."
+"Die Datenbank kann nicht gespeichert werden, weil du keine Berechtigung "
+"hast, in diese Datei zu schreiben. Bitte stelle sicher, dass du "
+"Schreibzugriff auf diese Datei besitzt, und versuche es erneut."
 
 #: ../gramps/plugins/gramplet/ageondategramplet.py:55
 msgid "Enter a date, click Run"
@@ -25979,10 +25976,10 @@ msgid ""
 "You can then sort by the age column, and double-click the row to view or "
 "edit."
 msgstr ""
-"Gib ein gültiges Datum (wie TT.MM.JJJJ) im Eingabefeld ein und klicke Start. "
-"Dies berechnet das Alter für alle in deinem Stammbaum zu diesem Datum. "
-"Danach kannst du die Altersspalte sortieren und die Zeile doppelklicken, um "
-"sie anzuzeigen oder zu bearbeiten."
+"Gib ein gültiges Datum (wie JJJJ-MM-TT) im Eingabefeld ein und klicke auf „"
+"Ausführen“. Dies berechnet das Alter für alle in deinem Stammbaum zu diesem "
+"Datum. Danach kannst du die Altersspalte sortieren und die Zeile "
+"doppelklicken, um sie anzuzeigen oder zu bearbeiten."
 
 #: ../gramps/plugins/gramplet/agestats.py:84
 #: ../gramps/plugins/gramplet/agestats.py:97
@@ -26004,7 +26001,7 @@ msgstr "Maximales Alter des Vaters bei der Geburt"
 
 #: ../gramps/plugins/gramplet/agestats.py:170
 msgid "Lifespan Age Distribution"
-msgstr "Lebenserwartung Alter Verteilung"
+msgstr "Altersverteilung der Lebensdauer"
 
 #: ../gramps/plugins/gramplet/agestats.py:178
 msgid "Father - Child Age Diff Distribution"
@@ -26051,7 +26048,7 @@ msgstr "Maximum"
 #: ../gramps/plugins/gramplet/agestats.py:316
 #, python-format
 msgid "Double-click to see %d people"
-msgstr "Doppelklicken um %d Personen zu sehen"
+msgstr "Doppelklicken, um %d Personen zu sehen"
 
 #: ../gramps/plugins/gramplet/ancestor.py:185
 #: ../gramps/plugins/gramplet/ancestor.py:194
@@ -26071,7 +26068,7 @@ msgid ""
 "Double-click on a row to view a quick report showing all people with the "
 "selected attribute."
 msgstr ""
-"Doppelklicke auf eine Zeile um einen Schnellbericht anzuzeigen, der alle "
+"Doppelklicke auf eine Zeile, um einen Schnellbericht anzuzeigen, der alle "
 "Personen mit dem ausgewählten Attribut enthält."
 
 #: ../gramps/plugins/gramplet/attributes.py:60
@@ -26086,7 +26083,7 @@ msgstr "_Aktiviere %s"
 
 #: ../gramps/plugins/gramplet/calendargramplet.py:69
 msgid "Double-click a day for details"
-msgstr "Doppelklick auf Tag um Details"
+msgstr "Doppelklick auf einen Tag für Details"
 
 #: ../gramps/plugins/gramplet/children.py:98
 #: ../gramps/plugins/gramplet/children.py:209
@@ -26244,7 +26241,7 @@ msgid ""
 "marriages be entered?%(html_end)s\n"
 msgstr ""
 "  6. %(gramps_manual_html_start)s%(section)sWie sollten Informationen über "
-"Eheschließungdaten eingegeben werden?%(html_end)s\n"
+"Eheschließungsdaten eingegeben werden?%(html_end)s\n"
 
 #: ../gramps/plugins/gramplet/faqgramplet.py:147
 #, python-format
@@ -26337,7 +26334,7 @@ msgstr ""
 
 #: ../gramps/plugins/gramplet/givennamegramplet.py:55
 msgid "Double-click given name for details"
-msgstr "Doppelklick auf Vornamen um Details anzuzeigen"
+msgstr "Doppelklick auf Vornamen, um Details anzuzeigen"
 
 #: ../gramps/plugins/gramplet/givennamegramplet.py:57
 #: ../gramps/plugins/gramplet/pedigreegramplet.py:51
@@ -26357,7 +26354,7 @@ msgstr "Eindeutige Vornamen gesamt"
 
 #: ../gramps/plugins/gramplet/givennamegramplet.py:157
 msgid "Total given names showing"
-msgstr "Gesamte Vornamen zeigen"
+msgstr "Angezeigte Vornamen gesamt"
 
 #: ../gramps/plugins/gramplet/givennamegramplet.py:158
 #: ../gramps/plugins/gramplet/surnamecloudgramplet.py:186
@@ -26584,7 +26581,7 @@ msgstr "Willkommen bei Gramps!"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:437
 msgid "What's Next"
-msgstr "Was als nächstes"
+msgstr "Was als Nächstes"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:438
 msgid "Gramplet suggesting items to research"
@@ -26596,7 +26593,7 @@ msgstr "Was nun?"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:456
 msgid "Person Details"
-msgstr "Persondetails"
+msgstr "Personendetails"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:457
 msgid "Gramplet showing details of a person"
@@ -26644,7 +26641,7 @@ msgstr "Gramplet zum Anzeigen von Metadaten eines Medienobjektes"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:565
 msgid "GExiv2 module not loaded."
-msgstr "GExiv2 Modul nicht geladen."
+msgstr "GExiv2-Modul nicht geladen."
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:567
 #, python-format
@@ -26652,8 +26649,8 @@ msgid ""
 "Image metadata functionality will not be available.\n"
 "To build it for Gramps see %(gramps_wiki_build_gexiv2_url)s"
 msgstr ""
-"Die Bildmetadaten Funktionalität wird nicht zur Verfügung stehen.\n"
-"Um es für Gramps zu erstellen siehe %(gramps_wiki_build_gexiv2_url)s"
+"Die Bildmetadaten-Funktionalität wird nicht zur Verfügung stehen.\n"
+"Um es für Gramps zu erstellen, siehe %(gramps_wiki_build_gexiv2_url)s"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:581
 msgid "Person Residence"
@@ -26731,7 +26728,7 @@ msgstr "Gramplet zum Anzeigen von Medienobjekten einer Quelle"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:709
 msgid "Citation Gallery"
-msgstr "Fundstellegalerie"
+msgstr "Fundstellengalerie"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:710
 msgid "Gramplet showing media objects for a citation"
@@ -26739,7 +26736,7 @@ msgstr "Gramplet zum Anzeigen von Medienobjekten einer Fundstelle"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:725
 msgid "Person Attributes"
-msgstr "Person Attribute"
+msgstr "Personenattribute"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:726
 msgid "Gramplet showing the attributes of a person"
@@ -26824,7 +26821,7 @@ msgstr "Gramplet zum Anzeigen von Notizen zu einer Quelle"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:901
 msgid "Citation Notes"
-msgstr "Fundstelle Notizen"
+msgstr "Fundstellennotizen"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:902
 msgid "Gramplet showing the notes for a citation"
@@ -26840,7 +26837,7 @@ msgstr "Gramplet zum Anzeigen von Notizen zu einem Aufbewahrungsort"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:933
 msgid "Media Notes"
-msgstr "Mediumnotizen"
+msgstr "Mediennotizen"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:934
 msgid "Gramplet showing the notes for a media object"
@@ -26852,7 +26849,7 @@ msgstr "Gramplet zum Anzeigen der ausgewählten Notiz"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:965
 msgid "Person Citations"
-msgstr "Personfundstellen"
+msgstr "Personenfundstellen"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:966
 msgid "Gramplet showing the citations for a person"
@@ -26876,15 +26873,15 @@ msgstr "Gramplet zum Anzeigen von Fundstellen zu einer Familie"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:1013
 msgid "Place Citations"
-msgstr "Ortsfundstelle"
+msgstr "Ortsfundstellen"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:1014
 msgid "Gramplet showing the citations for a place"
-msgstr "Gramplet zum Anzeigen von Fundstellen zu einen Ort"
+msgstr "Gramplet zum Anzeigen von Fundstellen zu einem Ort"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:1029
 msgid "Media Citations"
-msgstr "Medienfundstelle"
+msgstr "Medienfundstellen"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:1030
 msgid "Gramplet showing the citations for a media object"
@@ -26892,7 +26889,7 @@ msgstr "Gramplet zum Anzeigen von Fundstellen zu einem Medienobjekt"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:1045
 msgid "Person Children"
-msgstr "Person Kinder"
+msgstr "Kinder der Person"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:1046
 msgid "Gramplet showing the children of a person"
@@ -26900,7 +26897,7 @@ msgstr "Gramplet zum Anzeigen von Kindern einer Person"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:1061
 msgid "Family Children"
-msgstr "Familie Kinder"
+msgstr "Kinder der Familie"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:1062
 msgid "Gramplet showing the children of a family"
@@ -26973,7 +26970,7 @@ msgstr "Gramplet zum Anzeigen der Rückverweise für eine Fundstelle"
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:1173
 #: ../gramps/plugins/quickview/quickview.gpr.py:275
 msgid "Repository References"
-msgstr "Aufbewahrungsortreferenz"
+msgstr "Aufbewahrungsortreferenzen"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:1174
 msgid "Gramplet showing the backlink references for a repository"
@@ -27116,11 +27113,11 @@ msgstr "Gramplet zum Anzeigen der Zu-erledigen-Notizen für eine Quelle"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:1463
 msgid "Citation To Do"
-msgstr "Zu erledigen Fundestelle"
+msgstr "Zu erledigen Fundstelle"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:1464
 msgid "Gramplet showing the To Do notes for a citation"
-msgstr "Gramplet zum Anzeigen der Zu erledigen-Notizen für eine Fundstelle"
+msgstr "Gramplet zum Anzeigen der Zu-erledigen-Notizen für eine Fundstelle"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:1479
 msgid "Repository To Do"
@@ -27201,7 +27198,7 @@ msgstr "Drücke Aktualisieren, um die ersten Ergebnisse zu sehen"
 #: ../gramps/plugins/gramplet/leak.py:160
 #, python-format
 msgid "Referrers of %d"
-msgstr "Bezieht sich auf %d"
+msgstr "Verweise auf %d"
 
 #: ../gramps/plugins/gramplet/leak.py:184
 #, python-format
@@ -27294,7 +27291,7 @@ msgstr "1. Generation"
 
 #: ../gramps/plugins/gramplet/pedigreegramplet.py:271
 msgid "Double-click to see people in generation"
-msgstr "Doppelklick um Personen in der Generation zu sehen"
+msgstr "Doppelklick, um Personen in der Generation zu sehen"
 
 #: ../gramps/plugins/gramplet/pedigreegramplet.py:275
 #, python-format
@@ -27313,7 +27310,7 @@ msgstr "%d. Generation"
 #: ../gramps/plugins/gramplet/pedigreegramplet.py:284
 #, python-format
 msgid "Double-click to see people in generation %d"
-msgstr "Doppelklick um Personen in der %d. Generation zu sehen"
+msgstr "Doppelklick, um Personen in der %d. Generation zu sehen"
 
 #: ../gramps/plugins/gramplet/pedigreegramplet.py:293
 #, python-brace-format
@@ -27332,7 +27329,7 @@ msgstr "Alle Generationen"
 
 #: ../gramps/plugins/gramplet/pedigreegramplet.py:308
 msgid "Double-click to see all generations"
-msgstr "Doppelklick um alle Generationen zu sehen"
+msgstr "Doppelklick, um alle Generationen zu sehen"
 
 #: ../gramps/plugins/gramplet/pedigreegramplet.py:313
 #, python-brace-format
@@ -27376,7 +27373,7 @@ msgstr "Auf den Namen klicken, um die Person zu aktivieren.\n"
 
 #: ../gramps/plugins/gramplet/relativegramplet.py:45
 msgid "Right-click name to edit person"
-msgstr "Rechtsklick auf den Namen um die Person zu bearbeiten"
+msgstr "Rechtsklick auf den Namen, um die Person zu bearbeiten"
 
 #: ../gramps/plugins/gramplet/relativegramplet.py:76
 #, python-format
@@ -27414,8 +27411,8 @@ msgid ""
 "Click name to change active\n"
 "Double-click name to edit"
 msgstr ""
-"Klick um den Namen zu aktivieren\n"
-"Doppelklick um den Namen zu bearbeiten"
+"Klick, um den Namen zu aktivieren\n"
+"Doppelklick, um den Namen zu bearbeiten"
 
 #: ../gramps/plugins/gramplet/sessionloggramplet.py:50
 msgid "Log for this Session"
@@ -27447,7 +27444,7 @@ msgstr "SoundEx-Code:"
 
 #: ../gramps/plugins/gramplet/statsgramplet.py:60
 msgid "Double-click item to see matches"
-msgstr "Doppelklick auf Eintrag um die Übereinstimmungen zu sehen"
+msgstr "Doppelklick auf Eintrag, um die Übereinstimmungen zu sehen"
 
 #: ../gramps/plugins/gramplet/statsgramplet.py:96
 #: ../gramps/plugins/textreport/summary.py:334
@@ -27595,7 +27592,7 @@ msgstr "Eine neue Zu-erledigen-Notiz hinzufügen"
 
 #: ../gramps/plugins/gramplet/todo.py:206
 msgid "First select the object to which you want to attach a note"
-msgstr "Wähle erst das Objekt, zudem du eine Notiz hinzufügen möchtest"
+msgstr "Wähle erst das Objekt, zu dem du eine Notiz hinzufügen möchtest"
 
 #: ../gramps/plugins/gramplet/todogramplet.py:150
 msgid "Unattached"
@@ -27640,9 +27637,9 @@ msgid ""
 msgstr ""
 "Gramps wird von Ahnenforschern für Ahnenforscher erstellt und ist im Gramps-"
 "Projekt organisiert. Gramps ist ein Open-Source-Softwarepaket, was bedeutet, "
-"dass du frei kopieren und weitergeben darfst. Es wird von einem weltweiten "
-"Team aus Freiwilligen entwickelt und gewartet, deren Ziel es ist, Gramps "
-"leistungsfähig und einfach benutzbar zu machen.\n"
+"dass du es frei kopieren und weitergeben darfst. Es wird von einem "
+"weltweiten Team aus Freiwilligen entwickelt und gewartet, deren Ziel es ist, "
+"Gramps leistungsfähig und einfach benutzbar zu machen.\n"
 "\n"
 
 #: ../gramps/plugins/gramplet/welcomegramplet.py:139
@@ -27658,7 +27655,7 @@ msgstr ""
 
 #: ../gramps/plugins/gramplet/welcomegramplet.py:142
 msgid "Gramps online manual"
-msgstr "Gramps online Handbuch"
+msgstr "Gramps-Online-Handbuch"
 
 #: ../gramps/plugins/gramplet/welcomegramplet.py:145
 msgid "Ask questions on gramps-users mailing list"
@@ -27689,7 +27686,7 @@ msgstr ""
 "Aktivität stattfinden kann.\n"
 "\n"
 "Um einen neuen Stammbaum (manchmal auch \"Datenbank\" genannt) zu erstellen, "
-"dann \"Stammbäume\" aus dem Menü, wähle \"Stammbäume verwalten\", drücke "
+"wähle \"Stammbäume\" aus dem Menü, dann \"Stammbäume verwalten\", drücke "
 "\"Neu\" und benenne deinen Stammbaum. Wähle \"Stammbaum laden\", um den "
 "Stammbaum aktiv und bereit für die Aufnahme von Daten zu machen, indem du "
 "deine erste Familie eingibst oder einen Stammbaum importierst. Für weitere "
@@ -27801,13 +27798,13 @@ msgid ""
 "and detach the gramplet to float above Gramps."
 msgstr ""
 "Du liest gerade in der Ansicht \"Kontrollzentrum\". Hier kannst du deine "
-"eigenen Gramplets hinzufügen kannst. Du kannst Gramplets zu jeder anderen "
-"Ansicht hinzufügen, indem du eine Seiten- oder Fußleiste hinzufügst und mit "
-"der rechten Maustaste auf die Registerkarte klickst.\n"
+"eigenen Gramplets hinzufügen. Du kannst Gramplets zu jeder anderen Ansicht "
+"hinzufügen, indem du eine Seiten- oder Fußleiste hinzufügst und mit der "
+"rechten Maustaste auf die Registerkarte klickst.\n"
 "\n"
 "Du kannst auf das Konfigurationssymbol in der Symbolleiste klicken, um "
 "weitere Spalten hinzuzufügen, während du durch einen Rechtsklick auf den "
-"Hintergrund Gramplets hinzufügen kannst. Du kannst auch die Einstellungen-"
+"Hintergrund Gramplets hinzufügen kannst. Du kannst auch die Eigenschaften-"
 "Schaltfläche ziehen, um das Gramplet auf der Seite neu zu positionieren und "
 "das Gramplet abtrennen, damit es über Gramps schwebt."
 
@@ -27854,12 +27851,12 @@ msgstr ""
 "Beispieldatenbank.\n"
 "\n"
 "Erstelle einen neuen Stammbaum wie oben beschrieben. Wir schlagen vor, den "
-"Stammbaum vorschlagsweise \"BEISPIEL\" zu nennen.\n"
+"Stammbaum \"BEISPIEL\" zu nennen.\n"
 "\n"
 "Importiere die Gramps-Datei example.gramps.\n"
 "\n"
 "Befolge die Anweisungen zum Speicherort der Datei, die mit Gramps "
-"gespeichert wurde.\n"
+"mitgeliefert wird.\n"
 "\n"
 
 #: ../gramps/plugins/gramplet/whatsnext.py:56
@@ -28347,23 +28344,23 @@ msgstr "Kind: %s"
 
 #: ../gramps/plugins/graph/gvhourglass.py:73
 msgid "Center -> Others"
-msgstr "Hauptperson -> Andere"
+msgstr "Zentrale Person -> Andere"
 
 #: ../gramps/plugins/graph/gvhourglass.py:74
 msgid "Center <- Others"
-msgstr "Hauptperson <- Andere"
+msgstr "Zentrale Person <- Andere"
 
 #: ../gramps/plugins/graph/gvhourglass.py:75
 msgid "Center <-> Other"
-msgstr "Hauptperson <-> Andere"
+msgstr "Zentrale Person <-> Andere"
 
 #: ../gramps/plugins/graph/gvhourglass.py:76
 msgid "Center - Other"
-msgstr "Hauptperson - Andere"
+msgstr "Zentrale Person - Andere"
 
 #: ../gramps/plugins/graph/gvhourglass.py:467
 msgid "The Center person for the graph"
-msgstr "Die Hauptperson für die Grafik"
+msgstr "Die zentrale Person für die Grafik"
 
 #: ../gramps/plugins/graph/gvhourglass.py:470
 #: ../gramps/plugins/textreport/kinshipreport.py:376
@@ -28412,7 +28409,7 @@ msgstr "Grafikstil"
 
 #: ../gramps/plugins/graph/gvhourglass.py:548
 msgid "Force Ahnentafel order"
-msgstr "Erzwinge Ahnentafel Reihenfolge"
+msgstr "Erzwinge Ahnentafel-Reihenfolge"
 
 #: ../gramps/plugins/graph/gvhourglass.py:551
 msgid ""
@@ -28420,8 +28417,8 @@ msgid ""
 "that fathers are always on the left branch and mothers are on the right "
 "branch."
 msgstr ""
-"Erzwinge Sosa /Sosa-Stradonitz / Ahnentafel Layout Reihenfolge für alle "
-"Ahnen, so das Väter sich immer auf dem linken Zweig und Mütter auf dem "
+"Erzwinge Sosa /Sosa-Stradonitz / Ahnentafel Layout-Reihenfolge für alle "
+"Ahnen, sodass Väter sich immer auf dem linken Zweig und Mütter auf dem "
 "rechten Zweig befinden."
 
 #: ../gramps/plugins/graph/gvhourglass.py:557
@@ -28520,7 +28517,7 @@ msgstr "Alle Familienknoten anzeigen"
 msgid ""
 "Show family nodes even if the output contains only one member of the family."
 msgstr ""
-"Familkienknoten sogar dann anzeigen, wenn die Ausgabe nur ein Mitglied der "
+"Familienknoten sogar dann anzeigen, wenn die Ausgabe nur ein Mitglied der "
 "Familie enthält."
 
 #: ../gramps/plugins/graph/gvrelgraph.py:1019
@@ -28541,11 +28538,11 @@ msgstr ""
 #: ../gramps/plugins/textreport/birthdayreport.py:656
 #: ../gramps/plugins/textreport/indivcomplete.py:1199
 msgid "Include relationship to center person"
-msgstr "Beziehungen zur Hauptperson einfügen"
+msgstr "Beziehungen zur zentralen Person einfügen"
 
 #: ../gramps/plugins/graph/gvrelgraph.py:1035
 msgid "Whether to show every person's relationship to the center person"
-msgstr "Ob die Beziehung jeder Person zur Hauptperson angezeigt wird"
+msgstr "Ob die Beziehung jeder Person zur zentralen Person angezeigt wird"
 
 #: ../gramps/plugins/graph/gvrelgraph.py:1043
 msgid "Whether to include thumbnails of people."
@@ -28659,7 +28656,7 @@ msgstr ""
 
 #: ../gramps/plugins/importer/import.gpr.py:114
 msgid "Gramps XML Family Tree"
-msgstr "Gramps-XML Stammbaum"
+msgstr "Gramps-XML-Stammbaum"
 
 #: ../gramps/plugins/importer/import.gpr.py:116
 msgid ""
@@ -28799,19 +28796,19 @@ msgstr "Taufe Quelle"
 
 #: ../gramps/plugins/importer/importcsv.py:267
 msgid "burial place"
-msgstr "Beerdigungsort"
+msgstr "Begräbnisort"
 
 #: ../gramps/plugins/importer/importcsv.py:271
 msgid "burial place id"
-msgstr "Beerdigungsort-ID"
+msgstr "Begräbnisort-ID"
 
 #: ../gramps/plugins/importer/importcsv.py:275
 msgid "burial date"
-msgstr "Beerdigungsdatum"
+msgstr "Begräbnisdatum"
 
 #: ../gramps/plugins/importer/importcsv.py:276
 msgid "burial source"
-msgstr "Beerdigungsquelle"
+msgstr "Begräbnisquelle"
 
 #: ../gramps/plugins/importer/importcsv.py:281
 msgid "death place"
@@ -28847,7 +28844,7 @@ msgstr "Beruf Beschreibung"
 
 #: ../gramps/plugins/importer/importcsv.py:312
 msgid "occupationdate"
-msgstr "barufdatum"
+msgstr "berufdatum"
 
 #: ../gramps/plugins/importer/importcsv.py:313
 msgid "Occupation date"
@@ -29126,7 +29123,7 @@ msgstr "HLT-Familienlink"
 #: ../gramps/plugins/importer/importgeneweb.py:125
 #: ../gramps/plugins/lib/libgedcom.py:747
 msgid "Funeral"
-msgstr "Beerdigung"
+msgstr "Trauerfeier"
 
 #: ../gramps/plugins/importer/importgeneweb.py:127
 msgid "Hospitalisation"
@@ -29138,7 +29135,7 @@ msgstr "Krankheit"
 
 #: ../gramps/plugins/importer/importgeneweb.py:130
 msgid "List Passenger"
-msgstr "Liste Passagier"
+msgstr "Passagierliste"
 
 #: ../gramps/plugins/importer/importgeneweb.py:131
 msgid "Military Distinction"
@@ -29166,7 +29163,7 @@ msgstr "Keine Erwähnung"
 
 #: ../gramps/plugins/importer/importgeneweb.py:156
 msgid "Separated"
-msgstr "Geschieden"
+msgstr "Getrennt"
 
 #: ../gramps/plugins/importer/importgeneweb.py:221
 msgid "GeneWeb import"
@@ -29214,8 +29211,8 @@ msgid ""
 "'Replace substring in the path' to set correct paths in your media objects."
 msgstr ""
 "Der Medienbasispfad dieses Stammbaums wurde auf %s gesetzt. Überlege, einen "
-"einfacheren Pfad zu nehmen. Ändere ihn in den Einstellungen, während du "
-"Medienobjekte an die neue Position verschiebst und benutze das "
+"einfacheren Pfad zu nehmen. Ändere ihn in den Einstellungen, nachdem du die "
+"Mediendateien an die neue Position verschoben hast, und benutze das "
 "Medienverwaltungswerkzeug mit der Option 'Teilzeichenfolge im Pfad "
 "ersetzen', um die korrekten Pfade in deinen Medienobjekten zu setzen."
 
@@ -29234,11 +29231,11 @@ msgid ""
 "tool, option 'Replace substring in the path' to set correct paths in your "
 "media objects."
 msgstr ""
-"Der importierte Familienbaum hat bereits einen Medienbasispfad: "
-"%(orig_path)s. Die importierten Medienobjekte sind aber relativ zum Pfad "
-"%(path)s. Du kannst den Medienpfad in den Einstellungen ändern oder die "
-"importierten Dateien in den bestehenden Medienbasispfad umzuwandeln. Um das "
-"zu tun, verschiebe deine Mediendateien zur neuen Position und verwende im "
+"Der Stammbaum, in den du importiert hast, hat bereits einen Medienbasispfad: "
+"%(orig_path)s. Die importierten Medienobjekte sind aber relativ zum Pfad %"
+"(path)s. Du kannst den Medienpfad in den Einstellungen ändern oder die "
+"importierten Dateien in den bestehenden Medienbasispfad umwandeln. Um das zu "
+"tun, verschiebe deine Mediendateien zur neuen Position und verwende im "
 "Werkzeug Medienverwaltung die Option \"Teilzeichenfolge im Pfad ersetzen\", "
 "um die korrekten Pfade in deinen Medienobjekten festzulegen."
 
@@ -29263,10 +29260,10 @@ msgstr ""
 "Die Datenbankversion wird von dieser Gramps-Version nicht unterstützt. Du "
 "solltest eine alte Version von Gramps 3.0.x verwenden und deine Datenbank in "
 "diese importieren. Dann solltest du deine Daten nach Gramps-XML exportieren. "
-"Dann solltest du auf die neuste Version von Gramps aktualisieren (zum "
+"Dann solltest du auf die neueste Version von Gramps aktualisieren (zum "
 "Beispiel auf diese Version), eine neue leere Datenbank erstellen und die "
-"Gramps-XML-Datei in diese importieren. Bitte schaue auch hier nach: "
-"%(gramps_wiki_migrate_two_to_three_url)s"
+"Gramps-XML-Datei in diese importieren. Bitte schaue auch hier nach: %"
+"(gramps_wiki_migrate_two_to_three_url)s"
 
 #: ../gramps/plugins/importer/importprogen.glade:44
 msgid "_Ok"
@@ -29814,7 +29811,7 @@ msgstr "Alte XML-Datei"
 #: ../gramps/plugins/importer/importxml.py:2935
 #, python-format
 msgid "Witness name: %s"
-msgstr "Namen des Zeugen: %s"
+msgstr "Name des Zeugen: %s"
 
 #: ../gramps/plugins/importer/importxml.py:1444
 msgid "Any event reference must have a 'hlink' attribute."
@@ -29897,7 +29894,7 @@ msgstr ""
 
 #: ../gramps/plugins/lib/libgedcom.py:740
 msgid "Common Law Marriage"
-msgstr "Eingetragene Partnerschaft"
+msgstr "Lebensgemeinschaft"
 
 #: ../gramps/plugins/lib/libgedcom.py:741
 #: ../gramps/plugins/tool/dateparserdisplaytest.py:326
@@ -29944,7 +29941,7 @@ msgstr "Namenspatron"
 
 #: ../gramps/plugins/lib/libgedcom.py:753
 msgid "Ordinance"
-msgstr "Ordination"
+msgstr "Verordnung"
 
 #: ../gramps/plugins/lib/libgedcom.py:755
 msgid "Separation"
@@ -29995,7 +29992,7 @@ msgstr "Die Zeile wurde ignoriert, da sie nicht verstanden wurde"
 
 #: ../gramps/plugins/lib/libgedcom.py:3498
 msgid "Tag recognized but not supported"
-msgstr "Markierung erkannt, aber nicht unterstützt"
+msgstr "Tag erkannt, aber nicht unterstützt"
 
 #: ../gramps/plugins/lib/libgedcom.py:3534
 msgid "Skipped subordinate line"
@@ -30057,7 +30054,7 @@ msgid ""
 "referenced by note %(unknown)s.\n"
 msgstr ""
 "\n"
-"Die importierte Datei war nicht in sich abgeschlossen\n"
+"Die importierte Datei war nicht in sich abgeschlossen.\n"
 "Um dies zu korrigieren, wurden %(new)d Objekte erstellt und\n"
 "ihre klassifizierenden Attribute wurden auf 'Unbekannt'\n"
 "gesetzt. Wo es möglich ist, werden diese 'Unbekannt'-Objekte\n"
@@ -30083,7 +30080,7 @@ msgstr "GEDCOM Daten"
 
 #: ../gramps/plugins/lib/libgedcom.py:4046
 msgid "Unknown tag"
-msgstr "Unbekannte Markierung"
+msgstr "Unbekanntes Tag"
 
 #: ../gramps/plugins/lib/libgedcom.py:4048
 #: ../gramps/plugins/lib/libgedcom.py:4062
@@ -30095,7 +30092,7 @@ msgstr "Oberste Ebene"
 #: ../gramps/plugins/lib/libgedcom.py:4162
 #, python-format
 msgid "INDI (individual) Gramps ID %s"
-msgstr "INDI (Individium) Gramps-ID %s"
+msgstr "INDI (Individuum) Gramps-ID %s"
 
 #: ../gramps/plugins/lib/libgedcom.py:4289
 msgid "Empty Alias <NAME PERSONAL> ignored"
@@ -30125,7 +30122,7 @@ msgstr "Medienart"
 #: ../gramps/plugins/lib/libgedcom.py:6041
 #: ../gramps/plugins/lib/libgedcom.py:7331
 msgid "Multiple FILE in a single OBJE ignored"
-msgstr "Mehrere FILE in einem einzelnen OBJ ignoriert"
+msgstr "Mehrere FILE in einem einzelnen OBJE ignoriert"
 
 #: ../gramps/plugins/lib/libgedcom.py:6182
 msgid "A second PLAC ignored"
@@ -30146,7 +30143,7 @@ msgstr "Warn: ADDR überschrieben"
 
 #: ../gramps/plugins/lib/libgedcom.py:6901
 msgid "Citation Justification"
-msgstr "Fundstelle Begründung"
+msgstr "Fundstellenbegründung"
 
 #: ../gramps/plugins/lib/libgedcom.py:6939
 msgid "REFN ignored"
@@ -30200,7 +30197,7 @@ msgstr "Versionsnummer des Programms"
 #: ../gramps/plugins/lib/libgedcom.py:7850
 #, python-format
 msgid "Business that produced the product: %s"
-msgstr "Firma die das Produkt herstellt: %s"
+msgstr "Firma, die das Produkt herstellt: %s"
 
 #: ../gramps/plugins/lib/libgedcom.py:7871
 msgid "Name of source data"
@@ -30225,7 +30222,7 @@ msgstr "Kennung des Einreichungseintrags"
 
 #: ../gramps/plugins/lib/libgedcom.py:7970
 msgid "Language of GEDCOM text"
-msgstr "Sprache des GEDCOM Text"
+msgstr "Sprache des GEDCOM-Textes"
 
 #: ../gramps/plugins/lib/libgedcom.py:7993
 #, python-format
@@ -30308,7 +30305,7 @@ msgstr "Einreichung: Generationen der Nachkommen"
 
 #: ../gramps/plugins/lib/libgedcom.py:8284
 msgid "Submission: Ordinance process flag"
-msgstr "Einreichung: Ordinance process flag"
+msgstr "Einreichung: Kennzeichen für Verordnungsbearbeitung"
 
 #: ../gramps/plugins/lib/libgedcom.py:8545
 msgid "Invalid temple code"
@@ -30364,7 +30361,7 @@ msgstr ""
 
 #: ../gramps/plugins/lib/libhtmlconst.py:113
 msgid "No copyright notice"
-msgstr "Keine Copyright Notiz"
+msgstr "Kein Copyright-Hinweis"
 
 #: ../gramps/plugins/lib/libmetadata.py:79
 #: ../gramps/plugins/lib/libmetadata.py:119
@@ -30690,8 +30687,8 @@ msgid ""
 "%(unknown_gender_name)s died on %(death_date)s in %(death_place)s at the age "
 "of %(age)s."
 msgstr ""
-"%(unknown_gender_name)s starb am %(death_date)s in %(death_place)s im Alter "
-"von %(age)s Jahren."
+"%(unknown_gender_name)s starb am %(death_date)s in %(death_place)s und wurde "
+"%(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:231
 #, python-format
@@ -30704,8 +30701,8 @@ msgid ""
 "%(male_name)s died on %(death_date)s in %(death_place)s at the age of "
 "%(age)s."
 msgstr ""
-"%(male_name)s starb am %(death_date)s in %(death_place)s im Alter von "
-"%(age)s Jahren."
+"%(male_name)s starb am %(death_date)s in %(death_place)s und wurde %(age)s "
+"alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:237
 #, python-format
@@ -30718,8 +30715,8 @@ msgid ""
 "%(female_name)s died on %(death_date)s in %(death_place)s at the age of "
 "%(age)s."
 msgstr ""
-"%(female_name)s starb am %(death_date)s in %(death_place)s im Alter von "
-"%(age)s Jahren."
+"%(female_name)s starb am %(death_date)s in %(death_place)s und wurde %(age)s "
+"alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:245
 #, python-format
@@ -30731,8 +30728,7 @@ msgstr "Diese Person starb am %(death_date)s in %(death_place)s."
 msgid ""
 "This person died on %(death_date)s in %(death_place)s at the age of %(age)s."
 msgstr ""
-"Die Person starb am %(death_date)s in %(death_place)s im Alter von %(age)s "
-"Jahren."
+"Die Person starb am %(death_date)s in %(death_place)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:251
 #, python-format
@@ -30742,8 +30738,7 @@ msgstr "Er starb am %(death_date)s in %(death_place)s."
 #: ../gramps/plugins/lib/libnarrate.py:252
 #, python-format
 msgid "He died on %(death_date)s in %(death_place)s at the age of %(age)s."
-msgstr ""
-"Er starb am %(death_date)s in %(death_place)s im Alter von %(age)s Jahren."
+msgstr "Er starb am %(death_date)s in %(death_place)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:255
 #, python-format
@@ -30753,8 +30748,7 @@ msgstr "Sie starb am %(death_date)s in %(death_place)s."
 #: ../gramps/plugins/lib/libnarrate.py:256
 #, python-format
 msgid "She died on %(death_date)s in %(death_place)s at the age of %(age)s."
-msgstr ""
-"Sie starb am %(death_date)s in %(death_place)s im Alter von %(age)s Jahren."
+msgstr "Sie starb am %(death_date)s in %(death_place)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:260
 #: ../gramps/plugins/lib/libnarrate.py:303
@@ -30766,12 +30760,12 @@ msgstr "Starb %(death_date)s in %(death_place)s."
 #: ../gramps/plugins/lib/libnarrate.py:304
 #, python-format
 msgid "Died %(death_date)s in %(death_place)s (%(age)s)."
-msgstr "Starb %(death_date)s in %(death_place)s (mit %(age)s) Jahren."
+msgstr "Starb %(death_date)s in %(death_place)s (%(age)s)."
 
 #: ../gramps/plugins/lib/libnarrate.py:268
 #, python-format
 msgid "%(unknown_gender_name)s died %(death_date)s in %(death_place)s."
-msgstr "%(unknown_gender_name)s starb am %(death_date)s in %(death_place)s."
+msgstr "%(unknown_gender_name)s starb %(death_date)s in %(death_place)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:270
 #, python-format
@@ -30779,69 +30773,65 @@ msgid ""
 "%(unknown_gender_name)s died %(death_date)s in %(death_place)s at the age of "
 "%(age)s."
 msgstr ""
-"%(unknown_gender_name)s starb %(death_date)s in %(death_place)s im Alter von "
-"%(age)s Jahren."
+"%(unknown_gender_name)s starb %(death_date)s in %(death_place)s und wurde %"
+"(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:274
 #, python-format
 msgid "%(male_name)s died %(death_date)s in %(death_place)s."
-msgstr "%(male_name)s starb am %(death_date)s in %(death_place)s."
+msgstr "%(male_name)s starb %(death_date)s in %(death_place)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:276
 #, python-format
 msgid ""
 "%(male_name)s died %(death_date)s in %(death_place)s at the age of %(age)s."
 msgstr ""
-"%(male_name)s starb %(death_date)s in %(death_place)s im Alter von %(age)s "
-"Jahren."
+"%(male_name)s starb %(death_date)s in %(death_place)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:280
 #, python-format
 msgid "%(female_name)s died %(death_date)s in %(death_place)s."
-msgstr "%(female_name)s starb am %(death_date)s in %(death_place)s."
+msgstr "%(female_name)s starb %(death_date)s in %(death_place)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:282
 #, python-format
 msgid ""
 "%(female_name)s died %(death_date)s in %(death_place)s at the age of %(age)s."
 msgstr ""
-"%(female_name)s starb %(death_date)s in %(death_place)s im Alter von %(age)s "
-"Jahren."
+"%(female_name)s starb %(death_date)s in %(death_place)s und wurde %(age)s "
+"alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:288
 #, python-format
 msgid "This person died %(death_date)s in %(death_place)s."
-msgstr "Diese Person starb am %(death_date)s in %(death_place)s."
+msgstr "Diese Person starb %(death_date)s in %(death_place)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:290
 #, python-format
 msgid ""
 "This person died %(death_date)s in %(death_place)s at the age of %(age)s."
 msgstr ""
-"Diese Person starb %(death_date)s in %(death_place)s im Alter von %(age)s "
-"Jahren."
+"Diese Person starb %(death_date)s in %(death_place)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:294
 #, python-format
 msgid "He died %(death_date)s in %(death_place)s."
-msgstr "Er starb am %(death_date)s in %(death_place)s."
+msgstr "Er starb %(death_date)s in %(death_place)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:295
 #, python-format
 msgid "He died %(death_date)s in %(death_place)s at the age of %(age)s."
-msgstr ""
-"Er starb %(death_date)s in %(death_place)s im Alter von %(age)s Jahren."
+msgstr "Er starb %(death_date)s in %(death_place)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:298
 #, python-format
 msgid "She died %(death_date)s in %(death_place)s."
-msgstr "Sie starb am %(death_date)s in %(death_place)s."
+msgstr "Sie starb %(death_date)s in %(death_place)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:299
 #, python-format
 msgid "She died %(death_date)s in %(death_place)s at the age of %(age)s."
-msgstr ""
-"Sie starb %(death_date)s in %(death_place)s im Alter von %(age)s Jahren."
+msgstr "Sie starb %(death_date)s in %(death_place)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:311
 #, python-format
@@ -30851,8 +30841,7 @@ msgstr "%(unknown_gender_name)s starb am %(death_date)s."
 #: ../gramps/plugins/lib/libnarrate.py:312
 #, python-format
 msgid "%(unknown_gender_name)s died on %(death_date)s at the age of %(age)s."
-msgstr ""
-"%(unknown_gender_name)s starb am %(death_date)s im Alter von %(age)s Jahren."
+msgstr "%(unknown_gender_name)s starb am %(death_date)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:315
 #, python-format
@@ -30862,7 +30851,7 @@ msgstr "%(male_name)s starb am %(death_date)s."
 #: ../gramps/plugins/lib/libnarrate.py:316
 #, python-format
 msgid "%(male_name)s died on %(death_date)s at the age of %(age)s."
-msgstr "%(male_name)s starb am %(death_date)s im Alter von %(age)s Jahren."
+msgstr "%(male_name)s starb am %(death_date)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:319
 #, python-format
@@ -30872,7 +30861,7 @@ msgstr "%(female_name)s starb am %(death_date)s."
 #: ../gramps/plugins/lib/libnarrate.py:320
 #, python-format
 msgid "%(female_name)s died on %(death_date)s at the age of %(age)s."
-msgstr "%(female_name)s starb am %(death_date)s im Alter von %(age)s Jahren."
+msgstr "%(female_name)s starb am %(death_date)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:325
 #, python-format
@@ -30882,7 +30871,7 @@ msgstr "Die Person starb am %(death_date)s."
 #: ../gramps/plugins/lib/libnarrate.py:326
 #, python-format
 msgid "This person died on %(death_date)s at the age of %(age)s."
-msgstr "Diese Person starb am %(death_date)s im Alter von %(age)s Jahren."
+msgstr "Diese Person starb am %(death_date)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:329
 #, python-format
@@ -30892,7 +30881,7 @@ msgstr "Er starb am %(death_date)s."
 #: ../gramps/plugins/lib/libnarrate.py:330
 #, python-format
 msgid "He died on %(death_date)s at the age of %(age)s."
-msgstr "Er starb am %(death_date)s im Alter von %(age)s Jahren."
+msgstr "Er starb am %(death_date)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:333
 #, python-format
@@ -30902,7 +30891,7 @@ msgstr "Sie starb am %(death_date)s."
 #: ../gramps/plugins/lib/libnarrate.py:334
 #, python-format
 msgid "She died on %(death_date)s at the age of %(age)s."
-msgstr "Sie starb am %(death_date)s im Alter von %(age)s Jahren."
+msgstr "Sie starb am %(death_date)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:338
 #: ../gramps/plugins/lib/libnarrate.py:373
@@ -30916,38 +30905,37 @@ msgstr "Starb %(death_date)s."
 #: ../gramps/plugins/lib/libnarrate.py:374
 #, python-format
 msgid "Died %(death_date)s (%(age)s)."
-msgstr "Starb %(death_date)s (mit %(age)s)."
+msgstr "Starb %(death_date)s (%(age)s)."
 
 #: ../gramps/plugins/lib/libnarrate.py:346
 #, python-format
 msgid "%(unknown_gender_name)s died %(death_date)s."
-msgstr "%(unknown_gender_name)s starb am %(death_date)s."
+msgstr "%(unknown_gender_name)s starb %(death_date)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:347
 #, python-format
 msgid "%(unknown_gender_name)s died %(death_date)s at the age of %(age)s."
-msgstr ""
-"%(unknown_gender_name)s starb %(death_date)s im Alter von %(age)s Jahren."
+msgstr "%(unknown_gender_name)s starb %(death_date)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:350
 #, python-format
 msgid "%(male_name)s died %(death_date)s."
-msgstr "%(male_name)s starb am %(death_date)s."
+msgstr "%(male_name)s starb %(death_date)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:351
 #, python-format
 msgid "%(male_name)s died %(death_date)s at the age of %(age)s."
-msgstr "%(male_name)s starb %(death_date)s im Alter von %(age)s Jahren."
+msgstr "%(male_name)s starb %(death_date)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:354
 #, python-format
 msgid "%(female_name)s died %(death_date)s."
-msgstr "%(female_name)s starb am %(death_date)s."
+msgstr "%(female_name)s starb %(death_date)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:355
 #, python-format
 msgid "%(female_name)s died %(death_date)s at the age of %(age)s."
-msgstr "%(female_name)s starb %(death_date)s im Alter von %(age)s Jahren."
+msgstr "%(female_name)s starb %(death_date)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:360
 #, python-format
@@ -30957,27 +30945,27 @@ msgstr "Die Person starb %(death_date)s."
 #: ../gramps/plugins/lib/libnarrate.py:361
 #, python-format
 msgid "This person died %(death_date)s at the age of %(age)s."
-msgstr "Diese Person starb %(death_date)s im Alter von %(age)s Jahren."
+msgstr "Diese Person starb %(death_date)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:364
 #, python-format
 msgid "He died %(death_date)s."
-msgstr "Er starb am %(death_date)s."
+msgstr "Er starb %(death_date)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:365
 #, python-format
 msgid "He died %(death_date)s at the age of %(age)s."
-msgstr "Er starb %(death_date)s im Alter von %(age)s Jahren."
+msgstr "Er starb %(death_date)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:368
 #, python-format
 msgid "She died %(death_date)s."
-msgstr "Sie starb am %(death_date)s."
+msgstr "Sie starb %(death_date)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:369
 #, python-format
 msgid "She died %(death_date)s at the age of %(age)s."
-msgstr "Sie starb %(death_date)s im Alter von %(age)s Jahren."
+msgstr "Sie starb %(death_date)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:381
 #, python-format
@@ -30990,8 +30978,8 @@ msgid ""
 "%(unknown_gender_name)s died in %(month_year)s in %(death_place)s at the age "
 "of %(age)s."
 msgstr ""
-"%(unknown_gender_name)s starb im %(month_year)s in %(death_place)s im Alter "
-"von %(age)s Jahren."
+"%(unknown_gender_name)s starb im %(month_year)s in %(death_place)s und wurde "
+"%(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:387
 #, python-format
@@ -31004,8 +30992,8 @@ msgid ""
 "%(male_name)s died in %(month_year)s in %(death_place)s at the age of "
 "%(age)s."
 msgstr ""
-"%(male_name)s starb im %(month_year)s in %(death_place)s im Alter von "
-"%(age)s Jahren."
+"%(male_name)s starb im %(month_year)s in %(death_place)s und wurde %(age)s "
+"alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:393
 #, python-format
@@ -31018,8 +31006,8 @@ msgid ""
 "%(female_name)s died in %(month_year)s in %(death_place)s at the age of "
 "%(age)s."
 msgstr ""
-"%(female_name)s starb im %(month_year)s in %(death_place)s im Alter von "
-"%(age)s Jahren."
+"%(female_name)s starb im %(month_year)s in %(death_place)s und wurde %(age)s "
+"alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:401
 #, python-format
@@ -31031,8 +31019,7 @@ msgstr "Diese Person starb im %(month_year)s in %(death_place)s."
 msgid ""
 "This person died in %(month_year)s in %(death_place)s at the age of %(age)s."
 msgstr ""
-"Die Person starb im %(month_year)s in %(death_place)s im Alter von %(age)s "
-"Jahren."
+"Die Person starb im %(month_year)s in %(death_place)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:407
 #, python-format
@@ -31042,8 +31029,7 @@ msgstr "Er starb im %(month_year)s in %(death_place)s."
 #: ../gramps/plugins/lib/libnarrate.py:408
 #, python-format
 msgid "He died in %(month_year)s in %(death_place)s at the age of %(age)s."
-msgstr ""
-"Er starb im %(month_year)s in %(death_place)s im Alter von %(age)s Jahren."
+msgstr "Er starb im %(month_year)s in %(death_place)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:411
 #, python-format
@@ -31053,8 +31039,7 @@ msgstr "Sie starb im %(month_year)s in %(death_place)s."
 #: ../gramps/plugins/lib/libnarrate.py:412
 #, python-format
 msgid "She died in %(month_year)s in %(death_place)s at the age of %(age)s."
-msgstr ""
-"Sie starb im %(month_year)s in %(death_place)s im Alter von %(age)s Jahren."
+msgstr "Sie starb im %(month_year)s in %(death_place)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:416
 #, python-format
@@ -31064,7 +31049,7 @@ msgstr "Starb im %(month_year)s in %(death_place)s."
 #: ../gramps/plugins/lib/libnarrate.py:417
 #, python-format
 msgid "Died %(month_year)s in %(death_place)s (%(age)s)."
-msgstr "Starb im %(month_year)s in %(death_place)s (mit %(age)s)."
+msgstr "Starb im %(month_year)s in %(death_place)s (%(age)s)."
 
 #: ../gramps/plugins/lib/libnarrate.py:424
 #, python-format
@@ -31074,8 +31059,7 @@ msgstr "%(unknown_gender_name)s starb im %(month_year)s."
 #: ../gramps/plugins/lib/libnarrate.py:425
 #, python-format
 msgid "%(unknown_gender_name)s died in %(month_year)s at the age of %(age)s."
-msgstr ""
-"%(unknown_gender_name)s starb im %(month_year)s im Alter von %(age)s Jahren."
+msgstr "%(unknown_gender_name)s starb im %(month_year)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:428
 #, python-format
@@ -31085,7 +31069,7 @@ msgstr "%(male_name)s starb im %(month_year)s."
 #: ../gramps/plugins/lib/libnarrate.py:429
 #, python-format
 msgid "%(male_name)s died in %(month_year)s at the age of %(age)s."
-msgstr "%(male_name)s starb im %(month_year)s im Alter von %(age)s Jahren."
+msgstr "%(male_name)s starb im %(month_year)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:432
 #, python-format
@@ -31095,7 +31079,7 @@ msgstr "%(female_name)s starb im %(month_year)s."
 #: ../gramps/plugins/lib/libnarrate.py:433
 #, python-format
 msgid "%(female_name)s died in %(month_year)s at the age of %(age)s."
-msgstr "%(female_name)s starb im %(month_year)s im Alter von %(age)s Jahren."
+msgstr "%(female_name)s starb im %(month_year)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:438
 #, python-format
@@ -31105,7 +31089,7 @@ msgstr "Die Person starb im %(month_year)s."
 #: ../gramps/plugins/lib/libnarrate.py:439
 #, python-format
 msgid "This person died in %(month_year)s at the age of %(age)s."
-msgstr "Diese Person starb im %(month_year)s im Alter von %(age)s Jahren."
+msgstr "Diese Person starb im %(month_year)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:442
 #, python-format
@@ -31115,7 +31099,7 @@ msgstr "Er starb im %(month_year)s."
 #: ../gramps/plugins/lib/libnarrate.py:443
 #, python-format
 msgid "He died in %(month_year)s at the age of %(age)s."
-msgstr "Er starb im %(month_year)s im Alter von %(age)s Jahren."
+msgstr "Er starb im %(month_year)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:446
 #, python-format
@@ -31125,7 +31109,7 @@ msgstr "Sie starb im %(month_year)s."
 #: ../gramps/plugins/lib/libnarrate.py:447
 #, python-format
 msgid "She died in %(month_year)s at the age of %(age)s."
-msgstr "Sie starb im %(month_year)s im Alter von %(age)s Jahren."
+msgstr "Sie starb im %(month_year)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:451
 #, python-format
@@ -31135,7 +31119,7 @@ msgstr "Starb im %(month_year)s."
 #: ../gramps/plugins/lib/libnarrate.py:452
 #, python-format
 msgid "Died %(month_year)s (%(age)s)."
-msgstr "Starb im %(month_year)s (mit %(age)s)."
+msgstr "Starb im %(month_year)s (%(age)s)."
 
 #: ../gramps/plugins/lib/libnarrate.py:459
 #, python-format
@@ -31145,8 +31129,7 @@ msgstr "%(unknown_gender_name)s starb in %(death_place)s."
 #: ../gramps/plugins/lib/libnarrate.py:460
 #, python-format
 msgid "%(unknown_gender_name)s died in %(death_place)s at the age of %(age)s."
-msgstr ""
-"%(unknown_gender_name)s starb in %(death_place)s im Alter von %(age)s Jahren."
+msgstr "%(unknown_gender_name)s starb in %(death_place)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:463
 #, python-format
@@ -31156,7 +31139,7 @@ msgstr "%(male_name)s starb in %(death_place)s."
 #: ../gramps/plugins/lib/libnarrate.py:464
 #, python-format
 msgid "%(male_name)s died in %(death_place)s at the age of %(age)s."
-msgstr "%(male_name)s starb in %(death_place)s im Alter von %(age)s Jahren."
+msgstr "%(male_name)s starb in %(death_place)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:467
 #, python-format
@@ -31166,7 +31149,7 @@ msgstr "%(female_name)s starb in %(death_place)s."
 #: ../gramps/plugins/lib/libnarrate.py:468
 #, python-format
 msgid "%(female_name)s died in %(death_place)s at the age of %(age)s."
-msgstr "%(female_name)s starb in %(death_place)s im Alter von %(age)s Jahren."
+msgstr "%(female_name)s starb in %(death_place)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:473
 #, python-format
@@ -31176,7 +31159,7 @@ msgstr "Die Person starb in %(death_place)s."
 #: ../gramps/plugins/lib/libnarrate.py:474
 #, python-format
 msgid "This person died in %(death_place)s at the age of %(age)s."
-msgstr "Diese Person starb in %(death_place)s im Alter von %(age)s Jahren."
+msgstr "Diese Person starb in %(death_place)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:477
 #, python-format
@@ -31186,7 +31169,7 @@ msgstr "Er starb in %(death_place)s."
 #: ../gramps/plugins/lib/libnarrate.py:478
 #, python-format
 msgid "He died in %(death_place)s at the age of %(age)s."
-msgstr "Er starb in %(death_place)s im Alter von %(age)s Jahren."
+msgstr "Er starb in %(death_place)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:481
 #, python-format
@@ -31196,7 +31179,7 @@ msgstr "Sie starb in %(death_place)s."
 #: ../gramps/plugins/lib/libnarrate.py:482
 #, python-format
 msgid "She died in %(death_place)s at the age of %(age)s."
-msgstr "Sie starb in %(death_place)s im Alter von %(age)s Jahren."
+msgstr "Sie starb in %(death_place)s und wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:486
 #, python-format
@@ -31206,42 +31189,42 @@ msgstr "Starb in %(death_place)s."
 #: ../gramps/plugins/lib/libnarrate.py:487
 #, python-format
 msgid "Died in %(death_place)s (%(age)s)."
-msgstr "Starb in %(death_place)s (mit %(age)s)."
+msgstr "Starb in %(death_place)s (%(age)s)."
 
 #: ../gramps/plugins/lib/libnarrate.py:495
 #, python-format
 msgid "%(unknown_gender_name)s died at the age of %(age)s."
-msgstr "%(unknown_gender_name)s starb im Alter von %(age)s Jahren."
+msgstr "%(unknown_gender_name)s wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:499
 #, python-format
 msgid "%(male_name)s died at the age of %(age)s."
-msgstr "%(male_name)s starb im Alter von %(age)s Jahren."
+msgstr "%(male_name)s wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:503
 #, python-format
 msgid "%(female_name)s died at the age of %(age)s."
-msgstr "%(female_name)s starb im Alter von %(age)s Jahren."
+msgstr "%(female_name)s wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:509
 #, python-format
 msgid "This person died at the age of %(age)s."
-msgstr "Diese Person starb im Alter von %(age)s Jahren."
+msgstr "Diese Person wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:513
 #, python-format
 msgid "He died at the age of %(age)s."
-msgstr "Er starb im Alter von %(age)s Jahren."
+msgstr "Er wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:517
 #, python-format
 msgid "She died at the age of %(age)s."
-msgstr "Sie starb im Alter von %(age)s Jahren."
+msgstr "Sie wurde %(age)s alt."
 
 #: ../gramps/plugins/lib/libnarrate.py:522
 #, python-format
 msgid "Died (%(age)s)."
-msgstr "Starb (mit %(age)s)."
+msgstr "Starb (%(age)s)."
 
 #: ../gramps/plugins/lib/libnarrate.py:534
 #, python-format
@@ -31560,7 +31543,7 @@ msgstr "Diese Person wurde begraben%(endnotes)s."
 #: ../gramps/plugins/lib/libnarrate.py:674
 #, python-format
 msgid "Buried%(endnotes)s."
-msgstr "Begraben %(endnotes)s."
+msgstr "Begraben%(endnotes)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:684
 #, python-format
@@ -31888,7 +31871,7 @@ msgstr "Diese Person wurde getauft%(endnotes)s."
 #: ../gramps/plugins/lib/libnarrate.py:830
 #, python-format
 msgid "Baptized%(endnotes)s."
-msgstr "Getauft %(endnotes)s."
+msgstr "Getauft%(endnotes)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:841
 #, python-format
@@ -32488,7 +32471,7 @@ msgstr ""
 #: ../gramps/plugins/lib/libnarrate.py:1127
 #, python-format
 msgid "He married %(spouse)s in %(partial_date)s in %(place)s%(endnotes)s."
-msgstr "Er heiratete %(spouse)s im%(partial_date)s in %(place)s%(endnotes)s."
+msgstr "Er heiratete %(spouse)s im %(partial_date)s in %(place)s%(endnotes)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:1128
 #, python-format
@@ -32624,7 +32607,7 @@ msgstr "Diese Person heiratete %(spouse)s am %(full_date)s%(endnotes)s."
 #: ../gramps/plugins/lib/libnarrate.py:1176
 #, python-format
 msgid "This person married %(spouse)s %(modified_date)s%(endnotes)s."
-msgstr "Diese Person heiratete%(spouse)s %(modified_date)s%(endnotes)s."
+msgstr "Diese Person heiratete %(spouse)s %(modified_date)s%(endnotes)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:1179
 #, python-format
@@ -32654,7 +32637,7 @@ msgstr "Sie heiratete %(spouse)s am %(full_date)s%(endnotes)s."
 #: ../gramps/plugins/lib/libnarrate.py:1186
 #, python-format
 msgid "She married %(spouse)s %(modified_date)s%(endnotes)s."
-msgstr "Sie heiratete%(spouse)s %(modified_date)s%(endnotes)s."
+msgstr "Sie heiratete %(spouse)s %(modified_date)s%(endnotes)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:1189
 #, python-format
@@ -32845,8 +32828,8 @@ msgid ""
 "He had an unmarried relationship with %(spouse)s in %(partial_date)s in "
 "%(place)s%(endnotes)s."
 msgstr ""
-"Er hatte eine uneheliche Beziehung mit %(spouse)s im%(partial_date)s in "
-"%(place)s%(endnotes)s."
+"Er hatte eine uneheliche Beziehung mit %(spouse)s im %(partial_date)s in %"
+"(place)s%(endnotes)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:1268
 #, python-format
@@ -32947,8 +32930,8 @@ msgid ""
 "This person also had an unmarried relationship with %(spouse)s "
 "%(modified_date)s in %(place)s%(endnotes)s."
 msgstr ""
-"Diese Person hatte auch eine uneheliche Beziehung mit%(spouse)s "
-"%(modified_date)s in %(place)s%(endnotes)s."
+"Diese Person hatte auch eine uneheliche Beziehung mit %(spouse)s %"
+"(modified_date)s in %(place)s%(endnotes)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:1312
 #, python-format
@@ -33028,8 +33011,8 @@ msgid ""
 "This person had an unmarried relationship with %(spouse)s "
 "%(modified_date)s%(endnotes)s."
 msgstr ""
-"Diese Person hatte eine uneheliche Beziehung mit%(spouse)s "
-"%(modified_date)s%(endnotes)s."
+"Diese Person hatte eine uneheliche Beziehung mit %(spouse)s %(modified_date)"
+"s%(endnotes)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:1359
 #, python-format
@@ -33037,8 +33020,8 @@ msgid ""
 "He had an unmarried relationship with %(spouse)s in "
 "%(partial_date)s%(endnotes)s."
 msgstr ""
-"Er hatte eine uneheliche Beziehung mit%(spouse)s im "
-"%(partial_date)s%(endnotes)s."
+"Er hatte eine uneheliche Beziehung mit %(spouse)s im %(partial_date)s%"
+"(endnotes)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:1362
 #, python-format
@@ -33046,8 +33029,8 @@ msgid ""
 "He had an unmarried relationship with %(spouse)s on "
 "%(full_date)s%(endnotes)s."
 msgstr ""
-"Er hatte eine uneheliche Beziehung mit%(spouse)s am "
-"%(full_date)s%(endnotes)s."
+"Er hatte eine uneheliche Beziehung mit %(spouse)s am %(full_date)s%(endnotes)"
+"s."
 
 #: ../gramps/plugins/lib/libnarrate.py:1365
 #, python-format
@@ -33055,8 +33038,8 @@ msgid ""
 "He had an unmarried relationship with %(spouse)s "
 "%(modified_date)s%(endnotes)s."
 msgstr ""
-"Er hatte eine uneheliche Beziehung mit%(spouse)s "
-"%(modified_date)s%(endnotes)s."
+"Er hatte eine uneheliche Beziehung mit %(spouse)s %(modified_date)s%"
+"(endnotes)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:1370
 #, python-format
@@ -33124,8 +33107,8 @@ msgid ""
 "This person also had an unmarried relationship with %(spouse)s "
 "%(modified_date)s%(endnotes)s."
 msgstr ""
-"Diese Person hatte auch eine uneheliche Beziehung mit%(spouse)s "
-"%(modified_date)s%(endnotes)s."
+"Diese Person hatte auch eine uneheliche Beziehung mit %(spouse)s %"
+"(modified_date)s%(endnotes)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:1400
 #, python-format
@@ -33151,8 +33134,8 @@ msgid ""
 "He also had an unmarried relationship with %(spouse)s "
 "%(modified_date)s%(endnotes)s."
 msgstr ""
-"Er hatte auch eine uneheliche Beziehung mit%(spouse)s "
-"%(modified_date)s%(endnotes)s."
+"Er hatte auch eine uneheliche Beziehung mit %(spouse)s %(modified_date)s%"
+"(endnotes)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:1411
 #, python-format
@@ -33199,7 +33182,8 @@ msgstr ""
 #, python-format
 msgid ""
 "Also unmarried relationship with %(spouse)s %(modified_date)s%(endnotes)s."
-msgstr "Uneheliche Beziehung mit %(spouse)s %(modified_date)s%(endnotes)s."
+msgstr ""
+"Auch eine uneheliche Beziehung mit %(spouse)s %(modified_date)s%(endnotes)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:1429
 #, python-format
@@ -33329,8 +33313,8 @@ msgid ""
 "He had a relationship with %(spouse)s in %(partial_date)s in "
 "%(place)s%(endnotes)s."
 msgstr ""
-"Er hatte eine Beziehung mit %(spouse)s im%(partial_date)s in "
-"%(place)s%(endnotes)s."
+"Er hatte eine Beziehung mit %(spouse)s im %(partial_date)s in %(place)s%"
+"(endnotes)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:1498
 #, python-format
@@ -33663,17 +33647,17 @@ msgstr ""
 #: ../gramps/plugins/lib/libnarrate.py:1633
 #, python-format
 msgid "He had a relationship with %(spouse)s in %(place)s%(endnotes)s."
-msgstr "Er hatte auch eine Beziehung mit %(spouse)s in %(place)s%(endnotes)s."
+msgstr "Er hatte eine Beziehung mit %(spouse)s in %(place)s%(endnotes)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:1635
 #, python-format
 msgid "She had a relationship with %(spouse)s in %(place)s%(endnotes)s."
-msgstr "Sie hatte auch eine Beziehung mit %(spouse)s in %(place)s%(endnotes)s."
+msgstr "Sie hatte eine Beziehung mit %(spouse)s in %(place)s%(endnotes)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:1637
 #, python-format
 msgid "Relationship with %(spouse)s in %(place)s%(endnotes)s."
-msgstr "Auch eine Beziehung mit %(spouse)s in %(place)s%(endnotes)s."
+msgstr "Beziehung mit %(spouse)s in %(place)s%(endnotes)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:1642
 #, python-format
@@ -34079,7 +34063,7 @@ msgstr "Einen Kartendienst wählen"
 
 #: ../gramps/plugins/lib/libplaceview.py:540
 msgid "Cannot delete place."
-msgstr "Kann Orte nicht löschen."
+msgstr "Kann Ort nicht löschen."
 
 #: ../gramps/plugins/lib/libplaceview.py:542
 msgid ""
@@ -34107,13 +34091,12 @@ msgstr ""
 #: ../gramps/plugins/lib/libplaceview.py:578
 msgid "Merging these places would create a cycle in the place hierarchy."
 msgstr ""
-"Das Zusammenführen dieser Orte würde eine Schleife in der Ortehierachie "
+"Das Zusammenführen dieser Orte würde eine Schleife in der Ortshierarchie "
 "erzeugen."
 
 #: ../gramps/plugins/lib/libplugins.gpr.py:36
 msgid "Provides a library for using Cairo to generate documents."
-msgstr ""
-"Liefert eine Bibliothek für Cairo Software, damit Dokumente erstellt werden."
+msgstr "Liefert eine Bibliothek, um mit Cairo Dokumente zu erstellen."
 
 #: ../gramps/plugins/lib/libplugins.gpr.py:55
 msgid "Provides GEDCOM processing functionality"
@@ -34133,7 +34116,7 @@ msgstr "Liefert Feiertagsdaten für verschiedene Länder."
 
 #: ../gramps/plugins/lib/libplugins.gpr.py:129
 msgid "Manages a HTML file implementing DocBackend."
-msgstr "Verwaltet eine HTML-Datei DocBackend implementierend."
+msgstr "Verwaltet eine HTML-Datei und implementiert DocBackend."
 
 #: ../gramps/plugins/lib/libplugins.gpr.py:148
 msgid "Common constants for html files."
@@ -34153,7 +34136,7 @@ msgstr "Erstellt eine schriftliche Erzählung."
 
 #: ../gramps/plugins/lib/libplugins.gpr.py:222
 msgid "Manages an ODF file implementing DocBackend."
-msgstr "Verwaltet eine ODF-Datei DocBackend implementierend."
+msgstr "Verwaltet eine ODF-Datei und implementiert DocBackend."
 
 #: ../gramps/plugins/lib/libplugins.gpr.py:240
 msgid "Provides the Base needed for the List People views."
@@ -34199,7 +34182,7 @@ msgstr "Initialisiere."
 
 #: ../gramps/plugins/lib/libprogen.py:589
 msgid "Not a supported Pro-Gen import file language"
-msgstr "Keine unterstützte Pro-Gen Import Datei Sprache"
+msgstr "Sprache der Pro-Gen-Importdatei wird nicht unterstützt"
 
 #: ../gramps/plugins/lib/libprogen.py:606
 msgid "Pro-Gen import"
@@ -34245,7 +34228,7 @@ msgstr "Importiere Familien."
 
 #: ../gramps/plugins/lib/libprogen.py:1855
 msgid "Civil union"
-msgstr "Gesetzliche Partnerschaft"
+msgstr "Eingetragene Partnerschaft"
 
 #: ../gramps/plugins/lib/libprogen.py:1976
 msgid "Wedding"
@@ -34367,7 +34350,7 @@ msgstr "\"%(callname)s\" (%(firstname)s)"
 
 #: ../gramps/plugins/lib/libtreebase.py:777
 msgid "Top Left"
-msgstr "Oben Links"
+msgstr "Oben links"
 
 #: ../gramps/plugins/lib/libtreebase.py:778
 msgid "Top Right"
@@ -34650,7 +34633,7 @@ msgstr ""
 
 #: ../gramps/plugins/lib/maps/placeselection.py:243
 msgid "New place with empty fields"
-msgstr "Neue Orte mit leeren Feldern"
+msgstr "Neuer Ort mit leeren Feldern"
 
 #: ../gramps/plugins/lib/maps/placeselection.py:315
 msgid "you have a wrong latitude for:"
@@ -34671,7 +34654,7 @@ msgstr "Dänemark"
 
 #: ../gramps/plugins/mapservices/eniroswedenmap.py:86
 msgid " parish"
-msgstr " Gemeinde"
+msgstr " Pfarre"
 
 #: ../gramps/plugins/mapservices/eniroswedenmap.py:92
 msgid " state"
@@ -34991,7 +34974,7 @@ msgstr "unvollständige Namen"
 #: ../gramps/plugins/quickview/filterbyname.py:65
 msgctxt "Filtering_on"
 msgid "people with missing birth dates"
-msgstr "Personen mit fehlenden Geburtsdatum"
+msgstr "Personen mit fehlendem Geburtsdatum"
 
 #: ../gramps/plugins/quickview/filterbyname.py:67
 msgctxt "Filtering_on"
@@ -35040,7 +35023,7 @@ msgstr "Zusammenfassende Mengen der aktuellen Auswahl"
 #: ../gramps/plugins/quickview/filterbyname.py:90
 msgid "Right-click row (or press ENTER) to see selected items."
 msgstr ""
-"Zeile rechts klicken (oder Eingabe drücken), um die Ausgewählten Elemente zu "
+"Zeile rechts klicken (oder Eingabe drücken), um die ausgewählten Elemente zu "
 "sehen."
 
 #: ../gramps/plugins/quickview/filterbyname.py:92
@@ -35225,7 +35208,7 @@ msgstr "Andere Ereignisse in diesem Monat/Tag in der Chronik"
 
 #: ../gramps/plugins/quickview/onthisday.py:126
 msgid "No other events on this month/day in history"
-msgstr "Keine anderen Ereignissen in diesem Monat/Tag in der Chronik"
+msgstr "Keine anderen Ereignisse in diesem Monat/Tag in der Chronik"
 
 #: ../gramps/plugins/quickview/onthisday.py:132
 #, python-format
@@ -35581,7 +35564,7 @@ msgstr "Hilfe"
 
 #: ../gramps/plugins/sidebar/favoritessidebar.py:86
 msgid "Select All"
-msgstr "Alle Auswählen"
+msgstr "Alle auswählen"
 
 #: ../gramps/plugins/sidebar/favoritessidebar.py:87
 msgid "Clear All"
@@ -35589,11 +35572,11 @@ msgstr "Alles löschen"
 
 #: ../gramps/plugins/sidebar/favoritessidebar.py:136
 msgid "Switching_Navigator_modes"
-msgstr "Navigatiormodi_wechseln"
+msgstr "Navigatormodi_wechseln"
 
 #: ../gramps/plugins/sidebar/sidebar.gpr.py:34
 msgid "Category Sidebar"
-msgstr "Kategorie Seitenleiste"
+msgstr "Kategorie-Seitenleiste"
 
 #: ../gramps/plugins/sidebar/sidebar.gpr.py:35
 msgid "A sidebar to allow the selection of view categories"
@@ -35651,7 +35634,7 @@ msgstr "Register"
 #: ../gramps/plugins/textreport/alphabeticalindex.py:97
 #: ../gramps/plugins/textreport/tableofcontents.py:96
 msgid "Entire Book"
-msgstr "Gesamte Buch"
+msgstr "Gesamtes Buch"
 
 #: ../gramps/plugins/textreport/ancestorreport.py:212
 #, python-format
@@ -35774,11 +35757,11 @@ msgstr "Dritte Textzeile am Fuß des Berichts"
 
 #: ../gramps/plugins/textreport/birthdayreport.py:597
 msgid "Include only living people in the report"
-msgstr "Nur lebende Personen im Bericht einfügen"
+msgstr "Nur lebende Personen in den Bericht einfügen"
 
 #: ../gramps/plugins/textreport/birthdayreport.py:602
 msgid "Dead Symbol"
-msgstr "Tod Symbol"
+msgstr "Symbol für Verstorbene"
 
 #: ../gramps/plugins/textreport/birthdayreport.py:603
 msgid "This will show after name to indicate that person is dead"
@@ -35792,7 +35775,7 @@ msgstr "Ereignisjahr anzeigen"
 
 #: ../gramps/plugins/textreport/birthdayreport.py:611
 msgid "Prints the year the event took place in the report"
-msgstr "Druckt im Bericht das Jahr, an dem das Ereignis stattfand"
+msgstr "Druckt im Bericht das Jahr, in dem das Ereignis stattfand"
 
 #: ../gramps/plugins/textreport/birthdayreport.py:616
 #: ../gramps/plugins/textreport/birthdayreport.py:617
@@ -35818,7 +35801,7 @@ msgstr "Titeltext-Stil"
 
 #: ../gramps/plugins/textreport/birthdayreport.py:748
 msgid "Data text display"
-msgstr "Daten Textanzeige"
+msgstr "Datentextanzeige"
 
 #: ../gramps/plugins/textreport/birthdayreport.py:753
 msgid "Day text style"
@@ -36115,7 +36098,7 @@ msgstr "Doppelte Vorfahren weglassen"
 
 #: ../gramps/plugins/textreport/detancestralreport.py:918
 msgid "Whether to omit duplicate ancestors."
-msgstr "Ob doppelte Vorfahren weglassen werden."
+msgstr "Ob doppelte Vorfahren weggelassen werden."
 
 #: ../gramps/plugins/textreport/detancestralreport.py:921
 #: ../gramps/plugins/textreport/detdescendantreport.py:1129
@@ -36145,7 +36128,7 @@ msgstr "Ehepartner der Kinder einfügen"
 #: ../gramps/plugins/textreport/detancestralreport.py:938
 #: ../gramps/plugins/textreport/detdescendantreport.py:1146
 msgid "Whether to list the spouses of the children."
-msgstr "Ob die Partner(inen) der Kinder aufgelistet werden."
+msgstr "Ob die Partner(innen) der Kinder aufgelistet werden."
 
 #: ../gramps/plugins/textreport/detancestralreport.py:941
 #: ../gramps/plugins/textreport/detdescendantreport.py:1157
@@ -36174,7 +36157,7 @@ msgstr "Verweis auf Nachfahren in die Liste der Kinder einfügen"
 #: ../gramps/plugins/textreport/detancestralreport.py:952
 #: ../gramps/plugins/textreport/detdescendantreport.py:1162
 msgid "Whether to add descendant references in child list."
-msgstr "Ob Verweise auf Nachfahren in die Liste der Kinder aufgenommen wird."
+msgstr "Ob Verweise auf Nachfahren in die Liste der Kinder aufgenommen werden."
 
 #: ../gramps/plugins/textreport/detancestralreport.py:955
 #: ../gramps/plugins/textreport/detdescendantreport.py:1165
@@ -36577,7 +36560,7 @@ msgstr "Ob Ereignisse in chronologischer Reihenfolge sortiert werden."
 
 #: ../gramps/plugins/textreport/indivcomplete.py:1120
 msgid "Use name of person as title"
-msgstr "Auf den Namen klicken, um die Person zu aktivieren"
+msgstr "Namen der Person als Titel verwenden"
 
 #: ../gramps/plugins/textreport/indivcomplete.py:1123
 msgid ""
@@ -37331,7 +37314,7 @@ msgstr ""
 
 #: ../gramps/plugins/tool/check.py:351
 msgid "Looking for invalid name format references"
-msgstr "Suche nach Referenzen mit falschen Namensformat"
+msgstr "Suche nach Referenzen mit falschem Namensformat"
 
 #: ../gramps/plugins/tool/check.py:404
 msgid "Looking for duplicate spouses"
@@ -37343,7 +37326,7 @@ msgstr "Suche nach Zeichenkodierungsfehlern"
 
 #: ../gramps/plugins/tool/check.py:474
 msgid "Looking for ctrl characters in notes"
-msgstr "Suche nach Strg Zeichen in den Notizen"
+msgstr "Suche nach Steuerzeichen in den Notizen"
 
 #: ../gramps/plugins/tool/check.py:503
 msgid "Looking for bad alternate place names"
@@ -37381,8 +37364,8 @@ msgstr ""
 "Die Datei wurde möglicherweise gelöscht oder an einen anderen Ort "
 "verschoben.\n"
 "Du hast die Wahl, entweder den Verweis aus der Datenbank zu entfernen,\n"
-"den Verweis auf die fehlende Datei beibehalten oder eine neue Datei "
-"auswählen."
+"den Verweis auf die fehlende Datei beizubehalten oder eine neue Datei "
+"auszuwählen."
 
 #: ../gramps/plugins/tool/check.py:953
 msgid "Looking for empty people records"
@@ -37519,7 +37502,7 @@ msgstr ""
 #, python-brace-format
 msgid "{quantity} broken child/family link was fixed\n"
 msgid_plural "{quantity} broken child/family links were fixed\n"
-msgstr[0] "{quantity} defekte Kind-/Familieverknüpfung wurde repariert\n"
+msgstr[0] "{quantity} defekte Kind-/Familienverknüpfung wurde repariert\n"
 msgstr[1] "{quantity} defekte Kind-/Familienverknüpfungen wurden repariert\n"
 
 #: ../gramps/plugins/tool/check.py:2813
@@ -37582,8 +37565,8 @@ msgstr[1] "{quantity} alternative Ortsnamen wurden korrigiert\n"
 #, python-brace-format
 msgid "{quantity} person was referenced but not found\n"
 msgid_plural "{quantity} persons were referenced, but not found\n"
-msgstr[0] "{quantity} Ereignis wurde referenziert, aber nicht gefunden\n"
-msgstr[1] "{quantity} Ereignisse wurden referenziert, aber nicht gefunden\n"
+msgstr[0] "{quantity} Person wurde referenziert, aber nicht gefunden\n"
+msgstr[1] "{quantity} Personen wurden referenziert, aber nicht gefunden\n"
 
 #: ../gramps/plugins/tool/check.py:2932
 #, python-brace-format
@@ -37704,7 +37687,7 @@ msgstr[1] "{quantity} ungültige Namensformatreferenzen wurden entfernt\n"
 #, python-brace-format
 msgid "{quantity} invalid source citation was fixed\n"
 msgid_plural "{quantity} invalid source citations were fixed\n"
-msgstr[0] "{quantity} ungültiger Quellenfundstelle wurde korrigiert\n"
+msgstr[0] "{quantity} ungültige Quellenfundstelle wurde korrigiert\n"
 msgstr[1] "{quantity} ungültige Quellenfundstellen wurden korrigiert\n"
 
 #: ../gramps/plugins/tool/check.py:3122
@@ -37771,7 +37754,7 @@ msgstr "Prüfen und reparieren"
 
 #: ../gramps/plugins/tool/dateparserdisplaytest.py:68
 msgid "Start date test?"
-msgstr "Datentest starten?"
+msgstr "Datumstest starten?"
 
 #: ../gramps/plugins/tool/dateparserdisplaytest.py:70
 msgid ""
@@ -37783,11 +37766,11 @@ msgstr ""
 
 #: ../gramps/plugins/tool/dateparserdisplaytest.py:74
 msgid "Run test"
-msgstr "Test Starten"
+msgstr "Test starten"
 
 #: ../gramps/plugins/tool/dateparserdisplaytest.py:84
 msgid "Running Date Test"
-msgstr "Datentest Läuft"
+msgstr "Datumstest läuft"
 
 #: ../gramps/plugins/tool/dateparserdisplaytest.py:86
 #: ../gramps/plugins/tool/dateparserdisplaytest.py:256
@@ -37796,7 +37779,7 @@ msgstr "Erstelle Daten"
 
 #: ../gramps/plugins/tool/dateparserdisplaytest.py:254
 msgid "Date Test Plugin"
-msgstr "Datentest Zusatzmodul"
+msgstr "Datumstest-Zusatzmodul"
 
 #: ../gramps/plugins/tool/dateparserdisplaytest.py:259
 msgid "Pass"
@@ -37890,7 +37873,7 @@ msgstr "Dateinamen wählen"
 
 #: ../gramps/plugins/tool/eventnames.py:80
 msgid "Event name changes"
-msgstr "Ereignisnameänderungen"
+msgstr "Ereignisnamensänderungen"
 
 #: ../gramps/plugins/tool/eventnames.py:85
 #: ../gramps/plugins/tool/tools.gpr.py:147
@@ -38125,9 +38108,10 @@ msgid ""
 "with another substring. This can be useful when you move your media files "
 "from one directory to another"
 msgstr ""
-"Dieses Werkzeug erlaubt eine bestimmte Zeichenfolge in den Pfaden von "
-"Medienobjekten durch andere Zeichenfolge zu ersetzen. Es ist sehr nützlich "
-"beim Verschieben von Mediendateien von einem in ein anderes Verzeichnis"
+"Dieses Werkzeug erlaubt, eine bestimmte Zeichenfolge in den Pfaden von "
+"Medienobjekten durch eine andere Zeichenfolge zu ersetzen. Es ist sehr "
+"nützlich beim Verschieben von Mediendateien von einem in ein anderes "
+"Verzeichnis"
 
 #: ../gramps/plugins/tool/mediamanager.py:520
 msgid "Replace substring settings"
@@ -38227,7 +38211,7 @@ msgstr "Datum und Zuverlässigkeit ignorieren"
 #: ../gramps/plugins/tool/mergecitations.py:83
 msgctxt "manual"
 msgid "Merge_citations"
-msgstr "Fundstellen_zusammenf.C3.BChren"
+msgstr "Fundstellen_zusammenführen"
 
 #: ../gramps/plugins/tool/mergecitations.py:135
 msgid ""
@@ -38379,13 +38363,13 @@ msgstr ""
 "Wenn du die Änderungen akzeptierst, wird Gramps die ausgewählten Einträge "
 "ändern.\n"
 "\n"
-"Zusammengefasste Nachnamen werden gelistet als [Präfix, Nachname, "
+"Zusammengesetzte Nachnamen werden gelistet als [Präfix, Nachname, "
 "Verbindung].\n"
 "Zum Beispiel, mit den Standards wird der Name \"de Mascarenhas da Silva e "
 "Lencastre\" angezeigt als:\n"
 "       [de, Mascarenhas]-[da, Silva, e]-[,Lencastre]\n"
 "\n"
-"Starte dieses Werkzeug einige Male um Namen zu korrigieren, die mehrere "
+"Starte dieses Werkzeug einige Male, um Namen zu korrigieren, die mehrere "
 "Informationen enthalten, die extrahiert werden können."
 
 #: ../gramps/plugins/tool/patchnames.py:63
@@ -38399,7 +38383,7 @@ msgstr "Auszug von Namen und Titeln"
 
 #: ../gramps/plugins/tool/patchnames.py:146
 msgid "Default prefix and connector settings"
-msgstr "Standard Präfix und Verbinder Einstellungen"
+msgstr "Standardeinstellungen für Präfixe und Verbinder"
 
 #: ../gramps/plugins/tool/patchnames.py:154
 msgid "Prefixes to search for:"
@@ -38531,7 +38515,7 @@ msgid ""
 "Double click on a row to edit its content."
 msgstr ""
 "Suche nach führenden und/oder nachgestellten Leerzeichen für Personen und "
-"Orte. Suche nach Beistrich oder falschem Vorzeichen in Koordinatenfeldern.\n"
+"Orte. Suche nach Beistrich oder ungültigen Zeichen in Koordinatenfeldern.\n"
 "Doppelklicke auf eine Zeile, um deren Inhalt zu bearbeiten."
 
 #: ../gramps/plugins/tool/removespaces.py:124
@@ -38564,7 +38548,7 @@ msgstr "Kurzinfo"
 #: ../gramps/plugins/tool/removespaces.py:287
 #: ../gramps/plugins/tool/removespaces.py:299
 msgid "leading and/or trailing spaces"
-msgstr "Überflüssiges Leerzeichen am Beginn und Ende entfernen"
+msgstr "führende und/oder nachgestellte Leerzeichen"
 
 #: ../gramps/plugins/tool/removespaces.py:284
 #: ../gramps/plugins/tool/removespaces.py:296
@@ -38814,7 +38798,7 @@ msgid ""
 "(Number is approximate because families are generated)"
 msgstr ""
 "Anzahl der zu erstellenden Personen\n"
-"(Anzahl ist angenähert weil Familien erstellt werden)"
+"(Anzahl ist angenähert, weil Familien erstellt werden)"
 
 #: ../gramps/plugins/tool/testcasegenerator.py:435
 msgid "Generating low level database errors"
@@ -38875,7 +38859,7 @@ msgstr "Großschreibung von Nachnamen korrigieren"
 msgid ""
 "Searches the entire database and attempts to fix capitalization of the names."
 msgstr ""
-"Durchsucht die gesamte Datenbank und versucht die Großschreibung der Namen "
+"Durchsucht die gesamte Datenbank und versucht, die Großschreibung der Namen "
 "zu korrigieren."
 
 #: ../gramps/plugins/tool/tools.gpr.py:67
@@ -39032,12 +39016,11 @@ msgstr ""
 
 #: ../gramps/plugins/tool/toolsdebug.gpr.py:70
 msgid "Dump Gender Statistics"
-msgstr "Geschlechterstatistik verwerfen"
+msgstr "Geschlechterstatistik ausgeben"
 
 #: ../gramps/plugins/tool/toolsdebug.gpr.py:72
 msgid "Will dump the statistics for guessing the gender from the first name."
-msgstr ""
-"Wirft die Statistiken zum Erraten des Geschlechts aus dem Vornamen weg."
+msgstr "Gibt die Statistik zum Erraten des Geschlechts aus dem Vornamen aus."
 
 #: ../gramps/plugins/tool/verify.glade:213
 msgid "Maximum _age"
@@ -39058,12 +39041,12 @@ msgstr "Maximale Anzahl von (Ehe-)Partnern pro Per_son"
 #: ../gramps/plugins/tool/verify.glade:321
 msgid "Maximum number of consecutive years of _widowhood before next marriage"
 msgstr ""
-"Maximale Anzahl aufeinander folgender Jahre der Witwenschaft, vor der "
+"Maximale Anzahl aufeinander folgender Jahre der Witwenschaft vor der "
 "nächsten Hochzeit"
 
 #: ../gramps/plugins/tool/verify.glade:336
 msgid "Maximum age for an _unmarried person"
-msgstr "Höchstalter f_ür eine Eheschließung"
+msgstr "Höchstalter für eine _ledige Person"
 
 #: ../gramps/plugins/tool/verify.glade:359
 msgid "_Estimate missing or inexact dates"
@@ -39109,12 +39092,12 @@ msgstr "Maximaler Zeitra_um für die Geburt aller Kinder"
 #: ../gramps/plugins/tool/verify.glade:1030
 #: ../gramps/plugins/tool/verify.py:944
 msgid "_Hide marked"
-msgstr "als _versteckt gekennzeichnet"
+msgstr "Markierte _ausblenden"
 
 #: ../gramps/plugins/tool/verify.py:92
 msgctxt "manual"
 msgid "Verify_the_Data"
-msgstr "Die_Daten_Vergleichen"
+msgstr "Die_Daten_überprüfen"
 
 #: ../gramps/plugins/tool/verify.py:418
 msgid "Data Verify tool"
@@ -39143,11 +39126,11 @@ msgstr "Tod vor Taufe"
 
 #: ../gramps/plugins/tool/verify.py:1412
 msgid "Burial before birth"
-msgstr "Beerdigung vor Geburt"
+msgstr "Begräbnis vor Geburt"
 
 #: ../gramps/plugins/tool/verify.py:1431
 msgid "Burial before death"
-msgstr "Beerdigung vor Tod"
+msgstr "Begräbnis vor Tod"
 
 #: ../gramps/plugins/tool/verify.py:1450
 msgid "Death before birth"
@@ -39155,7 +39138,7 @@ msgstr "Vor der Geburt verstorben"
 
 #: ../gramps/plugins/tool/verify.py:1469
 msgid "Burial before baptism"
-msgstr "Beerdigung vor Taufe"
+msgstr "Begräbnis vor Taufe"
 
 #: ../gramps/plugins/tool/verify.py:1495
 msgid "Old age at death"
@@ -39291,7 +39274,7 @@ msgstr "Taufe zu spät für die Familientradition"
 
 #: ../gramps/plugins/tool/verify.py:2462
 msgid "Burial too late"
-msgstr "Beerdigung zu spät"
+msgstr "Begräbnis zu spät"
 
 #: ../gramps/plugins/tool/verify.py:2499
 msgid "Children are not in chronological order"
@@ -39384,7 +39367,7 @@ msgid ""
 "To edit this citation, you need to close the object."
 msgstr ""
 "Diese Fundstelle kann im Moment nicht bearbeitet werden. Entweder wird die "
-"zugehörige Fundstelle schon bearbeitet, oder ein anderes Objekt das mit "
+"zugehörige Fundstelle schon bearbeitet, oder ein anderes Objekt, das mit "
 "derselben Fundstelle verbunden ist, wird bearbeitet.\n"
 "\n"
 "Um die Fundstelle zu bearbeiten, muss das Objekt geschlossen werden."
@@ -39465,7 +39448,7 @@ msgid ""
 "To edit this source, you need to close the object."
 msgstr ""
 "Diese Quelle kann im Moment nicht bearbeitet werden. Entweder wird das "
-"zugehörige Quellenobjekt schon bearbeitet oder eine andere Fundstelle die "
+"zugehörige Quellenobjekt schon bearbeitet oder eine andere Fundstelle, die "
 "mit derselben Quelle verbunden ist, wird gerade bearbeitet.\n"
 "\n"
 "Um diese Quelle zu bearbeiten, muss das Objekt geschlossen werden."
@@ -39816,7 +39799,7 @@ msgid ""
 "The value is in tenth of degree."
 msgstr ""
 "Der Wahrscheinlichkeitsradius des Begegnungsbereiches.\n"
-"Die farbige Bereich ist ein Näherungswert.\n"
+"Der farbige Bereich ist ein Näherungswert.\n"
 "Der Begegnungsbereich wird nur für die Bezugsperson angezeigt.\n"
 "Der Wert 9 bedeutet etwa 42 Meilen oder 67 km.\n"
 "Der Wert 1 bedeutet etwa 4,6 Meilen oder 7,5 km.\n"
@@ -39870,12 +39853,12 @@ msgstr "Auf Ort zentrieren"
 
 #: ../gramps/plugins/view/geofamclose.py:108
 msgid "Select the family which is the reference for life ways"
-msgstr "Wähle die Familie für die Referenz für Lebenswege"
+msgstr "Wähle die Referenzfamilie für Lebenswege"
 
 #: ../gramps/plugins/view/geofamclose.py:108
 #: ../gramps/plugins/view/geoperson.py:152
 msgid "reference _Family"
-msgstr "Referenz_familie"
+msgstr "Referenz-_Familie"
 
 #: ../gramps/plugins/view/geofamclose.py:219
 #: ../gramps/plugins/view/geography.gpr.py:156
@@ -39953,7 +39936,7 @@ msgid ""
 "The value is in tenth of degree."
 msgstr ""
 "Der Wahrscheinlichkeitsradius des Begegnungsbereiches.\n"
-"Die farbige Bereich ist ein Näherungswert.\n"
+"Der farbige Bereich ist ein Näherungswert.\n"
 "Der Begegnungsbereich wird nur für die Referenzfamilie angezeigt.\n"
 "Der Wert 9 bedeutet etwa 42 Meilen oder 67 km.\n"
 "Der Wert 1 bedeutet etwa 4,6 Meilen oder 7,5 km.\n"
@@ -40036,8 +40019,8 @@ msgid ""
 "This is for a person and any descendant.\n"
 "You can see the dates corresponding to the period."
 msgstr ""
-"Eine Ansicht, die von allen Personen während ihres Lebens besuchten Orte "
-"anzeigt.\n"
+"Eine Ansicht, die alle Orte anzeigt, die von allen Personen während ihres "
+"Lebens besucht wurden.\n"
 "Dies gilt für eine Person mit allen ihren Nachkommen.\n"
 "Du kannst die dem Zeitraum entsprechenden Daten sehen."
 
@@ -40452,7 +40435,7 @@ msgstr "Reihenfolge von Eltern und Familien ändern"
 
 #: ../gramps/plugins/view/relview.py:496
 msgid "Edit the active person"
-msgstr "Bearbeitet die aktive Person"
+msgstr "Die aktive Person bearbeiten"
 
 #: ../gramps/plugins/view/relview.py:800
 msgid "Alive"
@@ -40607,7 +40590,7 @@ msgstr "Gewählten Aufbewahrungsort löschen"
 
 #: ../gramps/plugins/view/repoview.py:141
 msgid "Merge the selected repositories"
-msgstr "Ausgewählte Aufbewahrungsort zusammenführen"
+msgstr "Ausgewählte Aufbewahrungsorte zusammenführen"
 
 #: ../gramps/plugins/view/repoview.py:233
 msgid "Repository Filter Editor"
@@ -41077,7 +41060,7 @@ msgstr "Erstelle Ereignisseiten"
 #: ../gramps/plugins/webreport/event.py:201
 #, python-format
 msgid "Event types beginning with letter %s"
-msgstr "Ereignisarten mit Anfangsbuchstabe %s"
+msgstr "Ereignisarten mit dem Anfangsbuchstaben %s"
 
 #: ../gramps/plugins/webreport/event.py:276
 msgid ""
@@ -41086,8 +41069,8 @@ msgid ""
 "ID will open a page for that event."
 msgstr ""
 "Diese Seite enthält ein Register mit allen Ereignissen in der Datenbank, die "
-"nach Art und Datum (falls vorhanden) sortiert sind. Klicke auf eine Gramp-ID "
-"um eine Seite für dieses Ereignis zu öffnen."
+"nach Art und Datum (falls vorhanden) sortiert sind. Klicke auf eine Gramps-"
+"ID, um eine Seite für dieses Ereignis zu öffnen."
 
 #: ../gramps/plugins/webreport/event.py:326
 #: ../gramps/plugins/webreport/family.py:313
@@ -41106,7 +41089,7 @@ msgstr "Erstelle Familienseiten…"
 
 #: ../gramps/plugins/webreport/family.py:173
 msgid "Families beginning with letter "
-msgstr "Familien mit Anfangsbuchstabe "
+msgstr "Familien mit dem Anfangsbuchstaben "
 
 #: ../gramps/plugins/webreport/family.py:261
 msgid ""
@@ -41145,7 +41128,7 @@ msgstr "Name"
 #: ../gramps/plugins/webreport/place.py:225
 #, python-format
 msgid "Places beginning with letter %s"
-msgstr "Orte mit Anfangsbuchstabe %s"
+msgstr "Orte mit dem Anfangsbuchstaben %s"
 
 #: ../gramps/plugins/webreport/heatmap.py:306
 #: ../gramps/plugins/webreport/heatmap.py:440
@@ -41193,8 +41176,8 @@ msgid ""
 "This section contains the map of all events for: {surname} "
 "({selected_filter})"
 msgstr ""
-"Dieser Abschnitt enthält eine Karte alle Ereignisse für: {surname} "
-"({selected_filter})"
+"Dieser Abschnitt enthält eine Karte aller Ereignisse für: {surname} ("
+"{selected_filter})"
 
 #: ../gramps/plugins/webreport/heatmap.py:637
 #, python-brace-format
@@ -41527,7 +41510,7 @@ msgstr "Bereiche umschalten"
 
 #: ../gramps/plugins/webreport/narrativeweb.py:2250
 msgid "Check it if you want to open/close a section"
-msgstr "Überprüfen, ob ein Abschnitt geöffnet oder geschlossen werden soll"
+msgstr "Aktivieren, wenn Abschnitte auf- und zugeklappt werden sollen"
 
 #: ../gramps/plugins/webreport/narrativeweb.py:2253
 msgid "Max. rows in an index"
@@ -41577,7 +41560,7 @@ msgid ""
 "the next field."
 msgstr ""
 "Ob die erzählende Website in mehreren Sprachen angezeigt werden soll.\n"
-"Im Tab Übersetzung können weitere Sprachen zur Standardsprache in nächsten "
+"Im Tab Übersetzung können weitere Sprachen zur Standardsprache im nächsten "
 "Feld hinzugefügt werden."
 
 #: ../gramps/plugins/webreport/narrativeweb.py:2315
@@ -41594,11 +41577,11 @@ msgstr "Koordinaten in der Ortsliste anzeigen?"
 
 #: ../gramps/plugins/webreport/narrativeweb.py:2325
 msgid "Whether to display latitude/longitude in the places list."
-msgstr "Ob Längen-/Breitengrade in der Ortsliste anzeigt werden."
+msgstr "Ob Längen-/Breitengrade in der Ortsliste angezeigt werden."
 
 #: ../gramps/plugins/webreport/narrativeweb.py:2330
 msgid "Sort places references either by date or by name"
-msgstr "Ortsreferenz entweder nach Datum oder Namen sortieren"
+msgstr "Ortsreferenzen entweder nach Datum oder Namen sortieren"
 
 #: ../gramps/plugins/webreport/narrativeweb.py:2334
 msgid "Sort the places references by date or by name. Not set means by date."
@@ -41612,8 +41595,7 @@ msgstr "Generationengrafik"
 
 #: ../gramps/plugins/webreport/narrativeweb.py:2342
 msgid "The number of generations to include in the ancestor graph"
-msgstr ""
-"Anzahl der Generationen, die in die Vorfahrengrafik aufgenommenen werden"
+msgstr "Anzahl der Generationen, die in die Vorfahrengrafik aufgenommen werden"
 
 #: ../gramps/plugins/webreport/narrativeweb.py:2348
 msgid "Include narrative notes just after name, gender"
@@ -41959,7 +41941,7 @@ msgid ""
 "Whether or not to add Address Book pages,which can include e-mail and "
 "website addresses and personal address/ residence events."
 msgstr ""
-"Ob Adressbuchseiten hinzugefügt werden, die Email-, Website-Adressen und "
+"Ob Adressbuchseiten hinzugefügt werden, die E-Mail- und Website-Adressen und "
 "persönliche Adress-/Wohnortsereignisse beinhalten können."
 
 #: ../gramps/plugins/webreport/narrativeweb.py:2646
@@ -42070,11 +42052,11 @@ msgstr "Toner"
 
 #: ../gramps/plugins/webreport/narrativeweb.py:2744
 msgid "Terrain"
-msgstr "Boden"
+msgstr "Gelände"
 
 #: ../gramps/plugins/webreport/narrativeweb.py:2745
 msgid "WaterColor"
-msgstr "Wasserfarbe"
+msgstr "Aquarell"
 
 #: ../gramps/plugins/webreport/narrativeweb.py:2747
 msgid "Stamen Option"
@@ -42279,8 +42261,8 @@ msgid ""
 "Show data only after this year. Default is current year -  'maximum age "
 "probably alive' which is defined in the dates preference tab."
 msgstr ""
-"Daten nur ab dem nächsten Jahr anzeigen. Standard ist das heurige Jahr - "
-"\"Höchstalter für wahrscheinlich lebend\", das in dem Einstellungen im Tab "
+"Nur Daten nach diesem Jahr anzeigen. Standard ist das heurige Jahr - "
+"\"Höchstalter für wahrscheinlich lebend\", das in den Einstellungen im Tab "
 "Berechnungsgrenzen definiert ist."
 
 #: ../gramps/plugins/webreport/narrativeweb.py:3223
@@ -42331,7 +42313,7 @@ msgstr "Erstelle Seiten zu Person"
 #, python-format
 msgctxt "letter"
 msgid "Surnames %(surname)s beginning with letter %(letter)s"
-msgstr "Nachnamen %(surname)s mit Anfangsbuchstabe %(letter)s"
+msgstr "Nachnamen %(surname)s mit dem Anfangsbuchstaben %(letter)s"
 
 #: ../gramps/plugins/webreport/person.py:373
 msgid ""
@@ -42374,7 +42356,7 @@ msgstr "Ortstitel"
 
 #: ../gramps/plugins/webreport/person.py:1251
 msgid "Drop Markers"
-msgstr "Markierungen weglassen"
+msgstr "Marker fallen lassen"
 
 #: ../gramps/plugins/webreport/person.py:1850
 msgid "Call Name"
@@ -42402,7 +42384,7 @@ msgstr "Nicht Geschwister"
 
 #: ../gramps/plugins/webreport/person.py:2303
 msgid "Relation to the center person"
-msgstr "Beziehung zur Hauptperson"
+msgstr "Beziehung zur zentralen Person"
 
 #: ../gramps/plugins/webreport/person.py:2348
 msgid "Relation to main person"
@@ -42422,7 +42404,7 @@ msgid ""
 "their title. Clicking on a place&#8217;s title will take you to that "
 "place&#8217;s page."
 msgstr ""
-"Diese Seite enthält ein Register alle Orte in der Datenbank, sortiert nach "
+"Diese Seite enthält ein Register aller Orte in der Datenbank, sortiert nach "
 "Titel. Wenn du auf den Titel des Ortes klickst, gelangst du zur Seite des "
 "Ortes."
 
@@ -42523,7 +42505,7 @@ msgstr "Anzahl der Personen"
 #: ../gramps/plugins/webreport/surnamelist.py:302
 #, python-brace-format
 msgid "Surnames beginning with letter '{letter}' {char}"
-msgstr "Nachnamen mit Anfangsbuchstabe '{letter}' {char}"
+msgstr "Nachnamen mit dem Anfangsbuchstaben '{letter}' {char}"
 
 #: ../gramps/plugins/webreport/thumbnail.py:128
 msgid ""
@@ -42745,7 +42727,7 @@ msgstr "Erzeugt Webkalender (HTML)."
 
 #: ../gramps/plugins/webstuff/webstuff.gpr.py:37
 msgid "Webstuff"
-msgstr "Graffl aus dem Netz"
+msgstr "Web-Ressourcen"
 
 #: ../gramps/plugins/webstuff/webstuff.gpr.py:38
 msgid "Provides a collection of resources for the web"
@@ -42754,7 +42736,7 @@ msgstr "Bietet eine Sammlung von Ressourcen für das Web"
 #. Translators: Basic Ash style sheet
 #: ../gramps/plugins/webstuff/webstuff.py:62
 msgid "Basic-Ash"
-msgstr "Asche einfach"
+msgstr "Esche einfach"
 
 #: ../gramps/plugins/webstuff/webstuff.py:77
 msgid "Basic-Cypress"
