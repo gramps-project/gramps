@@ -27,7 +27,7 @@ Define text formatting tag types.
 #
 # -------------------------------------------------------------------------
 from ..const import GRAMPS_LOCALE as glocale
-from .grampstype import GrampsType
+from .grampstype import GrampsType, GrampsTypeValue
 
 _ = glocale.translation.gettext
 
@@ -103,5 +103,6 @@ class StyledTextTagType(GrampsType):
         SUBSCRIPT: False,
     }
 
-    def __init__(self, value=None):
+    def __init__(self, value: GrampsTypeValue = None) -> None:
+        """Initialise a formatting tag from its stored or displayed type."""
         GrampsType.__init__(self, value)

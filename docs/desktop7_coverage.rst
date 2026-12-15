@@ -132,6 +132,10 @@ Workflow contracts
 11. **Notes, attributes, links and tags.** ``notedock_test``, ``tags_test``
     and ``styledtext_test`` cover draft formatting, metadata, links, undo and
     tag behaviour. Integration-origin restrictions are separate from tags.
+    Appending one styled note twice, joining an iterator, splitting repeated
+    separators and reloading links must leave the original ranges intact.
+    ``grampstype_test`` checks the underlying code and label conversions
+    across custom, standard and retired type values.
 12. **Places and geography.** ``recordworkspace_test`` and ``placeselection_test``
     cover historical names, parents, pinned map targets, missing choices and
     retries. They do not establish live geocoding availability.

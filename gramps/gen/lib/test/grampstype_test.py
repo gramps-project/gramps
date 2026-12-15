@@ -22,7 +22,7 @@
 from __future__ import annotations
 import unittest
 
-from ..grampstype import GrampsType
+from ..grampstype import GrampsType, GrampsTypeValue
 
 # some simple map items to test with
 vals = "zz ab cd ef".split()
@@ -50,8 +50,22 @@ class GT2(GT1):
 
 
 class Test1(unittest.TestCase):
+    def test_custom_label_survives_all_representations(self) -> None:
+        """Copy a custom code without falling back to a standard label."""
+        custom = GT0("Fictional Ω")
+        for source in (custom, custom.get_object_state(), custom.serialize()):
+            with self.subTest(source=source):
+                copy = GT0(source)
+                self.assertEqual(copy, custom)
+                self.assertEqual(copy.xml_str(), "Fictional Ω")
+                self.assertEqual(copy.serialize(), (3, "Fictional Ω"))
+        self.assertNotEqual(custom, None)
+        self.assertNotEqual(GT0(), ())
+        self.assertNotEqual(GT0(), object())
+
     # some basic tests
-    def test_basic(self):
+    def test_basic(self) -> None:
+        """The concrete type receives all non-retired codes."""
         self.gt = GT0()
         self.assertTrue(isinstance(self.gt, GrampsType))
         # spot-check that MAPs get built
@@ -63,8 +77,9 @@ class Test1(unittest.TestCase):
     # (we ignore instance here -- maybe SB tested, too?)
     # this test depends on having _DEFAULT=1, _CUSTOM=3
     # NB: tuple tests w/ lengths < 2 fail before release 10403
-    def test_init_value(self):
-        for i, v, u in (
+    def test_init_value(self) -> None:
+        """Keep default, standard and custom codes distinguishable."""
+        examples: tuple[tuple[GrampsTypeValue, int, str], ...] = (
             (None, 1, "abab"),  # all DEFAULT
             (0, 0, "zzzz"),
             (1, 1, "abab"),
@@ -75,17 +90,17 @@ class Test1(unittest.TestCase):
             ((0, "zero"), 0, "zzzz"),  # normal behavior
             ((2,), 2, "cdcd"),  # DEFAULT-string, just like int
             ((), 1, "abab"),  # DEFAULT-pair
-        ):
-            self.gt = GT0(i)
-            g = self.gt.value
-            self.assertEqual(g, v)
-            g = self.gt.string
-            self.assertEqual(g, u)
+        )
+        for source, code, label in examples:
+            record = GT0(source)
+            self.assertEqual(record.value, code)
+            self.assertEqual(record.string, label)
 
 
 # test blacklist functionality added to enable fix of bug #1680
 class Test2(unittest.TestCase):
-    def test_blacklist(self):
+    def test_blacklist(self) -> None:
+        """Type-specific exclusions must not be inherited when reset."""
         self.gt = GT1()
         # check that MAPs have lengths reduced by blacklist
         e = len(keys) - len(BLIST)

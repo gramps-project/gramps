@@ -30,7 +30,7 @@ Base type for all gramps types.
 # -------------------------------------------------------------------------
 from __future__ import annotations
 from functools import singledispatchmethod
-from typing import Any
+from typing import Any, TypeVar
 
 # -------------------------------------------------------------------------
 #
@@ -42,6 +42,7 @@ from ..const import GRAMPS_LOCALE as glocale
 _ = glocale.translation.gettext
 
 _UNKNOWN = _("Unknown")
+_RecordType = TypeVar("_RecordType", bound="GrampsType")
 
 
 # -------------------------------------------------------------------------
@@ -56,30 +57,25 @@ class GrampsTypeMeta(type):
     Create the class-specific integer/string maps.
     """
 
-    def __init__(cls, name, bases, namespace):
-        # Helper function to create the maps
-        def init_map(data, key_col, data_col, blacklist=None):
-            """
-            Initialize the map, building a new map from the specified
-            columns.
-            """
-            if blacklist:
-                return {
-                    item[key_col]: item[data_col]
-                    for item in data
-                    if item[0] not in blacklist
-                }
-            return {item[key_col]: item[data_col] for item in data}
-
-        # Call superclass initialization
+    def __init__(
+        cls, name: str, bases: tuple[type, ...], namespace: dict[str, Any]
+    ) -> None:
+        """Build independent localised and XML maps, excluding retired codes."""
         type.__init__(cls, name, bases, namespace)
-
-        # Build the integer/string maps
-        if hasattr(cls, "_DATAMAP"):
-            cls._I2SMAP = init_map(cls._DATAMAP, 0, 1, cls._BLACKLIST)
-            cls._S2IMAP = init_map(cls._DATAMAP, 1, 0, cls._BLACKLIST)
-            cls._I2EMAP = init_map(cls._DATAMAP, 0, 2, cls._BLACKLIST)
-            cls._E2IMAP = init_map(cls._DATAMAP, 2, 0, cls._BLACKLIST)
+        records: list[tuple[int, str, str]] | None = getattr(cls, "_DATAMAP", None)
+        if records is None:
+            return
+        retired = set(getattr(cls, "_BLACKLIST", None) or ())
+        cls._I2SMAP: dict[int, str] = {}
+        cls._S2IMAP: dict[str, int] = {}
+        cls._I2EMAP: dict[int, str] = {}
+        cls._E2IMAP: dict[str, int] = {}
+        for code, label, xml in records:
+            if code not in retired:
+                cls._I2SMAP[code] = label
+                cls._S2IMAP[label] = code
+                cls._I2EMAP[code] = xml
+                cls._E2IMAP[xml] = code
 
 
 # -------------------------------------------------------------------------
@@ -113,19 +109,23 @@ class GrampsType(metaclass=GrampsTypeMeta):
     _I2EMAP: dict[int, str] = {}
     _E2IMAP: dict[str, int] = {}
     _MENU: list[list[Any]] = []
+    __value: int
+    __string: str
     __slots__ = ("__value", "__string")
 
-    def __getstate__(self):
+    def __getstate__(self) -> dict[str, int | str]:
+        """Keep the existing pickle keys for the type and label."""
         return {"__value": self.__value, "__string": self.__string}
 
-    def __setstate__(self, dict_):
+    def __setstate__(self, dict_: dict[str, Any]) -> None:
+        """Restore labels only for custom types."""
         self.__value = dict_["__value"]
         if self.__value == self._CUSTOM:
             self.__string = dict_["__string"]
         else:
             self.__string = ""
 
-    def __init__(self, value=None):
+    def __init__(self, value: GrampsTypeValue = None) -> None:
         """
         Create a new type, initialize the value from one of several possible
         states.
@@ -135,18 +135,18 @@ class GrampsType(metaclass=GrampsTypeMeta):
         if value is not None:
             self.set(value)
 
-    def get_object_state(self):
+    def get_object_state(self) -> dict[str, Any]:
         """
         Get the current object state as a dictionary.
 
         We override this method to handle the `value` and `string` properties.
         """
-        attr_dict = {"_class": self.__class__.__name__}
+        attr_dict: dict[str, Any] = {"_class": self.__class__.__name__}
         attr_dict["value"] = self.__value
         attr_dict["string"] = self.__string
         return attr_dict
 
-    def set_object_state(self, attr_dict):
+    def set_object_state(self, attr_dict: dict[str, Any]) -> None:
         """
         Set the current object state using information provided in the given
         dictionary.
@@ -160,17 +160,18 @@ class GrampsType(metaclass=GrampsTypeMeta):
             self.__string = ""
 
     @singledispatchmethod
-    def set(self, value):
+    def set(self, value: object) -> None:
+        """Restore the default for an unrecognised input representation."""
         self.__value = self._DEFAULT
         self.__string = ""
 
-    @set.register
-    def __set_dict(self, value: dict):
+    @set.register(dict)
+    def __set_dict(self, value: dict[str, Any]) -> None:
         "Set the value/string properties from a dict."
         self.__set_tuple((value["value"], value["string"]))
 
-    @set.register
-    def __set_tuple(self, value: tuple):
+    @set.register(tuple)
+    def __set_tuple(self, value: tuple[Any, ...]) -> None:
         "Set the value/string properties from a tuple."
         val, strg = self._DEFAULT, ""
         if value:
@@ -181,13 +182,13 @@ class GrampsType(metaclass=GrampsTypeMeta):
         self.__string = strg
 
     @set.register
-    def __set_int(self, value: int):
+    def __set_int(self, value: int) -> None:
         "Set the value/string properties from an integer."
         self.__value = value
         self.__string = ""
 
     # This method needs to be registered outside of the class.
-    def __set_instance(self, value: GrampsType):
+    def __set_instance(self, value: GrampsType) -> None:
         "Set the value/string properties from another grampstype."
         self.__value = value.value
         if self.__value == self._CUSTOM:
@@ -196,7 +197,7 @@ class GrampsType(metaclass=GrampsTypeMeta):
             self.__string = ""
 
     @set.register
-    def __set_str(self, value: str):
+    def __set_str(self, value: str) -> None:
         "Set the value/string properties from a string."
         self.__value = self._S2IMAP.get(value, self._CUSTOM)
         if self.__value == self._CUSTOM:
@@ -204,7 +205,7 @@ class GrampsType(metaclass=GrampsTypeMeta):
         else:
             self.__string = ""
 
-    def set_from_xml_str(self, value):
+    def set_from_xml_str(self, value: str) -> None:
         """
         This method sets the type instance based on the untranslated string
         (obtained e.g. from XML).
@@ -220,7 +221,7 @@ class GrampsType(metaclass=GrampsTypeMeta):
             self.__value = self._CUSTOM
             self.__string = value
 
-    def xml_str(self):
+    def xml_str(self) -> str:
         """
         Return the untranslated string (e.g. suitable for XML) corresponding
         to the type.
@@ -231,31 +232,31 @@ class GrampsType(metaclass=GrampsTypeMeta):
             return self._I2EMAP[self.__value]
         return _UNKNOWN
 
-    def serialize(self):
+    def serialize(self) -> tuple[int, str]:
         """Convert the object to a serialized tuple of data."""
         return (self.__value, self.__string)
 
     @classmethod
-    def __get_str(cls, value, string):
+    def __get_str(cls, value: int, string: str) -> str:
+        """Resolve the local label for a stored type."""
         if value == cls._CUSTOM:
             return string
         else:
             return cls._I2SMAP.get(value, _UNKNOWN)
 
     @classmethod
-    def get_str(cls, data):
+    def get_str(cls, data: GrampsType) -> str:
         """
         Return the translated string corresponding to the type.
 
-        :param data: A dict representation of the type.
-        :type data: dict
+        :param data: The type supplying the code and label.
         :returns: The translated string corresponding to the type.
         :rtype: str
         """
         return cls.__get_str(data.value, data.string)
 
     @classmethod
-    def get_schema(cls):
+    def get_schema(cls) -> dict[str, Any]:
         """
         Returns the JSON Schema for this class.
 
@@ -272,23 +273,26 @@ class GrampsType(metaclass=GrampsTypeMeta):
             },
         }
 
-    def unserialize(self, data):
+    def unserialize(self: _RecordType, data: tuple[int, str]) -> _RecordType:
         """Convert a serialized tuple of data to an object."""
         self.__value, self.__string = data
         if self.__value != self._CUSTOM:
             self.__string = ""
         return self
 
-    def __str__(self):
+    def __str__(self) -> str:
+        """Return the localised label or the user's custom text."""
         return type(self).__get_str(self.__value, self.__string)
 
-    def __int__(self):
+    def __int__(self) -> int:
+        """Return the stored type code."""
         return self.__value
 
-    def get_map(self):
+    def get_map(self) -> dict[int, str]:
+        """Return this record type's localised labels."""
         return self._I2SMAP
 
-    def get_standard_names(self):
+    def get_standard_names(self) -> list[str]:
         """Return the list of localized names for all standard types."""
         return [
             s
@@ -296,7 +300,7 @@ class GrampsType(metaclass=GrampsTypeMeta):
             if (i != self._CUSTOM) and s.strip()
         ]
 
-    def get_standard_xml(self):
+    def get_standard_xml(self) -> list[str]:
         """Return the list of XML (english) names for all standard types."""
         return [
             s
@@ -304,29 +308,30 @@ class GrampsType(metaclass=GrampsTypeMeta):
             if (i != self._CUSTOM) and s.strip()
         ]
 
-    def is_custom(self):
+    def is_custom(self) -> bool:
         """Return true if custom type."""
         return self.__value == self._CUSTOM
 
-    def is_default(self):
+    def is_default(self) -> bool:
         """Return true if default type."""
         return self.__value == self._DEFAULT
 
-    def get_custom(self):
+    def get_custom(self) -> int:
         """Return custom type."""
         return self._CUSTOM
 
-    def get_menu(self):
+    def get_menu(self) -> list[list[Any]]:
         """Return the list of localized names for the menu."""
         if self._MENU:
             return [[_(i), s] for (i, s) in self._MENU]
         return self._MENU
 
-    def get_menu_standard_xml(self):
+    def get_menu_standard_xml(self) -> list[list[Any]]:
         """Return the list of XML (english) names for the menu."""
         return self._MENU
 
-    def __eq__(self, value):
+    def __eq__(self, value: object) -> bool:
+        """Compare a record type with its code, label or stored representation."""
         if isinstance(value, int):
             return self.__value == value
         if isinstance(value, str):
@@ -336,16 +341,17 @@ class GrampsType(metaclass=GrampsTypeMeta):
         if isinstance(value, tuple):
             if self.__value == self._CUSTOM:
                 return (self.__value, self.__string) == value
-            return self.__value == value[0]
+            return bool(value) and self.__value == value[0]
 
-        if value.value == self._CUSTOM and self.__value == self._CUSTOM:
-            return self.__string == value.string
-        if self._CUSTOM not in [value.value, self.__value]:
-            return self.__value == value.value
+        if not isinstance(value, GrampsType):
+            return NotImplemented
+        code: int = value.value
+        if code == self._CUSTOM and self.__value == self._CUSTOM:
+            label: str = value.string
+            return self.__string == label
+        if self._CUSTOM not in (code, self.__value):
+            return self.__value == code
         return False
-
-    def __ne__(self, value):
-        return not self.__eq__(value)
 
     value = property(__int__, __set_int, None, "Returns or sets integer value")
     string = property(__str__, __set_str, None, "Returns or sets string value")
@@ -353,4 +359,12 @@ class GrampsType(metaclass=GrampsTypeMeta):
 
 GrampsType.set.register(GrampsType, GrampsType._GrampsType__set_instance)  # type: ignore[attr-defined]
 
-GrampsTypeValue = GrampsType | int | str | tuple[object, ...] | dict[str, object] | None
+GrampsTypeValue = (
+    GrampsType
+    | int
+    | str
+    | tuple[object, ...]
+    | dict[str, int | str]
+    | dict[str, object]
+    | None
+)

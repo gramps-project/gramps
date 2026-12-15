@@ -264,7 +264,7 @@ class Note(BasicPrimaryObject):
         """
         self.text = StyledText(text)
 
-    def get(self):
+    def get(self) -> str:
         """Return the text string associated with the note.
 
         :returns: The *clear* text of the note contents.
@@ -285,7 +285,7 @@ class Note(BasicPrimaryObject):
             return preview[:max_vis_len] + "..."
         return preview
 
-    def set_styledtext(self, text):
+    def set_styledtext(self, text: StyledText) -> None:
         """Set the text associated with the note to the passed string.
 
         :param text: The *formatted* text defining the note contents.
@@ -301,7 +301,7 @@ class Note(BasicPrimaryObject):
         """
         return self.text
 
-    def append(self, text):
+    def append(self, text: str | StyledText) -> None:
         """Append the specified text to the text associated with the note.
 
         :param text: Text string to be appended to the note.

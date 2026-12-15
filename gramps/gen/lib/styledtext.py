@@ -26,7 +26,11 @@
 # Python modules
 #
 # -------------------------------------------------------------------------
+from __future__ import annotations
+
+from collections.abc import Iterable
 from copy import copy
+from typing import Any
 
 # -------------------------------------------------------------------------
 #
@@ -35,9 +39,11 @@ from copy import copy
 # -------------------------------------------------------------------------
 from ..const import GRAMPS_LOCALE as glocale
 from .baseobj import BaseObject
-from .styledtexttag import StyledTextTag
+from .styledtexttag import StyledTextTag, StyledTextTagData
 
 _ = glocale.translation.gettext
+
+StyledTextData = tuple[str, list[StyledTextTagData]]
 
 
 # -------------------------------------------------------------------------
@@ -77,31 +83,27 @@ class StyledText(BaseObject):
         There could be a 'merge_tags' functionality in :py:meth:`__init__`,
         however :py:class:`StyledTextBuffer` will merge them automatically if
         the text is displayed.
-     3. Warning: Some of these operations modify the source tag ranges in place
-        so if you intend to use a source tag more than once, copy it for use.
+     3. Combining or splitting text gives each result independent tag ranges.
     """
 
-    def __init__(self, text="", tags=None):
+    def __init__(self, text: str = "", tags: list[StyledTextTag] | None = None) -> None:
         """Setup initial instance variable values."""
         self._string = text
 
-        if tags:
-            self._tags = tags
-        else:
-            self._tags = []
+        self._tags: list[StyledTextTag] = tags or []
 
-    def get_object_state(self):
+    def get_object_state(self) -> dict[str, Any]:
         """
         Get the current object state as a dictionary.
 
         We override this method to handle the `tags` and `string` properties.
         """
-        attr_dict = {"_class": self.__class__.__name__}
+        attr_dict: dict[str, Any] = {"_class": self.__class__.__name__}
         attr_dict["tags"] = self._tags
         attr_dict["string"] = self._string
         return attr_dict
 
-    def set_object_state(self, attr_dict):
+    def set_object_state(self, attr_dict: dict[str, Any]) -> None:
         """
         Set the current object state using information provided in the given
         dictionary.
@@ -113,57 +115,62 @@ class StyledText(BaseObject):
 
     # special methods
 
-    def __str__(self):
+    def __str__(self) -> str:
+        """Return only the plain text."""
         return self._string.__str__()
 
-    def __repr__(self):
+    def __repr__(self) -> str:
+        """Represent the underlying string without markup."""
         return self._string.__repr__()
 
-    def __add__(self, other):
-        """Implement '+' operation on the class.
+    def _shifted_tags(self, offset: int) -> list[StyledTextTag]:
+        """Copy each tag before translating its ranges into a new note."""
+        tags = []
+        for tag in self._tags:
+            shifted = copy(tag)
+            shifted.ranges = [
+                (start + offset, end + offset) for start, end in tag.ranges
+            ]
+            tags.append(shifted)
+        return tags
 
-        :param other: string to concatenate to self
-        :type other: basestring or :py:class:`StyledText`
-        :return: concatenated strings
-        :rtype: :py:class:`StyledText`
-
-        """
-        offset = len(self._string)
-
+    def __add__(self, other: object) -> StyledText:
+        """Append text without sharing mutable ranges with either operand."""
+        tags = self._shifted_tags(0)
         if isinstance(other, StyledText):
-            # need to join strings and merge tags
-            for tag in other.tags:
-                tag.ranges = [
-                    (start + offset, end + offset) for (start, end) in tag.ranges
-                ]
+            tags.extend(other._shifted_tags(len(self._string)))
+        return self.__class__(self._string + str(other), tags)
 
-            return self.__class__(
-                "".join([self._string, other.string]), self._tags + other.tags
+    def __eq__(self, other: object) -> bool:
+        """Compare the text and ordered formatting, not mutable tag identities."""
+        if not isinstance(other, StyledText):
+            return NotImplemented
+        return (
+            self._string == other._string
+            and len(self._tags) == len(other._tags)
+            and all(
+                left.serialize() == right.serialize()
+                for left, right in zip(self._tags, other._tags)
             )
-        if isinstance(other, str):
-            # tags remain the same, only text becomes longer
-            return self.__class__("".join([self._string, other]), self._tags)
-        return self.__class__("".join([self._string, str(other)]), self._tags)
+        )
 
-    def __eq__(self, other):
-        return self._string == other.string and self._tags == other.tags
+    def __lt__(self, other: StyledText) -> bool:
+        """Order by visible text."""
+        return self._string < other._string
 
-    def __ne__(self, other):
-        return self._string != other.string or self._tags != other.tags
+    def __le__(self, other: StyledText) -> bool:
+        """Compare visible text independent of formatting."""
+        return self._string <= other._string
 
-    def __lt__(self, other):
-        return self._string < other.string
+    def __gt__(self, other: StyledText) -> bool:
+        """Compare visible text independent of formatting."""
+        return self._string > other._string
 
-    def __le__(self, other):
-        return self.__lt__(other) or self.__eq__(other)
+    def __ge__(self, other: StyledText) -> bool:
+        """Compare visible text independent of formatting."""
+        return self._string >= other._string
 
-    def __gt__(self, other):
-        return not self.__le__(other)
-
-    def __ge__(self, other):
-        return self.__gt__(other) or self.__eq__(other)
-
-    def __mod__(self, other):
+    def __mod__(self, other: Any) -> StyledText:
         """Implement '%' operation on the class."""
 
         # This will raise an exception if the formatting operation is invalid
@@ -207,7 +214,7 @@ class StyledText(BaseObject):
 
     # string methods in alphabetical order:
 
-    def join(self, seq):
+    def join(self, seq: Iterable[object]) -> StyledText:
         """
         Emulate :py:meth:`__builtin__.str.join` method.
 
@@ -216,56 +223,42 @@ class StyledText(BaseObject):
         :return: joined strings
         :rtype: :py:class:`StyledText`
         """
-        new_string = self._string.join([str(string) for string in seq])
-
+        pieces: list[str] = []
         offset = 0
-        not_first = False
-        new_tags = []
-        self_len = len(self._string)
-
+        new_tags: list[StyledTextTag] = []
         for text in seq:
-            if not_first:  # if not first time through...
-                # put the joined element tag(s) into place
-                for tag in self.tags:
-                    ntag = copy(tag)
-                    ntag.ranges = [
-                        (start + offset, end + offset) for (start, end) in tag.ranges
-                    ]
-                    new_tags += [ntag]
-                offset += self_len
+            if pieces:
+                new_tags.extend(self._shifted_tags(offset))
+                offset += len(self._string)
             if isinstance(text, StyledText):
-                for tag in text.tags:
-                    ntag = copy(tag)
-                    ntag.ranges = [
-                        (start + offset, end + offset) for (start, end) in tag.ranges
-                    ]
-                    new_tags += [ntag]
-            offset += len(str(text))
-            not_first = True
+                new_tags.extend(text._shifted_tags(offset))
+            piece = str(text)
+            pieces.append(piece)
+            offset += len(piece)
+        return self.__class__(self._string.join(pieces), new_tags)
 
-        return self.__class__(new_string, new_tags)
-
-    def replace(self, old, new, count=-1):
+    def replace(
+        self, old: str | StyledText, new: str | StyledText, count: int = -1
+    ) -> StyledText:
         """
         Emulate :py:meth:`__builtin__.str.replace` method.
 
         :param old: substring to be replaced
         :type old: basestring or :py:class:`StyledText`
         :param new: substring to replace by
-        :type new: :py:class:`StyledText`
+        :type new: str or :py:class:`StyledText`
         :param count: if given, only the first count occurrences are replaced
         :type count: int
         :return: copy of the string with replaced substring(s)
         :rtype: :py:class:`StyledText`
 
-        .. warning:: by the correct implementation parameter *new* should be
-                     :py:class:`StyledText` or basestring, however only
-                     :py:class:`StyledText` is currently supported.
         """
-        # quick and dirty solution: works only if new.__class__ == StyledText
-        return new.join(self.split(old, count))
+        replacement = new if isinstance(new, StyledText) else self.__class__(new)
+        return replacement.join(self.split(old, count))
 
-    def split(self, sep=None, maxsplit=-1):
+    def split(
+        self, sep: str | StyledText | None = None, maxsplit: int = -1
+    ) -> list[StyledText]:
         """
         Emulate :py:meth:`__builtin__.str.split` method.
 
@@ -277,22 +270,22 @@ class StyledText(BaseObject):
         :rtype: list of :py:class:`StyledText`
         """
         # split the clear text first
-        if sep is not None:
-            sep = str(sep)
-        string_list = self._string.split(sep, maxsplit)
+        delimiter = None if sep is None else str(sep)
+        string_list = self._string.split(delimiter, maxsplit)
 
         # then split the tags too
-        end_string = 0
+        cursor = 0
         styledtext_list = []
 
         for string in string_list:
-            start_string = self._string.find(string, end_string)
+            start_string = cursor if delimiter else self._string.find(string, cursor)
             end_string = start_string + len(string)
+            cursor = end_string + len(delimiter or "")
 
             new_tags = []
 
             for tag in self._tags:
-                new_tag = StyledTextTag(int(tag.name), tag.value)
+                new_tag = StyledTextTag(tag.name, tag.value)
                 for start_tag, end_tag in tag.ranges:
                     start = max(start_string, start_tag)
                     end = min(end_string, end_tag)
@@ -311,7 +304,7 @@ class StyledText(BaseObject):
 
     # other public methods
 
-    def serialize(self):
+    def serialize(self) -> StyledTextData:
         """
         Convert the object to a serialized tuple of data.
 
@@ -327,7 +320,7 @@ class StyledText(BaseObject):
         return (self._string, the_tags)
 
     @classmethod
-    def get_schema(cls):
+    def get_schema(cls) -> dict[str, Any]:
         """
         Returns the JSON Schema for this class.
 
@@ -348,24 +341,19 @@ class StyledText(BaseObject):
             },
         }
 
-    def unserialize(self, data):
+    def unserialize(self, data: StyledTextData) -> StyledText:
         """
         Convert a serialized tuple of data to an object.
 
         :param data: Serialized format of instance variables.
         :type data: tuple
         """
-        self._string, the_tags = data
-
-        # I really wonder why this doesn't work... it does for all other types
-        # self._tags = [StyledTextTag().unserialize(tag) for tag in the_tags]
-        for tag in the_tags:
-            stt = StyledTextTag()
-            stt.unserialize(tag)
-            self._tags.append(stt)
+        text, tags = data
+        restored = [StyledTextTag().unserialize(tag) for tag in tags]
+        self._string, self._tags = text, restored
         return self
 
-    def get_tags(self):
+    def get_tags(self) -> list[StyledTextTag]:
         """
         Return the list of formatting tags.
 
@@ -374,7 +362,7 @@ class StyledText(BaseObject):
         """
         return self._tags
 
-    def set_tags(self, tags):
+    def set_tags(self, tags: list[StyledTextTag]) -> None:
         """
         Set the list of formatting tags.
 
@@ -383,13 +371,13 @@ class StyledText(BaseObject):
         """
         self._tags = tags
 
-    def get_string(self):
+    def get_string(self) -> str:
         """
         Accessor for the associated string.
         """
         return self._string
 
-    def set_string(self, string):
+    def set_string(self, string: str) -> None:
         """
         Setter for the associated string.
         """

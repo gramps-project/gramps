@@ -22,6 +22,7 @@
 import unittest
 from copy import deepcopy
 
+from ..note import Note
 from ..styledtext import StyledText
 from ..styledtexttag import StyledTextTag
 from ..styledtexttagtype import StyledTextTagType
@@ -41,24 +42,22 @@ class Test1(unittest.TestCase):
 
     S = "cleartext"
 
-    # some basic tests
-    # because the StyledText.__eq__ method doesn't work very well (tags don't
-    # compare when they are equivalent, but not equal) we have to use
-    # serialize for comparisons.
-    def test_join(self):
+    def test_join(self) -> None:
+        """Retain the original style ranges across mixed text fragments."""
         C = self.C.join([self.A, self.S, deepcopy(self.B)])
         _C = StyledText("123X456\ncleartext\nabcXdef", [self.T1, self.T5])
         self.assertEqual(C.serialize(), _C.serialize())
 
-    def test_split(self):
+    def test_split(self) -> None:
+        """Translate tag ranges back to each line's origin."""
         C = self.C.join([self.A, self.S, deepcopy(self.B)])
         L = C.split()
-        _L = [self.A, self.S, self.B]
         self.assertEqual(L[0].serialize(), self.A.serialize())
         self.assertEqual(str(L[1]), self.S)
         self.assertEqual(L[2].serialize(), self.B.serialize())
 
-    def test_replace(self):
+    def test_replace(self) -> None:
+        """Keep both fragments and the replacement's formatting."""
         C = self.C.join([self.A, self.S, deepcopy(self.B)])
         C = C.replace("X", StyledText("_", [self.T3]))
         _C = (
@@ -74,10 +73,73 @@ class Test1(unittest.TestCase):
         )
         self.assertEqual(C.serialize(), _C)
 
-    def test_add(self):
+    def test_add(self) -> None:
+        """Shift the second note by the length of the first."""
         A = deepcopy(self.A) + deepcopy(self.B)
         _A = StyledText("123X456abcXdef", [self.T1, self.T4])
         self.assertEqual(A.serialize(), _A.serialize())
+
+    def test_append_preserves_both_shared_notes(self) -> None:
+        """Appending twice must not relocate either source's formatting or links."""
+        first = deepcopy(self.A)
+        second = deepcopy(self.B)
+        note = Note()
+        note.set_styledtext(first)
+        note.append(second)
+        note.append(second)
+        self.assertEqual(second.serialize(), self.B.serialize())
+        result = note.get_styledtext()
+        self.assertEqual(note.get(), "123X456abcXdefabcXdef")
+        self.assertEqual(result.tags[1].ranges, self.T4.ranges)
+        self.assertEqual(result.tags[2].ranges, [(15, 17), (17, 19), (14, 21)])
+        result.tags[0].ranges.clear()
+        result.tags[1].ranges.clear()
+        self.assertEqual(first.serialize(), self.A.serialize())
+        self.assertEqual(second.serialize(), self.B.serialize())
+        self.assertEqual(result.tags[2].ranges, [(15, 17), (17, 19), (14, 21)])
+
+    def test_iterator_join_keeps_separator_and_note_ranges(self) -> None:
+        """A one-pass iterator must give the same formatted result as a list."""
+        separator = StyledText("Ω", [deepcopy(self.T3)])
+        parts = [self.A, "", self.B]
+        expected = separator.join(parts)
+        result = separator.join(iter(parts))
+        self.assertEqual(result.serialize(), expected.serialize())
+        self.assertEqual(result.tags[1].ranges, [(7, 8)])
+        self.assertEqual(result.tags[2].ranges, [(8, 9)])
+
+    def test_repeat_delimiter_cannot_move_a_link(self) -> None:
+        """A later field can also be the first character of the separator."""
+        text = StyledText("Ω::Ω", [StyledTextTag(1, None, [(3, 4)])])
+        pieces = text.split("Ω:")
+        self.assertEqual(str(pieces[1]), ":Ω")
+        self.assertEqual(pieces[1].tags[0].ranges, [(1, 2)])
+        same = StyledText("aaa", [StyledTextTag(1, None, [(2, 3)])])
+        self.assertEqual(same.split("aa")[1].tags[0].ranges, [(0, 1)])
+
+    def test_reload_replaces_old_formatting(self) -> None:
+        """Reusing an object cannot carry old link targets into another note."""
+        loaded = deepcopy(self.A)
+        loaded.unserialize(deepcopy(self.B.serialize()))
+        self.assertEqual(loaded.serialize(), self.B.serialize())
+        self.assertEqual(loaded, self.B)
+        self.assertNotEqual(loaded, StyledText(str(loaded)))
+        self.assertNotEqual(loaded, str(loaded))
+        self.assertNotEqual(str(loaded), loaded)
+
+    def test_shared_link_survives_repeated_plain_replacements(self) -> None:
+        """The original snapshot cannot inherit an edit to the replacement."""
+        link = StyledTextTag(
+            StyledTextTagType.LINK, "gramps://Note/handle/fiction", [(3, 4)]
+        )
+        original = StyledText("Ω::Ω", [link])
+        snapshot = original.serialize()
+        replaced = original.replace(":", "", 1)
+        self.assertEqual(str(replaced), "Ω:Ω")
+        self.assertEqual(replaced.tags[0].ranges, [(2, 3)])
+        original.tags[0].ranges.clear()
+        self.assertEqual(snapshot[1][0][2], [(3, 4)])
+        self.assertEqual(replaced.tags[0].ranges, [(2, 3)])
 
 
 if __name__ == "__main__":

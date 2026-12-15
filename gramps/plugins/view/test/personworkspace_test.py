@@ -93,7 +93,7 @@ def labels(widget: Gtk.Widget) -> list[str]:
     if isinstance(widget, Gtk.TextView):
         buffer = widget.get_buffer()
         start, end = buffer.get_bounds()
-        result.append(buffer.get_text(start, end, False))
+        result.append(str(buffer.get_text(start, end, False)))
     if isinstance(widget, Gtk.Container):
         for child in widget.get_children():
             result.extend(labels(child))

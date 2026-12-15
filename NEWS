@@ -1,4 +1,7 @@
 Desktop edition 7.0.0 — development update, 16 December 2026
+* fix(notes): Keep links and formatting on the correct words when appending
+  a shared note, splitting repeated text or joining a stream of fragments.
+  Reopening a different note no longer retains the previous formatting.
 * fix(research): Preserve newer edits made while checking citations and
   shared evidence targets. Stop rather than save a partial group.
 * feat(research): Mark records already cited for the selected person.

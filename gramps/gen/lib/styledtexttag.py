@@ -21,6 +21,10 @@
 
 "Provide formatting tag definition for StyledText."
 
+from __future__ import annotations
+
+from typing import Any
+
 # -------------------------------------------------------------------------
 #
 # Gramps modules
@@ -31,6 +35,8 @@ from .baseobj import BaseObject
 from .styledtexttagtype import StyledTextTagType
 
 _ = glocale.translation.gettext
+
+StyledTextTagData = tuple[tuple[int, str], str | int | None, list[tuple[int, int]]]
 
 
 # -------------------------------------------------------------------------
@@ -53,7 +59,12 @@ class StyledTextTag(BaseObject):
 
     """
 
-    def __init__(self, name=None, value=None, ranges=None):
+    def __init__(
+        self,
+        name: int | str | tuple[int, str] | StyledTextTagType | None = None,
+        value: str | int | None = None,
+        ranges: list[tuple[int, int]] | None = None,
+    ) -> None:
         """Setup initial instance variable values.
 
         .. note:: Since :py:class:`.GrampsType` supports the instance
@@ -63,13 +74,9 @@ class StyledTextTag(BaseObject):
         """
         self.name = StyledTextTagType(name)
         self.value = value
-        if ranges is None:
-            self.ranges = []
-        else:
-            # Current use of StyledTextTag is such that a shallow copy suffices.
-            self.ranges = ranges
+        self.ranges: list[tuple[int, int]] = [] if ranges is None else ranges
 
-    def set_object_state(self, attr_dict):
+    def set_object_state(self, attr_dict: dict[str, Any]) -> None:
         """
         Set the current object state using information provided in the given
         dictionary.
@@ -79,30 +86,31 @@ class StyledTextTag(BaseObject):
         attr_dict["ranges"] = [tuple(item) for item in attr_dict["ranges"]]
         super().set_object_state(attr_dict)
 
-    def serialize(self):
+    def serialize(self) -> StyledTextTagData:
         """Convert the object to a serialized tuple of data.
 
         :return: Serialized format of the instance.
         :rtype: tuple
 
         """
-        return (self.name.serialize(), self.value, self.ranges)
+        return (self.name.serialize(), self.value, list(self.ranges))
 
-    def unserialize(self, data):
+    def unserialize(self, data: StyledTextTagData) -> StyledTextTag:
         """Convert a serialized tuple of data to an object.
 
         :param data: Serialized format of instance variables.
         :type data: tuple
 
         """
-        the_name, self.value, self.ranges = data
+        the_name, self.value, ranges = data
+        self.ranges = list(ranges)
 
         self.name = StyledTextTagType()
         self.name.unserialize(the_name)
         return self
 
     @classmethod
-    def get_schema(cls):
+    def get_schema(cls) -> dict[str, Any]:
         """
         Returns the JSON Schema for this class.
 
