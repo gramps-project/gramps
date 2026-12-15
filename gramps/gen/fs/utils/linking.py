@@ -29,7 +29,7 @@ from urllib.parse import urlsplit
 from gramps.gen.db import DbTxn
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.fs import lifecycle
-from gramps.gen.lib import Attribute, Citation, Event, Person, SrcAttribute
+from gramps.gen.lib import Attribute, Citation, Event, Media, Person, SrcAttribute
 from .index import FS_INDEX_PEOPLE
 
 _ = glocale.translation.gettext
@@ -103,6 +103,8 @@ def link_gramps_fs_id(db: Any, gr_object: Any, fsid: str) -> None:
         commit = db.commit_event
     elif isinstance(gr_object, Citation):
         commit = db.commit_citation
+    elif isinstance(gr_object, Media):
+        commit = db.commit_media
     else:
         LOG.warning("Unsupported FamilySearch link object")
         return
@@ -134,7 +136,7 @@ def link_gramps_fs_id(db: Any, gr_object: Any, fsid: str) -> None:
             else:
                 existing.set_value(previous)
         elif generation == lifecycle.generation and isinstance(gr_object, Person):
-            handle = gr_object.get_handle()
+            handle = gr_object.handle
             if previous and FS_INDEX_PEOPLE.get(previous) == handle:
                 FS_INDEX_PEOPLE.pop(previous, None)
             FS_INDEX_PEOPLE[fsid] = handle

@@ -295,7 +295,7 @@ class FSCompareWindow(PluginWindows.ToolManagedWindowBatch):
                     r and r.status_code == 301 and "X-Entity-Forwarded-Id" in r.headers
                 ):
                     fsid_local = r.headers["X-Entity-Forwarded-Id"]
-                    logger.info("Redirected FS ID %s -> %s", pair[2], fsid_local)
+                    logger.info("Resolved forwarded FamilySearch link")
                     pair[2] = fsid_local
                     path = "/platform/tree/persons/" + fsid_local
                     r = tree._fs_session.head_url(path)
@@ -309,7 +309,7 @@ class FSCompareWindow(PluginWindows.ToolManagedWindowBatch):
                 fs_person = FSG_Sync.FSG_Sync.fs_Tree._persons.get(fsid_local)
 
             if not fs_person:
-                logger.warning(_("FS ID %s not found"), fsid_local)
+                logger.warning("FamilySearch link not found")
                 return
             fs_person._datmod = date_mod
             fs_person._etag = etag
@@ -318,12 +318,12 @@ class FSCompareWindow(PluginWindows.ToolManagedWindowBatch):
             person = self.db.get_person_from_handle(pair[1])
             fsid_local = pair[2]
             fs_utilities.link_gramps_fs_id(self.dbstate.db, person, fsid_local)
-            logger.info("Processing %s %s", person.gramps_id, fsid_local)
+            logger.info("Processing linked record")
             if fsid_local in FSG_Sync.FSG_Sync.fs_Tree._persons:
                 fs_person = FSG_Sync.FSG_Sync.fs_Tree._persons.get(fsid_local)
                 compare_fs_to_gramps(fs_person, person, self.db, dupdoc=True)
             else:
-                logger.warning("FS ID %s not found in cache", fsid_local)
+                logger.warning("FamilySearch person not found in cache")
 
         for pair in ordered:
             if progress.get_cancelled():

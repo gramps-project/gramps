@@ -19,9 +19,13 @@
 
 from __future__ import annotations
 
+from typing import Any
 from urllib.parse import unquote
 
-from gramps.gen.lib import Event, Attribute
+from gramps.gen.db.base import DbWriteBase
+from gramps.gen.db.txn import DbTxn
+from gramps.gen.errors import ValidationError
+from gramps.gen.lib import Event, Attribute, Family, Person
 
 from . import _
 from .places import get_place_by_id, add_place
@@ -30,18 +34,13 @@ from gramps.gen.fs.utils import fs_date_to_gramps_date, get_fsftid
 from gramps.gen.fs.constants import GEDCOMX_TO_GRAMPS_FACTS
 
 
-def update_event(db, txn, fs_fact, gr_event):
-    # Update a Gramps Event from a FS fact (place/date/description). Commits event
+def update_event(db: DbWriteBase, txn: DbTxn, fs_fact: Any, gr_event: Event) -> None:
+    """Update the event only after resolving the incoming place."""
     if fs_fact.place:
-        if not hasattr(fs_fact.place, "normalized"):
-            print("place not normalized: " + fs_fact.place.original)
-        gr_place = get_place_by_id(db, fs_fact.place)
-        if gr_place:
-            gr_handle = gr_place.handle
-        else:
-            add_place(db, txn, fs_fact.place)
-            gr_handle = fs_fact.place._handle
-        gr_event.set_place_handle(gr_handle)
+        gr_place = add_place(db, txn, fs_fact.place)
+        if gr_place is None:
+            raise ValidationError(_("The incoming event place could not be resolved."))
+        gr_event.set_place_handle(gr_place.handle)
 
     gr_date = fs_date_to_gramps_date(fs_fact.date)
     if gr_date:
@@ -50,7 +49,8 @@ def update_event(db, txn, fs_fact, gr_event):
     db.commit_event(gr_event, txn)
 
 
-def add_event(db, txn, fs_fact, obj):
+def add_event(db: DbWriteBase, txn: DbTxn, fs_fact: Any, obj: Person | Family) -> Event:
+    """Match a real provider ID first, then compare unlinked facts by value."""
     evt_type = GEDCOMX_TO_GRAMPS_FACTS.get(unquote(fs_fact.type))
     if not evt_type:
         if fs_fact.type[:6] == "data:,":
@@ -60,8 +60,6 @@ def add_event(db, txn, fs_fact, obj):
 
     place_handle = None
     if fs_fact.place:
-        if not hasattr(fs_fact.place, "normalized"):
-            print("place not normalized: " + fs_fact.place.original)
         gr_place = get_place_by_id(db, fs_fact.place)
         if gr_place:
             place_handle = gr_place.handle
@@ -73,35 +71,29 @@ def add_event(db, txn, fs_fact, obj):
     fs_desc = fs_fact.value or ""
     gr_date = fs_date_to_gramps_date(fs_fact.date)
 
-    # match by FSFTID first
-    for er in obj.event_ref_list:
-        e = db.get_event_from_handle(er.ref)
-        if get_fsftid(e) == fs_fact.id:
-            return e
-
-    for er in obj.event_ref_list:
-        e = db.get_event_from_handle(er.ref)
-        gr_type = (
-            int(e.type)
-            if isinstance(e.type, int) or hasattr(e.type, "__int__")
-            else e.type
-        )
-        if gr_type == evt_type:
-            same_place = (e.get_place_handle() == place_handle) or (
-                not e.get_place_handle() and not place_handle
-            )
-            same_desc = (e.description == fs_desc) or (
-                not e.description and not fs_desc
-            )
-            if e.get_date_object() == gr_date and same_place and same_desc:
-                return e
-            if (
-                e.get_date_object().is_empty()
-                and not gr_date
-                and same_place
-                and same_desc
-            ):
-                return e
+    equivalent = None
+    for reference in obj.get_event_ref_list():
+        if not reference.ref:
+            continue
+        candidate = db.get_event_from_handle(reference.ref)
+        if candidate is None:
+            continue
+        identifier = get_fsftid(candidate)
+        if identifier and identifier == fs_fact.id:
+            return candidate
+        if identifier or equivalent is not None or candidate.get_type() != evt_type:
+            continue
+        same_place = (candidate.get_place_handle() or None) == (place_handle or None)
+        same_desc = (candidate.description or "") == fs_desc
+        date = candidate.get_date_object()
+        if (
+            same_place
+            and same_desc
+            and (date == gr_date or (date.is_empty() and not gr_date))
+        ):
+            equivalent = candidate
+    if equivalent is not None:
+        return equivalent
 
     event = Event()
     event.set_type(evt_type)
@@ -111,10 +103,10 @@ def add_event(db, txn, fs_fact, obj):
         event.set_date_object(gr_date)
     event.set_description(fs_desc)
     if fs_fact.id:
-        a = Attribute()
-        a.set_type("_FSFTID")
-        a.set_value(fs_fact.id)
-        event.add_attribute(a)
+        attribute = Attribute()
+        attribute.set_type("_FSFTID")
+        attribute.set_value(fs_fact.id)
+        event.add_attribute(attribute)
 
     # notes on the event
     for fs_note in fs_fact.notes:

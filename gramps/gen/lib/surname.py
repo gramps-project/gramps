@@ -187,7 +187,7 @@ class Surname(SecondaryObject):
         """
         return self.surname
 
-    def set_surname(self, val):
+    def set_surname(self, val: str) -> None:
         """
         Set the surname.
 

@@ -299,6 +299,15 @@ Workflow contracts
     restricted fields, cancellation and remote tree changes. Widget cases
     cover discarded links and a reversible comparison filter. The directory
     checks do not establish account access or completed website transfers.
+    ``policy_test``, ``lifecycle_test`` and ``workspace_test`` also exercise
+    website-write refusal, ambiguous creation replies, intercepted timeouts,
+    changed accounts, local edits, file substitution and local rollback.
+    Fictional SQLite and GTK cases cover both parent slots, non-biological
+    roles, excluded relative groups, public attachments, note identity,
+    alternate names and separate event dates, descriptions and places.
+    The review test changes the allocated width and checks the action row,
+    accessible date description and retained choices. It does not establish
+    screen-reader compatibility or successful writes to a live account.
     Family Echo cases inspect a fictional GEDCOM projection, one-shot consent,
     rejected links and stale selection using an intercepted transport only.
 20. **Add-ons.** ``registration_test``, ``plugincatalogue_test``, ``windows_test``,

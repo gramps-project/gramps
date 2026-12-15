@@ -32,6 +32,7 @@ from unittest.mock import MagicMock, Mock, patch
 # -------------------------------------------------------------------------
 # Gramps modules
 # -------------------------------------------------------------------------
+from gramps.gen.config import config
 from gramps.gen.errors import ValidationError
 from gramps.gen.fs import recordhints
 from gramps.gen.fs.recordhints import (
@@ -141,7 +142,7 @@ class HistoricalHintTest(unittest.TestCase):
         )
         for fixture in (
             patch.dict(os.environ, GRAMPS_FS_RECORD_HINTS="beta"),
-            patch.object(recordhints.config, "get", return_value=True),
+            patch.object(config, "get", return_value=True),
             patch.object(recordhints, "get_fsftid", return_value="ZZZ-ZZZ"),
             patch.object(recordhints, "require_review_open"),
             patch.object(recordhints, "require_tree_connection"),

@@ -27,7 +27,7 @@ URL types
 #
 # -------------------------------------------------------------------------
 from ..const import GRAMPS_LOCALE as glocale
-from .grampstype import GrampsType
+from .grampstype import GrampsType, GrampsTypeValue
 
 _ = glocale.translation.gettext
 
@@ -61,5 +61,6 @@ class UrlType(GrampsType):
         (WEB_FTP, _("FTP"), "FTP"),
     ]
 
-    def __init__(self, value=None):
+    def __init__(self, value: GrampsTypeValue = None) -> None:
+        """Initialise the native or custom link type."""
         GrampsType.__init__(self, value)

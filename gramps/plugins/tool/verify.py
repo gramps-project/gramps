@@ -210,7 +210,7 @@ class VerifyPerson:
         self.events_of_type_unknown = False
         self.name = ""
         self.surname = ""
-        self.name_type = NameType.UNKNOWN
+        self.name_type = NameType(NameType.UNKNOWN)
         self.gramps_id = ""
         self.gender = Person.UNKNOWN
         self.family_handle_list: list[FamilyHandle] = []

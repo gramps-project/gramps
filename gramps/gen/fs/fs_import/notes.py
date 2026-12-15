@@ -20,34 +20,38 @@
 from __future__ import annotations
 from typing import Any
 
+from gramps.gen.db.base import DbWriteBase
+from gramps.gen.db.txn import DbTxn
 from gramps.gen.lib import Note, NoteType, StyledText, StyledTextTag, StyledTextTagType
 from gramps.gen.types import NoteHandle
 
 
 def add_note(
-    db: Any, txn: Any, fs_note: Any, existing_note_handles: list[NoteHandle]
+    db: DbWriteBase, txn: DbTxn, fs_note: Any, existing_note_handles: list[NoteHandle]
 ) -> Note:
     """Reuse an exact note within its owner, retaining anonymous note text."""
-    for nh in existing_note_handles:
-        n = db.get_note_from_handle(nh)
+    note_type = NoteType(fs_note.subject)
+    text = fs_note.text or ""
+    for handle in existing_note_handles:
+        note = db.get_note_from_handle(handle)
+        if note is None or note.get_type() != note_type:
+            continue
+        if not fs_note.id and note.get() == text:
+            return note
         if (
-            not fs_note.id
-            and n.get_type() == NoteType(fs_note.subject)
-            and n.get() == (fs_note.text or "")
+            fs_note.id
+            and note.get() == "\ufeff" + text
+            and any(
+                tag.name == StyledTextTagType.LINK
+                and tag.value == "_fsftid=" + fs_note.id
+                for tag in note.get_styledtext().get_tags()
+            )
         ):
-            return n
-        if n.get_type() == NoteType(fs_note.subject):
-            for tag in n.text.get_tags():
-                if tag.name == StyledTextTagType.LINK:
-                    fs_id = tag.value
-                    if fs_id == "_fsftid=" + (
-                        fs_note.id or ""
-                    ) and n.get() == "\ufeff" + (fs_note.text or ""):
-                        return n
+            return note
 
     gr_note = Note()
     gr_note.set_format(Note.FORMATTED)
-    gr_note.set_type(NoteType(fs_note.subject))
+    gr_note.set_type(note_type)
     if fs_note.id:
         # store FSFTID in a LINK tag on the first char
         tags = [
@@ -57,9 +61,9 @@ def add_note(
                 [(0, 1)],
             )
         ]
-        gr_note.set_styledtext(StyledText("\ufeff" + (fs_note.text or ""), tags))
+        gr_note.set_styledtext(StyledText("\ufeff" + text, tags))
     else:
-        gr_note.set_styledtext(StyledText(fs_note.text or ""))
+        gr_note.set_styledtext(StyledText(text))
 
     db.add_note(gr_note, txn)
     db.commit_note(gr_note, txn)

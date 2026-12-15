@@ -1049,6 +1049,8 @@ class EvidenceWorkspaceView(NavigationView):
         selected = selector.run()
         if not selected or self.dbstate.db is not database or not database.is_open():
             return
+        if not isinstance(selected, list):
+            selected = [selected]
         records = [record_object(database, kind, record.handle) for record in selected]
         if any(record is None for record in records):
             WarningDialog(

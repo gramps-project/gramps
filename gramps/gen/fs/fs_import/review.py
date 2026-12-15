@@ -35,13 +35,14 @@ from gramps.gen.errors import ValidationError
 from gramps.gen.db import DbTxn
 from gramps.gen.dbstate import DbState
 from gramps.gen.fs import utils as fs_utils
-from gramps.gen.fs.constants import GEDCOMX_TO_GRAMPS_FACTS
+from gramps.gen.fs.constants import GEDCOMX_TO_GRAMPS_FACTS, GEDCOMX_TO_GRAMPS_PARENTAGE
 from gramps.gen.fs.utils import index as fs_index
 from gramps.gen.lib import (
     Attribute,
     ChildRefType,
     Date,
     Event,
+    Family,
     FamilyRelType,
     Person,
     PlaceName,
@@ -156,17 +157,12 @@ def parent_relationship_type(facts: Any) -> ChildRefType:
     if not types:
         return ChildRefType(ChildRefType.UNKNOWN)
     value = types.pop()
-    native = {
-        "http://gedcomx.org/BiologicalParent": ChildRefType.BIRTH,
-        "http://gedcomx.org/AdoptiveParent": ChildRefType.ADOPTED,
-        "http://gedcomx.org/FosterParent": ChildRefType.FOSTER,
-        "http://gedcomx.org/StepParent": ChildRefType.STEPCHILD,
-    }.get(value)
+    native = GEDCOMX_TO_GRAMPS_PARENTAGE.get(value)
     return ChildRefType(native if native is not None else value)
 
 
 def parent_assertion_attribute(
-    family: Any,
+    family: Family,
     relationship: Any,
     parents: set[str],
     fact: Any = None,
@@ -226,6 +222,9 @@ def parent_assertion_attribute(
 class ReviewedRelationshipImporter(FSToGrampsImporter):
     """Use native relationship links without importing unselected profile data."""
 
+    dbstate: DbState
+    txn: DbTxn
+
     def __init__(
         self, dbstate: DbState, txn: DbTxn, participants: dict[str, Any]
     ) -> None:
@@ -242,7 +241,7 @@ class ReviewedRelationshipImporter(FSToGrampsImporter):
             return None
         if fsid not in self.participants:
             raise ValidationError(_("An unselected relative cannot be imported."))
-        super().add_person(self.dbstate.db, self.txn, self.participants[fsid])
+        super().add_person(self.database, self.txn, self.participants[fsid])
         handle = fs_utils.FS_INDEX_PEOPLE.get(fsid)
         if not handle:
             raise ValidationError(_("A selected relative could not be imported."))
@@ -297,7 +296,7 @@ class ReviewedRelationshipImporter(FSToGrampsImporter):
             fs_utils.FS_INDEX_PEOPLE[identifier]: relation
             for identifier, relation in relations.items()
         }
-        if existing:
+        if existing and family is not None:
             references = [
                 ref for ref in family.get_child_ref_list() if ref.ref == child_handle
             ]
@@ -310,7 +309,7 @@ class ReviewedRelationshipImporter(FSToGrampsImporter):
                 (father, reference.get_father_relation()),
                 (mother, reference.get_mother_relation()),
             ):
-                incoming = by_handle.get(handle)
+                incoming = by_handle.get(handle) if handle else None
                 if (
                     incoming is not None
                     and incoming != ChildRefType.UNKNOWN
@@ -329,19 +328,20 @@ class ReviewedRelationshipImporter(FSToGrampsImporter):
         if new_family:
             family.set_relationship(FamilyRelType.UNKNOWN)
         if not existing:
-            reference = next(
+            created = next(
                 (ref for ref in family.get_child_ref_list() if ref.ref == child_handle),
                 None,
             )
-            if reference is None:
+            if created is None:
                 raise ValidationError(_("The selected child could not be linked."))
+            reference = created
             reference.set_father_relation(
-                by_handle.get(father, ChildRefType(ChildRefType.UNKNOWN))
+                by_handle.get(father or "", ChildRefType(ChildRefType.UNKNOWN))
             )
             reference.set_mother_relation(
-                by_handle.get(mother, ChildRefType(ChildRefType.UNKNOWN))
+                by_handle.get(mother or "", ChildRefType(ChildRefType.UNKNOWN))
             )
-        self.dbstate.db.commit_family(family, self.txn)
+        self.database.commit_family(family, self.txn)
         return family, reference
 
     def add_family(self, fs_fam: Any) -> Any:
@@ -364,7 +364,7 @@ class ReviewedRelationshipImporter(FSToGrampsImporter):
         )
         if missing or not father or not mother or father == mother:
             raise ValidationError(_("The selected couple could not be resolved."))
-        database = self.dbstate.db
+        database = self.database
         matched_family = self._find_couple_family(father, mother)
         if (
             matched_family is not None
@@ -378,8 +378,12 @@ class ReviewedRelationshipImporter(FSToGrampsImporter):
             )
         for handle in (father, mother):
             person = database.get_person_from_handle(handle)
+            if person is None:
+                raise ValidationError(_("A selected partner is no longer available."))
             for family_handle in person.get_family_handle_list():
                 family = database.get_family_from_handle(family_handle)
+                if family is None:
+                    raise ValidationError(_("A linked family is no longer available."))
                 if not reviewed.id or fs_utils.get_fsftid(family) != reviewed.id:
                     continue
                 if family.get_father_handle() not in (
@@ -407,7 +411,7 @@ class ReviewedRelationshipImporter(FSToGrampsImporter):
             database.commit_family(family, self.txn)
         for handle in (father, mother):
             person = database.get_person_from_handle(handle)
-            if family.handle not in person.get_family_handle_list():
+            if person is None or family.handle not in person.get_family_handle_list():
                 raise ValidationError(_("The selected couple could not be linked."))
         return family
 

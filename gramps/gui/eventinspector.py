@@ -44,6 +44,7 @@ from gramps.gen.db import DbReadBase
 from gramps.gen.display.place import displayer as place_displayer
 from gramps.gen.errors import HandleError, WindowActiveError
 from gramps.gen.lib import Attribute, Date, Event, EventRef, Family, Person
+from gramps.gen.lib.dnaattr import DNAAttribute
 from gramps.gen.types import AnyHandle, EventHandle, FamilyHandle, PersonHandle
 from gramps.gen.utils.db import navigation_label
 from gramps.gui.editors import EditFamily, EditPerson
@@ -367,7 +368,7 @@ def add_event_participant(
     if event is None or event.serialize() != event_snapshot:
         return _("This event changed or is unavailable. Refresh the record.")
     selected = SelectorFactory(kind)(manager.dbstate, manager.uistate).run()
-    if not selected:
+    if not selected or isinstance(selected, list):
         return ""
     owner_snapshot = deepcopy(selected.serialize())
     error = attachment_edit_error(manager, database)
@@ -460,7 +461,9 @@ def event_field(
     return box
 
 
-def event_evidence(record: Event | EventRef | Attribute, links: Links) -> Gtk.Box:
+def event_evidence(
+    record: Event | EventRef | Attribute | DNAAttribute, links: Links
+) -> Gtk.Box:
     """Keep direct citations and notes under the specific evidence owner."""
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
     for title, kind, handles in (

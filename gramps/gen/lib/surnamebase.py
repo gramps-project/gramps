@@ -120,14 +120,14 @@ class SurnameBase:
         """
         self.surname_list = surname_list
 
-    def get_primary_surname(self):
+    def get_primary_surname(self) -> Surname:
         """
         Return the surname that is the primary surname
 
         :returns: Returns the surname instance that is the primary surname. If
                   primary not set, and there is a surname, the first surname is
-                  given, if no surnames, None is returned
-        :rtype: :class:`~.surname.Surname` or None
+                  given. Create an empty surname if none exists.
+        :rtype: :class:`~.surname.Surname`
         """
         for surname in self.surname_list:
             if surname.primary:

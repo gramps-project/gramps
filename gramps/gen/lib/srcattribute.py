@@ -45,7 +45,7 @@ class SrcAttribute(AttributeRoot):
     Used to store descriptive information.
     """
 
-    def __init__(self, source=None):
+    def __init__(self, source: "SrcAttribute | None" = None) -> None:
         """
         Create a new Attribute object, copying from the source if provided.
         """

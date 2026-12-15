@@ -113,7 +113,7 @@ def save_local_receipt(
             "FamilySearch", identifier, person, action, items
         )
     except (OSError, ValueError, TypeError, KeyError):
-        LOG.warning("Local import receipt could not be saved", exc_info=True)
+        LOG.warning("Local import receipt could not be saved")
         return _(
             "The local operation finished, but its review receipt could not be "
             "saved. Inspect the tree and native change history before retrying."

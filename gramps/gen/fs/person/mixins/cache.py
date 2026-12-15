@@ -113,8 +113,8 @@ class _FsCache:
                 f.flush()
                 os.fsync(f.fileno())
             os.replace(tmp_path, path)
-        except Exception as e:
-            LOG.warning("FS Cache: failed to write %s: %s", fsid, e)
+        except Exception:
+            LOG.warning("Could not write FamilySearch cache entry")
             try:
                 if os.path.exists(tmp_path):
                     os.remove(tmp_path)
@@ -154,8 +154,8 @@ class _FsCache:
                     os.remove(os.path.join(self.base_dir, fname))
                 except Exception:
                     pass
-        except Exception as e:
-            LOG.warning("FS Cache: failed to clear cache dir %s: %s", self.base_dir, e)
+        except Exception:
+            LOG.warning("Could not clear FamilySearch cache")
 
 
 class CacheMixin:
@@ -223,10 +223,8 @@ class CacheMixin:
             generation = lifecycle.generation
             try:
                 payload = get_json(f"/platform/tree/persons/{fsid}/{endpoint}")
-            except Exception as exc:
-                LOG.warning(
-                    "FS Cache: failed to fetch %s for %s: %s", endpoint, fsid, exc
-                )
+            except Exception:
+                LOG.warning("Could not fetch FamilySearch record")
                 continue
 
             if generation != lifecycle.generation:
@@ -236,13 +234,8 @@ class CacheMixin:
 
             try:
                 deserialize.deserialize_json(fs_tree, payload)
-            except Exception as exc:
-                LOG.warning(
-                    "FS Cache: failed to deserialize %s for %s: %s",
-                    endpoint,
-                    fsid,
-                    exc,
-                )
+            except Exception:
+                LOG.warning("Could not read cached FamilySearch record")
 
         person = deserialize.Person.index.get(fsid)
         if person is not None:

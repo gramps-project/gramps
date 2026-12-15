@@ -81,9 +81,10 @@ def connection_button(title: str) -> Gtk.Button:
     button = Gtk.Button(label=title)
     button.set_size_request(-1, 44)
     label = button.get_child()
-    label.set_line_wrap(True)
-    label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
-    label.set_justify(Gtk.Justification.CENTER)
+    if isinstance(label, Gtk.Label):
+        label.set_line_wrap(True)
+        label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        label.set_justify(Gtk.Justification.CENTER)
     return button
 
 
@@ -138,7 +139,7 @@ class ConnectionsView(PageView):
         self.activity.clear()
         self.build_tree()
 
-    def build_interface(self) -> Gtk.Widget:
+    def build_interface(self) -> Gtk.Paned:
         """Keep account details visible while preserving saved add-on panel layouts."""
         widget = super().build_interface()
         for bar in (self.sidebar, self.bottombar):
@@ -208,7 +209,7 @@ class ConnectionsView(PageView):
             0,
         )
         tree = (
-            self.dbstate.db.get_dbname()
+            self.dbstate.db.get_dbname() or _("Unnamed family tree")
             if self.dbstate.is_open()
             else _("No family tree open")
         )
@@ -336,9 +337,9 @@ class ConnectionsView(PageView):
             )
         ):
             account_grid.attach(connection_text(title), 0, index, 1, 1)
-            label = connection_text(value)
-            label.set_hexpand(True)
-            account_grid.attach(label, 1, index, 1, 1)
+            value_label = connection_text(value)
+            value_label.set_hexpand(True)
+            account_grid.attach(value_label, 1, index, 1, 1)
         account_grid.attach(connection_text(_("Website writes")), 0, 4, 1, 1)
         writes = self.website_write_control()
         account_grid.attach(writes, 1, 4, 1, 1)
@@ -504,7 +505,9 @@ class ConnectionsView(PageView):
         )
         database = self.dbstate.db
         active_handle = (
-            self.uistate.get_active("Person") if self.dbstate.is_open() else None
+            (self.uistate.get_active("Person") or None)
+            if self.dbstate.is_open()
+            else None
         )
         fsid = linked_familysearch_id(self.dbstate, active_handle)
         hints.pack_start(
@@ -697,11 +700,10 @@ class ConnectionsView(PageView):
 
         def cb_policy_changed(*args: Any) -> None:
             """Reflect changes from preferences without saving a second time."""
-            writes.handler_block(changed)
-            writes.set_active_id(
-                "on" if config.get("familysearch.website-writes") else "off"
-            )
-            writes.handler_unblock(changed)
+            with writes.handler_block(changed):
+                writes.set_active_id(
+                    "on" if config.get("familysearch.website-writes") else "off"
+                )
 
         def cb_destroy_policy(widget: Gtk.Widget) -> None:
             """Release the configuration subscription when this card is rebuilt."""
@@ -890,9 +892,9 @@ class ConnectionsView(PageView):
             "gramps-provider-selected"
         )
         self.provider_cards.set_visible_child_name(provider)
-        self.provider_cards.get_visible_child().child_focus(
-            Gtk.DirectionType.TAB_FORWARD
-        )
+        selected = self.provider_cards.get_visible_child()
+        if selected is not None:
+            selected.child_focus(Gtk.DirectionType.TAB_FORWARD)
 
     def cb_sign_in(self, button: Gtk.Button) -> None:
         """Use the established interactive authentication flow."""

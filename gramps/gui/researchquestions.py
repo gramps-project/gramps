@@ -68,6 +68,8 @@ def attach_question_to_record(
     selected = SelectorFactory(kind)(manager.dbstate, manager.uistate).run()
     if selected is None:
         return ""
+    if isinstance(selected, list):
+        return _("Select a single record for this research question.")
     owner_snapshot = deepcopy(selected.serialize())
     error = attachment_edit_error(manager, database)
     if error:
@@ -111,6 +113,8 @@ def create_question_for_record(manager: Any, database: DbReadBase, kind: str) ->
     selected = SelectorFactory(kind)(manager.dbstate, manager.uistate).run()
     if selected is None:
         return ""
+    if isinstance(selected, list):
+        return _("Select a single record for this research question.")
     snapshot = deepcopy(selected.serialize())
     error = attachment_edit_error(manager, database)
     if error:

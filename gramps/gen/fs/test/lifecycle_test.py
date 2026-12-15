@@ -28,8 +28,9 @@ import unittest
 # -------------------------------------------------------------------------
 # Gramps modules
 # -------------------------------------------------------------------------
-from gramps.gen.fs import lifecycle, tree
-from gramps.gen.fs.fs_import import deserializer
+from gramps.gen.fs import actions, lifecycle, tags, tree
+from gramps.gen.fs.fs_import import deserializer, events, places
+from gramps.gen.errors import ValidationError
 from gramps.gen.fs.person.mixins.cache import CacheMixin
 from gramps.gen.fs.utils.index import FS_INDEX_PEOPLE, FS_INDEX_PLACES
 from gramps.gen.fs.utils.linking import link_gramps_fs_id
@@ -37,7 +38,7 @@ from gramps.gen.fs.session import Session
 from gramps.gen.db import DbTxn
 from gramps.gen.db.utils import make_database
 from gramps.gen.dbstate import DbState
-from gramps.gen.lib import Person
+from gramps.gen.lib import Event, EventRef, EventType, Person
 
 
 # -------------------------------------------------------------------------
@@ -64,9 +65,9 @@ class ProviderLifecycleTest(unittest.TestCase):
         self.tree_patch.stop()
         self.patch.stop()
 
-    def respond(self, person: dict) -> None:
+    def respond(self, person: dict[str, object]) -> None:
         """Make the fake session supply one authorised profile payload."""
-        response = Mock()
+        response = Mock(status_code=200)
         response.headers = {}
         response.json.return_value = {"persons": [person]}
         self.session.get_url.return_value = response
@@ -111,6 +112,91 @@ class ProviderLifecycleTest(unittest.TestCase):
         self.assertFalse(self.provider_tree._persons)
         self.assertTrue(all(not mapping for mapping in aliases))
         self.assertIs(deserializer.Person.index, deserializer.Person._index)
+
+    def test_unnumbered_fact_never_matches_an_unrelated_event(self) -> None:
+        """Compare event values when a provider and a local event lack IDs."""
+        database = make_database("sqlite")
+        database.load(":memory:")
+        self.addCleanup(database.close)
+        person = Person()
+        fact = SimpleNamespace(
+            id="",
+            type="http://gedcomx.org/Death",
+            date=None,
+            place=None,
+            value="",
+            notes=[],
+        )
+        with DbTxn("Fictional events", database) as transaction:
+            birth = Event()
+            birth.set_type(EventType.BIRTH)
+            database.add_event(birth, transaction)
+            reference = EventRef()
+            reference.ref = birth.handle
+            person.add_event_ref(reference)
+            death = events.add_event(database, transaction, fact, person)
+            self.assertNotEqual(death.handle, birth.handle)
+            self.assertEqual(death.get_type(), EventType.DEATH)
+            reference = EventRef()
+            reference.ref = death.handle
+            person.add_event_ref(reference)
+            self.assertEqual(
+                events.add_event(database, transaction, fact, person).handle,
+                death.handle,
+            )
+
+    def test_place_cycle_stops_before_creating_any_records(self) -> None:
+        """A self-referencing provider jurisdiction cannot recurse or mutate the tree."""
+        database = make_database("sqlite")
+        database.load(":memory:")
+        self.addCleanup(database.close)
+        incoming = SimpleNamespace(
+            id="17", jurisdiction=SimpleNamespace(resourceId="17")
+        )
+        self.session.get_url.return_value = Mock(status_code=200)
+        self.session.get_url.return_value.json.return_value = {"places": [{"id": "17"}]}
+        with (
+            patch.dict(deserializer.PlaceDescription._index, {"17": incoming}),
+            patch.object(deserializer, "deserialize_json"),
+            self.assertRaises(ValidationError),
+            DbTxn("Fictional cycle", database) as transaction,
+        ):
+            places.add_place(database, transaction, incoming)
+        self.session.get_url.assert_called_once()
+        self.assertFalse(list(database.get_place_handles()))
+
+    def test_sync_tags_rollback_with_empty_caller_transaction(self) -> None:
+        """Creating the first sync tag must not create a second transaction."""
+        database = make_database("sqlite")
+        database.load(":memory:")
+        self.addCleanup(database.close)
+        person = Person()
+        with DbTxn("Fixture", database) as transaction:
+            database.add_person(person, transaction)
+        with self.assertRaisesRegex(RuntimeError, "cancel"):
+            with DbTxn("Caller", database) as caller:
+                tags.set_sync_status_for_person(database, person, is_synced=True)
+                self.assertIs(database.transaction, caller)
+                raise RuntimeError("cancel")
+        self.assertFalse(database.get_tag_from_name(tags.TAG_SYNCED))
+        self.assertFalse(person.get_tag_list())
+        self.assertFalse(database.get_person_from_handle(person.handle).get_tag_list())
+
+    def test_changed_local_link_discards_stale_cached_person(self) -> None:
+        """A valid local handle is not proof that the remote identifier still matches."""
+        database = make_database("sqlite")
+        database.load(":memory:")
+        self.addCleanup(database.close)
+        original, current = Person(), Person()
+        with DbTxn("Fixture", database) as transaction:
+            database.add_person(original, transaction)
+            database.add_person(current, transaction)
+        link_gramps_fs_id(database, current, "TEST-1")
+        FS_INDEX_PEOPLE["TEST-1"] = original.handle
+        found = actions._find_person_by_fsid(database, "TEST-1")
+        if found is None:
+            self.fail("The actual owner of the link was not found")
+        self.assertEqual(found.handle, current.handle)
 
     def test_local_database_change_invalidates_provider_context(self) -> None:
         """Even the same account must not retain handles from another local tree."""
@@ -184,7 +270,7 @@ class ProviderLifecycleTest(unittest.TestCase):
         """Single-profile loading checks context after response decoding as well."""
         self.respond({"id": "TEST-1"})
 
-        def decode() -> dict:
+        def decode() -> dict[str, object]:
             """Simulate asynchronous sign-out just before deserialisation."""
             lifecycle.invalidate()
             return {"persons": [{"id": "TEST-1"}]}

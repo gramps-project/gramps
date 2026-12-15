@@ -36,7 +36,7 @@ ROOT_DIR = os.path.abspath(
 )
 
 
-def _ensure_test_resources():
+def _ensure_test_resources() -> str:
     """Ensure GRAMPS_RESOURCES points to a directory with required files."""
     resource_path = os.environ.get("GRAMPS_RESOURCES")
     if resource_path and os.path.exists(
@@ -100,19 +100,19 @@ def _make_person_with_attr(attr_type: str, attr_value: str) -> Person:
 class TestFsAttrCanonConstants(unittest.TestCase):
     """Verify that FS_ATTR_CANON, FS_ATTR_OLD, and FS_ATTR_HUMAN have the expected values."""
 
-    def test_canon_constant_value(self):
+    def test_canon_constant_value(self) -> None:
         """FS_ATTR_CANON must be '_FSFTID'."""
         self.assertEqual(FS_ATTR_CANON, "_FSFTID")
 
-    def test_old_constant_value(self):
+    def test_old_constant_value(self) -> None:
         """FS_ATTR_OLD must be '_FSTID'."""
         self.assertEqual(FS_ATTR_OLD, "_FSTID")
 
-    def test_human_constant_value(self):
+    def test_human_constant_value(self) -> None:
         """FS_ATTR_HUMAN must be 'FamilySearch ID'."""
         self.assertEqual(FS_ATTR_HUMAN, "FamilySearch ID")
 
-    def test_actions_py_defines_matching_constants(self):
+    def test_actions_py_defines_matching_constants(self) -> None:
         """The constants in actions.py match the expected canonical values."""
         # test file lives at gramps/gen/fs/test/ — "gramps/" is 3 levels up
         pkg_root = os.path.abspath(
@@ -125,7 +125,7 @@ class TestFsAttrCanonConstants(unittest.TestCase):
         self.assertIn(f'FS_ATTR_OLD = "{FS_ATTR_OLD}"', source)
         self.assertIn(f'FS_ATTR_HUMAN = "{FS_ATTR_HUMAN}"', source)
 
-    def test_tags_py_uses_constants_not_hardcoded_set(self):
+    def test_tags_py_uses_constants_not_hardcoded_set(self) -> None:
         """tags.py must not contain the old hard-coded set literal."""
         pkg_root = os.path.abspath(
             os.path.join(os.path.dirname(__file__), "..", "..", "..")
@@ -138,7 +138,7 @@ class TestFsAttrCanonConstants(unittest.TestCase):
         # The fix uses FS_ATTR_CANON / FS_ATTR_OLD / FS_ATTR_HUMAN
         self.assertIn("FS_ATTR_CANON", source)
 
-    def test_alias_set_covers_canon_and_old(self):
+    def test_alias_set_covers_canon_and_old(self) -> None:
         """The canonical constants uppercased cover the lookup set used by tags.py."""
         alias_set = {
             FS_ATTR_CANON.upper(),
@@ -149,7 +149,7 @@ class TestFsAttrCanonConstants(unittest.TestCase):
         self.assertIn("_FSTID", alias_set)
         self.assertIn("FAMILYSEARCH ID", alias_set)
 
-    def test_old_attr_not_in_legacy_hardcoded_set(self):
+    def test_old_attr_not_in_legacy_hardcoded_set(self) -> None:
         """The old hard-coded set lacked '_FSTID'; the canonical set now includes it."""
         old_hardcoded = {"_FSFTID", "FSFTID", "FSID", "FS_FTID", "_FS_FTID"}
         canonical = {FS_ATTR_CANON.upper(), FS_ATTR_OLD.upper(), FS_ATTR_HUMAN.upper()}
@@ -158,7 +158,7 @@ class TestFsAttrCanonConstants(unittest.TestCase):
         # The canonical set includes it
         self.assertIn(FS_ATTR_OLD.upper(), canonical)
 
-    def test_canonical_set_does_not_include_unrecognised_aliases(self):
+    def test_canonical_set_does_not_include_unrecognised_aliases(self) -> None:
         """The canonical set excludes made-up aliases that actions.py never writes."""
         canonical = {FS_ATTR_CANON.upper(), FS_ATTR_OLD.upper(), FS_ATTR_HUMAN.upper()}
         for bogus in ("FSID", "FS_FTID", "_FS_FTID"):
@@ -174,28 +174,17 @@ class TestFsAttrLookupViaTags(unittest.TestCase):
     """Integration tests: get_fsid_for_person (via tags) finds all canonical types."""
 
     def _get_fsid(self, person: Person) -> str | None:
-        """Replicate the attribute-scan logic from tags.py._get_fsid_from_attrs."""
-        for attr in person.get_attribute_list() or []:
-            try:
-                atype = str(attr.get_type()).strip().upper()
-            except Exception:
-                continue
-            if atype in {
-                FS_ATTR_CANON.upper(),
-                FS_ATTR_OLD.upper(),
-                FS_ATTR_HUMAN.upper(),
-            }:
-                val = str(attr.get_value() or "").strip()
-                if val:
-                    return val
-        return None
+        """Exercise the importer's real lookup once resources are available."""
+        from gramps.gen.fs.tags import _extract_fsftid
 
-    def test_canonical_attr_type_recognised(self):
+        return _extract_fsftid(person)
+
+    def test_canonical_attr_type_recognised(self) -> None:
         """A person with FS_ATTR_CANON attribute is found."""
         person = _make_person_with_attr(FS_ATTR_CANON, "LHWV-XYZ")
         self.assertEqual(self._get_fsid(person), "LHWV-XYZ")
 
-    def test_old_attr_type_recognised(self):
+    def test_old_attr_type_recognised(self) -> None:
         """A person with FS_ATTR_OLD ('_FSTID') attribute is found.
 
         This was the regression: the hard-coded set lacked '_FSTID', so
@@ -204,22 +193,22 @@ class TestFsAttrLookupViaTags(unittest.TestCase):
         person = _make_person_with_attr(FS_ATTR_OLD, "LHWV-OLD")
         self.assertEqual(self._get_fsid(person), "LHWV-OLD")
 
-    def test_human_attr_type_recognised(self):
+    def test_human_attr_type_recognised(self) -> None:
         """A person with FS_ATTR_HUMAN ('FamilySearch ID') attribute is found."""
         person = _make_person_with_attr(FS_ATTR_HUMAN, "LHWV-HUMAN")
         self.assertEqual(self._get_fsid(person), "LHWV-HUMAN")
 
-    def test_unrelated_attr_type_not_matched(self):
+    def test_unrelated_attr_type_not_matched(self) -> None:
         """An unrelated attribute type returns None."""
         person = _make_person_with_attr("SomeOtherAttr", "should-not-match")
         self.assertIsNone(self._get_fsid(person))
 
-    def test_empty_attr_value_not_returned(self):
+    def test_empty_attr_value_not_returned(self) -> None:
         """An empty FS attribute value returns None."""
         person = _make_person_with_attr(FS_ATTR_CANON, "   ")
         self.assertIsNone(self._get_fsid(person))
 
-    def test_person_with_no_attributes_returns_none(self):
+    def test_person_with_no_attributes_returns_none(self) -> None:
         """A person with no attributes returns None."""
         person = Person()
         self.assertIsNone(self._get_fsid(person))

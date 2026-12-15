@@ -168,7 +168,7 @@ def add_person_relationship(
             person.get_family_handle_list() + person.get_parent_family_handle_list()
         )
         selected = selector(manager.dbstate, manager.uistate, skip=skip).run()
-        if not selected:
+        if not selected or isinstance(selected, list):
             return ""
         error = attachment_edit_error(manager, database)
         if error:

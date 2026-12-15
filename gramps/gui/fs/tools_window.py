@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import gc
 import os
-import sys
 import weakref
 from dataclasses import dataclass
 from typing import Any, Callable, Optional, cast
@@ -40,6 +39,7 @@ from gramps.gen.const import IMAGE_DIR as _GRAMPS_IMAGE_DIR
 from gramps.gen.display.name import displayer as name_displayer
 from gramps.gen.errors import HandleError
 from gramps.gen.fs.actions import _get_fs_id
+from gramps.gen.fs.session import _dbg
 from gramps.gui.dialog import ErrorDialog
 from gramps.gui.editors.editperson import EditPerson
 
@@ -52,13 +52,6 @@ _ = glocale.translation.gettext
 
 _SINGLETON: Optional["FamilySearchToolsWindow"] = None
 _EDITPERSON_HOOK_INSTALLED = False
-
-
-def _dbg(message: str) -> None:
-    enabled = os.environ.get("GRAMPS_FS_DEBUG", "").strip().lower()
-    if enabled in {"1", "true", "yes", "on"}:
-        sys.stderr.write(f"[FS TOOLS] {message}\n")
-        sys.stderr.flush()
 
 
 def _show_error(parent: Gtk.Window, title: str, message: str) -> None:
@@ -174,7 +167,7 @@ def notify_from_person_editor(
     if _SINGLETON is not None and _SINGLETON.is_alive():
         GLib.idle_add(_SINGLETON._on_editor_ctx_changed)
 
-    _dbg(f"notify_from_person_editor: handle={person_handle}")
+    _dbg("Person editor context updated")
 
 
 def _on_editor_destroyed(editor_wr: "weakref.ReferenceType[Any]") -> None:
@@ -225,8 +218,8 @@ def _install_editperson_hook() -> None:
                     editor.obj,
                     editor=editor,
                 )
-            except Exception as exc:
-                _dbg(f"Could not refresh editor context: {exc}")
+            except Exception:
+                _dbg("Could not refresh editor context")
             return False
 
         GLib.idle_add(_fire)
@@ -499,7 +492,7 @@ class FamilySearchToolsWindow:
                     with open(css_path, "rb") as handle:
                         css = handle.read()
                     if fs_ui.install_css_once(key, css):
-                        _dbg(f"Loaded tools CSS from {css_path}")
+                        _dbg("Loaded tools stylesheet")
                         break
                 except Exception:
                     continue
@@ -659,7 +652,7 @@ class FamilySearchToolsWindow:
 
         for path in candidates:
             if path and os.path.isfile(path):
-                _dbg(f"Loading FS logo from {path}")
+                _dbg("Loading FamilySearch logo")
                 return GdkPixbuf.Pixbuf.new_from_file(path)
 
         return None
@@ -742,10 +735,8 @@ class FamilySearchToolsWindow:
                     return db.get_person_from_handle(person_handle)
                 except HandleError:
                     pass
-                except Exception as exc:
-                    _dbg(
-                        f"Could not get person from db for handle {person_handle}: {exc}"
-                    )
+                except Exception:
+                    _dbg("Could not load person from database")
 
         person = _LAST_EDITOR.person_obj()
         if person is not None:
@@ -919,8 +910,8 @@ class FamilySearchToolsWindow:
                 person = db.get_person_from_handle(person_handle)
             except HandleError:
                 person = None
-            except Exception as exc:
-                _dbg(f"Could not get db-only person for handle {person_handle}: {exc}")
+            except Exception:
+                _dbg("Could not load stored person")
                 person = None
 
         if person is None:

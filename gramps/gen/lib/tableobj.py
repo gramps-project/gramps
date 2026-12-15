@@ -76,7 +76,7 @@ class TableObject(BaseObject):
             self.change = 0
 
     @abstractmethod
-    def serialize(self):
+    def serialize(self) -> tuple[object, ...]:
         """
         Convert the object to a serialized tuple of data.
         """

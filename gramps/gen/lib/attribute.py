@@ -33,6 +33,7 @@ from ..const import GRAMPS_LOCALE as glocale
 from .attrtype import AttributeType
 from .citationbase import CitationBase
 from .const import DIFFERENT, EQUAL, IDENTICAL
+from .grampstype import GrampsType
 from .notebase import NoteBase
 from .privacybase import PrivacyBase
 from .secondaryobj import SecondaryObject
@@ -74,7 +75,7 @@ class AttributeRoot(SecondaryObject, PrivacyBase):
     def __str__(self):
         return str(self.value)
 
-    def serialize(self):
+    def serialize(self) -> tuple[object, ...]:
         """
         Convert the object to a serialized tuple of data.
         """
@@ -164,19 +165,19 @@ class AttributeRoot(SecondaryObject, PrivacyBase):
         """
         self._merge_privacy(acquisition)
 
-    def set_type(self, val):
+    def set_type(self, val: object) -> None:
         """Set the type (or key) of the Attribute instance."""
         self.type.set(val)
 
-    def get_type(self):
+    def get_type(self) -> GrampsType:
         """Return the type (or key) or the Attribute instance."""
         return self.type
 
-    def set_value(self, val):
+    def set_value(self, val: str) -> None:
         """Set the value of the Attribute instance."""
         self.value = val
 
-    def get_value(self):
+    def get_value(self) -> str:
         """Return the value of the Attribute instance."""
         return self.value
 
@@ -191,7 +192,7 @@ class Attribute(AttributeRoot, CitationBase, NoteBase):
     An attribute class that supports citation and note annotations.
     """
 
-    def __init__(self, source=None):
+    def __init__(self, source: "Attribute | None" = None) -> None:
         """
         Create a new Attribute object, copying from the source if provided.
         """
@@ -206,7 +207,7 @@ class Attribute(AttributeRoot, CitationBase, NoteBase):
             self.type = AttributeType()
             self.value = ""
 
-    def serialize(self):
+    def serialize(self) -> tuple[object, ...]:
         """
         Convert the object to a serialized tuple of data.
         """

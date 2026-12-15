@@ -74,7 +74,7 @@ class Note(BasicPrimaryObject):
         self.format = Note.FLOWED
         self.type = NoteType()
 
-    def serialize(self):
+    def serialize(self) -> tuple[object, ...]:
         """Convert the object to a serialized tuple of data.
 
         :returns: The serialized format of the instance.
@@ -309,7 +309,7 @@ class Note(BasicPrimaryObject):
         """
         self.text = self.text + text
 
-    def set_format(self, note_format):
+    def set_format(self, note_format: int) -> None:
         """Set the format of the note to the passed value.
 
         :param format: The value can either indicate Flowed or Preformatted.

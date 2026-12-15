@@ -419,7 +419,6 @@ gramps/gui/fs/__init__.py
 gramps/gui/fs/db_familysearch.py
 gramps/gui/fs/fs_source_image.py
 gramps/gui/fs/manager.py
-gramps/gui/fs/session.py
 gramps/gui/fs/ui.py
 #
 # gui.glade.catalog package
@@ -823,7 +822,6 @@ gramps/gen/fs/compare/test/datmod_attr_test.py
 #
 gramps/gen/fs/fs_import/__init__.py
 gramps/gen/fs/fs_import/deserializer.py
-gramps/gen/fs/fs_import/events.py
 gramps/gen/fs/fs_import/names.py
 gramps/gen/fs/fs_import/notes.py
 #

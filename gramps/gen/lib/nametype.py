@@ -27,7 +27,7 @@ Name types.
 #
 # -------------------------------------------------------------------------
 from ..const import GRAMPS_LOCALE as glocale
-from .grampstype import GrampsType
+from .grampstype import GrampsType, GrampsTypeValue
 
 _ = glocale.translation.gettext
 
@@ -59,5 +59,6 @@ class NameType(GrampsType):
         (MARRIED, _("Married Name"), "Married Name"),
     ]
 
-    def __init__(self, value=None):
+    def __init__(self, value: GrampsTypeValue = None) -> None:
+        """Initialise a native or custom name type."""
         GrampsType.__init__(self, value)

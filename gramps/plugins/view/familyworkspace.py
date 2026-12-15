@@ -358,6 +358,7 @@ class FamilyWorkspaceView(FamilyInspector):
         self.list_start = 0
         self.surface = BranchSurface()
         self.origin = (0, 0)
+        self.populated_viewport: tuple[int, int, int, int] | None = None
         self.viewport_idle = 0
         self.card_style = Gtk.CssProvider()
         self.union_style = Gtk.CssProvider()
@@ -823,9 +824,11 @@ class FamilyWorkspaceView(FamilyInspector):
         return False
 
     def cb_heading_size(self, heading: Gtk.Box, allocation: Any) -> None:
-        """Measure the full header before choosing a compact control layout."""
+        """Reflow once per allocation without waiting for redraws to go idle."""
         if allocation.width > 1 and not self.controls_idle:
-            self.controls_idle = GLib.idle_add(self.cb_reflow_controls, heading)
+            self.controls_idle = GLib.idle_add(
+                self.cb_reflow_controls, heading, priority=GLib.PRIORITY_HIGH_IDLE
+            )
 
     def cb_reflow_controls(self, heading: Gtk.Box) -> bool:
         """Keep space for the chart and its inspector even with enlarged text."""
@@ -838,9 +841,11 @@ class FamilyWorkspaceView(FamilyInspector):
         if self.overview_button.get_label() != overview_label:
             self.overview_button.set_label(overview_label)
         self.show_branch_title(stacked)
-        self.search_group.set_orientation(
+        orientation = (
             Gtk.Orientation.VERTICAL if stacked else Gtk.Orientation.HORIZONTAL
         )
+        if self.search_group.get_orientation() != orientation:
+            self.search_group.set_orientation(orientation)
         self.controls_toggle.set_visible(compact)
         if self.compact_controls != compact:
             self.compact_controls = compact
@@ -1382,14 +1387,20 @@ class FamilyWorkspaceView(FamilyInspector):
     def cb_scroll_chart(self, adjustment: Gtk.Adjustment) -> None:
         """Coalesce scrollbar and allocation changes outside GTK size negotiation."""
         if self.surface.cells and not self.viewport_idle:
-            self.viewport_idle = GLib.idle_add(self.cb_refresh_viewport)
+            self.viewport_idle = GLib.idle_add(
+                self.cb_refresh_viewport, priority=GLib.PRIORITY_HIGH_IDLE
+            )
         if self.overview.get_visible():
             self.overview.queue_draw()
 
     def cb_refresh_viewport(self) -> bool:
         """Only read records for the current open tree and current chart."""
         self.viewport_idle = 0
-        if self.layout_mode != "list" and self.surface.cells:
+        if (
+            self.layout_mode != "list"
+            and self.surface.cells
+            and self.viewport() != self.populated_viewport
+        ):
             self.populate_viewport()
         return GLib.SOURCE_REMOVE
 
@@ -1628,6 +1639,7 @@ class FamilyWorkspaceView(FamilyInspector):
         self.update_zoom_controls()
         self.surface = BranchSurface()
         self.origin = (0, 0)
+        self.populated_viewport = None
         for child in self.canvas.get_children():
             child.destroy()
         self.positions.clear()
@@ -1720,6 +1732,7 @@ class FamilyWorkspaceView(FamilyInspector):
         ):
             return
         left, top, width, height = self.viewport()
+        self.populated_viewport = (left, top, width, height)
         origin_x = left - round(self.scroll.get_hadjustment().get_value())
         origin_y = top - round(self.scroll.get_vadjustment().get_value())
         self.origin = origin_x, origin_y

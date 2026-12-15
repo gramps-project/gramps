@@ -27,7 +27,7 @@ Note types.
 #
 # -------------------------------------------------------------------------
 from ..const import GRAMPS_LOCALE as glocale
-from .grampstype import GrampsType
+from .grampstype import GrampsType, GrampsTypeValue
 
 _ = glocale.translation.sgettext
 
@@ -116,7 +116,8 @@ class NoteType(GrampsType):
 
     _DATAMAP = _DATAMAPREAL + _DATAMAPIGNORE
 
-    def __init__(self, value=None):
+    def __init__(self, value: GrampsTypeValue = None) -> None:
+        """Initialise the native or custom note type."""
         GrampsType.__init__(self, value)
 
     def get_ignore_list(self, exception):

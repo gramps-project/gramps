@@ -28,25 +28,42 @@ from __future__ import annotations
 import mimetypes
 import os
 import re
+import stat
 import urllib.parse
+from inspect import signature
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-import requests  # type: ignore
+import requests
 
 from gramps.gen.const import GRAMPS_LOCALE as glocale
-from gramps.gen.db import DbTxn
 from gramps.gen.display.place import displayer as place_displayer
-from gramps.gen.lib import Attribute, AttributeType, Family, Person
-from gramps.gen.utils.db import get_birth_or_fallback
-from gramps.gen.utils.db import get_death_or_fallback
+from gramps.gen.lib import (
+    ChildRef,
+    ChildRefType,
+    Citation,
+    EventType,
+    Family,
+    Media,
+    Person,
+    StyledTextTagType,
+)
+from gramps.gen.proxy.private import PrivateProxyDb
+from gramps.gen.types import FamilyHandle, PersonHandle
+from gramps.gen.utils.file import media_path_full
+from gramps.gen.utils.recordsearch import _local_snapshot
 
-from gramps.gen.fs import utils as fs_utilities
+from gramps.gen.fs import lifecycle, utils as fs_utilities
+from gramps.gen.fs.actions import FS_ATTR_CANON, FS_ATTR_HUMAN, FS_ATTR_OLD
+from gramps.gen.fs.constants import GRAMPS_TO_GEDCOMX_PARENTAGE
+from gramps.gen.fs.credentials import endpoint_identity
 from gramps.gen.fs.utils.linking import resolved_head
 from gramps.gen.fs.policy import require_website_writes
 from gramps.gen.errors import ValidationError
 from gramps.gen.fs.fs_import import deserializer as deserialize
 
 _ = glocale.translation.gettext
+MAX_MEMORY_BYTES = 64 * 1024 * 1024
 
 
 def _response_status(resp: Any) -> int:
@@ -61,15 +78,6 @@ def _response_headers(resp: Any) -> Dict[str, Any]:
     """return response headers or an empty dict."""
     headers = getattr(resp, "headers", None)
     return headers if headers is not None else {}
-
-
-def _debug_enabled() -> bool:
-    return os.environ.get("GRAMPS_FS_DEBUG", "").strip().lower() in (
-        "1",
-        "true",
-        "yes",
-        "on",
-    )
 
 
 def _person_handle(obj: Any) -> Optional[str]:
@@ -144,44 +152,25 @@ def _load_attached_person_source_description_ids(
     if not isinstance(data, dict) or not data:
         return None
 
-    attached: Set[str] = set()
-
-    for person_data in data.get("persons") or []:
-        if not isinstance(person_data, dict):
-            continue
-
-        pid = str(person_data.get("id") or "").strip()
-        if pid and pid != person_fsid:
-            continue
-
-        for source_ref in person_data.get("sources") or []:
-            sdid = _extract_sdid_from_refish(source_ref)
-            if sdid:
-                attached.add(sdid)
-
-    if attached:
-        return attached
-
-    try:
-        # if the raw dict parse missed it, here the GEDCOM X objects will try once.
-        gx = deserialize.Gedcomx()
-        try:
-            gx.deserialize_json(data)
-        except Exception:
-            deserialize.deserialize_json(gx, data)
-
-        for person_obj in list(getattr(gx, "persons", []) or []):
-            if getattr(person_obj, "id", None) != person_fsid:
-                continue
-
-            for source_ref in list(getattr(person_obj, "sources", []) or []):
-                sdid = str(getattr(source_ref, "descriptionId", "") or "").strip()
-                if sdid:
-                    attached.add(sdid)
-            break
-    except Exception:
-        pass
-
+    people = data.get("persons")
+    if not isinstance(people, list):
+        return None
+    matches = [
+        item
+        for item in people
+        if isinstance(item, dict) and item.get("id") == person_fsid
+    ]
+    if len(matches) != 1:
+        return None
+    sources = matches[0].get("sources", [])
+    if not isinstance(sources, list):
+        return None
+    attached: set[str] = set()
+    for source in sources:
+        identifier = _extract_sdid_from_refish(source)
+        if not identifier:
+            return None
+        attached.add(identifier)
     return attached
 
 
@@ -195,6 +184,8 @@ def _resolve_active_source_description(session: Any, sdid: str) -> Tuple[str, st
     original = (sdid or "").strip()
     if not original:
         return "", "missing"
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", original):
+        return original, "unknown"
 
     resolved, resp = _head_source_description(session, original)
     status = _response_status(resp)
@@ -211,123 +202,93 @@ def _resolve_active_source_description(session: Any, sdid: str) -> Tuple[str, st
         return resolved, "merged"
 
     data = _session_get_json(session, f"/platform/sources/descriptions/{original}")
-    if isinstance(data, dict) and data:
+    descriptions = data.get("sourceDescriptions") if data else None
+    if isinstance(descriptions, list) and any(
+        isinstance(item, dict) and item.get("id") == original for item in descriptions
+    ):
         return original, "ok"
 
     return resolved or original, "unknown"
 
 
-def _request_url(session: Any, endpoint: str) -> str:
-    endpoint = endpoint if endpoint.startswith("/") else ("/" + endpoint)
-    using_foundation = False
-    using_foundation_fn = getattr(session, "_using_foundation_middleware", None)
-    if callable(using_foundation_fn):
-        try:
-            using_foundation = bool(using_foundation_fn())
-        except Exception:
-            using_foundation = False
+def _legacy_route(session: Any, endpoint: str, headers: dict[str, str]) -> str:
+    """Resolve one secure destination for an adapter without request wrappers."""
+    lifecycle.check_connection(session)
+    uses_proxy = getattr(session, "_using_foundation_middleware", None)
+    if callable(uses_proxy) and uses_proxy():
+        base = getattr(session, "foundation_base_url", "") or getattr(
+            session, "FOUNDATION_BASE_URL", ""
+        )
+        url = endpoint_identity(base) + "/v1/fs/proxy" + endpoint
+        token = getattr(session, "foundation_session_token", "")
+        code = getattr(session, "foundation_access_code", "")
+        if code:
+            headers["x-gramps-access-code"] = code
+    else:
+        url = endpoint_identity(_api_base(session)) + endpoint
+        token = getattr(session, "access_token", "")
+    if token and not any(key.lower() == "authorization" for key in headers):
+        headers["Authorization"] = f"Bearer {token}"
+    return url
 
-    if using_foundation:
-        foundation_proxy_fn = getattr(session, "_foundation_proxy_url", None)
-        if callable(foundation_proxy_fn):
+
+def _submit_once(
+    session: Any, endpoint: str, body: bytes | dict[str, Any], headers: dict[str, str]
+) -> Any:
+    """Choose an adapter before sending; an uncertain POST must never be replayed."""
+    require_website_writes()
+    lifecycle.check_connection(session)
+    endpoint = "/" + endpoint.lstrip("/")
+    binary = isinstance(body, bytes)
+    options: dict[str, Any] = {"data" if binary else "json": body, "headers": headers}
+    has_adapter = False
+    for name in ("post", "post_url"):
+        send = getattr(session, name, None)
+        if not callable(send):
+            continue
+        has_adapter = True
+        positional = False
+        try:
+            contract = signature(send)
+        except (TypeError, ValueError):
+            contract = None
+        if contract is not None:
             try:
-                return str(foundation_proxy_fn(endpoint))
-            except Exception:
-                pass
-        foundation_base = str(
-            getattr(session, "foundation_base_url", "")
-            or getattr(session, "FOUNDATION_BASE_URL", "")
-            or ""
-        ).rstrip("/")
-        if foundation_base:
-            return foundation_base + "/v1/fs/proxy" + endpoint
-
-    base = (
-        getattr(session, "api_url", "")
-        or getattr(session, "API_URL", "")
-        or "https://api.familysearch.org"
-    )
-    return str(base).rstrip("/") + endpoint
-
-
-def _request_bearer_token(session: Any) -> str:
-    using_foundation = False
-    using_foundation_fn = getattr(session, "_using_foundation_middleware", None)
-    if callable(using_foundation_fn):
+                contract.bind(endpoint, **options)
+            except TypeError:
+                try:
+                    contract.bind(endpoint, body, headers)
+                except TypeError:
+                    continue
+                positional = True
+        require_website_writes()
         try:
-            using_foundation = bool(using_foundation_fn())
+            if positional:
+                return send(endpoint, body, headers)
+            return send(endpoint, **options)
+        except ValidationError:
+            raise
         except Exception:
-            using_foundation = False
-    if using_foundation:
-        return str(
-            getattr(session, "foundation_session_token", "")
-            or getattr(session, "access_token", "")
-            or ""
-        ).strip()
-    return str(getattr(session, "access_token", "") or "").strip()
+            require_website_writes()
+            return None
+
+    if has_adapter:
+        return None
+    url = _legacy_route(session, endpoint, headers)
+    require_website_writes()
+    try:
+        return requests.post(
+            url, **options, timeout=90 if binary else 30, allow_redirects=False
+        )
+    except requests.RequestException:
+        return None
 
 
 def _session_post_binary(
-    session: Any, endpoint: str, data: bytes, headers: Dict[str, str]
+    session: Any, endpoint: str, data: bytes, headers: dict[str, str]
 ) -> Any:
-    """post raw bytes to FamilySearch and hand the response back."""
-    require_website_writes()
-    endpoint = endpoint if endpoint.startswith("/") else ("/" + endpoint)
-
-    # try the session wrappers first.
-    post = getattr(session, "post", None)
-    if callable(post):
-        try:
-            require_website_writes()
-            return post(endpoint, data=data, headers=headers)
-        except TypeError:
-            try:
-                require_website_writes()
-                return post(endpoint, data, headers)
-            except ValidationError:
-                raise
-            except Exception:
-                pass
-        except ValidationError:
-            raise
-        except Exception:
-            pass
-
-    post_url = getattr(session, "post_url", None)
-    if callable(post_url):
-        try:
-            require_website_writes()
-            return post_url(endpoint, data=data, headers=headers)
-        except TypeError:
-            try:
-                require_website_writes()
-                return post_url(endpoint, data, headers)
-            except ValidationError:
-                raise
-            except Exception:
-                pass
-        except ValidationError:
-            raise
-        except Exception:
-            pass
-
-    # plain requests
-    url = _request_url(session, endpoint)
-    token = _request_bearer_token(session)
-
-    final_headers = dict(headers)
-    if (
-        token
-        and "Authorization" not in final_headers
-        and "authorization" not in final_headers
-    ):
-        final_headers["Authorization"] = f"Bearer {token}"
-
-    require_website_writes()
-    try:
-        return requests.post(url, data=data, headers=final_headers, timeout=90)
-    except Exception:
-        return None
+    """Upload one memory without changing the caller's header mapping."""
+    return _submit_once(session, endpoint, data, dict(headers))
 
 
 def _extract_memory_ids_from_upload_response(resp: Any) -> Tuple[str, str]:
@@ -336,7 +297,10 @@ def _extract_memory_ids_from_upload_response(resp: Any) -> Tuple[str, str]:
     mem_ref_id = ""
 
     headers = _response_headers(resp)
-    mem_id = str(headers.get("X-Entity-Id") or headers.get("X-entity-id") or "").strip()
+    entity = headers.get("X-Entity-Id") or headers.get("X-entity-id")
+    if not isinstance(entity, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", entity):
+        return "", ""
+    mem_id = entity
 
     location = str(headers.get("Location") or headers.get("location") or "").strip()
     if location:
@@ -376,37 +340,44 @@ def _resolve_media_path(db: Any, media_obj: Any) -> Optional[str]:
     if not path:
         return None
 
-    if path.startswith("http://") or path.startswith("https://"):
+    if "://" in path or path.startswith(("\\\\", "//")):
         return None
 
     path = os.path.expanduser(path)
 
-    if os.path.isabs(path) and os.path.exists(path):
+    if os.path.isabs(path):
         return path
 
-    media_base = ""
-    for method_name in ("get_mediapath", "get_media_path"):
-        method = getattr(db, method_name, None)
-        if not callable(method):
-            continue
+    return media_path_full(db, path)
 
-        try:
-            media_base = str(method() or "").strip()
-        except Exception:
-            media_base = ""
 
-        if media_base:
-            break
-
-    if media_base:
-        candidate = os.path.join(media_base, path)
-        if os.path.exists(candidate):
-            return candidate
-
-    if os.path.exists(path):
-        return os.path.abspath(path)
-
-    return None
+def _memory_revision(file_path: str) -> tuple[int, ...] | None:
+    """Bind upload consent to one local regular file without reading its contents."""
+    path = Path(file_path)
+    if (
+        not path.is_absolute()
+        or path.drive.startswith("\\\\")
+        or (os.name == "nt" and ":" in path.name)
+    ):
+        return None
+    try:
+        metadata = path.lstat()
+    except (OSError, ValueError):
+        return None
+    if (
+        not stat.S_ISREG(metadata.st_mode)
+        or getattr(metadata, "st_file_attributes", 0)
+        & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        or not 0 < metadata.st_size <= MAX_MEMORY_BYTES
+    ):
+        return None
+    return (
+        metadata.st_dev,
+        metadata.st_ino,
+        metadata.st_size,
+        metadata.st_mtime_ns,
+        metadata.st_ctime_ns,
+    )
 
 
 def _collect_memory_push_items(dbstate: Any, person: Any) -> List[Dict[str, Any]]:
@@ -416,7 +387,10 @@ def _collect_memory_push_items(dbstate: Any, person: Any) -> List[Dict[str, Any]
 
     media_refs = list(person.get_media_list() or [])
 
+    seen: set[str] = set()
     for media_ref in media_refs:
+        if media_ref.get_privacy():
+            continue
         handle = str(getattr(media_ref, "ref", "") or "").strip()
         if not handle:
             ref_getter = getattr(media_ref, "get_reference_handle", None)
@@ -424,8 +398,9 @@ def _collect_memory_push_items(dbstate: Any, person: Any) -> List[Dict[str, Any]
                 value = ref_getter()
                 handle = str(value or "").strip()
 
-        if not handle:
+        if not handle or handle in seen:
             continue
+        seen.add(handle)
 
         media_obj = None
         for getter_name in ("get_media_from_handle", "get_media_object_from_handle"):
@@ -436,15 +411,11 @@ def _collect_memory_push_items(dbstate: Any, person: Any) -> List[Dict[str, Any]
             if media_obj:
                 break
 
-        if not media_obj:
-            continue
-
-        existing_fsid = (fs_utilities.get_fsftid(media_obj) or "").strip()
-        if existing_fsid:
+        if not media_obj or public_link_id(media_obj) != "":
             continue
 
         file_path = _resolve_media_path(db, media_obj)
-        if not file_path:
+        if not file_path or not (revision := _memory_revision(file_path)):
             continue
 
         description = ""
@@ -474,6 +445,7 @@ def _collect_memory_push_items(dbstate: Any, person: Any) -> List[Dict[str, Any]
                 "fs_val": _("(missing)"),
                 "gr_val": file_path,
                 "media_handle": handle,
+                "file_revision": revision,
                 "file_path": file_path,
                 "mime": mime,
                 "artifact_type": artifact_type,
@@ -496,14 +468,14 @@ def _upload_person_memory(
     filename: str,
     person_name: str,
     artifact_type: str,
+    file_revision: tuple[int, ...],
 ) -> Tuple[Optional[str], Optional[str], str]:
     """upload one local media file as a FamilySearch memory."""
     person_fsid = (person_fsid or "").strip()
-    if not person_fsid:
-        return None, None, "Missing person FSID"
-
-    if not file_path or not os.path.exists(file_path):
-        return None, None, "File not found"
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", person_fsid):
+        return None, None, _("Review the linked FamilySearch person.")
+    if not file_revision or file_revision != _memory_revision(file_path):
+        return None, None, _("The selected file changed or is unavailable.")
 
     mime = mimetypes.guess_type(file_path)[0] or "application/octet-stream"
     final_filename = filename or os.path.basename(file_path)
@@ -525,146 +497,84 @@ def _upload_person_memory(
         endpoint = f"{endpoint}?{urllib.parse.urlencode(params)}"
 
     try:
-        with open(file_path, "rb") as handle:
-            data = handle.read()
-    except OSError as err:
-        return None, None, f"Failed to read file: {err}"
+        data = _local_snapshot(Path(file_path), MAX_MEMORY_BYTES)
+    except ValidationError:
+        return None, None, _("The selected file could not be read safely.")
+    if file_revision != _memory_revision(file_path):
+        return None, None, _("The selected file changed while being read.")
 
     headers = {
         "accept": "application/x-fs-v1+json",
         "content-type": mime,
-        "content-disposition": f'attachment; filename="{final_filename}"',
+        "content-disposition": f'attachment; filename="{urllib.parse.quote(final_filename, safe="")}"',
     }
 
     resp = _session_post_binary(session, endpoint, data, headers=headers)
     if resp is None:
-        return None, None, "No response from FamilySearch"
+        return None, None, _err_text(resp)
 
     status = _response_status(resp)
     if status not in (200, 201):
-        return None, None, f"HTTP {status}: {_err_text(resp)}"
+        return None, None, _err_text(resp)
 
     mem_id, mem_ref_id = _extract_memory_ids_from_upload_response(resp)
     if not mem_id:
-        return None, None, "Upload succeeded but no memory id returned"
+        return (
+            None,
+            None,
+            _("Check FamilySearch before retrying. No memory ID was confirmed."),
+        )
 
     return mem_id, (mem_ref_id or None), ""
 
 
-def _session_get_json(session: Any, endpoint: str) -> Optional[dict]:
-    """fetch GEDCOM X-ish JSON from a session endpoint."""
-    endpoint = endpoint if endpoint.startswith("/") else ("/" + endpoint)
-
-    # session helpers first
-    for method_name in ("get_jsonurl", "get_json", "get_gedcomx"):
-        method = getattr(session, method_name, None)
-        if not callable(method):
-            continue
-
-        try:
-            data = method(endpoint)
-        except Exception:
-            continue
-
-        if isinstance(data, dict):
-            return data
-
-        if hasattr(data, "json"):
-            try:
-                return data.json() or {}
-            except Exception:
-                pass
-
-    # then try the raw response path
-    get_url = getattr(session, "get_url", None)
-    if callable(get_url):
-        try:
-            resp = get_url(endpoint, {"Accept": "application/x-gedcomx-v1+json"})
-            if resp and hasattr(resp, "json"):
-                return resp.json() or {}
-        except TypeError:
-            try:
-                resp = get_url(
-                    endpoint, headers={"Accept": "application/x-gedcomx-v1+json"}
-                )
-                if resp and hasattr(resp, "json"):
-                    return resp.json() or {}
-            except Exception:
-                pass
-        except Exception:
-            pass
-
-    # build the request directly if all else fails
-    token = _request_bearer_token(session)
-    url = _request_url(session, endpoint)
-
+def _session_get_json(session: Any, endpoint: str) -> dict[str, Any] | None:
+    """Use a single read route and honour denials and empty results."""
+    endpoint = "/" + endpoint.lstrip("/")
+    lifecycle.check_connection(session)
     headers = {"Accept": "application/x-gedcomx-v1+json"}
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-
     try:
-        resp = requests.get(url, headers=headers, timeout=30)
-        resp.raise_for_status()
-        return resp.json() or {}
+        for name in ("get_jsonurl", "get_json", "get_gedcomx", "get_url"):
+            method = getattr(session, name, None)
+            if callable(method):
+                response = (
+                    method(endpoint, headers=headers)
+                    if name == "get_url"
+                    else method(endpoint)
+                )
+                break
+        else:
+            url = _legacy_route(session, endpoint, headers)
+            response = requests.get(
+                url, headers=headers, timeout=30, allow_redirects=False
+            )
+        if isinstance(response, dict):
+            return response
+        if response is None or not 200 <= _response_status(response) < 300:
+            return None
+        payload = response.json()
+        return payload if isinstance(payload, dict) else None
+    except ValidationError:
+        raise
     except Exception:
         return None
 
 
 def _session_post_json(
-    session: Any, endpoint: str, payload: dict, *, headers: Optional[dict] = None
+    session: Any,
+    endpoint: str,
+    payload: dict[str, Any],
+    *,
+    headers: dict[str, str] | None = None,
 ) -> Any:
-    """POST JSON to an endpoint and return the raw response."""
-    endpoint = endpoint if endpoint.startswith("/") else ("/" + endpoint)
-
-    require_website_writes()
+    """Upload GEDCOM X through one authorised transport."""
     final_headers = {
         "accept": "application/x-gedcomx-v1+json",
         "content-type": "application/x-gedcomx-v1+json",
     }
     if headers:
         final_headers.update(headers)
-
-    # session wrappers first
-    post = getattr(session, "post", None)
-    if callable(post):
-        try:
-            require_website_writes()
-            return post(endpoint, json=payload, headers=final_headers)
-        except TypeError:
-            try:
-                require_website_writes()
-                return post(endpoint, payload, final_headers)
-            except ValidationError:
-                raise
-            except Exception:
-                pass
-        except ValidationError:
-            raise
-        except Exception:
-            pass
-
-    post_url = getattr(session, "post_url", None)
-    if callable(post_url):
-        try:
-            require_website_writes()
-            return post_url(endpoint, json=payload, headers=final_headers)
-        except ValidationError:
-            raise
-        except Exception:
-            pass
-
-    # regular requests
-    token = _request_bearer_token(session)
-    url = _request_url(session, endpoint)
-
-    if token and "Authorization" not in final_headers:
-        final_headers["Authorization"] = f"Bearer {token}"
-
-    require_website_writes()
-    try:
-        return requests.post(url, json=payload, headers=final_headers, timeout=30)
-    except Exception:
-        return None
+    return _submit_once(session, endpoint, payload, final_headers)
 
 
 def _head_person(session: Any, fsid: str) -> Tuple[str, Any]:
@@ -673,29 +583,17 @@ def _head_person(session: Any, fsid: str) -> Tuple[str, Any]:
 
 
 def _err_text(resp: Any) -> str:
-    if resp is None:
-        return ""
-
-    try:
-        data = resp.json()
-        if (
-            isinstance(data, dict)
-            and isinstance(data.get("errors"), list)
-            and data["errors"]
-        ):
-            first = data["errors"][0]
-            message = (first.get("message") or "").strip()
-            code = (first.get("code") or "").strip()
-            if code and message:
-                return f"{code}: {message}"
-            return message or code
-    except Exception:
-        pass
-
-    text = str(getattr(resp, "text", "") or "").strip()
-    if not text:
-        return ""
-    return text[:600] + ("..." if len(text) > 600 else "")
+    """Give actionable guidance without reflecting provider data into dialogs."""
+    status = _response_status(resp)
+    if status in (401, 403):
+        return _("Check your sign-in and permission to change this record.")
+    if status in (409, 412):
+        return _("Review the latest FamilySearch record before trying again.")
+    if status == 429:
+        return _("FamilySearch is limiting requests. Wait before trying again.")
+    if not status or status >= 500:
+        return _("The outcome is uncertain. Check FamilySearch before sending again.")
+    return _("FamilySearch did not confirm the change (HTTP %d).") % status
 
 
 def _resolve_active_person(session: Any, fsid: str) -> Tuple[str, str]:
@@ -703,6 +601,8 @@ def _resolve_active_person(session: Any, fsid: str) -> Tuple[str, str]:
     original = (fsid or "").strip()
     if not original:
         return "", "missing"
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", original):
+        return original, "unknown"
 
     resolved, resp = _head_person(session, original)
     status = _response_status(resp)
@@ -719,42 +619,13 @@ def _resolve_active_person(session: Any, fsid: str) -> Tuple[str, str]:
         return resolved, "merged"
 
     data = _session_get_json(session, f"/platform/tree/persons/{original}")
-    if isinstance(data, dict) and data:
+    people = data.get("persons") if data else None
+    if isinstance(people, list) and any(
+        isinstance(person, dict) and person.get("id") == original for person in people
+    ):
         return original, "ok"
 
     return resolved or original, "unknown"
-
-
-def _fact_type_from_label(label: str) -> str:
-    """Map Gramps labels to GEDCOM X fact URIs."""
-    key = re.sub(r"\s+", " ", (label or "").strip().lower())
-
-    mapping = {
-        "birth": "http://gedcomx.org/Birth",
-        "death": "http://gedcomx.org/Death",
-        "burial": "http://gedcomx.org/Burial",
-        "cremation": "http://gedcomx.org/Cremation",
-        "baptism": "http://gedcomx.org/Baptism",
-        "christening": "http://gedcomx.org/Christening",
-        "residence": "http://gedcomx.org/Residence",
-        "occupation": "http://gedcomx.org/Occupation",
-        "marriage": "http://gedcomx.org/Marriage",
-        "divorce": "http://gedcomx.org/Divorce",
-        "annulment": "http://gedcomx.org/Annulment",
-        "immigration": "http://gedcomx.org/Immigration",
-        "emigration": "http://gedcomx.org/Emigration",
-        "naturalization": "http://gedcomx.org/Naturalization",
-        "stillbirth": "http://gedcomx.org/Stillbirth",
-    }
-
-    if key in mapping:
-        return mapping[key]
-
-    for prefix, uri in mapping.items():
-        if key.startswith(prefix):
-            return uri
-
-    return ""
 
 
 def _extract_gramps_note_fsid(gr_note_obj: Any) -> str:
@@ -769,12 +640,16 @@ def _extract_gramps_note_fsid(gr_note_obj: Any) -> str:
 
     for tag in tags:
         try:
-            name = getattr(getattr(tag, "name", None), "name", None)
+            name = getattr(tag, "name", None)
             value = getattr(tag, "value", "") or ""
         except Exception:
             continue
 
-        if name == "LINK" and isinstance(value, str) and value.startswith("_fsftid="):
+        if (
+            name == StyledTextTagType.LINK
+            and isinstance(value, str)
+            and value.startswith("_fsftid=")
+        ):
             return value[8:].strip()
 
     return ""
@@ -800,31 +675,49 @@ def _normalize_note_text(text: str) -> str:
     return cleaned.strip()
 
 
-def _load_fs_person_notes(session: Any, fsid: str) -> List[Any]:
-    """Load notes for a person and deserialize them into Gedcomx objects."""
+def _load_fs_person_notes(session: Any, fsid: str) -> list[Any] | None:
+    """Keep an unavailable or ambiguous list distinct from an empty one."""
     data = _session_get_json(session, f"/platform/tree/persons/{fsid}/notes")
     if not data:
-        return []
-
-    gx = deserialize.Gedcomx()
-    try:
-        gx.deserialize_json(data)
-    except Exception:
-        try:
-            # some payloads only behave through the other deserialize helper.
-            deserialize.deserialize_json(gx, data)
-        except Exception:
-            return []
-
-    for person_obj in list(getattr(gx, "persons", []) or []):
-        if getattr(person_obj, "id", None) == fsid:
-            return list(getattr(person_obj, "notes", []) or [])
-
-    notes = getattr(gx, "notes", None)
-    if notes:
-        return list(notes) if isinstance(notes, (list, set, tuple)) else [notes]
-
-    return []
+        return None
+    if "persons" in data:
+        people = data["persons"]
+        if not isinstance(people, list):
+            return None
+        matches = [
+            person
+            for person in people
+            if isinstance(person, dict) and person.get("id") == fsid
+        ]
+        if len(matches) != 1:
+            return None
+        notes = matches[0].get("notes", [])
+    else:
+        notes = data.get("notes")
+    if not isinstance(notes, list):
+        return None
+    result: list[Any] = []
+    seen: set[str] = set()
+    for entry in notes:
+        if not isinstance(entry, dict):
+            return None
+        identifier = entry.get("id")
+        if (
+            not isinstance(identifier, str)
+            or not identifier
+            or identifier in seen
+            or any(
+                not isinstance(entry.get(key, ""), str) for key in ("subject", "text")
+            )
+        ):
+            return None
+        seen.add(identifier)
+        note = deserialize.Note()
+        note.id = identifier
+        note.subject = entry.get("subject", "")
+        note.text = entry.get("text", "")
+        result.append(note)
+    return result
 
 
 def _build_person_payload(
@@ -840,8 +733,7 @@ def _build_person_payload(
     for item in chosen:
         kind = item.get("kind")
 
-        # name updates are built as preferred names
-        if kind == "primary_name":
+        if kind in ("primary_name", "name"):
             full = str(item.get("gr_val") or "").strip()
             given = str(item.get("gr_given") or "").strip()
             surname = str(item.get("gr_surname") or "").strip()
@@ -862,7 +754,7 @@ def _build_person_payload(
                 name_form["parts"] = parts
 
             name_obj: Dict[str, Any] = {
-                "preferred": True,
+                "preferred": kind == "primary_name",
                 "nameForms": [name_form],
                 "attribution": {"changeMessage": message},
             }
@@ -904,14 +796,17 @@ def _build_person_payload(
                 fact["id"] = fact_id
 
             gr_date = str(item.get("gr_date") or "").strip()
-            gr_place = str(item.get("gr_val") or "").strip()
+            gr_place = str(item.get("gr_place") or "").strip()
+            description = str(item.get("gr_description") or "").strip()
 
             if gr_date:
                 fact["date"] = {"formal": gr_date, "original": gr_date}
             if gr_place:
                 fact["place"] = {"original": gr_place}
 
-            if "date" not in fact and "place" not in fact:
+            if description:
+                fact["value"] = description
+            if not any(key in fact for key in ("date", "place", "value")):
                 continue
 
             facts.append(fact)
@@ -973,17 +868,60 @@ def _build_source_description_payload(
     return {"sourceDescriptions": [sd]}
 
 
-def _extract_id_from_location(location: str) -> str:
-    """Pull a source description id out of a Location"""
-    if not location:
+def _created_id(resp: Any, session: Any, prefix: str, *collections: str) -> str:
+    """Accept exactly one identity from matching header, resource and body claims."""
+    headers = _response_headers(resp)
+    identifiers: list[Any] = []
+    for key, value in headers.items():
+        if key.lower() == "x-entity-id":
+            identifiers.append(value)
+        elif key.lower() == "location":
+            if (
+                not isinstance(value, str)
+                or value != value.strip()
+                or any(ord(char) < 32 for char in value)
+            ):
+                return ""
+            try:
+                location = urllib.parse.urlsplit(value)
+                if location.netloc or location.scheme:
+                    if not location.netloc or not location.scheme:
+                        return ""
+                    base = endpoint_identity(_api_base(session))
+                    absolute = endpoint_identity(value)
+                    if not absolute.startswith(base + prefix):
+                        return ""
+                    path = absolute[len(base) :]
+                else:
+                    path = location.path
+            except (ValueError, ValidationError):
+                return ""
+            if location.query or location.fragment or not path.startswith(prefix):
+                return ""
+            identifiers.append(path[len(prefix) :].removesuffix("/"))
+    try:
+        data = resp.json() if hasattr(resp, "json") else None
+    except (TypeError, ValueError):
+        data = None
+    if isinstance(data, dict):
+        for key in collections:
+            if key not in data:
+                continue
+            entries = data[key]
+            if (
+                not isinstance(entries, list)
+                or len(entries) != 1
+                or not isinstance(entries[0], dict)
+            ):
+                return ""
+            identifiers.append(entries[0].get("id"))
+    if not identifiers or not all(
+        isinstance(identifier, str)
+        and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", identifier)
+        for identifier in identifiers
+    ):
         return ""
-
-    match = re.search(r"/descriptions/([^/?#]+)", location)
-    if match:
-        return match.group(1).strip()
-
-    tail = re.search(r"/([^/?#]+)$", location)
-    return tail.group(1).strip() if tail else ""
+    return str(identifiers[0]) if len(set(identifiers)) == 1 else ""
 
 
 def _create_source_description(
@@ -998,41 +936,16 @@ def _create_source_description(
     if resp is None or _response_status(resp) not in (200, 201):
         return None
 
-    # headers first, -> location, then the JSON body
-    headers = _response_headers(resp)
-    sdid = str(headers.get("X-Entity-Id") or headers.get("X-entity-id") or "").strip()
-    if sdid:
-        return sdid
-
-    location = str(headers.get("Location") or headers.get("location") or "").strip()
-    if location:
-        return _extract_id_from_location(location)
-
-    try:
-        data = resp.json() if hasattr(resp, "json") else None
-    except Exception:
-        data = None
-
-    if isinstance(data, dict):
-        source_descriptions = (
-            data.get("sourceDescriptions") or data.get("sourceDescription") or []
+    return (
+        _created_id(
+            resp,
+            session,
+            "/platform/sources/descriptions/",
+            "sourceDescriptions",
+            "sourceDescription",
         )
-        if isinstance(source_descriptions, list) and source_descriptions:
-            sdid = (source_descriptions[0].get("id") or "").strip()
-            if sdid:
-                return sdid
-
-    return None
-
-
-def _build_person_sources_payload(
-    session: Any, fsid: str, source_refs: List[Dict[str, Any]], change_message: str
-) -> Dict[str, Any]:
-    """wrap source refs into the person payload shape FS expects"""
-    message = (change_message or "").strip() or _("Updated from Gramps")
-    for source_ref in source_refs:
-        source_ref.setdefault("attribution", {"changeMessage": message})
-    return {"persons": [{"id": fsid, "sources": source_refs}]}
+        or None
+    )
 
 
 def _api_base(session: Any) -> str:
@@ -1063,40 +976,30 @@ def _build_source_ref(
     return out
 
 
-def _get_or_set_person_fsid(db: Any, txn: Any, gr_person: Person, fsid: str) -> None:
-    """ensure the Gramps person carries this FS id."""
-    fsid = (fsid or "").strip()
-    if not fsid:
-        return
+def basic_export_id(person: Person) -> str | None:
+    """Return an empty ID only for an eligible person with no provider link."""
+    if person.primary_name.get_privacy():
+        return None
+    return public_link_id(person)
 
-    link_fn = getattr(fs_utilities, "link_gramps_fs_id", None)
-    if callable(link_fn):
-        try:
-            link_fn(db, gr_person, fsid)
-            return
-        except Exception:
-            pass
 
-    attrs = list(gr_person.get_attribute_list() or [])
-
-    kept: List[Any] = []
-    for attr in attrs:
-        try:
-            attr_type = str(attr.get_type())
-        except Exception:
-            attr_type = ""
-
-        if attr_type in ("_FSFTID", "_FSTID", "FamilySearch ID"):
-            continue
-        kept.append(attr)
-
-    fs_attr = Attribute()
-    fs_attr.set_type(AttributeType("_FSFTID"))
-    fs_attr.set_value(fsid)
-    kept.append(fs_attr)
-
-    gr_person.set_attribute_list(kept)
-    db.commit_person(gr_person, txn)
+def public_link_id(person: Person | Citation | Media) -> str | None:
+    """Distinguish an absent link from a protected, legacy or conflicting link."""
+    if person.get_privacy():
+        return None
+    links = [
+        attribute
+        for attribute in person.get_attribute_list()
+        if str(attribute.get_type()) in (FS_ATTR_CANON, FS_ATTR_OLD, FS_ATTR_HUMAN)
+    ]
+    if len(links) > 1 or any(attribute.get_privacy() for attribute in links):
+        return None
+    identifier = fs_utilities.get_fsftid(person).strip()
+    if links and not identifier:
+        return None
+    if identifier and not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", identifier):
+        return None
+    return identifier
 
 
 def _gramps_name_parts(gr_person: Person) -> Tuple[str, str]:
@@ -1138,8 +1041,10 @@ def _event_to_fact(db: Any, event: Any, fact_type_uri: str) -> Optional[Dict[str
     place_text = ""
     if getattr(event, "place", None):
         try:
-            place = db.get_place_from_handle(event.place)
-            place_text = (place_displayer.display(db, place) or "").strip()
+            public = PrivateProxyDb(db)
+            place = public.get_place_from_handle(event.place)
+            if place is not None:
+                place_text = (place_displayer.display(public, place) or "").strip()
         except Exception:
             place_text = ""
 
@@ -1158,59 +1063,33 @@ def _birth_death_facts(db: Any, gr_person: Person) -> List[Dict[str, Any]]:
     """Collect birth/death facts we can safely send to FS."""
     facts: List[Dict[str, Any]] = []
 
-    birth_event = get_birth_or_fallback(db, gr_person)
-    death_event = get_death_or_fallback(db, gr_person)
-
-    birth_fact = _event_to_fact(db, birth_event, "http://gedcomx.org/Birth")
-    if birth_fact:
-        facts.append(birth_fact)
-
-    death_fact = _event_to_fact(db, death_event, "http://gedcomx.org/Death")
-    if death_fact:
-        facts.append(death_fact)
+    for reference, expected, uri in (
+        (gr_person.get_birth_ref(), EventType.BIRTH, "http://gedcomx.org/Birth"),
+        (gr_person.get_death_ref(), EventType.DEATH, "http://gedcomx.org/Death"),
+    ):
+        if not reference or reference.get_privacy() or not reference.ref:
+            continue
+        event = db.get_event_from_handle(reference.ref)
+        if not event or event.get_privacy() or event.get_type() != expected:
+            continue
+        fact = _event_to_fact(db, event, uri)
+        if fact:
+            facts.append(fact)
 
     return facts
 
 
-def _extract_created_person_id(resp: Any) -> str:
-    """Pull the new person id from headers or the JSON body."""
-    headers = _response_headers(resp)
-
-    person_id = str(
-        headers.get("X-Entity-Id") or headers.get("X-entity-id") or ""
-    ).strip()
-    if person_id:
-        return person_id
-
-    location = str(headers.get("Location") or headers.get("location") or "").strip()
-    if location:
-        match = re.search(r"/persons/([^/?#]+)", location)
-        if match:
-            return match.group(1).strip()
-
-        tail = re.search(r"/([^/?#]+)$", location)
-        if tail:
-            return tail.group(1).strip()
-
-    try:
-        data = resp.json() if hasattr(resp, "json") else None
-    except Exception:
-        data = None
-
-    if isinstance(data, dict):
-        persons = data.get("persons") or []
-        if isinstance(persons, list) and persons:
-            person_id = (persons[0].get("id") or "").strip()
-            if person_id:
-                return person_id
-
-    return ""
+def _extract_created_person_id(resp: Any, session: Any = None) -> str:
+    """Confirm the created person belongs to the selected deployment."""
+    return _created_id(resp, session, "/platform/tree/persons/", "persons")
 
 
 def _fs_create_person_basic(
     session: Any, db: Any, gr_person: Person, change_message: str
 ) -> Optional[str]:
     """create a basic FS person from Gramps name/gender/facts data."""
+    if basic_export_id(gr_person) is None:
+        return None
     given, surname = _gramps_name_parts(gr_person)
     full = f"{given} {surname}".strip() if (given or surname) else ""
 
@@ -1250,22 +1129,16 @@ def _fs_create_person_basic(
 
     payload = {"persons": [person_payload]}
 
-    resp = None
-    for endpoint in ("/platform/tree/persons", "/platform/tree/persons/"):
-        resp = _session_post_json(session, endpoint, payload)
-        if resp is None:
-            continue
-        if _response_status(resp) in (200, 201):
-            break
-
+    resp = _session_post_json(session, "/platform/tree/persons", payload)
     if resp is None or _response_status(resp) not in (200, 201):
         return None
 
-    fsid = _extract_created_person_id(resp)
+    fsid = _extract_created_person_id(resp, session)
     return fsid.strip() or None
 
 
 def _ok_or_duplicate(resp: Any) -> bool:
+    """Accept only success or an explicit duplicate relationship response."""
     if resp is None:
         return False
 
@@ -1274,9 +1147,15 @@ def _ok_or_duplicate(resp: Any) -> bool:
         return True
 
     if status in (400, 409):
-        message = _err_text(resp).lower()
-        if "already" in message or "exists" in message or "duplicate" in message:
-            return True
+        try:
+            error = resp.json()["errors"][0]
+            message = str(error.get("message") or "").lower()
+            return (
+                "relationship already exists" in message
+                or "duplicate relationship" in message
+            )
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+            return False
 
     return False
 
@@ -1287,8 +1166,8 @@ def _post_couple_relationship(
     """Create the couple relationship between two linked FS people."""
     fsid1 = (fsid1 or "").strip()
     fsid2 = (fsid2 or "").strip()
-    if not fsid1 or not fsid2:
-        return False, "Missing spouse FSID(s)"
+    if not fsid1 or not fsid2 or fsid1 == fsid2:
+        return False, _("Check the two partner links before sending this relationship.")
 
     message = (change_message or "").strip() or _("Created from Gramps")
     base = _api_base(session)
@@ -1312,16 +1191,53 @@ def _post_couple_relationship(
         "content-type": "application/x-fs-v1+json",
     }
 
-    last_resp = None
-    for endpoint in ("/platform/tree/relationships", "/platform/tree/relationships/"):
-        last_resp = _session_post_json(session, endpoint, payload, headers=headers)
-        if _ok_or_duplicate(last_resp):
-            return True, ""
+    return _post_relationship(session, payload, headers)
 
-    if last_resp is None:
-        return False, "No response from FamilySearch"
 
-    return False, f"HTTP {_response_status(last_resp)}: {_err_text(last_resp)}"
+def _family_children(family: Family) -> dict[PersonHandle, ChildRef | None]:
+    """Index each public child once, marking duplicate or private links ineligible."""
+    children: dict[PersonHandle, ChildRef | None] = {}
+    for reference in family.get_child_ref_list():
+        handle = reference.ref
+        if handle:
+            children[handle] = (
+                None if handle in children or reference.get_privacy() else reference
+            )
+    return children
+
+
+def _post_family_child(
+    session: Any,
+    family: Family,
+    child_handle: PersonHandle,
+    identifiers: dict[PersonHandle, str],
+    change_message: str,
+    *,
+    children: dict[PersonHandle, ChildRef | None] | None = None,
+) -> tuple[bool, str]:
+    """Bind each reviewed parent to the matching side of the child's native link."""
+    if children is None:
+        children = _family_children(family)
+    reference = children.get(child_handle)
+    if (
+        family.get_privacy()
+        or not reference
+        or reference.ref != child_handle
+        or reference.get_privacy()
+    ):
+        return False, _("The child link is private, missing or ambiguous.")
+    father, mother = family.get_father_handle(), family.get_mother_handle()
+    return _post_child_and_parents(
+        session,
+        identifiers.get(child_handle, ""),
+        identifiers.get(father, "") if father else "",
+        identifiers.get(mother, "") if mother else "",
+        change_message,
+        parentage=(
+            int(reference.get_father_relation()),
+            int(reference.get_mother_relation()),
+        ),
+    )
 
 
 def _post_child_and_parents(
@@ -1330,6 +1246,8 @@ def _post_child_and_parents(
     parent1_fsid: str,
     parent2_fsid: str,
     change_message: str,
+    *,
+    parentage: tuple[int, int] = (ChildRefType.UNKNOWN, ChildRefType.UNKNOWN),
 ) -> Tuple[bool, str]:
     """Create the child-and-parents relationship and post it."""
     child_fsid = (child_fsid or "").strip()
@@ -1337,9 +1255,7 @@ def _post_child_and_parents(
     parent2_fsid = (parent2_fsid or "").strip()
 
     if not child_fsid:
-        return False, "Missing child FSID"
-    if not parent1_fsid and not parent2_fsid:
-        return False, "Missing parent FSID(s)"
+        return False, _("Check the child's FamilySearch link.")
 
     message = (change_message or "").strip() or _("Created from Gramps")
     base = _api_base(session)
@@ -1352,31 +1268,29 @@ def _post_child_and_parents(
         "attribution": {"changeMessage": message},
     }
 
-    if parent1_fsid:
-        capr["parent1"] = {
-            "resource": f"{base}/platform/tree/persons/{parent1_fsid}",
-            "resourceId": parent1_fsid,
+    seen = {child_fsid}
+    for number, identifier in enumerate((parent1_fsid, parent2_fsid), 1):
+        relation = parentage[number - 1]
+        if not identifier or relation == ChildRefType.NONE:
+            continue
+        if identifier in seen:
+            return False, _("A person cannot occupy two roles in this relationship.")
+        seen.add(identifier)
+        key = f"parent{number}"
+        capr[key] = {
+            "resource": f"{base}/platform/tree/persons/{identifier}",
+            "resourceId": identifier,
         }
-        capr["parent1Facts"] = [
-            {
-                "id": "C.1",
-                "type": "http://gedcomx.org/BiologicalParent",
-                "attribution": {"changeMessage": message},
-            }
-        ]
-
-    if parent2_fsid:
-        capr["parent2"] = {
-            "resource": f"{base}/platform/tree/persons/{parent2_fsid}",
-            "resourceId": parent2_fsid,
-        }
-        capr["parent2Facts"] = [
-            {
-                "id": "C.2",
-                "type": "http://gedcomx.org/BiologicalParent",
-                "attribution": {"changeMessage": message},
-            }
-        ]
+        if relation == ChildRefType.UNKNOWN:
+            continue
+        uri = GRAMPS_TO_GEDCOMX_PARENTAGE.get(relation)
+        if uri is None:
+            return False, _(
+                "This parent relationship type needs individual review on FamilySearch."
+            )
+        capr[key + "Facts"] = [{"type": uri, "attribution": {"changeMessage": message}}]
+    if len(seen) == 1:
+        return False, _("No eligible parent link was selected.")
 
     payload: Dict[str, Any] = {"childAndParentsRelationships": [capr]}
     headers: Dict[str, str] = {
@@ -1384,19 +1298,24 @@ def _post_child_and_parents(
         "content-type": "application/x-fs-v1+json",
     }
 
-    last_resp = None
-    for endpoint in ("/platform/tree/relationships", "/platform/tree/relationships/"):
-        last_resp = _session_post_json(session, endpoint, payload, headers=headers)
-        if _ok_or_duplicate(last_resp):
-            return True, ""
-
-    if last_resp is None:
-        return False, "No response from FamilySearch"
-
-    return False, f"HTTP {_response_status(last_resp)}: {_err_text(last_resp)}"
+    return _post_relationship(session, payload, headers)
 
 
-def _family_other_parent_handle(family: Family, me_handle: str) -> Optional[str]:
+def _post_relationship(
+    session: Any, payload: dict[str, Any], headers: dict[str, str]
+) -> tuple[bool, str]:
+    """Do not replay a relationship after a timeout or ambiguous server response."""
+    response = _session_post_json(
+        session, "/platform/tree/relationships", payload, headers=headers
+    )
+    if _ok_or_duplicate(response):
+        return True, ""
+    return False, _err_text(response)
+
+
+def _family_other_parent_handle(
+    family: Family, me_handle: PersonHandle
+) -> PersonHandle | None:
     """Given one family member handle, return the other parent."""
     father = family.get_father_handle()
     mother = family.get_mother_handle()
@@ -1410,44 +1329,55 @@ def _family_other_parent_handle(family: Family, me_handle: str) -> Optional[str]
 
 def _collect_relatives(
     db: Any, me: Person
-) -> Tuple[List[str], List[str], List[str], List[str]]:
-    """collect parent, spouse, child, and family handles for a person."""
-    parent_handles: List[str] = []
-    spouse_handles: List[str] = []
-    child_handles: List[str] = []
-    family_handles: List[str] = []
+) -> tuple[
+    list[PersonHandle], list[PersonHandle], list[PersonHandle], list[FamilyHandle]
+]:
+    """Collect only public family roles in stable display order."""
+    parent_handles: list[PersonHandle] = []
+    spouse_handles: dict[PersonHandle, None] = {}
+    child_handles: dict[PersonHandle, None] = {}
+    family_handles: list[FamilyHandle] = []
 
     parents_family_handle = me.get_main_parents_family_handle()
-    if not parents_family_handle:
-        parent_families = list(me.get_parent_family_handle_list() or [])
-        parents_family_handle = parent_families[0] if parent_families else None
-
     if parents_family_handle:
         family = db.get_family_from_handle(parents_family_handle)
-        if family:
-            father = family.get_father_handle()
-            mother = family.get_mother_handle()
+        if family and not family.get_privacy():
+            references = [
+                item for item in family.get_child_ref_list() if item.ref == me.handle
+            ]
+            if len(references) == 1 and not references[0].get_privacy():
+                for handle, relation in (
+                    (family.get_father_handle(), references[0].get_father_relation()),
+                    (family.get_mother_handle(), references[0].get_mother_relation()),
+                ):
+                    if handle and relation != ChildRefType.NONE:
+                        parent_handles.append(handle)
 
-            if father:
-                parent_handles.append(father)
-            if mother:
-                parent_handles.append(mother)
-
-    family_handles = list(me.get_family_handle_list() or [])
-
-    for family_handle in family_handles:
+    for family_handle in dict.fromkeys(me.get_family_handle_list()):
         family = db.get_family_from_handle(family_handle)
-        if not family:
+        if (
+            not family
+            or family.get_privacy()
+            or me.handle not in (family.get_father_handle(), family.get_mother_handle())
+        ):
             continue
+        family_handles.append(family_handle)
 
         spouse_handle = _family_other_parent_handle(family, me.handle)
-        if spouse_handle and spouse_handle not in spouse_handles:
-            spouse_handles.append(spouse_handle)
+        if spouse_handle:
+            spouse_handles[spouse_handle] = None
 
-        child_refs = list(family.get_child_ref_list() or [])
-        for child_ref in child_refs:
-            child_handle = getattr(child_ref, "ref", None)
-            if child_handle and child_handle not in child_handles:
-                child_handles.append(child_handle)
+        for child_ref in family.get_child_ref_list():
+            relation = (
+                child_ref.get_father_relation()
+                if me.handle == family.get_father_handle()
+                else child_ref.get_mother_relation()
+            )
+            if (
+                child_ref.ref
+                and not child_ref.get_privacy()
+                and relation != ChildRefType.NONE
+            ):
+                child_handles[child_ref.ref] = None
 
-    return parent_handles, spouse_handles, child_handles, family_handles
+    return parent_handles, list(spouse_handles), list(child_handles), family_handles

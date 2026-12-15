@@ -20,12 +20,15 @@
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
+from itertools import islice
 from typing import Any, Iterable, Set
 import calendar
 import email.utils
 import logging
-import time
+import re
+
+from requests import Response
 
 from gramps.gen.fs.fs_import import deserializer as deserialize
 from gramps.gen.fs.fs_import.deserializer import deserialize_json, to_string, DateFormal
@@ -46,7 +49,8 @@ _fs_session: Any = None
 
 
 class Tree(deserialize.Gedcomx):
-    def __init__(self):
+    def __init__(self) -> None:
+        """Register this volatile provider cache for sign-out and tree changes."""
         self.clear_cache()
         lifecycle.register_cache(self)
 
@@ -60,108 +64,92 @@ class Tree(deserialize.Gedcomx):
         self._sources: dict[str, Any] = {}
         self._notes: list[Any] = []
 
-    def _fetch_raw(self, fsid: str):
-        """
-        Fetch the raw HTTP response for a single FamilySearch person without deserializing.
-
-        Returns (fsid, response, data) where data is the parsed JSON or None on failure.
-        """
+    def _fetch_raw(
+        self, fsid: str
+    ) -> tuple[str, Response | None, dict[str, Any] | None]:
+        """Read one matching person without modifying the shared object index."""
         session = _fs_session
         generation = lifecycle.generation
-        if not session:
+        if not session or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", fsid):
             return fsid, None, None
-        url = f"/platform/tree/persons/{fsid}"
-        r = session.get_url(url)
+        response = session.get_url(f"/platform/tree/persons/{fsid}")
         if session is not _fs_session or generation != lifecycle.generation:
             return fsid, None, None
-        if not r:
+        if response is None or response.status_code != 200:
             return fsid, None, None
         try:
-            data = r.json()
-        except Exception as exc:
-            LOG.warning("Corrupted response from %s: %s", url, exc)
-            data = None
+            data = response.json()
+        except (ValueError, TypeError) as error:
+            LOG.warning(
+                "Invalid FamilySearch person response: %s", type(error).__name__
+            )
+            return fsid, response, None
         if session is not _fs_session or generation != lifecycle.generation:
             return fsid, None, None
-        return fsid, r, data
+        if not isinstance(data, dict) or not isinstance(data.get("persons"), list):
+            return fsid, response, None
+        if not any(
+            isinstance(person, dict) and person.get("id") == fsid
+            for person in data["persons"]
+        ):
+            return fsid, response, None
+        return fsid, response, data
+
+    def _store_person(
+        self, fsid: str, response: Response, data: dict[str, Any]
+    ) -> None:
+        """Deserialise sequentially and preserve revision metadata for later edits."""
+        deserialize.deserialize_json(self, data)
+        person = deserialize.Person.index.get(fsid)
+        if person is None:
+            return
+        if "Last-Modified" in response.headers:
+            try:
+                parsed = email.utils.parsedate(response.headers["Last-Modified"])
+                if parsed is not None:
+                    person._last_modified = calendar.timegm(parsed)
+            except (ValueError, TypeError, OverflowError):
+                pass
+        if "Etag" in response.headers:
+            person._etag = response.headers["Etag"]
+        self._persons[fsid] = person
 
     def add_person(self, fsid: str) -> None:
-        """
-        Fetch and deserialize a single FamilySearch person into this tree.
-        """
+        """Refresh one person only while the initiating account remains current."""
         generation = lifecycle.generation
-        fsid, r, data = self._fetch_raw(fsid)
-        if not r or not data or generation != lifecycle.generation:
-            return
-
-        deserialize.deserialize_json(self, data)
-
-        try:
-            fs_person = deserialize.Person.index[fsid]
-        except KeyError:
-            return
-
-        if "Last-Modified" in r.headers:
-            try:
-                parsed = email.utils.parsedate(r.headers["Last-Modified"])
-                if parsed is not None:
-                    fs_person._last_modified = calendar.timegm(parsed)
-            except Exception:
-                pass
-        if "Etag" in r.headers:
-            fs_person._etag = r.headers["Etag"]
-
-        self._persons[fsid] = fs_person
+        identifier, response, data = self._fetch_raw(fsid)
+        if response is not None and data and generation == lifecycle.generation:
+            self._store_person(identifier, response, data)
 
     def add_persons(self, fids: Iterable[str]) -> None:
-        """
-        Add multiple FamilySearch persons, fetching HTTP responses concurrently
-        and deserializing sequentially to avoid shared-state races.
-        """
-        requested_fids = list(fids)
+        """Read each uncached ID once, with at most eight pending responses."""
         generation = lifecycle.generation
-        to_fetch = [fid for fid in requested_fids if fid not in self._persons]
-
-        if to_fetch:
-            raw_results: dict[str, tuple] = {}
-            max_workers = min(8, len(to_fetch))
-            with ThreadPoolExecutor(max_workers=max_workers) as executor:
-                futures = {
-                    executor.submit(self._fetch_raw, fid): fid for fid in to_fetch
-                }
-                for future in as_completed(futures):
+        session = _fs_session
+        pending = iter(
+            dict.fromkeys(fid for fid in fids if fid and fid not in self._persons)
+        )
+        batch = list(islice(pending, 8))
+        if not batch:
+            return
+        with ThreadPoolExecutor(max_workers=len(batch)) as executor:
+            while (
+                batch and generation == lifecycle.generation and session is _fs_session
+            ):
+                futures = [executor.submit(self._fetch_raw, fid) for fid in batch]
+                for future in futures:
                     try:
-                        fsid, r, data = future.result()
-                        if r is not None and data is not None:
-                            raw_results[fsid] = (r, data)
-                    except Exception:
+                        identifier, response, data = future.result()
+                    except Exception as error:
                         LOG.warning(
-                            "Failed to fetch FamilySearch person %s",
-                            futures[future],
-                            exc_info=True,
+                            "Could not fetch FamilySearch person: %s",
+                            type(error).__name__,
                         )
-
-            for fid in to_fetch:
-                if generation != lifecycle.generation:
-                    return
-                if fid not in raw_results:
-                    continue
-                r, data = raw_results[fid]
-                deserialize.deserialize_json(self, data)
-                try:
-                    fs_person = deserialize.Person.index[fid]
-                except KeyError:
-                    continue
-                if "Last-Modified" in r.headers:
-                    try:
-                        parsed = email.utils.parsedate(r.headers["Last-Modified"])
-                        if parsed is not None:
-                            fs_person._last_modified = calendar.timegm(parsed)
-                    except Exception:
-                        pass
-                if "Etag" in r.headers:
-                    fs_person._etag = r.headers["Etag"]
-                self._persons[fid] = fs_person
+                        continue
+                    if generation != lifecycle.generation or session is not _fs_session:
+                        return
+                    if response is not None and data:
+                        self._store_person(identifier, response, data)
+                batch = list(islice(pending, 8))
 
     def add_parents(self, fids: Set[str]) -> Set[str]:
         rels: Set[str] = set()

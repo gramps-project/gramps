@@ -47,7 +47,10 @@ class PlaceName(SecondaryObject, DateBase):
     This class is for keeping information about place names.
     """
 
-    def __init__(self, source=None, **kwargs):
+    value: str
+    lang: str
+
+    def __init__(self, source: "PlaceName | None" = None, **kwargs: str) -> None:
         """
         Create a new PlaceName instance, copying from the source if present.
         """
@@ -185,7 +188,7 @@ class PlaceName(SecondaryObject, DateBase):
     def __ne__(self, other):
         return not self.is_equal(other)
 
-    def set_value(self, value):
+    def set_value(self, value: str) -> None:
         """
         Set the name for the PlaceName instance.
         """

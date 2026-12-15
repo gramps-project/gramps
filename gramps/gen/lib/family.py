@@ -46,6 +46,7 @@ from .const import DIFFERENT, EQUAL, IDENTICAL
 from .eventbase import EventBase
 from .eventref import EventRef
 from .familyreltype import FamilyRelType
+from .grampstype import GrampsTypeValue
 from .ldsordbase import LdsOrdBase
 from .mediabase import MediaBase
 from .notebase import NoteBase
@@ -463,7 +464,7 @@ class Family(
         self._merge_citation_list(acquisition)
         self._merge_tag_list(acquisition)
 
-    def set_relationship(self, relationship_type):
+    def set_relationship(self, relationship_type: GrampsTypeValue) -> None:
         """
         Set the relationship type between the people identified as the
         father and mother in the relationship.

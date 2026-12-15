@@ -1,4 +1,14 @@
 Desktop edition 7.0.0 — development update, 16 December 2026
+* fix(charts): Stop redrawing an unchanged family tree viewport. Keep
+  the overview and distant relatives reachable while GTK is busy.
+* fix(familysearch): Keep private data and excluded relatives out of upload
+  reviews. Compare dates in every section, keep alternate names separate
+  and send occupation descriptions and places as distinct values.
+* fix(familysearch): Keep parent roles and known parentage when exporting
+  from either parent. Never infer birth or death from a different event.
+* fix(familysearch): Stop stale reviews and uncertain uploads. Keep confirmed
+  links after a later failure and restore local links on transaction rollback.
+  Recheck the signed-in account before retrying an authorised request.
 * feat(research): Review every eligible Genealogy Online GEDCOM match in
   pages of 50 from one approved download. Jump to a page by number in
   downloaded or local GEDCOM results. Confirm citations anew on each page.

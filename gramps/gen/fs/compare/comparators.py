@@ -85,11 +85,7 @@ def _ensure_fs_people(person_ids: set[str]) -> None:
         helper_tree._getsources = False
         helper_tree.add_persons(missing)
     except Exception:
-        logger.debug(
-            "Failed to load related FS people: %s",
-            sorted(missing),
-            exc_info=True,
-        )
+        logger.debug("Could not load related people")
 
 
 def _fs_person_opt(fsid: str):
@@ -410,6 +406,7 @@ def compare_fact(
         kind="fact",
         gr_handle=gr_handle,
         fs_id=fs_id,
+        gr_extra=gr_place,
     )
 
 
@@ -877,7 +874,7 @@ def compare_spouses(
                     else:
                         fs_facts.remove(fs_fact)
                     if persist and color == "green" and not gr_id and fs_id:
-                        logger.debug("Linking GR family event to FS fact id=%s", fs_id)
+                        logger.debug("Linking family event to FamilySearch fact")
                         fs_utilities.link_gramps_fs_id(db, event, fs_id)
 
                 fs_value = (
@@ -1219,6 +1216,8 @@ def compare_other_facts(
         if int(gr_ref.get_role()) != EventRoleType.PRIMARY:
             continue
         event = db.get_event_from_handle(gr_ref.ref)
+        if event is None:
+            continue
         if event.type in (
             EventType.BIRTH,
             EventType.DEATH,
@@ -1247,7 +1246,7 @@ def compare_other_facts(
         fs_desc = ""
 
         for fs_fact in fs_facts:
-            if fs_fact.id == gr_id:
+            if gr_id and fs_fact.id == gr_id:
                 fs_id = fs_fact.id
                 fs_facts.remove(fs_fact)
                 break
@@ -1288,7 +1287,7 @@ def compare_other_facts(
             fs_desc if fs_place == "" else " @ ".join(filter(None, [fs_desc, fs_place]))
         )
         if persist and color == "green" and gr_id == "" and fs_id:
-            logger.debug("Linking GR event to FS fact id=%s", fs_id)
+            logger.debug("Linking event to FamilySearch fact")
             fs_utilities.link_gramps_fs_id(db, event, fs_id)
 
         res.append(
@@ -1302,6 +1301,8 @@ def compare_other_facts(
                 kind="fact",
                 gr_handle=gr_ref.ref,
                 fs_id=fs_id,
+                gr_extra=gr_place,
+                fs_extra=gr_desc,
             )
         )
 

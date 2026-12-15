@@ -37,6 +37,7 @@ from .attrbase import AttributeBase
 from .citationbase import CitationBase
 from .const import DIFFERENT, EQUAL, IDENTICAL
 from .eventroletype import EventRoleType
+from .grampstype import GrampsTypeValue
 from .notebase import NoteBase
 from .privacybase import PrivacyBase
 from .refbase import RefBase
@@ -266,7 +267,7 @@ class EventRef(
         """
         return self.__role
 
-    def set_role(self, role):
+    def set_role(self, role: GrampsTypeValue) -> None:
         """
         Set the role according to the given argument.
         """

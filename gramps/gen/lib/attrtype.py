@@ -28,7 +28,7 @@ Provide the different Attribute Types for Gramps.
 #
 # -------------------------------------------------------------------------
 from ..const import GRAMPS_LOCALE as glocale
-from .grampstype import GrampsType
+from .grampstype import GrampsType, GrampsTypeValue
 
 _ = glocale.translation.gettext
 
@@ -91,7 +91,8 @@ class AttributeType(GrampsType):
 
     _DATAMAP = [(base[0], _(base[1]), base[2]) for base in _BASEMAP]
 
-    def __init__(self, value=None):
+    def __init__(self, value: GrampsTypeValue = None) -> None:
+        """Construct a standard or custom attribute type."""
         GrampsType.__init__(self, value)
 
     def type2base(self):

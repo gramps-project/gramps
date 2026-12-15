@@ -18,10 +18,17 @@
 # with this program; if not, see <https://www.gnu.org/licenses/>.
 #
 
+from typing import TYPE_CHECKING
+
 from .selectorexceptions import SelectorException
 
+if TYPE_CHECKING:
+    from .baseselector import BaseSelector
 
-def SelectorFactory(classname):
+
+def SelectorFactory(classname: str) -> "type[BaseSelector]":
+    """Return the native selector class without importing unrelated selectors."""
+    cls: type[BaseSelector]
     if classname == "Person":
         from .selectperson import SelectPerson
 

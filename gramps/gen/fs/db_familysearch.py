@@ -25,6 +25,8 @@ from contextlib import contextmanager
 from typing import Any, Iterator
 
 from gramps.gen.db import DbTxn
+from gramps.gen.db.base import DbWriteBase
+from gramps.gen.types import PersonHandle
 
 LOG = logging.getLogger(__name__)
 
@@ -59,10 +61,14 @@ def _as_bool(v: Any) -> bool:
 
 
 @contextmanager
-def _txn_or_none(db, txn, label: str) -> Iterator[Any]:
+def _txn_or_none(
+    db: DbWriteBase | None, txn: DbTxn | None, label: str
+) -> Iterator[DbTxn | None]:
     """
     Use caller-provided transaction when available, otherwise create one.
     """
+    if txn is None:
+        txn = getattr(db, "transaction", None)
     if txn is not None:
         yield txn
         return
@@ -85,7 +91,10 @@ class FSStatusDB:
         db.delete_familysearch_person_status(...)
     """
 
-    def __init__(self, db, p_handle: str | None = None):
+    def __init__(
+        self, db: DbWriteBase | None, p_handle: PersonHandle | None = None
+    ) -> None:
+        """Track sync metadata for a local person without retaining their record."""
         self.db = db
         self.p_handle = p_handle
         self._reset_fields()
@@ -129,7 +138,7 @@ class FSStatusDB:
 
         return data
 
-    def commit(self, txn=None) -> None:
+    def commit(self, txn: DbTxn | None = None) -> None:
         """
         Persist the current FamilySearch sync status for this person handle.
         """
@@ -149,14 +158,11 @@ class FSStatusDB:
                     self.db.set_familysearch_person_status(self.p_handle, data, t)
                 else:
                     self.db.delete_familysearch_person_status(self.p_handle, t)
-            except Exception:
-                LOG.debug(
-                    "FSStatusDB.commit failed for handle=%s",
-                    self.p_handle,
-                    exc_info=True,
-                )
+            except Exception as error:
+                LOG.debug("FamilySearch status write failed: %s", type(error).__name__)
+                raise
 
-    def get(self, person_handle: str | None = None) -> None:
+    def get(self, person_handle: PersonHandle | None = None) -> None:
         """
         Load FamilySearch sync status for the given person handle.
         """
@@ -176,12 +182,8 @@ class FSStatusDB:
 
         try:
             data = self.db.get_familysearch_person_status(self.p_handle, {})
-        except Exception:
-            LOG.debug(
-                "FSStatusDB.get failed for handle=%s",
-                self.p_handle,
-                exc_info=True,
-            )
+        except Exception as error:
+            LOG.debug("FamilySearch status read failed: %s", type(error).__name__)
             return
 
         if not isinstance(data, dict):

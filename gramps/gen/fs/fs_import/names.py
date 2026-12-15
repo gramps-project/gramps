@@ -19,12 +19,17 @@
 
 from __future__ import annotations
 
-from gramps.gen.lib import Name, NameType
+from typing import Any
+
+from gramps.gen.db.base import DbWriteBase
+from gramps.gen.db.txn import DbTxn
+from gramps.gen.lib import Name, NameType, Person
 
 from .notes import add_note
 
 
-def add_name(db, txn, fs_name, gr_person):
+def add_name(db: DbWriteBase, txn: DbTxn, fs_name: Any, gr_person: Person) -> None:
+    """Keep the provider name and its notes together when selecting a primary name."""
     name = Name()
     if fs_name.type == "http://gedcomx.org/MarriedName":
         name.set_type(NameType(NameType.MARRIED))
@@ -37,8 +42,7 @@ def add_name(db, txn, fs_name, gr_person):
         name.set_type(NameType(NameType.CUSTOM))
 
     name.set_first_name(fs_name.akGiven())
-    s = name.get_primary_surname()
-    s.set_surname(fs_name.akSurname())
+    name.get_primary_surname().set_surname(fs_name.akSurname())
 
     for fs_note in fs_name.notes:
         note = add_note(db, txn, fs_note, name.note_list)
@@ -50,6 +54,7 @@ def add_name(db, txn, fs_name, gr_person):
         gr_person.add_alternate_name(name)
 
 
-def add_names(db, txn, fs_person, gr_person):
+def add_names(db: DbWriteBase, txn: DbTxn, fs_person: Any, gr_person: Person) -> None:
+    """Apply the provider's preferred and alternate names to their owner."""
     for fs_name in fs_person.names:
         add_name(db, txn, fs_name, gr_person)

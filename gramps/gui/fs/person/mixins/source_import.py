@@ -211,8 +211,8 @@ class SourceImportMixin:
                 a2.set_type(key)
                 a2.set_value(val)
                 cit.add_attribute(a2)
-        except Exception as e:
-            print(f"Failed to set citation attribute '{key}': {e}")
+        except Exception:
+            LOG.debug("Could not set citation attribute")
 
     # keep active person from snapping to Home
     def _try_set_active_person(self, handle: str) -> None:
@@ -598,9 +598,7 @@ class SourceImportMixin:
             caches.restore()
             if transaction is not None:
                 raise
-            LOG.warning(
-                "Selected FamilySearch source import rolled back", exc_info=True
-            )
+            LOG.warning("Selected FamilySearch source import rolled back")
             save_local_receipt(
                 db,
                 receipt_session,

@@ -67,7 +67,7 @@ class EventBase:
         self.event_ref_list = [EventRef().unserialize(item) for item in data]
         return self
 
-    def add_event_ref(self, event_ref):
+    def add_event_ref(self, event_ref: EventRef) -> None:
         """
         Add the :class:`~.eventref.EventRef` to the instance's
         :class:`~.eventref.EventRef` list.

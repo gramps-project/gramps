@@ -2617,7 +2617,7 @@ class CompareGtkMixin:
                 [],
                 history=receipt_history,
             )
-            LOG.warning("Selected FamilySearch import rolled back", exc_info=True)
+            LOG.warning("Selected FamilySearch import rolled back")
             WarningDialog(
                 _(
                     "No selected changes were saved. The import failed and was rolled back."
@@ -3133,7 +3133,7 @@ class CompareGtkMixin:
                     0,
                 )
             except (ValueError, TypeError, AttributeError, HandleError):
-                LOG.warning("Incoming hint could not be assessed", exc_info=True)
+                LOG.warning("Incoming hint could not be assessed")
                 screening_host.pack_start(
                     Gtk.Label(
                         label=_(

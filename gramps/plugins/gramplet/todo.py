@@ -176,7 +176,7 @@ class ToDo(NotesOf):
         """Select an exact saved To Do Note and stage reuse with explicit owner Save."""
         database = snapshot["db"]
         selected = SelectorFactory("Note")(self.dbstate, self.uistate).run()
-        if selected is None:
+        if selected is None or isinstance(selected, list):
             return ""
         signature = deepcopy(selected.serialize())
         error = attachment_edit_error(manager, database)

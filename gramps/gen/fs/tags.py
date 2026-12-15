@@ -39,10 +39,11 @@ Public API:
 from __future__ import annotations
 
 from contextlib import contextmanager
-from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple
+from typing import Any, Iterable, Iterator
 
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.db import DbTxn
+from gramps.gen.db.base import DbWriteBase
 from gramps.gen.lib import Person, Tag
 
 from gramps.gen.fs import utils as fs_utilities
@@ -55,37 +56,39 @@ TAG_NOT_LINKED = "FS_NotLinked"
 TAG_SYNCED = "FS_Synced"
 TAG_OUT_OF_SYNC = "FS_OutOfSync"
 
-ALL_FS_TAGS: Tuple[str, str, str, str] = (
+ALL_FS_TAGS: tuple[str, str, str, str] = (
     TAG_LINKED,
     TAG_NOT_LINKED,
     TAG_SYNCED,
     TAG_OUT_OF_SYNC,
 )
 
-DEFAULT_TAG_COLORS: Dict[str, str] = {
+DEFAULT_TAG_COLORS: dict[str, str] = {
     TAG_LINKED: "white",
     TAG_NOT_LINKED: "black",
     TAG_SYNCED: "green",
     TAG_OUT_OF_SYNC: "yellow",
 }
 
-EXCLUSIVE_SETS: Tuple[Tuple[str, str], Tuple[str, str]] = (
+EXCLUSIVE_SETS: tuple[tuple[str, str], tuple[str, str]] = (
     (TAG_LINKED, TAG_NOT_LINKED),
     (TAG_SYNCED, TAG_OUT_OF_SYNC),
 )
 
 
 @contextmanager
-def _txn(db, title: str) -> Iterator[DbTxn]:
+def _txn(db: DbWriteBase, title: str) -> Iterator[DbTxn]:
+    """Use the current transaction even before it has received its first write."""
     existing = getattr(db, "transaction", None)
-    if existing:
+    if existing is not None:
         yield existing
         return
     with DbTxn(title, db) as txn:
         yield txn
 
 
-def _ensure_tag(db, name: str, *, txn: DbTxn) -> Tag:
+def _ensure_tag(db: DbWriteBase, name: str, *, txn: DbTxn) -> Tag:
+    """Create a missing tag once and preserve custom colours on existing tags."""
     tag = db.get_tag_from_name(name)
     if tag:
         return tag
@@ -95,11 +98,10 @@ def _ensure_tag(db, name: str, *, txn: DbTxn) -> Tag:
     tag.set_color(DEFAULT_TAG_COLORS.get(name, "yellow"))
 
     db.add_tag(tag, txn)
-    db.commit_tag(tag, txn)
     return tag
 
 
-def ensure_fs_tags(db) -> None:
+def ensure_fs_tags(db: DbWriteBase) -> None:
     """
     Ensure all FamilySearch tags exist. Does not override any user customizations.
     """
@@ -108,48 +110,29 @@ def ensure_fs_tags(db) -> None:
             _ensure_tag(db, name, txn=txn)
 
 
-def _remove_tags_by_name(db, person: Person, names: Iterable[str]) -> bool:
-    names_set = set(names or [])
-    if not names_set:
+def _set_exclusive_tag(
+    db: DbWriteBase, person: Person, target: str, *, txn: DbTxn
+) -> bool:
+    """Preserve unrelated tag order and skip writes when the status is unchanged."""
+    tag = _ensure_tag(db, target, txn=txn)
+    conflicting = {
+        other.handle
+        for group in EXCLUSIVE_SETS
+        if target in group
+        for name in group
+        if name != target and (other := db.get_tag_from_name(name)) is not None
+    }
+    previous = person.get_tag_list()
+    updated = [handle for handle in previous if handle not in conflicting]
+    if tag.handle not in updated:
+        updated.append(tag.handle)
+    if updated == previous:
         return False
-
-    current_handles = set(person.get_tag_list() or [])
-    if not current_handles:
-        return False
-
-    changed = False
-    for nm in names_set:
-        tag = db.get_tag_from_name(nm)
-        if tag and tag.handle in current_handles:
-            current_handles.remove(tag.handle)
-            changed = True
-
-    if changed:
-        person.set_tag_list(list(current_handles))
-    return changed
-
-
-def _add_tag_by_name(db, person: Person, name: str, *, txn: DbTxn) -> bool:
-    tag = _ensure_tag(db, name, txn=txn)
-    handles = set(person.get_tag_list() or [])
-    if tag.handle in handles:
-        return False
-    handles.add(tag.handle)
-    person.set_tag_list(list(handles))
+    person.set_tag_list(updated)
     return True
 
 
-def _set_exclusive_tag(db, person: Person, target: str, *, txn: DbTxn) -> bool:
-    changed = False
-    for group in EXCLUSIVE_SETS:
-        if target in group:
-            changed |= _remove_tags_by_name(db, person, group)
-            break
-    changed |= _add_tag_by_name(db, person, target, txn=txn)
-    return changed
-
-
-def _extract_fsftid(person: Person) -> Optional[str]:
+def _extract_fsftid(person: Person) -> str | None:
     """
     Return a normalized, stripped string if found.
     """
@@ -178,7 +161,7 @@ def _extract_fsftid(person: Person) -> Optional[str]:
     return None
 
 
-def retag_all_link_status(db) -> Tuple[int, int, int, int]:
+def retag_all_link_status(db: DbWriteBase) -> tuple[int, int, int, int]:
     """
     Tag everyone by FS link status
       - FS_Linked (default white) if person has an FSID
@@ -199,24 +182,19 @@ def retag_all_link_status(db) -> Tuple[int, int, int, int]:
                 continue
 
             fsid = _extract_fsftid(person)
-            before = set(person.get_tag_list() or [])
-
-            if fsid:
-                _set_exclusive_tag(db, person, TAG_LINKED, txn=txn)
-                linked += 1
-            else:
-                _set_exclusive_tag(db, person, TAG_NOT_LINKED, txn=txn)
-                not_linked += 1
-
-            after = set(person.get_tag_list() or [])
-            if before != after:
+            target = TAG_LINKED if fsid else TAG_NOT_LINKED
+            linked += int(bool(fsid))
+            not_linked += int(not fsid)
+            if _set_exclusive_tag(db, person, target, txn=txn):
                 changed += 1
                 db.commit_person(person, txn)
 
     return total, linked, not_linked, changed
 
 
-def set_sync_status_for_person(db, person: Person, *, is_synced: bool) -> None:
+def set_sync_status_for_person(
+    db: DbWriteBase, person: Person, *, is_synced: bool
+) -> None:
     """
     Apply FS_Synced (default green) or FS_OutOfSync (default yellow) exclusively.
 
@@ -226,9 +204,16 @@ def set_sync_status_for_person(db, person: Person, *, is_synced: bool) -> None:
     """
     target = TAG_SYNCED if is_synced else TAG_OUT_OF_SYNC
 
+    previous = person.get_tag_list()
+
+    def cb_restore(committed: bool) -> None:
+        """Match the editor's tag list to the database on rollback."""
+        if not committed:
+            person.set_tag_list(previous)
+
     with _txn(db, "Tag person FamilySearch sync state") as txn:
-        changed = _set_exclusive_tag(db, person, target, txn=txn)
-        if changed:
+        if _set_exclusive_tag(db, person, target, txn=txn):
+            txn.on_completion(cb_restore)
             db.commit_person(person, txn)
 
 
@@ -276,7 +261,8 @@ def _norm_color(value: Any) -> str:
     return s or "red"
 
 
-def _all_green_simple_rows(rows: list) -> bool:
+def _all_green_simple_rows(rows: Iterable[Any]) -> bool:
+    """Check each comparison row for a matching state."""
     if not rows:
         return True
     for r in rows:
@@ -286,7 +272,7 @@ def _all_green_simple_rows(rows: list) -> bool:
     return True
 
 
-def compute_sync_from_payload(data: dict) -> bool:
+def compute_sync_from_payload(data: dict[str, Any]) -> bool:
     """
     Compute "synced" boolean from a compare payload structure.
 
@@ -315,8 +301,9 @@ def compute_sync_from_payload(data: dict) -> bool:
     return True
 
 
-def explain_out_of_sync(data: dict) -> List[str]:
-    reasons: List[str] = []
+def explain_out_of_sync(data: dict[str, Any]) -> list[str]:
+    """List comparison sections with discrepancies."""
+    reasons: list[str] = []
 
     for gi, group in enumerate(data.get("overview") or []):
         title = group.get("title", _("Group %(num)d") % {"num": gi + 1})

@@ -45,6 +45,7 @@ from .notebase import NoteBase
 from .placename import PlaceName
 from .placeref import PlaceRef
 from .placetype import PlaceType
+from .grampstype import GrampsTypeValue
 from .primaryobj import PrimaryObject
 from .tagbase import TagBase
 from .urlbase import UrlBase
@@ -64,7 +65,14 @@ class Place(CitationBase, NoteBase, MediaBase, UrlBase, PrimaryObject):
     a collection of images and URLs, a note and a source.
     """
 
-    def __init__(self, source=None):
+    long: str
+    lat: str
+    title: str
+    name: PlaceName
+    place_type: PlaceType
+    code: str
+
+    def __init__(self, source: Place | None = None) -> None:
         """
         Create a new Place object, copying from the source if present.
 
@@ -76,6 +84,9 @@ class Place(CitationBase, NoteBase, MediaBase, UrlBase, PrimaryObject):
         NoteBase.__init__(self, source)
         MediaBase.__init__(self, source)
         UrlBase.__init__(self, source)
+        self.alt_names: list[PlaceName]
+        self.placeref_list: list[PlaceRef]
+        self.alt_loc: list[Location]
         if source:
             self.long = source.long
             self.lat = source.lat
@@ -333,7 +344,7 @@ class Place(CitationBase, NoteBase, MediaBase, UrlBase, PrimaryObject):
         self._merge_tag_list(acquisition)
         self._merge_placeref_list(acquisition)
 
-    def set_title(self, title):
+    def set_title(self, title: str) -> None:
         """
         Set the descriptive title of the Place object.
 
@@ -351,7 +362,7 @@ class Place(CitationBase, NoteBase, MediaBase, UrlBase, PrimaryObject):
         """
         return self.title
 
-    def set_name(self, name):
+    def set_name(self, name: PlaceName) -> None:
         """
         Set the name of the Place object.
 
@@ -416,7 +427,7 @@ class Place(CitationBase, NoteBase, MediaBase, UrlBase, PrimaryObject):
         """
         return self.lat
 
-    def set_type(self, place_type):
+    def set_type(self, place_type: GrampsTypeValue) -> None:
         """
         Set the type of the Place object.
 
@@ -452,7 +463,7 @@ class Place(CitationBase, NoteBase, MediaBase, UrlBase, PrimaryObject):
         """
         return self.code
 
-    def add_placeref(self, placeref):
+    def add_placeref(self, placeref: PlaceRef) -> None:
         """
         Add a place reference to the list of place references.
 

@@ -673,7 +673,19 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
                 )
             ):
                 return
-        self.fail("Chart allocations did not settle")
+        pending = [
+            name
+            for name in (
+                "centre_idle",
+                "controls_idle",
+                "viewport_idle",
+                "fit_idle",
+                "match_idle",
+                "focus_restore_idle",
+            )
+            if getattr(chart, name)
+        ]
+        self.fail(f"Chart allocations did not settle: {pending}")
 
     def test_offscreen_relatives_remain_searchable_and_reachable(self) -> None:
         """Navigate past the native coordinate limit and back without retargeting edits."""
@@ -710,13 +722,24 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
         self.assertEqual(len(chart.positions), 146)
         self.assertLess(len(chart.person_cards), 30)
         self.assertGreater(chart.surface.width, 32000)
-        chart.overview_button.set_active(True)
-        settle()
-        self.assertTrue(chart.overview.get_visible())
-        self.assertGreater(chart.overview.get_allocated_width(), 800)
-        pointer = Mock(button=1, x=chart.overview.get_allocated_width() - 1, y=55)
-        self.assertTrue(chart.cb_overview_click(chart.overview, pointer))
-        settle()
+        with patch.object(
+            chart, "populate_viewport", wraps=chart.populate_viewport
+        ) as populate:
+            chart.scroll.get_hadjustment().emit("changed")
+            chart.scroll.get_vadjustment().emit("changed")
+            settle()
+            populate.assert_not_called()
+        redraw = GLib.idle_add(lambda: True, priority=GLib.PRIORITY_HIGH_IDLE)
+        try:
+            chart.overview_button.set_active(True)
+            settle()
+            self.assertTrue(chart.overview.get_visible())
+            self.assertGreater(chart.overview.get_allocated_width(), 800)
+            pointer = Mock(button=1, x=chart.overview.get_allocated_width() - 1, y=55)
+            self.assertTrue(chart.cb_overview_click(chart.overview, pointer))
+            settle()
+        finally:
+            GLib.source_remove(redraw)
         self.assertIn(child.handle, chart.person_cards)
         self.assertIsNone(chart.selected_handle)
         self.assertGreater(chart.viewport()[0], 30000)

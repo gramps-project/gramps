@@ -2540,7 +2540,7 @@ class PersonWorkspaceView(NavigationView):
         if self.dbstate.is_open():
             selector = SelectorFactory("Person")
             person = selector(self.dbstate, self.uistate, []).run()
-            if person:
+            if person and not isinstance(person, list):
                 self.change_active(person.handle)
 
     def cb_add_person(self, *args: Any) -> None:

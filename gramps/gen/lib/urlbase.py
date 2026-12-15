@@ -83,7 +83,7 @@ class UrlBase:
         """
         self.urls = url_list
 
-    def _merge_url_list(self, acquisition):
+    def _merge_url_list(self, acquisition: "UrlBase") -> None:
         """
         Merge the list of urls from acquisition with our own.
 

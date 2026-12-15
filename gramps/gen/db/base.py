@@ -48,7 +48,7 @@ from .txn import DbTxn
 from .undoredo import DbUndo
 
 if TYPE_CHECKING:
-    from ..lib import Citation, Event, Family, Person, Place, Source
+    from ..lib import Citation, Event, Family, Note, Person, Place, Source, Tag
     from ..types import (
         AnyHandle,
         CitationHandle,
@@ -618,7 +618,7 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def get_note_from_handle(self, handle):
+    def get_note_from_handle(self, handle: "NoteHandle") -> "Note | None":
         """
         Return a Note in the database from the passed handle.
 
@@ -1199,7 +1199,7 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def get_tag_from_name(self, name):
+    def get_tag_from_name(self, name: str) -> "Tag | None":
         """
         Find a Tag in the database from the passed Tag name.
 
@@ -1715,7 +1715,9 @@ class DbReadBase:
         """
         return getattr(self, fmt % tuple(arg.lower() for arg in args), None)
 
-    def get_familysearch_person_status(self, person_handle, default=None):
+    def get_familysearch_person_status(
+        self, person_handle: "PersonHandle", default: dict[str, Any] | None = None
+    ) -> dict[str, Any] | None:
         """
         Return FamilySearch sync status for the given Person handle
 
@@ -1775,7 +1777,9 @@ class DbWriteBase(DbReadBase):
         """
         raise NotImplementedError
 
-    def add_family(self, family, transaction, set_gid=True):
+    def add_family(
+        self, family: "Family", transaction: DbTxn, set_gid: bool = True
+    ) -> "FamilyHandle":
         """
         Add a Family to the database, assigning internal IDs if they have
         not already been defined.
@@ -1793,7 +1797,9 @@ class DbWriteBase(DbReadBase):
         """
         raise NotImplementedError
 
-    def add_note(self, note, transaction, set_gid=True):
+    def add_note(
+        self, note: "Note", transaction: DbTxn, set_gid: bool = True
+    ) -> "NoteHandle":
         """
         Add a Note to the database, assigning internal IDs if they have
         not already been defined.
@@ -1802,7 +1808,9 @@ class DbWriteBase(DbReadBase):
         """
         raise NotImplementedError
 
-    def add_person(self, person, transaction, set_gid=True):
+    def add_person(
+        self, person: "Person", transaction: DbTxn, set_gid: bool = True
+    ) -> "PersonHandle":
         """
         Add a Person to the database, assigning internal IDs if they have
         not already been defined.
@@ -1811,7 +1819,9 @@ class DbWriteBase(DbReadBase):
         """
         raise NotImplementedError
 
-    def add_place(self, place, transaction, set_gid=True):
+    def add_place(
+        self, place: "Place", transaction: DbTxn, set_gid: bool = True
+    ) -> "PlaceHandle":
         """
         Add a Place to the database, assigning internal IDs if they have
         not already been defined.
@@ -1840,7 +1850,7 @@ class DbWriteBase(DbReadBase):
         """
         raise NotImplementedError
 
-    def add_tag(self, tag, transaction):
+    def add_tag(self, tag: "Tag", transaction: DbTxn) -> "TagHandle":
         """
         Add a Tag to the database, assigning a handle if it has not already
         been defined.
@@ -1878,7 +1888,9 @@ class DbWriteBase(DbReadBase):
         """
         raise NotImplementedError
 
-    def commit_event(self, event, transaction, change_time=None):
+    def commit_event(
+        self, event: "Event", transaction: DbTxn, change_time: int | None = None
+    ) -> None:
         """
         Commit the specified Event to the database, storing the changes as
         part of the transaction.
@@ -1901,7 +1913,9 @@ class DbWriteBase(DbReadBase):
         """
         raise NotImplementedError
 
-    def commit_note(self, note, transaction, change_time=None):
+    def commit_note(
+        self, note: "Note", transaction: DbTxn, change_time: int | None = None
+    ) -> None:
         """
         Commit the specified Note to the database, storing the changes as part
         of the transaction.
@@ -1917,7 +1931,9 @@ class DbWriteBase(DbReadBase):
         """
         raise NotImplementedError
 
-    def commit_place(self, place, transaction, change_time=None):
+    def commit_place(
+        self, place: "Place", transaction: DbTxn, change_time: int | None = None
+    ) -> None:
         """
         Commit the specified Place to the database, storing the changes as
         part of the transaction.
@@ -1938,7 +1954,9 @@ class DbWriteBase(DbReadBase):
         """
         raise NotImplementedError
 
-    def commit_tag(self, tag, transaction, change_time=None):
+    def commit_tag(
+        self, tag: "Tag", transaction: DbTxn, change_time: int | None = None
+    ) -> None:
         """
         Commit the specified Tag to the database, storing the changes as
         part of the transaction.
@@ -2371,7 +2389,12 @@ class DbWriteBase(DbReadBase):
         person.birth_ref_index = birth_ref_index
         person.death_ref_index = death_ref_index
 
-    def set_familysearch_person_status(self, person_handle, status, transaction=None):
+    def set_familysearch_person_status(
+        self,
+        person_handle: "PersonHandle",
+        status: dict[str, Any],
+        transaction: DbTxn | None = None,
+    ) -> None:
         """
         Persist FamilySearch sync status for the given Person handle.
 
@@ -2389,7 +2412,9 @@ class DbWriteBase(DbReadBase):
         """
         raise NotImplementedError
 
-    def delete_familysearch_person_status(self, person_handle, transaction=None):
+    def delete_familysearch_person_status(
+        self, person_handle: "PersonHandle", transaction: DbTxn | None = None
+    ) -> None:
         """
         Remove FamilySearch sync status for the given Person handle.
         """

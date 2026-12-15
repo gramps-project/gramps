@@ -38,6 +38,7 @@ from gramps.gen.display.name import displayer as name_displayer
 from gramps.gen.fs import tags as fs_tags
 from gramps.gen.fs import tree as fs_tree
 from gramps.gen.fs import lifecycle
+from gramps.gen.fs.session import Session
 from gramps.gen.fs.hints import review_history, save_local_receipt
 from gramps.gen.errors import HandleError, ValidationError
 from gramps.gen.lib import Family, Person, EventRef, EventRoleType, EventType
@@ -330,7 +331,16 @@ def link_familysearch_id(dbstate, uistate, track, person, session, parent, edito
     dlg.destroy()
 
 
-def compare_person(dbstate, uistate, track, person, session, parent, editor=None):
+def compare_person(
+    dbstate: Any,
+    uistate: Any,
+    track: list[Any],
+    person: Person,
+    session: Session,
+    parent: Gtk.Window | None,
+    editor: Any = None,
+) -> None:
+    """Open a comparison only for a linked person on the connected tree."""
     _bind_global_session(session)
     try:
         lifecycle.bind_context(session, dbstate.db)

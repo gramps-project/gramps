@@ -30,6 +30,9 @@ import re
 from typing import Any, Callable, Iterable, Iterator
 from urllib.parse import urljoin, urlparse, urlunparse
 
+from gramps.gen.db.base import DbWriteBase
+from gramps.gen.db.txn import DbTxn
+from gramps.gen.types import CitationHandle
 from gramps.gen.lib import (
     Citation,
     Note,
@@ -67,7 +70,7 @@ def _yield_handles(db, kind: str) -> Iterator[str]:
                     yield h
             return
         except Exception:
-            LOG.debug("iter_%s_handles failed", kind, exc_info=True)
+            LOG.debug("Could not iterate local handles")
 
     fn = getattr(db, f"get_{kind}_handles", None)
     if callable(fn):
@@ -77,7 +80,7 @@ def _yield_handles(db, kind: str) -> Iterator[str]:
                     yield h
             return
         except Exception:
-            LOG.debug("get_%s_handles failed", kind, exc_info=True)
+            LOG.debug("Could not retrieve local handles")
 
 
 def _db_cache_get(db, attr: str) -> dict:
@@ -168,7 +171,7 @@ def _canon_fs_web(url: str) -> str:
             )
     except Exception:
         # ignore parse errors and return original
-        LOG.debug("Failed to canonicalize FamilySearch URL: %s", url, exc_info=True)
+        LOG.debug("Could not canonicalise FamilySearch URL")
     return u
 
 
@@ -203,7 +206,7 @@ def normalize_source_url(url: str | None) -> str:
             )
         )
     except Exception:
-        LOG.debug("Failed to normalize source URL: %s", url, exc_info=True)
+        LOG.debug("Could not normalise source URL")
     return normalized.strip()
 
 
@@ -358,9 +361,7 @@ def _hydrate_source_description(fs_tree, sdid: str) -> None:
             {"Accept": "application/x-gedcomx-v1+json"},
         )
     except Exception:
-        LOG.debug(
-            "Failed to fetch SourceDescription hydration for %s", sdid, exc_info=True
-        )
+        LOG.debug("Could not fetch source details")
         return
 
     if not r or getattr(r, "status_code", None) != 200:
@@ -373,9 +374,7 @@ def _hydrate_source_description(fs_tree, sdid: str) -> None:
     try:
         deserialize.deserialize_json(fs_tree, data)
     except Exception:
-        LOG.debug(
-            "Failed to deserialize hydrated SourceDescription %s", sdid, exc_info=True
-        )
+        LOG.debug("Could not read source details")
         return
 
 
@@ -434,11 +433,7 @@ def fetch_source_dates(
                 r = sess.get_url(links_url, {"Accept": "application/json"})
             except Exception:
                 r = None
-                LOG.debug(
-                    "Failed to fetch /service/tree/links/source/%s",
-                    sd.id,
-                    exc_info=True,
-                )
+                LOG.debug("Could not fetch source links")
             finally:
                 sd._fs_links_fetched = True
 
@@ -457,9 +452,7 @@ def fetch_source_dates(
                             d.formal = deserialize.DateFormal(str_formal)
                             sd._date = d
                         except Exception:
-                            LOG.debug(
-                                "Failed to parse eventDate for %s", sd.id, exc_info=True
-                            )
+                            LOG.debug("Could not read source date")
 
                 sd._collectionUri = data.get("fsCollectionUri")
                 if sd._collectionUri and isinstance(sd._collectionUri, str):
@@ -488,7 +481,7 @@ def fetch_source_dates(
                             tv.value = t
                             sd.titles.add(tv)
                     except Exception:
-                        LOG.debug("Failed to set title for %s", sd.id, exc_info=True)
+                        LOG.debug("Could not set source title")
 
                 uri_val = (
                     data.get("uri")
@@ -512,7 +505,7 @@ def fetch_source_dates(
                     try:
                         sd.about = cand
                     except Exception:
-                        LOG.debug("Failed to set sd.about for %s", sd.id, exc_info=True)
+                        LOG.debug("Could not set source description")
 
                 n = data.get("notes")
                 note_txt = ""
@@ -529,7 +522,7 @@ def fetch_source_dates(
                             fn.text = note_txt
                             sd.notes.add(fn)
                     except Exception:
-                        LOG.debug("Failed to set notes for %s", sd.id, exc_info=True)
+                        LOG.debug("Could not set source notes")
 
         # if we still do not have a usable about url, from api.
         if (not getattr(sd, "about", "")) and (not sd._fs_api_hydrated):
@@ -551,7 +544,7 @@ def fetch_source_dates(
                 if not getattr(sd, "about", ""):
                     sd.about = best_url
             except Exception:
-                LOG.debug("Failed to set best_url for %s", sd.id, exc_info=True)
+                LOG.debug("Could not set source URL")
 
 
 class IntermediateSource:
@@ -597,9 +590,7 @@ class IntermediateSource:
             fs_citation_value = next(iter(fs_sd.citations)).value
 
         if fs_sd.resourceType not in ("FSREADONLY", "LEGACY", "DEFAULT", "IGI"):
-            LOG.warning(
-                "Unknown FS SourceDescription resourceType: %s", str(fs_sd.resourceType)
-            )
+            LOG.debug("Unrecognised FamilySearch source type")
         if fs_sd.resourceType == "LEGACY":
             self.source_title = "Legacy NFS Sources"
 
@@ -802,13 +793,13 @@ class IntermediateSource:
                 if attr.get_type() == "_FSFTID" and attr.get_value() == self.id:
                     found = True
                     citation = c
-                    LOG.debug("Citation found for _FSFTID=%s", self.id)
+                    LOG.debug("Found existing FamilySearch citation")
                     break
             if found:
                 break
 
         if not citation:
-            LOG.debug("Citation not found for _FSFTID=%s; creating", self.id)
+            LOG.debug("Creating FamilySearch citation")
             citation = Citation()
             attr = SrcAttribute()
             attr.set_type("_FSFTID")
@@ -881,12 +872,18 @@ class IntermediateSource:
         return citation
 
 
-def add_source(db, txn, sd_id, obj, existing_citation_handles):
+def add_source(
+    db: DbWriteBase,
+    txn: DbTxn,
+    sd_id: str,
+    obj: Any,
+    existing_citation_handles: list[CitationHandle],
+) -> Citation | None:
     """Create/attach the Gramps citation chain for one FS source description id."""
     # `existing_citation_handles` is passed in by callers
     fs_sd = deserialize.SourceDescription._index.get(sd_id)
     if not fs_sd:
-        return
+        return None
     isrc = IntermediateSource()
     isrc.from_fs(fs_sd, None)
     citation = isrc.to_gramps(db, txn, obj)

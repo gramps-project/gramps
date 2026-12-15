@@ -151,11 +151,12 @@ class WindowActiveError(Exception):
 
 
 class UnavailableError(Exception):
-    def __init__(self, value):
+    def __init__(self, value: str) -> None:
+        """Keep the user-facing explanation for an unavailable service."""
         Exception.__init__(self)
         self.value = value
 
-    def __str__(self):
+    def __str__(self) -> str:
         "Return string representation"
         return self.value
 

@@ -20,17 +20,23 @@
 from __future__ import annotations
 
 import logging
+from typing import Any, cast
 
+from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.db.base import DbWriteBase
+from gramps.gen.db.txn import DbTxn
+from gramps.gen.dbstate import DbState
 from gramps.gen.lib import (
     Person,
     Family,
     ChildRef,
+    ChildRefType,
     EventRef,
     EventRoleType,
     EventType,
     Attribute,
 )
-from gramps.gen.errors import HandleError
+from gramps.gen.errors import HandleError, ValidationError
 from gramps.gen.types import PersonHandle
 
 from gramps.gen.fs import utils as fs_utilities
@@ -43,6 +49,7 @@ from gramps.gen.fs.fs_import.notes import add_note
 from gramps.gen.fs.fs_import.sources import add_source
 
 LOG = logging.getLogger(__name__)
+_ = glocale.translation.gettext
 
 
 class FSToGrampsImporter:
@@ -55,7 +62,8 @@ class FSToGrampsImporter:
     fs_TreeImp = None
     active_handle = None
 
-    def __init__(self):
+    def __init__(self) -> None:
+        """Initialise import options without binding to a tree or a transaction."""
         self.noreimport = False
         self.asc = 1
         self.desc = 1
@@ -65,22 +73,35 @@ class FSToGrampsImporter:
         self.verbosity = 0
         self.added_person = False
         self.refresh_signals = True
-        self.txn = None
-        self.dbstate = None
-        self.FS_ID = None
+        self.txn: DbTxn | None = None
+        self.dbstate: DbState | None = None
+        self.FS_ID: str | None = None
         # used by actions.py flows to avoid double-linking
         self.import_cpr = True
 
     # ---- helpers ----------------------------------------------------------
 
+    @property
+    def database(self) -> DbWriteBase:
+        """Require a writable database before resolving a reviewed import."""
+        if (
+            self.dbstate is None
+            or getattr(self.dbstate.db, "readonly", False) is True
+            or not callable(getattr(self.dbstate.db, "commit_family", None))
+        ):
+            raise ValidationError(
+                _("Open a writable tree before importing from FamilySearch.")
+            )
+        return cast(DbWriteBase, self.dbstate.db)
+
     @staticmethod
-    def _fs_ref_id(ref) -> str:
+    def _fs_ref_id(ref: Any) -> str:
         """
         Return a FamilySearch resource id from a GEDCOM X reference.
         """
         return str(getattr(ref, "resourceId", "") or "").strip()
 
-    def _fs_gender_for_id(self, fsid: str):
+    def _fs_gender_for_id(self, fsid: str) -> int:
         """
         Return the Gramps gender value for a FamilySearch person id.
         """
@@ -94,21 +115,17 @@ class FSToGrampsImporter:
         handle = fs_utilities.FS_INDEX_PEOPLE.get(fsid)
         if handle:
             try:
-                person = self.dbstate.db.get_person_from_handle(handle)
+                person = self.database.get_person_from_handle(PersonHandle(handle))
                 if person is not None and get_fsftid(person) == fsid:
                     return person.get_gender()
                 fs_utilities.FS_INDEX_PEOPLE.pop(fsid, None)
             except HandleError:
                 fs_utilities.FS_INDEX_PEOPLE.pop(fsid, None)
             except Exception:
-                LOG.debug(
-                    "Failed to read local gender for FamilySearch id %s",
-                    fsid,
-                    exc_info=True,
-                )
+                LOG.debug("Could not read local gender")
         return Person.UNKNOWN
 
-    def _ensure_imported_person_handle(self, fsid: str):
+    def _ensure_imported_person_handle(self, fsid: str) -> PersonHandle | None:
         """
         Return a local handle for a FamilySearch person, importing if possible.
         """
@@ -119,27 +136,30 @@ class FSToGrampsImporter:
         handle = fs_utilities.FS_INDEX_PEOPLE.get(fsid)
         if handle:
             try:
-                person = self.dbstate.db.get_person_from_handle(handle)
+                person = self.database.get_person_from_handle(PersonHandle(handle))
                 if person is not None and get_fsftid(person) == fsid:
-                    return handle
+                    return PersonHandle(handle)
                 fs_utilities.FS_INDEX_PEOPLE.pop(fsid, None)
             except HandleError:
                 fs_utilities.FS_INDEX_PEOPLE.pop(fsid, None)
             except Exception:
-                LOG.debug(
-                    "Failed to load cached FamilySearch person %s",
-                    fsid,
-                    exc_info=True,
-                )
+                LOG.debug("Could not load cached FamilySearch person")
 
         fs_person = deserialize.Person.index.get(fsid)
         if fs_person is None:
             return None
 
-        self.add_person(self.dbstate.db, self.txn, fs_person)
-        return fs_utilities.FS_INDEX_PEOPLE.get(fsid)
+        if self.txn is None:
+            raise ValidationError(
+                _("Start a tree transaction before importing people.")
+            )
+        self.add_person(self.database, self.txn, fs_person)
+        handle = fs_utilities.FS_INDEX_PEOPLE.get(fsid)
+        return PersonHandle(handle) if handle else None
 
-    def _parent_handles_from_refs(self, parent1_ref, parent2_ref):
+    def _parent_handles_from_refs(
+        self, parent1_ref: Any, parent2_ref: Any
+    ) -> tuple[PersonHandle | None, PersonHandle | None, set[str]]:
         """
         Resolve FamilySearch parent references into Gramps father/mother slots.
         """
@@ -178,27 +198,21 @@ class FSToGrampsImporter:
 
         return father_h, mother_h, missing
 
-    def _find_couple_family(self, father_h, mother_h):
-        # return an existing Family with exactly these parents if any
-        if father_h:
-            father = self.dbstate.db.get_person_from_handle(father_h)
-            for family_handle in list(father.get_family_handle_list() or []):
+    def _find_couple_family(
+        self, father_h: PersonHandle | None, mother_h: PersonHandle | None
+    ) -> Family | None:
+        """Find an exact pair, including single-parent families, without guessing."""
+        database = self.database
+        for handle in (father_h, mother_h):
+            if not handle:
+                continue
+            person = database.get_person_from_handle(handle)
+            if person is None:
+                raise HandleError(_("A selected parent is no longer available."))
+            for family_handle in person.get_family_handle_list():
                 if not family_handle:
                     continue
-                family = self.dbstate.db.get_family_from_handle(family_handle)
-                if (
-                    family
-                    and family.get_mother_handle() == mother_h
-                    and family.get_father_handle() == father_h
-                ):
-                    return family
-
-        if mother_h:
-            mother = self.dbstate.db.get_person_from_handle(mother_h)
-            for family_handle in list(mother.get_family_handle_list() or []):
-                if not family_handle:
-                    continue
-                family = self.dbstate.db.get_family_from_handle(family_handle)
+                family = database.get_family_from_handle(family_handle)
                 if (
                     family
                     and family.get_father_handle() == father_h
@@ -208,7 +222,8 @@ class FSToGrampsImporter:
 
         return None
 
-    def _strip_unknowns(self, data):
+    def _strip_unknowns(self, data: Any) -> None:
+        """Remove unsupported visibility metadata before deserialisation."""
         key = "PersonInfo:visibleToAllWhenUsingFamilySearchApps"
         if isinstance(data, dict):
             data.pop(key, None)
@@ -218,7 +233,8 @@ class FSToGrampsImporter:
             for value in list(data):
                 self._strip_unknowns(value)
 
-    def _ensure_root_parent_link(self, root_fsid: str):
+    def _ensure_root_parent_link(self, root_fsid: str) -> None:
+        """Use the same relationship logic for the root and other children."""
         # if only one parent is imported, ensure the selected/root child is linked
         # by generating/reusing a one-parent Family
         if not root_fsid:
@@ -228,75 +244,36 @@ class FSToGrampsImporter:
         if not child_h:
             return
 
-        child = self.dbstate.db.get_person_from_handle(child_h)
+        child = self.database.get_person_from_handle(PersonHandle(child_h))
+        if child is None or get_fsftid(child) != root_fsid:
+            fs_utilities.FS_INDEX_PEOPLE.pop(root_fsid, None)
+            return
 
         # If already linked to some parent family nothing to do.
         if child.get_parent_family_handle_list():
             return
 
-        father_h = None
-        mother_h = None
-
         for cpr in list(
             getattr(self.fs_TreeImp, "childAndParentsRelationships", []) or []
         ):
             if cpr.child and cpr.child.resourceId == root_fsid:
-                father_h, mother_h, missing = self._parent_handles_from_refs(
-                    cpr.parent1,
-                    cpr.parent2,
-                )
-                if missing and not (father_h or mother_h):
-                    LOG.warning(
-                        "Skipping root parent link with unresolved FS parent(s): %s",
-                        sorted(missing),
-                    )
-                    father_h = None
-                    mother_h = None
+                self.add_child(cpr)
                 break
-
-        if not father_h and not mother_h:
-            return
-
-        family = self._find_couple_family(father_h, mother_h)
-        if not family:
-            family = Family()
-            family.set_father_handle(father_h)
-            family.set_mother_handle(mother_h)
-            self.dbstate.db.add_family(family, self.txn)
-            self.dbstate.db.commit_family(family, self.txn)
-
-            if father_h:
-                father = self.dbstate.db.get_person_from_handle(father_h)
-                father.add_family_handle(family.get_handle())
-                self.dbstate.db.commit_person(father, self.txn)
-
-            if mother_h:
-                mother = self.dbstate.db.get_person_from_handle(mother_h)
-                mother.add_family_handle(family.get_handle())
-                self.dbstate.db.commit_person(mother, self.txn)
-
-        if not any(
-            child_ref.get_reference_handle() == child_h
-            for child_ref in list(family.get_child_ref_list() or [])
-        ):
-            child_ref = ChildRef()
-            child_ref.set_reference_handle(PersonHandle(child_h))
-            family.add_child_ref(child_ref)
-            self.dbstate.db.commit_family(family, self.txn)
-            child.add_parent_family_handle(family.get_handle())
-            self.dbstate.db.commit_person(child, self.txn)
 
     # ---- core import steps ------------------------------------------------
 
-    def add_person(self, db, txn, fs_person):
+    def add_person(self, db: DbWriteBase, txn: DbTxn, fs_person: Any) -> None:
+        """Create or update a local person using a confirmed provider identity."""
         fsid = fs_person.id
+        if not isinstance(fsid, str) or not fsid.strip():
+            raise ValidationError(_("A FamilySearch person has no identifier."))
 
         gr_person = None
         gr_handle = fs_utilities.FS_INDEX_PEOPLE.get(fsid)
 
         if gr_handle:
             try:
-                gr_person = db.get_person_from_handle(gr_handle)
+                gr_person = db.get_person_from_handle(PersonHandle(gr_handle))
                 if gr_person is not None and get_fsftid(gr_person) != fsid:
                     gr_person = None
                     gr_handle = None
@@ -307,20 +284,12 @@ class FSToGrampsImporter:
 
         # If the mapping was stale but the person may still exist, try to find by FSID
         if gr_person is None:
-            try:
-                for handle in db.get_person_handles():
-                    person = db.get_person_from_handle(handle)
-                    if get_fsftid(person) == fsid:
-                        gr_person = person
-                        fs_utilities.FS_INDEX_PEOPLE[fsid] = person.handle
-                        gr_handle = person.handle
-                        break
-            except Exception:
-                LOG.debug(
-                    "Failed to scan local persons for FamilySearch id %s",
-                    fsid,
-                    exc_info=True,
-                )
+            for handle in db.get_person_handles():
+                person = db.get_person_from_handle(handle)
+                if person is not None and get_fsftid(person) == fsid:
+                    gr_person = person
+                    fs_utilities.FS_INDEX_PEOPLE[fsid] = person.handle
+                    break
 
         # create if still not found
         if gr_person is None:
@@ -355,7 +324,7 @@ class FSToGrampsImporter:
             if link_ref is None:
                 link_ref = EventRef()
                 link_ref.set_role(EventRoleType.PRIMARY)
-                link_ref.set_reference_handle(event.get_handle())
+                link_ref.set_reference_handle(event.handle)
                 db.commit_event(event, txn)
                 gr_person.add_event_ref(link_ref)
 
@@ -380,17 +349,20 @@ class FSToGrampsImporter:
 
         db.commit_person(gr_person, txn)
 
-    def add_child(self, fs_cpr):
+    def add_child(self, fs_cpr: Any) -> None:
+        """Attach an imported child and parents in the active transaction."""
+        if self.dbstate is None or self.txn is None:
+            raise ValidationError(
+                _("Start a tree transaction before importing relationships.")
+            )
+        database = self.database
         father_h, mother_h, missing = self._parent_handles_from_refs(
             fs_cpr.parent1,
             fs_cpr.parent2,
         )
 
         if missing and not (father_h or mother_h):
-            LOG.warning(
-                "Skipping child relationship with unresolved FS parent(s): %s",
-                sorted(missing),
-            )
+            LOG.warning("Skipping child relationship with unresolved parents")
             return
 
         child_id = self._fs_ref_id(getattr(fs_cpr, "child", None))
@@ -414,18 +386,16 @@ class FSToGrampsImporter:
             family = Family()
             family.set_father_handle(father_h)
             family.set_mother_handle(mother_h)
-            self.dbstate.db.add_family(family, self.txn)
-            self.dbstate.db.commit_family(family, self.txn)
-
-            if father_h:
-                father = self.dbstate.db.get_person_from_handle(father_h)
-                father.add_family_handle(family.get_handle())
-                self.dbstate.db.commit_person(father, self.txn)
-
-            if mother_h:
-                mother = self.dbstate.db.get_person_from_handle(mother_h)
-                mother.add_family_handle(family.get_handle())
-                self.dbstate.db.commit_person(mother, self.txn)
+            database.add_family(family, self.txn)
+            database.commit_family(family, self.txn)
+            for handle in (father_h, mother_h):
+                if not handle:
+                    continue
+                parent = database.get_person_from_handle(handle)
+                if parent is None:
+                    raise HandleError(_("A selected parent is no longer available."))
+                parent.add_family_handle(family.handle)
+                database.commit_person(parent, self.txn)
 
         if not any(
             child_ref.get_reference_handle() == child_h
@@ -433,14 +403,24 @@ class FSToGrampsImporter:
         ):
             child_ref = ChildRef()
             child_ref.set_reference_handle(child_h)
+            child_ref.set_father_relation(ChildRefType.UNKNOWN)
+            child_ref.set_mother_relation(ChildRefType.UNKNOWN)
             family.add_child_ref(child_ref)
-            self.dbstate.db.commit_family(family, self.txn)
+            database.commit_family(family, self.txn)
 
-            child = self.dbstate.db.get_person_from_handle(child_h)
-            child.add_parent_family_handle(family.get_handle())
-            self.dbstate.db.commit_person(child, self.txn)
+            child = database.get_person_from_handle(child_h)
+            if child is None:
+                raise HandleError(_("A selected child is no longer available."))
+            child.add_parent_family_handle(family.handle)
+            database.commit_person(child, self.txn)
 
-    def add_family(self, fs_fam):
+    def add_family(self, fs_fam: Any) -> None:
+        """Link selected partners without replacing an unrelated couple."""
+        if self.dbstate is None or self.txn is None:
+            raise ValidationError(
+                _("Start a tree transaction before importing relationships.")
+            )
+        database = self.database
         family = None
         father_h, mother_h, missing = self._parent_handles_from_refs(
             fs_fam.person1,
@@ -448,10 +428,7 @@ class FSToGrampsImporter:
         )
 
         if missing and not (father_h or mother_h):
-            LOG.warning(
-                "Skipping couple relationship with unresolved FS person(s): %s",
-                sorted(missing),
-            )
+            LOG.warning("Skipping couple relationship with unresolved people")
             return
 
         father = self.dbstate.db.get_person_from_handle(father_h) if father_h else None
@@ -478,7 +455,7 @@ class FSToGrampsImporter:
                         family = existing_family
                         break
                     family_fsid = get_fsftid(existing_family)
-                    if family_fsid == fs_fam.id:
+                    if family_fsid and family_fsid == fs_fam.id:
                         family = existing_family
                         break
 
@@ -495,7 +472,7 @@ class FSToGrampsImporter:
                         family = existing_family
                         break
                     family_fsid = get_fsftid(existing_family)
-                    if family_fsid == fs_fam.id:
+                    if family_fsid and family_fsid == fs_fam.id:
                         family = existing_family
                         break
 
@@ -506,14 +483,14 @@ class FSToGrampsImporter:
         if family and not family.get_father_handle() and father_h:
             family.set_father_handle(father_h)
             if father:
-                father.add_family_handle(family.get_handle())
-                self.dbstate.db.commit_person(father, self.txn)
+                father.add_family_handle(family.handle)
+                database.commit_person(father, self.txn)
 
         if family and not family.get_mother_handle() and mother_h:
             family.set_mother_handle(mother_h)
             if mother:
-                mother.add_family_handle(family.get_handle())
-                self.dbstate.db.commit_person(mother, self.txn)
+                mother.add_family_handle(family.handle)
+                database.commit_person(mother, self.txn)
 
         if not family:
             family = Family()
@@ -525,42 +502,42 @@ class FSToGrampsImporter:
             attr.set_value(fs_fam.id)
             family.add_attribute(attr)
 
-            self.dbstate.db.add_family(family, self.txn)
-            self.dbstate.db.commit_family(family, self.txn)
+            database.add_family(family, self.txn)
+            database.commit_family(family, self.txn)
 
             if father:
-                father.add_family_handle(family.get_handle())
-                self.dbstate.db.commit_person(father, self.txn)
+                father.add_family_handle(family.handle)
+                database.commit_person(father, self.txn)
 
             if mother:
-                mother.add_family_handle(family.get_handle())
-                self.dbstate.db.commit_person(mother, self.txn)
+                mother.add_family_handle(family.handle)
+                database.commit_person(mother, self.txn)
 
         for fs_fact in list(getattr(fs_fam, "facts", []) or []):
-            event = add_event(self.dbstate.db, self.txn, fs_fact, family)
+            event = add_event(database, self.txn, fs_fact, family)
             if not any(
                 event_ref.ref == event.handle
                 for event_ref in list(family.get_event_ref_list() or [])
             ):
                 event_ref = EventRef()
                 event_ref.set_role(EventRoleType.FAMILY)
-                event_ref.set_reference_handle(event.get_handle())
-                self.dbstate.db.commit_event(event, self.txn)
+                event_ref.set_reference_handle(event.handle)
+                database.commit_event(event, self.txn)
                 family.add_event_ref(event_ref)
 
-        self.dbstate.db.commit_family(family, self.txn)
+        database.commit_family(family, self.txn)
 
         for fs_note in list(getattr(fs_fam, "notes", []) or []):
-            note = add_note(self.dbstate.db, self.txn, fs_note, family.note_list)
+            note = add_note(database, self.txn, fs_note, family.note_list)
             family.add_note(note.handle)
 
         for fs_src in list(getattr(fs_fam, "sources", []) or []):
             add_source(
-                self.dbstate.db,
+                database,
                 self.txn,
                 fs_src.descriptionId,
                 family,
                 family.citation_list,
             )
 
-        self.dbstate.db.commit_family(family, self.txn)
+        database.commit_family(family, self.txn)

@@ -64,6 +64,12 @@ def provider_icon(provider: str, size: int = 44) -> Gtk.Widget:
                 artwork = GdkPixbuf.Pixbuf.new_from_file(
                     os.path.join(IMAGE_DIR, filename)
                 )
+                if (
+                    artwork is None
+                    or artwork.get_width() < 172
+                    or artwork.get_height() < 234
+                ):
+                    raise ValueError("Invalid provider artwork dimensions")
                 emblem = artwork.new_subpixbuf(0, 0, 172, 234)
                 artwork = emblem.scale_simple(
                     round(size * 172 / 234), size, GdkPixbuf.InterpType.BILINEAR
@@ -72,7 +78,8 @@ def provider_icon(provider: str, size: int = 44) -> Gtk.Widget:
                 artwork = GdkPixbuf.Pixbuf.new_from_file_at_scale(
                     os.path.join(IMAGE_DIR, filename), size, size, True
                 )
-            icon = Gtk.Image.new_from_pixbuf(artwork)
+            if artwork is not None:
+                icon = Gtk.Image.new_from_pixbuf(artwork)
         except (GLib.Error, OSError, ValueError):
             LOG.debug("Bundled provider artwork unavailable: %s", filename)
     if icon is None:
@@ -231,6 +238,4 @@ def open_familysearch_comparison(
         if dbstate.db is not database and on_stale is not None:
             on_stale()
         return None
-    return compare_person(
-        dbstate, uistate, [], person, session, uistate.window, editor=None
-    )
+    compare_person(dbstate, uistate, [], person, session, uistate.window, editor=None)

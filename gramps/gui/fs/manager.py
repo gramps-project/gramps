@@ -22,10 +22,11 @@ from __future__ import annotations
 import os
 import logging
 from types import ModuleType
+from typing import Any
 
 from gramps.gen.config import config as _config
 from gramps.gen.fs.credentials import configuration_identity, resolve_access_code
-from gramps.gen.fs.session import release_session
+from gramps.gen.fs.session import Session as CoreSession, release_session
 
 grampsgui: ModuleType | None
 try:
@@ -39,7 +40,7 @@ from .session import Session, get_active_session
 
 logger = logging.getLogger(__name__)
 
-_SESSION = None
+_SESSION: CoreSession | None = None
 
 
 def _direct_mode_enabled() -> bool:
@@ -51,20 +52,25 @@ def _direct_mode_enabled() -> bool:
     )
 
 
-def _discover_from_grampsgui():
+def _discover_from_grampsgui() -> tuple[Any, Any]:
+    """Find the optional native context when called by an add-on."""
     try:
         return getattr(grampsgui, "dbstate", None), getattr(grampsgui, "uistate", None)
     except Exception:
         return None, None
 
 
-def _best_effort_track(uistate):
+def _best_effort_track(uistate: Any) -> Any:
+    """Accept either supported spelling of the window track."""
     if not uistate:
         return None
     return getattr(uistate, "track", None) or getattr(uistate, "_track", None)
 
 
-def _bind_session_context(sess, dbstate=None, uistate=None):
+def _bind_session_context(
+    sess: CoreSession, dbstate: Any = None, uistate: Any = None
+) -> None:
+    """Associate the active session with the current desktop context."""
     if not sess:
         return
 
@@ -83,7 +89,8 @@ def _bind_session_context(sess, dbstate=None, uistate=None):
         pass
 
 
-def _cfg_get(config, key: str, default=None):
+def _cfg_get(config: Any, key: str, default: Any = None) -> Any:
+    """Use a fallback when an older configuration lacks a setting."""
     if not config:
         return default
     try:
@@ -113,7 +120,8 @@ def needs_access_code() -> bool:
     return not bool(resolve_access_code(_config).value)
 
 
-def get_session(dbstate=None, uistate=None):
+def get_session(dbstate: Any = None, uistate: Any = None) -> CoreSession | None:
+    """Return a session for the current configuration without starting sign-in."""
     global _SESSION
 
     if not bool(_cfg_get(_config, "familysearch.enable", True)):
@@ -177,7 +185,9 @@ def get_session(dbstate=None, uistate=None):
         try:
             server = int(env_server)
         except Exception:
-            logger.debug("Invalid GRAMPS_FS_SERVER=%r; using %r", env_server, server)
+            logger.debug(
+                "Invalid FamilySearch server override; using configured server"
+            )
 
     if auth_provider == "direct" and not _direct_mode_enabled():
         auth_provider = "foundation"

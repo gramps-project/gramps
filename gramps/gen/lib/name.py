@@ -30,11 +30,14 @@ Name class for Gramps.
 # Gramps modules
 #
 # -------------------------------------------------------------------------
+from typing import Any
+
 from ..const import GRAMPS_LOCALE as glocale
 from .citationbase import CitationBase
 from .const import DIFFERENT, EQUAL, IDENTICAL
 from .date import Date
 from .datebase import DateBase
+from .grampstype import GrampsTypeValue
 from .nametype import NameType
 from .notebase import NoteBase
 from .privacybase import PrivacyBase
@@ -69,8 +72,20 @@ class Name(SecondaryObject, PrivacyBase, SurnameBase, CitationBase, NoteBase, Da
 
     first_name: str
     suffix: str
+    title: str
+    type: NameType
+    group_as: str
+    sort_as: int
+    display_as: int
+    call: str
+    nick: str
+    famnick: str
 
-    def __init__(self, source=None, data=None):
+    def __init__(
+        self,
+        source: "Name | None" = None,
+        data: tuple[Any, ...] | list[Any] | None = None,
+    ) -> None:
         """Create a new Name instance, copying from the source if provided.
         We should connect here to 'person-groupname-rebuild' and do something
         correct when first parameter is the name, and second parameter is
@@ -458,11 +473,11 @@ class Name(SecondaryObject, PrivacyBase, SurnameBase, CitationBase, NoteBase, Da
         """
         self.famnick = val
 
-    def set_type(self, the_type):
+    def set_type(self, the_type: GrampsTypeValue) -> None:
         """Set the type of the Name instance."""
         self.type.set(the_type)
 
-    def get_type(self):
+    def get_type(self) -> NameType:
         """Return the type of the Name instance."""
         return self.type
 

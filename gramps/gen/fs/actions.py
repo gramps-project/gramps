@@ -26,16 +26,19 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.db import DbTxn
-from gramps.gen.db.base import DbWriteBase
+from gramps.gen.db.base import DbReadBase, DbWriteBase
 from gramps.gen.errors import HandleError
 from gramps.gen.fs import utils as fs_utilities
 from gramps.gen.fs.utils.linking import resolved_head
 from gramps.gen.lib import Attribute, AttributeType, ChildRef, Family, Person
 from gramps.gen.types import FamilyHandle, PersonHandle
+
+if TYPE_CHECKING:
+    from gramps.gen.fs.session import Session
 
 logger = logging.getLogger(__name__)
 
@@ -57,14 +60,14 @@ def _dbg(msg: str) -> None:
         logger.debug("%s", msg)
 
 
-def _bind_global_session(session) -> None:
+def _bind_global_session(session: Session | None) -> None:
     """Mirror the active session onto `tree._fs_session` for shared FS helpers."""
     from gramps.gen.fs import tree as fs_tree  # deferred to break import cycle
 
     fs_tree._fs_session = session
 
 
-def _get_fs_id(person) -> str:
+def _get_fs_id(person: Person | None) -> str:
     """Pull the first FamilySearch id we can find from a person's attrs."""
     if not person:
         return ""
@@ -77,7 +80,7 @@ def _get_fs_id(person) -> str:
     return ""
 
 
-def _set_fs_id(person, fsid: str) -> None:
+def _set_fs_id(person: Person | None, fsid: str) -> None:
     """replace any legacy FS id attrs w/ one canonical attr."""
     if not person:
         return
@@ -100,7 +103,7 @@ def _set_fs_id(person, fsid: str) -> None:
     person.set_attribute_list(attrs)
 
 
-def _platform_json(session, endpoint: str) -> dict:
+def _platform_json(session: Session, endpoint: str) -> dict[str, Any]:
     """
     Fetch GEDCOM X JSON from a `/platform/...` endpoint.
 
@@ -113,10 +116,13 @@ def _platform_json(session, endpoint: str) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def _fs_display_name(person_data: dict) -> str:
+def _fs_display_name(person_data: dict[str, Any]) -> str:
     """Return the display/full name from FS person payload data."""
     display = (person_data or {}).get("display") or {}
-    return (display.get("name") or display.get("fullName") or "").strip()
+    if not isinstance(display, dict):
+        return ""
+    name = display.get("name") or display.get("fullName")
+    return name.strip() if isinstance(name, str) else ""
 
 
 def _ensure_child_ref(child_handle: PersonHandle) -> ChildRef:
@@ -129,7 +135,9 @@ def _ensure_child_ref(child_handle: PersonHandle) -> ChildRef:
     return child_ref
 
 
-def _family_other_parent_handle(fam: Family, me_handle: str):
+def _family_other_parent_handle(
+    fam: Family, me_handle: PersonHandle
+) -> PersonHandle | None:
     """Given one parent handle, return the other parent if there is one."""
     father_handle = fam.get_father_handle()
     mother_handle = fam.get_mother_handle()
@@ -176,10 +184,7 @@ def _ensure_child_in_family(
             ):
                 return False
         except Exception:
-            logger.debug(
-                "Failed to inspect child reference while checking family children",
-                exc_info=True,
-            )
+            logger.debug("Could not inspect child reference")
 
     fam.add_child_ref(_ensure_child_ref(child_handle))
     return True
@@ -222,12 +227,14 @@ def _place_parent_in_family(
         fam.set_mother_handle(parent_handle)
 
 
-def _family_parent_set(fam: Family) -> set[str]:
+def _family_parent_set(fam: Family) -> set[PersonHandle]:
     """Return non-empty parent handles for quick set comparison."""
     return set(filter(None, [fam.get_father_handle(), fam.get_mother_handle()]))
 
 
-def _find_existing_family_for_parents(db, parent_handles: set[str]) -> Family | None:
+def _find_existing_family_for_parents(
+    db: DbReadBase, parent_handles: set[PersonHandle]
+) -> Family | None:
     """Look for a family that already has exactly this parent pair."""
     if not parent_handles:
         return None
@@ -239,11 +246,7 @@ def _find_existing_family_for_parents(db, parent_handles: set[str]) -> Family | 
         except HandleError:
             continue
         except Exception:
-            logger.debug(
-                "Failed to load parent person for handle=%s",
-                parent_handle,
-                exc_info=True,
-            )
+            logger.debug("Could not load a linked parent")
             continue
 
         if not person:
@@ -257,11 +260,7 @@ def _find_existing_family_for_parents(db, parent_handles: set[str]) -> Family | 
             except HandleError:
                 fam = None
             except Exception:
-                logger.debug(
-                    "Failed to load family for handle=%s",
-                    fam_handle,
-                    exc_info=True,
-                )
+                logger.debug("Could not load a linked family")
                 fam = None
 
             if fam and _family_parent_set(fam) == parent_handles:
@@ -270,7 +269,7 @@ def _find_existing_family_for_parents(db, parent_handles: set[str]) -> Family | 
     return None
 
 
-def _find_person_by_fsid(db, fsid: str):
+def _find_person_by_fsid(db: DbReadBase, fsid: str) -> Person | None:
     """Find a person by FS id, using the cache first and a full scan second."""
     fsid = (fsid or "").strip()
     if not fsid:
@@ -280,31 +279,24 @@ def _find_person_by_fsid(db, fsid: str):
     handle = idx.get(fsid) if hasattr(idx, "get") else None
     if handle:
         try:
-            return db.get_person_from_handle(handle)
+            cached = db.get_person_from_handle(handle)
+            if cached and _get_fs_id(cached) == fsid:
+                return cached
+            idx.pop(fsid, None)
         except HandleError:
             idx.pop(fsid, None)
         except Exception:
-            logger.debug(
-                "Failed to load cached FamilySearch person for fsid=%s",
-                fsid,
-                exc_info=True,
-            )
+            logger.debug("Could not load a cached FamilySearch person")
 
     # cache miss or stale cache
-    get_fsftid = getattr(fs_utilities, "get_fsftid", None)
-
     for handle in db.get_person_handles():
         person = db.get_person_from_handle(handle)
         if not person:
             continue
         try:
-            pid = get_fsftid(person) if callable(get_fsftid) else ""
+            pid = _get_fs_id(person)
         except Exception:
-            logger.debug(
-                "Failed to read FamilySearch ID while scanning person handle=%s",
-                handle,
-                exc_info=True,
-            )
+            logger.debug("Could not read a FamilySearch link")
             pid = ""
         if pid == fsid:
             return person
@@ -324,12 +316,13 @@ def _strip_unknowns_inplace(data: Any) -> None:
             _strip_unknowns_inplace(value)
 
 
-def _resolve_redirected_fsid(session, fsid: str) -> str:
+def _resolve_redirected_fsid(session: Session, fsid: str) -> str:
     """Use the last confirmed ID, never a partial redirect chain."""
     return resolved_head(session, fsid)[0]
 
 
-def _ensure_status_schema(db) -> None:
+def _ensure_status_schema(db: DbWriteBase) -> None:
+    """Retain compatibility with callers predating person-based status storage."""
     # status lives on Person now, not in a separate DB table.
     return
 

@@ -544,6 +544,8 @@ class EvidenceProjectionTest(unittest.TestCase):
             self.db.add_event(event, transaction)
             self.db.add_event(hidden_event, transaction)
         clean = self.public.get_place_from_handle(town.handle)
+        if clean is None:
+            self.fail("The public town was removed with its private parents")
         self.assertEqual(
             [link.ref for link in clean.get_placeref_list()], [visible_place.handle]
         )

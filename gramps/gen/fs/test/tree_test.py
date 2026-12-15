@@ -25,6 +25,7 @@
 import os
 import shutil
 import tempfile
+from typing import Any
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -33,7 +34,8 @@ ROOT_DIR = os.path.abspath(
 )
 
 
-def _ensure_test_resources():
+def _ensure_test_resources() -> str:
+    """Use isolated resources when no build has been supplied."""
     resource_path = os.environ.get("GRAMPS_RESOURCES")
     if resource_path and os.path.exists(
         os.path.join(resource_path, "gramps", "authors.xml")
@@ -80,7 +82,7 @@ from gramps.gen.fs.fs_import import deserializer as deserialize
 class TestFetchRaw(unittest.TestCase):
     """Tests for Tree._fetch_raw."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Create a fresh Tree and clear global session before each test."""
         self.tree = Tree()
         # Ensure module-level session is None
@@ -88,18 +90,18 @@ class TestFetchRaw(unittest.TestCase):
         # Clean up any lingering Person index entries
         deserialize.Person.index.clear()
 
-    def tearDown(self):
+    def tearDown(self) -> None:
         """Restore module-level session to None and clear Person index."""
         tree_mod._fs_session = None
         deserialize.Person.index.clear()
 
-    def test_fetch_raw_no_session_returns_triple_none(self):
+    def test_fetch_raw_no_session_returns_triple_none(self) -> None:
         """When _fs_session is None, _fetch_raw returns (fsid, None, None)."""
         tree_mod._fs_session = None
         result = self.tree._fetch_raw("FS-001")
         self.assertEqual(result, ("FS-001", None, None))
 
-    def test_fetch_raw_session_returns_no_response(self):
+    def test_fetch_raw_session_returns_no_response(self) -> None:
         """When get_url returns None, _fetch_raw returns (fsid, None, None)."""
         mock_session = MagicMock()
         mock_session.get_url.return_value = None
@@ -109,11 +111,11 @@ class TestFetchRaw(unittest.TestCase):
         self.assertEqual(result, ("FS-002", None, None))
         mock_session.get_url.assert_called_once_with("/platform/tree/persons/FS-002")
 
-    def test_fetch_raw_bad_json_returns_response_and_none_data(self):
+    def test_fetch_raw_bad_json_returns_response_and_none_data(self) -> None:
         """When r.json() raises, _fetch_raw returns (fsid, response, None) and logs warning."""
         mock_session = MagicMock()
-        mock_response = MagicMock()
-        mock_response.json.side_effect = ValueError("bad JSON")
+        mock_response = MagicMock(status_code=200)
+        mock_response.json.side_effect = ValueError("SENTINEL-private-response")
         mock_session.get_url.return_value = mock_response
         tree_mod._fs_session = mock_session
 
@@ -124,11 +126,33 @@ class TestFetchRaw(unittest.TestCase):
         self.assertIs(result[1], mock_response)
         self.assertIsNone(result[2])
         mock_log.warning.assert_called_once()
+        self.assertNotIn("SENTINEL-private-response", str(mock_log.warning.call_args))
+        self.assertNotIn("FS-003", str(mock_log.warning.call_args))
 
-    def test_fetch_raw_valid_json_returns_full_triple(self):
+    def test_wrong_person_or_redirect_cannot_populate_the_tree(self) -> None:
+        """A stale index must not turn a mismatched response into a match."""
+        tree_mod._fs_session = MagicMock()
+        response = tree_mod._fs_session.get_url.return_value
+        deserialize.Person.index["FS-013"] = MagicMock()
+        for status, payload in (
+            (200, {"persons": [{"id": "FS-014"}]}),
+            (302, {"persons": [{"id": "FS-013"}]}),
+            (200, ["invalid"]),
+        ):
+            with (
+                self.subTest(status=status),
+                patch.object(deserialize, "deserialize_json") as load,
+            ):
+                response.status_code = status
+                response.json.return_value = payload
+                self.tree.add_person("FS-013")
+                load.assert_not_called()
+                self.assertNotIn("FS-013", self.tree._persons)
+
+    def test_fetch_raw_valid_json_returns_full_triple(self) -> None:
         """When the response has valid JSON, _fetch_raw returns (fsid, response, data)."""
         mock_session = MagicMock()
-        mock_response = MagicMock()
+        mock_response = MagicMock(status_code=200)
         expected_data = {"persons": [{"id": "FS-004"}]}
         mock_response.json.return_value = expected_data
         mock_session.get_url.return_value = mock_response
@@ -149,24 +173,24 @@ class TestFetchRaw(unittest.TestCase):
 class TestAddPersons(unittest.TestCase):
     """Tests for Tree.add_persons."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Create a fresh Tree and clear global session before each test."""
         self.tree = Tree()
         tree_mod._fs_session = None
         deserialize.Person.index.clear()
 
-    def tearDown(self):
+    def tearDown(self) -> None:
         """Restore module-level session to None and clear Person index."""
         tree_mod._fs_session = None
         deserialize.Person.index.clear()
 
-    def test_add_persons_empty_list_never_calls_fetch_raw(self):
+    def test_add_persons_empty_list_never_calls_fetch_raw(self) -> None:
         """Passing an empty fids list never calls _fetch_raw."""
         with patch.object(self.tree, "_fetch_raw") as mock_fetch:
             self.tree.add_persons([])
         mock_fetch.assert_not_called()
 
-    def test_add_persons_already_in_persons_skips_fetch(self):
+    def test_add_persons_already_in_persons_skips_fetch(self) -> None:
         """fids already present in _persons are not re-fetched."""
         mock_person = MagicMock(spec=deserialize.Person)
         self.tree._persons["FS-010"] = mock_person
@@ -177,25 +201,27 @@ class TestAddPersons(unittest.TestCase):
 
         mock_fetch.assert_not_called()
 
-    def test_add_persons_two_new_fids_calls_fetch_twice_and_updates_persons(self):
+    def test_add_persons_two_new_fids_calls_fetch_twice_and_updates_persons(
+        self,
+    ) -> None:
         """Two new fids cause two _fetch_raw calls; _persons is updated from deserialize.Person.index."""
         mock_person_a = MagicMock(spec=deserialize.Person)
         mock_person_b = MagicMock(spec=deserialize.Person)
-        mock_response = MagicMock()
+        mock_response = MagicMock(status_code=200)
         mock_response.headers = {}
 
         # Populate Person.index so add_persons can find the results
         deserialize.Person.index["FS-020"] = mock_person_a
         deserialize.Person.index["FS-021"] = mock_person_b
 
-        def fake_fetch_raw(fsid):
+        def fake_fetch_raw(fsid: str) -> tuple[str, MagicMock, dict[str, Any]]:
             return (fsid, mock_response, {"persons": [{"id": fsid}]})
 
         with patch.object(
             self.tree, "_fetch_raw", side_effect=fake_fetch_raw
         ) as mock_fetch:
             with patch("gramps.gen.fs.tree.deserialize.deserialize_json"):
-                self.tree.add_persons(["FS-020", "FS-021"])
+                self.tree.add_persons(["FS-020", "FS-021", "FS-020", "", "FS-021"])
 
         self.assertEqual(mock_fetch.call_count, 2)
         called_fids = {call.args[0] for call in mock_fetch.call_args_list}
@@ -203,17 +229,17 @@ class TestAddPersons(unittest.TestCase):
         self.assertIn("FS-020", self.tree._persons)
         self.assertIn("FS-021", self.tree._persons)
 
-    def test_add_persons_one_fetch_raises_other_still_imported(self):
+    def test_add_persons_one_fetch_raises_other_still_imported(self) -> None:
         """If one _fetch_raw future raises an exception, the successful fid is still imported."""
         mock_person_ok = MagicMock(spec=deserialize.Person)
-        mock_response = MagicMock()
+        mock_response = MagicMock(status_code=200)
         mock_response.headers = {}
 
         deserialize.Person.index["FS-030"] = mock_person_ok
 
         call_count = {"n": 0}
 
-        def fake_fetch_raw(fsid):
+        def fake_fetch_raw(fsid: str) -> tuple[str, MagicMock, dict[str, Any]]:
             call_count["n"] += 1
             if fsid == "FS-031":
                 raise RuntimeError("network failure")
@@ -242,26 +268,29 @@ class TestLastModifiedTimezone(unittest.TestCase):
     calendar.timegm() would produce a wrong timestamp on non-UTC machines.
     """
 
-    def setUp(self):
+    def setUp(self) -> None:
         self.tree = Tree()
         tree_mod._fs_session = None
         deserialize.Person.index.clear()
 
-    def tearDown(self):
+    def tearDown(self) -> None:
         tree_mod._fs_session = None
         deserialize.Person.index.clear()
 
-    def test_add_person_last_modified_parsed_as_utc(self):
+    def test_add_person_last_modified_parsed_as_utc(self) -> None:
         """Last-Modified header is converted to a UTC Unix timestamp."""
         import calendar
         import email.utils
 
         # Thu, 01 Jan 2026 00:00:00 GMT == 1767225600 UTC
         gmt_header = "Thu, 01 Jan 2026 00:00:00 GMT"
-        expected_ts = calendar.timegm(email.utils.parsedate(gmt_header))
+        parsed = email.utils.parsedate(gmt_header)
+        if parsed is None:
+            self.fail("The fixture timestamp was not parsed")
+        expected_ts = calendar.timegm(parsed)
 
         mock_session = MagicMock()
-        mock_response = MagicMock()
+        mock_response = MagicMock(status_code=200)
         mock_response.headers = {"Last-Modified": gmt_header}
         mock_response.json.return_value = {"persons": [{"id": "FS-UTC-001"}]}
         mock_session.get_url.return_value = mock_response
@@ -275,10 +304,10 @@ class TestLastModifiedTimezone(unittest.TestCase):
 
         self.assertEqual(mock_person._last_modified, expected_ts)
 
-    def test_add_person_malformed_last_modified_does_not_raise(self):
+    def test_add_person_malformed_last_modified_does_not_raise(self) -> None:
         """A malformed Last-Modified header is silently ignored."""
         mock_session = MagicMock()
-        mock_response = MagicMock()
+        mock_response = MagicMock(status_code=200)
         mock_response.headers = {"Last-Modified": "not-a-date"}
         mock_response.json.return_value = {"persons": [{"id": "FS-UTC-002"}]}
         mock_session.get_url.return_value = mock_response
@@ -291,7 +320,7 @@ class TestLastModifiedTimezone(unittest.TestCase):
             # Must not raise
             self.tree.add_person("FS-UTC-002")
 
-    def test_add_persons_does_not_overwrite_existing_etag(self):
+    def test_add_persons_does_not_overwrite_existing_etag(self) -> None:
         """add_persons does not clobber _etag/_last_modified for already-present persons."""
         # Pre-populate _persons with a fresh person object
         existing_person = MagicMock(spec=deserialize.Person)
@@ -313,7 +342,7 @@ class TestLastModifiedTimezone(unittest.TestCase):
         self.assertIs(self.tree._persons["FS-NOOVER-001"], existing_person)
         self.assertEqual(self.tree._persons["FS-NOOVER-001"]._etag, "v2-fresh")
 
-    def test_add_persons_fetch_exception_is_logged_not_raised(self):
+    def test_add_persons_fetch_exception_is_logged_not_raised(self) -> None:
         """An exception in a concurrent fetch is logged via LOG.warning, not raised."""
         with patch("gramps.gen.fs.tree.LOG") as mock_log:
             with patch.object(
@@ -323,6 +352,8 @@ class TestLastModifiedTimezone(unittest.TestCase):
                 self.tree.add_persons(["FS-LOG-001"])
 
         mock_log.warning.assert_called()
+        self.assertNotIn("FS-LOG-001", str(mock_log.warning.call_args))
+        self.assertFalse(mock_log.warning.call_args.kwargs.get("exc_info"))
 
 
 if __name__ == "__main__":

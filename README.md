@@ -236,6 +236,28 @@ read-only comparison of tree profiles. These require separate application
 permissions and sign-in. Neither action merges people. **Open Archives**
 opens a blank match search for a name and birth year. The same search is on
 **Connections → Hints**. Choosing a route does not start a search or sign you in.
+
+**Sending changes to FamilySearch** is separate from checking hints. It
+requires a connected account, a writable tree, permission from the service
+and website writes enabled in Gramps. Review the saved person's privacy and
+link before opening the FamilySearch tools. A public record can still contain
+sensitive information. Only send material you have permission to share.
+
+- **Export to FamilySearch** lets you include parents, partners and children
+  separately. A group you turn off stays out of the export even after
+  **Select all missing**. An existing link with an unknown status is not
+  permission to create a second person. New profiles use the primary name,
+  gender and available public birth and death facts. Baptism and burial are
+  not substitutes. Unknown parentage does not assert a biological link.
+- **Sync to FamilySearch** compares a linked person. Each row starts on
+  **Keep FamilySearch**. Check the dates, values and file paths, enter a
+  change message and choose **Apply selected**. Alternate names stay
+  alternate. Only unchanged local files up to 64 MiB are eligible as
+  memories. A note title alone cannot authorise replacing another note.
+  Start again if the tree, account or confirmed record revision changes.
+- If an upload stops, check FamilySearch before trying again. Earlier changes
+  may have reached the service. Confirmed local links are saved separately;
+  undoing a local link does not undo a change on the website.
 **Find a profile by ID** lists WikiTree and Geni. The cards under **Accounts**
 also lead to the relevant searches and **View service options**. Manual file
 exchange does not give Gramps access to Ancestry hints or MyHeritage Smart Matches.
@@ -612,6 +634,12 @@ flowchart TD
         Approval -->|No| Compare
         Linked[Approved FamilySearch session and linked ID] --> Metadata[Pending match metadata]
         Metadata --> Site[Review on FamilySearch]
+        Linked --> Push[Compare public values and dates]
+        Push --> Authorise{Selection, account, tree and revision current?}
+        Authorise -->|No| Discard
+        Authorise -->|Yes| Submit[Submit approved GEDCOM X changes or memory]
+        Submit -->|Confirmed identity| SaveLink[Save one local link in a transaction]
+        Submit -->|Uncertain| Inspect[Check FamilySearch before retrying]
         Receipts[Local review journal] --> Queue[Read a bounded page off the GTK thread]
         Queue --> Scope{Same tree and account?}
         Scope -->|Yes| Local[Queue and chart badges]

@@ -148,7 +148,7 @@ class SimpleDate:
 
         s = value.strip()
         if len(s) < 2:
-            logger.debug("invalid formal date: %s", value)
+            logger.debug("Invalid formal date")
             return
 
         if "Z" in s:
@@ -158,7 +158,7 @@ class SimpleDate:
         # split date / time
         date_part, _, time_part = s.partition("T")
         if not date_part or len(date_part) < 2:
-            logger.debug("invalid formal date: %s", value)
+            logger.debug("Invalid formal date")
             return
 
         # drop explicit leading '+'
@@ -180,7 +180,7 @@ class SimpleDate:
             if len(ymd) > 2 and ymd[2]:
                 self.day = int(ymd[2])
         except ValueError:
-            logger.debug("invalid formal date: %s", value)
+            logger.debug("Invalid formal date")
             return
 
         if time_part:
@@ -205,7 +205,7 @@ class SimpleDate:
                 if len(t) > 2 and t[2]:
                     self.second = float(t[2])
             except ValueError:
-                logger.debug("invalid formal date: %s", value)
+                logger.debug("Invalid formal date")
                 return
 
     def __str__(self) -> str:
@@ -491,7 +491,7 @@ def deserialize_json(obj: Any, data: Any, required: bool = False):
         declared = ann.get(attr_name)
 
         if declared is None:
-            logger.debug("Unknown JSON key %r on %s", raw_key, obj.__class__.__name__)
+            logger.debug("Ignoring unknown FamilySearch JSON field")
             continue
 
         declared = _unwrap_optional(declared)
@@ -561,11 +561,7 @@ def deserialize_json(obj: Any, data: Any, required: bool = False):
             for item in raw_value or []:
                 child = _construct_object(elem_type_obj, item, obj)
                 if child is None:
-                    logger.debug(
-                        "deserialize_json: child construction failed k=%s; x=%r",
-                        raw_key,
-                        item,
-                    )
+                    logger.debug("Could not construct FamilySearch child record")
                     continue
 
                 if hasattr(elem_type_obj, "iseq"):
@@ -621,12 +617,7 @@ def deserialize_json(obj: Any, data: Any, required: bool = False):
                 child = _construct_object(declared, raw_value, obj)
                 setattr(obj, attr_name, child)
             except Exception:
-                logger.debug(
-                    "deserialize_json error: key=%r value=%r",
-                    raw_key,
-                    raw_value,
-                    exc_info=True,
-                )
+                logger.debug("Could not read nested FamilySearch data")
             continue
 
         setattr(obj, attr_name, raw_value)
@@ -1084,7 +1075,8 @@ class Person(Subject):
     _last_modified: int | None
     _etag: str | None
 
-    def preferred_name(self):
+    def preferred_name(self) -> Name:
+        """Choose the preferred name, or a safe empty name for a sparse record."""
         for n in self.names or []:
             if n.preferred:
                 return n

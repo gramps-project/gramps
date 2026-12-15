@@ -686,7 +686,7 @@ class Date(BaseObject):
         source = args[0] if args else None
         if len(args) > 1 or isinstance(source, int):
             source = cast(tuple[int, int, int], args + (0,) * (3 - len(args)))
-        self.format = None
+        self.format: str | None = None
         if source and not isinstance(source, tuple):
             self.calendar = source.calendar
             self.modifier = source.modifier
@@ -1931,7 +1931,7 @@ class Date(BaseObject):
         self.calendar = calendar
         self.newyear = Date.NEWYEAR_JAN1
 
-    def set_as_text(self, text):
+    def set_as_text(self, text: str) -> None:
         """
         Set the day to a text string, and assign the sort value to zero.
         """

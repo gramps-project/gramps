@@ -43,7 +43,7 @@ from ..lib import EventType, EventRoleType, NameOriginType, Surname
 
 if TYPE_CHECKING:
     from ..db import DbReadBase
-    from ..lib import PrimaryObject
+    from ..lib import Event, Person, PrimaryObject
     from ..proxy.cache import CacheProxyDb
     from ..types import PrimaryObjectHandle
 
@@ -59,43 +59,55 @@ PRIMARY_EVENT_ROLES = [EventRoleType.FAMILY, EventRoleType.PRIMARY]
 # Fallback functions
 #
 # -------------------------------------------------------------------------
-def get_birth_or_fallback(db, person, format=None):
+def get_birth_or_fallback(
+    db: DbReadBase | CacheProxyDb | None, person: Person, format: str | None = None
+) -> Event | None:
     """
     Get BIRTH event from a person, or fallback to an event around
     the time of birth.
     """
+    if db is None:
+        return None
     birth_ref = person.get_birth_ref()
-    if birth_ref:  # regular birth found
+    if birth_ref and birth_ref.ref:
         event = db.get_event_from_handle(birth_ref.ref)
         if event:
             return event
 
     # now search the event list for fallbacks
     for event_ref in person.get_primary_event_ref_list():
+        if not event_ref.ref:
+            continue
         event = db.get_event_from_handle(event_ref.ref)
         if event and event.type.is_birth_fallback() and event_ref.role.is_primary():
-            if format:
+            if format and event.date is not None:
                 event.date.format = format
             return event
     return None
 
 
-def get_death_or_fallback(db, person, format=None):
+def get_death_or_fallback(
+    db: DbReadBase | CacheProxyDb | None, person: Person, format: str | None = None
+) -> Event | None:
     """
     Get a DEATH event from a person, or fallback to an
     event around the time of death.
     """
+    if db is None:
+        return None
     death_ref = person.get_death_ref()
-    if death_ref:  # regular death found
+    if death_ref and death_ref.ref:
         event = db.get_event_from_handle(death_ref.ref)
         if event:
             return event
 
     # now search the event list for fallbacks
     for event_ref in person.get_primary_event_ref_list():
+        if not event_ref.ref:
+            continue
         event = db.get_event_from_handle(event_ref.ref)
         if event and event.type.is_death_fallback() and event_ref.role.is_primary():
-            if format:
+            if format and event.date is not None:
                 event.date.format = format
             return event
     return None

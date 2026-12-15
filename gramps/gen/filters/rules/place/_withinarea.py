@@ -82,7 +82,6 @@ class WithinArea(Rule):
             self.handle = ref_place.handle
             latitude = ref_place.lat
             if latitude == "":
-                latitude = None
                 return
             longitude = ref_place.long
             self.latitude, self.longitude = conv_lat_lon(latitude, longitude, "D.D8")  # type: ignore

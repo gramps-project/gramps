@@ -651,7 +651,7 @@ class Person(
         )
         list(map(self.add_family_handle, acquisition.get_family_handle_list()))
 
-    def set_primary_name(self, name):
+    def set_primary_name(self, name: Name) -> None:
         """
         Set the primary name of the Person to the specified :class:`~.name.Name`
         instance.
@@ -712,7 +712,7 @@ class Person(
             else:
                 self.alternate_names.append(addendum)
 
-    def add_alternate_name(self, name):
+    def add_alternate_name(self, name: Name) -> None:
         """
         Add a :class:`~.name.Name` instance to the list of alternative names.
 

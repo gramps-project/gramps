@@ -44,7 +44,7 @@ class Tag(TableObject):
     attached to a primary object.
     """
 
-    def __init__(self, source=None):
+    def __init__(self, source: "Tag | None" = None) -> None:
         """
         Create a new Tag instance, copying from the source if present.
 
@@ -204,7 +204,7 @@ class Tag(TableObject):
             return False
         return True
 
-    def set_name(self, name):
+    def set_name(self, name: str) -> None:
         """
         Set the name of the Tag to the passed string.
 
@@ -213,7 +213,7 @@ class Tag(TableObject):
         """
         self.__name = name
 
-    def get_name(self):
+    def get_name(self) -> str:
         """
         Return the name of the Tag.
 
@@ -224,7 +224,7 @@ class Tag(TableObject):
 
     name = property(get_name, set_name, None, "Returns or sets name of the tag")
 
-    def set_color(self, color):
+    def set_color(self, color: str) -> None:
         """
         Set the color of the Tag to the passed string.
 
@@ -235,7 +235,7 @@ class Tag(TableObject):
         """
         self.__color = color
 
-    def get_color(self):
+    def get_color(self) -> str:
         """
         Return the color of the Tag.
 
@@ -246,7 +246,7 @@ class Tag(TableObject):
 
     color = property(get_color, set_color, None, "Returns or sets color of the tag")
 
-    def set_priority(self, priority):
+    def set_priority(self, priority: int) -> None:
         """
         Set the priority of the Tag to the passed integer.
 
@@ -257,7 +257,7 @@ class Tag(TableObject):
         """
         self.__priority = priority
 
-    def get_priority(self):
+    def get_priority(self) -> int:
         """
         Return the priority of the Tag.
 

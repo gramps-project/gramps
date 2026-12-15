@@ -19,7 +19,12 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
+from gramps.gen.db.base import DbReadBase, DbWriteBase
+from gramps.gen.db.txn import DbTxn
+from gramps.gen.errors import ValidationError
+from gramps.gen.types import PlaceHandle
 from gramps.gen.lib import Place, PlaceName, PlaceType, Url, UrlType, PlaceRef
 
 from . import _
@@ -42,7 +47,10 @@ PT_CITY = _pt("CITY", 14)
 PT_PARISH = _pt("PARISH", 20)
 
 
-def create_place(db, txn, fs_place, parent):
+def create_place(
+    db: DbWriteBase, txn: DbTxn, fs_place: Any, parent: Place | None
+) -> Place:
+    """Store the new place and its verified jurisdiction in one transaction."""
     # Create a Gramps Place from a FamilySearch PlaceDescription (fs_place),
     # link to its parent (if any), add FS URLs, set coordinates and type, commit
     place = Place()
@@ -107,7 +115,8 @@ def create_place(db, txn, fs_place, parent):
     return place
 
 
-def get_place_by_id(db, fs_place):
+def get_place_by_id(db: DbReadBase, fs_place: Any) -> Place | None:
+    """Check a cached link before reusing a local place."""
     # find the Gramps Place from a FamilySearch place id (or cached links).
     if (
         not getattr(fs_place, "id", None)
@@ -132,14 +141,14 @@ def get_place_by_id(db, fs_place):
         )
         if handle:
             try:
-                candidate = db.get_place_from_handle(handle)
+                candidate = db.get_place_from_handle(PlaceHandle(handle))
                 if candidate is not None and any(
                     url.path in (api_url, human_url) for url in candidate.urls
                 ):
                     return candidate
                 fs_utilities.FS_INDEX_PLACES.clear()
             except Exception:
-                pass
+                fs_utilities.FS_INDEX_PLACES.clear()
         else:
             return None
 
@@ -147,17 +156,30 @@ def get_place_by_id(db, fs_place):
     if not fs_utilities.FS_INDEX_PLACES:
         logger.debug("%s", _("Building FSID list for places"))
         fs_utilities.FS_INDEX_PLACES.clear()
-        for handle in db.get_place_handles():
-            place = db.get_place_from_handle(handle)
+        for place_handle in db.get_place_handles():
+            place = db.get_place_from_handle(place_handle)
+            if place is None:
+                continue
             for url in place.urls:
                 if str(url.type) == "FamilySearch":
-                    fs_utilities.FS_INDEX_PLACES[url.path] = handle
+                    fs_utilities.FS_INDEX_PLACES[url.path] = place_handle
 
-    handle = fs_utilities.FS_INDEX_PLACES.get(api_url)
-    return db.get_place_from_handle(handle) if handle else None
+    handle = fs_utilities.FS_INDEX_PLACES.get(api_url) or (
+        human_url and fs_utilities.FS_INDEX_PLACES.get(human_url)
+    )
+    return db.get_place_from_handle(PlaceHandle(handle)) if handle else None
 
 
-def add_place(db, txn, fs_place):
+def add_place(
+    db: DbWriteBase,
+    txn: DbTxn,
+    fs_place: Any,
+    *,
+    ancestors: frozenset[str] = frozenset(),
+) -> Place | None:
+    """Resolve a bounded jurisdiction chain without creating cyclic places."""
+    if fs_place is None:
+        return None
     if not hasattr(fs_place, "_handle"):
         fs_place._handle = None
 
@@ -169,7 +191,12 @@ def add_place(db, txn, fs_place):
     if not getattr(fs_place, "id", None):
         return None
 
-    logger.debug("add_place: %s", fs_place.id)
+    if fs_place.id in ancestors or len(ancestors) >= 64:
+        raise ValidationError(
+            _("The FamilySearch place hierarchy is circular or too deep.")
+        )
+    ancestors = ancestors | {fs_place.id}
+    logger.debug("Retrieving place information")
     endpoint = f"/platform/places/description/{fs_place.id}"
     r = tree._fs_session.get_url(endpoint, {"Accept": "application/json,*/*"})
 
@@ -180,34 +207,37 @@ def add_place(db, txn, fs_place):
 
     try:
         data = r.json()
-    except Exception as e:
-        logger.warning("WARNING: corrupted file from %s, error: %s", endpoint, e)
-        try:
-            logger.debug("Response content: %r", r.content)
-        except Exception:
-            pass
+    except Exception as error:
+        logger.warning("Invalid FamilySearch place response: %s", type(error).__name__)
         return None
 
-    if "places" not in data:
+    places = data.get("places") if isinstance(data, dict) else None
+    if not isinstance(places, list) or not places or not isinstance(places[0], dict):
+        return None
+    fs_place_id = places[0].get("id")
+    if not isinstance(fs_place_id, str) or not fs_place_id:
         return None
 
     g = deserialize.Gedcomx()
     deserialize.deserialize_json(g, data)
 
-    fs_place_id = data["places"][0]["id"]
     fs_desc = deserialize.PlaceDescription._index.get(fs_place_id)
 
+    if fs_desc is None:
+        return None
     if fs_desc.jurisdiction:
         parent_id = fs_desc.jurisdiction.resourceId
         fs_parent = deserialize.PlaceDescription._index.get(parent_id)
-        gr_parent = add_place(db, txn, fs_parent)
+        gr_parent = add_place(db, txn, fs_parent, ancestors=ancestors)
     else:
         gr_parent = None
 
     if fs_place_id != fs_place.id:
         existing = get_place_by_id(db, fs_desc)
         if not existing:
-            existing = add_place(db, txn, fs_desc)
+            existing = add_place(db, txn, fs_desc, ancestors=ancestors)
+        if existing is None:
+            return None
 
         u1 = Url()
         u1.path = (

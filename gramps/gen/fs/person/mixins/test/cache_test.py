@@ -91,7 +91,7 @@ class TestFsCacheLogging(unittest.TestCase):
         """Remove the temporary directory."""
         shutil.rmtree(self.tmpdir, ignore_errors=True)
 
-    def test_write_json_oserror_calls_log_warning_not_print(self):
+    def test_write_json_oserror_calls_log_warning_not_print(self) -> None:
         """When the write raises OSError, LOG.warning is called and print is not."""
         with patch("builtins.open", side_effect=OSError("disk full")):
             with patch.object(cache_module, "LOG") as mock_log:
@@ -100,10 +100,12 @@ class TestFsCacheLogging(unittest.TestCase):
 
         mock_log.warning.assert_called_once()
         warning_args = mock_log.warning.call_args[0]
-        self.assertIn("FS-100", str(warning_args))
+        self.assertIn("cache", warning_args[0])
+        self.assertNotIn("FS-100", str(mock_log.mock_calls))
+        self.assertNotIn("disk full", str(mock_log.mock_calls))
         mock_print.assert_not_called()
 
-    def test_clear_listdir_error_calls_log_warning(self):
+    def test_clear_listdir_error_calls_log_warning(self) -> None:
         """When os.listdir raises, LOG.warning is called."""
         with patch("os.listdir", side_effect=OSError("permission denied")):
             with patch.object(cache_module, "LOG") as mock_log:
@@ -111,7 +113,9 @@ class TestFsCacheLogging(unittest.TestCase):
 
         mock_log.warning.assert_called_once()
         warning_args = mock_log.warning.call_args[0]
-        self.assertEqual(self.cache.base_dir, warning_args[1])
+        self.assertIn("clear", warning_args[0])
+        self.assertNotIn(str(self.cache.base_dir), str(mock_log.mock_calls))
+        self.assertNotIn("permission denied", str(mock_log.mock_calls))
 
     def test_write_json_happy_path_no_warning(self):
         """A successful write does not call LOG.warning."""
@@ -159,7 +163,7 @@ class TestCacheMixinHydrateLogging(unittest.TestCase):
         deserialize.Person.index[fsid] = person
         return person
 
-    def test_hydrate_get_jsonurl_raises_calls_log_warning(self):
+    def test_hydrate_get_jsonurl_raises_calls_log_warning(self) -> None:
         """When get_jsonurl raises an exception, LOG.warning is called for that endpoint."""
         fsid = "FS-200"
         self._make_minimal_person(fsid)
@@ -174,10 +178,10 @@ class TestCacheMixinHydrateLogging(unittest.TestCase):
 
         # One warning per failing endpoint (all three should fail)
         self.assertGreaterEqual(mock_log.warning.call_count, 1)
-        # Each warning message should reference the endpoint or fsid
-        first_warning_args = mock_log.warning.call_args_list[0][0]
-        warning_text = " ".join(str(a) for a in first_warning_args)
-        self.assertIn(fsid, warning_text)
+        for warning in mock_log.warning.call_args_list:
+            self.assertIn("FamilySearch", warning.args[0])
+        self.assertNotIn(fsid, str(mock_log.mock_calls))
+        self.assertNotIn("connection refused", str(mock_log.mock_calls))
 
     def test_hydrate_no_person_in_index_returns_immediately(self):
         """When the person is not in deserialize.Person.index, the method returns without calling get_jsonurl."""

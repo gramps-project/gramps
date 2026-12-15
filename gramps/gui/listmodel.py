@@ -26,6 +26,8 @@ Provide the basic functionality for a list view
 # GTK
 #
 # -------------------------------------------------------------------------
+from typing import Any, Callable, Sequence
+
 from gi.repository import Pango, Gdk, Gtk, GdkPixbuf
 from gramps.gen.const import THUMBSCALE
 
@@ -81,18 +83,19 @@ class ListModel:
 
     def __init__(
         self,
-        tree,
-        dlist,
-        select_func=None,
-        event_func=None,
-        mode=Gtk.SelectionMode.SINGLE,
-        list_mode="list",
-        right_click=None,
-        middle_click=None,
-    ):
+        tree: Gtk.TreeView,
+        dlist: Sequence[tuple[Any, ...] | list[Any] | dict[str, Any]],
+        select_func: Callable[..., Any] | None = None,
+        event_func: Callable[..., Any] | None = None,
+        mode: Gtk.SelectionMode = Gtk.SelectionMode.SINGLE,
+        list_mode: str = "list",
+        right_click: Callable[..., Any] | None = None,
+        middle_click: Callable[..., Any] | None = None,
+    ) -> None:
+        """Build the native list or tree from the supplied column definitions."""
         self.tree = tree
         self.tree.set_fixed_height_mode(True)
-        self.mylist = []
+        self.mylist: list[type] = []
         self.data_index = 0
         self.sel_iter = None
         self.list_mode = list_mode  # "list", or "tree"
@@ -121,15 +124,15 @@ class ListModel:
             self.data_index += 1
         self.mylist.append(object)
 
-        self.function = {}
-        self.model = None
-        self.selection = None
+        self.function: dict[int, Callable[..., Any]] = {}
+        self.model: Gtk.TreeStore | Gtk.ListStore
+        self.selection: Gtk.TreeSelection
         self.mode = mode
         self.new_model()
         self.count = 0
         self.cid = None
-        self.cids = []
-        self.idmap = {}
+        self.cids: list[int] = []
+        self.idmap: dict[str, Gtk.TreeIter] = {}
 
         self.__build_columns(dlist)
         self.connect_model()
@@ -282,15 +285,15 @@ class ListModel:
         """
         Create a new model instance
         """
-        if self.model:
+        if getattr(self, "model", None):
             self.cid = self.model.get_sort_column_id()
             del self.model
             del self.selection
         self.count = 0
-        if self.list_mode == "list":
-            self.model = Gtk.ListStore(*self.mylist)
-        elif self.list_mode == "tree":
+        if self.list_mode == "tree":
             self.model = Gtk.TreeStore(*self.mylist)
+        else:
+            self.model = Gtk.ListStore(*self.mylist)
         self.selection = self.tree.get_selection()
         self.selection.set_mode(self.mode)
         self.sel_iter = None

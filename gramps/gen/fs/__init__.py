@@ -54,7 +54,8 @@ def __getattr__(name: str) -> Any:
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-def __dir__():
+def __dir__() -> list[str]:
+    """Include the lazily loaded service API in attribute discovery."""
     return sorted(
         set(
             list(globals().keys())

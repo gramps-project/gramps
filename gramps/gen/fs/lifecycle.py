@@ -21,7 +21,7 @@
 # -------------------------------------------------------------------------
 # Standard Python modules
 # -------------------------------------------------------------------------
-from typing import Any
+from typing import Any, Callable
 from weakref import WeakMethod, WeakSet, WeakValueDictionary
 
 _mappings: list[dict[Any, Any]] = []
@@ -31,10 +31,10 @@ _session: Any = None
 _epoch: Any = None
 _database: Any = None
 generation = 0
-_observers: dict[int, WeakMethod] = {}
+_observers: dict[int, WeakMethod[Callable[[], None]]] = {}
 
 
-def observe(callback: Any) -> int:
+def observe(callback: Callable[[], None]) -> int:
     """Keep a weak lifetime observer without retaining native windows."""
     reference = WeakMethod(callback)
     token = id(reference)

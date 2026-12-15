@@ -29,7 +29,7 @@ Provide the base class for GRAMPS' DataView classes
 from __future__ import annotations
 from abc import ABCMeta, abstractmethod
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 _LOG = logging.getLogger(".pageview")
 
@@ -57,6 +57,9 @@ from ..configure import ConfigureDialog
 from gramps.gen.config import config
 from ..uimanager import ActionGroup
 from ..taskstate import TaskDraftRegistry
+
+if TYPE_CHECKING:
+    from gramps.gen.plug._pluginreg import PluginData
 
 
 def scroll_position(widget: Gtk.ScrolledWindow) -> tuple[float, float]:
@@ -112,17 +115,20 @@ class PageView(DbGUIElement, metaclass=ABCMeta):
 
     CONFIGSETTINGS: tuple[tuple[str, Any], ...] = tuple()
 
-    def __init__(self, title, pdata, dbstate, uistate):
+    def __init__(
+        self, title: str, pdata: PluginData, dbstate: Any, uistate: Any
+    ) -> None:
+        """Bind the view to its plug-in, database and native display state."""
         self.title = title
         self.pdata = pdata
         self.dbstate = dbstate
         self.uistate = uistate
         self.task_drafts = TaskDraftRegistry(self)
-        self.action_list = []
-        self.action_toggle_list = []
-        self.action_group = None
-        self.additional_action_groups = []
-        self.additional_uis = []
+        self.action_list: list[tuple[str, Any, Any]] = []
+        self.action_toggle_list: list[tuple[str, Any, Any, Any]] = []
+        self.action_group: ActionGroup | None = None
+        self.additional_action_groups: list[ActionGroup] = []
+        self.additional_uis: list[list[str]] = []
         self.ui_def = ["""
           <placeholder id="Bars">
             <item>
@@ -150,19 +156,19 @@ class PageView(DbGUIElement, metaclass=ABCMeta):
         self.uistate.window.connect("key-press-event", self.key_press_handler)
         self.uistate.window.connect("button-press-event", self.button_press_handler)
 
-        self.model = None
-        self.selection = None
+        self.model: Any = None
+        self.selection: Any = None
         self.handle_col = 0
 
-        self._config = None
+        self._config: Any = None
         self.init_config()
 
-        self.filter_class = None
-        self.top = None
-        self.sidebar = None
-        self.bottombar = None
-        self.widget = None
-        self.vpane = None
+        self.filter_class: type | None = None
+        self.top: Gtk.Widget | None = None
+        self.sidebar: GrampletBar | None = None
+        self.bottombar: GrampletBar | None = None
+        self.widget: Gtk.Widget | None = None
+        self.vpane: Gtk.Paned | None = None
 
         DbGUIElement.__init__(self, dbstate.db)
 

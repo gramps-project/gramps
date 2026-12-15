@@ -21,12 +21,22 @@
 from __future__ import annotations
 
 from gramps.gen.const import GRAMPS_LOCALE as glocale
-from gramps.gen.lib import EventType
+from gramps.gen.lib import ChildRefType, EventType
 from gramps.gen.lib import PlaceType
 
 _ = glocale.translation.gettext
 
 MAX_PERSONS = 200
+
+GEDCOMX_TO_GRAMPS_PARENTAGE = {
+    "http://gedcomx.org/BiologicalParent": ChildRefType.BIRTH,
+    "http://gedcomx.org/AdoptiveParent": ChildRefType.ADOPTED,
+    "http://gedcomx.org/FosterParent": ChildRefType.FOSTER,
+    "http://gedcomx.org/StepParent": ChildRefType.STEPCHILD,
+}
+GRAMPS_TO_GEDCOMX_PARENTAGE = {
+    native: uri for uri, native in GEDCOMX_TO_GRAMPS_PARENTAGE.items()
+}
 
 # https://www.familysearch.org/developers/docs/guides/facts
 # https://github.com/FamilySearch/gedcomx/blob/master/specifications/fact-types-specification.md
@@ -94,11 +104,7 @@ EXTRA_FACTS = {
 }
 
 
-def _reversed_dict(d):
-    return {val: key for key, val in d.items()}
-
-
-GRAMPS_TO_GEDCOMX_FACTS = _reversed_dict(GEDCOMX_TO_GRAMPS_FACTS)
+GRAMPS_TO_GEDCOMX_FACTS = {value: key for key, value in GEDCOMX_TO_GRAMPS_FACTS.items()}
 
 GEDCOMX_TO_GRAMPS_FACTS.update(EXTRA_FACTS)
 

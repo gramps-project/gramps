@@ -263,7 +263,7 @@ class PrivateProxyDb(ProxyDbBase):
             return sanitize_media(self.db, media)
         return None
 
-    def get_place_from_handle(self, handle):
+    def get_place_from_handle(self, handle: PlaceHandle) -> Place | None:
         """
         Finds a Place in the database from the passed Gramps ID.
         If no such Place exists, None is returned.
@@ -273,7 +273,7 @@ class PrivateProxyDb(ProxyDbBase):
             return sanitize_place(self.db, place)
         return None
 
-    def get_event_from_handle(self, handle):
+    def get_event_from_handle(self, handle: EventHandle) -> Event | None:
         """
         Finds a Event in the database from the passed Gramps ID.
         If no such Event exists, None is returned.
@@ -283,7 +283,7 @@ class PrivateProxyDb(ProxyDbBase):
             return sanitize_event(self.db, event)
         return None
 
-    def get_family_from_handle(self, handle):
+    def get_family_from_handle(self, handle: FamilyHandle) -> Family | None:
         """
         Finds a Family in the database from the passed Gramps ID.
         If no such Family exists, None is returned.

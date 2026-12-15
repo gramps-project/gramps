@@ -370,6 +370,8 @@ class GalleryTab(ButtonTab, DbGUIElement):
         )
         media_objects = sel.run()
         if media_objects:
+            if not isinstance(media_objects, list):
+                media_objects = [media_objects]
             if len(media_objects) > 1:
                 for src in media_objects:
                     media_ref = MediaRef()

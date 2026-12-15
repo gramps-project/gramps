@@ -125,7 +125,8 @@ class DashboardView(PageView):
         modern = self.research_desk.get_visible()
         self.switcher.set_visible(modern)
         self.desk_scroll.set_visible(modern and not self.modes["widgets"].get_active())
-        self.widget.set_visible(not modern or not self.modes["desk"].get_active())
+        if self.widget is not None:
+            self.widget.set_visible(not modern or not self.modes["desk"].get_active())
 
     def build_tree(self):
         """

@@ -917,6 +917,494 @@ class WorkspaceStatusTest(unittest.TestCase):
 class CredentialControlsTest(unittest.TestCase):
     """Verify secret entry and failure feedback in real GTK controls."""
 
+    def test_queued_status_cannot_restore_details_after_sign_out(self) -> None:
+        """Apply a deferred worker update only after the active login has ended."""
+        with patch.object(
+            fs_core, "resolve_access_code", return_value=AccessCode("fictional-code")
+        ):
+            session = GuiSession()
+        self.addCleanup(fs_core.release_session, session)
+        widget = session.get_status_widget()
+        self.addCleanup(widget.destroy)
+        with (
+            patch("gramps.gui.fs.session.threading.current_thread"),
+            patch.object(GLib, "idle_add") as idle,
+            patch.object(fs_core, "_dbg") as debug,
+        ):
+            session._set_status("CONNECTED", "SENTINEL-private-detail")
+            callback = idle.call_args.args[0]
+            self.assertNotIn("SENTINEL-private-detail", str(debug.call_args_list))
+        session.begin_logout()
+        callback()
+        self.assertNotIn("SENTINEL-private-detail", widget.get_tooltip_text() or "")
+        self.assertEqual(session.status_indicator._state, "DISCONNECTED")
+
+    def test_export_picker_never_recreates_unverified_links(self) -> None:
+        """Toggle the actual GTK rows and accept only one explicitly missing person."""
+        from gramps.gui.fs import sync_directions as export
+
+        def cb_run(dialog: Gtk.Dialog) -> int:
+            """Exercise the toggle renderer, including the unavailable first row."""
+            scroll = next(
+                child
+                for child in dialog.get_content_area().get_children()
+                if isinstance(child, Gtk.ScrolledWindow)
+            )
+            tree = scroll.get_child()
+            renderer = tree.get_column(0).get_cells()[0]
+            renderer.emit("toggled", "0")
+            self.assertFalse(tree.get_model()[0][0])
+            return Gtk.ResponseType.OK
+
+        linked = Person()
+        linked.handle = PersonHandle("linked")
+        missing = Person()
+        missing.handle = PersonHandle("missing")
+        database = Mock()
+        database.get_person_from_handle.return_value = missing
+        with (
+            patch.object(
+                export.fs_sync_core,
+                "_collect_relatives",
+                return_value=(["missing"], ["missing"], [], []),
+            ),
+            patch.object(
+                export.fs_utilities,
+                "get_fsftid",
+                side_effect=lambda person: "TEST-1" if person is linked else "",
+            ),
+            patch.object(
+                export.fs_sync_core,
+                "_resolve_active_person",
+                return_value=("TEST-1", "unknown"),
+            ),
+            patch.object(
+                export.name_displayer, "display", return_value="Fictional Example"
+            ),
+            patch.object(Gtk.Dialog, "run", cb_run),
+        ):
+            result = export._export_picker_dialog(None, database, linked, Mock())
+        if result is None:
+            self.fail("The fictional selection was unexpectedly cancelled")
+        self.assertEqual(result[3], ["missing"])
+
+    def test_excluded_relatives_stay_excluded_after_select_all(self) -> None:
+        """Changing scope must govern the GTK toggles and the accepted selection."""
+        from gramps.gui.fs import sync_directions as export
+
+        def cb_run(dialog: Gtk.Dialog) -> int:
+            """Exercise actual group, bulk and row controls in the review."""
+            controls = dialog.get_content_area().get_children()
+            groups = [
+                widget
+                for row in controls
+                if isinstance(row, Gtk.Box)
+                for widget in row.get_children()
+                if isinstance(widget, Gtk.CheckButton)
+            ]
+            groups[0].set_active(False)
+            groups[2].set_active(False)
+            actions = [
+                widget
+                for row in controls
+                if isinstance(row, Gtk.Box)
+                for widget in row.get_children()
+                if type(widget) is Gtk.Button
+            ]
+            actions[0].clicked()
+            tree = next(
+                widget for widget in controls if isinstance(widget, Gtk.ScrolledWindow)
+            ).get_child()
+            tree.get_column(0).get_cells()[0].emit("toggled", "1")
+            self.assertFalse(tree.get_model()[1][0])
+            self.assertFalse(tree.get_model()[3][0])
+            return Gtk.ResponseType.OK
+
+        people = {handle: Person() for handle in ("me", "parent", "spouse", "child")}
+        for handle, person in people.items():
+            person.handle = PersonHandle(handle)
+        database = Mock()
+        database.get_person_from_handle.side_effect = people.get
+        with (
+            patch.object(
+                export.fs_sync_core,
+                "_collect_relatives",
+                return_value=(["parent"], ["spouse"], ["child"], []),
+            ),
+            patch.object(Gtk.Dialog, "run", cb_run),
+        ):
+            result = export._export_picker_dialog(None, database, people["me"], Mock())
+        self.assertEqual(result, (False, True, False, ["me", "spouse"]))
+
+    def test_basic_export_revalidates_scope_and_retains_confirmed_links(self) -> None:
+        """Check the saved tree, account change and ambiguous second POST together."""
+        from gramps.gen.db import DbTxn
+        from gramps.gen.db.utils import make_database
+        from gramps.gen.fs import lifecycle, policy, tree, utils
+        from gramps.gen.lib import Family
+        from gramps.gui.fs import sync_directions as export
+
+        database = make_database("sqlite")
+        database.load(":memory:")
+        self.addCleanup(database.close)
+        state = SimpleNamespace(db=database)
+        person, partner = Person(), Person()
+        person.primary_name.set_first_name("Fictional")
+        partner.primary_name.set_first_name("Example")
+        with DbTxn("Fictional family", database) as transaction:
+            database.add_person(person, transaction)
+            database.add_person(partner, transaction)
+            family = Family()
+            family.set_father_handle(person.handle)
+            family.set_mother_handle(partner.handle)
+            database.add_family(family, transaction)
+            for member in (person, partner):
+                member.add_family_handle(family.handle)
+                database.commit_person(member, transaction)
+
+        session = Mock(logged=True, authorization_epoch=1)
+        selection = (False, True, False, [person.handle, partner.handle])
+
+        def switch_account(*args: Any) -> tuple[bool, bool, bool, list[PersonHandle]]:
+            """Simulate a user changing provider accounts while the dialog is open."""
+            session.authorization_epoch += 1
+            return selection
+
+        def change_person(*args: Any) -> tuple[bool, bool, bool, list[PersonHandle]]:
+            """Simulate an edit to a different participant during the same review."""
+            with DbTxn("Edit partner", database) as transaction:
+                partner.primary_name.set_first_name("Changed")
+                database.commit_person(partner, transaction)
+            return selection
+
+        def send() -> None:
+            """Use the native export orchestration without opening a provider session."""
+            export.export_basic_people_to_familysearch(
+                state, None, [], person, session, None
+            )
+
+        with (
+            patch.object(tree, "_fs_session", None),
+            patch.object(lifecycle, "_database", None),
+            patch.object(lifecycle, "_session", None),
+            patch.object(lifecycle, "_epoch", None),
+            patch.object(policy, "require_tree_connection"),
+            patch.object(policy, "config") as settings,
+            patch.object(export, "WarningDialog") as warning,
+            patch.object(export, "_export_picker_dialog") as picker,
+            patch.object(export, "_prime_person_cache"),
+        ):
+            settings.get.return_value = True
+            picker.side_effect = switch_account
+            send()
+            picker.side_effect = change_person
+            send()
+            session.post.assert_not_called()
+            self.assertEqual(warning.call_count, 2)
+            picker.side_effect = None
+            picker.return_value = selection
+            session.post.side_effect = [
+                Mock(status_code=201, headers={"X-Entity-Id": "TEST-1"}),
+                TimeoutError(),
+            ]
+            send()
+            self.assertEqual(session.post.call_count, 2)
+            self.assertEqual(
+                utils.get_fsftid(database.get_person_from_handle(person.handle)),
+                "TEST-1",
+            )
+            self.assertFalse(
+                utils.get_fsftid(database.get_person_from_handle(partner.handle))
+            )
+            self.assertIn("did not confirm", warning.call_args.args[0])
+            lifecycle.invalidate()
+
+    def test_linked_update_keeps_fact_meaning_and_reviewed_dates(self) -> None:
+        """Carry structured dates, places and descriptions through the actual GTK model."""
+        from gramps.gen.fs.compare.comparators import CompareRow
+        from gramps.gen.lib import Event, EventType
+        from gramps.gui.fs import sync_directions as export
+
+        database = Mock()
+        event = Event()
+        event.set_type(EventType.OCCUPATION)
+        database.get_event_from_handle.return_value = event
+        model = export._make_overview_model()
+        model.add(
+            list(
+                CompareRow(
+                    "red",
+                    "Occupation",
+                    "+1900",
+                    "Teacher @ Example",
+                    "+1880",
+                    "",
+                    kind="fact",
+                    gr_handle="event",
+                    gr_extra="Example",
+                    fs_extra="Teacher",
+                )
+            )
+        )
+        model.add(
+            list(
+                CompareRow(
+                    "red",
+                    "Other name",
+                    "",
+                    "Example, Alex",
+                    "",
+                    "",
+                    kind="name",
+                    gr_extra="Example",
+                    fs_extra="Alex",
+                )
+            )
+        )
+        items = export._collect_overview_push_items(model, database)
+        self.assertEqual([item["kind"] for item in items], ["fact", "name"])
+
+        def descendants(container: Gtk.Container) -> list[Gtk.Widget]:
+            """Visit the native controls in the review without depending on CSS."""
+            result = []
+            for widget in container.get_children():
+                result.append(widget)
+                if isinstance(widget, Gtk.Container):
+                    result.extend(descendants(widget))
+            return result
+
+        def cb_run(dialog: Gtk.Dialog) -> int:
+            """Choose both values and verify that reflow preserves the actions."""
+            widgets = descendants(dialog.get_content_area())
+            choices = [
+                widget for widget in widgets if isinstance(widget, Gtk.ComboBoxText)
+            ]
+            self.assertEqual(len(choices), 2)
+            apply = dialog.get_widget_for_response(Gtk.ResponseType.OK)
+            self.assertFalse(apply.get_sensitive())
+            for choice in choices:
+                self.assertTrue(choice.get_can_focus() or choice.get_focus_on_click())
+                self.assertEqual(choice.get_active(), 0)
+                self.assertGreaterEqual(choice.get_size_request()[1], 44)
+                choice.set_active(1)
+            self.assertTrue(apply.get_sensitive())
+            self.assertIn("+1900", choices[0].get_accessible().get_description())
+            self.assertIn("+1880", choices[0].get_accessible().get_description())
+            scroll = next(
+                widget for widget in widgets if isinstance(widget, Gtk.ScrolledWindow)
+            )
+            size = Gdk.Rectangle()
+            size.width, size.height = 320, 280
+            scroll.emit("size-allocate", size)
+            self.assertEqual(
+                choices[0].get_parent().child_get_property(choices[0], "top-attach"), 3
+            )
+            size.width = 1800
+            scroll.emit("size-allocate", size)
+            self.assertEqual(
+                choices[0].get_parent().child_get_property(choices[0], "top-attach"), 0
+            )
+            return Gtk.ResponseType.OK
+
+        with patch.object(Gtk.Dialog, "run", cb_run):
+            message, chosen = export._prompt(None, items)
+        payload = export.fs_sync_core._build_person_payload("TEST-1", chosen, message)[
+            "persons"
+        ][0]
+        self.assertFalse(payload["names"][0]["preferred"])
+        fact = payload["facts"][0]
+        self.assertEqual(fact["type"], "http://gedcomx.org/Occupation")
+        self.assertEqual(fact["value"], "Teacher")
+        self.assertEqual(fact["place"], {"original": "Example"})
+        self.assertEqual(fact["date"]["formal"], "+1900")
+
+    def test_linked_update_rechecks_privacy_account_and_attachment(self) -> None:
+        """Review only public data and save a confirmed memory exactly once."""
+        from gramps.gen.db import DbTxn
+        from gramps.gen.db.utils import make_database
+        from gramps.gen.fs import lifecycle, policy, tree, utils
+        from gramps.gen.lib import Media, MediaRef, Note
+        from gramps.gui.fs import sync_directions as export
+
+        database = make_database("sqlite")
+        database.load(":memory:")
+        self.addCleanup(database.close)
+        state = SimpleNamespace(db=database)
+        person = Person()
+        person.primary_name.set_first_name("Fictional")
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        attachment = Path(folder.name) / "example.jpg"
+        attachment.write_bytes(b"Fictional image")
+        media = Media()
+        media.set_path(str(attachment))
+        hidden = Media()
+        hidden.set_privacy(True)
+        hidden.set_path(str(attachment))
+        note = Note()
+        note.set("Fictional private note")
+        note.set_privacy(True)
+        with DbTxn("Fictional linked person", database) as transaction:
+            database.add_note(note, transaction)
+            person.add_note(note.handle)
+            for item in (media, hidden):
+                database.add_media(item, transaction)
+                reference = MediaRef()
+                reference.set_reference_handle(item.handle)
+                person.add_media_reference(reference)
+            database.add_person(person, transaction)
+            utils.link_gramps_fs_id(database, person, "TEST-1")
+
+        session = Mock(
+            logged=True, authorization_epoch=1, api_url="https://fixture.invalid"
+        )
+        session.head_url.return_value = Mock(status_code=200, headers={"ETag": '"one"'})
+        session.get_jsonurl.return_value = {
+            "persons": [{"id": "TEST-1", "notes": [], "sources": []}]
+        }
+        mode = "account"
+
+        def choose(
+            parent: Any, items: list[dict[str, Any]]
+        ) -> tuple[str, list[dict[str, Any]]]:
+            """Change one part of the approval while the picker is open."""
+            if mode == "account":
+                session.authorization_epoch += 1
+            elif mode == "tree":
+                with DbTxn("Hide media", database) as transaction:
+                    media.set_privacy(True)
+                    database.commit_media(media, transaction)
+            elif mode == "file":
+                attachment.write_bytes(b"Substitution")
+            elif mode == "remote":
+                session.head_url.return_value.headers = {"ETag": '"two"'}
+            return "Reviewed", items
+
+        def prime(*args: Any, **kwargs: Any) -> None:
+            """Supply just the reviewed remote person without a network request."""
+            remote = export.deserialize.Person("TEST-1")
+            remote._etag = '"one"'
+
+        with (
+            patch.object(tree, "_fs_session", None),
+            patch.object(lifecycle, "_database", None),
+            patch.object(lifecycle, "_session", None),
+            patch.object(lifecycle, "_epoch", None),
+            patch.object(policy, "require_tree_connection"),
+            patch.object(policy, "config") as settings,
+            patch.object(export, "WarningDialog") as warning,
+            patch.object(export, "_prompt", side_effect=choose) as picker,
+            patch.object(export, "_prime_person_cache", side_effect=prime),
+            patch.object(export, "compare_fs_to_gramps") as compare,
+        ):
+            settings.get.return_value = True
+            session.post.side_effect = [
+                TimeoutError(),
+                Mock(status_code=201, headers={"X-Entity-Id": "M-1"}),
+            ]
+            for mode in ("account", "remote", "file", "tree", "timeout", "confirmed"):
+                session.head_url.return_value.headers = {"ETag": '"one"'}
+                with self.subTest(mode=mode):
+                    picker.reset_mock()
+                    export.sync_to_familysearch(state, None, [], person, session, None)
+                    picker.assert_called_once()
+                    self.assertEqual(
+                        [item["kind"] for item in picker.call_args.args[1]],
+                        ["memory_create"],
+                    )
+                    self.assertFalse(compare.call_args.kwargs["persist"])
+                    if mode == "tree":
+                        with DbTxn("Restore media", database) as transaction:
+                            media.set_privacy(False)
+                            database.commit_media(media, transaction)
+                    if mode == "confirmed":
+                        self.assertEqual(session.post.call_count, 2)
+                        self.assertEqual(
+                            utils.get_fsftid(
+                                database.get_media_from_handle(media.handle)
+                            ),
+                            "M-1",
+                        )
+                        self.assertIn("successfully", warning.call_args.args[0])
+                    else:
+                        self.assertEqual(
+                            session.post.call_count, int(mode == "timeout")
+                        )
+                        self.assertNotIn("successfully", warning.call_args.args[0])
+                        self.assertFalse(
+                            utils.get_fsftid(
+                                database.get_media_from_handle(media.handle)
+                            )
+                        )
+            lifecycle.invalidate()
+
+    def test_linked_notes_and_sources_require_matching_public_records(self) -> None:
+        """A note title alone must not authorise replacement or expose a private citation."""
+        from gramps.gen.db import DbTxn
+        from gramps.gen.db.utils import make_database
+        from gramps.gen.fs import utils
+        from gramps.gen.fs.fs_import.notes import add_note
+        from gramps.gen.lib import Citation, Note, Source
+        from gramps.gui.fs import sync_directions as export
+
+        database = make_database("sqlite")
+        database.load(":memory:")
+        self.addCleanup(database.close)
+        person = Person()
+        state = SimpleNamespace(db=database)
+        source, citation = Source(), Citation()
+        secret = Note()
+        secret.set("Private title")
+        secret.set_privacy(True)
+        with DbTxn("Fictional references", database) as transaction:
+            database.add_note(secret, transaction)
+            database.add_source(source, transaction)
+            citation.set_reference_handle(source.handle)
+            citation.add_note(secret.handle)
+            citation.set_page("Page 2")
+            database.add_citation(citation, transaction)
+            utils.link_gramps_fs_id(database, citation, "S-1")
+            person.add_citation(citation.handle)
+            for identifier in ("N-1", "N-MISSING", ""):
+                entry = SimpleNamespace(
+                    subject="Fictional", text="Local note", id=identifier
+                )
+                note = add_note(database, transaction, entry, [])
+                person.add_note(note.handle)
+        session = Mock()
+        session.head_url.return_value = Mock(status_code=200, headers={})
+        session.get_jsonurl.return_value = {
+            "persons": [
+                {
+                    "id": "TEST-1",
+                    "sources": [],
+                    "notes": [
+                        {"id": "N-2", "subject": "Fictional", "text": "Unrelated"},
+                        {"id": "N-1", "subject": "Fictional", "text": "Earlier"},
+                    ],
+                }
+            ]
+        }
+        notes = export._collect_note_push_items(state, person, session, "TEST-1")
+        self.assertEqual(
+            [(item["kind"], item["fs_id"]) for item in notes],
+            [("note_update", "N-1"), ("note_create", "")],
+        )
+        sources = export._collect_source_push_items(state, person, session, "TEST-1")
+        self.assertEqual([item["kind"] for item in sources], ["source_link"])
+        self.assertNotIn("Private title", str(sources))
+        with DbTxn("Protect source", database) as transaction:
+            source.set_privacy(True)
+            database.commit_source(source, transaction)
+        self.assertFalse(
+            export._collect_source_push_items(state, person, session, "TEST-1")
+        )
+        session.get_jsonurl.return_value = None
+        self.assertFalse(
+            export._collect_note_push_items(state, person, session, "TEST-1")
+        )
+        session.post.assert_not_called()
+
     def test_gui_callbacks_never_echo_provider_error_or_state(self) -> None:
         """Exercise actual GUI overrides with synthetic OAuth replies."""
         with patch.object(
@@ -948,6 +1436,10 @@ class CredentialControlsTest(unittest.TestCase):
             "https://example.invalid?state=expected&code=fictional-code", "expected"
         )
         self.assertEqual(session._oauth_code, "fictional-code")
+        session.capture_redirect_uri(
+            "https://example.invalid?state=expected&code=one&code=two", "expected"
+        )
+        self.assertFalse(session._oauth_code)
         fs_core.release_session(session)
         self.assertIsNot(GuiSession._shared, session)
 

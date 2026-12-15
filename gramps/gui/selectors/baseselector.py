@@ -26,7 +26,7 @@
 # -------------------------------------------------------------------------
 from __future__ import annotations
 import logging
-from typing import Any
+from typing import AbstractSet, Any
 
 # -------------------------------------------------------------------------
 #
@@ -79,17 +79,17 @@ class BaseSelector(ManagedWindow):
 
     def __init__(
         self,
-        dbstate,
-        uistate,
-        track=[],
+        dbstate: Any,
+        uistate: Any,
+        track: list[Any] | None = None,
         search_or_filter: (
             tuple[int, str] | GenericFilter | None
         ) = None,  # tuple[search_index, search_string]
-        skip=set(),
+        skip: AbstractSet[str] | None = None,
         show_search_bar: bool = True,
-        default=None,
+        default: Any = None,
         allow_multiple_selection: bool = False,
-    ):
+    ) -> None:
         """Set up the dialog with the dbstate and uistate, track of parent
         windows for ManagedWindow, initial filter for the model, skip with
         set of handles to skip in the view, and search_bar to show the
@@ -99,6 +99,8 @@ class BaseSelector(ManagedWindow):
         if not hasattr(self, "title"):
             self.title = self.get_window_title()
 
+        if track is None:
+            track = []
         ManagedWindow.__init__(self, uistate, track, self)
 
         self.renderer = Gtk.CellRendererText()
@@ -192,7 +194,7 @@ class BaseSelector(ManagedWindow):
         self._column_indices: list[int] = []
         self.sortorder = Gtk.SortType.ASCENDING
 
-        self.skip_list = skip
+        self.skip_list = skip if skip is not None else set()
         self.selection = self.tree.get_selection()
         self.track_ref_for_deletion("selection")
 

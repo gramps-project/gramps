@@ -54,7 +54,7 @@ class PlaceRef(RefBase["PlaceHandle"], DateBase, SecondaryObject):
     in the place hierarchy.
     """
 
-    def __init__(self, source=None):
+    def __init__(self, source: "PlaceRef | None" = None) -> None:
         """
         Create a new PlaceRef instance, copying from the source if present.
         """

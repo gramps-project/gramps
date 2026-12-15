@@ -39,7 +39,17 @@ from gi.repository import Gtk
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.db import DbReadBase
 from gramps.gen.errors import HandleError, WindowActiveError
-from gramps.gen.lib import Citation, DNAMatch, DNATest, Event, Family, Media, Source
+from gramps.gen.lib import (
+    Attribute,
+    Citation,
+    DNAMatch,
+    DNATest,
+    Event,
+    Family,
+    Media,
+    Source,
+)
+from gramps.gen.lib.dnaattr import DNAAttribute
 from gramps.gen.types import AnyHandle
 from gramps.gui.editors import EDITORS
 from gramps.gui.mediaattachments import attachment_edit_error
@@ -201,7 +211,7 @@ def record_attribute_panel(
         )
         if attribute.get_privacy():
             card.pack_start(event_label(_("Private attribute")), False, False, 0)
-        if kind not in ("Source", "Citation"):
+        if isinstance(attribute, (Attribute, DNAAttribute)):
             card.pack_start(event_evidence(attribute, links), False, False, 0)
         if manager is not None and database is not None:
             target = RecordAttributeTarget(kind, record.handle, index - 1, snapshot)

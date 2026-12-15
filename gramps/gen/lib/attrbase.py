@@ -27,10 +27,14 @@ AttributeRootBase class for Gramps.
 # Gramps modules
 #
 # -------------------------------------------------------------------------
+from typing import Generic, Sequence, TypeVar, cast
+
 from .attribute import Attribute, AttributeRoot
 from .const import EQUAL, IDENTICAL
 from .dnaattr import DNAAttribute
 from .srcattribute import SrcAttribute
+
+_Attribute = TypeVar("_Attribute", bound=AttributeRoot)
 
 
 # -------------------------------------------------------------------------
@@ -38,14 +42,14 @@ from .srcattribute import SrcAttribute
 # AttributeRootBase
 #
 # -------------------------------------------------------------------------
-class AttributeRootBase:
+class AttributeRootBase(Generic[_Attribute]):
     """
     Base class for attribute-aware objects.
     """
 
-    _CLASS = AttributeRoot
+    _CLASS: type[AttributeRoot] = AttributeRoot
 
-    def __init__(self, source=None):
+    def __init__(self, source: "AttributeRootBase[_Attribute] | None" = None) -> None:
         """
         Initialize a AttributeBase.
 
@@ -55,14 +59,16 @@ class AttributeRootBase:
         :param source: Object used to initialize the new object
         :type source: AttributeBase
         """
+        self.attribute_list: list[_Attribute]
         if source:
+            factory = cast(type[_Attribute], self._CLASS)
             self.attribute_list = [
-                self._CLASS(attribute) for attribute in source.attribute_list
+                factory(attribute) for attribute in source.attribute_list
             ]
         else:
             self.attribute_list = []
 
-    def serialize(self):
+    def serialize(self) -> Sequence[object]:
         """
         Convert the object to a serialized tuple of data.
         """
@@ -74,7 +80,7 @@ class AttributeRootBase:
         """
         self.attribute_list = [self._CLASS().unserialize(item) for item in data]
 
-    def add_attribute(self, attribute):
+    def add_attribute(self, attribute: _Attribute) -> None:
         """
         Add the :class:`~.attribute.Attribute` instance to the object's list of
         attributes.
@@ -106,7 +112,7 @@ class AttributeRootBase:
             return True
         return False
 
-    def get_attribute_list(self):
+    def get_attribute_list(self) -> list[_Attribute]:
         """
         Return the list of :class:`~.attribute.Attribute` instances associated
         with the object.
@@ -116,7 +122,7 @@ class AttributeRootBase:
         """
         return self.attribute_list
 
-    def set_attribute_list(self, attribute_list):
+    def set_attribute_list(self, attribute_list: list[_Attribute]) -> None:
         """
         Assign the passed list to the Person's list of
         :class:`~.attribute.Attribute` instances.
@@ -153,7 +159,7 @@ class AttributeRootBase:
 # AttributeBase
 #
 # -------------------------------------------------------------------------
-class AttributeBase(AttributeRootBase):
+class AttributeBase(AttributeRootBase[Attribute]):
     """
     Base class for an Attribute list.
     """
@@ -166,7 +172,7 @@ class AttributeBase(AttributeRootBase):
 # SrcAttributeBase
 #
 # -------------------------------------------------------------------------
-class SrcAttributeBase(AttributeRootBase):
+class SrcAttributeBase(AttributeRootBase[SrcAttribute]):
     """
     Base class for a SrcAttribute list.
     """
@@ -179,7 +185,7 @@ class SrcAttributeBase(AttributeRootBase):
 # DNAAttributeBase
 #
 # -------------------------------------------------------------------------
-class DNAAttributeBase(AttributeRootBase):
+class DNAAttributeBase(AttributeRootBase[DNAAttribute]):
     """
     Base class for a DNAAttribute list.
     """

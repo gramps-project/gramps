@@ -55,7 +55,6 @@ def build_fs_index(caller, progress, total_steps: int) -> None:
         if not fsid:
             continue
         if fsid in FS_INDEX_PEOPLE:
-            print(_("FamilySearch duplicate ID: %s ") % (fsid,))
             if dup_warning:
                 qd = QuestionDialog2(
                     _("Duplicate FSFTID"),

@@ -19,8 +19,12 @@
 
 
 class SelectorException(Exception):
-    def __init__(self, value):
+    """Report an unsupported selector without altering its established representation."""
+
+    def __init__(self, value: object) -> None:
+        """Retain the supplied selector diagnostic."""
         self.value = value
 
-    def __str__(self):
+    def __str__(self) -> str:
+        """Show the representation used by existing selector callers."""
         return repr(self.value)

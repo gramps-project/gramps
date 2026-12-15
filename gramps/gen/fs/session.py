@@ -40,16 +40,17 @@ import base64
 import hashlib
 import logging
 import os
-import re
+import math
 import secrets
 import socket
 import sys
 import threading
 import time
 import webbrowser
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, ClassVar
-from urllib.parse import parse_qs, urlencode, urljoin, urlparse, urlunparse
+from urllib.parse import parse_qs, quote, urlencode, urljoin, urlparse, urlunparse
 from weakref import WeakSet
 
 import certifi
@@ -58,9 +59,15 @@ import requests
 from gramps.gen.config import config
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.constfunc import win
+from gramps.gen.errors import ValidationError
 from gramps.gen.fs.policy import require_website_writes, website_mutation
 from gramps.gen.fs import lifecycle
-from gramps.gen.fs.credentials import configuration_identity, resolve_access_code
+from gramps.gen.fs.credentials import (
+    configuration_identity,
+    endpoint_identity,
+    resolve_access_code,
+)
+from gramps.gen.types import PersonHandle
 
 LOG = logging.getLogger(__name__)
 _ = glocale.translation.gettext
@@ -71,6 +78,8 @@ SESSION: "Session | None" = None
 _LIVE_SESSIONS: WeakSet["Session"] = WeakSet()
 
 DEFAULT_LOOPBACK_REDIRECT = "http://127.0.0.1:57938/familysearch-auth"
+_AUTH_TIMEOUT = (5, 15)
+_API_TIMEOUT = (5, 30)
 
 
 def _debug_enabled() -> bool:
@@ -187,133 +196,37 @@ def _dbg(msg: str) -> None:
     LOG.debug(msg)
 
 
-def _safe(s: str | None, max_len: int = 900) -> str:
-    if s is None:
-        return ""
-    s = str(s)
-    return s if len(s) <= max_len else (s[:max_len] + "...(truncated)...")
-
-
-def _mask(s: str | None, keep: int = 6) -> str:
-    if not s:
-        return ""
-    s = str(s)
-    if len(s) <= keep:
-        return "*" * len(s)
-    return s[:keep] + ("*" * (len(s) - keep))
-
-
-_LOG_REDACTED = "redacted"
-_SENSITIVE_LOG_KEYS = {
-    "access_token",
-    "api_key",
-    "app_key",
-    "client_id",
-    "client_secret",
-    "code",
-    "code_challenge",
-    "code_verifier",
-    "email",
-    "id_token",
-    "ip_address",
-    "refresh_token",
-    "redirect_uri",
-    "state",
-    "token",
-    "username",
-}
-
-_SENSITIVE_URL_RE = re.compile(
-    r"(?i)([?&])(client_id|redirect_uri|state|code|code_challenge|code_verifier|access_token|refresh_token|id_token|ip_address)=([^&#]*)"
-)
-_SENSITIVE_ENCODED_URL_RE = re.compile(
-    r"(?i)(%3[fF]|%26)(client_id|redirect_uri|state|code|code_challenge|code_verifier|access_token|refresh_token|id_token|ip_address)%3[dD]([^%#&]*)"
-)
-
-
-def _is_sensitive_log_key(key: str | None) -> bool:
-    key = (key or "").strip().lower()
-    if not key:
-        return False
-    if key in _SENSITIVE_LOG_KEYS:
-        return True
-    return "token" in key or "secret" in key
-
-
-def _safe_log_value(key: str | None, value: Any, max_len: int = 220) -> str:
-    if value is None:
-        return ""
-    text = str(value)
-    if _is_sensitive_log_key(key):
-        return _LOG_REDACTED
-    return _safe(text, max_len)
-
-
-def _safe_mapping_for_log(values: dict[str, Any]) -> dict[str, Any]:
-    safe: dict[str, Any] = {}
-    for key, value in (values or {}).items():
-        if isinstance(value, (list, tuple)):
-            safe[key] = [_safe_log_value(key, item) for item in value]
-        else:
-            safe[key] = _safe_log_value(key, value)
-    return safe
-
-
-def _safe_url_for_log(url: str | None, max_len: int = 500) -> str:
-    url = (url or "").strip()
-    if not url:
-        return ""
-    try:
-        parsed = urlparse(url)
-        safe_qs = parse_qs(parsed.query, keep_blank_values=True)
-        query = urlencode(_safe_mapping_for_log(safe_qs), doseq=True)
-        fragment = _LOG_REDACTED if parsed.fragment else ""
-        sanitized = urlunparse(
-            (
-                parsed.scheme,
-                parsed.netloc,
-                parsed.path,
-                parsed.params,
-                query,
-                fragment,
-            )
-        )
-        sanitized = _SENSITIVE_URL_RE.sub(r"\1\2=redacted", sanitized)
-        sanitized = _SENSITIVE_ENCODED_URL_RE.sub(r"\1\2%3Dredacted", sanitized)
-        return _safe(sanitized or url, max_len)
-    except Exception:
-        fallback = _SENSITIVE_URL_RE.sub(r"\1\2=redacted", url)
-        fallback = _SENSITIVE_ENCODED_URL_RE.sub(r"\1\2%3Dredacted", fallback)
-        return _safe(fallback, max_len)
-
-
-def _safe_http_request_line_for_log(first_line: str | None, max_len: int = 350) -> str:
-    first_line = (first_line or "").strip()
-    if not first_line:
-        return ""
-    parts = first_line.split(" ")
-    if len(parts) < 2:
-        return _safe(first_line, max_len)
-    method = parts[0]
-    target = _safe_url_for_log(parts[1], max_len=max_len)
-    rest = " ".join(parts[2:]).strip()
-    safe_line = " ".join(part for part in (method, target, rest) if part)
-    return _safe(safe_line, max_len)
-
-
-def _cookie_summary(jar) -> str:
-    try:
-        items: list[str] = []
-        for c in jar:
-            items.append(f"{c.name}@{c.domain}")
-        items = sorted(set(items))
-        if not items:
-            return "(none)"
-        if len(items) > 25:
-            return ", ".join(items[:25]) + f", ...(+{len(items) - 25})"
-        return ", ".join(items)
-    except Exception:
-        return "(unavailable)"
+def _auth_response(response: requests.Response, login_id: str = "") -> dict[str, Any]:
+    """Reject unsuccessful, ambiguous or malformed grants before updating a session."""
+    if not 200 <= response.status_code < 300:
+        return {}
+    payload = response.json()
+    if (
+        not isinstance(payload, dict)
+        or "error" in payload
+        or "error_description" in payload
+    ):
+        return {}
+    for key in (
+        "access_token",
+        "refresh_token",
+        "id_token",
+        "foundation_session_token",
+        "login_id",
+    ):
+        value = payload.get(key)
+        if value is None:
+            continue
+        if (
+            not isinstance(value, str)
+            or not value.isascii()
+            or not value.isprintable()
+            or " " in value
+        ):
+            return {}
+    if login_id and payload.get("login_id", login_id) != login_id:
+        return {}
+    return payload
 
 
 def _cfg_get(key: str, default: Any = None) -> Any:
@@ -343,9 +256,11 @@ def _extract_redirect_params_from_text(text: str) -> dict[str, str]:
     text = (text or "").strip()
     if not text:
         return {}
-    if text.startswith("http://") or text.startswith("https://"):
+    if text.lower().startswith(("http://", "https://")):
         try:
             qs = parse_qs(urlparse(text).query, keep_blank_values=True)
+            if any(len(qs.get(key, ())) > 1 for key in ("code", "state")):
+                return {}
             return {k: (v[0] if v else "").strip() for k, v in qs.items()}
         except Exception:
             return {}
@@ -373,13 +288,21 @@ def _generate_pkce_challenge(verifier: str) -> str:
 class FamilySearchSession:
     """Small context holder the GUI can bind state onto"""
 
-    def __init__(self, *args, **kwargs):
-        self._dbstate = None
-        self._uistate = None
-        self._track = None
-        self._last_person_handle = None
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        """Start without any native tree or active person."""
+        self._dbstate: Any = None
+        self._uistate: Any = None
+        self._track: Any = None
+        self._last_person_handle: PersonHandle | None = None
 
-    def bind_context(self, dbstate=None, uistate=None, track=None, person_handle=None):
+    def bind_context(
+        self,
+        dbstate: Any = None,
+        uistate: Any = None,
+        track: Any = None,
+        person_handle: PersonHandle | None = None,
+    ) -> None:
+        """Keep native context and cached provider data on the same tree."""
         if dbstate is not None:
             self._dbstate = dbstate
             lifecycle.watch_database(dbstate)
@@ -399,18 +322,22 @@ class FamilySearchSession:
 class NullStatusIndicator:
     """status indicator for the core sesh layer"""
 
-    def __init__(self):
+    def __init__(self) -> None:
+        """Initialise the headless connection status."""
         self.state = "DISCONNECTED"
         self.detail = ""
-        self.http = None
+        self.http: int | None = None
 
-    def create_widget(self):
+    def create_widget(self) -> None:
+        """Return no widget in a headless session."""
         return None
 
-    def show_window(self, parent=None):
+    def show_window(self, parent: object = None) -> None:
+        """Leave presentation to GUI sessions."""
         return None
 
-    def set(self, state: str, detail: str = "", http: int | None = None):
+    def set(self, state: str, detail: str = "", http: int | None = None) -> None:
+        """Remember the current connection state."""
         self.state = state
         self.detail = detail or ""
         self.http = http
@@ -428,12 +355,10 @@ class Listener(threading.Thread):
         self.result: dict[str, str] = {}
         self.error: str | None = None
 
-    def run(self):
+    def run(self) -> None:
+        """Accept a bounded callback on the configured loopback path only."""
         try:
-            _dbg(
-                f"Listener starting; bind {self.host}:{self.port} "
-                f"expected_path={self.expected_path!r} timeout={self.timeout_s}s"
-            )
+            _dbg("OAuth listener starting")
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
                 s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 s.bind((self.host, self.port))
@@ -441,38 +366,35 @@ class Listener(threading.Thread):
                 s.settimeout(self.timeout_s)
 
                 try:
-                    conn, addr = s.accept()
+                    conn, _address = s.accept()
                 except socket.timeout:
                     raise TimeoutError(
                         f"Callback not received within {self.timeout_s}s"
                     )
 
-                _dbg(f"Listener accepted connection from {addr}")
                 with conn:
+                    conn.settimeout(min(5, self.timeout_s))
                     raw = conn.recv(8192)
                     text = raw.decode("utf-8", errors="replace")
                     first_line = text.splitlines()[0] if text else ""
-                    _dbg(
-                        "Listener first line: "
-                        f"{_safe_http_request_line_for_log(first_line, 350)}"
-                    )
 
                     parts = first_line.split(" ")
                     req_path = parts[1] if len(parts) >= 2 else ""
                     path_only = req_path.split("?", 1)[0] if req_path else ""
                     query = req_path.split("?", 1)[1] if "?" in req_path else ""
 
-                    if (
-                        self.expected_path
-                        and path_only
-                        and path_only != self.expected_path
-                    ):
-                        _dbg(
-                            f"Listener WARNING: unexpected path {path_only!r} "
-                            f"expected {self.expected_path!r}"
-                        )
-
                     qs = parse_qs(query, keep_blank_values=True)
+                    if (
+                        len(parts) != 3
+                        or parts[0] != "GET"
+                        or path_only != self.expected_path
+                        or any(len(qs.get(key, ())) > 1 for key in ("state", "code"))
+                    ):
+                        self.error = "Invalid OAuth callback"
+                        conn.sendall(
+                            b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n"
+                        )
+                        return
                     self.result = {k: (v[0] if v else "") for k, v in qs.items()}
                     _dbg("Listener received OAuth callback parameters")
 
@@ -505,7 +427,7 @@ ENV_BETA = "beta"
 ENV_PROD = "prod"
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, repr=False)
 class EnvProfile:
 
     env: str
@@ -547,7 +469,7 @@ class Session(requests.Session, FamilySearchSession):
         dbstate: Any = None,
         uistate: Any = None,
         track: Any = None,
-        person_handle: Any = None,
+        person_handle: PersonHandle | None = None,
     ) -> None:
         """Bind native context and invalidate provider caches on tree changes."""
         FamilySearchSession.bind_context(self, dbstate, uistate, track, person_handle)
@@ -666,16 +588,8 @@ class Session(requests.Session, FamilySearchSession):
         self._set_status("DISCONNECTED", "No token yet")
         _LIVE_SESSIONS.add(self)
 
-        app_key_log = (
-            "hidden-by-foundation"
-            if self._using_foundation_middleware()
-            else _mask(self.app_key)
-        )
         _dbg(
-            "Session initialized: "
-            f"env={self._profile.env} auth_provider={self.auth_provider} "
-            f"fs_url={self.fs_url} ident_url={self.ident_url} api_url={self.api_url} "
-            f"app_key={app_key_log} redirect={self.redirect} scope={self.oauth_scope!r}"
+            f"Session initialised: env={self._profile.env} auth_provider={self.auth_provider}"
         )
 
     @classmethod
@@ -812,17 +726,23 @@ class Session(requests.Session, FamilySearchSession):
     def _iterate_ui_events(self) -> None:
         return
 
-    def _get_parent_window(self):
+    def _get_parent_window(self) -> object | None:
+        """Return no parent in a headless session."""
         return None
 
-    def get_status_widget(self):
-        return self.status_indicator.create_widget()
+    def get_status_widget(self) -> object | None:
+        """Use the active session's status indicator."""
+        widget: object | None = self.status_indicator.create_widget()
+        return widget
 
-    def _set_status(self, state: str, detail: str = "", http: int | None = None):
+    def _set_status(
+        self, state: str, detail: str = "", http: int | None = None
+    ) -> None:
+        """Keep status details local to the indicator."""
         self._status_state = state
         self._status_detail = detail or ""
         self._status_http = http
-        _dbg(f"status: {state} detail={_safe(detail, 220)} http={http}")
+        _dbg(f"status: {state} http={http}")
         try:
             self.status_indicator.set(state, detail=detail, http=http)
         except Exception:
@@ -850,8 +770,8 @@ class Session(requests.Session, FamilySearchSession):
                 )
                 text = input("> ").strip()
                 params = _extract_redirect_params_from_text(text)
-                if (
-                    text.startswith("http://") or text.startswith("https://")
+                if text.lower().startswith(
+                    ("http://", "https://")
                 ) and not self._validate_oauth_state(params):
                     return ""
                 if "error" in params or "error_description" in params:
@@ -872,7 +792,8 @@ class Session(requests.Session, FamilySearchSession):
         return self.auth_provider == AUTH_PROVIDER_FOUNDATION
 
     def _foundation_url(self, path: str) -> str:
-        return self._fs_join(self.foundation_base_url, path)
+        """Validate the configured endpoint even when credentials come from the environment."""
+        return self._fs_join(endpoint_identity(self.foundation_base_url), path)
 
     def _foundation_proxy_url(self, path: str) -> str:
         return self._foundation_url("v1/fs/proxy/" + str(path).lstrip("/"))
@@ -921,25 +842,26 @@ class Session(requests.Session, FamilySearchSession):
             headers["authorization"] = "Bearer " + self.foundation_session_token
         return headers
 
-    def _clone_kwargs(self, kwargs: dict[str, Any]) -> dict[str, Any]:
-        cloned = dict(kwargs)
-        headers = cloned.get("headers")
-        if isinstance(headers, dict):
-            cloned["headers"] = dict(headers)
-        return cloned
-
-    def _ensure_api_headers(self, kwargs: dict[str, Any]) -> None:
-        """Apply only the credentials for the configured API route."""
-        headers = kwargs.setdefault("headers", {})
-        if not any(k.lower() == "accept" for k in headers.keys()):
+    def _ensure_api_headers(
+        self, kwargs: dict[str, Any], *, refreshed: bool = False
+    ) -> None:
+        """Apply credentials to a private copy, never to caller-owned headers."""
+        headers = {
+            key: value
+            for key, value in (kwargs.get("headers") or {}).items()
+            if not refreshed or key.lower() != "authorization"
+        }
+        kwargs["headers"] = headers
+        present = {key.lower() for key in headers}
+        if "accept" not in present:
             headers["accept"] = "application/x-fs-v1+json"
         if self._using_foundation_middleware() and self.foundation_access_code:
-            if not any(k.lower() == "x-gramps-access-code" for k in headers.keys()):
+            if "x-gramps-access-code" not in present:
                 headers["x-gramps-access-code"] = self.foundation_access_code
         auth_token = self.access_token
         if self._using_foundation_middleware() and self.foundation_session_token:
             auth_token = self.foundation_session_token
-        if auth_token and not any(k.lower() == "authorization" for k in headers.keys()):
+        if auth_token and "authorization" not in present:
             headers["authorization"] = "Bearer " + auth_token
 
     def _refresh_direct_access_token(self) -> bool:
@@ -961,18 +883,24 @@ class Session(requests.Session, FamilySearchSession):
                 "accept": "application/json",
                 "content-type": "application/x-www-form-urlencoded",
             }
-            r = super().post(url, data=payload, headers=headers, verify=self.verify)
-            data = r.json()
+            r = super().post(
+                url,
+                data=payload,
+                headers=headers,
+                verify=self.verify,
+                timeout=_AUTH_TIMEOUT,
+                allow_redirects=False,
+            )
+            data = _auth_response(r)
             if not self.authentication_current(epoch):
                 return False
-            if r.status_code >= 400 or not isinstance(data, dict):
+            access_token = data.get("access_token")
+            if not access_token:
                 _dbg(f"direct refresh failed HTTP {r.status_code}")
                 return False
-            access_token = (data.get("access_token") or "").strip()
-            if not access_token:
-                return False
             self.access_token = access_token
-            self.refresh_token = (data.get("refresh_token") or refresh_token).strip()
+            self.refresh_token = data.get("refresh_token") or refresh_token
+            self.id_token = data.get("id_token") or self.id_token
             return True
         except Exception as e:
             _dbg(f"direct refresh exception: {type(e).__name__}")
@@ -998,18 +926,17 @@ class Session(requests.Session, FamilySearchSession):
                     include_session=True, include_json=True
                 ),
                 verify=self.verify,
+                timeout=_AUTH_TIMEOUT,
+                allow_redirects=False,
             )
-            data = r.json()
+            data = _auth_response(r, self.foundation_login_id)
             if not self.authentication_current(epoch):
                 return False
-            if r.status_code >= 400 or not isinstance(data, dict):
-                _dbg(f"foundation refresh failed HTTP {r.status_code}")
-                return False
-            session_token = (
-                str(data.get("foundation_session_token") or "").strip()
-                or str(data.get("access_token") or "").strip()
+            session_token = data.get("foundation_session_token") or data.get(
+                "access_token"
             )
             if not session_token:
+                _dbg(f"foundation refresh failed HTTP {r.status_code}")
                 return False
             self.access_token = session_token
             self.foundation_session_token = session_token
@@ -1031,15 +958,23 @@ class Session(requests.Session, FamilySearchSession):
             lifecycle.check_connection(self)
         if website_mutation(request.method or "GET", request.url or ""):
             require_website_writes()
-        if "x-gramps-access-code" in request.headers:
+        if (
+            "x-gramps-access-code" in request.headers
+            or "authorization" in request.headers
+        ):
             kwargs["allow_redirects"] = False
+        if kwargs.get("timeout") is None:
+            kwargs["timeout"] = _API_TIMEOUT
         return super().send(request, **kwargs)
 
-    def _request_with_api_retry(self, method_name: str, url: str, **kwargs):
+    def _request_with_api_retry(
+        self, method_name: str, url: str, **kwargs: Any
+    ) -> requests.Response:
+        """Retry once only after a successful refresh for the same account."""
         epoch = self.authorization_epoch
         previous_identity = self.account_identity
-        method = getattr(super(), method_name)
-        _dbg(f"{method_name.upper()} {url}")
+        method: Callable[..., requests.Response] = getattr(super(), method_name)
+        _dbg(f"API request: {method_name.upper()}")
         response = method(url, **kwargs)
         if response.status_code != 401:
             return response
@@ -1070,61 +1005,80 @@ class Session(requests.Session, FamilySearchSession):
             lifecycle.invalidate()
             return response
 
-        retry_kwargs = self._clone_kwargs(kwargs)
-        headers = retry_kwargs.setdefault("headers", {})
-        if self.access_token:
-            headers["authorization"] = "Bearer " + self.access_token
-        _dbg(f"{method_name.upper()} {url} retry after token refresh")
-        return method(url, **retry_kwargs)
+        self._ensure_api_headers(kwargs, refreshed=True)
+        _dbg(f"API retry after token refresh: {method_name.upper()}")
+        return method(url, **kwargs)
 
-    def _route_api_request(self, method_name: str, url: str, **kwargs):
-        if website_mutation("POST", str(url)):
+    def _route_api_request(
+        self, method_name: str, url: str | bytes, **kwargs: Any
+    ) -> requests.Response:
+        """Route relative API paths without attaching credentials to other origins."""
+        text_url = url.decode("utf-8") if isinstance(url, bytes) else url
+        if website_mutation("POST", text_url):
             lifecycle.check_connection(self)
-        if website_mutation(method_name, str(url)):
+        if website_mutation(method_name, text_url):
             require_website_writes()
-        text_url = str(url)
-        if self._using_foundation_middleware() and text_url.startswith(
-            ("http://", "https://")
-        ):
-            if self._is_proxyable_foundation_url(text_url):
-                url = self._foundation_proxy_absolute_url(text_url)
-                self._ensure_api_headers(kwargs)
-                return self._request_with_api_retry(method_name, url, **kwargs)
-        if not text_url.startswith("http"):
-            if self._using_foundation_middleware():
-                url = self._foundation_proxy_url(text_url)
-            else:
-                url = self._fs_join(self.api_url, text_url)
-            self._ensure_api_headers(kwargs)
-            return self._request_with_api_retry(method_name, url, **kwargs)
-        _dbg(f"{method_name.upper()} {url}")
-        return getattr(super(), method_name)(url, **kwargs)
+        if kwargs.get("timeout") is None:
+            kwargs["timeout"] = _API_TIMEOUT
+        if text_url.lower().startswith(("http://", "https://")):
+            if (
+                not self._using_foundation_middleware()
+                or not self._is_proxyable_foundation_url(text_url)
+            ):
+                _dbg(f"Absolute request: {method_name.upper()}")
+                method: Callable[..., requests.Response] = getattr(super(), method_name)
+                return method(text_url, **kwargs)
+            target = self._foundation_proxy_absolute_url(text_url)
+        elif self._using_foundation_middleware():
+            target = self._foundation_proxy_url(text_url)
+        else:
+            target = self._fs_join(self.api_url, text_url)
+        self._ensure_api_headers(kwargs)
+        return self._request_with_api_retry(method_name, target, **kwargs)
 
-    def get(self, url, **kwargs):
+    def get(self, url: str | bytes, **kwargs: Any) -> requests.Response:
+        """Read a resource through the configured route."""
         return self._route_api_request("get", url, **kwargs)
 
-    def post(self, url, **kwargs):
-        return self._route_api_request("post", url, **kwargs)
+    def post(
+        self, url: str | bytes, data: object = None, json: object = None, **kwargs: Any
+    ) -> requests.Response:
+        """Submit form or JSON data with the native write policy."""
+        return self._route_api_request("post", url, data=data, json=json, **kwargs)
 
-    def head(self, url, **kwargs):
+    def head(self, url: str | bytes, **kwargs: Any) -> requests.Response:
+        """Read resource metadata."""
         return self._route_api_request("head", url, **kwargs)
 
-    def put(self, url, **kwargs):
-        return self._route_api_request("put", url, **kwargs)
+    def put(
+        self, url: str | bytes, data: object = None, **kwargs: Any
+    ) -> requests.Response:
+        """Replace a resource with the native write policy."""
+        return self._route_api_request("put", url, data=data, **kwargs)
 
-    def patch(self, url, **kwargs):
-        return self._route_api_request("patch", url, **kwargs)
+    def patch(
+        self, url: str | bytes, data: object = None, **kwargs: Any
+    ) -> requests.Response:
+        """Update a resource with the native write policy."""
+        return self._route_api_request("patch", url, data=data, **kwargs)
 
-    def delete(self, url, **kwargs):
+    def delete(self, url: str | bytes, **kwargs: Any) -> requests.Response:
+        """Delete a resource with the native write policy."""
         return self._route_api_request("delete", url, **kwargs)
 
     def write_log(self, text: str) -> None:
         _dbg(str(text))
 
-    def get_url(self, url, headers=None, params=None):
+    def get_url(
+        self, url: str, headers: Mapping[str, str] | None = None, params: object = None
+    ) -> requests.Response:
+        """Read a resource for legacy callers."""
         return self.get(url, headers=headers or {}, params=params)
 
-    def post_url(self, url, data=None, headers=None):
+    def post_url(
+        self, url: str, data: object = None, headers: Mapping[str, str] | None = None
+    ) -> requests.Response:
+        """Submit a resource for legacy callers."""
         return self.post(url, data=data, headers=headers or {})
 
     def head_url(
@@ -1151,27 +1105,18 @@ class Session(requests.Session, FamilySearchSession):
     def client_id(self, v: str) -> None:
         self.app_key = (v or "").strip()
 
-    def get_jsonurl(self, url: str, headers: dict | None = None):
+    def get_jsonurl(self, url: str, headers: Mapping[str, str] | None = None) -> object:
         """GET json from an FS endpoint and smooth over the common edge cases."""
         try:
-            r = self.get_url(url, headers=headers)
+            r: object = self.get_url(url, headers=headers)
         except requests.exceptions.RequestException as e:
-            self.write_log(
-                f"WARNING: request failed for {url}: {type(e).__name__}: {e}"
-            )
+            self.write_log(f"API request failed: {type(e).__name__}")
             return None
 
         if r is None or r == "error":
             return r
 
-        if isinstance(r, requests.Response) and self._response_is_empty_json(r):
-            return {}
-
         if not isinstance(r, requests.Response):
-            return None
-
-        if r.status_code == 401:
-            self.write_log(f"WARNING: 401 from {url}")
             return None
 
         if r.status_code == 403:
@@ -1182,18 +1127,16 @@ class Session(requests.Session, FamilySearchSession):
             if msg == "Unable to get ordinances.":
                 return "error"
 
-        if r.status_code >= 400:
-            self.write_log(
-                f"WARNING: HTTP {r.status_code} from {_safe_url_for_log(url)}"
-            )
+        if not 200 <= r.status_code < 300:
+            self.write_log(f"API request failed: HTTP {r.status_code}")
             return None
+        if self._response_is_empty_json(r):
+            return {}
 
         try:
             return r.json()
         except Exception as e:
-            self.write_log(
-                f"WARNING: JSON decode failed from {_safe_url_for_log(url)}: {type(e).__name__}"
-            )
+            self.write_log(f"API JSON decode failed: {type(e).__name__}")
             return None
 
     def _recompute_listener(self) -> None:
@@ -1401,17 +1344,20 @@ class Session(requests.Session, FamilySearchSession):
             and self.foundation_session_token
             and self.foundation_login_id
         ):
-            request = LogoutRequest(
-                self._foundation_url("v1/fs/logout"),
-                payload={
-                    "login_id": self.foundation_login_id,
-                    "env": self._profile.env,
-                },
-                headers=self._foundation_headers(
-                    include_session=True, include_json=True
-                ),
-                verify=self.verify,
-            )
+            try:
+                request = LogoutRequest(
+                    self._foundation_url("v1/fs/logout"),
+                    payload={
+                        "login_id": self.foundation_login_id,
+                        "env": self._profile.env,
+                    },
+                    headers=self._foundation_headers(
+                        include_session=True, include_json=True
+                    ),
+                    verify=self.verify,
+                )
+            except ValidationError:
+                _dbg("Middleware revocation skipped: invalid endpoint")
         self.access_token = None
         self.refresh_token = None
         self.id_token = None
@@ -1483,9 +1429,13 @@ class Session(requests.Session, FamilySearchSession):
             return False
 
     def _print_browser_url(self, url: str) -> None:
+        """Offer the manual fallback only on an interactive terminal."""
         try:
-            print("Open this URL in your browser to continue FamilySearch login:")
-            print(url)
+            if sys.stdout and sys.stdout.isatty():
+                print(
+                    _("Open this URL in your browser to continue FamilySearch login:")
+                )
+                print(url)
         except Exception:
             pass
 
@@ -1505,8 +1455,6 @@ class Session(requests.Session, FamilySearchSession):
 
     def _launch_foundation_login_ui(self, browser_url: str, method: str) -> None:
         method = (method or AUTH_AUTO).strip().lower()
-        if _debug_enabled():
-            self._print_browser_url(browser_url)
         if method == AUTH_WEBKIT and (not win()):
             self._set_status("AWAITING_BROWSER", "Opening embedded login window")
             if self._open_auth_ui(browser_url, capture_code=False):
@@ -1535,11 +1483,13 @@ class Session(requests.Session, FamilySearchSession):
         self, login_id: str, poll_interval: float, timeout_s: int
     ) -> dict[str, Any]:
         epoch = self.authorization_epoch
-        deadline = time.time() + max(1, int(timeout_s or self.listen_timeout))
-        url = self._foundation_url(f"v1/fs/login/status/{login_id}")
+        deadline = time.monotonic() + max(1, int(timeout_s or self.listen_timeout))
+        if not login_id or login_id in (".", ".."):
+            return {}
+        url = self._foundation_url("v1/fs/login/status/" + quote(login_id, safe=""))
         headers = self._foundation_headers()
 
-        while time.time() < deadline:
+        while time.monotonic() < deadline:
             if not self.authentication_current(epoch):
                 return {}
             if self._auth_ui_cancelled:
@@ -1547,7 +1497,13 @@ class Session(requests.Session, FamilySearchSession):
                 return {}
             self._set_status("AWAITING_BROWSER", "Waiting for middleware approval")
             try:
-                r = super().get(url, headers=headers, verify=self.verify)
+                r = super().get(
+                    url,
+                    headers=headers,
+                    verify=self.verify,
+                    timeout=_AUTH_TIMEOUT,
+                    allow_redirects=False,
+                )
             except Exception as e:
                 self._set_status(
                     "ERROR", f"Middleware status failed: {type(e).__name__}"
@@ -1556,7 +1512,7 @@ class Session(requests.Session, FamilySearchSession):
                 return {}
 
             try:
-                data = r.json()
+                data = _auth_response(r, login_id)
             except Exception as e:
                 self._set_status("ERROR", "Middleware returned non-JSON status")
                 _dbg(f"foundation status non-JSON: {type(e).__name__}")
@@ -1565,7 +1521,10 @@ class Session(requests.Session, FamilySearchSession):
             if not self.authentication_current(epoch):
                 return {}
 
-            if r.status_code >= 400:
+            if self._auth_ui_cancelled:
+                self._set_status("DISCONNECTED", _("Login cancelled"))
+                return {}
+            if not 200 <= r.status_code < 300:
                 self._set_status(
                     "ERROR",
                     "Middleware status request failed",
@@ -1573,13 +1532,19 @@ class Session(requests.Session, FamilySearchSession):
                 )
                 return {}
 
-            if not isinstance(data, dict):
+            if not data:
                 self._set_status("ERROR", "Middleware returned invalid status payload")
                 return {}
 
             status = str(data.get("status") or "").strip().lower()
             if status == "approved":
-                return data
+                token = data.get("foundation_session_token") or data.get("access_token")
+                if not token:
+                    self._set_status(
+                        "ERROR", "Middleware approval payload is incomplete"
+                    )
+                    return {}
+                return {"login_id": login_id, "foundation_session_token": token}
             if status == "failed":
                 self._set_status(
                     "ERROR",
@@ -1588,7 +1553,8 @@ class Session(requests.Session, FamilySearchSession):
                 return {}
 
             self._set_status("AWAITING_BROWSER", "Waiting for FamilySearch approval")
-            time.sleep(max(3.0, float(poll_interval or 2.0)))
+            remaining = max(0.0, deadline - time.monotonic())
+            time.sleep(min(remaining, max(3.0, poll_interval)))
             self._iterate_ui_events()
 
         self._set_status("ERROR", "Timed out waiting for middleware approval")
@@ -1620,8 +1586,10 @@ class Session(requests.Session, FamilySearchSession):
                 json={"env": self._profile.env, "username": self.username or ""},
                 headers=self._foundation_headers(include_json=True),
                 verify=self.verify,
+                timeout=_AUTH_TIMEOUT,
+                allow_redirects=False,
             )
-            data = r.json()
+            data = _auth_response(r)
         except Exception as e:
             _dbg(f"foundation start exception: {type(e).__name__}")
             self._set_status(
@@ -1631,16 +1599,27 @@ class Session(requests.Session, FamilySearchSession):
 
         if not self.authentication_current(epoch):
             return ""
-        if r.status_code >= 400 or not isinstance(data, dict):
+        if not data:
             self._set_status(
                 "ERROR", "Middleware login start failed", http=r.status_code
             )
             return ""
 
-        login_id = str(data.get("login_id") or "").strip()
-        browser_url = str(data.get("browser_url") or "").strip()
-        poll_interval = float(data.get("poll_interval") or 2.0)
-        if not login_id or not browser_url:
+        login_id = data.get("login_id")
+        browser_url = data.get("browser_url")
+        try:
+            poll_interval = float(data.get("poll_interval") or 2.0)
+            parsed = urlparse(browser_url if isinstance(browser_url, str) else "")
+            endpoint_identity(f"{parsed.scheme}://{parsed.netloc}")
+        except (TypeError, ValueError, OverflowError, ValidationError):
+            self._set_status("ERROR", _("Invalid middleware login response"))
+            return ""
+        if (
+            not isinstance(login_id, str)
+            or login_id in ("", ".", "..")
+            or not isinstance(browser_url, str)
+            or not math.isfinite(poll_interval)
+        ):
             self._set_status(
                 "ERROR", "Middleware login start returned an incomplete payload"
             )
@@ -1664,12 +1643,14 @@ class Session(requests.Session, FamilySearchSession):
     def _apply_foundation_login_payload(self, data: dict[str, Any]) -> bool:
         if not self.authentication_current():
             return False
-        foundation_session_token = (
-            str(data.get("foundation_session_token") or "").strip()
-            or str(data.get("access_token") or "").strip()
-        )
-        login_id = str(data.get("login_id") or "").strip() or self.foundation_login_id
-        if not foundation_session_token or not login_id:
+        foundation_session_token = data.get("foundation_session_token")
+        login_id = data.get("login_id")
+        if (
+            not isinstance(foundation_session_token, str)
+            or not foundation_session_token
+            or not isinstance(login_id, str)
+            or not login_id
+        ):
             self._set_status("ERROR", "Middleware approval payload is incomplete")
             return False
 
@@ -1699,12 +1680,13 @@ class Session(requests.Session, FamilySearchSession):
             data = self._poll_foundation_login(login_id, poll_interval=1.0, timeout_s=5)
             if not data:
                 return False
-        if login_id and not str(data.get("login_id") or "").strip():
-            data = dict(data)
-            data["login_id"] = login_id
+        if not login_id or data.get("login_id") != login_id:
+            self._foundation_auth_payload = None
+            self._set_status("ERROR", _("Middleware approval is for a different login"))
+            return False
         return self._apply_foundation_login_payload(data)
 
-    def authorize(self, username: str | None = None, *args, **kwargs) -> str:
+    def authorize(self, username: str | None = None, *args: Any, **kwargs: Any) -> str:
         """Pick the active env/method and start oauth"""
         if not self.authentication_current():
             return ""
@@ -1768,11 +1750,18 @@ class Session(requests.Session, FamilySearchSession):
                 "accept": "application/json",
                 "content-type": "application/x-www-form-urlencoded",
             }
-            _dbg(f"POST {url}")
-            r = super().post(url, data=payload, headers=headers, verify=self.verify)
+            _dbg("Exchanging authorisation code")
+            r = super().post(
+                url,
+                data=payload,
+                headers=headers,
+                verify=self.verify,
+                timeout=_AUTH_TIMEOUT,
+                allow_redirects=False,
+            )
 
             try:
-                data = r.json()
+                data = _auth_response(r)
             except Exception as e:
                 self._set_status(
                     "ERROR", "Token endpoint returned non-JSON", http=r.status_code
@@ -1782,7 +1771,7 @@ class Session(requests.Session, FamilySearchSession):
 
             if not self.authentication_current(epoch):
                 return False
-            if isinstance(data, dict) and data.get("access_token"):
+            if data.get("access_token"):
                 self.access_token = data["access_token"]
                 self.refresh_token = data.get("refresh_token")
                 self.id_token = data.get("id_token")
@@ -1853,23 +1842,8 @@ class Session(requests.Session, FamilySearchSession):
         self.listener.start()
 
         self._set_status("AUTHORIZING", "Opening system browser (loopback callback)")
-        try:
-            print("Open this URL in your browser to continue FamilySearch login:")
-            print(auth_url)
-        except Exception:
-            pass
-        opened = False
-        try:
-            opened = bool(webbrowser.open(auth_url, new=1, autoraise=True))
-        except Exception as e:
-            _dbg(f"loopback browser open failed: {type(e).__name__}")
-
-        if not opened:
-            try:
-                print("Open this URL in your browser to continue FamilySearch login:")
-                print(auth_url)
-            except Exception:
-                pass
+        if not self._open_browser_url(auth_url):
+            self._print_browser_url(auth_url)
 
         code = self.listen().strip()
         if code:
@@ -1925,23 +1899,8 @@ class Session(requests.Session, FamilySearchSession):
         """Open the browser and ask the user to paste the code back. (usually for Windows)"""
         epoch = self.authorization_epoch
         self._set_status("AUTHORIZING", "Opening system browser (manual code entry)")
-        try:
-            print("Open this URL in your browser to continue FamilySearch login:")
-            print(auth_url)
-        except Exception:
-            pass
-        opened = False
-        try:
-            opened = bool(webbrowser.open(auth_url, new=1, autoraise=True))
-        except Exception as e:
-            _dbg(f"manual browser open failed: {type(e).__name__}")
-
-        if not opened:
-            try:
-                print("Open this URL in your browser to continue FamilySearch login:")
-                print(auth_url)
-            except Exception:
-                pass
+        if not self._open_browser_url(auth_url):
+            self._print_browser_url(auth_url)
 
         code = self._prompt_for_auth_code(auth_url)
         if not self.authentication_current(epoch):

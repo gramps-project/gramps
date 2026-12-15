@@ -33,7 +33,7 @@ _ = glocale.translation.gettext
 
 class CompareOptions(MenuToolOptions):
     def __init__(self, name, person_id=None, dbstate=None):
-        logger.debug("CompareOptions.__init__(name=%s, person_id=%s)", name, person_id)
+        logger.debug("Initialising comparison options")
         self.db = dbstate.get_database() if dbstate else None
         super().__init__(name, person_id, dbstate)
 
