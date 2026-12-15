@@ -137,6 +137,17 @@ class StartupTest(unittest.TestCase):
         ):
             self.assertFalse(portable._retired(name), name)
 
+    def test_portable_base_restages_only_pinned_licences(self) -> None:
+        """A prior Setup must not pre-empt exclusive writes of reviewed licences."""
+        licences = [portable.EXPAT_LICENSE]
+        licences.extend(package + ".LICENSE" for package in portable.UCRT_PACKAGES)
+        for licence in licences:
+            self.assertTrue(portable._retired(licence), licence)
+            self.assertTrue(portable._retired(licence.swapcase()), licence)
+            self.assertFalse(portable._retired("vendor/" + licence), licence)
+        for name in ("other.LICENSE", "expat-other.LICENSE", "python-legacy.LICENSE"):
+            self.assertFalse(portable._retired(name), name)
+
     def test_incomplete_legacy_binding(self) -> None:
         """Reject missing wrappers, foreign ABIs and incomplete attribution."""
         metadata = "berkeleydb-18.1.21.dist-info/"

@@ -119,6 +119,10 @@ UCRT_PACKAGES = {
 UCRT_DLLS = frozenset(("libexpat-1.dll", "libexpat.dll", "libdb-6.2.dll")) | frozenset(
     name for digest, names in UCRT_PACKAGES.values() for name in names
 )
+RESTAGED_LICENCES = frozenset(
+    name.casefold()
+    for name in (EXPAT_LICENSE, *(package + ".LICENSE" for package in UCRT_PACKAGES))
+)
 PYTHON_PREFIX = PurePosixPath("ucrt64/lib/python3.14")
 PYTHON_EXT = ".cp314-mingw_x86_64_ucrt_gnu.pyd"
 CREDENTIAL_MODULES = {
@@ -148,8 +152,10 @@ RETIRED_MODULES = frozenset(
 
 
 def _retired(name: str) -> bool:
-    """Exclude both importable files and metadata from superseded distributions."""
+    """Exclude replaced modules, metadata and licences restaged from pinned inputs."""
     root = name.partition("/")[0].casefold()
+    if root in RESTAGED_LICENCES:
+        return True
     if root.endswith((".dist-info", ".egg-info")):
         return root.partition("-")[0] in RETIRED_MODULES
     return root.partition(".")[0] in RETIRED_MODULES or root in UCRT_DLLS
