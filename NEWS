@@ -1,4 +1,8 @@
 Desktop edition 7.0.0 — development update, 15 December 2026
+* feat(research): Browse the public Open Archives archive and source-type
+  directories without sending a name. Choose filters and result order before
+  consenting to a search. Review records locally using a filter and explicit
+  previous and next controls without requesting another page.
 * feat(charts): Compare the displayed family with a downloaded GEDCOM.
   Find name matches, review hints or find recorded links without changing
   the starting person. Review each match before saving a private citation.

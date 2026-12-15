@@ -62,6 +62,8 @@ from gramps.gen.utils.recordsearch import (
     GEDCOM_PAGE_SIZE,
     KEYED_METHODS,
     PAGE_SIZE,
+    ArchiveDirectory,
+    ArchiveOptions,
     CatalogueKey,
     FreeBMDIndex,
     GedcomBranch,
@@ -88,7 +90,16 @@ if TYPE_CHECKING:
     from gramps.gui.displaystate import DisplayState
 
 _ = glocale.translation.gettext
-_SearchTask = SearchQuery | WikiRelatives | GedcomSearch | GedcomIndex | str | Path
+_SearchTask = (
+    SearchQuery
+    | ArchiveDirectory
+    | WikiRelatives
+    | GedcomSearch
+    | GedcomIndex
+    | str
+    | Path
+)
+_SearchReply = SearchPage | ArchiveOptions | FreeBMDIndex | None
 _WORKERS = BoundedSemaphore(3)
 _LOCAL_METHODS = ("freebmd", "gedcom")
 _SERVICE_TASKS = {
@@ -378,7 +389,7 @@ def _fetch(
     access: CatalogueKey | None = None,
 ) -> None:
     """Read a single file or service reply without accessing GTK or the tree."""
-    page: SearchPage | FreeBMDIndex | None = None
+    page: _SearchReply = None
     error = ""
     try:
         if token.is_set():
@@ -387,7 +398,7 @@ def _fetch(
             page = FreeBMDIndex.load(query)
         elif isinstance(query, GedcomIndex):
             page = query.load(offset, token)
-        elif isinstance(query, (WikiRelatives, GedcomSearch)):
+        elif isinstance(query, (ArchiveDirectory, WikiRelatives, GedcomSearch)):
             page = query.load(token)
         elif isinstance(query, str):
             page = load_participants(query, token)
@@ -412,7 +423,7 @@ def _fetch(
 def _deliver(
     target: ReferenceType[RecordSearch],
     token: Event,
-    page: SearchPage | FreeBMDIndex | None,
+    page: _SearchReply,
     error: str,
 ) -> bool:
     """Resolve the widget only on the GTK thread."""
@@ -420,6 +431,74 @@ def _deliver(
     if widget is not None and not token.is_set():
         widget.finish(token, page, error)
     return False
+
+
+class ArchiveFilter(Gtk.Box):
+    """Browse a public directory locally; never silently replace a selected filter."""
+
+    def __init__(
+        self,
+        title: str,
+        options: ArchiveOptions,
+        changed: Callable[[Gtk.Widget], None],
+    ) -> None:
+        """Keep the current choice visible even when narrowing the list."""
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+        self.options = options.choices
+        self.title = title
+        self.choice = _combo(title)
+        self.count = _label("")
+        self.count.get_accessible().set_role(Atk.Role.STATUSBAR)
+        self.caption = _label("", True)
+        self.caption.set_mnemonic_widget(self.choice)
+        entry = Gtk.SearchEntry()
+        entry.set_width_chars(12)
+        entry.set_size_request(-1, 44)
+        prompt = _("Filter this list locally")
+        prompt_label = _label(prompt)
+        prompt_label.set_mnemonic_widget(entry)
+        entry.get_accessible().set_name(f"{title} · {prompt}")
+        entry.connect("changed", self.cb_filter)
+        entry.connect("activate", self.cb_focus)
+        self.signal = self.choice.connect("changed", self.cb_selected, changed)
+        self.pack_start(self.caption, False, False, 0)
+        self.pack_start(prompt_label, False, False, 0)
+        self.pack_start(entry, False, False, 0)
+        self.pack_start(self.choice, False, False, 0)
+        self.pack_start(self.count, False, False, 0)
+        self.cb_filter(entry)
+        self.caption.set_text(title)
+
+    def cb_focus(self, entry: Gtk.SearchEntry) -> None:
+        """Move to the list without submitting any data."""
+        self.choice.grab_focus()
+
+    def cb_selected(
+        self, choice: Gtk.ComboBoxText, changed: Callable[[Gtk.Widget], None]
+    ) -> None:
+        """Expose the entire label and withdraw consent on an actual selection."""
+        self.caption.set_text(choice.get_active_text() or self.title)
+        changed(self)
+
+    def cb_filter(self, entry: Gtk.SearchEntry) -> None:
+        """Keep the active identifier and the unrestricted option available."""
+        current = self.choice.get_active_id() or ""
+        terms = entry.get_text().casefold().split()
+        count = 0
+        with self.choice.handler_block(self.signal):
+            self.choice.remove_all()
+            self.choice.append("", self.title)
+            for code, label in self.options:
+                matches = all(term in label.casefold() for term in terms)
+                if matches or code == current:
+                    self.choice.append(code, label)
+                if matches:
+                    count += 1
+            self.choice.set_active_id(current)
+        self.count.set_text(
+            _("Matching options: %(count)d of %(total)d")
+            % {"count": count, "total": len(self.options)}
+        )
 
 
 class BranchFile(Gtk.Box):
@@ -572,6 +651,7 @@ class RecordSearch(Gtk.Box):
         """Build a local-only initial view; no requests on launch or navigation."""
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         self.set_border_width(12)
+        self.get_style_context().add_class("gramps-record-search")
         self.dbstate, self.uistate = dbstate, uistate
         self.target = (dbstate.db, person) if person else None
         self.on_decision = on_decision
@@ -609,6 +689,9 @@ class RecordSearch(Gtk.Box):
         self.pack_start(self.fields, False, False, 0)
         self.entries: dict[str, Gtk.Entry] = {}
         self.search_index: Gtk.ComboBoxText | None = None
+        self.archive_filters: dict[ArchiveDirectory, ArchiveFilter] = {}
+        self.directory_buttons: dict[ArchiveDirectory, Gtk.Button] = {}
+        self.archive_order: Gtk.ComboBoxText | None = None
         self.key_field: tuple[str, Gtk.Entry] | None = None
         self.access_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.pack_start(self.access_box, False, False, 0)
@@ -712,7 +795,9 @@ class RecordSearch(Gtk.Box):
                 for entry in self.entries.values():
                     entry.set_text("")
             self.invalidate("")
-        elif self.selected:
+        elif self.selected or (
+            self.archive_order is not None and self.token is not None
+        ):
             self.invalidate("")
 
     def clear_key(self) -> None:
@@ -787,6 +872,9 @@ class RecordSearch(Gtk.Box):
         self.close_chooser()
         self.clear_key()
         self.key_field = None
+        self.archive_filters.clear()
+        self.directory_buttons.clear()
+        self.archive_order = None
         _clear(self.access_box)
         self.invalidate("")
         self.search_index = None
@@ -909,6 +997,7 @@ class RecordSearch(Gtk.Box):
                 "publication": _("Numeric publication ID"),
             }
         elif method == "archives":
+            self.show_archive_filters()
             names.update(
                 {
                     "event_place": _("Event place (optional)"),
@@ -992,6 +1081,102 @@ class RecordSearch(Gtk.Box):
             )
         self.consent_text.set_text(prompt)
         self.consent.get_accessible().set_name(prompt)
+
+    def show_archive_filters(self) -> None:
+        """Offer separate, explicit directory requests and a local order selector."""
+        self.access_box.pack_start(
+            _label(_("Browse public lists · no name or tree details sent"), True),
+            False,
+            False,
+            0,
+        )
+        controls = _actions()
+        for title, directory in (
+            (_("Load archives"), ArchiveDirectory.ARCHIVES),
+            (_("Load source types"), ArchiveDirectory.SOURCES),
+        ):
+            control = _button(title, self.cb_directory, directory)
+            self.directory_buttons[directory] = control
+            controls.add(control)
+        self.archive_order = _combo(_("Order Open Archives results by"))
+        for code, title in (
+            ("", _("Default order")),
+            ("1", _("Surname · A to Z")),
+            ("2", _("Surname · Z to A")),
+            ("3", _("Given name · A to Z")),
+            ("4", _("Given name · Z to A")),
+            ("5", _("Event · earliest first")),
+            ("6", _("Event · latest first")),
+        ):
+            self.archive_order.append(code, title)
+        self.archive_order.set_active(0)
+        self.archive_order.connect("changed", self.cb_edit)
+        controls.add(self.archive_order)
+        self.access_box.pack_start(controls, False, False, 0)
+        self.directory_choices = _actions()
+        self.access_box.pack_start(self.directory_choices, False, False, 0)
+        self.access_box.show_all()
+
+    def cb_directory(self, button: Gtk.Button, directory: ArchiveDirectory) -> None:
+        """Request public metadata only, without capturing a local person or key."""
+        if (
+            self.closed
+            or self.method.get_active_id() != "archives"
+            or not button.is_ancestor(self.access_box)
+        ):
+            return
+        if directory in self.archive_filters:
+            self.archive_filters[directory].choice.grab_focus()
+            return
+        if self.token is not None:
+            self.status.set_text(_("Wait for the current request or cancel it first."))
+            return
+        if not _WORKERS.acquire(blocking=False):
+            self.status.set_text(
+                _("A previous search is still finishing. Try again shortly.")
+            )
+            return
+        try:
+            self.invalidate("")
+            self.context = self.scope()
+        except Exception:
+            _WORKERS.release()
+            self.status.set_text(_("The selection changed. Reopen the search."))
+            return
+        self.start_loading(directory)
+
+    def show_directory(self, options: ArchiveOptions) -> None:
+        """Add only a validated, non-empty list to the current service."""
+        if not options.choices:
+            self.status.set_text(
+                _("Open Archives returned an empty list. Try again later.")
+            )
+            return
+        title = (
+            _("Any archive")
+            if options.directory is ArchiveDirectory.ARCHIVES
+            else _("Any source type")
+        )
+        control = ArchiveFilter(title, options, self.cb_edit)
+        self.archive_filters[options.directory] = control
+        button = self.directory_buttons[options.directory]
+        button.set_label(
+            _("Choose archive")
+            if options.directory is ArchiveDirectory.ARCHIVES
+            else _("Choose source type")
+        )
+        _wrap_action(button)
+        self.directory_choices.add(control)
+        self.directory_choices.show_all()
+        self.status.set_text(
+            _("List loaded. Choose a filter before submitting the search.")
+        )
+        control.choice.grab_focus()
+
+    def archive_value(self, directory: ArchiveDirectory) -> str:
+        """Only pass the selected provider value, never the local filter text."""
+        control = self.archive_filters.get(directory)
+        return (control.choice.get_active_id() or "") if control else ""
 
     def cb_clear(self, button: Gtk.Button) -> None:
         """Remove search fields, consent and all provider content."""
@@ -1270,6 +1455,11 @@ class RecordSearch(Gtk.Box):
                 self.method.get_active_id(),
                 cursor=self.cursors.get(offset, ""),
                 index=self.search_index.get_active_id() if self.search_index else "",
+                archive_code=self.archive_value(ArchiveDirectory.ARCHIVES),
+                source_type=self.archive_value(ArchiveDirectory.SOURCES),
+                archive_sort=(
+                    self.archive_order.get_active_id() if self.archive_order else ""
+                ),
                 **{
                     key: entry.get_text().strip() for key, entry in self.entries.items()
                 },
@@ -1366,7 +1556,9 @@ class RecordSearch(Gtk.Box):
         self.all_results.hide()
         self.search.set_sensitive(False)
         self.cancel.set_sensitive(True)
-        if isinstance(query, (GedcomSearch, GedcomIndex)):
+        if isinstance(query, ArchiveDirectory):
+            self.status.set_text(_("Loading a public list from Open Archives…"))
+        elif isinstance(query, (GedcomSearch, GedcomIndex)):
             self.status.set_text(_("Comparing names in the local GEDCOM…"))
         elif isinstance(query, Path):
             self.status.set_text(_("Reading index locally…"))
@@ -1410,14 +1602,16 @@ class RecordSearch(Gtk.Box):
         )
         return False
 
-    def finish(
-        self, token: Event, page: SearchPage | FreeBMDIndex | None, error: str
-    ) -> None:
+    def finish(self, token: Event, page: _SearchReply, error: str) -> None:
         """Receive one still-current result from the worker."""
         if token is not self.token or token.is_set() or not self.current():
             return
         self.token = None
         self.cancel.set_sensitive(False)
+        if isinstance(page, ArchiveOptions):
+            self.show_directory(page)
+            self.search.set_sensitive(self.consent.get_active())
+            return
         if isinstance(page, FreeBMDIndex):
             self.show_columns(page)
             return
@@ -1556,18 +1750,7 @@ class RecordSearch(Gtk.Box):
         self.status.set_text(message)
         self.all_results.set_visible(bool(local and page.hits))
         if self.rows:
-            choice = _combo(choice_title)
-            selected = 0
-            for index, (hit, result, state) in enumerate(self.rows):
-                name = " · ".join(dict.fromkeys((*hit.record.names, hit.title)))
-                if hit.record.provider == "Geni":
-                    name = f"{name} · {hit.record.identifier}"
-                choice.append_text("%d. %s" % (index + 1, name))
-                if hit.record.identifier == self.selection:
-                    selected = index
-            choice.connect("changed", self.cb_result)
-            self.results.pack_start(choice, False, False, 0)
-            choice.set_active(selected)
+            self.show_result_browser(choice_title)
         if self.listing:
             self.results.show_all()
             return
@@ -1581,10 +1764,112 @@ class RecordSearch(Gtk.Box):
         self.results.pack_start(pages, False, False, 0)
         self.results.show_all()
 
+    def show_result_browser(self, title: str) -> None:
+        """Browse a screened page without changing the provider query or page."""
+        browser = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        browser.get_style_context().add_class("gramps-result-browser")
+        self.results.pack_start(browser, False, False, 0)
+        position = _label("", True)
+        position.get_accessible().set_role(Atk.Role.STATUSBAR)
+        browser.pack_start(position, False, False, 0)
+        choice = _combo(title)
+        search = Gtk.SearchEntry()
+        search.set_width_chars(12)
+        search.set_size_request(-1, 44)
+        search.get_accessible().set_name(_("Filter results on this page locally"))
+        search.set_tooltip_text(
+            _(
+                "Find names, dates, places, references or decisions. Filtering clears the comparison. Nothing is sent."
+            )
+        )
+        prompt = _label(_("Filter this page locally"))
+        prompt.set_mnemonic_widget(search)
+        controls = _actions()
+        controls.set_max_children_per_line(2)
+        previous = _button(_("Previous result"), self.cb_step_result, choice, -1)
+        following = _button(_("Next result"), self.cb_step_result, choice, 1)
+        controls.add(previous)
+        controls.add(following)
+        if len(self.rows) == 1:
+            controls.set_no_show_all(True)
+            search.set_no_show_all(True)
+            prompt.set_no_show_all(True)
+        browser.pack_start(prompt, False, False, 0)
+        browser.pack_start(search, False, False, 0)
+        browser.pack_start(choice, False, False, 0)
+        browser.pack_start(controls, False, False, 0)
+        labels = []
+        for number, (hit, assessment, state) in enumerate(self.rows, 1):
+            name = " · ".join(dict.fromkeys((*hit.record.names, hit.title)))
+            if hit.record.provider == "Geni":
+                name = f"{name} · {hit.record.identifier}"
+            terms = [name, hit.locator, *(fact.value for fact in hit.record.facts)]
+            if self.review:
+                terms.extend((LABELS[assessment["outcome"]], _DECISIONS.get(state, "")))
+            labels.append((f"{number}. {name}", " ".join(terms).casefold()))
+
+        def cb_position(combo: Gtk.ComboBoxText) -> None:
+            """Announce the list position separately from the stable result number."""
+            index = combo.get_active()
+            count = len(combo.get_model())
+            previous.set_sensitive(index > 0)
+            following.set_sensitive(0 <= index < count - 1)
+            combo.set_sensitive(index >= 0)
+            combo.set_tooltip_text(combo.get_active_text())
+            if index < 0:
+                position.set_text(
+                    _("No matches on this page. Clear the filter to see all results.")
+                )
+            else:
+                position.set_text(
+                    _("%(title)s · %(current)d of %(total)d")
+                    % {"title": title, "current": index + 1, "total": count}
+                )
+
+        def cb_narrow(entry: Gtk.SearchEntry) -> None:
+            """Withdraw old actions before applying a local visibility change."""
+            if not choice.is_ancestor(self.results):
+                return
+            self.clear_comparison()
+            _clear(self.detail)
+            selected = self.selection
+            self.selection = ""
+            terms = entry.get_text().casefold().split()
+            with choice.handler_block(handler):
+                choice.remove_all()
+                active = 0
+                for index, (label, values) in enumerate(labels):
+                    if all(term in values for term in terms):
+                        if self.rows[index][0].record.identifier == selected:
+                            active = len(choice.get_model())
+                        choice.append(str(index), label)
+            if len(choice.get_model()):
+                choice.set_active(active)
+            else:
+                cb_position(choice)
+
+        choice.connect("changed", cb_position)
+        handler = choice.connect("changed", self.cb_result)
+        search.connect("changed", cb_narrow)
+        search.connect("activate", self.cb_step_result, choice, 1)
+        cb_narrow(search)
+
+    def cb_step_result(
+        self, widget: Gtk.Widget, choice: Gtk.ComboBoxText, step: int
+    ) -> None:
+        """Never issue another page request when stepping past a boundary."""
+        if choice.is_ancestor(self.results):
+            target = choice.get_active() + step
+            if 0 <= target < len(choice.get_model()):
+                choice.set_active(target)
+
     def cb_result(self, combo: Gtk.ComboBoxText) -> None:
         """Show the original description and the local comparison as distinct columns."""
-        index = combo.get_active()
-        if not 0 <= index < len(self.rows) or not self.current():
+        key = combo.get_active_id()
+        if not combo.is_ancestor(self.results) or not key or not key.isdecimal():
+            return
+        index = int(key)
+        if index >= len(self.rows) or not self.current():
             return
         _clear(self.detail)
         hit, result, state = self.rows[index]

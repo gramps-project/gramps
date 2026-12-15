@@ -58,6 +58,7 @@ from gramps.gen.lib import (
 )
 from gramps.gen.utils.hints import HintFact, HintHistory, HintRecord
 from gramps.gen.utils.recordsearch import (
+    ArchiveDirectory,
     FreeBMDIndex,
     GedcomSearch,
     SearchPage,
@@ -316,6 +317,90 @@ class CatalogueTest(unittest.TestCase):
         self.panel.method.set_active_id("transcriptions")
         self.assertEqual(set(self.panel.entries), {"terms"})
         self.assertFalse(self.panel.entries["terms"].get_text())
+
+    def test_public_directories_do_not_send_or_inherit_person_fields(self) -> None:
+        """Load both lists separately, filter locally and consent to one search."""
+        self.panel.method.set_active_id("archives")
+        self.panel.entries["terms"].set_text("Searchonly Fictionalzz")
+        with (
+            patch("gramps.gen.utils.recordsearch._request_json") as metadata,
+            patch(
+                "gramps.gui.recordsearch.search_records", return_value=self.page
+            ) as search,
+        ):
+            for directory, caption, row, code in (
+                (
+                    ArchiveDirectory.ARCHIVES,
+                    "Load archives",
+                    {"archive_code": "zz", "name": "Imaginary"},
+                    "zz",
+                ),
+                (
+                    ArchiveDirectory.SOURCES,
+                    "Load source types",
+                    {"sourcetype": "Register", "sourcetypeenglish": "Examples"},
+                    "Register",
+                ),
+            ):
+                self.panel.consent.set_active(True)
+                metadata.return_value = [row]
+                load_button = action(self.panel, caption)
+                load_button.clicked()
+                self.wait()
+                self.assertFalse(self.panel.consent.get_active())
+                self.assertEqual(metadata.call_args.args[:2], (directory.value, []))
+                control = self.panel.archive_filters[directory]
+                self.panel.consent.set_active(True)
+                self.assertTrue(control.choice.set_active_id(code))
+                self.assertFalse(self.panel.consent.get_active())
+                local = next(
+                    child
+                    for child in descendants(control)
+                    if isinstance(child, Gtk.SearchEntry)
+                )
+                local.set_text("not in this directory")
+                self.assertEqual(control.choice.get_active_id(), code)
+                load_button.clicked()
+            self.assertEqual(metadata.call_count, 2)
+            self.panel.consent.set_active(True)
+            if self.panel.archive_order is None:
+                self.fail("Open Archives did not offer result ordering")
+            self.panel.archive_order.set_active_id("5")
+            self.assertFalse(self.panel.consent.get_active())
+            search.assert_not_called()
+            self.panel.consent.set_active(True)
+            self.panel.search.clicked()
+            self.wait()
+            search.assert_called_once()
+            self.assertEqual(
+                search.call_args.args[0],
+                SearchQuery(
+                    "archives",
+                    "Searchonly Fictionalzz",
+                    archive_code="zz",
+                    source_type="Register",
+                    archive_sort="5",
+                ),
+            )
+            self.panel.method.set_active_id("match")
+            self.assertFalse(self.panel.archive_filters)
+            self.assertIsNone(self.panel.archive_order)
+
+    def test_directory_cancel_and_late_reply_after_service_switch(self) -> None:
+        """A late directory must not populate the next service or enable search."""
+        self.panel.method.set_active_id("archives")
+        with patch("gramps.gen.utils.recordsearch._request_json", return_value=[]):
+            action(self.panel, "Load archives").clicked()
+            token = self.panel.token
+            if token is None:
+                self.fail("Directory request did not start")
+            self.panel.cancel.clicked()
+            self.assertTrue(token.is_set())
+            self.panel.method.set_active_id("wiki")
+            self.panel.finish(token, ArchiveDirectory.ARCHIVES.load(Event()), "")
+            self.assertFalse(
+                self.panel.archive_filters or self.panel.search.get_sensitive()
+            )
 
     def test_record_lookup_has_one_consent_and_no_repeat_request(self) -> None:
         """Open an exact document from Services and compare individual roles."""
@@ -602,6 +687,43 @@ class CatalogueTest(unittest.TestCase):
             for child in descendants(self.panel.results)
             if isinstance(child, Gtk.ComboBoxText)
         )
+
+    def test_result_navigation_and_filter_keep_the_original_identity(self) -> None:
+        """No network, hidden citation actions or renumbering when filtering a page."""
+        choice = self.comparison_page()
+        with patch("gramps.gui.recordsearch.search_records") as request:
+            previous = action(self.panel.results, "Previous result")
+            following = action(self.panel.results, "Next result")
+            self.assertFalse(previous.get_sensitive())
+            following.clicked()
+            self.assertEqual(
+                self.panel.selection, self.panel.rows[1][0].record.identifier
+            )
+            previous.clicked()
+            action(self.panel, "Select for comparison").clicked()
+            entry = next(
+                child
+                for child in descendants(self.panel.results)
+                if isinstance(child, Gtk.SearchEntry)
+            )
+            entry.set_text("item-4")
+            self.assertFalse(self.panel.selected)
+            self.assertEqual(choice.get_active(), 0)
+            self.assertEqual(
+                self.panel.selection, self.panel.rows[3][0].record.identifier
+            )
+            self.assertFalse(previous.get_sensitive() or following.get_sensitive())
+            action(self.panel, "Select for comparison").clicked()
+            self.assertEqual(
+                self.panel.selected, {self.panel.rows[3][0].record.identifier}
+            )
+            entry.set_text("not a result")
+            self.assertFalse(self.panel.selection or self.panel.selected)
+            self.assertFalse(choice.get_sensitive() or self.panel.detail.get_children())
+            entry.set_text("")
+            self.assertTrue(choice.get_sensitive() and following.get_sensitive())
+            self.assertEqual(choice.get_active(), 0)
+            request.assert_not_called()
 
     def test_compare_only_reviewed_results_in_one_transaction(self) -> None:
         """Changing the selection withdraws approval; no extra request is needed."""

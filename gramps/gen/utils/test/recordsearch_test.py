@@ -52,6 +52,7 @@ from gramps.gen.utils.familyecho import EchoPreview, request_view
 from gramps.gen.utils import recordsearch
 from gramps.gen.utils.hints import HintHistory, HintSettings, assess_hint
 from gramps.gen.utils.recordsearch import (
+    ArchiveDirectory,
     CatalogueKey,
     FreeBMDIndex,
     GedcomBranch,
@@ -1832,6 +1833,9 @@ class RecordContractTest(unittest.TestCase):
             event_place=" East Fictionalzz ",
             birth_place="West Fictionalzz",
             record_role="Bride",
+            archive_code="zz-1",
+            source_type="Imaginary register",
+            archive_sort="5",
         )
         self.assertEqual(
             query.parameters(10),
@@ -1840,6 +1844,9 @@ class RecordContractTest(unittest.TestCase):
                 "eventplace": "East Fictionalzz",
                 "birthplace": "West Fictionalzz",
                 "relationtype": "Bride",
+                "archive_code": "zz-1",
+                "sourcetype": "Imaginary register",
+                "sort": "5",
                 "start": "10",
                 "lang": "en",
                 "number_show": "10",
@@ -1850,6 +1857,78 @@ class RecordContractTest(unittest.TestCase):
                 SearchQuery(method, "Fictionalzz", event_place="Private").parameters()
         with self.assertRaises(ValidationError):
             SearchQuery("archives", "Fictionalzz", record_role="Bride\n").parameters()
+        for name, value in (
+            ("archive_sort", "7"),
+            ("archive_code", "zz&sort=1"),
+            ("source_type", "test\ruser"),
+        ):
+            with self.subTest(field=name), self.assertRaises(ValidationError):
+                replace(query, **{name: value}).parameters()
+        for name in ("archive_sort", "archive_code", "source_type"):
+            with self.subTest(field=name), self.assertRaises(ValidationError):
+                SearchQuery(
+                    "wiki_id", "Fictionalzz-1", **{name: getattr(query, name)}
+                ).parameters()
+
+    def test_archive_directory_transport_and_identity(self) -> None:
+        """Directory traffic carries no query, secret, profile or provider link."""
+        for directory, path, row, expected in (
+            (
+                ArchiveDirectory.ARCHIVES,
+                "archives",
+                {
+                    "archive_code": "zz",
+                    "name": "Test",
+                    "search": "https://example.invalid/",
+                },
+                ("zz", "Test · zz"),
+            ),
+            (
+                ArchiveDirectory.SOURCES,
+                "sources",
+                {"sourcetype": "Testcode", "sourcetypeenglish": "Fictional book"},
+                ("Testcode", "Fictional book · Testcode"),
+            ),
+        ):
+            with (
+                self.subTest(directory=directory),
+                patch.dict(recordsearch._NEXT, {}, clear=True),
+                patch.object(recordsearch, "build_opener") as builder,
+            ):
+                response = builder.return_value.open.return_value.__enter__.return_value
+                response.status = 200
+                response.getheader.return_value = "identity"
+                response.read1.side_effect = [json.dumps([row]).encode(), b""]
+                options = directory.load(Event())
+                self.assertEqual(options.directory, directory)
+                self.assertEqual(options.choices, (expected,))
+                builder.return_value.open.assert_called_once()
+                request = builder.return_value.open.call_args.args[0]
+                self.assertEqual(
+                    request.full_url,
+                    f"https://api.openarchieven.nl/1.1/stats/{path}.json",
+                )
+                self.assertIsNone(request.data)
+                self.assertFalse(request.has_header("Authorization"))
+
+    def test_archive_directory_rejects_ambiguous_options(self) -> None:
+        """An error, duplicated code or bad row is not an empty or partial list."""
+        good = {"archive_code": "zz", "name": "Example"}
+        for data in (
+            {"error_code": 401},
+            [good, "string"],
+            [good, dict(good, name="Different")],
+            [dict(good, archive_code="zz/other")],
+            [dict(good, name="a\nname")],
+            [good] * 2001,
+        ):
+            with (
+                patch.object(recordsearch, "_request_json", return_value=data),
+                self.assertRaises(ValidationError),
+            ):
+                ArchiveDirectory.ARCHIVES.load(Event())
+        with patch.object(recordsearch, "_request_json", return_value=[]):
+            self.assertEqual(ArchiveDirectory.SOURCES.load(Event()).choices, ())
 
     def test_archives_filter_metadata_without_inventing_personal_facts(self) -> None:
         """Respect collection filters, partner credit and immutable host boundaries."""

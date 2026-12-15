@@ -406,6 +406,19 @@ assistant.gramps-managed-window .sidebar label.highlight {
 .gramps-person-portrait { border-radius: 5px; background-color: mix(@workspace_background, @workspace_surface, 0.5); }
 .gramps-person-card { padding: 16px; border-color: alpha(@workspace_text, 0.18); border-radius: 12px; background-color: @workspace_surface; }
 .gramps-research-desk { background-color: @workspace_background; }
+.gramps-result-browser {
+  background-color: mix(@workspace_surface, @workspace_accent, 0.05);
+  border: 1px solid alpha(@workspace_text, 0.3);
+  border-radius: 10px;
+  padding: 10px;
+}
+.gramps-result-browser .gramps-person-section { color: @workspace_text; }
+.gramps-record-search button.link label { color: @workspace_accent; }
+.gramps-record-search entry.search image { color: @workspace_text; }
+.gramps-result-browser button:focus, .gramps-result-browser entry:focus {
+  outline: 2px solid @workspace_accent;
+  outline-offset: 1px;
+}
 .gramps-desk-heading { padding: 16px 22px; background-color: @workspace_accent; color: @workspace_selected_text; border-radius: 14px; }
 .gramps-research-desk flowboxchild { padding: 0; }
 .gramps-research-desk notebook > header tab { padding: 9px 12px; }

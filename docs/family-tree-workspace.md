@@ -54,6 +54,24 @@ Use **Edit all person details** for surnames, alternative names, attributes,
 events and other details. **Sources** opens the sources and citations already
 attached to the person, family or recorded events.
 
+## Review a page of records
+
+Choose **Records** and select **Open Archives · name search**. **Load archives**
+and **Load source types** each request one public list without sending the name
+you entered. Type part of a name or code in **Filter this list locally**, then
+choose an option. Narrowing the list does not remove an existing selection.
+Choose **Any archive** or **Any source type** to remove that restriction. The
+order menu sorts results by surname, given name or event date at the provider.
+Check the selected fields before permitting the search. A list failure does
+not mean that the archive holds no records.
+
+On a page with several results, type words from a name, place, date, listing,
+reference or review decision in **Filter this page locally**. **Previous result**
+and **Next result** stay within the page. The position counts visible items;
+the number on each result still identifies its original row. Clear the field
+to see the page again. Filtering clears pending citation selections and approvals,
+not saved citations. A new page may require another provider request.
+
 **Leads** separates local research planning from FamilySearch discovery.
 Sign in and enable the FamilySearch integration to search. Enter the search
 terms you choose to send, or enter a known provider ID. Select a candidate for

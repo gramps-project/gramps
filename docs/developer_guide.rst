@@ -474,6 +474,17 @@ desktop does not keep a disk cache of searches. Service operators may log
 queries. Never send restricted or private records to a public catalogue.
 
 * ``archives``: `Open Archives name search <https://www.openarchieven.nl/api/docs/records/search.php>`__.
+  The optional `archive list <https://www.openarchieven.nl/api/docs/stats/archives.php>`__
+  and `source types <https://www.openarchieven.nl/api/docs/stats/sources.php>`__
+  use separate, user-initiated v1.1 JSON GETs with no query, credentials or
+  person context. Never follow returned links. Reject malformed arrays, more
+  than 2,000 rows, ambiguous codes and duplicate JSON fields. An empty list
+  is not a negative record search. Keep options in the panel only. For an
+  authorised name search, send ``archive_code`` and the original ``sourcetype``
+  rather than a translated label. Optional ``sort`` values 1–6 are provider
+  ordering, not match scores. A filter or sort selection withdraws consent;
+  narrowing the list locally preserves its selected code. Do not retry
+  automatically. Ignore cancelled replies and retire the list on service change.
   Retain participant roles. ``match`` uses `name and birth year <https://www.openarchieven.nl/api/docs/records/match.php>`__
   without pagination; the provider's query echo is not an independent claim.
 * ``archive_record``: the `record detail endpoint <https://www.openarchieven.nl/api/docs/records/show.php>`__

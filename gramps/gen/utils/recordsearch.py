@@ -30,6 +30,7 @@ import csv
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from email.utils import parsedate_to_datetime
+from enum import Enum
 from hashlib import sha256
 from http.client import HTTPException, HTTPResponse
 from io import StringIO
@@ -126,6 +127,8 @@ _CURSORS = {
 _LOCK = Lock()
 _NEXT: dict[str, float] = {}
 _ARCHIVE_KEY = re.compile(r"([A-Za-z0-9_-]{1,64}):([A-Za-z0-9_-]{1,256})")
+_ARCHIVE_CODE = re.compile(r"[A-Za-z0-9_-]{1,64}")
+_ARCHIVE_SORT = ("", "1", "2", "3", "4", "5", "6")
 _ARCHIVE_URL = re.compile(
     r"https://www\.openarchieven\.nl/" + _ARCHIVE_KEY.pattern + r"(?:/en)?"
 )
@@ -193,6 +196,9 @@ class SearchQuery:
     birth_place: str = ""
     record_role: str = ""
     publication: str = ""
+    archive_code: str = ""
+    source_type: str = ""
+    archive_sort: str = ""
 
     def parameters(self, offset: int = 0) -> dict[str, str]:
         """Validate the chosen contract and reject hidden or unrelated fields."""
@@ -200,6 +206,9 @@ class SearchQuery:
             "eventplace": self.event_place,
             "birthplace": self.birth_place,
             "relationtype": self.record_role,
+            "archive_code": self.archive_code,
+            "sourcetype": self.source_type,
+            "sort": self.archive_sort,
         }
         if (
             self.method not in _ENDPOINTS
@@ -219,6 +228,9 @@ class SearchQuery:
                 )
             )
             or (self.method != "archives" and any(archive_filters.values()))
+            or (self.archive_code and not _ARCHIVE_CODE.fullmatch(self.archive_code))
+            or self.archive_sort not in _ARCHIVE_SORT
+            or (self.source_type and not self.source_type.strip())
             or (self.method not in _PUBLICATION_PATHS and self.publication)
             or (self.method != "wiki" and (self.surname or self.death))
             or (self.method not in ("match", "wiki") and self.birth)
@@ -495,6 +507,48 @@ def _number(value: object) -> int:
     if type(value) is not int or not 0 <= value < 2**63:
         raise ValueError
     return value
+
+
+class ArchiveDirectory(Enum):
+    """Fixed, anonymous Open Archives v1.1 catalogue requests, never person searches."""
+
+    ARCHIVES = "https://api.openarchieven.nl/1.1/stats/archives.json"
+    SOURCES = "https://api.openarchieven.nl/1.1/stats/sources.json"
+
+    def load(self, cancelled: Event) -> ArchiveOptions:
+        """Return validated filter values without following website or search links."""
+        payload = _request_json(self.value, [], cancelled)
+        choices: dict[str, str] = {}
+        try:
+            if not isinstance(payload, list) or len(payload) > 2000:
+                raise ValueError
+            for row in payload:
+                if not isinstance(row, dict):
+                    raise ValueError
+                if self is ArchiveDirectory.ARCHIVES:
+                    code = _text(row.get("archive_code"), 64)
+                    label = _text(row.get("name"))
+                    if not _ARCHIVE_CODE.fullmatch(code) or not label:
+                        raise ValueError
+                else:
+                    code = _text(row.get("sourcetype"), 150)
+                    label = _text(row.get("sourcetypeenglish")) or code
+                if not code or code in choices:
+                    raise ValueError
+                choices[code] = label if code == label else f"{label} · {code}"
+        except ValueError:
+            raise ValidationError(_INVALID) from None
+        return ArchiveOptions(
+            self, tuple(sorted(choices.items(), key=lambda pair: pair[1].casefold()))
+        )
+
+
+@dataclass(frozen=True)
+class ArchiveOptions:
+    """Keep provider identifiers separate from human-readable directory labels."""
+
+    directory: ArchiveDirectory
+    choices: tuple[tuple[str, str], ...]
 
 
 def _hit(
@@ -2399,7 +2453,7 @@ def _request_body(
             },
             ensure_ascii=False,
         ).encode("utf-8")
-    else:
+    elif pairs:
         address += "?" + urlencode(pairs)
     request = Request(
         address,

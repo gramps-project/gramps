@@ -352,7 +352,7 @@ SERVICES = (
         "Open Archives / Open Archieven",
         "www.openarchieven.nl/en/",
         guidance=_(
-            "Filter names by event place, birthplace and role. Search transcriptions or find matches by name and birth year. Open a record to compare its participants separately."
+            "Browse archives and source types without sending a name. Filter records by place or role, search transcriptions or find matches by name and birth year. Open a record to compare its participants separately."
         ),
         search="archives",
         additional_searches=("match", "archive_record", "transcriptions"),

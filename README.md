@@ -67,6 +67,17 @@ tab discards the search. The **Deferred record review** badge marks a local
 decision, not a new provider hint. Repeat the search to revisit that version
 of the listing. Search terms and result pages are not saved in the journal.
 
+In **Open Archives · name search**, choose **Load archives** or **Load source
+types** to browse the provider's public lists. These requests send no name,
+tree details or account key. Narrow a list locally, choose a value and review
+the search fields before giving permission. Changing the selection or sort
+order requires fresh permission. Clear the search to discard both lists.
+
+Use **Filter this page locally**, **Previous result** and **Next result** to
+review a page without another request. Filtering clears selected comparisons
+and their approvals. Record numbers still refer to the original displayed
+page. **Next page** is a separate action and can contact the provider.
+
 In **Find a command**, type a command, menu section or shortcut. The count
 distinguishes matches from available actions. Press **Down** to browse, **Up**
 from the first available result to return to search, or **Enter** in the search
