@@ -99,7 +99,6 @@ PACKAGES = [
     "pydotplus",
     "pygraphviz",
     "pydot",
-    "orjson",
     "selenium",
     "ctypes",
     "encodings",
