@@ -212,7 +212,7 @@ class NavigationView(PageView):
         self.uimanager.set_actions_sensitive(self.fwd_action, not hobj.at_end())
         self.uimanager.set_actions_sensitive(self.back_action, not hobj.at_front())
 
-    def get_active(self):
+    def get_active(self) -> PrimaryObjectHandle | None:
         """
         Return the handle of the active object.
         """

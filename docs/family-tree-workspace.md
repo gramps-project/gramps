@@ -1,5 +1,15 @@
 # Explore a family in Gramps
 
+## Find a view or chart
+
+In the modern workspace, select the view title in the top bar on wide
+windows. **Ctrl+Shift+K** opens the same list when the shortcut is available,
+even with navigation hidden. Search by category, view name or layout. Press
+**Down** to browse, **Enter** to open the first available result in the
+search field or **Escape** to cancel. If you use another sidebar, it stays
+selected. The broader command search includes these destinations too.
+Neither search requires a provider account.
+
 In the **Research** sidebar, type **Family tree** into **Find**. The results
 include installed views and tools grouped by category. Type several words in
 any order to narrow the list. To browse without typing, choose **Browse all
@@ -9,6 +19,15 @@ the first available result returns to the field. **Escape** brings back your
 shortcuts. Use the star beside the current view to pin it. This finder does
 not search your family records, start a provider request or save your query.
 
+**Family tree** and **Family focus** open the same chart. The arrow beside
+**Family tree** also lists all six layouts, the installed charts and reports.
+Search for **horizontal right**, **horizontal left**, **vertical above**,
+**vertical below**, **ancestor fan** or **relationship list** to change the
+layout directly. **Tree Mapper** opens the installed view of all known places,
+not just the selected branch. Map services may contact their providers.
+
+## Explore the branch
+
 Open **Family tree** and choose a starting person. The horizontal view puts
 parents to the right of the starting person and grandparents farther right.
 Partners occupy the starting generation and
@@ -16,6 +35,17 @@ children the following generation. Choose ancestors left or right, above or
 below the starting person, open an ancestor fan, or read relationships in a list.
 **All ancestor levels** follows the recorded depth of this branch. The
 starting person and the saved Home Person need not be the same person.
+
+The house button at the foot of the chart returns focus to **this branch's
+starting person**. It does not change the saved Home Person. **Jump to**
+lists the displayed generations with their person counts. It focuses the
+first visible person in the chosen generation. When you inspect a relative,
+the menu also lists each step of the highlighted path. Choose a step to put
+keyboard focus there. Your current inspector and zoom remain unchanged.
+With focus on a card or list entry, **Home** goes to the start and **End**
+goes to the farthest displayed ancestor level. Press **Enter** to inspect
+the focused person. Changing the generation limit rebuilds the choices.
+
 Search the displayed generations by name or ID. Press Enter for the next
 match, Ctrl+Shift+G for the previous match, or use the arrow buttons.
 The match number follows your selection. Changing the generation limit also

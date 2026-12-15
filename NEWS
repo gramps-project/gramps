@@ -1,4 +1,16 @@
 Desktop edition 7.0.0 — development update, 15 December 2026
+* feat(desktop): Switch installed views and chart layouts from the current
+  view title or Ctrl+Shift+K when available, even with navigation hidden.
+  Keep the selected sidebar across language changes and preserve add-on keys.
+* feat(charts): Jump to a generation or a person on the highlighted family
+  path without changing the starting person. Home and End move card focus.
+  Give names priority on narrow screens and enlarge the zoom targets.
+* fix(navigation): Retire only the current toolbar when changing views.
+  Preserve literal punctuation in view names, clear stale commands on a
+  tree switch and keep unnamed citation targets distinguishable by ID.
+* feat(charts): Choose any of six family layouts from the Research sidebar.
+  Find the chart under Family tree or Family focus. Open Tree Mapper when
+  the places view is installed, or go straight to reports.
 * feat(navigation): Find installed views, add-on pages and sidebar tools by
   name or category. Browse with the keyboard without running a command as
   you type. The current view and pin control stay above the scrolling list.

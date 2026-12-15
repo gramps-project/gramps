@@ -142,7 +142,8 @@ class Backlinks(ReferenceGramplet):
                     }
                     owner_identity = name
                 else:
-                    name = navigation_label(self.db, kind, record)[0] or ""
+                    database = self.db if self.db is not None else run["db"]
+                    name = navigation_label(database, kind, record)[0] or ""
                     owner_identity = self.identity(self.db, kind, record)
                 if isinstance(record, DateBase):
                     date_object = record.get_date_object()

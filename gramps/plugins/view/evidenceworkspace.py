@@ -119,6 +119,11 @@ class EvidenceWorkspaceView(NavigationView):
         """Share selection and bookmarks with all native source views."""
         return "Source"
 
+    def get_active(self) -> SourceHandle | None:
+        """Read the source handle from this workspace's Source history."""
+        handle = super().get_active()
+        return SourceHandle(handle) if handle is not None else None
+
     def get_stock(self) -> str:
         """Return the standard source icon."""
         return "gramps-source"

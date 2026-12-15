@@ -38,7 +38,9 @@ from gramps.gen.dbstate import DbState
 from gramps.gui.basesidebar import BaseSidebar
 from gramps.gui.displaystate import DisplayState
 from gramps.gui.workspace import (
+    FAMILY_TREE_LAYOUTS,
     WorkspaceCommand,
+    WorkspaceRoutes,
     menu_commands,
     workspace_icon,
     workspace_label,
@@ -295,7 +297,19 @@ class ResearchSidebar(BaseSidebar):
         select = Gio.SimpleAction.new("select", GLib.VariantType.new("(ii)"))
         select.connect("activate", self.cb_select_view)
         actions.add_action(select)
+        layout = Gio.SimpleAction.new("layout", GLib.VariantType.new("s"))
+        layout.connect("activate", self.cb_select_layout)
+        actions.add_action(layout)
         self.window.insert_action_group("research", actions)
+        shortcuts: dict[str, str] = {"geo6": _("Tree Mapper")}
+        layouts = Gio.Menu()
+        if "familyworkspaceview" in self.routes:
+            for mode, label in FAMILY_TREE_LAYOUTS.items():
+                item = Gio.MenuItem.new(label, None)
+                item.set_action_and_target_value(
+                    "research.layout", GLib.Variant("s", mode)
+                )
+                layouts.append_item(item)
         for title, icon, category_ids in grouped_categories(self.views):
             row = Gtk.Box(spacing=0)
             button = Gtk.ToggleButton()
@@ -316,6 +330,7 @@ class ResearchSidebar(BaseSidebar):
             }.get(title)
             if primary:
                 self.destinations[button] = primary
+                shortcuts[primary] = title
             row.pack_start(button, True, True, 0)
             chooser = Gtk.MenuButton()
             chooser.get_style_context().add_class("gramps-view-chooser")
@@ -324,6 +339,8 @@ class ResearchSidebar(BaseSidebar):
             chooser.set_tooltip_text(choice)
             chooser.get_accessible().set_name(choice)
             menu = Gio.Menu()
+            if primary == "familyworkspaceview" and layouts.get_n_items():
+                menu.append_section(_("Family tree layout"), layouts)
             for cat_num in category_ids:
                 section = Gio.Menu()
                 for view_num, (pdata, _viewclass) in enumerate(self.views[cat_num]):
@@ -333,6 +350,16 @@ class ResearchSidebar(BaseSidebar):
                     )
                     section.append_item(item)
                 menu.append_section(self.views[cat_num][0][0].category[1], section)
+            if primary == "familyworkspaceview":
+                more = Gio.Menu()
+                if "geo6" in self.routes:
+                    entry = Gio.MenuItem.new(_("Tree Mapper · all known places"), None)
+                    entry.set_action_and_target_value(
+                        "research.select", GLib.Variant("(ii)", self.routes["geo6"][:2])
+                    )
+                    more.append_item(entry)
+                more.append(_("Reports…"), "win.Reports")
+                menu.append_section(_("Charts and Reports"), more)
             chooser.set_menu_model(menu)
             row.pack_end(chooser, False, False, 0)
             target = footer if title == _("Integrations") else box
@@ -422,15 +449,9 @@ class ResearchSidebar(BaseSidebar):
             for category, entries in enumerate(self.views)
             for index, (meta, _factory) in enumerate(entries)
         }
-        commands = [
-            WorkspaceCommand(
-                meta.name,
-                meta.category[1],
-                "research.select",
-                GLib.Variant("(ii)", (category, index)),
-            )
-            for (category, index), meta in self.view_entries.items()
-        ]
+        commands = self.view_commands(shortcuts)
+        commands.extend(menu_commands(layouts, (_("Family tree layout"),)))
+        self.workspace_routes = WorkspaceRoutes(tuple(commands), actions)
         seen: set[str] = set()
         for name, model in (
             (_("Reports & tools"), reports),
@@ -451,6 +472,27 @@ class ResearchSidebar(BaseSidebar):
             connection = dbstate.connect(signal, self.directory.cb_reset)
             self.window.connect("destroy", self.cb_disconnect, dbstate, connection)
         self.window.show_all()
+
+    def view_commands(self, shortcuts: dict[str, str]) -> list[WorkspaceCommand]:
+        """Expose both sidebar and registered names without duplicating views."""
+        commands = []
+        for target, meta in self.view_entries.items():
+            name = meta.name
+            shortcut = shortcuts.get(getattr(meta, "id", ""))
+            if shortcut and shortcut.casefold() not in name.casefold():
+                name = _("%(shortcut)s · %(view)s") % {
+                    "shortcut": shortcut,
+                    "view": name,
+                }
+            commands.append(
+                WorkspaceCommand(
+                    name,
+                    meta.category[1],
+                    "research.select",
+                    GLib.Variant("(ii)", target),
+                )
+            )
+        return commands
 
     @staticmethod
     def cb_disconnect(
@@ -605,13 +647,37 @@ class ResearchSidebar(BaseSidebar):
 
     def cb_select_view(self, action: Gio.SimpleAction, value: GLib.Variant) -> None:
         """Open any registered view through the native lazy page lifecycle."""
-        category, view = value.unpack()
+        self.open_registered(*value.unpack())
+
+    def open_registered(self, category: int, view: int) -> Any:
+        """Recheck the original registration before reusing a view slot."""
         views = self.viewmanager.get_views()
-        if not (0 <= category < len(views) and 0 <= view < len(views[category])):
+        if (
+            0 <= category < len(views)
+            and 0 <= view < len(views[category])
+            and self.view_entries.get((category, view)) is views[category][view][0]
+        ):
+            return self.viewmanager.goto_page(category, view)
+        self.directory.status.set_text(_("This view is no longer available."))
+        return None
+
+    def cb_select_layout(self, action: Gio.SimpleAction, value: GLib.Variant) -> None:
+        """Use the chart's own selector, not a second copy of its branch state."""
+        mode = value.get_string()
+        route = self.routes.get("familyworkspaceview")
+        if route is None or mode not in FAMILY_TREE_LAYOUTS:
             return
-        if self.view_entries.get((category, view)) is not views[category][view][0]:
+        database = self.viewmanager.dbstate.db
+        page = self.open_registered(route[0], route[1])
+        if (
+            page is None
+            or page is not self.viewmanager.active_page
+            or self.viewmanager.dbstate.db is not database
+        ):
             return
-        self.viewmanager.goto_page(category, view)
+        choice = getattr(page, "layout_choice", None)
+        if isinstance(choice, Gtk.ComboBoxText):
+            choice.set_active_id(mode)
 
     def cb_drag_category(
         self,

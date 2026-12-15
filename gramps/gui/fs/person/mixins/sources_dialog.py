@@ -293,7 +293,8 @@ class SourcesDialogMixin:
         for owner_kind, owner in owners:
             reviewed_records[owner_kind, owner.handle] = deepcopy(owner.serialize())
             if owner_kind == "Family":
-                family_label, _record = navigation_label(database, "Family", owner)
+                family_name, _record = navigation_label(database, "Family", owner)
+                family_label = family_name or owner.get_gramps_id() or _("Family")
                 local_targets.append(
                     (CitationTarget("Family", owner.handle), family_label)
                 )
@@ -314,7 +315,7 @@ class SourcesDialogMixin:
                     )
                 )
                 event_target = CitationTarget("Event", event.handle)
-                target_descriptions[event_target] = full_label
+                target_descriptions[event_target] = full_label or label
                 if event.handle not in seen_events:
                     seen_events.add(event.handle)
                     local_targets.append(
@@ -331,7 +332,7 @@ class SourcesDialogMixin:
                 participation = CitationTarget(
                     cast(Any, owner_kind), owner.handle, index, event.handle
                 )
-                target_descriptions[participation] = full_label
+                target_descriptions[participation] = full_label or label
                 local_targets.append(
                     (
                         participation,

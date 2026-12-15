@@ -22,23 +22,37 @@ A module that provides pluggable sidebars.  These provide an interface to
 manage pages in the main Gramps window.
 """
 
+from __future__ import annotations
+
+import logging
+from collections.abc import Sequence
+from html import escape
+from typing import TYPE_CHECKING
+
 # -------------------------------------------------------------------------
 #
 # GNOME modules
 #
 # -------------------------------------------------------------------------
-from gi.repository import Gtk
-from gi.repository import GObject
+from gi.repository import Gio, GLib, GObject, Gtk
 
 # -------------------------------------------------------------------------
 #
 # Gramps modules
 #
 # -------------------------------------------------------------------------
-from gramps.gen.plug import START, END
+from gramps.gen.plug import START
 from gramps.gen.config import config
+from .basesidebar import BaseSidebar
 from .pluginmanager import GuiPluginManager
 from .uimanager import ActionGroup
+
+if TYPE_CHECKING:
+    from gramps.gen.dbstate import DbState
+    from .displaystate import DisplayState
+    from .viewmanager import ViewManager
+
+LOG = logging.getLogger(__name__)
 
 # -------------------------------------------------------------------------
 #
@@ -82,16 +96,19 @@ class Navigator:
     A class which defines the graphical representation of the Gramps navigator.
     """
 
-    def __init__(self, viewmanager):
+    def __init__(self, viewmanager: ViewManager) -> None:
+        """Share one live category toolbar between the installed sidebars."""
         self.viewmanager = viewmanager
-        self.pages = {}
-        self._active_page = None
-        self.active_cat = None
-        self.active_view = None
+        self.pages: dict[str, BaseSidebar] = {}
+        self._active_page: str | None = None
+        self.active_cat: int | None = None
+        self.active_view: int | None = None
 
-        self.ui_category = {}
-        self.cat_view_group = None
-        self.merge_ids = []
+        self.ui_category: dict[int, list[str]] = {}
+        self.cat_view_group: ActionGroup | None = None
+        self.category_fragment: Sequence[str] | None = None
+        self.sidebar_ids: dict[str, str] = {}
+        self.research_sidebar: BaseSidebar | None = None
 
         self.config_name = "interface.favorite-menu"
         if not config.is_set(self.config_name):
@@ -119,7 +136,7 @@ class Navigator:
             GObject.BindingFlags.BIDIRECTIONAL,
         )
 
-    def load_plugins(self, dbstate, uistate):
+    def load_plugins(self, dbstate: DbState, uistate: DisplayState) -> None:
         """
         Load the sidebar plugins.
         """
@@ -148,7 +165,7 @@ class Navigator:
         plugman = GuiPluginManager.get_instance()
 
         categories = []
-        views = {}
+        views: dict[int, list[tuple[int, str, str]]] = {}
         for cat_num, cat_views in enumerate(self.viewmanager.get_views()):
             uimenuitems = ""
             uibaritems = ""
@@ -174,7 +191,8 @@ class Navigator:
                     self.viewmanager.uimanager.app.set_accels_for_action(
                         "win.ViewInCategory('%d %d')" % (cat_num, view_num), [accel]
                     )
-                uimenuitems += menuitem % (page[0].name, cat_num, view_num)
+                label = escape(page[0].name)
+                uimenuitems += menuitem % (label, cat_num, view_num)
 
                 stock_icon = page[0].stock_icon
                 if stock_icon is None:
@@ -183,9 +201,9 @@ class Navigator:
                     view_num,
                     cat_num,
                     view_num,
-                    stock_icon,
-                    page[0].name,
-                    page[0].name,
+                    escape(stock_icon),
+                    label,
+                    label,
                 )
 
                 views[cat_num].append((view_num, page[0].name, stock_icon))
@@ -202,39 +220,31 @@ class Navigator:
         for pdata in plugman.get_reg_sidebars():
             module = plugman.load_plugin(pdata)
             if not module:
-                print("Error loading sidebar '%s': skipping content" % pdata.name)
+                LOG.warning("Error loading sidebar '%s': skipping content", pdata.name)
                 continue
 
             sidebar_class = getattr(module, pdata.sidebarclass)
             sidebar_page = sidebar_class(dbstate, uistate, categories, views)
+            self.sidebar_ids[pdata.menu_label] = pdata.id
+            if pdata.id == "researchsidebar":
+                self.research_sidebar = sidebar_page
             self.add(pdata.menu_label, sidebar_page, pdata.order)
-        if self.fav_menu != "":
-            selected = next(
-                (
-                    pdata.menu_label
-                    for pdata in plugman.get_reg_sidebars()
-                    if pdata.id == self.fav_menu
-                ),
-                self.fav_menu,
-            )
-            if selected in self.pages:
-                self.stack.set_visible_child_name(selected)
-        elif config.get("interface.modern-workspace"):
-            # A saved sidebar choice always wins; use the new host for new setups.
-            for pdata in plugman.get_reg_sidebars():
-                if pdata.id == "researchsidebar":
-                    self.stack.set_visible_child_name(pdata.menu_label)
-                    break
+        labels = {identity: title for title, identity in self.sidebar_ids.items()}
+        selected = labels.get(self.fav_menu, self.fav_menu)
+        if selected in self.pages:
+            self.stack.set_visible_child_name(selected)
+        elif config.get("interface.modern-workspace") and "researchsidebar" in labels:
+            self.stack.set_visible_child_name(labels["researchsidebar"])
         self.loading_plugins = False
         self.conf_ft = False
 
-    def get_top(self):
+    def get_top(self) -> Gtk.Box:
         """
         Return the top container widget for the GUI.
         """
         return self.top
 
-    def add(self, title, sidebar, order):
+    def add(self, title: str, sidebar: BaseSidebar, order: int) -> None:
         """
         Add a page to the sidebar for a plugin.
         """
@@ -251,7 +261,7 @@ class Navigator:
         if len(self.stack.get_children()) == 2:
             self.select_button.show_all()
 
-    def view_changed(self, cat_num, view_num):
+    def view_changed(self, cat_num: int, view_num: int) -> None:
         """
         Called when a Gramps view is changed.
         """
@@ -264,7 +274,10 @@ class Navigator:
             if self.cat_view_group in uimanager.get_action_groups():
                 uimanager.remove_action_group(self.cat_view_group)
 
-            list(map(uimanager.remove_ui, self.merge_ids))
+            self.cat_view_group = None
+        if self.category_fragment is not None:
+            uimanager.remove_ui(self.category_fragment)
+            self.category_fragment = None
 
         if cat_num in self.ui_category:
             action = (
@@ -275,15 +288,15 @@ class Navigator:
             )
             self.cat_view_group = ActionGroup("viewmenu", [action])
             uimanager.insert_action_group(self.cat_view_group)
-            mergeid = uimanager.add_ui_from_string(self.ui_category[cat_num])
-            self.merge_ids.append(mergeid)
+            self.category_fragment = uimanager.add_ui_from_string(
+                self.ui_category[cat_num]
+            )
 
         # Call the view_changed method for the active sidebar
-        try:
-            sidebar = self.pages[self.stack.get_visible_child_name()]
-        except KeyError:
+        title = self.stack.get_visible_child_name()
+        if title is None or title not in self.pages:
             return
-        sidebar.view_changed(cat_num, view_num)
+        self.pages[title].view_changed(cat_num, view_num)
 
     def panel_changed(self, destination: str | None) -> None:
         """Notify supporting sidebars of task panels without changing native views."""
@@ -292,14 +305,16 @@ class Navigator:
             if callable(changed):
                 changed(destination)
 
-    def cb_view_clicked(self, radioaction, value):
+    def cb_view_clicked(
+        self, radioaction: Gio.SimpleAction, value: GLib.Variant
+    ) -> None:
         """
         Called when a view is selected from the menu.
         """
         cat_num, view_num = value.get_string().split()
         self.viewmanager.goto_page(int(cat_num), int(view_num))
 
-    def cb_switch_page(self, stack, pspec):
+    def cb_switch_page(self, stack: Gtk.Stack, pspec: GObject.ParamSpec) -> None:
         """
         Called when the user has switched to a new sidebar plugin page.
         """
@@ -321,4 +336,4 @@ class Navigator:
         if self.conf_ft:
             self.conf_ft = False
         else:
-            config.set(self.config_name, self.stack.get_visible_child_name())
+            config.set(self.config_name, self.sidebar_ids.get(title, title))

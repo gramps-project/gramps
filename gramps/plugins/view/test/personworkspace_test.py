@@ -36,7 +36,7 @@ from unittest.mock import Mock, patch
 # GTK/Gnome modules
 #
 # -------------------------------------------------------------------------
-from gi.repository import Gtk
+from gi.repository import Gdk, Gtk
 
 # -------------------------------------------------------------------------
 #
@@ -557,6 +557,18 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
             chart.find_branch.emit("previous-match")
             self.assertEqual(chart.selected_handle, PersonHandle("father4"))
             self.assertIn("Fictional parent 3", chart.summary.get_text())
+            chart.cb_jump_menu(chart.jump_menu)
+            jumps = chart.jump_menu.get_children()
+            self.assertEqual(len(jumps), 13)
+            self.assertIn("level 5", jumps[5].get_label())
+            self.assertIn("Fictional parent 3", jumps[-2].get_label())
+            previous_graph = chart.graph
+            relative = PersonHandle("father3")
+            with patch.object(chart.person_cards[relative], "grab_focus") as focus:
+                jumps[-2].activate()
+                focus.assert_called_once()
+            self.assertEqual(chart.selected_handle, PersonHandle("father4"))
+            self.assertEqual(chart.anchor, self.person.handle)
             intermediate = chart.person_cards[
                 PersonHandle("father3")
             ].get_style_context()
@@ -580,6 +592,10 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
                 self.database.get_default_person.return_value = self.person
             chart.generations.set_active_id("1")
             self.assertEqual(len(chart.positions), 2)
+            self.assertFalse(chart.jump_menu.get_children())
+            with patch.object(chart, "focus_relative") as focus:
+                chart.cb_jump_relative(jumps[-2], previous_graph, relative)
+                focus.assert_not_called()
             self.assertEqual(chart.matches, [PersonHandle("father0")])
             self.assertIsNone(chart.selected_handle)
             chart.find_branch.set_text("")
@@ -593,6 +609,23 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
                 self.assertEqual(chart.anchor, self.person.handle)
                 if mode == "list":
                     self.assertEqual(len(chart.list_cards), 6)
+                cards = chart.list_cards if mode == "list" else chart.person_cards
+                first, last = cards[self.person.handle], cards[PersonHandle("father4")]
+                with (
+                    patch.object(first, "grab_focus") as go_home,
+                    patch.object(last, "grab_focus") as go_end,
+                ):
+                    event = Mock(keyval=Gdk.KEY_End, state=Gdk.ModifierType(0))
+                    self.assertTrue(chart.cb_card_key(first, event))
+                    go_end.assert_called_once()
+                    event.keyval = Gdk.KEY_Home
+                    event.state = Gdk.ModifierType.CONTROL_MASK
+                    self.assertFalse(chart.cb_card_key(last, event))
+                    go_home.assert_not_called()
+                    chart.start_button.clicked()
+                    go_home.assert_called_once()
+            self.database.is_open.return_value = False
+            self.assertFalse(chart.focus_relative(self.person.handle))
         finally:
             widget.destroy()
 
@@ -631,6 +664,8 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
             self.assertFalse(chart.fit_to_window)
             chart.zoom_choice.set_active_id("90")
             self.assertAlmostEqual(chart.zoom, 0.9)
+            if chart.zoom_label is None:
+                self.fail("The native chart zoom readout is missing")
             self.assertEqual(chart.zoom_label.get_text(), "90%")
             self.assertFalse(chart.fit_to_window)
             with (

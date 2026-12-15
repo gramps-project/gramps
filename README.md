@@ -43,6 +43,20 @@ the first available result, then **Enter** to open it. **Escape** returns to
 your shortcuts. Changing trees clears the search. Other sidebar layouts and
 your existing pins remain available.
 
+**Switch views anywhere.** In the modern workspace, select the current view
+title on a wide window or press **Ctrl+Shift+K** if unassigned. Search installed
+views, including add-ons and chart layouts, even with the sidebar hidden.
+Select a result or press **Enter** to open the first available one. Press
+**Escape** to dismiss the list. This does not replace your saved sidebar.
+
+**Switch charts from the sidebar.** Open the arrow beside **Family tree**
+to choose the direction of the ancestors, the ancestor fan or the relationship
+list. These options use the same chart, not a copy of your tree. In **Find**
+you can type **Family focus**, **Family tree**, **horizontal left** or
+**vertical above**. To see mapped places, use **Tree Mapper** when installed.
+Use **Jump to** at the foot of the chart to focus a generation or follow
+the highlighted family path without opening a different record.
+
 The person overview puts a timeline beside close family where space permits.
 Type a name or ID in **Family tree** and press Enter to inspect a match
 without changing the starting person. **Evidence** pairs a filterable

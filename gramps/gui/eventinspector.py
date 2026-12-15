@@ -419,8 +419,8 @@ def participation_action_name(database: DbReadBase, target: EventParticipation) 
     if owner is None:
         owner_name = _("Unavailable %s owner") % target.kind
     else:
-        owner_name, _record = navigation_label(database, target.kind, owner)
-        owner_name = owner_name or owner.get_gramps_id() or target.kind
+        label, _record = navigation_label(database, target.kind, owner)
+        owner_name = label or owner.get_gramps_id() or target.kind
     return _("Edit participation: %(owner)s, %(role)s, reference %(position)d") % {
         "owner": owner_name,
         "role": str(target.reference.get_role()),

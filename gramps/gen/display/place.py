@@ -26,10 +26,13 @@ Class handling displaying of places.
 # Python imports
 #
 # ---------------------------------------------------------------
+from __future__ import annotations
+
 import os
 import logging
 import tempfile
 import xml.dom.minidom
+from typing import TYPE_CHECKING
 
 # -------------------------------------------------------------------------
 #
@@ -44,6 +47,11 @@ from ..utils.location import get_location_list
 from ..utils.file import read_data_tree
 from ..lib import PlaceType
 from ..errors import ValidationError
+
+if TYPE_CHECKING:
+    from ..db import DbReadBase
+    from ..lib import Event
+    from ..proxy.cache import CacheProxyDb
 
 LOG = logging.getLogger(__name__)
 _UNGUARDED_FORMAT_FILE = object()
@@ -81,7 +89,10 @@ class PlaceDisplay:
         pf = PlaceFormat(_("Full"), ":", "", 0, False)
         self.place_formats.append(pf)
 
-    def display_event(self, db, event, fmt=-1):
+    def display_event(
+        self, db: DbReadBase | CacheProxyDb, event: Event | None, fmt: int = -1
+    ) -> str:
+        """Format the event's recorded place at the event date, if available."""
         if not event:
             return ""
         place_handle = event.get_place_handle()

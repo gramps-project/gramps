@@ -44,7 +44,7 @@ from io import StringIO
 import gc
 import html
 import webbrowser
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 # -------------------------------------------------------------------------
 #
@@ -117,6 +117,11 @@ from .backupresult import SavedCopy, saved_copies_for, show_saved_copies
 from .plugincatalogue import PluginCatalogue
 from .views.tags import Tags
 from .uimanager import ActionGroup, valid_action_name
+
+if TYPE_CHECKING:
+    from gramps.gen.plug import PluginData
+    from .views.pageview import PageView
+
 from gramps.gen.lib import (
     Person,
     Surname,
@@ -279,6 +284,8 @@ class ViewManager(CLIManager):
     """
 
     db_loader: DbLoader
+    views: list[list[tuple["PluginData", type["PageView"]]]]
+    pages: list["PageView"]
 
     def __init__(self, app, dbstate, view_category_order, user=None):
         """
@@ -302,7 +309,7 @@ class ViewManager(CLIManager):
         self.active_page = None
         self.pages = []
         self.page_lookup = {}
-        self.views = None
+        self.views = []
         self.current_views = []  # The current view in each category
         self.view_changing = False
         self.autobackup_time = time.time()  # time of start or last autobackup
@@ -1319,13 +1326,13 @@ class ViewManager(CLIManager):
             config.set("interface.fullscreen", False)
         config.save()
 
-    def get_views(self):
+    def get_views(self) -> list[list[tuple["PluginData", type["PageView"]]]]:
         """
         Return the view definitions.
         """
         return self.views
 
-    def goto_page(self, cat_num, view_num):
+    def goto_page(self, cat_num: int, view_num: int | None) -> "PageView":
         """
         Create the page if it doesn't exist and make it the current page.
         """

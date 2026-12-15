@@ -80,5 +80,11 @@ class ChildRefType(GrampsType):
         (CUSTOM, _("Custom"), "Custom"),
     ]
 
-    def __init__(self, value=None):
+    def __init__(
+        self,
+        value: (
+            int | str | GrampsType | tuple[int, str] | dict[str, int | str] | None
+        ) = None,
+    ) -> None:
+        """Accept a native relationship or its stored representation."""
         GrampsType.__init__(self, value)

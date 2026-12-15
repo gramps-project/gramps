@@ -317,6 +317,24 @@ The service may receive the diagram even if the response is discarded. The
 provider describes a 24-hour link and up to seven days of storage. Only the
 mock transport was exercised; no live upload was made in development.
 
+Native view selection
+~~~~~~~~~~~~~~~~~~~~~
+
+``WorkspaceRoutes`` pairs registered view and chart commands with the
+Research sidebar's local action group. The header and command search use
+these same objects, even when a different sidebar is visible. An add-on
+menu action with the same name is not a registered route. A view target is
+the original category and index, checked against the registration object
+before dispatch. A chart action also checks that the tree and returned page
+are still active before changing the chart's own layout selector.
+
+``Navigator`` retains a single category fragment for removal on the next
+view change. The sidebar preference accepts legacy translated labels and
+stable plug-in IDs. Only explicit selection writes a new preference.
+The chart's generation menu is built from displayed handles. Navigation
+checks graph identity, tree identity and liveness before focusing a card.
+It does not modify native history, the Home Person or the record inspector.
+
 Local GEDCOM review
 ~~~~~~~~~~~~~~~~~~~
 

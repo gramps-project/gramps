@@ -30,7 +30,7 @@ from typing import Any
 # -------------------------------------------------------------------------
 # GTK/Gnome modules
 # -------------------------------------------------------------------------
-from gi.repository import GLib, Gtk, Pango
+from gi.repository import Gdk, GLib, Gtk, Pango
 
 # -------------------------------------------------------------------------
 # Gramps modules
@@ -55,7 +55,7 @@ from gramps.gui.recordworkspace import (
 )
 from gramps.plugins.view.personworkspace import PersonWorkspaceView, read_record
 from gramps.gui.views.pageview import scroll_position, restore_scroll_position
-from gramps.gui.workspace import cb_workspace_pair, workspace_icon
+from gramps.gui.workspace import FAMILY_TREE_LAYOUTS, cb_workspace_pair, workspace_icon
 from gramps.plugins.view.familyinspector import FamilyInspector
 
 _ = glocale.translation.gettext
@@ -221,6 +221,13 @@ def family_graph(
 # -------------------------------------------------------------------------
 # FamilyWorkspaceView
 # -------------------------------------------------------------------------
+def generation_title(level: int) -> str:
+    """Use the same recorded generation labels in the chart and the list."""
+    if level < 0:
+        return _("Ancestors · level %d") % -level
+    return _("Focus and partners") if level == 0 else _("Children")
+
+
 def chart_positions(
     rows: dict[int, list[PersonHandle]], layout: str, step_x: int, step_y: int
 ) -> dict[PersonHandle, tuple[int, int]]:
@@ -369,6 +376,7 @@ class FamilyWorkspaceView(FamilyInspector):
         toolbar.add(charts)
         generations = Gtk.ComboBoxText()
         self.generations = generations
+        generations.get_accessible().set_name(_("Ancestor levels to display"))
         generations.append("0", _("All ancestor levels"))
         generations.set_active_id(str(self.levels))
         self.generations_signal = generations.connect("changed", self.cb_levels)
@@ -384,8 +392,10 @@ class FamilyWorkspaceView(FamilyInspector):
         for percentage in (50, 75, 90, 100, 125, 150, 175):
             self.zoom_choice.append(str(percentage), "%d%%" % percentage)
         self.zoom_choice.set_active_id("100")
-        self.zoom_choice.get_child().set_editable(False)
-        self.zoom_choice.get_child().set_width_chars(5)
+        zoom_entry = self.zoom_choice.get_child()
+        if isinstance(zoom_entry, Gtk.Entry):
+            zoom_entry.set_editable(False)
+            zoom_entry.set_width_chars(5)
         self.zoom_choice.get_accessible().set_name(_("Chart zoom"))
         self.zoom_choice_signal = self.zoom_choice.connect(
             "changed", self.cb_zoom_choice
@@ -393,24 +403,19 @@ class FamilyWorkspaceView(FamilyInspector):
         self.zoom_buttons: dict[float, Gtk.Button] = {}
         for icon, amount in (("zoom-out-symbolic", -0.1), ("zoom-in-symbolic", 0.1)):
             button = Gtk.Button()
+            button.set_size_request(44, 44)
             button.set_image(workspace_icon(icon, 18))
-            button.set_tooltip_text(_("Zoom out") if amount < 0 else _("Zoom in"))
-            button.get_accessible().set_name(button.get_tooltip_text())
+            title = _("Zoom out") if amount < 0 else _("Zoom in")
+            button.set_tooltip_text(title)
+            button.get_accessible().set_name(title)
             button.connect("clicked", self.cb_zoom, amount)
             self.zoom_buttons[amount] = button
             zoom_controls.pack_start(button, False, False, 0)
             if amount < 0:
                 zoom_controls.pack_start(self.zoom_choice, False, False, 0)
-        self.zoom_label = self.zoom_choice.get_child()
+        self.zoom_label = zoom_entry if isinstance(zoom_entry, Gtk.Entry) else None
         self.layout_choice = Gtk.ComboBoxText()
-        for key, title in (
-            ("horizontal", _("Horizontal · ancestors right")),
-            ("left", _("Horizontal · ancestors left")),
-            ("down", _("Vertical · ancestors below")),
-            ("vertical", _("Vertical · ancestors above")),
-            ("fan", _("Ancestor fan")),
-            ("list", _("Relationship list")),
-        ):
+        for key, title in FAMILY_TREE_LAYOUTS.items():
             self.layout_choice.append(key, title)
         self.layout_choice.set_active_id(self.layout_mode)
         self.layout_choice.get_accessible().set_name(_("Family tree layout"))
@@ -435,6 +440,7 @@ class FamilyWorkspaceView(FamilyInspector):
         identity.pack_start(workspace_icon("view-family-symbolic", 28), False, False, 0)
         titles = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         self.branch_title = Gtk.Label(label=_("Family tree"), xalign=0)
+        self.anchor_name = ""
         self.branch_title.set_ellipsize(Pango.EllipsizeMode.END)
         self.branch_title.get_style_context().add_class("gramps-branch-title")
         self.branch_caption = Gtk.Label(xalign=0)
@@ -450,17 +456,18 @@ class FamilyWorkspaceView(FamilyInspector):
         self.controls_toggle.set_always_show_image(True)
         self.controls_toggle.set_size_request(44, 44)
         self.controls_toggle.set_valign(Gtk.Align.CENTER)
-        self.controls_toggle.set_tooltip_text(_("Chart controls and tree comparison"))
-        self.controls_toggle.get_accessible().set_name(
-            self.controls_toggle.get_tooltip_text()
-        )
+        controls_title = _("Chart controls and tree comparison")
+        self.controls_toggle.set_tooltip_text(controls_title)
+        self.controls_toggle.get_accessible().set_name(controls_title)
         self.controls_toggle.set_no_show_all(True)
         self.controls_toggle.connect("toggled", self.cb_controls)
         identity.pack_end(self.controls_toggle, False, False, 0)
         choose = Gtk.Button(label=_("Choose person…"))
         choose.set_size_request(-1, 44)
         self.choose_anchor = choose
-        choose.get_child().set_ellipsize(Pango.EllipsizeMode.END)
+        choose_label = choose.get_child()
+        if isinstance(choose_label, Gtk.Label):
+            choose_label.set_ellipsize(Pango.EllipsizeMode.END)
         choose.set_tooltip_text(_("Choose the starting person"))
         choose.set_valign(Gtk.Align.CENTER)
         choose.connect("clicked", self.cb_choose_person)
@@ -556,21 +563,132 @@ class FamilyWorkspaceView(FamilyInspector):
         self.panes.pack2(self.inspector, False, True)
         self.panes.connect("size-allocate", self.cb_pane_size)
         self.content.pack_start(self.panes, True, True, 0)
+        self.route_bar = Gtk.Box(spacing=8)
+        self.route_bar.get_style_context().add_class("gramps-chart-route")
+        self.route_bar.get_accessible().set_name(_("Navigate the displayed family"))
+        self.start_button = Gtk.Button.new_from_icon_name(
+            "go-home-symbolic", Gtk.IconSize.BUTTON
+        )
+        self.start_button.set_size_request(44, 44)
+        self.start_button.set_tooltip_text(_("Find the starting person on this chart"))
+        self.start_button.get_accessible().set_name(_("Find the starting person"))
+        self.start_button.connect("clicked", self.cb_jump_start)
+        self.route_bar.pack_start(self.start_button, False, False, 0)
+        self.jump_button = Gtk.MenuButton()
+        self.jump_button.set_size_request(-1, 44)
+        self.jump_button.set_label(_("Jump to"))
+        self.jump_button.set_image(
+            Gtk.Image.new_from_icon_name("pan-down-symbolic", Gtk.IconSize.MENU)
+        )
+        self.jump_button.set_image_position(Gtk.PositionType.RIGHT)
+        self.jump_button.set_always_show_image(True)
+        self.jump_button.get_accessible().set_name(
+            _("Jump to a generation or relative")
+        )
+        self.jump_button.set_tooltip_text(
+            _("Move focus without changing the starting person or opening a record.")
+        )
+        self.jump_menu = Gtk.Menu()
+        self.jump_menu.connect("show", self.cb_jump_menu)
+        self.jump_button.set_popup(self.jump_menu)
+        self.route_bar.pack_start(self.jump_button, False, False, 0)
+        self.jump_button.set_sensitive(False)
+        self.start_button.set_sensitive(False)
         self.summary = Gtk.Label(xalign=0)
         self.summary.set_ellipsize(Pango.EllipsizeMode.END)
-        self.summary.set_margin_start(12)
+        self.summary.set_width_chars(1)
         self.summary.get_style_context().add_class("gramps-caption")
-        self.summary.set_margin_top(4)
-        self.summary.set_margin_bottom(6)
-        self.content.pack_start(self.summary, False, False, 0)
+        self.route_bar.pack_start(self.summary, True, True, 0)
+        self.content.pack_start(self.route_bar, False, False, 0)
         self.chart_sections = (
             heading,
             self.controls,
             notice,
             self.chart_stack,
-            self.summary,
+            self.route_bar,
         )
         return self.content
+
+    def cb_jump_start(self, button: Gtk.Button) -> None:
+        """Return to this branch's start, which may not be the Home Person."""
+        self.focus_relative(self.anchor)
+
+    def cb_jump_menu(self, menu: Gtk.Menu) -> None:
+        """Offer displayed generations and the inspected person's recorded path."""
+        for item in menu.get_children():
+            item.destroy()
+        if self.chart_database is not self.dbstate.db or not self.anchor:
+            return
+        for level, row in self.graph.rows.items():
+            shown = [handle for handle in row if handle in self.person_cards]
+            if not shown:
+                continue
+            count = len(shown)
+            label = _("%(level)s · %(people)s") % {
+                "level": generation_title(level),
+                "people": ngettext("%d person", "%d people", count) % count,
+            }
+            self.add_jump(menu, label, shown[0])
+        if self.selected_handle and self.selected_handle != self.anchor:
+            menu.append(Gtk.SeparatorMenuItem())
+            for handle in self.graph.trail(self.selected_handle):
+                if handle in self.chart_names:
+                    self.add_jump(menu, self.chart_names[handle], handle)
+        for item in menu.get_children():
+            item.show_all()
+
+    def add_jump(self, menu: Gtk.Menu, title: str, handle: PersonHandle) -> None:
+        """Bind a menu item to the displayed graph, not a mutable row number."""
+        item = Gtk.MenuItem(label=title)
+        caption = item.get_child()
+        if isinstance(caption, Gtk.Label):
+            caption.set_max_width_chars(36)
+            caption.set_ellipsize(Pango.EllipsizeMode.END)
+        item.get_accessible().set_name(title)
+        item.set_tooltip_text(title)
+        item.connect("activate", self.cb_jump_relative, self.graph, handle)
+        menu.append(item)
+
+    def cb_jump_relative(
+        self, item: Gtk.MenuItem, graph: FamilyGraph, handle: PersonHandle
+    ) -> None:
+        """Reject an item from an earlier branch or generation limit."""
+        if graph is self.graph:
+            self.focus_relative(handle)
+
+    def focus_relative(self, handle: PersonHandle | None) -> bool:
+        """Move reading focus in either representation without selecting or editing."""
+        if (
+            handle is None
+            or self.chart_database is None
+            or self.chart_database is not self.dbstate.db
+            or not self.chart_database.is_open()
+        ):
+            return False
+        cards = self.list_cards if self.layout_mode == "list" else self.person_cards
+        card = cards.get(handle)
+        if card is None or handle not in self.positions:
+            return False
+        if self.centre_idle:
+            GLib.source_remove(self.centre_idle)
+            self.centre_idle = 0
+        if self.match_idle:
+            GLib.source_remove(self.match_idle)
+            self.match_idle = 0
+        card.grab_focus()
+        self.reveal_card(handle)
+        return True
+
+    def cb_card_key(self, card: Gtk.Button, event: Gdk.EventKey) -> bool:
+        """Use Home and End on cards only, leaving modified shortcuts alone."""
+        if event.state & Gtk.accelerator_get_default_mod_mask():
+            return False
+        if event.keyval in (Gdk.KEY_Home, Gdk.KEY_KP_Home):
+            return self.focus_relative(self.anchor)
+        if event.keyval in (Gdk.KEY_End, Gdk.KEY_KP_End) and self.graph.rows:
+            farthest = self.graph.rows[min(self.graph.rows)]
+            return self.focus_relative(farthest[0]) if farthest else False
+        return False
 
     def cb_heading_size(self, heading: Gtk.Box, allocation: Any) -> None:
         """Measure the full header before choosing a compact control layout."""
@@ -584,6 +702,7 @@ class FamilyWorkspaceView(FamilyInspector):
         scale = config.get("interface.workspace-text-scale")
         compact = width * 125 < 940 * scale
         stacked = width * 125 < 500 * scale
+        self.show_branch_title(stacked)
         self.search_group.set_orientation(
             Gtk.Orientation.VERTICAL if stacked else Gtk.Orientation.HORIZONTAL
         )
@@ -600,13 +719,33 @@ class FamilyWorkspaceView(FamilyInspector):
         self.choose_anchor.get_accessible().set_name(title)
         return GLib.SOURCE_REMOVE
 
+    def show_branch_title(self, stacked: bool) -> None:
+        """Give the person's name priority over the view title on narrow screens."""
+        title = (
+            _("Family tree · %s") % self.anchor_name
+            if self.anchor_name
+            else _("Family tree")
+        )
+        caption = self.anchor_name if stacked and self.anchor_name else title
+        if self.branch_title.get_text() != caption:
+            self.branch_title.set_text(caption)
+        self.branch_title.set_tooltip_text(title)
+        self.branch_title.get_accessible().set_name(title)
+
     def cb_controls(self, button: Gtk.ToggleButton) -> None:
         """Expose the complete chart toolbar on narrow windows, without animation."""
         self.controls.set_reveal_child(not self.compact_controls or button.get_active())
 
     def cb_leave_chart(self, widget: Gtk.Widget) -> None:
         """Discard file references and outstanding reads when leaving the view."""
+        self.clear_jumps()
         self.branch_file.reset()
+
+    def clear_jumps(self) -> None:
+        """Discard displayed names and targets before changing or closing a tree."""
+        self.jump_menu.popdown()
+        for item in self.jump_menu.get_children():
+            item.destroy()
 
     def cb_branch_file(self, branch: BranchFile) -> None:
         """Show the results in place, preserving the anchor and record selection."""
@@ -631,7 +770,7 @@ class FamilyWorkspaceView(FamilyInspector):
     def cb_find_branch(self, entry: Gtk.SearchEntry) -> None:
         """Search only the visible generation set, without changing the branch."""
         words = entry.get_text().casefold().split()
-        scope = self.find_scope.get_active_id()
+        scope = self.find_scope.get_active_id() or ""
         eligible = {
             "leads": self.lead_handles | self.deferred_handles,
             "file": self.file_matches,
@@ -800,13 +939,14 @@ class FamilyWorkspaceView(FamilyInspector):
         if new_branch or person is None:
             self.selected_handle = None
         self.chart_database = self.dbstate.db
+        self.clear_jumps()
         self.anchor = person.handle if person else None
-        self.branch_title.set_text(
-            _("Family tree · %s") % name_displayer.display(person)
-            if person
-            else _("Family tree")
+        self.jump_button.set_sensitive(self.anchor is not None)
+        self.start_button.set_sensitive(self.anchor is not None)
+        self.anchor_name = name_displayer.display(person) if person else ""
+        self.show_branch_title(
+            self.search_group.get_orientation() == Gtk.Orientation.VERTICAL
         )
-        self.branch_title.set_tooltip_text(self.branch_title.get_text())
         self.graph = family_graph(database, handle, 0) if handle else FamilyGraph()
         self.available_depth = -min(self.graph.rows, default=0)
         if self.levels and self.levels < self.available_depth:
@@ -923,11 +1063,7 @@ class FamilyWorkspaceView(FamilyInspector):
             for partner in partners:
                 unions.setdefault(partner, []).append(family_handle)
         for generation, handles in self.graph.rows.items():
-            title = (
-                _("Ancestors · level %d") % -generation
-                if generation < 0
-                else (_("Focus and partners") if generation == 0 else _("Children"))
-            )
+            title = generation_title(generation)
             group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             group.get_style_context().add_class("gramps-person-card")
             group.pack_start(self.text(title, "gramps-person-section"), False, False, 0)
@@ -948,11 +1084,13 @@ class FamilyWorkspaceView(FamilyInspector):
                 if self.selected_handle == handle:
                     link.get_style_context().add_class("gramps-tree-selected")
                 caption = link.get_child()
-                caption.set_line_wrap(True)
-                caption.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
-                caption.set_xalign(0)
+                if isinstance(caption, Gtk.Label):
+                    caption.set_line_wrap(True)
+                    caption.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+                    caption.set_xalign(0)
                 link.set_size_request(-1, 44)
                 link.connect("clicked", self.cb_person_link, handle)
+                link.connect("key-press-event", self.cb_card_key)
                 group.pack_start(link, False, False, 0)
                 group.pack_start(
                     self.text(person_lifespan(self.dbstate.db, person)), False, False, 0
@@ -1177,7 +1315,8 @@ class FamilyWorkspaceView(FamilyInspector):
         self.queue_card_focus_restore()
         with self.zoom_choice.handler_block(self.zoom_choice_signal):
             self.zoom_choice.set_active(-1)
-            self.zoom_label.set_text("%d%%" % round(self.zoom * 100))
+            if self.zoom_label is not None:
+                self.zoom_label.set_text("%d%%" % round(self.zoom * 100))
 
     def preserve_card_focus(self) -> None:
         """Remember a focused person card without taking focus from other controls."""
@@ -1303,7 +1442,11 @@ class FamilyWorkspaceView(FamilyInspector):
             )
             evidence.set_halign(Gtk.Align.START)
             detail.pack_start(evidence, False, False, 0)
+        descriptions = []
         for child in detail.get_children():
+            if not isinstance(child, Gtk.Label):
+                continue
+            descriptions.append(child.get_text())
             child.set_selectable(False)
             child.set_single_line_mode(True)
             child.set_ellipsize(Pango.EllipsizeMode.END)
@@ -1316,10 +1459,9 @@ class FamilyWorkspaceView(FamilyInspector):
             + "\n"
             + " · ".join([role, *labels])
         )
-        card.get_accessible().set_name(
-            " · ".join(child.get_text() for child in detail.get_children())
-        )
+        card.get_accessible().set_name(" · ".join(descriptions))
         card.connect("clicked", self.cb_person_link, person.handle)
+        card.connect("key-press-event", self.cb_card_key)
         return card
 
     def cb_draw_links(self, area: Gtk.DrawingArea, context: Any) -> bool:
@@ -1413,11 +1555,7 @@ class FamilyWorkspaceView(FamilyInspector):
         with self.generations.handler_block(self.generations_signal):
             self.generations.set_active_id(str(self.levels))
         mode = state.get("layout", "list" if state.get("text") else "vertical")
-        self.layout_mode = (
-            mode
-            if mode in {"horizontal", "left", "vertical", "down", "fan", "list"}
-            else "horizontal"
-        )
+        self.layout_mode = mode if mode in FAMILY_TREE_LAYOUTS else "horizontal"
         with self.layout_choice.handler_block(self.layout_signal):
             self.layout_choice.set_active_id(self.layout_mode)
         self.chart_stack.set_visible_child_name(
@@ -1562,7 +1700,7 @@ class FamilyWorkspaceView(FamilyInspector):
         self.focus_restore_handle = None
         self.focus_restore_database = None
 
-    def cb_person_workspace(self, button: Gtk.Button) -> None:
+    def cb_person_workspace(self, button: Gtk.Widget) -> None:
         """Open the selected person with every native detail section."""
         for category, views in enumerate(self.uistate.viewmanager.get_views()):
             for index, (pdata, _factory) in enumerate(views):

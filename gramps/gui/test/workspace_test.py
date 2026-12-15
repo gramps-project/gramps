@@ -1792,10 +1792,64 @@ class WorkspaceWidgetsTest(unittest.TestCase):
     def test_existing_keyboard_binding_is_preserved(self) -> None:
         """Do not replace an existing application or add-on Ctrl+K shortcut."""
         self.app.set_accels_for_action("win.Existing", ["<Primary>k"])
+        self.app.set_accels_for_action("win.Addon", ["<Primary><Shift>k"])
         header = WorkspaceHeader(self.window)
+        self.assertFalse(self.app.get_accels_for_action("win.WorkspaceViews"))
         self.assertEqual(self.app.get_actions_for_accel("<Primary>k"), ["win.Existing"])
         self.assertFalse(header.search_shortcut.get_visible())
         self.assertNotIn("Ctrl+K", header.search_button.get_tooltip_text())
+
+    def test_switch_views_with_hidden_sidebar_and_replaced_registration(self) -> None:
+        """Resolve native layout targets without exposing similarly named menu actions."""
+        metadata = SimpleNamespace(
+            id="familyworkspaceview",
+            name="Family focus",
+            category=("Ancestry", "Ancestry"),
+        )
+        manager = Mock(dbstate=DbState())
+        manager.get_views.return_value = [[(metadata, None)]]
+        sidebar = ResearchSidebar(manager.dbstate, Mock(viewmanager=manager), [], {})
+        self.addCleanup(sidebar.window.destroy)
+        sidebar.window.hide()
+        manager.navigator.research_sidebar = sidebar
+        header = WorkspaceHeader(self.window)
+        self.window.add(header)
+        header.bind_manager(manager)
+        choice = Gtk.ComboBoxText()
+        self.addCleanup(choice.destroy)
+        choice.append("left", "Left")
+        manager.active_page = SimpleNamespace(pdata=metadata, layout_choice=choice)
+        manager.goto_page.return_value = manager.active_page
+        header.view_switcher.clicked()
+        palette = header.palette
+        if palette is None:
+            self.fail("The header did not open the view directory")
+        self.assertEqual(len(palette.commands), 7)
+        self.assertTrue(palette.views_only)
+        palette.search.set_text("left horizontal")
+        palette.cb_activate_selected(palette.search)
+        manager.goto_page.assert_called_once_with(0, 0)
+        self.assertEqual(choice.get_active_id(), "left")
+        self.assertFalse(sidebar.window.get_visible())
+        self.assertIsNone(header.palette)
+        manager.goto_page.reset_mock()
+        self.app.get_menubar().append("Other command", "research.layout::left")
+        header.cb_open_palette()
+        combined = header.palette
+        if combined is None:
+            self.fail("The command catalogue did not open")
+        combined.search.set_text("Other command")
+        combined.cb_activate_selected(combined.search)
+        self.assertIsNone(combined.results.get_selected_row())
+        manager.get_views.return_value = [[(SimpleNamespace(id="replacement"), None)]]
+        combined.search.set_text("Family focus")
+        combined.cb_activate_selected(combined.search)
+        manager.goto_page.assert_not_called()
+        self.window.lookup_action("WorkspaceViews").activate(None)
+        self.assertIsNotNone(header.palette)
+        header.cb_tree_changed()
+        self.assertIsNone(header.palette)
+        self.assertEqual(self.calls, [])
 
     def test_shortcut_typed_targets_and_read_only_reference(self) -> None:
         """Distinct targets retain their own keys without invoking a command."""
@@ -3287,6 +3341,62 @@ class WorkspaceNavigationTest(unittest.TestCase):
         self.assertEqual(finder.search.get_text(), "")
         self.assertEqual(finder.stack.get_visible_child_name(), "shortcuts")
 
+    def test_directory_routes_chart_names_and_guards_reentrant_navigation(self) -> None:
+        """Use the registered branch and refuse to change another tree or view."""
+        metadata = SimpleNamespace(
+            id="familyworkspaceview",
+            name="Family focus",
+            category=("Ancestry", "Ancestry"),
+        )
+        self.views.append([(metadata, None)])
+        sidebar = ResearchSidebar(DbState(), Mock(viewmanager=self.manager), [], {})
+        window = Gtk.Window()
+        self.addCleanup(window.destroy)
+        window.add(sidebar.window)
+        finder = sidebar.directory
+        for query in ("Family tree", "family focus", "ancestry"):
+            finder.search.set_text(query)
+            self.assertEqual(finder.available[0].get_action_name(), "research.select")
+            finder.available[0].clicked()
+            self.manager.goto_page.assert_called_with(2, 0)
+        choice = Gtk.ComboBoxText()
+        self.addCleanup(choice.destroy)
+        page = SimpleNamespace(pdata=metadata, layout_choice=choice)
+        self.manager.goto_page.return_value = page
+        self.manager.active_page = page
+        for query, mode in (
+            ("horizontal right", "horizontal"),
+            ("horizontal left", "left"),
+            ("vertical above", "vertical"),
+            ("vertical below", "down"),
+            ("ancestor fan", "fan"),
+            ("relationship list", "list"),
+        ):
+            choice.append(mode, query)
+            finder.search.set_text(query)
+            self.assertEqual(len(finder.available), 1)
+            finder.available[0].clicked()
+            self.assertEqual(choice.get_active_id(), mode)
+        finder.search.set_text("horizontal right")
+        self.manager.active_page = object()
+        finder.available[0].clicked()
+        self.assertEqual(choice.get_active_id(), "list")
+
+        def change_tree(category: int, index: int) -> Any:
+            """Simulate a reentrant tree switch during page creation."""
+            self.manager.dbstate.db = object()
+            return page
+
+        self.manager.active_page = page
+        self.manager.goto_page.side_effect = change_tree
+        finder.available[0].clicked()
+        self.assertEqual(choice.get_active_id(), "list")
+        self.manager.goto_page.reset_mock()
+        sidebar.window.get_action_group("research").activate_action(
+            "layout", GLib.Variant("s", "unknown")
+        )
+        self.manager.goto_page.assert_not_called()
+
     def test_directory_respects_action_authority_and_returns_to_shortcuts(self) -> None:
         """A keyboard search cannot bypass an unavailable action or submit it."""
         sidebar = ResearchSidebar(DbState(), Mock(viewmanager=self.manager), [], {})
@@ -3389,6 +3499,7 @@ class WorkspaceNavigationTest(unittest.TestCase):
                 ("Category", "Category"),
                 ("", "Research"),
                 ("researchsidebar", "Research"),
+                ("removed-addon", "Research"),
             ):
                 config.set("interface.modern-workspace", True)
                 config.set("interface.favorite-menu", preference)
@@ -3402,10 +3513,41 @@ class WorkspaceNavigationTest(unittest.TestCase):
                     navigator.load_plugins(Mock(), Mock())
                 self.assertEqual(config.get("interface.favorite-menu"), preference)
                 self.assertEqual(navigator.stack.get_visible_child_name(), expected)
+                navigator.stack.set_visible_child_name(
+                    "Category" if expected == "Research" else "Research"
+                )
+                self.assertEqual(
+                    config.get("interface.favorite-menu"),
+                    "categorysidebar" if expected == "Research" else "researchsidebar",
+                )
                 navigator.top.destroy()
         finally:
             config.set("interface.favorite-menu", saved)
             config.set("interface.modern-workspace", saved_modern)
+
+    def test_category_changes_release_only_the_current_toolbar(self) -> None:
+        """Keep menu updates linear and preserve literal add-on titles."""
+        plugins = Mock()
+        plugins.get_reg_sidebars.return_value = []
+        metadata = SimpleNamespace(
+            category=("People", "People"), name="A & B <notes>", stock_icon=None
+        )
+        self.manager.get_views.return_value = [[(metadata, None), (metadata, None)]]
+        navigator = Navigator(self.manager)
+        self.addCleanup(navigator.top.destroy)
+        with patch(
+            "gramps.gui.navigator.GuiPluginManager.get_instance", return_value=plugins
+        ):
+            navigator.load_plugins(Mock(), Mock())
+        self.assertIn("A &amp; B &lt;notes&gt;", navigator.ui_category[0][0])
+        ui = self.manager.uimanager
+        ui.get_action_groups.return_value = []
+        for index in range(100):
+            navigator.view_changed(0, index % 2)
+        navigator.view_changed(1, 0)
+        navigator.view_changed(1, 0)
+        self.assertEqual(ui.add_ui_from_string.call_count, 100)
+        self.assertEqual(ui.remove_ui.call_count, 100)
 
 
 # -------------------------------------------------------------------------

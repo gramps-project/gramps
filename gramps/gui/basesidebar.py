@@ -18,6 +18,16 @@
 #
 
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from gi.repository import Gtk
+    from gramps.gen.dbstate import DbState
+    from .displaystate import DisplayState
+
+
 # -------------------------------------------------------------------------
 #
 # BaseSidebar class
@@ -28,28 +38,29 @@ class BaseSidebar:
     The base class for all sidebar plugins.
     """
 
-    def __init__(self, dbstate, uistate):
+    def __init__(self, dbstate: DbState, uistate: DisplayState) -> None:
+        """Initialise the sidebar for this database and display."""
         raise NotImplementedError
 
-    def get_top(self):
+    def get_top(self) -> Gtk.Widget:
         """
         Return the top container widget for the GUI.
         """
         raise NotImplementedError
 
-    def view_changed(self, cat_num, view_num):
+    def view_changed(self, cat_num: int | None, view_num: int | None) -> None:
         """
         Called when the active view is changed.
         """
         raise NotImplementedError
 
-    def active(self, cat_num, view_num):
+    def active(self, cat_num: int | None, view_num: int | None) -> None:
         """
         Called when the sidebar is made visible.
         """
         pass
 
-    def inactive(self):
+    def inactive(self) -> None:
         """
         Called when the sidebar is hidden.
         """

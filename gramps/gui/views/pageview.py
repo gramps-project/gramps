@@ -685,7 +685,7 @@ class PageView(DbGUIElement, metaclass=ABCMeta):
         dialog = self.uistate.gwm.get_item_from_id(id(self))
         return isinstance(dialog, ConfigureDialog) and dialog.select_gramplet(gramplet)
 
-    def configure(self):
+    def configure(self) -> None:
         """
         Open the configure dialog for the view.
         """

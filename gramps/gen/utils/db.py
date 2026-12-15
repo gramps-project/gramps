@@ -26,7 +26,10 @@ Utilities for getting information from the database.
 # Standard python modules
 #
 # -------------------------------------------------------------------------
+from __future__ import annotations
+
 import logging
+from typing import TYPE_CHECKING
 
 # -------------------------------------------------------------------------
 #
@@ -37,6 +40,12 @@ from ..const import GRAMPS_LOCALE as glocale
 from ..display.name import displayer as name_displayer
 from ..display.place import displayer as place_displayer
 from ..lib import EventType, EventRoleType, NameOriginType, Surname
+
+if TYPE_CHECKING:
+    from ..db import DbReadBase
+    from ..lib import PrimaryObject
+    from ..proxy.cache import CacheProxyDb
+    from ..types import PrimaryObjectHandle
 
 _ = glocale.translation.sgettext
 
@@ -334,7 +343,11 @@ def dnatest_short_label(db, test):
     return f"({provider})"
 
 
-def navigation_label(db, nav_type, handle_or_obj):
+def navigation_label(
+    db: DbReadBase | CacheProxyDb,
+    nav_type: str,
+    handle_or_obj: PrimaryObjectHandle | PrimaryObject | None,
+) -> tuple[str | None, PrimaryObject | None]:
     """
     Return a descriptive label for an object.
     """

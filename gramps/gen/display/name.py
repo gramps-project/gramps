@@ -60,7 +60,7 @@ Specific symbols for parts of a name are defined:
 from __future__ import annotations
 import re
 import logging
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable, Final
 
 LOG = logging.getLogger(".gramps.gen")
 
@@ -76,6 +76,9 @@ from ..lib.name import Name
 from ..lib.nameorigintype import NameOriginType
 from ..lib.json_utils import object_to_data
 from ..utils.grampslocale import GrampsLocale
+
+if TYPE_CHECKING:
+    from ..lib.person import Person
 
 try:
     from ..config import config
@@ -98,8 +101,8 @@ _INA = False
 _F_NAME = 0  # name of the format
 _F_FMT = 1  # the format string
 _F_ACT = 2  # if the format is active
-_F_FN = 3  # name format function
-_F_RAWFN = 4  # name format raw function
+_F_FN: Final = 3  # name format function
+_F_RAWFN: Final = 4  # name format raw function
 
 PAT_AS_SURN = False
 
@@ -889,7 +892,7 @@ class NameDisplay:
         num = self._is_format_valid(raw_data["sort_as"])
         return self.name_formats[num][_F_RAWFN](raw_data)
 
-    def display(self, person):
+    def display(self, person: Person) -> str:
         """
         Return a text string representing the :class:`~.person.Person`
         instance's :class:`~.name.Name` in a manner that should be used for
@@ -940,7 +943,7 @@ class NameDisplay:
         name = person.get_primary_name()
         return self.display_name(name)
 
-    def display_name(self, name):
+    def display_name(self, name: Name | None) -> str:
         """
         Return a text string representing the :class:`~.name.Name` instance
         in a manner that should be used for normal displaying.

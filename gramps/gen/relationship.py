@@ -26,6 +26,7 @@ Classes for relationships.
 #
 # -------------------------------------------------------------------------
 import logging
+from typing import TYPE_CHECKING, Literal, overload
 
 # -------------------------------------------------------------------------
 #
@@ -35,6 +36,11 @@ import logging
 from .lib import Person, ChildRefType, EventType, FamilyRelType
 from .plug import PluginRegister, BasePluginManager
 from .const import GRAMPS_LOCALE as glocale
+from .utils.grampslocale import GrampsLocale
+
+if TYPE_CHECKING:
+    from .db import DbReadBase
+    from .proxy.cache import CacheProxyDb
 
 _ = glocale.translation.sgettext
 
@@ -1894,9 +1900,44 @@ class RelationshipCalculator:
                 return False
         return True
 
+    @overload
     def get_one_relationship(
-        self, db, orig_person, other_person, extra_info=False, olocale=glocale
-    ):
+        self,
+        db: "DbReadBase | CacheProxyDb",
+        orig_person: Person | None,
+        other_person: Person,
+        extra_info: Literal[False] = False,
+        olocale: GrampsLocale = glocale,
+    ) -> str: ...
+
+    @overload
+    def get_one_relationship(
+        self,
+        db: "DbReadBase | CacheProxyDb",
+        orig_person: Person | None,
+        other_person: Person,
+        extra_info: Literal[True],
+        olocale: GrampsLocale = glocale,
+    ) -> tuple[str, int, int]: ...
+
+    @overload
+    def get_one_relationship(
+        self,
+        db: "DbReadBase | CacheProxyDb",
+        orig_person: Person | None,
+        other_person: Person,
+        extra_info: bool,
+        olocale: GrampsLocale = glocale,
+    ) -> str | tuple[str, int, int]: ...
+
+    def get_one_relationship(
+        self,
+        db: "DbReadBase | CacheProxyDb",
+        orig_person: Person | None,
+        other_person: Person,
+        extra_info: bool = False,
+        olocale: GrampsLocale = glocale,
+    ) -> str | tuple[str, int, int]:
         """
         Returns a string representing the most relevant relationship between
         the two people. If extra_info = True, extra information is returned:
@@ -1908,26 +1949,14 @@ class RelationshipCalculator:
         :type olocale: a GrampsLocale instance
         """
         self._locale = olocale
-        stop = False
         if orig_person is None:
             rel_str = _("undefined")
-            stop = True
-
-        if not stop and orig_person.get_handle() == other_person.get_handle():
-            rel_str = ""
-            stop = True
-
-        if not stop:
-            is_spouse = self.is_spouse(db, orig_person, other_person)
-            if is_spouse:
-                rel_str = is_spouse
-                stop = True
-
-        if stop:
-            if extra_info:
-                return (rel_str, -1, -1)
-            else:
-                return rel_str
+            return (rel_str, -1, -1) if extra_info else rel_str
+        if orig_person.get_handle() == other_person.get_handle():
+            return ("", -1, -1) if extra_info else ""
+        is_spouse = self.is_spouse(db, orig_person, other_person)
+        if is_spouse:
+            return (is_spouse, -1, -1) if extra_info else is_spouse
 
         data, msg = self.get_relationship_distance_new(
             db,
@@ -2243,16 +2272,16 @@ class RelationshipCalculator:
 
     def get_single_relationship_string(
         self,
-        Ga,
-        Gb,
-        gender_a,
-        gender_b,
-        reltocommon_a,
-        reltocommon_b,
-        only_birth=True,
-        in_law_a=False,
-        in_law_b=False,
-    ):
+        Ga: int,
+        Gb: int,
+        gender_a: int,
+        gender_b: int,
+        reltocommon_a: str,
+        reltocommon_b: str,
+        only_birth: bool = True,
+        in_law_a: bool = False,
+        in_law_b: bool = False,
+    ) -> str:
         """
         Provide a string that describes the relationsip between a person, and
         another person. E.g. "grandparent" or "child".
@@ -2614,10 +2643,12 @@ class RelationshipCalculator:
 #
 # -------------------------------------------------------------------------
 
-__RELCALC_CLASS = None
+__RELCALC_CLASS: type[RelationshipCalculator] | None = None
 
 
-def get_relationship_calculator(reinit=False, clocale=glocale):
+def get_relationship_calculator(
+    reinit: bool = False, clocale: GrampsLocale = glocale
+) -> RelationshipCalculator:
     """
     Return the relationship calculator for the current language.
 

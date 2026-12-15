@@ -228,7 +228,11 @@ class Events(ReferenceGramplet, DbGUIElement):
             "%012d" % event.get_date_object().get_sort_value(),
             self.column_age(event),
             self.column_sort_age(event),
-            place_displayer.display_event(self.db, event),
+            (
+                place_displayer.display_event(self.db, event)
+                if self.db is not None
+                else ""
+            ),
             get_participant_from_event(self.db, reference.ref),
             str(reference.get_role()),
         ]

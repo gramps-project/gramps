@@ -81,7 +81,13 @@ Workflow contracts
    ``family_referenced_handles_test`` distinguishes preserving an incomplete
    link from using it as a lookup key. ``date_test`` covers partial numeric
    constructors, tuple input and copying qualified dates without aliasing.
-6. **Trees and charts.** ``fanchart_test`` checks independent chart data slots;
+6. **Trees and charts.** ``workspace_test`` exercises sidebar and registered
+   chart names, six layout targets and rejection after a reentrant switch of
+   tree or view. It also covers hidden-sidebar dispatch, existing shortcut
+   assignments, literal add-on titles and bounded toolbar replacement across
+   100 switches. ``personworkspace_test`` exercises generation jumps, keyboard
+   focus, stale targets and selection across the six layouts.
+   ``fanchart_test`` checks independent chart data slots;
    ``graphdoc_test`` checks rendering and output failure. ``ChartOptionsTest``
    checks fill depths when the generation limit shrinks or grows. These are not screen
    reader or keyboard traversal tests of every chart.

@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 import logging
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Literal
 
 # -------------------------------------------------------------------------
 #
@@ -45,6 +45,7 @@ from gi.repository import Atk, Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango
 from gramps.gen.config import config
 from gramps.gen.const import DATA_DIR, IMAGE_DIR, GRAMPS_LOCALE as glocale
 from gramps.gen.errors import HandleError
+from gramps.gen.lib import Person
 from gramps.gen.constfunc import is_quartz
 from gramps.gen.utils.db import navigation_label
 from gramps.gen.display.name import displayer as name_displayer
@@ -58,6 +59,15 @@ PALETTES = {
     2: ("#101c20", "#1a2c2f", "#eff8f3", "#8fd3df", "#0d2923"),
     3: ("#ffffff", "#ffffff", "#000000", "#003b7a", "#ffffff"),
     4: ("#000000", "#000000", "#ffffff", "#ffe375", "#000000"),
+}
+
+FAMILY_TREE_LAYOUTS = {
+    "horizontal": _("Horizontal · ancestors right"),
+    "left": _("Horizontal · ancestors left"),
+    "down": _("Vertical · ancestors below"),
+    "vertical": _("Vertical · ancestors above"),
+    "fan": _("Ancestor fan"),
+    "list": _("Relationship list"),
 }
 
 
@@ -277,6 +287,14 @@ class WorkspaceCommand:
         return all(word in text for word in query.casefold().split())
 
 
+@dataclass(frozen=True)
+class WorkspaceRoutes:
+    """Share only the registered view and layout actions with the window."""
+
+    commands: tuple[WorkspaceCommand, ...]
+    actions: Gio.SimpleActionGroup
+
+
 def menu_commands(
     model: Gio.MenuModel, parents: tuple[str, ...] = ()
 ) -> list[WorkspaceCommand]:
@@ -310,15 +328,19 @@ def resolve_action(window: Gtk.ApplicationWindow, name: str) -> Gio.Action | Non
         return None
     if prefix == "win":
         return window.lookup_action(action_name)
-    if prefix == "app" and window.get_application():
-        return window.get_application().lookup_action(action_name)
+    if prefix == "app":
+        application = window.get_application()
+        if application is not None:
+            return application.lookup_action(action_name)
     return None
 
 
 def command_accelerators(
-    application: Gtk.Application, command: WorkspaceCommand
+    application: Gtk.Application | None, command: WorkspaceCommand
 ) -> tuple[str, ...]:
     """Read this exact action target's current platform-specific key labels."""
+    if application is None:
+        return ()
     detailed = Gio.Action.print_detailed_name(command.action, command.target)
     labels = []
     for accelerator in application.get_accels_for_action(detailed):
@@ -331,6 +353,8 @@ def command_accelerators(
 def shortcut_commands(window: Gtk.ApplicationWindow) -> list[WorkspaceCommand]:
     """Include registered shortcuts even when an extension has no menu item."""
     application = window.get_application()
+    if application is None:
+        return []
     model = application.get_menubar()
     commands = {
         Gio.Action.print_detailed_name(command.action, command.target): command
@@ -339,6 +363,7 @@ def shortcut_commands(window: Gtk.ApplicationWindow) -> list[WorkspaceCommand]:
     workspace_labels = {
         "win.WorkspaceSearch": _("Search people, records and commands"),
         "win.WorkspaceCommands": _("Find a command"),
+        "win.WorkspaceViews": _("Switch view or chart"),
         "win.WorkspaceNextRegion": _("Move to the next workspace region"),
         "win.WorkspacePreviousRegion": _("Move to the previous workspace region"),
     }
@@ -441,9 +466,11 @@ class KeyboardShortcuts(Gtk.Dialog):
         """Re-read menu labels, availability and bindings from their native owners."""
         selection = self.tree.get_selection()
         selected_model, selected_iter = selection.get_selected()
-        selected = (
-            tuple(selected_model[selected_iter]) if selected_iter is not None else None
-        )
+        selected = None
+        if selected_iter is not None:
+            selected = tuple(
+                selected_model.get_value(selected_iter, column) for column in range(3)
+            )
         self.store.clear()
         for command in shortcut_commands(self.owner):
             action = resolve_action(self.owner, command.action)
@@ -466,7 +493,10 @@ class KeyboardShortcuts(Gtk.Dialog):
         if selected is not None:
             for index in range(len(self.sorted)):
                 tree_iter = self.sorted.get_iter(Gtk.TreePath.new_from_indices([index]))
-                if tuple(self.sorted[tree_iter][:3]) == selected[:3]:
+                if all(
+                    self.sorted.get_value(tree_iter, column) == value
+                    for column, value in enumerate(selected)
+                ):
                     selection.select_path(self.sorted.get_path(tree_iter))
                     restored = True
                     break
@@ -484,7 +514,9 @@ class KeyboardShortcuts(Gtk.Dialog):
         self, model: Gtk.TreeModel, treeiter: Gtk.TreeIter, data: object
     ) -> bool:
         """Search displayed labels only, leaving typed action targets private."""
-        text = " ".join(model[treeiter]).casefold()
+        text = " ".join(
+            model.get_value(treeiter, column) for column in range(model.get_n_columns())
+        ).casefold()
         return all(word in text for word in self.search.get_text().casefold().split())
 
     def cb_search(self, *args: object) -> None:
@@ -861,9 +893,12 @@ class SectionSearch(Gtk.Box):
             parent = parent.get_parent()
         grid = label.get_parent()
         if isinstance(grid, Gtk.Grid):
-            left = grid.child_get_property(label, "left-attach")
-            top = grid.child_get_property(label, "top-attach")
-            width = grid.child_get_property(label, "width")
+            attachment: Callable[
+                [Gtk.Widget, Literal["left-attach", "top-attach", "width"]], int
+            ] = grid.child_get_property
+            left = attachment(label, "left-attach")
+            top = attachment(label, "top-attach")
+            width = attachment(label, "width")
             adjacent = grid.get_child_at(left + width, top)
             if adjacent is not None:
                 return self.first_control(adjacent) or label
@@ -901,6 +936,8 @@ class SectionSearch(Gtk.Box):
         count = 0
         for index in range(self.notebook.get_n_pages()):
             page = self.notebook.get_nth_page(index)
+            if page is None:
+                continue
             tab = self.notebook.get_tab_label(page)
             title = tab.get_text() if isinstance(tab, Gtk.Label) else ""
             candidates = [(title, page, "")] + self.labelled_controls(page)
@@ -1027,8 +1064,11 @@ class SectionSearch(Gtk.Box):
             if isinstance(parent, Gtk.ScrolledWindow):
                 viewport = parent.get_child()
                 if isinstance(viewport, Gtk.Viewport):
-                    coordinates = target.translate_coordinates(
-                        viewport.get_child(), 0, 0
+                    content = viewport.get_child()
+                    coordinates = (
+                        target.translate_coordinates(content, 0, 0)
+                        if content is not None
+                        else None
                     )
                     if coordinates is not None:
                         for start, size, adjustment in (
@@ -1063,15 +1103,23 @@ class SectionSearch(Gtk.Box):
 class CommandPalette(Gtk.Dialog):
     """Keyboard-searchable access to the current native menu commands."""
 
-    def __init__(self, window: Gtk.ApplicationWindow) -> None:
+    def __init__(
+        self,
+        window: Gtk.ApplicationWindow,
+        routes: WorkspaceRoutes | None = None,
+        views_only: bool = False,
+    ) -> None:
         """Build the palette from the current menus and action permissions."""
         super().__init__(
-            title=_("Find a command"),
+            title=_("Switch view or chart") if views_only else _("Find a command"),
             transient_for=window,
             modal=True,
             destroy_with_parent=True,
         )
         self.owner = window
+        self.routes = routes
+        self.route_ids = {id(item) for item in routes.commands} if routes else set()
+        self.views_only = views_only
         self.set_default_size(560, 480)
         self.get_style_context().add_class("gramps-command-palette")
         self.add_button(_("_Close"), Gtk.ResponseType.CLOSE)
@@ -1080,8 +1128,14 @@ class CommandPalette(Gtk.Dialog):
         content.set_border_width(12)
         content.set_spacing(10)
         self.search = Gtk.SearchEntry()
-        self.search.set_placeholder_text(_("Search commands, tools and views…"))
-        self.search.get_accessible().set_name(_("Search commands"))
+        self.search.set_placeholder_text(
+            _("Search views and chart layouts…")
+            if views_only
+            else _("Search commands, tools and views…")
+        )
+        self.search.get_accessible().set_name(
+            _("Search views and charts") if views_only else _("Search commands")
+        )
         self.search.get_accessible().set_description(
             _(
                 "Press Down to browse matches or Enter to run the first available command."
@@ -1100,7 +1154,9 @@ class CommandPalette(Gtk.Dialog):
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         self.results = Gtk.ListBox()
-        self.results.get_accessible().set_name(_("Matching commands"))
+        self.results.get_accessible().set_name(
+            _("Matching views and charts") if views_only else _("Matching commands")
+        )
         self.results.connect("key-press-event", self.cb_results_key)
         self.results.set_selection_mode(Gtk.SelectionMode.SINGLE)
         self.results.set_activate_on_single_click(True)
@@ -1113,12 +1169,24 @@ class CommandPalette(Gtk.Dialog):
         self.stacked = False
         scroll.connect("size-allocate", self.cb_results_size)
         self.results.set_filter_func(self.cb_filter)
-        empty = Gtk.Label(label=_("No matching commands"))
+        empty = Gtk.Label(
+            label=(
+                _("No matching views or charts")
+                if views_only
+                else _("No matching commands")
+            )
+        )
+        empty.set_line_wrap(True)
+        empty.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
         empty.set_margin_top(24)
         empty.show()
         self.results.set_placeholder(empty)
-        model = window.get_application().get_menubar()
-        for command in menu_commands(model) if model else []:
+        application = window.get_application()
+        model = application.get_menubar() if application is not None else None
+        choices = menu_commands(model) if model and not views_only else []
+        if routes is not None:
+            choices.extend(routes.commands)
+        for command in choices:
             row = Gtk.ListBoxRow()
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
             box.set_border_width(8)
@@ -1128,10 +1196,15 @@ class CommandPalette(Gtk.Dialog):
             label.set_max_width_chars(32)
             label.get_style_context().add_class("gramps-command-label")
             heading = Gtk.Box(spacing=12)
+            if command.action in ("research.select", "research.layout"):
+                icon = (
+                    "view-family-symbolic"
+                    if command.action == "research.layout"
+                    else "view-list-symbolic"
+                )
+                heading.pack_start(workspace_icon(icon, 20), False, False, 0)
             heading.pack_start(label, True, True, 0)
-            shortcut = " / ".join(
-                command_accelerators(window.get_application(), command)
-            )
+            shortcut = " / ".join(command_accelerators(application, command))
             if shortcut:
                 keys = Gtk.Label(label=shortcut, xalign=1)
                 keys.set_line_wrap(True)
@@ -1155,7 +1228,7 @@ class CommandPalette(Gtk.Dialog):
             row.get_accessible().set_description(
                 "; ".join(filter(None, (command.path, shortcut)))
             )
-            action = resolve_action(window, command.action)
+            action = self.action_for(command)
             row.set_sensitive(bool(action and action.get_enabled()))
             self.commands[row] = command
             self.shortcuts[row] = shortcut
@@ -1166,6 +1239,17 @@ class CommandPalette(Gtk.Dialog):
         self.show_all()
         self.cb_search_changed(self.search)
         self.search.grab_focus()
+
+    def action_for(self, command: WorkspaceCommand) -> Gio.Action | None:
+        """Keep private sidebar actions separate from add-on menu commands."""
+        if self.routes is not None and command.action in (
+            "research.select",
+            "research.layout",
+        ):
+            if id(command) in self.route_ids:
+                return self.routes.actions.lookup_action(command.action.split(".")[1])
+            return None
+        return resolve_action(self.owner, command.action)
 
     def cb_results_size(
         self, scroll: Gtk.ScrolledWindow, allocation: Gdk.Rectangle
@@ -1189,8 +1273,8 @@ class CommandPalette(Gtk.Dialog):
     def cb_search_changed(self, entry: Gtk.SearchEntry) -> None:
         """Refresh action availability before filtering and selecting results."""
         self.query = entry.get_text().casefold().split()
-        for row in self.results.get_children():
-            action = resolve_action(self.owner, self.commands[row].action)
+        for row, command in self.commands.items():
+            action = self.action_for(command)
             row.set_sensitive(bool(action and action.get_enabled()))
         self.results.invalidate_filter()
         self.results.unselect_all()
@@ -1201,6 +1285,10 @@ class CommandPalette(Gtk.Dialog):
         summary = glocale.translation.ngettext(
             "%(count)d matching command", "%(count)d matching commands", len(matching)
         ) % {"count": len(matching)}
+        if self.views_only:
+            summary = glocale.translation.ngettext(
+                "%(count)d destination", "%(count)d destinations", len(matching)
+            ) % {"count": len(matching)}
         if matching and not enabled:
             summary = _("No matching command is available in this view.")
         elif len(matching) != len(enabled):
@@ -1254,7 +1342,7 @@ class CommandPalette(Gtk.Dialog):
         if row not in self.commands or not row.get_child_visible():
             return
         command = self.commands[row]
-        action = resolve_action(self.owner, command.action)
+        action = self.action_for(command)
         if action and action.get_enabled():
             self.destroy()
             action.activate(command.target)
@@ -1349,7 +1437,18 @@ class WorkspaceHeader(Gtk.Box):
             label.set_ellipsize(Pango.EllipsizeMode.END)
             label.set_max_width_chars(24)
             self.view_context.pack_start(label, False, False, 0)
-        self.pack_start(self.view_context, True, True, 0)
+        self.view_switcher = Gtk.Button()
+        self.view_switcher.set_valign(Gtk.Align.CENTER)
+        self.view_switcher.get_style_context().add_class("gramps-view-switcher")
+        switch_content = Gtk.Box(spacing=8)
+        switch_content.pack_start(self.view_context, True, True, 0)
+        switch_content.pack_end(
+            workspace_icon("pan-down-symbolic", 18), False, False, 0
+        )
+        self.view_switcher.add(switch_content)
+        self.view_switcher.get_accessible().set_name(_("Switch view or chart"))
+        self.view_switcher.set_action_name("win.WorkspaceViews")
+        self.pack_start(self.view_switcher, False, False, 0)
         inspector = Gtk.Button.new_from_icon_name(
             "sidebar-show-symbolic", Gtk.IconSize.BUTTON
         )
@@ -1395,8 +1494,8 @@ class WorkspaceHeader(Gtk.Box):
             (_("DNA"), ((_("DNA test"), "DNATest"), (_("DNA match"), "DNAMatch"))),
         ):
             section = Gio.Menu()
-            for label, kind in entries:
-                section.append(label, "win." + kind + "Add")
+            for title, kind in entries:
+                section.append(title, "win." + kind + "Add")
             choices.append_section(group, section)
         self.create.set_menu_model(choices)
         self.pack_end(self.create, False, False, 0)
@@ -1459,8 +1558,17 @@ class WorkspaceHeader(Gtk.Box):
         search_action = Gio.SimpleAction.new("WorkspaceSearch", None)
         search_action.connect("activate", self.cb_open_search)
         window.add_action(search_action)
+        views_action = Gio.SimpleAction.new("WorkspaceViews", None)
+        views_action.connect("activate", self.cb_open_views)
+        window.add_action(views_action)
         app = window.get_application()
-        if not app.get_actions_for_accel("<Primary>k"):
+        if (
+            app is not None
+            and not app.get_actions_for_accel("<Primary><Shift>k")
+            and not app.get_accels_for_action("win.WorkspaceViews")
+        ):
+            app.set_accels_for_action("win.WorkspaceViews", ["<Primary><Shift>k"])
+        if app is not None and not app.get_actions_for_accel("<Primary>k"):
             app.set_accels_for_action("win.WorkspaceSearch", ["<Primary>k"])
         for name, key, reverse in (
             ("WorkspaceNextRegion", "<Primary>F6", False),
@@ -1470,8 +1578,10 @@ class WorkspaceHeader(Gtk.Box):
             region_action.connect("activate", self.cb_move_focus, reverse)
             window.add_action(region_action)
             detailed = "win." + name
-            if not app.get_actions_for_accel(key) and not app.get_accels_for_action(
-                detailed
+            if (
+                app is not None
+                and not app.get_actions_for_accel(key)
+                and not app.get_accels_for_action(detailed)
             ):
                 app.set_accels_for_action(detailed, [key])
         window.connect("keys-changed", self.cb_shortcuts_changed)
@@ -1488,7 +1598,7 @@ class WorkspaceHeader(Gtk.Box):
                 "interface.toolbar-on",
             )
         ]
-        self.settings = Gtk.Settings.get_default()
+        self.settings = window.get_settings()
         self.theme_handler = self.settings.connect(
             "notify::gtk-theme-name", self.cb_appearance_changed
         )
@@ -1566,6 +1676,7 @@ class WorkspaceHeader(Gtk.Box):
         self.create_label.set_visible(not narrow)
         self.storage_state.set_visible(wide)
         self.view_context.set_visible(wide)
+        self.view_switcher.set_visible(wide)
         self.tools_label.set_visible(not narrow)
         self.search_label.set_visible(not narrow)
         self.tree_name.set_max_width_chars(14 if narrow else 26)
@@ -1623,7 +1734,7 @@ class WorkspaceHeader(Gtk.Box):
         parent = self.get_parent()
         target = self.header_body if self.fullscreen else self.title_stack
         if parent is not target:
-            if parent is not None:
+            if isinstance(parent, Gtk.Container):
                 parent.remove(self)
             if target is self.title_stack:
                 self.title_stack.add_named(self, "workspace")
@@ -1655,6 +1766,8 @@ class WorkspaceHeader(Gtk.Box):
 
     def cb_tree_changed(self, *args: object) -> None:
         """Show tree identity without assuming a backend is local or writable."""
+        if self.palette is not None:
+            self.palette.destroy()
         database = self.manager.dbstate.db
         text = database.get_dbname() if database.is_open() else _("Open a family tree")
         if database.is_open() and database.readonly:
@@ -1680,10 +1793,22 @@ class WorkspaceHeader(Gtk.Box):
         self.category.set_visible(category != title)
         self.title.set_text(title)
         self.title.set_tooltip_text(title)
+        self.view_switcher.get_accessible().set_name(
+            _("Switch view or chart · %s") % title
+        )
         self.cb_shortcuts_changed()
 
     def cb_shortcuts_changed(self, *args: object) -> None:
-        """Show only the search action's actual native accelerator label."""
+        """Show only the actions' actual native accelerator labels."""
+        keys = command_accelerators(
+            self.owner.get_application(),
+            WorkspaceCommand("", "", "win.WorkspaceViews", None),
+        )
+        self.view_switcher.set_tooltip_text(
+            _("Switch view or chart (%s)") % " / ".join(keys)
+            if keys
+            else _("Switch view or chart")
+        )
         labels = command_accelerators(
             self.owner.get_application(),
             WorkspaceCommand("", "", "win.WorkspaceSearch", None),
@@ -1701,10 +1826,24 @@ class WorkspaceHeader(Gtk.Box):
 
     def cb_open_palette(self, *args: object) -> None:
         """Open one palette, rebuilding commands from the live menus each time."""
+        self.open_palette(False)
+
+    def cb_open_views(self, *args: object) -> None:
+        """Show the view directory even when the sidebar is hidden."""
+        self.open_palette(True)
+
+    def open_palette(self, views_only: bool) -> None:
+        """Reuse the registered sidebar's typed actions, not copied destinations."""
         if self.palette is not None:
             self.palette.present()
             return
-        self.palette = CommandPalette(self.owner)
+        navigator = getattr(self.manager, "navigator", None)
+        sidebar = getattr(navigator, "research_sidebar", None)
+        routes = getattr(sidebar, "workspace_routes", None)
+        if not isinstance(routes, WorkspaceRoutes) or not routes.commands:
+            routes = None
+            views_only = False
+        self.palette = CommandPalette(self.owner, routes, views_only)
         self.palette.connect("destroy", self.cb_palette_destroyed)
 
     def cb_show_research_panels(self, button: Gtk.Button) -> None:
@@ -1760,14 +1899,14 @@ class WorkspaceHeader(Gtk.Box):
             parent = self.toolbar_holder.get_parent()
             destination = self.tool_viewport if modern else self.classic_host
             if parent is not destination:
-                if parent is not None:
+                if isinstance(parent, Gtk.Container):
                     parent.remove(self.toolbar_holder)
                 if modern:
                     destination.add(self.toolbar_holder)
                     self.tool_scroll.show_all()
                 else:
-                    destination.pack_start(self.toolbar_holder, False, False, 0)
-                    destination.reorder_child(self.toolbar_holder, 1)
+                    self.classic_host.pack_start(self.toolbar_holder, False, False, 0)
+                    self.classic_host.reorder_child(self.toolbar_holder, 1)
                 self.toolbar_holder.show()
             if self.manager is not None and hasattr(self.manager, "navigator"):
                 navigator = self.manager.navigator
@@ -1775,7 +1914,8 @@ class WorkspaceHeader(Gtk.Box):
                 target = self.toolbar_holder if modern else navigator.top
                 parent = selector.get_parent()
                 if parent is not target:
-                    parent.remove(selector)
+                    if isinstance(parent, Gtk.Container):
+                        parent.remove(selector)
                     target.pack_end(selector, False, False, 0)
                 selector.set_visible(len(navigator.stack.get_children()) > 1)
         if not modern:
@@ -2076,7 +2216,9 @@ class WorkspaceTasks(Gtk.Box):
                     "view": page.pdata.name,
                     "record": label,
                 }
-                if page.pdata.id == "personworkspaceview" and record is not None:
+                if page.pdata.id == "personworkspaceview" and isinstance(
+                    record, Person
+                ):
                     title = name_displayer.display(record)
                 elif page.pdata.id == "familyworkspaceview":
                     title = _("Family tree")
@@ -2251,7 +2393,7 @@ class WorkspaceTasks(Gtk.Box):
                     and draft.registration.task_token is None
                 ]
 
-    def cb_open(self, button: Gtk.ToggleButton, task: WorkspaceTask) -> None:
+    def cb_open(self, button: Gtk.ToggleButton | None, task: WorkspaceTask) -> None:
         """Resolve live view indices and restore the record in its native history."""
         if not any(item is task for item in self.tasks) or self.tree_closing:
             return
@@ -2361,8 +2503,9 @@ class WorkspaceTasks(Gtk.Box):
         panel.set_no_show_all(True)
         self.manager.workspace_host.pack_start(panel, True, True, 0)
         panel.connect("destroy", self.cb_panel_destroyed, task)
-        for child in panel.get_children():
-            child.show_all()
+        if isinstance(panel, Gtk.Container):
+            for child in panel.get_children():
+                child.show_all()
         self.render()
 
     def cb_panel_destroyed(self, panel: Gtk.Widget, task: WorkspaceTask) -> None:

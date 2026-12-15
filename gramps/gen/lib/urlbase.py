@@ -64,7 +64,7 @@ class UrlBase:
         """
         self.urls = [Url().unserialize(item) for item in data]
 
-    def get_url_list(self):
+    def get_url_list(self) -> list[Url]:
         """
         Return the list of :class:`~.url.Url` instances associated with the
         object.

@@ -336,6 +336,11 @@ class PersonWorkspaceView(NavigationView):
         """Use the same active person as People, Relationships and Ancestry."""
         return "Person"
 
+    def get_active(self) -> PersonHandle | None:
+        """Read the person handle from this workspace's Person history."""
+        handle = super().get_active()
+        return PersonHandle(handle) if handle is not None else None
+
     def get_stock(self) -> str:
         """Return the native person icon."""
         return "gramps-person"
