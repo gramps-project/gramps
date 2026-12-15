@@ -28,6 +28,7 @@
 import copy
 import unittest
 from functools import partial
+from time import monotonic
 from typing import cast
 from unittest.mock import Mock, patch
 
@@ -36,7 +37,7 @@ from unittest.mock import Mock, patch
 # GTK/Gnome modules
 #
 # -------------------------------------------------------------------------
-from gi.repository import Gdk, Gtk
+from gi.repository import Gdk, GLib, Gtk
 
 # -------------------------------------------------------------------------
 #
@@ -90,7 +91,9 @@ def labels(widget: Gtk.Widget) -> list[str]:
     """Read visible record text without matching its layout implementation."""
     result = [widget.get_text()] if isinstance(widget, Gtk.Label) else []
     if isinstance(widget, Gtk.TextView):
-        result.append(str(widget.get_buffer().get_text()))
+        buffer = widget.get_buffer()
+        start, end = buffer.get_bounds()
+        result.append(buffer.get_text(start, end, False))
     if isinstance(widget, Gtk.Container):
         for child in widget.get_children():
             result.extend(labels(child))
@@ -574,10 +577,14 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
             self.assertEqual(chart.selected_handle, PersonHandle("father4"))
             self.assertIn("Fictional parent 3", chart.summary.get_text())
             chart.cb_jump_menu(chart.jump_menu)
-            jumps = chart.jump_menu.get_children()
+            jumps = [
+                item
+                for item in chart.jump_menu.get_children()
+                if isinstance(item, Gtk.MenuItem)
+            ]
             self.assertEqual(len(jumps), 13)
-            self.assertIn("level 5", jumps[5].get_label())
-            self.assertIn("Fictional parent 3", jumps[-2].get_label())
+            self.assertIn("level 5", jumps[5].get_label() or "")
+            self.assertIn("Fictional parent 3", jumps[-2].get_label() or "")
             previous_graph = chart.graph
             relative = PersonHandle("father3")
             with patch.object(chart.person_cards[relative], "grab_focus") as focus:
@@ -645,6 +652,29 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
         finally:
             widget.destroy()
 
+    def settle_chart(
+        self, chart: FamilyWorkspaceView, window: Gtk.Window | None = None
+    ) -> None:
+        """Wait for this chart, not unrelated work on the GTK main context."""
+        deadline = monotonic() + 5
+        context = GLib.MainContext.default()
+        if window is not None:
+            window.check_resize()
+        while monotonic() < deadline:
+            context.iteration(False)
+            if not any(
+                (
+                    chart.centre_idle,
+                    chart.controls_idle,
+                    chart.viewport_idle,
+                    chart.fit_idle,
+                    chart.match_idle,
+                    chart.focus_restore_idle,
+                )
+            ):
+                return
+        self.fail("Chart allocations did not settle")
+
     def test_offscreen_relatives_remain_searchable_and_reachable(self) -> None:
         """Navigate past the native coordinate limit and back without retargeting edits."""
         self.database.get_default_person.return_value = self.person
@@ -675,20 +705,12 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
         chart.goto_handle(self.person.handle)
         window.show_all()
 
-        def settle() -> None:
-            """Dispatch pending allocations and deferred card updates."""
-            for attempt in range(200):
-                if not Gtk.events_pending():
-                    return
-                Gtk.main_iteration()
-            self.fail("Chart allocations did not settle")
-
+        settle = partial(self.settle_chart, chart, window)
         settle()
         self.assertEqual(len(chart.positions), 146)
         self.assertLess(len(chart.person_cards), 30)
         self.assertGreater(chart.surface.width, 32000)
         chart.overview_button.set_active(True)
-        window.check_resize()
         settle()
         self.assertTrue(chart.overview.get_visible())
         self.assertGreater(chart.overview.get_allocated_width(), 800)
@@ -769,10 +791,10 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
             chart.goto_handle(self.person.handle)
             self.assertEqual(set(chart.positions), {self.person.handle})
             before_width = chart.positions[self.person.handle][2]
-            chart.cb_zoom(None, -0.5)
+            chart.cb_zoom(chart.zoom_buttons[-0.1], -0.5)
             compact = chart.person_cards[self.person.handle].get_accessible().get_name()
             self.assertLess(chart.positions[self.person.handle][2], before_width)
-            chart.cb_zoom(None, 1.0)
+            chart.cb_zoom(chart.zoom_buttons[0.1], 1.0)
             expanded = (
                 chart.person_cards[self.person.handle].get_accessible().get_name()
             )
@@ -789,9 +811,16 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
                 patch.object(chart.scroll, "get_allocated_width", return_value=600),
                 patch.object(chart.scroll, "get_allocated_height", return_value=190),
             ):
-                chart.cb_fit(None)
-                while Gtk.events_pending():
-                    Gtk.main_iteration()
+                controls = chart.zoom_choice.get_parent()
+                if not isinstance(controls, Gtk.Box):
+                    self.fail("Missing chart zoom controls")
+                fit = next(
+                    button
+                    for button in controls.get_children()
+                    if isinstance(button, Gtk.Button) and button.get_label() == "Fit"
+                )
+                fit.clicked()
+                self.settle_chart(chart)
                 self.assertTrue(chart.fit_to_window)
                 self.assertLessEqual(chart.fit_extent[1], 190)
                 self.assertEqual(
@@ -826,7 +855,7 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
             zoom_in = chart.zoom_buttons[0.1]
             self.assertFalse(zoom_out.get_sensitive())
             self.assertTrue(zoom_in.get_sensitive())
-            chart.cb_zoom(None, -0.1)
+            chart.cb_zoom(zoom_out, -0.1)
             self.assertEqual(chart.zoom, 0.5)
             self.assertTrue(chart.fit_to_window)
 
@@ -834,7 +863,7 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
             chart.render_graph()
             self.assertTrue(zoom_out.get_sensitive())
             self.assertFalse(zoom_in.get_sensitive())
-            chart.cb_zoom(None, 0.1)
+            chart.cb_zoom(zoom_in, 0.1)
             self.assertEqual(chart.zoom, 1.75)
             self.assertTrue(chart.fit_to_window)
 
@@ -876,11 +905,7 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
         window.add(widget)
         window.show_all()
 
-        def settle() -> None:
-            for _ in range(100):
-                if not Gtk.events_pending():
-                    break
-                Gtk.main_iteration()
+        settle = partial(self.settle_chart, chart, window)
 
         try:
             settle()

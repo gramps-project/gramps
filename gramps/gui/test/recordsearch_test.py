@@ -937,6 +937,67 @@ class CatalogueTest(unittest.TestCase):
             self.assertEqual(choice.get_active(), 0)
             request.assert_not_called()
 
+    def test_already_cited_results_are_comparable_but_not_added_twice(self) -> None:
+        """Revisiting a listing distinguishes saved evidence from a decision."""
+        self.comparison_page()
+        action(self.panel, "I reviewed this source").clicked()
+        action(self.panel, "Add private citation").clicked()
+        choice = self.comparison_page()
+        with patch("gramps.gui.recordsearch.search_records") as network:
+            self.assertIn("Already cited", choice.get_active_text() or "")
+            with self.assertRaises(StopIteration):
+                action(self.panel, "Add private citation")
+            action(self.panel, "Select for comparison").clicked()
+            choice.set_active(1)
+            action(self.panel, "Select for comparison").clicked()
+            self.assertEqual(len(self.panel.selected), 2)
+            with self.assertRaises(StopIteration):
+                action(self.panel, "Add selected private citations")
+            action(self.panel, "I reviewed this source").clicked()
+            old = action(self.panel, "Add private citation")
+            hide = action(self.panel, "Hide records already cited for this person")
+            hide.clicked()
+            old.clicked()
+            self.assertEqual(len(choice.get_model()), 3)
+            self.assertEqual(choice.get_active_id(), "1")
+            self.assertFalse(self.panel.selected)
+            self.assertFalse(action(self.panel, "Add private citation").get_sensitive())
+            self.assertEqual(self.database.get_number_of_citations(), 1)
+            hide.clicked()
+            self.assertEqual(len(choice.get_model()), 4)
+            network.assert_not_called()
+        self.database.undo()
+        choice = self.comparison_page()
+        self.assertEqual(choice.get_active_text(), "1. Archive 1")
+        self.assertFalse(action(self.panel, "Add private citation").get_sensitive())
+
+    def test_citation_lookup_failure_keeps_comparison_without_save(self) -> None:
+        """An incomplete read must not enable single or grouped attachments."""
+        self.comparison_page()
+        action(self.panel, "I reviewed this source").clicked()
+        action(self.panel, "Add private citation").clicked()
+        with patch.object(
+            self.database,
+            "get_citation_from_handle",
+            side_effect=OSError("Fictional error"),
+        ):
+            choice = self.comparison_page()
+        self.assertIn(
+            "Could not check existing citations", self.panel.status.get_text()
+        )
+        self.assertNotIn("Fictional error", self.panel.status.get_text())
+        action(self.panel, "Select for comparison").clicked()
+        choice.set_active(1)
+        action(self.panel, "Select for comparison").clicked()
+        for label in (
+            "Add selected private citations",
+            "Add private citation",
+            "I reviewed this source",
+        ):
+            with self.assertRaises(StopIteration):
+                action(self.panel, label)
+        self.assertEqual(self.database.get_number_of_citations(), 1)
+
     def test_compare_only_reviewed_results_in_one_transaction(self) -> None:
         """Changing the selection withdraws approval; no extra request is needed."""
         choice = self.comparison_page()
@@ -1511,6 +1572,44 @@ class CatalogueTest(unittest.TestCase):
             self.panel.cb_scope()
             self.assertFalse(entry.get_text())
             self.assertFalse(self.panel.consent.get_active())
+
+    def test_compare_participants_without_citing_one_document_twice(self) -> None:
+        """Participant decisions are independent, but their citation is shared."""
+        people = parse_participants("zz:example-1", archive_document())
+        with (
+            patch(
+                "gramps.gui.recordsearch.search_records", return_value=self.page
+            ) as search,
+            patch(
+                "gramps.gui.recordsearch.load_participants", return_value=people
+            ) as load,
+        ):
+            self.submit()
+            self.wait()
+            action(self.panel, "Load participants").clicked()
+            self.wait()
+            choice = next(
+                child
+                for child in descendants(self.panel.results)
+                if isinstance(child, Gtk.ComboBoxText)
+            )
+            action(self.panel, "Select for comparison").clicked()
+            choice.set_active(1)
+            action(self.panel, "Select for comparison").clicked()
+            self.assertEqual(len(self.panel.selected), 2)
+            self.assertTrue(
+                any(
+                    isinstance(child, Gtk.Label) and "same record" in child.get_text()
+                    for child in descendants(self.panel.comparison)
+                )
+            )
+            with self.assertRaises(StopIteration):
+                action(self.panel, "Add selected private citations")
+            action(self.panel, "I reviewed this source").clicked()
+            action(self.panel, "Add private citation").clicked()
+            self.assertEqual(self.database.get_number_of_citations(), 1)
+            search.assert_called_once()
+            load.assert_called_once()
 
     def test_participants_require_a_separate_request_and_return_locally(self) -> None:
         """Load a record by key only; preserve the listing and forget late replies."""

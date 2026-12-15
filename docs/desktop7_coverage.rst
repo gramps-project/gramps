@@ -193,6 +193,10 @@ Workflow contracts
     ``gen/utils/test/recordsearch_test`` and ``gui/test/recordsearch_test``
     exercise fictional responses, consent withdrawal, stale delivery, anonymous
     browsing, scoped review and SQLite citation rollback, undo and redo.
+    ``SearchReviewTest`` and ``EvidenceAttachmentTest`` exercise later edits
+    during duplicate and target lookups. ``CatalogueTest`` covers filtering
+    already cited results, unreadable references and comparing participants
+    without offering duplicate citations for the same document.
     They also check separate participant requests, cancellation, return to
     a listing without retransmission, witness roles, duplicate translated
     locators, mismatched records, multiple event places, signed ordering,

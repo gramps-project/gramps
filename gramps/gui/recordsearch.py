@@ -873,6 +873,7 @@ class RecordSearch(Gtk.Box):
         self.offset = 0
         self.cursors: dict[int, str] = {}
         self.rows: list[tuple[SearchHit, dict[str, Any], str]] = []
+        self.cited: frozenset[str] | None = None
         self.chooser: Gtk.FileChooserDialog | None = None
         self.branch = branch
         self.file_clues: GedcomClues | None = None
@@ -1016,6 +1017,7 @@ class RecordSearch(Gtk.Box):
         self.file_clues = None
         self.listing = None
         self.rows.clear()
+        self.cited = None
         self.selected.clear()
 
     def cb_unmap(self, widget: Gtk.Widget) -> None:
@@ -1790,6 +1792,7 @@ class RecordSearch(Gtk.Box):
         self.listing = None
         self.selection = ""
         self.rows.clear()
+        self.cited = None
         self.consent.set_active(False)
         self.cancel.set_sensitive(False)
         self.all_results.hide()
@@ -1975,6 +1978,7 @@ class RecordSearch(Gtk.Box):
         """Use a reserved worker for one request, never an automatic follow-up."""
         self.token, self.page = Event(), None
         self.rows.clear()
+        self.cited = None
         self.clear_comparison()
         _clear(self.results)
         _clear(self.detail)
@@ -2242,6 +2246,21 @@ class RecordSearch(Gtk.Box):
             message += " " + _(
                 "Some decisions could not be read. Those results are view-only."
             )
+        self.cited = None
+        review = self.review
+        if review and self.rows:
+            try:
+                cited = review.cited_ids(
+                    *self.scope(), tuple(row[0] for row in self.rows)
+                )
+            except Exception:
+                cited = None
+                message += " " + _(
+                    "Could not check existing citations. Compare the records, then review the person's sources before trying again."
+                )
+            if self.page is not page or self.review is not review or not self.current():
+                return
+            self.cited = cited
         self.status.set_text(message)
         self.all_results.set_visible(bool(local and page.hits))
         if self.rows:
@@ -2322,6 +2341,11 @@ class RecordSearch(Gtk.Box):
             )
         )
         browser.pack_start(shared, False, False, 0)
+        cited = self.cited or frozenset()
+        hide_cited = None
+        if cited and len(cited) < len(self.rows):
+            hide_cited = _check(_("Hide records already cited for this person"))
+            browser.pack_start(hide_cited, False, False, 0)
         browser.pack_start(choice, False, False, 0)
         browser.pack_start(controls, False, False, 0)
         labels = []
@@ -2345,6 +2369,9 @@ class RecordSearch(Gtk.Box):
                     name += " · " + _("Shared relative name")
             if self.review:
                 terms.extend((LABELS[assessment["outcome"]], _DECISIONS.get(state, "")))
+            if hit.record.identifier in cited:
+                name += " · " + _("Already cited")
+                terms.append(_("Already cited"))
             labels.append((f"{number}. {name}", " ".join(terms).casefold()))
         if not family_matches or len(family_matches) == len(self.rows):
             shared.set_no_show_all(True)
@@ -2383,6 +2410,12 @@ class RecordSearch(Gtk.Box):
                     identifier = self.rows[index][0].record.identifier
                     if shared.get_active() and identifier not in family_matches:
                         continue
+                    if (
+                        hide_cited is not None
+                        and hide_cited.get_active()
+                        and identifier in cited
+                    ):
+                        continue
                     if all(term in values for term in terms):
                         if identifier == selected:
                             active = len(choice.get_model())
@@ -2396,6 +2429,8 @@ class RecordSearch(Gtk.Box):
         handler = choice.connect("changed", self.cb_result)
         search.connect("changed", cb_narrow)
         shared.connect("toggled", cb_narrow)
+        if hide_cited is not None:
+            hide_cited.connect("toggled", cb_narrow)
         search.connect("activate", self.cb_step_result, choice, 1)
         cb_narrow(search)
 
@@ -2557,6 +2592,18 @@ class RecordSearch(Gtk.Box):
                 )
             )
             self.detail.pack_start(_label(headline, True), False, False, 0)
+            if self.cited and hit.record.identifier in self.cited:
+                self.detail.pack_start(
+                    _label(
+                        _(
+                            "Already cited for this person. A citation does not establish identity."
+                        ),
+                        True,
+                    ),
+                    False,
+                    False,
+                    0,
+                )
             for reason in (*result["matches"], *result["conflicts"]):
                 self.detail.pack_start(_label(reason), False, False, 0)
             if hit.record.provider == "Genealogy Online GEDCOM":
@@ -2654,6 +2701,8 @@ class RecordSearch(Gtk.Box):
                 0,
             )
             return
+        if self.cited is None or hit.record.identifier in self.cited:
+            return
         confirm = _check(_("I reviewed this source"))
         accept = _button(_("Add private citation"), self.cb_cite, hit, confirm)
         confirm.bind_property(
@@ -2729,16 +2778,33 @@ class RecordSearch(Gtk.Box):
             if hit.record.identifier in self.selected
         )
         cards.add(self.column(review.local, family=include_family))
-        selected = []
+        selected = [
+            hit
+            for hit, _assessment, _state in self.rows
+            if hit.record.identifier in self.selected
+        ]
+        repeated = any(
+            hit.cites(other.locator)
+            for position, hit in enumerate(selected)
+            for other in selected[:position]
+        )
+        already_cited = self.selected.intersection(self.cited or ())
         confirmations = []
-        writable = not review.database.readonly and review.revision is not None
+        writable = (
+            not review.database.readonly
+            and review.revision is not None
+            and self.cited is not None
+            and not repeated
+            and not already_cited
+        )
         for number, (hit, assessment, state) in enumerate(self.rows, 1):
             if hit.record.identifier not in self.selected:
                 continue
-            selected.append(hit)
             card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
             card.pack_start(_label(_("Result %d") % number, True), False, False, 0)
             card.pack_start(_label(hit.title), False, False, 0)
+            if hit.record.identifier in already_cited:
+                card.pack_start(_label(_("Already cited"), True), False, False, 0)
             if hit.record.facts or hit.record.names:
                 card.pack_start(self.column(hit.record), False, False, 0)
             card.pack_start(
@@ -2759,6 +2825,21 @@ class RecordSearch(Gtk.Box):
                 card.pack_start(confirm, False, False, 0)
             cards.add(card)
         self.comparison.pack_start(cards, False, False, 0)
+        if already_cited or repeated:
+            self.comparison.pack_start(
+                _label(
+                    _(
+                        "To add citations together, deselect records already cited for this person."
+                    )
+                    if already_cited
+                    else _(
+                        "Several results refer to the same record. Select only one of them to add a citation."
+                    )
+                ),
+                False,
+                False,
+                0,
+            )
         if len(confirmations) != len(self.selected):
             return
         self.comparison.pack_start(

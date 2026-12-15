@@ -589,11 +589,17 @@ class SearchHit:
             return identifier
         return ""
 
+    @property
+    def citation_locators(self) -> tuple[str, ...]:
+        """Keep exact local references and both supported Open Archives links."""
+        if self.archive_key:
+            base = self.locator.removesuffix("/en")
+            return base, base + "/en"
+        return (self.locator,)
+
     def cites(self, locator: str) -> bool:
         """Treat translated Open Archives links as the same source document."""
-        if self.archive_key:
-            return locator.removesuffix("/en") == self.locator.removesuffix("/en")
-        return locator == self.locator
+        return locator in self.citation_locators
 
 
 # -------------------------------------------------------------------------

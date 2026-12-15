@@ -37,7 +37,7 @@ from urllib.parse import parse_qs, urlsplit
 # -------------------------------------------------------------------------
 from gramps.gen.db import DbTxn
 from gramps.gen.db.utils import make_database
-from gramps.gen.errors import ValidationError
+from gramps.gen.errors import HandleError, ValidationError
 from gramps.gen.lib import (
     ChildRef,
     ChildRefType,
@@ -49,6 +49,7 @@ from gramps.gen.lib import (
     Person,
 )
 from gramps.gen.utils.familyecho import EchoPreview, request_view
+from gramps.gen.types import CitationHandle
 from gramps.gen.utils import recordsearch
 from gramps.gen.utils.hints import (
     HintFact,
@@ -3055,11 +3056,70 @@ class SearchReviewTest(unittest.TestCase):
             {"response": {"number_found": 1, "docs": [{"url": child.locator + "/en"}]}},
         ).hits[0]
         fresh = SearchReview.capture(self.database, self.active)
+        with patch.object(
+            self.database,
+            "get_citation_from_handle",
+            wraps=self.database.get_citation_from_handle,
+        ) as lookup:
+            self.assertEqual(
+                fresh.cited_ids(
+                    self.database, self.active, (witness, child, listing, self.hit)
+                ),
+                {item.record.identifier for item in (witness, child, listing)},
+            )
+            lookup.assert_called_once()
         with self.assertRaises(ValidationError):
             fresh.cite(self.database, self.active, listing)
         self.assertEqual(self.database.get_number_of_citations(), 1)
         self.database.undo()
         self.assertEqual(self.database.get_number_of_citations(), 0)
+
+    def test_late_citation_read_cannot_overwrite_a_newer_edit(self) -> None:
+        """An edit during duplicate detection invalidates the entire group."""
+        database = self.database
+        self.review.cite(database, self.active, self.hit)
+        fresh = SearchReview.capture(database, self.active)
+        hits = FreeBMDIndex.parse(b"Name,Page\nOne,1\nTwo,2").compare(0).hits
+
+        def cb_changed(_handle: CitationHandle) -> object:
+            """Commit a separate edit after the reviewed person has been read."""
+            person = database.get_person_from_handle(self.active)
+            person.get_primary_name().set_first_name("Later fictional edit")
+            with DbTxn("Later edit", database) as transaction:
+                database.commit_person(person, transaction)
+            return DEFAULT
+
+        with (
+            patch.object(
+                database,
+                "get_citation_from_handle",
+                wraps=database.get_citation_from_handle,
+                side_effect=cb_changed,
+            ),
+            patch.object(database, "add_source", wraps=database.add_source) as add,
+        ):
+            with self.assertRaises(ValidationError):
+                fresh.cite_many(database, self.active, hits)
+            add.assert_not_called()
+        self.assertEqual(database.get_number_of_citations(), 1)
+        self.assertEqual(database.get_number_of_sources(), 1)
+        self.assertEqual(
+            database.get_person_from_handle(self.active)
+            .get_primary_name()
+            .get_first_name(),
+            "Later fictional edit",
+        )
+
+    def test_missing_existing_citation_does_not_permit_a_second_copy(self) -> None:
+        """An unreadable reference is not evidence that the record is new."""
+        database = self.database
+        self.review.cite(database, self.active, self.hit)
+        fresh = SearchReview.capture(database, self.active)
+        with patch.object(database, "get_citation_from_handle", return_value=None):
+            with self.assertRaises(HandleError):
+                fresh.cite(database, self.active, self.hit)
+        self.assertEqual(database.get_number_of_citations(), 1)
+        self.assertEqual(database.get_number_of_sources(), 1)
 
     def test_diagram_requires_public_deaths_and_birth_relationships(self) -> None:
         """Keep IDs, evidence, private data and other relationships out of the preview."""

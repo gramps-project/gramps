@@ -152,6 +152,43 @@ class EvidenceAttachmentTest(unittest.TestCase):
         finally:
             self.database.readonly = False
 
+    def test_late_edit_during_target_lookup_preserves_all_owners(self) -> None:
+        """Resolving a second owner must not permit overwriting the first one."""
+        database = self.database
+        revision = database.has_changed
+        targets = [
+            CitationTarget("Person", self.person.handle),
+            CitationTarget("Family", self.family.handle),
+        ]
+        resolver = database.method
+
+        def cb_lookup(method: str, kind: str) -> Any:
+            """Apply an independent edit while resolving another target."""
+            if (
+                kind == "Family"
+                and method == "get_%s_from_handle"
+                and database.has_changed == revision
+            ):
+                person = database.get_person_from_handle(self.person.handle)
+                person.get_primary_name().set_first_name("Later fictional edit")
+                with DbTxn("Later edit", database) as transaction:
+                    database.commit_person(person, transaction)
+            return resolver(method, kind)
+
+        with patch.object(database, "method", side_effect=cb_lookup):
+            with self.assertRaises(ValidationError):
+                attach_citation_to_targets(
+                    database, self.citation.handle, targets, revision
+                )
+        person = database.get_person_from_handle(self.person.handle)
+        self.assertEqual(
+            person.get_primary_name().get_first_name(), "Later fictional edit"
+        )
+        self.assertFalse(person.get_citation_list())
+        self.assertFalse(
+            database.get_family_from_handle(self.family.handle).get_citation_list()
+        )
+
     def test_missing_citation_never_creates_dangling_references(self) -> None:
         """Evidence selection is invalidated if its citation was deleted."""
         with DbTxn("Delete fixture citation", self.database) as txn:

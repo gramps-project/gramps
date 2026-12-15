@@ -467,6 +467,15 @@ merge people or accept a website hint. Undo removes the addition. Local
 feedback is separate from tree history. The **Hints** tab keeps approved
 FamilySearch lookups separate; review and decide on FamilySearch itself.
 
+**Already cited** means a citation attached directly to this person has
+the same record reference. It does not mean the people match. A page with
+both new and cited records offers **Hide records already cited for this
+person**. This filter runs locally. Clear it to compare the records again.
+When several participants share one archive record, compare them separately
+and cite the document once. If a citation cannot be checked, you can still
+compare the results, but Gramps will not offer to add them. Check the
+person's sources before repeating the review.
+
 To compare more than one record, choose **Select for comparison**, pick
 another result from the list and repeat. Compare two or three results on
 the current page, including rows from a local FreeBMD file. On a narrow

@@ -54,6 +54,34 @@ def catalogue_history(database: DbReadBase) -> HintHistory | None:
     return HintHistory(fingerprint(["public-catalogues-v1", str(path)]))
 
 
+def _require_evidence_revision(database: DbReadBase, revision: int | None) -> None:
+    """Recheck the write boundary after all record and reference lookups."""
+    if not database.is_open() or getattr(database, "readonly", True):
+        raise ValidationError(_("The family tree is not writable."))
+    if revision is not None and getattr(database, "has_changed", None) != revision:
+        raise ValidationError(_("The tree changed. Review the evidence targets again."))
+
+
+def _cited_ids(
+    database: DbReadBase, person: Person, hits: tuple[SearchHit, ...]
+) -> frozenset[str]:
+    """Read each direct citation once and return only matching page identifiers."""
+    handles = person.get_citation_list()
+    if not hits or not handles:
+        return frozenset()
+    locators: dict[str, set[str]] = {}
+    for hit in hits:
+        for locator in hit.citation_locators:
+            locators.setdefault(locator, set()).add(hit.record.identifier)
+    matches: set[str] = set()
+    for handle in dict.fromkeys(handles):
+        existing = database.get_citation_from_handle(handle)
+        if existing is None:
+            raise HandleError(handle)
+        matches.update(locators.get(existing.get_page() or "", ()))
+    return frozenset(matches)
+
+
 # -------------------------------------------------------------------------
 # SearchReview
 # -------------------------------------------------------------------------
@@ -136,6 +164,16 @@ class SearchReview:
             raise ValidationError(_("The decision cannot be saved for this tree."))
         self.history.record_action(*self._identity(hit), action)
 
+    def cited_ids(
+        self,
+        database: DbReadBase,
+        active: PersonHandle | None,
+        hits: tuple[SearchHit, ...],
+    ) -> frozenset[str]:
+        """Match this page to the reviewed person without exposing other citations."""
+        person = self.require_current(database, active)
+        return _cited_ids(database, person, hits)
+
     def cite(
         self, database: DbWriteBase, active: PersonHandle | None, hit: SearchHit
     ) -> CitationHandle:
@@ -151,7 +189,7 @@ class SearchReview:
         """Validate the whole selection before adding evidence in one undo step."""
         if not 1 <= len(hits) <= MAX_COMPARISON:
             raise ValidationError(_("Check the number of selected records."))
-        person = deepcopy(self.require_current(database, active))
+        person = self.require_current(database, active)
         if database.readonly or self.revision is None:
             raise ValidationError(
                 _("The family tree is not writable or lacks revision tracking.")
@@ -161,12 +199,12 @@ class SearchReview:
                 raise ValidationError(_("Reopen this result before adding evidence."))
             if any(hit.cites(other.locator) for other in hits[:position]):
                 raise ValidationError(_("Select only one result from the same record."))
-        for handle in person.get_citation_list():
-            existing = database.get_citation_from_handle(handle)
-            if existing and any(hit.cites(existing.get_page() or "") for hit in hits):
-                raise ValidationError(
-                    _("This person already has a citation for that record.")
-                )
+        if _cited_ids(database, person, hits):
+            raise ValidationError(
+                _("This person already has a citation for that record.")
+            )
+        _require_evidence_revision(database, self.revision)
+        person = deepcopy(person)
         description = (
             _("Attach private catalogue citation")
             if len(hits) == 1
@@ -174,6 +212,7 @@ class SearchReview:
         )
         handles = []
         with DbTxn(description, database) as transaction:
+            _require_evidence_revision(database, self.revision)
             for hit in hits:
                 source, citation = self._evidence(hit)
                 source_handle = database.add_source(source, transaction)
@@ -301,13 +340,9 @@ def attach_citation_to_targets(
     expected_revision: int | None = None,
 ) -> int:
     """Attach shared evidence at the chosen record/reference scope in one undo step."""
-    if not database.is_open() or getattr(database, "readonly", True):
-        raise ValidationError(_("The family tree is not writable."))
-    if (
-        expected_revision is not None
-        and getattr(database, "has_changed", None) != expected_revision
-    ):
-        raise ValidationError(_("The tree changed. Review the evidence targets again."))
+    if expected_revision is None:
+        expected_revision = getattr(database, "has_changed", None)
+    _require_evidence_revision(database, expected_revision)
     if database.get_citation_from_handle(citation_handle) is None:
         raise HandleError(citation_handle)
     owners: dict[tuple[str, AnyHandle], Any] = {}
@@ -318,7 +353,9 @@ def attach_citation_to_targets(
         if citation_handle not in attachment.get_citation_list():
             attachments.append((key, attachment))
     if attachments:
+        _require_evidence_revision(database, expected_revision)
         with DbTxn(_("Attach shared citation to selected records"), database) as txn:
+            _require_evidence_revision(database, expected_revision)
             changed = set()
             for key, attachment in attachments:
                 attachment.add_citation(citation_handle)

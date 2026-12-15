@@ -1,4 +1,9 @@
 Desktop edition 7.0.0 — development update, 16 December 2026
+* fix(research): Preserve newer edits made while checking citations and
+  shared evidence targets. Stop rather than save a partial group.
+* feat(research): Mark records already cited for the selected person.
+  Hide them locally or keep them for comparison. Compare participants in
+  the same archive document without adding that citation twice.
 * fix(import): Stop before reading a replacement file or writing into a
   changed tree. Keep undo controls intact on cancellation. When restoring
   into a new tree, report a stopped import and retain the tree for inspection.

@@ -858,10 +858,21 @@ source, private low-confidence citation and selected person's citation link
 in one ``DbTxn``. It imports no personal assertions. Decisions are independent
 of tree undo. A changed provider result requires fresh consideration.
 
+``SearchReview.cited_ids(database, active, hits)`` matches the visible page
+against direct citation references on the selected person, not citations on
+related events or other people. It indexes exact locators and recognises both
+supported Open Archives language links. It returns only matching result IDs.
+Participants can share a locator without sharing a review decision. The GTK
+filter never retrieves another page or stores reference text in the journal.
+An incomplete read leaves comparison available but withholds attachment.
+
 ``SearchReview.cite_many(database, active, hits)`` returns the citation
 handles in input order. It accepts one to three reviewed results, checks
 all local decisions, refuses repeated or already attached document locators
 and commits the person once. A failed second write rolls back the first.
+The write path always rereads citations. Catalogue and shared attachments
+recheck the writable tree revision after resolving references and on entering
+the transaction, so an intervening edit invalidates the prepared group.
 The GTK comparison is page-local, not a saved list. Changing its membership
 invalidates all approvals. A new search, page, filter, decision or tree
 discards the group. Read-only views may compare but cannot attach evidence.
