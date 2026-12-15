@@ -19,6 +19,14 @@ selector; the source catalogue and the report browser stack above details.
 These workflows target better keyboard and large-text access. They do not
 establish WCAG AAA conformance or authenticated provider coverage.
 
+The Research sidebar groups installed views and the existing menu actions.
+``workspace_test`` checks activation with a fictional add-on, reuse of a view
+index, disabled backup actions, keyboard focus and clearing text when a tree
+closes. The sidebar is not a second command dispatcher. Add-on IDs continue
+to identify pins; names and search terms are not stored in the pin list.
+``recordsearch_test`` checks permission withdrawal on a lost archive selection
+and distinguishes it from choosing an unrestricted search explicitly.
+
 Native editors, configurable views and third-party extensions use GTK 3 and
 the existing Gramps object model. Retaining those interfaces lets a researcher
 switch views or review an existing tree without a database conversion, network

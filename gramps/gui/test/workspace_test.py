@@ -48,6 +48,7 @@ from gi.repository import Atk, Gdk, Gio, GLib, Gtk
 #
 # -------------------------------------------------------------------------
 from gramps.gen.config import config
+from gramps.gen.dbstate import DbState
 from gramps.gen.errors import HandleError, UnavailableError
 from gramps.gen.fs.credentials import LEGACY_KEY, STORE_KEY
 from gramps.gen.utils.configmanager import ConfigManager
@@ -3256,6 +3257,78 @@ class WorkspaceNavigationTest(unittest.TestCase):
         )
         self.manager.goto_page.assert_called_once_with(1, 0)
         sidebar.window.destroy()
+
+    def test_directory_distinguishes_addons_and_rejects_replaced_views(self) -> None:
+        """Filter the installed catalogue, not records, and reject a reused index."""
+        state = DbState()
+        sidebar = ResearchSidebar(state, Mock(viewmanager=self.manager), [], {})
+        window = Gtk.Window()
+        self.addCleanup(window.destroy)
+        window.add(sidebar.window)
+        finder = sidebar.directory
+        finder.search.set_text("Unknown ADD-on")
+        self.assertEqual(len(finder.available), 1)
+        result = finder.available[0]
+        self.assertEqual(result.get_accessible().get_name(), "Add-on")
+        self.assertEqual(result.get_accessible().get_description(), "Unknown addon")
+        finder.search.emit("activate")
+        self.assertIs(window.get_focus(), result)
+        self.manager.goto_page.assert_not_called()
+        result.clicked()
+        self.manager.goto_page.assert_called_once_with(1, 0)
+        self.views[1][0] = self.views[0][0]
+        result.clicked()
+        self.manager.goto_page.assert_called_once_with(1, 0)
+        finder.search.set_text("Fictional record")
+        self.assertFalse(finder.available)
+        self.assertEqual(finder.status.get_accessible().get_role(), Atk.Role.STATUSBAR)
+        self.assertIn("No matches", finder.status.get_text())
+        state.emit("no-database", ())
+        self.assertEqual(finder.search.get_text(), "")
+        self.assertEqual(finder.stack.get_visible_child_name(), "shortcuts")
+
+    def test_directory_respects_action_authority_and_returns_to_shortcuts(self) -> None:
+        """A keyboard search cannot bypass an unavailable action or submit it."""
+        sidebar = ResearchSidebar(DbState(), Mock(viewmanager=self.manager), [], {})
+        window = Gtk.Window()
+        self.addCleanup(window.destroy)
+        group = Gio.SimpleActionGroup()
+        backup = Gio.SimpleAction.new("Backup", None)
+        invoked = Mock()
+        backup.connect("activate", invoked)
+        backup.set_enabled(False)
+        group.add_action(backup)
+        window.insert_action_group("win", group)
+        window.add(sidebar.window)
+        finder = sidebar.directory
+        finder.browse.set_active(True)
+        self.assertEqual(len(finder.available), len(finder.commands))
+        finder.search.set_text("tree files back")
+        self.assertEqual(len(finder.available), 1)
+        result = finder.available[0]
+        self.assertFalse(result.is_sensitive())
+        backup.set_enabled(True)
+        self.assertTrue(result.is_sensitive())
+        finder.search.grab_focus()
+        self.assertTrue(finder.cb_key(finder, Mock(keyval=Gdk.KEY_Down)))
+        self.assertIs(window.get_focus(), result)
+        self.assertTrue(finder.cb_key(finder, Mock(keyval=Gdk.KEY_Up)))
+        self.assertIs(window.get_focus(), finder.search)
+        finder.search.emit("activate")
+        self.assertIs(window.get_focus(), result)
+        invoked.assert_not_called()
+        result.clicked()
+        invoked.assert_called_once()
+        self.assertTrue(finder.cb_key(finder, Mock(keyval=Gdk.KEY_Escape)))
+        self.assertIs(window.get_focus(), finder.search)
+        self.assertFalse(finder.browse.get_active())
+        self.assertEqual(finder.search.get_text(), "")
+        sidebar.view_changed(0, 0)
+        self.assertEqual(sidebar.location.get_text(), "Person workspace")
+        self.assertEqual(
+            sum(button.get_active() for button, _ids in sidebar.buttons), 1
+        )
+        self.manager.goto_page.assert_not_called()
 
     def test_research_destination_opens_modern_view_without_hiding_originals(
         self,

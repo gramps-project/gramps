@@ -1,5 +1,14 @@
 # Explore a family in Gramps
 
+In the **Research** sidebar, type **Family tree** into **Find**. The results
+include installed views and tools grouped by category. Type several words in
+any order to narrow the list. To browse without typing, choose **Browse all
+views and tools** beside the search field. Press **Down** or **Enter** to focus
+the first available result. Press **Enter** on a result to open it. **Up** from
+the first available result returns to the field. **Escape** brings back your
+shortcuts. Use the star beside the current view to pin it. This finder does
+not search your family records, start a provider request or save your query.
+
 Open **Family tree** and choose a starting person. The horizontal view puts
 parents to the right of the starting person and grandparents farther right.
 Partners occupy the starting generation and
@@ -60,6 +69,8 @@ Choose **Records** and select **Open Archives · name search**. **Load archives*
 and **Load source types** each request one public list without sending the name
 you entered. Type part of a name or code in **Filter this list locally**, then
 choose an option. Narrowing the list does not remove an existing selection.
+Check the full name above each list. If a filter has no selection, choose a
+value before sending the search; Gramps will not assume you want all records.
 Choose **Any archive** or **Any source type** to remove that restriction. The
 order menu sorts results by surname, given name or event date at the provider.
 Check the selected fields before permitting the search. A list failure does

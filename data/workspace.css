@@ -249,6 +249,45 @@ iconview.gramps-media-grid:selected {
 .gramps-task-strip viewport { background-color: @workspace_background; }
 #integration-accounts notebook > stack { padding: 14px; }
 #research-navigation viewport { background-color: transparent; }
+#research-navigation entry.search image, #research-navigation button image {
+  color: inherit;
+  opacity: 1;
+}
+#research-navigation entry {
+  min-height: 42px;
+  padding: 0 8px;
+  border-radius: 9px;
+  border: 1px solid alpha(@workspace_text, 0.6);
+}
+#research-navigation button {
+  min-width: 30px;
+  min-height: 32px;
+  padding: 6px 7px;
+  margin: 1px 0;
+  border: none;
+  border-radius: 8px;
+}
+#research-navigation button:not(:checked):not(:hover) { background: transparent; }
+#research-navigation button:checked {
+  background: @workspace_accent;
+  color: @workspace_selected_text;
+}
+#research-navigation button:checked label { color: @workspace_selected_text; }
+#research-navigation button:focus, #research-navigation entry:focus {
+  outline: 2px solid @workspace_accent;
+  outline-offset: -2px;
+}
+#research-navigation button:checked:focus {
+  outline-color: @workspace_selected_text;
+  outline-offset: -4px;
+}
+#research-navigation .gramps-directory-status {
+  padding: 8px 10px;
+  border-bottom: 1px solid alpha(@workspace_text, 0.3);
+}
+#research-navigation button.gramps-directory-row:not(:hover) {
+  background: @workspace_surface;
+}
 
 /* Keep native notebook semantics, including live plugin pages and mnemonics. */
 .gramps-section-notebook > header.left,

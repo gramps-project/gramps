@@ -35,6 +35,14 @@ desk, your Research Widgets or both on screen. Star a view in the sidebar
 to pin its name without storing a person's details. **New** uses the
 original record editors. **Tree files** groups import, export and recovery.
 
+**Find a view or tool.** Choose **Research** in the sidebar selector. Use
+**Find** to search by view, category or tool name, or use the list button
+to browse all destinations. This searches installed views, including add-ons,
+and sidebar actions, not your records. Press **Down** or **Enter** to focus
+the first available result, then **Enter** to open it. **Escape** returns to
+your shortcuts. Changing trees clears the search. Other sidebar layouts and
+your existing pins remain available.
+
 The person overview puts a timeline beside close family where space permits.
 Type a name or ID in **Family tree** and press Enter to inspect a match
 without changing the starting person. **Evidence** pairs a filterable
@@ -71,7 +79,9 @@ In **Open Archives · name search**, choose **Load archives** or **Load source
 types** to browse the provider's public lists. These requests send no name,
 tree details or account key. Narrow a list locally, choose a value and review
 the search fields before giving permission. Changing the selection or sort
-order requires fresh permission. Clear the search to discard both lists.
+order requires fresh permission. If a selection is missing, choose a value
+before searching. Only choose **Any archive** or **Any source type** when
+you want to remove that restriction. Clear the search to discard both lists.
 
 Use **Filter this page locally**, **Previous result** and **Next result** to
 review a page without another request. Filtering clears selected comparisons
@@ -398,6 +408,9 @@ See the [developer guide](docs/developer_guide.rst) for packaging details.
 flowchart TD
     subgraph Desktop workspace
         Library[Family trees] --> Desk[Research desk or widgets]
+        Navigation[Research sidebar] --> Find[Local view and tool finder]
+        Find -->|Registered view| Views[Native view manager]
+        Find -->|Existing action| Actions[Window or application permissions]
         Desk --> OpenTree{Still the same open tree?}
         OpenTree -->|No| Library
         OpenTree -->|Yes| Person[Native person workspace]

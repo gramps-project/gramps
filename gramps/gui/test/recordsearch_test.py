@@ -386,6 +386,46 @@ class CatalogueTest(unittest.TestCase):
             self.assertFalse(self.panel.archive_filters)
             self.assertIsNone(self.panel.archive_order)
 
+    def test_missing_archive_filter_does_not_broaden_a_search(self) -> None:
+        """A missing selection is not permission to search every archive."""
+        self.panel.method.set_active_id("archives")
+        self.panel.entries["terms"].set_text("Examplezz Fictionalzz")
+        with (
+            patch(
+                "gramps.gen.utils.recordsearch._request_json",
+                return_value=[{"archive_code": "zz", "name": "Fictional"}],
+            ),
+            patch(
+                "gramps.gui.recordsearch.search_records", return_value=self.page
+            ) as search,
+        ):
+            action(self.panel, "Load archives").clicked()
+            self.wait()
+            control = self.panel.archive_filters[ArchiveDirectory.ARCHIVES]
+            self.assertTrue(control.choice.set_active_id("zz"))
+            self.panel.consent.set_active(True)
+            control.choice.set_active(-1)
+            self.assertFalse(self.panel.consent.get_active())
+            entry = next(
+                child
+                for child in descendants(control)
+                if isinstance(child, Gtk.SearchEntry)
+            )
+            entry.set_text("Fictional")
+            self.assertIsNone(control.choice.get_active_id())
+            self.panel.consent.set_active(True)
+            self.panel.search.clicked()
+            self.wait()
+            search.assert_not_called()
+            self.assertIn("filter", self.panel.status.get_text())
+            self.assertTrue(control.choice.set_active_id(""))
+            self.assertFalse(self.panel.consent.get_active())
+            self.panel.consent.set_active(True)
+            self.panel.search.clicked()
+            self.wait()
+            search.assert_called_once()
+            self.assertNotIn("archive_code", search.call_args.args[0].parameters())
+
     def test_directory_cancel_and_late_reply_after_service_switch(self) -> None:
         """A late directory must not populate the next service or enable search."""
         self.panel.method.set_active_id("archives")

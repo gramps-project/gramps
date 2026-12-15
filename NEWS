@@ -1,4 +1,10 @@
 Desktop edition 7.0.0 — development update, 15 December 2026
+* feat(navigation): Find installed views, add-on pages and sidebar tools by
+  name or category. Browse with the keyboard without running a command as
+  you type. The current view and pin control stay above the scrolling list.
+* fix(research): Keep archive selections when filtering large public lists.
+  Require an explicit choice if a filter loses its selection rather than
+  sending a broader search. Refresh large directories in one operation.
 * feat(research): Browse the public Open Archives archive and source-type
   directories without sending a name. Choose filters and result order before
   consenting to a search. Review records locally using a filter and explicit

@@ -27,7 +27,7 @@ from typing import Any
 # -------------------------------------------------------------------------
 # GTK/Gnome modules
 # -------------------------------------------------------------------------
-from gi.repository import Gio, GLib, Gtk
+from gi.repository import Atk, Gdk, Gio, GLib, Gtk, Pango
 
 # -------------------------------------------------------------------------
 # Gramps modules
@@ -37,7 +37,12 @@ from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.dbstate import DbState
 from gramps.gui.basesidebar import BaseSidebar
 from gramps.gui.displaystate import DisplayState
-from gramps.gui.workspace import workspace_icon, workspace_label
+from gramps.gui.workspace import (
+    WorkspaceCommand,
+    menu_commands,
+    workspace_icon,
+    workspace_label,
+)
 
 _ = glocale.translation.gettext
 
@@ -75,6 +80,165 @@ def grouped_categories(views: list[Any]) -> list[tuple[str, str, list[int]]]:
     return result
 
 
+def navigation_label(text: str) -> Gtk.Label:
+    """Wrap long view names and translations in the available rail width."""
+    label = Gtk.Label(label=text, xalign=0)
+    label.set_line_wrap(True)
+    label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+    label.set_max_width_chars(16)
+    return label
+
+
+# -------------------------------------------------------------------------
+# NavigationDirectory
+# -------------------------------------------------------------------------
+class NavigationDirectory(Gtk.Box):
+    """Browse installed views and the existing sidebar actions without loading them."""
+
+    def __init__(self, shortcuts: Gtk.Box, commands: list[WorkspaceCommand]) -> None:
+        """Keep the finder in reach while its destinations scroll independently."""
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.commands = commands
+        self.groups: dict[str, Gtk.Box] = {}
+        self.rows: list[tuple[WorkspaceCommand, Gtk.Button]] = []
+        self.available: list[Gtk.Button] = []
+        header = Gtk.Box(spacing=4)
+        self.search = Gtk.SearchEntry()
+        self.search.set_width_chars(4)
+        self.search.set_placeholder_text(_("Find"))
+        self.search.set_tooltip_text(_("Find views and tools"))
+        self.search.get_accessible().set_name(_("Find views and tools"))
+        self.search.get_accessible().set_description(
+            _(
+                "Search this sidebar. Down moves to a result. Escape returns to shortcuts."
+            )
+        )
+        self.browse = Gtk.ToggleButton()
+        self.browse.add(workspace_icon("view-list-symbolic", 20))
+        self.browse.set_tooltip_text(_("Browse all views and tools"))
+        self.browse.get_accessible().set_name(_("Browse all views and tools"))
+        header.pack_start(self.search, True, True, 0)
+        header.pack_end(self.browse, False, False, 0)
+        self.pack_start(header, False, False, 0)
+        self.stack = Gtk.Stack(homogeneous=False)
+        self.pack_start(self.stack, True, True, 0)
+        self.listing = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.status = navigation_label("")
+        self.status.get_accessible().set_role(Atk.Role.STATUSBAR)
+        self.status.get_style_context().add_class("gramps-directory-status")
+        self.listing.pack_start(self.status, False, False, 0)
+        for key, content in (("shortcuts", shortcuts), ("directory", self.listing)):
+            scroll = Gtk.ScrolledWindow()
+            scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            scroll.add(content)
+            self.stack.add_named(scroll, key)
+        self.search.connect("changed", self.cb_filter)
+        self.search.connect("activate", self.cb_enter)
+        self.search.connect("stop-search", self.cb_reset)
+        self.browse.connect("toggled", self.cb_browse)
+        self.connect("key-press-event", self.cb_key)
+        self.connect("unmap", self.cb_reset)
+
+    def populate(self) -> None:
+        """Build once, keeping native action targets, sensitivity and category order."""
+        for command in self.commands:
+            if command.path not in self.groups:
+                group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+                title = navigation_label(command.path)
+                title.get_style_context().add_class("gramps-nav-group")
+                group.get_accessible().set_name(command.path)
+                group.pack_start(title, False, False, 0)
+                self.listing.pack_start(group, False, False, 0)
+                self.groups[command.path] = group
+                group.set_no_show_all(True)
+                title.show()
+            button = Gtk.Button()
+            button.get_style_context().add_class("gramps-directory-row")
+            label = navigation_label(command.label)
+            button.add(label)
+            label.show()
+            button.set_no_show_all(True)
+            button.get_accessible().set_name(command.label)
+            button.get_accessible().set_description(command.path)
+            if command.target is not None:
+                button.set_action_target_value(command.target)
+            button.set_action_name(command.action)
+            self.groups[command.path].pack_start(button, False, False, 0)
+            self.rows.append((command, button))
+
+    def cb_browse(self, button: Gtk.ToggleButton) -> None:
+        """Return to the same shortcuts and scroll position when leaving the list."""
+        if button.get_active():
+            self.cb_filter(self.search)
+        else:
+            self.search.set_text("")
+            self.stack.set_visible_child_name("shortcuts")
+        if button.is_focus():
+            self.search.grab_focus()
+
+    def cb_filter(self, entry: Gtk.SearchEntry) -> None:
+        """Search names and category labels locally; never execute while typing."""
+        query = entry.get_text().strip()
+        if not self.browse.get_active():
+            if query:
+                self.browse.set_active(True)
+            return
+        if not self.rows:
+            self.populate()
+        self.available.clear()
+        visible = set()
+        for command, button in self.rows:
+            matches = command.matches(query)
+            button.set_visible(matches)
+            if matches:
+                visible.add(command.path)
+                self.available.append(button)
+        for name, group in self.groups.items():
+            group.set_visible(name in visible)
+        self.status.set_text(
+            _("Showing %(count)d of %(total)d")
+            % {"count": len(self.available), "total": len(self.rows)}
+            if self.available
+            else _("No matches. Try a view or category name.")
+        )
+        self.stack.set_visible_child_name("directory")
+        scroll = self.stack.get_visible_child()
+        if isinstance(scroll, Gtk.ScrolledWindow):
+            scroll.get_vadjustment().set_value(0)
+
+    def cb_enter(self, entry: Gtk.SearchEntry) -> None:
+        """Move to a result for explicit activation, including for a unique match."""
+        if not self.browse.get_active():
+            self.browse.set_active(True)
+        for button in self.available:
+            if button.is_sensitive():
+                button.grab_focus()
+                break
+
+    def cb_key(self, widget: Gtk.Widget, event: Gdk.EventKey) -> bool:
+        """Return from results without handing a keystroke to the active view."""
+        if event.keyval == Gdk.KEY_Escape and self.browse.get_active():
+            self.browse.set_active(False)
+            self.search.grab_focus()
+            return True
+        if self.search.is_focus() and event.keyval in (Gdk.KEY_Down, Gdk.KEY_KP_Down):
+            self.cb_enter(self.search)
+            return True
+        if self.browse.get_active() and event.keyval in (Gdk.KEY_Up, Gdk.KEY_KP_Up):
+            first = next(
+                (button for button in self.available if button.is_sensitive()), None
+            )
+            if first is not None and first.is_focus():
+                self.search.grab_focus()
+                return True
+        return False
+
+    def cb_reset(self, *args: object) -> None:
+        """Do not retain typed text across trees or while navigation is hidden."""
+        self.browse.set_active(False)
+        self.search.set_text("")
+
+
 # -------------------------------------------------------------------------
 # ResearchSidebar
 # -------------------------------------------------------------------------
@@ -86,7 +250,7 @@ class ResearchSidebar(BaseSidebar):
         dbstate: DbState,
         uistate: DisplayState,
         categories: list[Any],
-        views: dict,
+        views: dict[int, list[tuple[int, str, str]]],
     ) -> None:
         """Build from the live plugin catalogue, including unknown categories."""
         self.viewmanager = uistate.viewmanager
@@ -99,12 +263,8 @@ class ResearchSidebar(BaseSidebar):
         self.catalogue_buttons: dict[str, Gtk.ToggleButton] = {}
         self.window = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.window.set_name("research-navigation")
-        self.window.set_size_request(212, -1)
-        scroll = Gtk.ScrolledWindow()
-        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.window.set_size_request(208, -1)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        scroll.add(box)
-        self.window.pack_start(scroll, True, True, 0)
         footer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         footer.set_margin_top(10)
         footer.pack_start(Gtk.Separator(), False, False, 8)
@@ -117,16 +277,18 @@ class ResearchSidebar(BaseSidebar):
         self.pinned = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         self.pinned.get_accessible().set_name(_("Pinned views"))
         self.pinned.set_no_show_all(True)
-        box.pack_start(self.pinned, False, False, 0)
         heading = Gtk.Box(spacing=6)
-        heading.pack_start(
-            workspace_label(_("Workspace"), "gramps-nav-group"), True, True, 0
-        )
+        self.location = navigation_label(_("Workspace"))
+        self.location.get_style_context().add_class("gramps-nav-group")
+        self.location.set_lines(2)
+        self.location.set_ellipsize(Pango.EllipsizeMode.END)
+        heading.pack_start(self.location, True, True, 0)
         self.pin = Gtk.Button()
         self.pin.connect("clicked", self.cb_pin)
         self.pin.get_style_context().add_class("gramps-pin-view")
         heading.pack_end(self.pin, False, False, 0)
-        box.pack_start(heading, False, False, 0)
+        self.window.pack_start(heading, False, False, 0)
+        box.pack_start(self.pinned, False, False, 0)
         self.refresh_pins()
         self.update_pin()
         actions = Gio.SimpleActionGroup()
@@ -138,15 +300,11 @@ class ResearchSidebar(BaseSidebar):
             row = Gtk.Box(spacing=0)
             button = Gtk.ToggleButton()
             button.set_relief(Gtk.ReliefStyle.NONE)
-            content = Gtk.Box(spacing=16)
-            image = workspace_icon(icon)
-            content.pack_start(image, False, False, 0)
-            content.pack_start(Gtk.Label(label=title, xalign=0), True, True, 0)
-            button.add(content)
+            button.add(self.action_label(title, icon))
             button.get_accessible().set_name(title)
             button.set_tooltip_text(title)
             button.connect("clicked", self.cb_select_category, category_ids)
-            button.drag_dest_set(0, [], 0)
+            button.drag_dest_set(Gtk.DestDefaults(0), [], Gdk.DragAction(0))
             button.connect("drag-motion", self.cb_drag_category, category_ids)
             self.buttons.append((button, category_ids))
             primary = {
@@ -162,8 +320,9 @@ class ResearchSidebar(BaseSidebar):
             chooser = Gtk.MenuButton()
             chooser.get_style_context().add_class("gramps-view-chooser")
             chooser.set_relief(Gtk.ReliefStyle.NONE)
-            chooser.set_tooltip_text(_("Choose any view in %s") % title)
-            chooser.get_accessible().set_name(chooser.get_tooltip_text())
+            choice = _("Choose any view in %s") % title
+            chooser.set_tooltip_text(choice)
+            chooser.get_accessible().set_name(choice)
             menu = Gio.Menu()
             for cat_num in category_ids:
                 section = Gio.Menu()
@@ -195,6 +354,8 @@ class ResearchSidebar(BaseSidebar):
         report_row.pack_start(report_button, True, True, 0)
         report_menu = Gtk.MenuButton()
         report_menu.set_tooltip_text(_("Reports, books and tools"))
+        report_menu.get_accessible().set_name(_("Reports, books and tools"))
+        report_menu.get_style_context().add_class("gramps-view-chooser")
         report_menu.set_menu_model(reports)
         report_row.pack_end(report_menu, False, False, 0)
         box.pack_start(report_row, False, False, 0)
@@ -231,6 +392,8 @@ class ResearchSidebar(BaseSidebar):
         addon_row.pack_start(addon_button, True, True, 0)
         addon_menu = Gtk.MenuButton()
         addon_menu.set_tooltip_text(_("Add-on management and plugin status"))
+        addon_menu.get_accessible().set_name(_("Add-on management and plugin status"))
+        addon_menu.get_style_context().add_class("gramps-view-chooser")
         addon_menu.set_menu_model(addons)
         addon_row.pack_end(addon_menu, False, False, 0)
         footer.pack_start(addon_row, False, False, 0)
@@ -254,7 +417,47 @@ class ResearchSidebar(BaseSidebar):
             help_menu.append(label, "win." + action)
         support.set_menu_model(help_menu)
         footer.pack_start(support, False, False, 0)
+        self.view_entries = {
+            (category, index): meta
+            for category, entries in enumerate(self.views)
+            for index, (meta, _factory) in enumerate(entries)
+        }
+        commands = [
+            WorkspaceCommand(
+                meta.name,
+                meta.category[1],
+                "research.select",
+                GLib.Variant("(ii)", (category, index)),
+            )
+            for (category, index), meta in self.view_entries.items()
+        ]
+        seen: set[str] = set()
+        for name, model in (
+            (_("Reports & tools"), reports),
+            (_("Tree files"), files),
+            (_("Add-ons"), addons),
+            (_("Help & activity"), help_menu),
+        ):
+            for command in menu_commands(model, (name,)):
+                if command.action not in seen:
+                    seen.add(command.action)
+                    commands.append(command)
+        commands.append(
+            WorkspaceCommand(_("Settings"), _("Manage"), "app.preferences", None)
+        )
+        self.directory = NavigationDirectory(box, commands)
+        self.window.pack_start(self.directory, True, True, 0)
+        for signal in ("database-changed", "no-database"):
+            connection = dbstate.connect(signal, self.directory.cb_reset)
+            self.window.connect("destroy", self.cb_disconnect, dbstate, connection)
         self.window.show_all()
+
+    @staticmethod
+    def cb_disconnect(
+        widget: Gtk.Widget, dbstate: DbState, connection: int | None
+    ) -> None:
+        """Release a tree-bound callback when the sidebar is replaced."""
+        dbstate.disconnect(connection)
 
     def current_view(self) -> str | None:
         """Only pin a registered view, never a record, task title or query."""
@@ -277,6 +480,14 @@ class ResearchSidebar(BaseSidebar):
     def update_pin(self) -> None:
         """Reflect the current destination without making selection a write."""
         key = self.current_view()
+        location = {
+            "reports": _("Reports & tools"),
+            "plugins": _("Add-ons"),
+        }.get(
+            self.panel_destination or "", self.routes[key][2] if key else _("Workspace")
+        )
+        self.location.set_text(location)
+        self.location.set_tooltip_text(location)
         pinned = key in config.get("interface.workspace-pins")
         label = _("Unpin current view") if pinned else _("Pin current view")
         if key:
@@ -332,10 +543,10 @@ class ResearchSidebar(BaseSidebar):
     @staticmethod
     def action_label(title: str, icon: str) -> Gtk.Box:
         """Align footer actions with the main navigation destinations."""
-        content = Gtk.Box(spacing=16)
+        content = Gtk.Box(spacing=10)
         image = workspace_icon(icon)
         content.pack_start(image, False, False, 0)
-        content.pack_start(Gtk.Label(label=title, xalign=0), True, True, 0)
+        content.pack_start(navigation_label(title), True, True, 0)
         return content
 
     def cb_catalogue(self, button: Gtk.Button, scope: str) -> None:
@@ -351,15 +562,21 @@ class ResearchSidebar(BaseSidebar):
         """Mark the specific destination; Records remains the complete catalogue."""
         self.current = (cat_num, view_num)
         self.update_pin()
-        exact = [ids for _button, ids in self.buttons if cat_num in ids]
-        smallest = min((len(ids) for ids in exact), default=0)
+        selected = min(
+            ((button, ids) for button, ids in self.buttons if cat_num in ids),
+            key=lambda item: (
+                len(item[1]),
+                self.destinations.get(item[0]) == "personlistview",
+            ),
+            default=None,
+        )
         self.updating_selection = True
         try:
-            for button, ids in self.buttons:
+            for button, _ids in self.buttons:
                 button.set_active(
                     self.panel_destination is None
-                    and cat_num in ids
-                    and len(ids) == smallest
+                    and selected is not None
+                    and selected[0] is button
                 )
             for destination, button in self.catalogue_buttons.items():
                 button.set_active(destination == self.panel_destination)
@@ -389,6 +606,11 @@ class ResearchSidebar(BaseSidebar):
     def cb_select_view(self, action: Gio.SimpleAction, value: GLib.Variant) -> None:
         """Open any registered view through the native lazy page lifecycle."""
         category, view = value.unpack()
+        views = self.viewmanager.get_views()
+        if not (0 <= category < len(views) and 0 <= view < len(views[category])):
+            return
+        if self.view_entries.get((category, view)) is not views[category][view][0]:
+            return
         self.viewmanager.goto_page(category, view)
 
     def cb_drag_category(

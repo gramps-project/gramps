@@ -227,6 +227,7 @@ def _wrap_action(button: Gtk.Button) -> None:
         caption.set_line_wrap(True)
         caption.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
         caption.set_justify(Gtk.Justification.CENTER)
+        caption.show()
 
 
 def _button(title: str, callback: Callable[..., None], *args: Any) -> Gtk.Button:
@@ -261,6 +262,16 @@ def _combo(title: str) -> Gtk.ComboBoxText:
         renderer.set_property("ellipsize", Pango.EllipsizeMode.END)
         renderer.set_property("max-width-chars", 36)
     return combo
+
+
+def _selected_filter(combo: Gtk.ComboBox | None) -> str:
+    """Distinguish an explicit unrestricted choice from a lost selection."""
+    if combo is None:
+        return ""
+    selected = combo.get_active_id()
+    if selected is None:
+        raise ValidationError(_("Choose a value for each search filter first."))
+    return selected
 
 
 def comparison_board(local: HintRecord, incoming: HintRecord) -> Gtk.Box:
@@ -363,9 +374,8 @@ def _file_dialog(parent: Gtk.Widget, gedcom: bool) -> Gtk.FileChooserDialog:
         modal=True,
     )
     chooser.set_local_only(True)
-    chooser.add_buttons(
-        _("_Cancel"), Gtk.ResponseType.CANCEL, _("_Open"), Gtk.ResponseType.OK
-    )
+    chooser.add_button(_("_Cancel"), Gtk.ResponseType.CANCEL)
+    chooser.add_button(_("_Open"), Gtk.ResponseType.OK)
     formats = Gtk.FileFilter()
     formats.set_name(
         _("GEDCOM files") if gedcom else _("CSV and tab-separated results")
@@ -444,12 +454,20 @@ class ArchiveFilter(Gtk.Box):
     ) -> None:
         """Keep the current choice visible even when narrowing the list."""
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=5)
-        self.options = options.choices
+        self.options = dict(options.choices)
         self.title = title
-        self.choice = _combo(title)
+        self.choice = Gtk.ComboBox.new_with_model(Gtk.ListStore(str, str))
+        self.choice.set_id_column(0)
+        self.choice.set_size_request(-1, 44)
+        self.choice.get_accessible().set_name(title)
+        renderer = Gtk.CellRendererText()
+        renderer.set_property("ellipsize", Pango.EllipsizeMode.END)
+        renderer.set_property("max-width-chars", 36)
+        self.choice.pack_start(renderer, True)
+        self.choice.add_attribute(renderer, "text", 1)
         self.count = _label("")
         self.count.get_accessible().set_role(Atk.Role.STATUSBAR)
-        self.caption = _label("", True)
+        self.caption = _label(title, True)
         self.caption.set_mnemonic_widget(self.choice)
         entry = Gtk.SearchEntry()
         entry.set_width_chars(12)
@@ -467,34 +485,41 @@ class ArchiveFilter(Gtk.Box):
         self.pack_start(self.choice, False, False, 0)
         self.pack_start(self.count, False, False, 0)
         self.cb_filter(entry)
-        self.caption.set_text(title)
 
     def cb_focus(self, entry: Gtk.SearchEntry) -> None:
         """Move to the list without submitting any data."""
         self.choice.grab_focus()
 
     def cb_selected(
-        self, choice: Gtk.ComboBoxText, changed: Callable[[Gtk.Widget], None]
+        self, choice: Gtk.ComboBox, changed: Callable[[Gtk.Widget], None]
     ) -> None:
         """Expose the entire label and withdraw consent on an actual selection."""
-        self.caption.set_text(choice.get_active_text() or self.title)
+        code = choice.get_active_id()
+        self.caption.set_text(
+            self.options.get(code, self.title)
+            if code is not None
+            else _("Choose a filter")
+        )
         changed(self)
 
     def cb_filter(self, entry: Gtk.SearchEntry) -> None:
         """Keep the active identifier and the unrestricted option available."""
-        current = self.choice.get_active_id() or ""
+        current = self.choice.get_active_id() if len(self.choice.get_model()) else ""
         terms = entry.get_text().casefold().split()
+        model = Gtk.ListStore(str, str)
+        model.append(("", self.title))
         count = 0
+        for code, label in self.options.items():
+            folded = label.casefold()
+            matches = all(term in folded for term in terms)
+            if matches or code == current:
+                model.append((code, label))
+            if matches:
+                count += 1
         with self.choice.handler_block(self.signal):
-            self.choice.remove_all()
-            self.choice.append("", self.title)
-            for code, label in self.options:
-                matches = all(term in label.casefold() for term in terms)
-                if matches or code == current:
-                    self.choice.append(code, label)
-                if matches:
-                    count += 1
-            self.choice.set_active_id(current)
+            self.choice.set_model(model)
+            if current is not None:
+                self.choice.set_active_id(current)
         self.count.set_text(
             _("Matching options: %(count)d of %(total)d")
             % {"count": count, "total": len(self.options)}
@@ -513,19 +538,19 @@ class BranchFile(Gtk.Box):
         self.chooser: Gtk.FileChooserDialog | None = None
         self.token: Event | None = None
         self.choose = _button(_("Compare tree…"), self.cb_choose)
-        self.choose.set_tooltip_text(
-            _(
-                "Find exact names in a local UTF-8 GEDCOM 5.5.1 or 7 file up to 8 MiB. Nothing is imported or uploaded."
-            )
+        description = _(
+            "Find exact names in a local UTF-8 GEDCOM 5.5.1 or 7 file up to 8 MiB. Nothing is imported or uploaded."
         )
-        self.choose.get_accessible().set_description(self.choose.get_tooltip_text())
+        self.choose.set_tooltip_text(description)
+        self.choose.get_accessible().set_description(description)
         self.pack_start(self.choose, True, True, 0)
         self.clear = Gtk.Button.new_from_icon_name(
             "window-close-symbolic", Gtk.IconSize.MENU
         )
         self.clear.set_size_request(44, 44)
-        self.clear.set_tooltip_text(_("Cancel or clear tree comparison"))
-        self.clear.get_accessible().set_name(self.clear.get_tooltip_text())
+        clear_label = _("Cancel or clear tree comparison")
+        self.clear.set_tooltip_text(clear_label)
+        self.clear.get_accessible().set_name(clear_label)
         self.clear.set_no_show_all(True)
         self.clear.connect("clicked", self.cb_clear)
         self.status = _label("")
@@ -671,7 +696,6 @@ class RecordSearch(Gtk.Box):
         if branch is not None:
             self.file_action = _button(_("Review GEDCOM matches"), self.cb_review_file)
             self.file_action.get_style_context().add_class("suggested-action")
-            self.file_action.get_child().show()
             self.file_action.set_no_show_all(True)
             self.pack_start(self.file_action, False, False, 0)
             self.branch_signal = branch.connect("index-changed", self.cb_branch_index)
@@ -723,7 +747,6 @@ class RecordSearch(Gtk.Box):
         self.comparison = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.pack_start(self.comparison, False, False, 0)
         self.all_results = _check(_("Include hidden and rejected results"))
-        self.all_results.get_child().show()
         self.all_results.connect("toggled", self.cb_filter)
         self.all_results.set_no_show_all(True)
         self.pack_start(self.all_results, False, False, 0)
@@ -1176,7 +1199,7 @@ class RecordSearch(Gtk.Box):
     def archive_value(self, directory: ArchiveDirectory) -> str:
         """Only pass the selected provider value, never the local filter text."""
         control = self.archive_filters.get(directory)
-        return (control.choice.get_active_id() or "") if control else ""
+        return _selected_filter(control.choice if control else None)
 
     def cb_clear(self, button: Gtk.Button) -> None:
         """Remove search fields, consent and all provider content."""
@@ -1441,25 +1464,21 @@ class RecordSearch(Gtk.Box):
 
     def cb_search(self, button: Gtk.Button, offset: int) -> None:
         """Snapshot the local review on GTK; send only the separate query."""
-        if (
-            self.closed
-            or self.token is not None
-            or self.method.get_active_id() not in _METHODS
-            or not self.consent.get_active()
-        ):
+        if self.closed or self.token is not None or not self.consent.get_active():
+            return
+        method_id = self.method.get_active_id()
+        if method_id is None or method_id not in _METHODS:
             return
         try:
             if not offset:
                 self.cursors.clear()
             query = SearchQuery(
-                self.method.get_active_id(),
+                method_id,
                 cursor=self.cursors.get(offset, ""),
-                index=self.search_index.get_active_id() if self.search_index else "",
+                index=_selected_filter(self.search_index),
                 archive_code=self.archive_value(ArchiveDirectory.ARCHIVES),
                 source_type=self.archive_value(ArchiveDirectory.SOURCES),
-                archive_sort=(
-                    self.archive_order.get_active_id() if self.archive_order else ""
-                ),
+                archive_sort=_selected_filter(self.archive_order),
                 **{
                     key: entry.get_text().strip() for key, entry in self.entries.items()
                 },
@@ -2397,14 +2416,11 @@ class EchoPanel(Gtk.Box):
             False,
             0,
         )
-        consent = Gtk.CheckButton(
-            label=_(
+        consent = _check(
+            _(
                 "I reviewed these names and relationships and have permission to share them with Family Echo."
             )
         )
-        consent.set_size_request(-1, 44)
-        consent.get_child().set_line_wrap(True)
-        consent.get_child().set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
         self.content.pack_start(consent, False, False, 0)
         actions = _actions()
         send = _button(_("Send once"), self.cb_send, consent, preview)
@@ -2679,7 +2695,9 @@ class ServiceDirectory(Gtk.Box):
             selection = self.browser.get_selection()
             with selection.handler_block(self.browse_handler):
                 selection.select_iter(selected)
-                self.browser.scroll_to_cell(combo.get_model().get_path(selected))
+                self.browser.scroll_to_cell(
+                    combo.get_model().get_path(selected), None, False, 0.0, 0.0
+                )
         if service is self.displayed:
             return
         self.displayed = service
