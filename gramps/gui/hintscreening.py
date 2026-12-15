@@ -45,6 +45,7 @@ from gramps.gen.utils.hints import (
     HintSettings,
     LABELS,
     CLAIM_LABELS,
+    local_record,
     screen_hints,
     visible_hint,
 )
@@ -53,12 +54,16 @@ from gramps.gen.fs.hints import review_history
 from gramps.gen.fs.recordhints import (
     HistoricalHint,
     HistoricalHintRequest,
+    TreeMatch,
+    TreeMatchRequest,
     hints_enabled,
     require_hint_scope,
 )
 from gramps.gen.fs import lifecycle
 from gramps.gen.types import PersonHandle
 from gramps.gui.fs.session import get_active_session
+from gramps.gui.recordsearch import comparison_board
+from gramps.gui.workspace import cb_workspace_pair
 
 _ = glocale.translation.gettext
 LOG = logging.getLogger(__name__)
@@ -95,18 +100,30 @@ class HistoricalHints(Gtk.Box):
         self.handle, self.pid = handle, pid
         self.closed = False
         self.pending: Event | None = None
+        self.tree_matches = False
         self.start = Gtk.Button(label=_("Check FamilySearch record hints"))
-        self.start.set_size_request(-1, 44)
-        self.start.set_sensitive(hints_enabled(self.session))
+        self.duplicates = Gtk.Button(label=_("Find possible duplicates"))
+        self.clear = Gtk.Button(label=_("Clear results"))
+        self.clear.set_no_show_all(True)
+        actions = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        actions.connect("size-allocate", cb_workspace_pair, 760)
+        for action in (self.start, self.duplicates, self.clear):
+            action.set_size_request(-1, 44)
+            caption = action.get_child()
+            caption.set_line_wrap(True)
+            caption.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            actions.pack_start(action, True, True, 0)
         self.start.connect("clicked", self.cb_fetch)
-        self.pack_start(self.start, False, False, 0)
+        self.duplicates.connect("clicked", self.cb_fetch)
+        self.clear.connect("clicked", self.cb_clear)
+        self.pack_start(actions, False, False, 0)
+        self.enable_actions()
         self.status = label(
             _(
-                "Sends the linked profile ID only on request. Review records and accept or reject matches on FamilySearch."
+                "Choose an approved lookup. Only the linked ID is sent, not your local names or events."
             )
-            if self.start.get_sensitive()
-            else _("Requires an approved hinting application and a verified sign-in.")
         )
+        self.status.get_accessible().set_role(Atk.Role.STATUSBAR)
         self.pack_start(self.status, False, False, 0)
         self.results = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.pack_start(self.results, False, False, 0)
@@ -123,6 +140,31 @@ class HistoricalHints(Gtk.Box):
         ]
         self.connect("destroy", self.cb_destroy)
 
+    def enable_actions(self) -> None:
+        """An approved record hint application need not have tree matching access."""
+        self.start.set_sensitive(hints_enabled(self.session))
+        self.duplicates.set_sensitive(hints_enabled(self.session, tree_matches=True))
+
+    def discard_results(self) -> None:
+        """Invalidate callbacks before removing any sensitive result widgets."""
+        if self.pending:
+            self.pending.set()
+        self.pending = None
+        for child in self.results.get_children():
+            child.destroy()
+        self.clear.hide()
+
+    def cb_clear(self, button: Gtk.Button) -> None:
+        """Stop a lookup or remove its results without recording a decision."""
+        stopped = self.pending is not None
+        self.discard_results()
+        if self.current():
+            self.enable_actions()
+            self.status.set_text(
+                _("Lookup stopped.") if stopped else _("Results cleared.")
+            )
+            (self.duplicates if self.tree_matches else self.start).grab_focus()
+
     def cb_account(self) -> None:
         """Discard any pending operation immediately on session invalidation."""
         if self.pending:
@@ -132,12 +174,9 @@ class HistoricalHints(Gtk.Box):
     def cb_expired(self, *args: Any) -> bool:
         """Remove stale links and never rebind them to another identity."""
         if not self.closed:
-            if self.pending:
-                self.pending.set()
-            self.pending = None
+            self.discard_results()
             self.start.set_sensitive(False)
-            for child in self.results.get_children():
-                child.destroy()
+            self.duplicates.set_sensitive(False)
             self.status.set_text(
                 _("Selection or account changed. Refresh Connections.")
             )
@@ -166,7 +205,12 @@ class HistoricalHints(Gtk.Box):
         ):
             try:
                 require_hint_scope(
-                    self.database, self.handle, self.pid, self.session, self.epoch
+                    self.database,
+                    self.handle,
+                    self.pid,
+                    self.session,
+                    self.epoch,
+                    tree_matches=self.tree_matches,
                 )
                 return True
             except Exception:
@@ -176,10 +220,20 @@ class HistoricalHints(Gtk.Box):
 
     def cb_fetch(self, button: Gtk.Button) -> None:
         """Perform one deliberate lookup with no refresh or sign-in side effects."""
-        if self.pending or self.session is None or not self.current():
+        if (
+            self.pending
+            or self.closed
+            or self.session is None
+            or not button.get_sensitive()
+        ):
+            return
+        self.discard_results()
+        self.tree_matches = button is self.duplicates
+        if not self.current():
             return
         try:
-            request = HistoricalHintRequest.prepare(
+            operation = TreeMatchRequest if self.tree_matches else HistoricalHintRequest
+            request = operation.prepare(
                 self.database, self.handle, self.pid, self.session, self.epoch
             )
         except ValidationError as failure:
@@ -188,14 +242,15 @@ class HistoricalHints(Gtk.Box):
         except Exception:
             self.status.set_text(_("Check FamilySearch access and tree permissions."))
             return
-        for child in self.results.get_children():
-            child.destroy()
         token = self.pending = Event()
         self.start.set_sensitive(False)
+        self.duplicates.set_sensitive(False)
+        self.clear.set_label(_("Cancel lookup"))
+        self.clear.show()
         self.status.set_text(_("Requesting up to 20 pending matches…"))
         owner = ref(self)
 
-        def cb_ready(hints: tuple[HistoricalHint, ...], error: str) -> bool:
+        def cb_ready(hints: tuple[HistoricalHint | TreeMatch, ...], error: str) -> bool:
             """Resolve only the panel that initiated this lookup."""
             panel = owner()
             if (
@@ -205,8 +260,21 @@ class HistoricalHints(Gtk.Box):
                 and panel.current()
             ):
                 panel.pending = None
-                panel.start.set_sensitive(True)
-                panel.show_hints(hints, error)
+                panel.enable_actions()
+                panel.clear.set_label(_("Clear results"))
+                panel.clear.set_visible(bool(hints))
+                if panel.tree_matches:
+                    panel.show_candidates(
+                        tuple(item for item in hints if isinstance(item, TreeMatch)),
+                        error,
+                    )
+                else:
+                    panel.show_hints(
+                        tuple(
+                            item for item in hints if isinstance(item, HistoricalHint)
+                        ),
+                        error,
+                    )
             return False
 
         def fetch() -> None:
@@ -223,9 +291,91 @@ class HistoricalHints(Gtk.Box):
         try:
             Thread(target=fetch, daemon=True).start()
         except RuntimeError:
-            self.pending = None
-            self.start.set_sensitive(True)
+            self.discard_results()
+            self.enable_actions()
             self.status.set_text(_("Could not start FamilySearch lookup."))
+
+    def show_candidates(self, candidates: tuple[TreeMatch, ...], error: str) -> None:
+        """Offer one comparison at a time without storing or linking a profile."""
+        if error or not candidates:
+            self.status.set_text(
+                error or _("No duplicate profiles eligible for display on this page.")
+            )
+            return
+        self.status.set_text(
+            _(
+                "Review up to 20 suggestions. Private, living and uncertain profiles are omitted. No merge or link is made."
+            )
+        )
+        selector = Gtk.ComboBoxText()
+        selector.set_size_request(-1, 44)
+        selector.get_accessible().set_name(_("Possible duplicate profile"))
+        for renderer in selector.get_cells():
+            renderer.set_property("ellipsize", Pango.EllipsizeMode.END)
+            renderer.set_property("max-width-chars", 32)
+        for index, item in enumerate(candidates, 1):
+            selector.append_text(
+                _("%(number)d of %(count)d · %(person)s")
+                % {
+                    "number": index,
+                    "count": len(candidates),
+                    "person": item.record.names[0],
+                }
+            )
+        self.results.pack_start(selector, False, False, 0)
+        detail = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.results.pack_start(detail, False, False, 0)
+        selector.connect("changed", self.cb_candidate, detail, candidates)
+        self.results.show_all()
+        selector.set_active(0)
+
+    def cb_candidate(
+        self,
+        selector: Gtk.ComboBoxText,
+        detail: Gtk.Box,
+        candidates: tuple[TreeMatch, ...],
+    ) -> None:
+        """Re-read the local side for the selected, still-authorised comparison."""
+        index = selector.get_active()
+        if (
+            selector.get_parent() is not self.results
+            or not self.tree_matches
+            or not self.current()
+        ):
+            return
+        for child in detail.get_children():
+            child.destroy()
+        if not 0 <= index < len(candidates):
+            return
+        try:
+            person = self.database.get_person_from_handle(self.handle)
+            if not person:
+                self.cb_expired()
+                return
+            local = local_record(self.database, person)
+        except (HandleError, OSError, ValueError, TypeError, KeyError):
+            self.cb_expired()
+            return
+        candidate = candidates[index]
+        summary = _("Linked profile: %(linked)s · Suggestion: %(candidate)s") % {
+            "linked": self.pid,
+            "candidate": candidate.record.identifier,
+        }
+        if candidate.confidence is not None:
+            summary += " · " + _("Provider confidence: %d/5") % candidate.confidence
+        detail.pack_start(label(summary), False, False, 0)
+        detail.pack_start(comparison_board(local, candidate.record), False, False, 0)
+        detail.pack_start(
+            label(
+                _(
+                    "Compare dates and places before reviewing these IDs on FamilySearch. Similar names are not proof of identity."
+                )
+            ),
+            False,
+            False,
+            0,
+        )
+        detail.show_all()
 
     def show_hints(self, hints: tuple[HistoricalHint, ...], error: str) -> None:
         """Show collection and provider confidence without displaying record details."""
@@ -240,18 +390,38 @@ class HistoricalHints(Gtk.Box):
             caption = hint.collection
             if hint.confidence is not None:
                 caption += " · " + _("Provider confidence: %d/5") % hint.confidence
-            self.results.pack_start(label(caption), False, False, 0)
-            link = Gtk.LinkButton.new_with_label(
-                hint.review_url, _("Review on FamilySearch")
-            )
-            link.set_size_request(-1, 44)
-            link.connect("activate-link", self.cb_review)
-            self.results.pack_start(link, False, False, 0)
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            card.get_style_context().add_class("gramps-person-card")
+            card.pack_start(label(caption), False, False, 0)
+            actions = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            actions.connect("size-allocate", cb_workspace_pair, 640)
+            for view, title in (
+                ("recordDetails", _("Review record")),
+                ("sourceLinker", _("Compare on FamilySearch")),
+            ):
+                url = hint.review_url.replace(
+                    "view=recordDetails", "view=" + view
+                ).replace("view=sourceLinker", "view=" + view)
+                link = Gtk.LinkButton.new_with_label(url, title)
+                link.set_size_request(-1, 44)
+                link.get_child().set_line_wrap(True)
+                link.get_accessible().set_name(
+                    _("%(action)s: %(collection)s")
+                    % {"action": title, "collection": hint.collection}
+                )
+                link.connect("activate-link", self.cb_review)
+                actions.pack_start(link, True, True, 0)
+            card.pack_start(actions, False, False, 0)
+            self.results.pack_start(card, False, False, 0)
         self.results.show_all()
 
     def cb_review(self, link: Gtk.LinkButton) -> bool:
         """Prevent the default browser action for any stale review link."""
-        return not self.current()
+        return (
+            self.tree_matches
+            or not link.is_ancestor(self.results)
+            or not self.current()
+        )
 
 
 def queue_state(entry: dict[str, Any], settings: HintSettings) -> tuple[str, bool]:

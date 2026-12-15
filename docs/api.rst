@@ -18,6 +18,20 @@ Delayed actions must also check the captured database before calling it.
 ``ServiceDirectory`` uses one local model for list and compact selection.
 Selection is not authorisation to transmit a query or import a result.
 
+``gramps.gui.recordsearch.comparison_board(local, incoming)`` accepts two
+``HintRecord`` values and has no persistence or transport. The text filter
+compares sorted values for each claim without normalising spelling, dates or
+case. Sorting does not affect display order. No claim on either side means
+there is no row. The existing screening assessment is independent.
+
+``TreeMatchRequest.prepare(database, handle, pid, session, epoch)`` and
+``HistoricalHintRequest.prepare(...)`` in ``gramps.gen.fs.recordhints``
+require independent deployment opt-ins. On the worker, call ``fetch(event)``
+once. The tree request returns transient ``TreeMatch`` values; the record
+request returns ``HistoricalHint`` metadata. Discard either result when the
+selection, account, tree or authorisation generation changes. Never submit
+a merge or interpret an omitted profile as a rejected suggestion.
+
 The :mod:`gen` Module
 =======================
 

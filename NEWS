@@ -1,4 +1,11 @@
 Desktop edition 7.0.0 — development update, 15 December 2026
+* feat(research): Compare each field across local and online results, keep
+  conflicting values visible and filter identical wording without saving.
+* feat(familysearch): Review possible duplicate profiles with separate
+  approval. Cancel a lookup or clear its results. Open a historical record
+  or its contextual comparison without downloading the record into Gramps.
+* fix(setup): Keep untracked files and transient test exports out of Setup.
+  Test named-tree imports, confirmation and reopening in disposable homes.
 * feat(setup): Compare Windows builds, check an open installation again
   without restarting Setup and remember each mode's folder independently.
 * fix(charts): Show people without public IDs, keep timeline dates intact

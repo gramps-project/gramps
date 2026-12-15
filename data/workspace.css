@@ -526,6 +526,11 @@ assistant.gramps-managed-window .sidebar label.highlight {
 .gramps-account-name { font-size: 1.55em; }
 .gramps-review-cell { padding: 18px 16px; border: 1px solid alpha(@workspace_accent, 0.09); min-height: 70px; }
 .gramps-review-heading { padding: 14px 16px; border: 1px solid alpha(@workspace_accent, 0.09); }
+.gramps-review-comparison { padding: 8px 0; }
+.gramps-claim-pair { padding: 10px 14px; border: 1px solid alpha(@workspace_text, 0.25); border-radius: 8px; background-color: @workspace_surface; color: @workspace_text; }
+.gramps-claim-pair.gramps-claim-difference { background-color: mix(@workspace_surface, @workspace_accent, 0.06); box-shadow: inset 4px 0 @workspace_accent; }
+.gramps-claim-pair.gramps-claim-difference:dir(rtl) { box-shadow: inset -4px 0 @workspace_accent; }
+.gramps-claim-pair label:focus { outline: 2px solid @workspace_text; outline-offset: 2px; }
 .gramps-review-board .fs-status-orange { background-color: #ffdcaf; color: #682d06; padding: 4px 12px; }
 .gramps-review-board .fs-status-yellow3 { background-color: #cfebff; color: #063d78; padding: 4px 12px; }
 .gramps-review-board .fs-status-green { background-color: #d5ebe1; color: #104739; padding: 4px 12px; }

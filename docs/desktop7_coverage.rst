@@ -207,7 +207,10 @@ Workflow contracts
     focusability and minimum height for import, export and attribution
     controls at 26 px within a 320 px minimum-width budget.
     ``recordhints_test`` covers the FamilySearch deployment, account, link,
-    redirect and tree boundaries using a simulated transport. The directory
+    redirect and tree boundaries using a simulated transport. Fictional
+    duplicate profiles exercise the separate permission, candidate ID,
+    restricted fields, cancellation and remote tree changes. Widget cases
+    cover discarded links and a reversible comparison filter. The directory
     checks do not establish account access or completed website transfers.
     Family Echo cases inspect a fictional GEDCOM projection, one-shot consent,
     rejected links and stale selection using an intercepted transport only.

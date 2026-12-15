@@ -700,6 +700,18 @@ confidence. It rechecks the session, authorisation generation, linkage and
 tree before delivery and browser navigation. Source Linker handles the
 actual decision. Results do not enter local citation, AI or review history.
 
+Tree matching is separately disabled by default. Only set
+``GRAMPS_FS_TREE_MATCHES`` to ``beta`` or ``prod`` for an approved deployment
+in that environment. The same local scope and HTTPS checks apply. The
+`match endpoint <https://developers.familysearch.org/main/reference/readtreepersonmatches>`__
+is requested with ``collection=tree&status=pending&count=20``. The
+`duplicate response <https://developers.familysearch.org/main/docs/read-person-possible-duplicates>`__
+can include relatives. Locate the single person whose ID matches the entry,
+not the first person. Ignore private, living and uncertain profiles. Where
+living status is absent, require a death date with one past year. Never
+follow provider merge links, infer a decision from missing status, or send
+the local side of the comparison. Review any changes on FamilySearch itself.
+
 Comparison, prompts and translations
 -------------------------------------
 

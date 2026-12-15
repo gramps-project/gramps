@@ -495,7 +495,7 @@ class ConnectionsView(PageView):
         hints.pack_start(
             connection_text(
                 _(
-                    "Compare linked profiles. Historical record hints require approved access."
+                    "Compare a linked profile, look for duplicate profiles or review historical records. Each online lookup requires approved access and sign-in."
                 )
             ),
             False,

@@ -37,6 +37,8 @@ on:
       - 'gramps/gen/utils/test/research_test.py'
       - 'gramps/gui/hintscreening.py'
       - 'gramps/gui/test/hintscreening_test.py'
+      - 'gramps/gen/fs/recordhints.py'
+      - 'gramps/gen/fs/test/recordhints_test.py'
       - 'gramps/plugins/tool/check.py'
       - 'gramps/plugins/test/tools_test.py'
       - 'gramps/plugins/view/familyinspector.py'
@@ -153,6 +155,8 @@ jobs:
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_compare_only_reviewed_results_in_one_transaction',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_comparison_clears_on_scope_decision_and_withdrawal',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_comparison_reflows_and_keeps_the_remaining_selection',
+              'gramps.gui.test.recordsearch_test.CatalogueTest.test_field_differences_do_not_change_the_source_or_the_decision',
+              'gramps.gen.fs.test.recordhints_test.HistoricalHintTest',
               'gramps.gen.utils.test.hints_test.HintScreeningTest.test_unreadable_policy_is_not_a_new_connection',
               'gramps.gen.utils.test.hints_test.HintScreeningTest.test_failed_receipt_enumeration_cannot_reopen_rejection',
               'gramps.gen.utils.test.hints_test.HintScreeningTest.test_queue_limit_is_applied_after_person_scope',

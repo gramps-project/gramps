@@ -186,18 +186,31 @@ def cb_card_added(grid: Gtk.FlowBox, child: Gtk.Widget) -> None:
         wrapper.set_can_focus(False)
 
 
-def cb_workspace_pair(pair: Gtk.Box, allocation: Gdk.Rectangle, threshold: int) -> None:
-    """Stack related groups when their available width cannot support two columns."""
-    if allocation.width <= 1:
-        return
+def _pair_orientation(width: int, threshold: int) -> Gtk.Orientation:
+    """Choose the layout using the current text scale and available width."""
     scale = config.get("interface.workspace-text-scale")
-    orientation = (
+    return (
         Gtk.Orientation.HORIZONTAL
-        if allocation.width * 125 >= threshold * scale
+        if width * 125 >= threshold * scale
         else Gtk.Orientation.VERTICAL
     )
-    if pair.get_orientation() != orientation:
-        pair.set_orientation(orientation)
+
+
+def cb_workspace_pair(pair: Gtk.Box, allocation: Gdk.Rectangle, threshold: int) -> None:
+    """Change orientation outside allocation so GTK measures both children again."""
+    if allocation.width <= 1 or pair.get_orientation() == _pair_orientation(
+        allocation.width, threshold
+    ):
+        return
+
+    def cb_reflow() -> bool:
+        """Ignore discarded pages and use the most recent allocation."""
+        width = pair.get_allocated_width()
+        if pair.get_parent() is not None and width > 1:
+            pair.set_orientation(_pair_orientation(width, threshold))
+        return GLib.SOURCE_REMOVE
+
+    GLib.idle_add(cb_reflow)
 
 
 def menu_text(text: str) -> str:

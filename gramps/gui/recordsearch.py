@@ -250,6 +250,91 @@ def _combo(title: str) -> Gtk.ComboBoxText:
     return combo
 
 
+def comparison_board(local: HintRecord, incoming: HintRecord) -> Gtk.Box:
+    """Align equivalent claims without treating equal wording as a proven match."""
+    board = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    board.get_style_context().add_class("gramps-review-comparison")
+    heading = _label(_("Compare records"), True)
+    board.pack_start(heading, False, False, 0)
+    filter_button = _check(_("Show only differences and missing values"))
+    board.pack_start(filter_button, False, False, 0)
+    fields = (("names", _("Names")), *CLAIM_LABELS.items())
+    same = []
+    different = 0
+
+    def values(record: HintRecord, claim: str) -> tuple[str, ...]:
+        """Retain every supplied value, including contradictory assertions."""
+        if claim == "names":
+            return tuple(name for name in record.names if name)
+        return tuple(
+            fact.value for fact in record.facts if fact.claim == claim and fact.value
+        )
+
+    for claim, caption in fields:
+        left, right = values(local, claim), values(incoming, claim)
+        if not left and not right:
+            continue
+        row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        row.get_style_context().add_class("gramps-claim-pair")
+        if sorted(left) == sorted(right):
+            status = _("Same wording")
+            same.append(row)
+        else:
+            different += 1
+            status = (
+                _("Different wording")
+                if left and right
+                else _("Only in %s") % (local.provider if left else incoming.provider)
+            )
+            row.get_style_context().add_class("gramps-claim-difference")
+        row.pack_start(
+            _label(
+                _("%(field)s · %(status)s") % {"field": caption, "status": status}, True
+            ),
+            False,
+            False,
+            0,
+        )
+        pair = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL, spacing=8, homogeneous=True
+        )
+        pair.connect("size-allocate", cb_workspace_pair, 680)
+        for source, entries in ((local.provider, left), (incoming.provider, right)):
+            text = _("%(provider)s: %(value)s") % {
+                "provider": source,
+                "value": "\n".join(entries) or _("Not supplied"),
+            }
+            cell = _label(text)
+            cell.set_selectable(True)
+            cell.set_valign(Gtk.Align.START)
+            cell.get_accessible().set_name(
+                _("%(claim)s · %(text)s") % {"claim": caption, "text": text}
+            )
+            pair.pack_start(cell, True, True, 0)
+        row.pack_start(pair, False, False, 0)
+        board.pack_start(row, False, False, 0)
+    summary = _label(
+        _(
+            "Fields to check: %(different)d · Same wording: %(same)d. Wording alone does not establish identity."
+        )
+        % {"different": different, "same": len(same)}
+        if different or same
+        else _("Neither record supplies comparable names or events.")
+    )
+    board.pack_start(summary, False, False, 0)
+    filter_button.set_sensitive(bool(same))
+
+    def cb_filter(button: Gtk.CheckButton) -> None:
+        """Keep the filter effective when a parent window calls show_all."""
+        hidden = button.get_active()
+        for row in same:
+            row.set_no_show_all(hidden)
+            row.set_visible(not hidden)
+
+    filter_button.connect("toggled", cb_filter)
+    return board
+
+
 def _clear(container: Gtk.Container) -> None:
     """Retire callbacks and all data shown for the previous selection."""
     for child in container.get_children():
@@ -1362,12 +1447,11 @@ class RecordSearch(Gtk.Box):
             self.detail.pack_start(
                 _button(_("Load participants"), self.cb_people, hit), False, False, 0
             )
-        comparison = _actions()
-        comparison.set_max_children_per_line(2)
-        comparison.set_homogeneous(True)
-        if self.review:
-            comparison.add(self.column(self.review.local))
-        comparison.add(self.column(hit.record))
+        comparison = (
+            comparison_board(self.review.local, hit.record)
+            if self.review
+            else self.column(hit.record)
+        )
         self.detail.pack_start(comparison, False, False, 0)
         if not hit.has_public_link:
             heading = (

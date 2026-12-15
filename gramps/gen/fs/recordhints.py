@@ -17,12 +17,14 @@
 # along with this program; if not, write to the Free Software
 # Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 #
-"""Read pending FamilySearch hint metadata, never the restricted record itself."""
+"""Read pending FamilySearch leads without downloading restricted records."""
 
 # -------------------------------------------------------------------------
 # Standard Python modules
 # -------------------------------------------------------------------------
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date
 from http.client import HTTPException
 import math
 import os
@@ -30,7 +32,7 @@ import re
 import ssl
 from threading import Event
 from time import monotonic
-from typing import Any
+from typing import Any, ClassVar, TypeVar
 from urllib.parse import urlsplit
 from urllib.request import HTTPSHandler, Request, build_opener
 
@@ -47,6 +49,7 @@ from gramps.gen.fs.policy import require_tree_connection
 from gramps.gen.fs.session import AccountIdentity, Session
 from gramps.gen.fs.utils import get_fsftid
 from gramps.gen.types import PersonHandle
+from gramps.gen.utils.hints import HintFact, HintRecord
 from gramps.gen.utils.recordsearch import _NoRedirects, _read, _text
 
 _ = glocale.translation.gettext
@@ -64,11 +67,22 @@ _API = {
     "prod": "https://api.familysearch.org/",
 }
 _WEB = {"beta": "https://beta.familysearch.org", "prod": "https://www.familysearch.org"}
+_PROFILE_ARK = re.compile(
+    r"https://(?:www\.|beta\.)?familysearch\.org/ark:/61903/4:1:([A-Z0-9]{2,12}-[A-Z0-9]{2,12})"
+)
+_Request = TypeVar("_Request", bound="_MatchRequest")
+_Lead = TypeVar("_Lead")
 
 
-def hints_enabled(session: Session | None) -> bool:
+def _environment(tree_matches: bool) -> str:
+    """Never infer permission to search the tree from record hint approval."""
+    key = "GRAMPS_FS_TREE_MATCHES" if tree_matches else "GRAMPS_FS_RECORD_HINTS"
+    return os.environ.get(key, "")
+
+
+def hints_enabled(session: Session | None, *, tree_matches: bool = False) -> bool:
     """Allow deployment opt-in only in the configured application environment."""
-    environment = os.environ.get("GRAMPS_FS_RECORD_HINTS", "")
+    environment = _environment(tree_matches)
     return bool(
         session
         and environment in _API
@@ -79,12 +93,20 @@ def hints_enabled(session: Session | None) -> bool:
 
 
 def require_hint_scope(
-    database: DbReadBase, handle: PersonHandle, pid: str, session: Session, epoch: int
+    database: DbReadBase,
+    handle: PersonHandle,
+    pid: str,
+    session: Session,
+    epoch: int,
+    *,
+    tree_matches: bool = False,
 ) -> None:
     """Revalidate local access, account, connection and linked identity on GTK."""
-    if not hints_enabled(session):
+    if not hints_enabled(session, tree_matches=tree_matches):
         raise ValidationError(
-            _("Record hints require a provider-approved application configuration.")
+            _(
+                "This FamilySearch lookup requires an approved application configuration."
+            )
         )
     if (
         not database.is_open()
@@ -116,7 +138,7 @@ class HistoricalHint:
     review_url: str
 
 
-def _check_person(data: dict[str, Any], pid: str) -> None:
+def _check_person(data: dict[str, Any], pid: str, environment: str) -> None:
     """Reject an envelope or result for a different person."""
     if not isinstance(data.get("links", {}), dict):
         raise ValueError
@@ -125,8 +147,10 @@ def _check_person(data: dict[str, Any], pid: str) -> None:
     link = urlsplit(_text(data["links"]["person"]["href"]))
     if (
         link.scheme != "https"
-        or link.netloc not in ("api.familysearch.org", "apibeta.familysearch.org")
+        or link.netloc != urlsplit(_API[environment]).netloc
         or link.path != "/platform/tree/persons/" + pid
+        or link.query not in ("", "flag=fsh")
+        or link.fragment
     ):
         raise ValueError
 
@@ -173,12 +197,12 @@ def pending_hints(
             or len(data["entries"]) > 20
         ):
             raise ValueError
-        _check_person(data, pid)
+        _check_person(data, pid, environment)
         hints: dict[str, HistoricalHint] = {}
         for entry in data["entries"]:
             if not isinstance(entry, dict):
                 raise ValueError
-            _check_person(entry, pid)
+            _check_person(entry, pid, environment)
             info = entry["matchInfo"]
             if not isinstance(info, list) or len(info) != 1:
                 raise ValueError
@@ -218,11 +242,179 @@ def pending_hints(
         raise ValidationError(_INVALID) from None
 
 
-# -------------------------------------------------------------------------
-# HistoricalHintRequest
-# -------------------------------------------------------------------------
 @dataclass(frozen=True, repr=False)
-class HistoricalHintRequest:
+class TreeMatch:
+    """A transient deceased principal, not a record or an identity decision."""
+
+    record: HintRecord
+    confidence: int | None
+
+
+def _candidate_name(principal: dict[str, Any], display: dict[str, Any]) -> str:
+    """Prefer an explicit name form to a provider-generated display string."""
+    names = principal.get("names", [])
+    if not isinstance(names, list):
+        raise ValueError
+    if not names:
+        return _text(display.get("name"))
+    for item in names:
+        if not isinstance(item, dict) or not isinstance(item.get("nameForms"), list):
+            raise ValueError
+        if item.get("private", False) is not False:
+            continue
+        for form in item["nameForms"]:
+            if not isinstance(form, dict):
+                raise ValueError
+            if text := _text(form.get("fullText")):
+                return text
+    return ""
+
+
+def _principal(entry: dict[str, Any], identifier: str) -> TreeMatch | None:
+    """Do not display relatives, private people or profiles without death evidence."""
+    people = entry["content"]["gedcomx"]["persons"]
+    if not isinstance(people, list) or not all(
+        isinstance(person, dict) for person in people
+    ):
+        raise ValueError
+    (principal,) = (person for person in people if person.get("id") == identifier)
+    if principal.get("principal", True) is not True or any(
+        person is not principal and person.get("principal") is True for person in people
+    ):
+        raise ValueError
+    if any(
+        principal.get(flag, False) is not False
+        for flag in ("private", "restricted", "living")
+    ):
+        return None
+    identifiers = principal.get("identifiers", {})
+    if not isinstance(identifiers, dict):
+        raise ValueError
+    persistent = identifiers.get("http://gedcomx.org/Persistent", [])
+    if not isinstance(persistent, list) or any(
+        not (ark := _PROFILE_ARK.fullmatch(_text(value))) or ark[1] != identifier
+        for value in persistent
+    ):
+        raise ValueError
+    display = principal["display"]
+    if not isinstance(display, dict):
+        raise ValueError
+    details = {
+        key: _text(display.get(key))
+        for key in ("birthDate", "birthPlace", "deathDate", "deathPlace")
+    }
+    events = principal.get("facts", [])
+    if not isinstance(events, list):
+        raise ValueError
+    for event in events:
+        if not isinstance(event, dict):
+            raise ValueError
+        kind = {
+            "http://gedcomx.org/Birth": "birth",
+            "http://gedcomx.org/Death": "death",
+        }.get(_text(event.get("type")))
+        if kind and event.get("private", False) is not False:
+            return None
+        if kind:
+            for field in ("date", "place"):
+                key = kind + field.title()
+                value = event.get(field, {})
+                if isinstance(value, dict) and not details[key]:
+                    details[key] = _text(value.get("original"))
+    death = details["deathDate"]
+    years = re.findall(r"(?<!\d)[1-9]\d{3}(?!\d)", death)
+    if (death or principal.get("living") is not False) and (
+        len(years) != 1 or int(years[0]) >= date.today().year
+    ):
+        return None
+    confidence = entry.get("confidence")
+    name = _candidate_name(principal, display)
+    if not name:
+        return None
+    if confidence is not None and (
+        type(confidence) is not int or not 1 <= confidence <= 5
+    ):
+        raise ValueError
+    facts = tuple(
+        HintFact(claim, value)
+        for field, claim in (
+            ("birthDate", "birth:date"),
+            ("birthPlace", "birth:place"),
+            ("deathDate", "death:date"),
+            ("deathPlace", "death:place"),
+        )
+        if (value := details[field])
+    )
+    return TreeMatch(
+        HintRecord("FamilySearch", identifier, names=(name,), facts=facts), confidence
+    )
+
+
+def possible_duplicates(
+    data: Any, environment: str, tree: str, pid: str
+) -> tuple[TreeMatch, ...]:
+    """Read tree suggestions without inferring a decision from omitted status."""
+    try:
+        if (
+            not _TREE.fullmatch(tree)
+            or not _ID.fullmatch(pid)
+            or environment not in _WEB
+            or not isinstance(data, dict)
+            or not isinstance(data["entries"], list)
+            or len(data["entries"]) > 20
+        ):
+            raise ValueError
+        _check_person(data, pid, environment)
+        seen = {pid}
+        candidates = []
+        for entry in data["entries"]:
+            if not isinstance(entry, dict):
+                raise ValueError
+            identifier = _text(entry["id"])
+            if not _ID.fullmatch(identifier) or identifier in seen:
+                raise ValueError
+            seen.add(identifier)
+            _check_person(entry, identifier, environment)
+            if "matchInfo" in entry:
+                info = entry["matchInfo"]
+                if (
+                    not isinstance(info, list)
+                    or len(info) != 1
+                    or not isinstance(info[0], dict)
+                ):
+                    raise ValueError
+                match = info[0]
+                if (
+                    match["collection"]
+                    != "https://familysearch.org/platform/collections/tree"
+                ):
+                    raise ValueError
+                if match.get("status") in (
+                    "http://familysearch.org/v1/Accepted",
+                    "http://familysearch.org/v1/Rejected",
+                ):
+                    continue
+                if (
+                    "status" in match
+                    and match["status"] != "http://familysearch.org/v1/Pending"
+                ):
+                    raise ValueError
+            elif "person" not in entry.get("links", {}):
+                raise ValueError
+            candidate = _principal(entry, identifier)
+            if candidate is not None:
+                candidates.append(candidate)
+        return tuple(candidates)
+    except (KeyError, TypeError, ValueError, OverflowError):
+        raise ValidationError(
+            _(
+                "FamilySearch returned unexpected tree match data. Check the linked profile."
+            )
+        ) from None
+
+
+@dataclass(frozen=True, repr=False)
+class _MatchRequest:
     """One detached read, without access to GTK, the database or future logins."""
 
     environment: str
@@ -230,19 +422,24 @@ class HistoricalHintRequest:
     pid: str
     headers: dict[str, str]
     cafile: str | None
+    tree_matches: ClassVar[bool] = False
 
     @classmethod
     def prepare(
-        cls,
+        cls: type[_Request],
         database: DbReadBase,
         handle: PersonHandle,
         pid: str,
         session: Session,
         epoch: int,
-    ) -> "HistoricalHintRequest":
+    ) -> _Request:
         """Capture a scoped request using the configured direct or middleware route."""
-        require_hint_scope(database, handle, pid, session, epoch)
-        environment = os.environ["GRAMPS_FS_RECORD_HINTS"]
+        environment = _environment(cls.tree_matches)
+        require_hint_scope(
+            database, handle, pid, session, epoch, tree_matches=cls.tree_matches
+        )
+        if environment != _environment(cls.tree_matches):
+            raise ValidationError(_STALE)
         root = _API[environment]
         if session._using_foundation_middleware():
             base = endpoint_identity(session.foundation_base_url)
@@ -271,7 +468,11 @@ class HistoricalHintRequest:
             session.verify if isinstance(session.verify, str) else None,
         )
 
-    def fetch(self, cancelled: Event) -> tuple[HistoricalHint, ...]:
+    def _fetch(
+        self,
+        cancelled: Event,
+        project: Callable[[Any, str, str, str], tuple[_Lead, ...]],
+    ) -> tuple[_Lead, ...]:
         """Bound a single review and reject changes in remote tree context."""
         deadline = monotonic() + 25
 
@@ -315,11 +516,16 @@ class HistoricalHintRequest:
             context = ssl.create_default_context(cafile=self.cafile)
             opener = build_opener(_NoRedirects(), HTTPSHandler(context=context))
             tree = current_tree()
+            query = (
+                "collection=tree&status=pending"
+                if self.tree_matches
+                else "collection=records"
+            )
             result = read(
-                f"platform/tree/persons/{self.pid}/matches?collection=records&count=20",
+                f"platform/tree/persons/{self.pid}/matches?{query}&count=20",
                 True,
             )
-            hints = pending_hints(result, self.environment, tree, self.pid)
+            hints = project(result, self.environment, tree, self.pid)
             if hints and current_tree() != tree:
                 raise ValidationError(_STALE)
             return hints
@@ -329,3 +535,21 @@ class HistoricalHintRequest:
             ) from None
         except (ValueError, KeyError, TypeError, RecursionError):
             raise ValidationError(_INVALID) from None
+
+
+class HistoricalHintRequest(_MatchRequest):
+    """Read historical record metadata under the record hint permission."""
+
+    def fetch(self, cancelled: Event) -> tuple[HistoricalHint, ...]:
+        """Return provider-scoped record review links."""
+        return self._fetch(cancelled, pending_hints)
+
+
+class TreeMatchRequest(_MatchRequest):
+    """Compare potential duplicate profiles under a separate permission."""
+
+    tree_matches = True
+
+    def fetch(self, cancelled: Event) -> tuple[TreeMatch, ...]:
+        """Return only displayable deceased tree principals."""
+        return self._fetch(cancelled, possible_duplicates)

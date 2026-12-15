@@ -47,7 +47,7 @@ from gramps.gen.db import DbTxn
 from gramps.gen.db.utils import make_database
 from gramps.gen.dbstate import DbState
 from gramps.gen.lib import Date, Event as LifeEvent, EventRef, EventType, Person
-from gramps.gen.utils.hints import HintHistory
+from gramps.gen.utils.hints import HintFact, HintHistory, HintRecord
 from gramps.gen.utils.recordsearch import (
     FreeBMDIndex,
     GedcomSearch,
@@ -62,7 +62,12 @@ from gramps.gen.utils.test.recordsearch_test import (
     gallica_page,
     portal_page,
 )
-from gramps.gui.recordsearch import EchoPanel, RecordSearch, ServiceDirectory
+from gramps.gui.recordsearch import (
+    EchoPanel,
+    RecordSearch,
+    ServiceDirectory,
+    comparison_board,
+)
 
 
 def descendants(widget: Gtk.Widget) -> Iterator[Gtk.Widget]:
@@ -557,6 +562,65 @@ class CatalogueTest(unittest.TestCase):
                     self.panel.consent.set_active(False)
                 self.assertFalse(self.panel.comparison.get_children())
                 self.assertEqual(self.state.db.get_number_of_sources(), 0)
+
+    def test_field_differences_do_not_change_the_source_or_the_decision(self) -> None:
+        """Filter only equal text; keep partial, conflicting and empty claims distinct."""
+        local = HintRecord(
+            "Gramps",
+            "local",
+            names=("Robin", "R."),
+            facts=(HintFact("birth:date", "1801"), HintFact("death:date", "1871")),
+        )
+        incoming = HintRecord(
+            "Example",
+            "remote",
+            names=("R.", "Robin"),
+            facts=(
+                HintFact("birth:date", "1 July 1801"),
+                HintFact("birth:date", "1802"),
+                HintFact("birth:place", "<b>Fictional</b>"),
+            ),
+        )
+        board = comparison_board(local, incoming)
+        self.addCleanup(board.destroy)
+        window = Gtk.OffscreenWindow()
+        self.addCleanup(window.destroy)
+        window.set_size_request(1200, 600)
+        window.add(board)
+        window.show_all()
+        control = action(board, "Show only differences and missing values")
+        self.assertTrue(control.get_can_focus())
+        labels = {
+            widget.get_text(): widget
+            for widget in descendants(board)
+            if isinstance(widget, Gtk.Label)
+        }
+        names = labels["Names · Same wording"].get_parent()
+        self.assertIn("Birth date · Different wording", labels)
+        self.assertIn("Birth place · Only in Example", labels)
+        self.assertIn("Death date · Only in Gramps", labels)
+        self.assertIn("Example: 1 July 1801\n1802", labels)
+        place = labels["Example: <b>Fictional</b>"]
+        self.assertTrue(place.get_selectable())
+        self.assertFalse(place.get_use_markup())
+        self.assertIn("Birth place", place.get_accessible().get_name())
+        first, second = place.get_parent().get_children()
+        deadline = monotonic() + 5
+        while monotonic() < deadline:
+            GLib.MainContext.default().iteration(False)
+            if first.get_allocation().x != second.get_allocation().x:
+                break
+            sleep(0.005)
+        self.assertNotEqual(first.get_allocation().x, second.get_allocation().x)
+        self.assertEqual(first.get_allocation().y, second.get_allocation().y)
+        control.clicked()
+        board.show_all()
+        self.assertFalse(names.get_visible())
+        self.assertTrue(place.get_parent().get_parent().get_visible())
+        control.clicked()
+        self.assertTrue(names.get_visible())
+        self.assertEqual(incoming.facts[1].value, "1802")
+        self.assertEqual(local.names, ("Robin", "R."))
 
     def test_comparison_reflows_and_keeps_the_remaining_selection(self) -> None:
         """Retain full controls at large text sizes in either reading direction."""

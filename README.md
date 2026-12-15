@@ -144,13 +144,22 @@ a subscription or an API grant. **Unconfirmed services** lists sites without
 a confirmed file or search route.
 
 Choose **Review hints or find matches** for two distinct workflows:
-**FamilySearch** opens the native account or linked-profile review. Historical
-record hints require approved application access and sign-in. **Open Archives**
+**FamilySearch** opens the native account or linked-profile review. With a
+linked person selected, choose **Check FamilySearch record hints** for the
+original record and Source Linker, or **Find possible duplicates** for a
+read-only comparison of tree profiles. These require separate application
+permissions and sign-in. Neither action merges people. **Open Archives**
 opens a blank match search for a name and birth year. The same search is on
 **Connections → Hints**. Choosing a route does not start a search or sign you in.
 **Find a profile by ID** lists WikiTree and Geni. The cards under **Accounts**
 also lead to the relevant searches and **View service options**. Manual file
 exchange does not give Gramps access to Ancestry hints or MyHeritage Smart Matches.
+
+**Compare records** pairs each name, date and place with the matching field
+in your tree. On narrow windows the two values stack. Choose **Show only
+differences and missing values** to hide identical wording without accepting
+or rejecting a result. Clear or cancel the lookup to discard it. Similar text
+does not prove identity, and different date formats may describe the same day.
 
 The file buttons open local assistants; they do not send files. Back up the
 original tree and review downloads in an empty tree before combining records.

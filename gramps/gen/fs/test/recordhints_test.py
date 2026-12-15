@@ -34,7 +34,12 @@ from unittest.mock import MagicMock, Mock, patch
 # -------------------------------------------------------------------------
 from gramps.gen.errors import ValidationError
 from gramps.gen.fs import recordhints
-from gramps.gen.fs.recordhints import HistoricalHintRequest, pending_hints
+from gramps.gen.fs.recordhints import (
+    HistoricalHintRequest,
+    TreeMatchRequest,
+    pending_hints,
+    possible_duplicates,
+)
 from gramps.gen.fs.session import AccountIdentity, Session
 from gramps.gen.fs.utils.linking import resolved_head
 from gramps.gen.types import PersonHandle
@@ -59,6 +64,47 @@ def match(status: str = "Pending") -> dict[str, Any]:
             }
         ],
         "content": {"gedcomx": {"persons": [{"name": "Not for local display"}]}},
+    }
+
+
+def duplicate(identifier: str = "ZZZZ-ABC") -> dict[str, Any]:
+    """Use a fictional Atom tree entry with relatives, not a historical record."""
+    person = {
+        "id": identifier,
+        "identifiers": {
+            "http://gedcomx.org/Persistent": [
+                f"https://familysearch.org/ark:/61903/4:1:{identifier}"
+            ]
+        },
+        "names": [{"nameForms": [{"fullText": "Robin Fictional"}]}],
+        "display": {"name": "Abbreviated", "birthDate": "1801", "deathDate": "1871"},
+        "facts": [
+            {
+                "type": "http://gedcomx.org/Birth",
+                "place": {"original": "Example Village"},
+            }
+        ],
+    }
+    return {
+        "id": identifier,
+        "confidence": 4,
+        "links": {
+            "person": {
+                "href": f"https://apibeta.familysearch.org/platform/tree/persons/{identifier}?flag=fsh"
+            }
+        },
+        "content": {
+            "gedcomx": {
+                "persons": [
+                    {
+                        "id": "OTHER-PID",
+                        "living": True,
+                        "display": {"name": "Never show me"},
+                    },
+                    person,
+                ]
+            }
+        },
     }
 
 
@@ -262,3 +308,135 @@ class HistoricalHintTest(unittest.TestCase):
         self.session.foundation_base_url = "http://localhost:1234"
         with self.assertRaises(ValidationError):
             self.prepare()
+
+    def test_tree_matches_need_separate_approval(self) -> None:
+        """Never treat access to records as permission to search tree profiles."""
+        for value in ("", "true", "prod"):
+            with (
+                patch.dict(os.environ, GRAMPS_FS_TREE_MATCHES=value),
+                self.assertRaises(ValidationError),
+            ):
+                TreeMatchRequest.prepare(
+                    self.database, self.handle, "ZZZ-ZZZ", self.session, 8
+                )
+        self.session._ensure_api_headers.assert_not_called()
+        with patch.dict(
+            os.environ, GRAMPS_FS_RECORD_HINTS="", GRAMPS_FS_TREE_MATCHES="beta"
+        ):
+            with self.assertRaises(ValidationError):
+                self.prepare()
+            request = TreeMatchRequest.prepare(
+                self.database, self.handle, "ZZZ-ZZZ", self.session, 8
+            )
+        tree = {"trees": [{"id": "GLOBAL"}]}
+        first = duplicate()
+        first["matchInfo"] = [
+            {"collection": "https://familysearch.org/platform/collections/tree"}
+        ]
+        second = duplicate("ZZZZ-XYZ")
+        second["content"]["gedcomx"]["persons"][1]["display"].pop("deathDate")
+        result = {
+            "entries": [first, second],
+            "links": {
+                "person": {
+                    "href": "https://apibeta.familysearch.org/platform/tree/persons/ZZZ-ZZZ?flag=fsh"
+                }
+            },
+        }
+        with patch.object(recordhints, "build_opener") as builder:
+            transport = builder.return_value.open
+            transport.side_effect = [response(tree), response(result), response(tree)]
+            (candidate,) = request.fetch(Event())
+            sent = transport.call_args_list[1].args[0]
+            self.assertEqual(
+                sent.full_url,
+                "https://apibeta.familysearch.org/platform/tree/persons/ZZZ-ZZZ/matches?collection=tree&status=pending&count=20",
+            )
+            self.assertEqual(sent.get_method(), "GET")
+            self.assertIsNone(sent.data)
+            self.assertNotIn("Authorization", sent.headers)
+            self.assertIn("Authorization", sent.unredirected_hdrs)
+            self.assertEqual(candidate.record.names, ("Robin Fictional",))
+            self.assertEqual(candidate.record.identifier, "ZZZZ-ABC")
+            self.assertEqual(candidate.confidence, 4)
+            self.assertEqual(
+                [fact.value for fact in candidate.record.facts],
+                ["1801", "Example Village", "1871"],
+            )
+            self.assertNotIn("Never show me", str(candidate.record))
+            self.assertNotIn("Robin", repr(candidate))
+            transport.side_effect = [
+                response(tree),
+                response(result),
+                response({"trees": [{"id": "OTHER-ID"}]}),
+            ]
+            with self.assertRaises(ValidationError):
+                request.fetch(Event())
+            cancelled = Event()
+            cancelled.set()
+            transport.reset_mock()
+            with self.assertRaises(ValidationError):
+                request.fetch(cancelled)
+            transport.assert_not_called()
+
+    def test_tree_matches_are_not_identity_decisions(self) -> None:
+        """Omit restricted or uncertain people and already decided matches."""
+        for changes in (
+            {"living": True},
+            {"private": True},
+            {"restricted": True},
+            {"living": 0},
+            {"display": {"birthDate": "1801"}},
+            {"display": {"deathDate": "2999"}},
+        ):
+            entry = duplicate()
+            entry["content"]["gedcomx"]["persons"][1].update(changes)
+            self.assertEqual(
+                possible_duplicates({"entries": [entry]}, "beta", "GLOBAL", "ZZZ-ZZZ"),
+                (),
+            )
+        for field in ("facts", "names"):
+            entry = duplicate()
+            entry["content"]["gedcomx"]["persons"][1][field][0]["private"] = True
+            self.assertEqual(
+                possible_duplicates({"entries": [entry]}, "beta", "GLOBAL", "ZZZ-ZZZ"),
+                (),
+            )
+        for status in ("Accepted", "Rejected"):
+            entry = duplicate()
+            entry["matchInfo"] = [
+                {
+                    "collection": "https://familysearch.org/platform/collections/tree",
+                    "status": "http://familysearch.org/v1/" + status,
+                }
+            ]
+            self.assertEqual(
+                possible_duplicates({"entries": [entry]}, "beta", "GLOBAL", "ZZZ-ZZZ"),
+                (),
+            )
+
+    def test_refuse_ambiguous_tree_matches(self) -> None:
+        """Do not conflate environments, subjects, record feeds or repeated IDs."""
+        mixed = duplicate()
+        mixed["content"]["gedcomx"]["persons"][1]["id"] = "OTHER-ID"
+        for entries in (
+            [duplicate("ZZZ-ZZZ")],
+            [duplicate(), duplicate()],
+            [mixed],
+            [match()],
+            [dict(duplicate(), links={})],
+            [dict(duplicate(), confidence=False)],
+            [dict(duplicate(), matchInfo=match()["matchInfo"])],
+            [
+                dict(
+                    duplicate(),
+                    links={
+                        "person": {
+                            "href": "https://api.familysearch.org/platform/tree/persons/ZZZZ-ABC"
+                        }
+                    },
+                )
+            ],
+        ):
+            with self.assertRaises(ValidationError):
+                possible_duplicates({"entries": entries}, "beta", "GLOBAL", "ZZZ-ZZZ")
