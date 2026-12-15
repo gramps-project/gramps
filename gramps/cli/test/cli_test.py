@@ -19,15 +19,14 @@
 
 """CLI tests for gramps"""
 
-import sys
 import os
+from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
-import re
-import subprocess
 
 from gramps.gen.dbstate import DbState
-from gramps.test.test_util import Gramps
 
 test_ged = """0 HEAD
 1 SOUR min1r.ged min 1-rec
@@ -37,176 +36,122 @@ test_ged = """0 HEAD
 2 FORM LINEAGE-LINKED
 1 CHAR ASCII
 0 @I1@ INDI
+1 NAME Robin /Fictional/
 0 TRLR
 """
 
-ddir = os.path.dirname(__file__)
-min1r = os.path.join(ddir, "min1r.ged")
-out_ged = os.path.join(ddir, "test_out.ged")
-example_copy = os.path.join(ddir, "copy.gramps")
-example = os.path.join(ddir, "..", "..", "..", "example", "gramps", "data.gramps")
+
+class CliFixture(unittest.TestCase):
+    """Keep every CLI invocation and its tree inside a test-owned folder."""
+
+    def setUp(self) -> None:
+        """Reserve a fresh home, import and export without accessing existing trees."""
+        temporary = tempfile.TemporaryDirectory(prefix="gramps-cli-")
+        self.addCleanup(temporary.cleanup)
+        self.folder = Path(temporary.name)
+        self.source = self.folder / "min1r.ged"
+        self.source.write_text(test_ged, encoding="ascii")
+        self.export = self.folder / "test_out.ged"
+
+    def invoke(
+        self, *arguments: str | Path, status: int = 0, reply: bytes = b""
+    ) -> subprocess.CompletedProcess[bytes]:
+        """Run the actual command and fail on unexpected exits or exceptions."""
+        result = subprocess.run(
+            [sys.executable, *arguments],
+            input=reply,
+            capture_output=True,
+            env={**os.environ, "GRAMPSHOME": str(self.folder), "LANGUAGE": "en"},
+            timeout=90,
+            check=False,
+        )
+        self.assertEqual(result.returncode, status, result.stderr)
+        self.assertNotIn(b"Traceback", result.stderr)
+        return result
+
+    def assert_export(self) -> None:
+        """Require the fictional person, not just a GEDCOM header."""
+        content = self.export.read_bytes()
+        self.assertIn(b" INDI", content)
+        self.assertIn(b"Robin /Fictional/", content)
 
 
-class Test(unittest.TestCase):
-    def setUp(self):
-        self.tearDown()
+class Test(CliFixture):
+    """Exercise both supported command-line entry points."""
 
-    def tearDown(self):
-        if os.path.exists(out_ged):
-            os.remove(out_ged)
+    def test1_setup_works(self) -> None:
+        """The GEDCOM belongs to this case and no previous export exists."""
+        self.assertEqual(self.source.read_text(encoding="ascii"), test_ged)
+        self.assertFalse(self.export.exists())
 
-    @classmethod
-    def setUpClass(cls):
-        if not os.path.exists(min1r):
-            with open(min1r, "w") as f:
-                f.write(test_ged)
+    def test2_exec_CLI(self) -> None:
+        """Read and write a GEDCOM using the desktop script."""
+        self.invoke("Gramps.py", "-i", self.source, "-e", self.export)
+        self.assert_export()
 
-    @classmethod
-    def tearDownClass(cls):
-        if os.path.exists(min1r):
-            os.remove(min1r)
-
-    # silly test just to illustrate unittest setUp behavior
-    def test1_setup_works(self):
-        self.assertTrue(os.path.exists(ddir), "data dir %r exists" % ddir)
-        self.assertTrue(os.path.exists(min1r), "data file %r exists" % min1r)
-        self.assertFalse(os.path.exists(out_ged), "NO out file %r yet" % out_ged)
-
-    # This tests the fix for bug #1331-1334
-    # read trivial gedcom input, write gedcom output
-    def test2_exec_CLI(self):
-        ifile = min1r
-        with tempfile.TemporaryDirectory(prefix="gramps-cli-test-") as outdir:
-            ofile = os.path.join(outdir, "test_out.ged")
-            gcmd = [sys.executable, "Gramps.py", "-i", ifile, "-e", ofile]
-            process = subprocess.Popen(
-                gcmd,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-            )
-            result_str, err_str = process.communicate()
-            self.assertEqual(process.returncode, 0, "executed CLI command %r" % gcmd)
-            # simple validation o output
-            self.assertTrue(os.path.isfile(ofile), "output file created")
-            with open(ofile) as f:
-                content = f.read()
-            g = re.search("INDI", content)
-            self.assertTrue(g, "found 'INDI' in output file")
-
-    def test2_exec_cli_m(self):
-        """Test the `python -m gramps` way to run the CLI."""
-        ifile = min1r
-        with tempfile.TemporaryDirectory(prefix="gramps-cli-test-") as outdir:
-            ofile = os.path.join(outdir, "test_out.ged")
-            gcmd = [sys.executable, "-m", "gramps", "-i", ifile, "-e", ofile]
-            process = subprocess.Popen(
-                gcmd,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-            )
-            result_str, err_str = process.communicate()
-            self.assertEqual(process.returncode, 0, "executed CLI command %r" % gcmd)
-            # simple validation o output
-            self.assertTrue(os.path.isfile(ofile), "output file created")
-            with open(ofile) as f:
-                content = f.read()
-            g = re.search("INDI", content)
-            self.assertTrue(g, "found 'INDI' in output file")
+    def test2_exec_cli_m(self) -> None:
+        """Read and write a GEDCOM using the Python module."""
+        self.invoke("-m", "gramps", "-i", self.source, "-e", self.export)
+        self.assert_export()
 
     def test_failed_report_stops_dependent_export(self) -> None:
         """A failed report must not return success or publish the next export."""
-        with tempfile.TemporaryDirectory() as folder:
-            destination = os.path.join(folder, "missing", "tree.gv")
-            export = os.path.join(folder, "should-not-exist.ged")
-            result = subprocess.run(
-                [
-                    sys.executable,
-                    "Gramps.py",
-                    "-i",
-                    min1r,
-                    "-a",
-                    "report",
-                    "-p",
-                    f"name=hourglass_graph,pid=I1,off=dot,of={destination}",
-                    "-e",
-                    export,
-                ],
-                capture_output=True,
-                check=False,
-                timeout=90,
-            )
-            self.assertEqual(result.returncode, 1, result.stderr)
-            self.assertIn(b"Failed to write report", result.stderr)
-            self.assertNotIn(b"Traceback", result.stderr)
-            self.assertFalse(os.path.exists(export))
+        destination = self.folder / "missing" / "tree.gv"
+        result = self.invoke(
+            "Gramps.py",
+            "-i",
+            self.source,
+            "-a",
+            "report",
+            "-p",
+            f"name=hourglass_graph,pid=I1,off=dot,of={destination}",
+            "-e",
+            self.export,
+            status=1,
+        )
+        self.assertIn(b"Failed to write report", result.stderr)
+        self.assertFalse(self.export.exists())
 
 
 class UnicodeTest(unittest.TestCase):
-    def setUp(self):
+    """Exercise arbitrary Unicode paths without deleting a shared directory."""
+
+    def test4_arbitrary_uncode_path(self) -> None:
+        """Preserve the chosen title and path when creating a tree."""
         from gramps.cli.clidbman import CLIDbManager
         from gramps.gen.config import set as setconfig, get as getconfig
-        from gramps.gen.dbstate import DbState
 
-        self.newpath = os.path.join(
-            os.path.dirname(__file__), "\u0393\u03c1\u03b1\u03bc\u03c3\u03c0"
-        )
-        self.newtitle = "Gr\u00e4mps T\u00e9st"
-        os.makedirs(self.newpath)
-        self.old_path = getconfig("database.path")
-        setconfig("database.path", self.newpath)
-        self.cli = CLIDbManager(DbState())
-
-    def tearDown(self):
-        from gramps.gen.config import set as setconfig
-
-        for dirpath, dirnames, filenames in os.walk(self.newpath, False):
-            for afile in filenames:
-                os.remove(os.path.join(dirpath, afile))
-            for adir in dirnames:
-                os.rmdir(os.path.join(dirpath, adir))
-        os.rmdir(self.newpath)
-        setconfig("database.path", self.old_path)
-
-    # Test that clidbman will open files in a path containing
-    # arbitrary Unicode characters.
-    def test4_arbitrary_uncode_path(self):
-        dbpath, title = self.cli.create_new_db_cli(self.newtitle)
-
-        self.assertEqual(
-            self.newpath,
-            os.path.dirname(dbpath),
-            "Compare paths %s and %s" % (repr(self.newpath), repr(dbpath)),
-        )
-        self.assertEqual(
-            self.newtitle,
-            title,
-            "Compare titles %s and %s" % (repr(self.newtitle), repr(title)),
-        )
+        temporary = tempfile.TemporaryDirectory(prefix="gramps-cli-")
+        self.addCleanup(temporary.cleanup)
+        folder = Path(temporary.name) / "Γραμσπ"
+        folder.mkdir()
+        self.addCleanup(setconfig, "database.path", getconfig("database.path"))
+        setconfig("database.path", str(folder))
+        dbpath, title = CLIDbManager(DbState()).create_new_db_cli("Grämps Tést")
+        self.assertEqual(Path(dbpath).parent, folder)
+        self.assertEqual(title, "Grämps Tést")
 
 
-class CLITest(unittest.TestCase):
-    def tearDown(self):
-        if os.path.exists(example_copy):
-            os.remove(example_copy)
-        self.call("--remove", "Test: test1_cli")
+class CLITest(CliFixture):
+    """Check named tree persistence across independent processes."""
 
-    def setUp(self):
-        self.gramps = Gramps()
-        self.tearDown()
+    def test1a_cli(self) -> None:
+        """Retain the fixture on EOF and remove it only after confirmation."""
+        self.invoke("Gramps.py", "-C", "Fictional tree", "--import", self.source)
+        self.invoke("Gramps.py", "--remove", "Fictional tree")
+        self.assertIn(b"Fictional tree", self.invoke("Gramps.py", "-l").stdout)
+        self.invoke("Gramps.py", "--remove", "Fictional tree", reply=b"yes\n")
+        self.assertNotIn(b"Fictional tree", self.invoke("Gramps.py", "-l").stdout)
 
-    def call(self, *args, stdin=None):
-        self.gramps.run(*args, stdin=stdin)
-
-    def test1a_cli(self):
-        self.call("-C", "Test: test1_cli", "--import", example)
-
-    def test1b_cli(self):
-        self.call("-O", "Test: test1_cli", "--export", example_copy)
+    def test1b_cli(self) -> None:
+        """Reopen the tree and round-trip the person through native XML."""
+        backup = self.folder / "copy.gramps"
+        self.invoke("Gramps.py", "-C", "Fictional tree", "--import", self.source)
+        self.invoke("Gramps.py", "-O", "Fictional tree", "--export", backup)
+        self.assertGreater(backup.stat().st_size, 0)
+        self.invoke("Gramps.py", "-i", backup, "-e", self.export)
+        self.assert_export()
 
 
 if __name__ == "__main__":
     unittest.main()
-
-# ===eof===

@@ -63,6 +63,48 @@ class StartupTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 portable._verified_input(source, digest)
 
+    def test_release_excludes_transient_source_files(self) -> None:
+        """A concurrent CLI run or private scratch file must not enter Setup."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            tests = root / "gramps/cli/test"
+            tests.mkdir(parents=True)
+            names = {
+                "cli_test.py",
+                "min1r.ged",
+                "copy.gramps",
+                "test_out.ged",
+                "local.py",
+                "fixture.ged",
+                "gramps-gedcom-scratch",
+            }
+            for name in names:
+                (tests / name).touch()
+            listing = b"gramps/__init__.py\0gramps/cli/test/cli_test.py\0gramps/cli/test/fixture.ged\0"
+            with (
+                patch.object(portable, "SOURCE", root),
+                patch.object(subprocess, "check_output", return_value=listing),
+            ):
+                exclude = portable._source_filter(True)
+                self.assertEqual(
+                    exclude(str(tests), list(names)),
+                    names - {"cli_test.py", "fixture.ged"},
+                )
+                self.assertEqual(
+                    exclude(str(root / "gramps"), ["cli", "scratch"]), {"scratch"}
+                )
+                self.assertEqual(
+                    exclude(str(root / "docs"), ["ux", "draft.md"]), {"ux", "draft.md"}
+                )
+                offline = portable._source_filter(False)
+                self.assertEqual(
+                    offline(str(tests), list(names)),
+                    names - {"local.py", "cli_test.py", "fixture.ged"},
+                )
+            with patch.object(subprocess, "check_output", return_value=b""):
+                with self.assertRaises(ValueError):
+                    portable._source_filter(True)
+
     def test_runtime_import_precedence(self) -> None:
         """An old frozen module or metadata must not shadow its replacement."""
         for name in (

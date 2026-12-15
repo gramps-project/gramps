@@ -25,7 +25,7 @@
 import argparse
 import ast
 from base64 import urlsafe_b64encode
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 import csv
 from datetime import datetime, timezone
 from email.parser import BytesHeaderParser
@@ -538,16 +538,80 @@ def _git_revision() -> tuple[str, bool]:
         return "unknown", True
 
 
-def _compile_missing_translations(locale_dir: Path) -> int:
+def _source_filter(release: bool) -> Callable[[str, list[str]], set[str]]:
+    """Restrict published source trees to committed inputs, including directories."""
+    allowed: set[Path] = set()
+    if release:
+        listing = subprocess.check_output(
+            [
+                "git",
+                "-C",
+                str(SOURCE),
+                "ls-tree",
+                "-rz",
+                "--name-only",
+                "HEAD",
+                "--",
+                "gramps",
+                "data",
+                "images",
+                "docs",
+                "po",
+            ]
+        )
+        for name in listing.decode("utf-8").split("\0"):
+            if name:
+                relative = Path(name)
+                allowed.add(relative)
+                allowed.update(relative.parents)
+        if Path("gramps/__init__.py") not in allowed:
+            raise ValueError(_("Cannot identify the committed Gramps source tree."))
+
+    ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "site-packages")
+    scratch = shutil.ignore_patterns(
+        "gramps-gedcom-*", "min1r.ged", "test_out.ged", "copy.gramps"
+    )
+
+    def excluded(directory: str, names: list[str]) -> set[str]:
+        """Never ship working files or traverse redirected release inputs."""
+        folder = Path(directory)
+        relative = folder.relative_to(SOURCE)
+        skipped = set(ignore(directory, names))
+        if relative == Path("docs"):
+            skipped.update(
+                shutil.ignore_patterns("ux", "project-separation-*.json")(
+                    directory, names
+                )
+            )
+        if relative == Path("gramps/cli/test"):
+            skipped.update(scratch(directory, names))
+        if release:
+            for name in names:
+                if name in skipped or relative / name not in allowed:
+                    skipped.add(name)
+                elif (folder / name).resolve(strict=True) != folder / name:
+                    raise ValueError(
+                        _("Redirected source path: %s") % (relative / name)
+                    )
+        return skipped
+
+    return excluded
+
+
+def _compile_missing_translations(
+    locale_dir: Path, source_ignore: Callable[[str, list[str]], set[str]]
+) -> int:
     """Compile any missing po/*.po translations into locale_dir/*/LC_MESSAGES/gramps.mo."""
     po_dir = SOURCE / "po"
     if not po_dir.is_dir():
         return 0
     po_files = sorted(po_dir.glob("*.po"))
+    excluded = source_ignore(str(po_dir), [path.name for path in po_files])
     missing = [
         po_path
         for po_path in po_files
-        if not (locale_dir / po_path.stem / "LC_MESSAGES" / "gramps.mo").is_file()
+        if po_path.name not in excluded
+        and not (locale_dir / po_path.stem / "LC_MESSAGES" / "gramps.mo").is_file()
     ]
     if not missing:
         return 0
@@ -696,47 +760,49 @@ def _populate_package(
         raise RuntimeError(
             _("This existing native runtime requires Python 3.14 standard libraries.")
         )
+    release = release_channel == "github-release"
+    initial_commit, initial_dirty = _git_revision()
+    if release and initial_dirty:
+        raise ValueError(_("A published build requires clean programme sources."))
+    source_ignore = _source_filter(release)
     (target / "profile").mkdir()
     runtime = target / "runtime"
     runtime.mkdir()
     LOG.info(_("Copying existing native runtime into %s"), target)
     _copy_runtime(runtime_source, runtime, runtime_inputs)
     credentials = copy_credentials(runtime, credential_libraries)
-    source_tree = SOURCE / "gramps"
-    ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "site-packages")
-
-    def source_ignore(directory: str, names: list[str]) -> set[str]:
-        """Exclude scratch GEDCOM export companions from the shipped test folder."""
-        excluded = set(ignore(directory, names))
-        if Path(directory) == source_tree / "cli/test":
-            excluded.update(name for name in names if name.startswith("gramps-gedcom-"))
-        return excluded
-
-    shutil.copytree(source_tree, target / "app/gramps", ignore=source_ignore)
+    shutil.copytree(SOURCE / "gramps", target / "app/gramps", ignore=source_ignore)
     shutil.copy2(SOURCE / "Gramps.py", target / "app/Gramps.py")
     shutil.copytree(resource_base, target / "share")
-    _compile_missing_translations(target / "share/locale")
+    _compile_missing_translations(target / "share/locale", source_ignore)
     shutil.copytree(
         installed / "share/glib-2.0", target / "share/glib-2.0", dirs_exist_ok=True
     )
     shutil.copytree(
         installed / "share/icons", target / "share/icons", dirs_exist_ok=True
     )
-    shutil.copytree(SOURCE / "data", target / "share/gramps", dirs_exist_ok=True)
     shutil.copytree(
-        SOURCE / "images", target / "share/gramps/images", dirs_exist_ok=True
+        SOURCE / "data",
+        target / "share/gramps",
+        dirs_exist_ok=True,
+        ignore=source_ignore,
+    )
+    shutil.copytree(
+        SOURCE / "images",
+        target / "share/gramps/images",
+        dirs_exist_ok=True,
+        ignore=source_ignore,
     )
     shutil.copy2(WINDOWS_ICON, target / "share/gramps/images/gramps.ico")
     shutil.copytree(
-        SOURCE / "images/hicolor", target / "share/icons/hicolor", dirs_exist_ok=True
+        SOURCE / "images/hicolor",
+        target / "share/icons/hicolor",
+        dirs_exist_ok=True,
+        ignore=source_ignore,
     )
     for filename in ("COPYING", "AUTHORS", "README.md", "NEWS"):
         shutil.copy2(SOURCE / filename, target / filename)
-    shutil.copytree(
-        SOURCE / "docs",
-        target / "docs",
-        ignore=shutil.ignore_patterns("ux", "project-separation-*.json"),
-    )
+    shutil.copytree(SOURCE / "docs", target / "docs", ignore=source_ignore)
     shutil.copy2(runtime_licence, target / "runtime-licence.txt")
     shutil.copy2(SOURCE / "scripts/portable_desktop.py", target / "launch.py")
     shutil.copy2(SOURCE / "scripts/portable_desktop.cs", target / "launcher.cs")
@@ -780,6 +846,8 @@ def _populate_package(
         if path.is_file()
     }
     git_commit, git_dirty = _git_revision()
+    if release and (git_dirty or git_commit != initial_commit):
+        raise ValueError(_("Programme sources changed while building the release."))
     locale_count = len(list((target / "share/locale").glob("*/LC_MESSAGES/gramps.mo")))
     delivery_desc = (
         "Published unsigned Windows portable desktop release"
@@ -908,6 +976,9 @@ def build_setup(
             release_channel=release_channel,
             runtime_inputs=runtime_inputs,
         )
+        payload_revision = json.loads((payload / "build-info.json").read_bytes())[
+            "git_commit"
+        ]
         locale_count = len(
             list((payload / "share/locale").glob("*/LC_MESSAGES/gramps.mo"))
         )
@@ -936,6 +1007,10 @@ def build_setup(
     shutil.copy2(SETUP_SOURCE, target / "setup-source.cs")
     shutil.copy2(UNINSTALL_SOURCE, target / "uninstall-source.cs")
     git_commit, git_dirty = _git_revision()
+    if release_channel == "github-release" and (
+        git_dirty or git_commit != payload_revision
+    ):
+        raise ValueError(_("Programme sources changed while compiling Setup."))
     setup_info = {
         "product": "Gramps",
         "product_version": _product_version(),

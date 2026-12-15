@@ -887,6 +887,11 @@ For example, with local inputs under ``build``::
 
 Omit ``--setup`` for a folder rather than an installer. The builder neither
 downloads packages nor starts Gramps. It refuses an existing output folder.
+With ``--release-channel github-release`` the programme source must be
+clean. The builder limits source, documentation, image and data directory
+copies to the committed tree. Temporary CLI exports and untracked files
+are not release inputs. Prepare the resource and runtime trees separately;
+the source list does not establish the provenance of those inputs.
 Do not use a research profile as a source of runtime files. The runtime base
 supplies GTK, its resources, the frozen dependency archive and compatible
 extension names. The base itself must come from a trusted installation.
