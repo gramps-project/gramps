@@ -89,7 +89,8 @@ _APE_MEDIA = "application/vnd.ape-v5+json"
 _APE_RESULTS = {"ape_names": "eacSearchResults", "ape_records": "eadSearchResults"}
 _GENI_FIELDS = "id,guid,public,is_alive,name,profile_url,birth,death"
 _GENI_ID = re.compile(r"[1-9][0-9]{0,19}")
-_PUBLICATIONS = "https://api.genealogieonline.nl/v1/publications/"
+_PUBLICATION_LIST = "https://api.genealogieonline.nl/v1/publications"
+_PUBLICATIONS = _PUBLICATION_LIST + "/"
 _PUBLICATION_PATHS = {"genealogy_online": "gedcom", "publication_people": "individuals"}
 _BEARER_METHODS = ("geni", "geni_search", *_PUBLICATION_PATHS)
 ARCHIVE_EVENTS = {
@@ -1713,7 +1714,9 @@ def _publication_person(publication: str, row: dict[str, Any]) -> SearchHit:
     )
 
 
-def _publication_people(publication: str, payload: Any, offset: int) -> SearchPage:
+def _publication_page(
+    payload: object, collection: str, offset: int
+) -> tuple[list[object], int, bool]:
     """Validate the provider's page envelope, not a guessed number of rows per page."""
     try:
         if not isinstance(payload, list) or len(payload) != 1:
@@ -1721,7 +1724,7 @@ def _publication_people(publication: str, payload: Any, offset: int) -> SearchPa
         page = payload[0]
         if not isinstance(page, dict) or "error" in page:
             raise ValueError
-        rows = page["individuals"]
+        rows = page[collection]
         number = _number(page["page"])
         pages = _number(page["total_pages"])
         total = _number(page["total_count"])
@@ -1737,6 +1740,45 @@ def _publication_people(publication: str, payload: Any, offset: int) -> SearchPa
             raise ValueError
     except (ValueError, KeyError, TypeError):
         raise ValidationError(_INVALID) from None
+    return rows, total, number < pages
+
+
+@dataclass(frozen=True)
+class PublicationOptions:
+    """A transient list of publication IDs and titles, never a list of people."""
+
+    choices: tuple[tuple[str, str], ...] = field(repr=False)
+    total: int
+
+
+def load_publications(access: CatalogueKey, cancelled: Event) -> PublicationOptions:
+    """Read the authorised list once, without using any returned link or tree data."""
+    if access.method not in _PUBLICATION_PATHS:
+        raise ValidationError(_INVALID)
+    payload = _request_json(_PUBLICATION_LIST, [], cancelled, access=access)
+    rows, total, _more = _publication_page(payload, "publications", 0)
+    choices: dict[str, str] = {}
+    try:
+        for row in rows:
+            if not isinstance(row, dict):
+                raise ValueError
+            identifier = _number(row["id"])
+            title = _text(row["title"])
+            if (
+                not 1 <= identifier <= 2147483647
+                or not title
+                or str(identifier) in choices
+            ):
+                raise ValueError
+            choices[str(identifier)] = title
+    except (KeyError, ValueError, TypeError):
+        raise ValidationError(_INVALID) from None
+    return PublicationOptions(tuple(choices.items()), total)
+
+
+def _publication_people(publication: str, payload: Any, offset: int) -> SearchPage:
+    """Withhold duplicate identifiers before screening eligible publication rows."""
+    rows, total, more = _publication_page(payload, "individuals", offset)
     counts = Counter(
         row["id"]
         for row in rows
@@ -1749,8 +1791,32 @@ def _publication_people(publication: str, payload: Any, offset: int) -> SearchPa
                 hits.append(_publication_person(publication, row))
         except (ValueError, KeyError, TypeError):
             continue
-    following = offset + PAGE_SIZE if number < pages and offset < MAX_OFFSET else None
+    following = offset + PAGE_SIZE if more and offset < MAX_OFFSET else None
     return SearchPage(tuple(hits), total, len(rows) - len(hits), following)
+
+
+def _archive_event_date(event: object, match: bool) -> str:
+    """Preserve a document's date precision without inferring a personal event."""
+    if event is None or event == "":
+        return ""
+    if match and isinstance(event, str):
+        if not re.fullmatch(r"[0-9]{4}(?:-[0-9]{2}(?:-[0-9]{2})?)?", event):
+            raise ValueError
+        date.fromisoformat(event + "-01" * (2 - event.count("-")))
+        return event
+    if not isinstance(event, dict):
+        raise ValueError
+    year, month, day = (_number(event.get(key, 0)) for key in ("year", "month", "day"))
+    if not (year or month or day):
+        return ""
+    if not year or (day and not month):
+        raise ValueError
+    date(year, month or 1, day or 1)
+    return (
+        f"{year:04d}"
+        + (f"-{month:02d}" if month else "")
+        + (f"-{day:02d}" if day else "")
+    )
 
 
 def _archive_hit(row: dict[str, Any], match: bool) -> SearchHit:
@@ -1772,22 +1838,7 @@ def _archive_hit(row: dict[str, Any], match: bool) -> SearchHit:
         participant = _text(row.get("pid"))
         identifier += "/" + (participant or fingerprint([name, role]))
         details.append(role)
-        event = row.get("eventdate")
-        if event:
-            if not isinstance(event, dict):
-                raise ValueError
-            year, month, day = (
-                _number(event.get(key, 0)) for key in ("year", "month", "day")
-            )
-            if year or month or day:
-                if not year or (day and not month):
-                    raise ValueError
-                date(year, month or 1, day or 1)
-                details.append(
-                    f"{year:04d}"
-                    + (f"-{month:02d}" if month else "")
-                    + (f"-{day:02d}" if day else "")
-                )
+    details.append(_archive_event_date(row.get("eventdate"), match))
     places = row.get("eventplace")
     if isinstance(places, list):
         if len(places) > 32 or not all(isinstance(place, str) for place in places):
@@ -3038,6 +3089,13 @@ def search_records(
     if query.method == "gallica":
         return parse_page("gallica", _request_body(endpoint, pairs, cancelled), offset)
     payload = _request_json(endpoint, pairs, cancelled, access=access)
+    if query.method == "match" and isinstance(payload, dict):
+        echo = payload.get("query", {})
+        if not isinstance(echo, dict) or echo.get("name", query.terms) != query.terms:
+            raise ValidationError(_INVALID)
+        year = echo.get("birthyear", query.birth)
+        if type(year) not in (str, int) or str(year) != query.birth:
+            raise ValidationError(_INVALID)
     if query.method == "transcriptions":
         _check_transcription_filters(params, payload)
     if query.method == "transcription_page":
@@ -3118,23 +3176,25 @@ def _request_body(
     library = endpoint == _ENDPOINTS["library"]
     gallica = endpoint == _ENDPOINTS["gallica"]
     portal = endpoint in (_ENDPOINTS["ape_names"], _ENDPOINTS["ape_records"])
-    publication = endpoint.startswith(_PUBLICATIONS)
+    directory = endpoint == _PUBLICATION_LIST
+    publication = directory or endpoint.startswith(_PUBLICATIONS)
     download = publication and endpoint.endswith("/gedcom")
     data = None
     address = endpoint
     media = "application/xml" if gallica else "application/json"
     if publication:
-        if (
-            access is None
-            or access.method not in _PUBLICATION_PATHS
-            or endpoint
-            != _publication_path(
-                access.method, endpoint.removeprefix(_PUBLICATIONS).partition("/")[0]
-            )
-            or (download and pairs != [("gzip", "0")])
+        if access is None or access.method not in _PUBLICATION_PATHS:
+            raise ValidationError(_INVALID)
+        if directory:
+            if pairs:
+                raise ValidationError(_INVALID)
+        elif endpoint != _publication_path(
+            access.method, endpoint.removeprefix(_PUBLICATIONS).partition("/")[0]
         ):
             raise ValidationError(_INVALID)
         if download:
+            if pairs != [("gzip", "0")]:
+                raise ValidationError(_INVALID)
             media = "text/plain"
     if portal:
         if access is None:
@@ -3202,6 +3262,12 @@ def _request_body(
                 raise ValidationError(
                     _(
                         "Geni refused this request. Check the search fields, access token and profile permissions."
+                    )
+                )
+            if directory and response.status in (400, 401, 403, 404):
+                raise ValidationError(
+                    _(
+                        "Genealogy Online could not list your publications. Check your token and basic read access, or enter the publication ID manually."
                     )
                 )
             if publication and response.status in (400, 401, 403, 404):

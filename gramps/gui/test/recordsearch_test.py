@@ -171,6 +171,127 @@ class CatalogueTest(unittest.TestCase):
         self.panel.consent.set_active(True)
         self.panel.search.clicked()
 
+    def test_publication_picker_requires_an_explicit_choice_and_consent(self) -> None:
+        """Loading titles never triggers a person search or a GEDCOM download."""
+        window = Gtk.OffscreenWindow()
+        self.addCleanup(window.destroy)
+        window.add(self.panel)
+        window.show_all()
+        payload = [
+            {
+                "page": 1,
+                "count": 2,
+                "total_count": 3,
+                "total_pages": 2,
+                "publications": [
+                    {"id": 113, "title": "Examplezz"},
+                    {"id": 114, "title": "Examplezz"},
+                ],
+            }
+        ]
+        for method in ("publication_people", "genealogy_online"):
+            self.panel.method.set_active_id(method)
+            assert self.panel.key_field is not None
+            token = self.panel.key_field[1]
+            publication = self.panel.entries["publication"]
+            name = self.panel.entries["terms"]
+            name.set_text("Privatezz")
+            publication.set_text("911")
+            load = action(self.panel, "List my publications")
+            with (
+                self.subTest(method=method),
+                patch(
+                    "gramps.gen.utils.recordsearch._request_json", return_value=payload
+                ) as request,
+                patch("gramps.gui.recordsearch.search_records") as search,
+            ):
+                load.clicked()
+                request.assert_not_called()
+                token.set_text("fictional-access-token")
+                self.panel.consent.set_active(True)
+                load.clicked()
+                self.wait()
+                request.assert_called_once()
+                self.assertNotIn("Privatezz", repr(request.call_args))
+                self.assertNotIn("911", repr(request.call_args))
+                self.assertFalse(self.panel.consent.get_active())
+                self.assertIn("2 of 3", self.panel.status.get_text())
+                picker = next(
+                    widget
+                    for widget in descendants(self.panel.results)
+                    if isinstance(widget, Gtk.ComboBoxText)
+                )
+                self.assertEqual(picker.get_accessible().get_name(), "My publications")
+                self.assertIsNone(picker.get_active_id())
+                use = action(self.panel.results, "Use publication ID")
+                self.assertFalse(use.get_sensitive())
+                self.assertTrue(picker.set_active_id("114"))
+                self.assertTrue(use.get_sensitive())
+                self.assertNotIn("114", publication.get_text())
+                self.assertFalse(self.panel.consent.get_sensitive())
+                self.panel.consent.set_active(True)
+                self.panel.search.clicked()
+                search.assert_not_called()
+                use.clicked()
+                self.assertEqual(publication.get_text(), "114")
+                self.assertIs(window.get_focus(), publication)
+                self.assertEqual(name.get_text(), "Privatezz")
+                self.assertTrue(self.panel.consent.get_sensitive())
+                self.assertFalse(self.panel.consent.get_active())
+                self.assertFalse(self.panel.search.get_sensitive())
+                self.assertFalse(self.panel.results.get_children())
+                self.panel.search.clicked()
+                search.assert_not_called()
+                token.set_text("fictional-second-token")
+                self.assertEqual(publication.get_text(), "")
+                use.clicked()
+                self.assertEqual(publication.get_text(), "")
+                self.assertEqual(self.database.get_number_of_citations(), 0)
+
+    def test_publication_picker_retires_late_and_empty_results(self) -> None:
+        """Changing keys, leaving the form and switching services revoke the list."""
+        self.panel.method.set_active_id("publication_people")
+        assert self.panel.key_field is not None
+        token = self.panel.key_field[1]
+        token.set_text("fictional-access-token")
+        load = action(self.panel, "List my publications")
+        reply = [dict(page=1, total_pages=0, count=0, total_count=0, publications=[])]
+        with patch(
+            "gramps.gen.utils.recordsearch._request_json", return_value=reply
+        ) as request:
+            load.clicked()
+            self.wait()
+            self.assertIn("No publications", self.panel.status.get_text())
+            self.assertTrue(self.panel.consent.get_sensitive())
+            self.assertFalse(self.panel.results.get_children())
+            request.assert_called_once()
+        with (
+            patch("gramps.gui.recordsearch.Thread") as worker,
+            patch("gramps.gui.recordsearch._WORKERS"),
+        ):
+            load.clicked()
+            pending = self.panel.token
+            assert pending is not None
+            self.assertFalse(self.panel.consent.get_sensitive())
+            token.set_text("fictional-second-token")
+            self.assertTrue(pending.is_set())
+            self.assertIsNone(self.panel.token)
+            self.assertTrue(self.panel.consent.get_sensitive())
+            self.panel.finish(pending, None, "Stale reply")
+            self.assertNotIn("Stale reply", self.panel.status.get_text())
+            load.clicked()
+            pending = self.panel.token
+            assert pending is not None
+            self.panel.cb_unmap(self.panel)
+            self.assertTrue(pending.is_set())
+            self.assertFalse(token.get_text())
+            self.panel.method.set_active_id("geni")
+            assert self.panel.key_field is not None
+            self.panel.key_field[1].set_text("fictional-geni-token")
+            load.clicked()
+            self.assertIsNone(self.panel.token)
+            self.assertEqual(worker.call_count, 2)
+
     def test_publication_review_needs_consent_and_is_reversible(self) -> None:
         """Download for local comparison only. Saving a reference requires review."""
         directory = ServiceDirectory(
@@ -1623,6 +1744,8 @@ class CatalogueTest(unittest.TestCase):
                     for child in descendants(self.panel.access_box)
                     if isinstance(child, Gtk.LinkButton)
                 )
+                if method in ("genealogy_online", "publication_people"):
+                    controls.append(action(self.panel, "List my publications"))
                 if method in ("gedcom", "freebmd"):
                     title = (
                         "Choose GEDCOM file"
@@ -1666,6 +1789,40 @@ class CatalogueTest(unittest.TestCase):
                             visited.append(control)
                             self.send_tab(window, backward)
                         self.assertCountEqual(visited, controls)
+                if method in ("genealogy_online", "publication_people"):
+                    with self.subTest(direction=direction, picker=method):
+                        self.traverse_publication_choice(window)
+
+    def traverse_publication_choice(self, window: Gtk.Window) -> None:
+        """Tab between the loaded title and confirmation without permitting a search."""
+        assert self.panel.key_field is not None
+        self.panel.key_field[1].set_text("fictional-access-token")
+        reply = [
+            {
+                "page": 1,
+                "total_pages": 1,
+                "count": 1,
+                "total_count": 1,
+                "publications": [{"id": 115, "title": "Archive Examplezz"}],
+            }
+        ]
+        with patch("gramps.gen.utils.recordsearch._request_json", return_value=reply):
+            action(self.panel, "List my publications").clicked()
+            self.wait()
+        picker = next(
+            widget
+            for widget in descendants(self.panel.results)
+            if isinstance(widget, Gtk.ComboBoxText)
+        )
+        focus = window.get_focus()
+        assert focus is not None
+        self.assertTrue(focus is picker or focus.is_ancestor(picker))
+        self.assertTrue(picker.set_active_id("115"))
+        self.send_tab(window, False)
+        self.assertIs(window.get_focus(), action(self.panel, "Use publication ID"))
+        self.send_tab(window, True)
+        self.assertIs(window.get_focus(), focus)
+        self.assertFalse(self.panel.consent.get_active())
 
     def test_portal_compare_and_cite_references(self) -> None:
         """Never turn a repository reference into a link or update personal facts."""

@@ -224,8 +224,13 @@ Workflow contracts
     flags, single groups, bounded ancestor and descendant searches,
     cancellation, mismatched anchors, inaccessible paths and private citation
     undo. No live relative was requested. Genealogy Online fixtures cover
-    header-only token use, named-page searches, local filtering, non-clickable file
-    references, refused downloads, withdrawal and undo. They do not prove
+    header-only token use, an optional publication list, duplicate IDs,
+    repeated titles, incomplete pages, late replies and a changed token.
+    A choice must not submit the old ID or transfer earlier approval.
+    Open Archives fixtures keep document dates out of personal facts and
+    refuse a different echoed match query. Other cases cover named-page
+    searches, local filtering, non-clickable file references, refused
+    downloads, withdrawal and undo. They do not prove
     provider approval or a successful authenticated download. ``hints_test``
     and ``hintscreening_test`` cover unreadable policies, retained rejections,
     bounded queue pages, worker delivery, local filters and account changes.

@@ -430,6 +430,14 @@ a publication. Both options require a numeric publication ID, an authorised
 API access token and your approval. Never enter your password. Changing the
 operation clears the token and consent.
 
+If you already know the ID, enter it directly. Otherwise, with basic read
+access, choose **List my publications**. This sends only your token to
+Genealogy Online. It does not send the name, read a tree or start a search.
+Check the number and title, especially if two titles are the same. Choose
+**Use publication ID** and review the search fields before giving permission.
+Gramps shows how many publications the service returned. If yours is missing,
+enter its ID manually. Editing the token clears an ID chosen from the list.
+
 - **Search a publication by name** sends the name you type, publication ID,
   page number and token to the provider. This requires basic read access.
   Choose **Next page** to request another page, not the entire tree.
@@ -447,7 +455,9 @@ facts or prove a relationship. **Undo** removes the citation. Leave the
 panel to clear the token and results. This is not a website hint feed.
 Without API access, compare an authorised GEDCOM file locally instead.
 
-For **Open Archives**, choose name search or record matches. **Load
+For **Open Archives**, choose name search or record matches. A date in the
+result title describes the document's event. It is not necessarily the birth
+or death of the person you are researching. **Load
 participants** sends the displayed archive and record identifiers, not the
 selected person. Choose a participant before comparing names, occupations
 or places. A witness to a birth is not the child. **Back to listings**

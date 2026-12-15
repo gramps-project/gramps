@@ -79,6 +79,7 @@ from gramps.gen.utils.recordsearch import (
     GedcomIndex,
     GedcomSearch,
     GedcomShortlist,
+    PublicationOptions,
     SearchHit,
     SearchPage,
     SearchQuery,
@@ -87,6 +88,7 @@ from gramps.gen.utils.recordsearch import (
     WikiRelatives,
     gallica_unavailable,
     load_participants,
+    load_publications,
     search_records,
 )
 from gramps.gen.utils.research import MAX_COMPARISON, SearchReview
@@ -105,6 +107,7 @@ _ = glocale.translation.gettext
 _SearchTask = (
     SearchQuery
     | ArchiveDirectory
+    | CatalogueKey
     | TranscriptionBrowse
     | WikiRelatives
     | GedcomSearch
@@ -113,7 +116,7 @@ _SearchTask = (
     | str
     | Path
 )
-_SearchReply = SearchPage | ArchiveOptions | FreeBMDIndex | None
+_SearchReply = SearchPage | ArchiveOptions | PublicationOptions | FreeBMDIndex | None
 _Directory = ArchiveDirectory | TranscriptionLevel
 _DIRECTORY_LABELS: dict[_Directory, tuple[str, str, str]] = {
     ArchiveDirectory.ARCHIVES: (
@@ -604,6 +607,8 @@ def _fetch(
             return
         if isinstance(query, Path):
             page = FreeBMDIndex.load(query)
+        elif isinstance(query, CatalogueKey):
+            page = load_publications(query, token)
         elif isinstance(query, GedcomIndex):
             page = query.load(offset, token)
         elif isinstance(
@@ -996,6 +1001,7 @@ class RecordSearch(Gtk.Box):
         self.archive_order: Gtk.ComboBoxText | None = None
         self.exclude_archive: Gtk.CheckButton | None = None
         self.key_field: tuple[str, Gtk.Entry] | None = None
+        self.picked_publication = False
         self.access_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.pack_start(self.access_box, False, False, 0)
         self.network = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
@@ -1148,7 +1154,19 @@ class RecordSearch(Gtk.Box):
         )
         links = _actions()
         links.add(_link(_ACCESS_LINKS[method], _("API access and terms")))
-        if method in ("ape_names", "ape_records"):
+        if method in ("publication_people", "genealogy_online"):
+            self.access_box.pack_start(
+                _label(
+                    _(
+                        "Need the publication ID? List my publications sends only the token to Genealogy Online. This requires basic read access. It does not search names or download a tree."
+                    )
+                ),
+                False,
+                False,
+                0,
+            )
+            links.add(_button(_("List my publications"), self.cb_list_publications))
+        elif method in ("ape_names", "ape_records"):
             self.access_box.pack_start(
                 _label(
                     _(
@@ -1180,6 +1198,7 @@ class RecordSearch(Gtk.Box):
         self.close_chooser()
         self.clear_key()
         self.key_field = None
+        self.picked_publication = False
         self.archive_filters.clear()
         self.directory_buttons.clear()
         self.archive_order = None
@@ -1517,6 +1536,40 @@ class RecordSearch(Gtk.Box):
                 return
         else:
             request = directory
+        self.start_directory(request)
+
+    def cb_list_publications(self, button: Gtk.Button) -> None:
+        """Request the authorised list separately from any search or download."""
+        if (
+            self.closed
+            or not self.key_field
+            or not button.is_ancestor(self.access_box)
+            or not button.get_sensitive()
+        ):
+            return
+        method, entry = self.key_field
+        if (
+            method not in ("publication_people", "genealogy_online")
+            or method != self.method.get_active_id()
+        ):
+            return
+        if self.token is not None:
+            self.status.set_text(_("Wait for the current request or cancel it first."))
+            return
+        try:
+            access = CatalogueKey(method, entry.get_text())
+        except ValidationError:
+            self.status.set_text(
+                _("Enter a Genealogy Online token with basic read access.")
+            )
+            _focus_result(entry)
+            return
+        self.start_directory(access)
+
+    def start_directory(
+        self, request: ArchiveDirectory | TranscriptionBrowse | CatalogueKey
+    ) -> None:
+        """Retire previous approvals before loading choices in the current scope."""
         if not _WORKERS.acquire(blocking=False):
             self.status.set_text(
                 _("A previous search is still finishing. Try again shortly.")
@@ -1530,6 +1583,58 @@ class RecordSearch(Gtk.Box):
             self.status.set_text(_("The selection changed. Reopen the search."))
             return
         self.start_loading(request)
+
+    def show_publications(self, options: PublicationOptions) -> None:
+        """Show transient publication titles without preselecting a destination."""
+        if not options.choices:
+            self.status.set_text(
+                _("No publications returned. Check your basic read access.")
+            )
+            return
+        self.status.set_text(
+            _(
+                "Showing %(shown)d of %(total)d publications. Choose one or enter an ID manually."
+            )
+            % {"shown": len(options.choices), "total": options.total}
+        )
+        choice = _combo(_("My publications"))
+        for identifier, title in options.choices:
+            choice.append(identifier, f"{identifier} · {title}")
+        selected = _label("")
+        use = _button(_("Use publication ID"), self.cb_use_publication, choice)
+        use.set_sensitive(False)
+
+        def cb_selected(combo: Gtk.ComboBoxText) -> None:
+            """Wrap the whole title before asking the user to confirm its ID."""
+            selected.set_text(combo.get_active_text() or "")
+            use.set_sensitive(bool(combo.get_active_id()))
+
+        choice.connect("changed", cb_selected)
+        for control in (choice, selected, use):
+            self.results.pack_start(control, False, False, 0)
+        self.results.show_all()
+        _focus_result(choice)
+
+    def cb_use_publication(self, button: Gtk.Button, choice: Gtk.ComboBoxText) -> None:
+        """Copy only the selected ID and require fresh approval for the next action."""
+        if (
+            self.closed
+            or not button.is_ancestor(self.results)
+            or not choice.is_ancestor(self.results)
+            or not self.current()
+        ):
+            return
+        identifier = choice.get_active_id()
+        entry = self.entries.get("publication")
+        if not identifier or entry is None:
+            return
+        self.invalidate("")
+        entry.set_text(identifier)
+        self.picked_publication = True
+        self.status.set_text(
+            _("Publication ID selected. Review the search fields before continuing.")
+        )
+        _focus_result(entry)
 
     def show_directory(self, options: ArchiveOptions) -> None:
         """Add only a validated, non-empty list to the current service."""
@@ -1824,6 +1929,12 @@ class RecordSearch(Gtk.Box):
     def cb_edit(self, entry: Gtk.Widget) -> None:
         """Do not transfer previous consent to new data."""
         if not self.closed:
+            if self.picked_publication:
+                if entry is self.entries.get("publication"):
+                    self.picked_publication = False
+                elif self.key_field and entry is self.key_field[1]:
+                    self.picked_publication = False
+                    self.entries["publication"].set_text("")
             self.invalidate("")
 
     def cb_activate(self, entry: Gtk.Entry) -> None:
@@ -1839,7 +1950,9 @@ class RecordSearch(Gtk.Box):
         """Withdraw consent immediately and suppress stale replies."""
         if not button.get_active():
             self.invalidate("")
-        self.search.set_sensitive(button.get_active() and self.token is None)
+        self.search.set_sensitive(
+            button.get_sensitive() and button.get_active() and self.token is None
+        )
 
     def invalidate(self, message: str) -> None:
         """Retire the current generation, irrespective of transport completion."""
@@ -1858,6 +1971,7 @@ class RecordSearch(Gtk.Box):
         self.rows.clear()
         self.cited = None
         self.consent.set_active(False)
+        self.consent.set_sensitive(True)
         self.cancel.set_sensitive(False)
         self.all_results.hide()
         self.all_results.set_active(False)
@@ -1920,7 +2034,12 @@ class RecordSearch(Gtk.Box):
 
     def cb_search(self, button: Gtk.Button, offset: int) -> None:
         """Snapshot the local review on GTK; send only the separate query."""
-        if self.closed or self.token is not None or not self.consent.get_active():
+        if (
+            self.closed
+            or self.token is not None
+            or not self.consent.get_sensitive()
+            or not self.consent.get_active()
+        ):
             return
         method_id = self.method.get_active_id()
         if method_id is None or method_id not in _METHODS:
@@ -2066,6 +2185,9 @@ class RecordSearch(Gtk.Box):
         self.cancel.set_sensitive(True)
         if isinstance(query, (ArchiveDirectory, TranscriptionBrowse)):
             self.status.set_text(_("Loading a public list from Open Archives…"))
+        elif isinstance(query, CatalogueKey):
+            self.consent.set_sensitive(False)
+            self.status.set_text(_("Listing your Genealogy Online publications…"))
         elif isinstance(query, SearchQuery) and query.method == "transcription_page":
             self.status.set_text(_("Reading the selected transcription…"))
         elif isinstance(query, GedcomShortlist):
@@ -2140,9 +2262,15 @@ class RecordSearch(Gtk.Box):
             return
         self.token = None
         self.cancel.set_sensitive(False)
+        self.consent.set_sensitive(
+            not isinstance(page, PublicationOptions) or not page.choices
+        )
         if isinstance(page, ArchiveOptions):
             self.show_directory(page)
             self.search.set_sensitive(self.consent.get_active())
+            return
+        if isinstance(page, PublicationOptions):
+            self.show_publications(page)
             return
         if isinstance(page, FreeBMDIndex):
             self.show_columns(page)

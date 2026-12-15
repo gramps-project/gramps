@@ -751,6 +751,14 @@ pauses all methods on that host, with no automatic retry.
   or citation. No OAuth registration, token exchange or website hint access
   is implied. Check provider approval and download rights separately.
 
+  **List my publications** is an optional, independent ``basic`` request.
+  GET ``/v1/publications`` takes no search parameters. Use only the first
+  returned page, verify its counts and require unique positive 32-bit IDs
+  and plain text titles. Never navigate a returned URL. The chooser keeps
+  neither a person nor a review snapshot. It blocks submission of the old
+  ID until the user confirms a choice or edits the form. A new token
+  invalidates the chosen ID. The listing grants no download authority.
+
   ``publication_people`` (``basic``) requests one page at
   ``/v1/publications/{id}/individuals`` with ``page`` and the manually
   entered ``gedcom_name``. Map the desktop offset to the one-based page

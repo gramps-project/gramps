@@ -1,4 +1,10 @@
 Desktop edition 7.0.0 — development update, 16 December 2026
+* feat(research): Choose a Genealogy Online publication by title and ID
+  before approving a name search or download. Switching tokens clears a
+  picked ID. Entering a known ID manually still works without a list request.
+* fix(research): Show returned Open Archives event dates as document
+  context, not as facts about the person. Discard replies that identify a
+  different match query.
 * fix(desktop): Bring the focused result or filter reset into view after
   a decision without interrupting later keyboard navigation.
 * feat(research): Work through new and reopened results on one page. Keep

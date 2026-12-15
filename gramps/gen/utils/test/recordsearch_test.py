@@ -849,6 +849,88 @@ class RecordContractTest(unittest.TestCase):
                     FreeBMDIndex.load(invalid)
                 self.assertNotIn("Private", str(failure.exception))
 
+    def test_publication_list_has_no_terms_or_follow_up(self) -> None:
+        """An explicit list request must not search, download or expose the key."""
+        rows = [
+            {"id": 912, "title": "Examplezz", "url": "https://example.invalid"},
+            {"id": 421, "title": "Examplezz"},
+        ]
+        body = [dict(page=1, count=2, total_pages=2, total_count=3, publications=rows)]
+        for method in ("publication_people", "genealogy_online"):
+            access = CatalogueKey(method, "fictional-access-token")
+            with (
+                self.subTest(method=method),
+                patch.dict(recordsearch._NEXT, {}, clear=True),
+                patch.object(recordsearch, "build_opener") as builder,
+            ):
+                transport = builder.return_value.open
+                response = transport.return_value.__enter__.return_value
+                response.status = 200
+                response.getheader.return_value = "identity"
+                response.read1.side_effect = [json.dumps(body).encode(), b""]
+                options = recordsearch.load_publications(access, Event())
+                transport.assert_called_once()
+                request = transport.call_args.args[0]
+                self.assertEqual(request.get_method(), "GET")
+                self.assertEqual(
+                    request.full_url, "https://api.genealogieonline.nl/v1/publications"
+                )
+                self.assertEqual(
+                    request.unredirected_hdrs,
+                    {"Authorization": "Bearer " + access.value},
+                )
+                self.assertEqual(options.total, 3)
+                self.assertEqual(
+                    options.choices, (("912", "Examplezz"), ("421", "Examplezz"))
+                )
+                self.assertNotIn("Examplezz", repr(options))
+                self.assertNotIn(access.value, repr(options))
+
+    def test_publication_list_rejects_ambiguous_or_unapproved_choices(self) -> None:
+        """Never offer a repeated or unsafe ID, a reflected key or a partial reply."""
+        access = CatalogueKey("publication_people", "fictional-access-token")
+        row = {"id": 912, "title": "Examplezz"}
+        body = dict(page=1, count=1, total_pages=1, total_count=1, publications=[row])
+        with patch.object(recordsearch, "_request_body") as request:
+            for invalid in (
+                [],
+                [body, body],
+                [dict(body, error="refused")],
+                [dict(body, count=2)],
+                [dict(body, page=2)],
+                [dict(body, publications=[row, row], count=2, total_count=2)],
+                *(
+                    [dict(body, publications=[dict(row, id=value)])]
+                    for value in (True, 0, -1, 2**31, "912", "../people")
+                ),
+                *(
+                    [dict(body, publications=[dict(row, title=value)])]
+                    for value in (None, "  ", "a\nb", access.value, "b" * 513)
+                ),
+            ):
+                request.return_value = json.dumps(invalid).encode()
+                with self.assertRaises(ValidationError) as failure:
+                    recordsearch.load_publications(access, Event())
+                self.assertNotIn(access.value, str(failure.exception))
+            request.return_value = json.dumps(
+                [dict(body, count=0, total_count=0, publications=[])]
+            ).encode()
+            self.assertEqual(
+                recordsearch.load_publications(access, Event()).choices, ()
+            )
+        endpoint = "https://api.genealogieonline.nl/v1/publications"
+        foreign = CatalogueKey("geni", "fictional-second-token")
+        with patch.object(recordsearch, "build_opener") as builder:
+            with self.assertRaises(ValidationError):
+                recordsearch.load_publications(foreign, Event())
+            with self.assertRaises(ValidationError):
+                recordsearch._request_body(endpoint, [], Event())
+            with self.assertRaises(ValidationError):
+                recordsearch._request_body(
+                    endpoint, [("name", "Examplezz")], Event(), access=access
+                )
+            builder.assert_not_called()
+
     def test_publication_name_search_sends_only_the_approved_page(self) -> None:
         """Use the basic scope route instead of sending a token to the file route."""
         query = SearchQuery("publication_people", "Fictionalzz", publication="903")
@@ -1989,6 +2071,43 @@ class RecordContractTest(unittest.TestCase):
         ):
             with self.assertRaises(ValidationError):
                 query.parse(malformed)
+
+    def test_match_event_dates_describe_documents_not_people(self) -> None:
+        """Show returned event dates without assigning a child's year to a witness."""
+        dates = ["1812-02-29", "1812-02", "1812", "1811-02-29", "1812-00-03", True]
+        rows = [
+            {
+                "uri": f"https://www.openarchieven.nl/zz:example-{index}",
+                "eventtype": "Birth",
+                "eventdate": value,
+            }
+            for index, value in enumerate(dates)
+        ]
+        query = SearchQuery("match", "Examplezz", birth="1785")
+        payload: dict[str, object] = {
+            "query": {"name": "Examplezz", "birthyear": 1785},
+            "response": {"number_found": len(rows), "docs": rows},
+        }
+        with patch.object(recordsearch, "_request_json", return_value=payload):
+            result = search_records(query, 0, Event())
+            self.assertEqual(result.omitted, 3)
+            self.assertEqual(
+                [item.title for item in result.hits],
+                ["Birth · 1812-02-29", "Birth · 1812-02", "Birth · 1812"],
+            )
+            for item in result.hits:
+                self.assertFalse(item.record.names or item.record.facts)
+                self.assertNotIn("1785", item.title)
+            for echo in (
+                {"name": "Otherzz"},
+                {"birthyear": 1786},
+                {"birthyear": 1785.0},
+                {"birthyear": True},
+                {"name": ["Examplezz"]},
+            ):
+                payload["query"] = echo
+                with self.assertRaises(ValidationError):
+                    search_records(query, 0, Event())
 
     def test_match_does_not_copy_submitted_fields(self) -> None:
         """Only returned claims can contribute to comparison."""
