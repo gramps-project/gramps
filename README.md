@@ -189,6 +189,21 @@ generating the report.
 
 ### Research without changing a tree
 
+Open **Research Desk → Evidence coverage** to find people with uncited
+claims. **Scan evidence coverage** checks the first 2,000 people by default.
+Tick **Scan the entire tree** before starting to include later records. You
+can cancel without changing the tree. The worklist shows up to eight people
+with the lowest share of cited claims. It reports unavailable records and
+whether the scan stopped at the local limit. A citation count does not
+establish that the evidence is correct.
+
+**Save summary** includes the tree name and the people shown. Treat this
+as a private document. For a brief about one person, choose **Plan**, then
+review the brief mode and the text before saving or copying. Save outside
+the open tree folder. Use a new file or choose a writable `.txt` document
+that is not a link. If the tree or privacy settings change, scan or build
+the plan again and review the new text. Neither action uploads a file.
+
 Open **Connections → Services** and choose a task. For example, select
 **Compare a local GEDCOM** to find file comparison routes, or **Search
 without a key or token** to find online searches that do not request a key in

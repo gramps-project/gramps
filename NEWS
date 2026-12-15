@@ -1,4 +1,13 @@
 Desktop edition 7.0.0 — development update, 15 December 2026
+* feat(research): Optionally scan the entire visible tree for uncited
+  claims. Rank the eight lowest shares without rounding gaps away. Report
+  unreadable records and distinguish a limited scan from a complete one.
+* fix(research): Respect filtered trees during coverage and duplicate
+  searches. Retire stale briefs and summaries, and stage local text saves
+  before replacing an existing document.
+* fix(desktop): Preserve styled Notes in gramplet previews and recover from
+  unavailable image pixels. Stop a legacy media repair when its source or
+  citation structure cannot be read safely.
 * fix(desktop): Keep the Research Desk search caret through repeated
   updates, clear it on a tree change and show finished record searches
   and file comparisons even when the chart is continuously redrawing.

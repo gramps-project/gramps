@@ -146,7 +146,7 @@ class NoteTab(HandleReferenceList, DbGUIElement):
         """
         return ((1, 2), (1, 0), (1, 1))
 
-    def add_button_clicked(self, obj):
+    def add_button_clicked(self, obj: object | None) -> None:
         """
         Create a new Note instance and call the EditNote editor with the new
         note.

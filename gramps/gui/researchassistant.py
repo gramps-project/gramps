@@ -58,12 +58,64 @@ from gramps.gen.utils.researchplan import (
     ResearchTask,
     build_research_plan,
     render_research_brief,
+    save_research_text,
 )
 from gramps.gui.editors import EditNote
 from gramps.gui.workspace import workspace_status
 
 _ = glocale.translation.gettext
 LOG = logging.getLogger(__name__)
+
+
+def choose_research_file(
+    parent: Gtk.Window,
+    owner: Gtk.Button,
+    database: DbReadBase,
+    title: str,
+    filename: str,
+    text: str,
+    current: Callable[[], bool],
+    status: Gtk.Label,
+) -> None:
+    """Keep the selected text tied to its visible owner until the user accepts."""
+    chooser = Gtk.FileChooserDialog(
+        title=title,
+        transient_for=parent,
+        modal=True,
+        destroy_with_parent=True,
+        action=Gtk.FileChooserAction.SAVE,
+    )
+    chooser.add_button(_("_Cancel"), Gtk.ResponseType.CANCEL)
+    chooser.add_button(_("_Save"), Gtk.ResponseType.ACCEPT)
+    chooser.set_local_only(True)
+    chooser.set_do_overwrite_confirmation(True)
+    chooser.set_current_name(filename)
+    chooser.set_default_response(Gtk.ResponseType.ACCEPT)
+
+    def cb_chosen(dialog: Gtk.FileChooserDialog, response: int) -> None:
+        """Retire the chooser on every path, including changed trees and errors."""
+        try:
+            if response != Gtk.ResponseType.ACCEPT:
+                return
+            destination = dialog.get_filename()
+            if not destination:
+                status.set_text(_("Choose a local document path."))
+            elif not current():
+                status.set_text(
+                    _("The research details changed. Review them before saving.")
+                )
+            else:
+                save_research_text(database, destination, text)
+                status.set_text(_("Saved to %s") % destination)
+        except (OSError, ValueError, RuntimeError) as error:
+            status.set_text(_("The document could not be saved: %s") % error)
+        finally:
+            dialog.destroy()
+
+    connection = owner.connect("destroy", lambda widget: chooser.destroy())
+    chooser.connect("destroy", lambda widget: owner.disconnect(connection))
+    chooser.connect("response", cb_chosen)
+    chooser.show()
 
 
 def _label(text: str, style: str | None = None) -> Gtk.Label:
@@ -110,6 +162,7 @@ class ResearchAssistant(Gtk.Frame):
         self.person_label = person_label
         self.open_record_callback = open_record_callback
         self.plan: ResearchPlan | None = None
+        self.plan_revision: int | None = None
         self._brief_dialog: Gtk.Dialog | None = None
         self._log_dialog: Gtk.Dialog | None = None
         self.get_style_context().add_class("gramps-research-assistant")
@@ -178,7 +231,9 @@ class ResearchAssistant(Gtk.Frame):
         # The frame opts out of ancestor show_all so the enabled setting
         # wins; its own children must therefore be shown explicitly.
         content.show_all()
-        self.brief_button.get_parent().hide()
+        parent = self.brief_button.get_parent()
+        if parent is not None:
+            parent.hide()
         self.results.hide()
         self.set_visible(bool(config.get("research-assistant.enabled")))
 
@@ -186,8 +241,27 @@ class ResearchAssistant(Gtk.Frame):
         """Report whether the captured tree is still the open tree."""
         return self.manager.dbstate.db is self.database and self.database.is_open()
 
+    def _plan_current(self) -> bool:
+        """Reject stale task or brief actions after a tree edit or switch."""
+        if (
+            self.plan is not None
+            and self._current()
+            and self.plan_revision == getattr(self.database, "has_changed", None)
+        ):
+            return True
+        self.status.set_text(
+            _("The research plan changed. Build it again before continuing.")
+        )
+        return False
+
     def cb_build(self, button: Gtk.Button) -> None:
         """Build the plan for the captured person and render its tasks."""
+        if self._brief_dialog is not None:
+            self._brief_dialog.destroy()
+        self.plan = None
+        self.brief_button.set_sensitive(False)
+        for child in self.results.get_children():
+            child.destroy()
         if not self._current():
             self.status.set_text(_("The original family tree is no longer open."))
             return
@@ -212,8 +286,7 @@ class ResearchAssistant(Gtk.Frame):
             )
             return
         self.plan = plan
-        for child in self.results.get_children():
-            child.destroy()
+        self.plan_revision = getattr(self.database, "has_changed", None)
         self.status.set_text(
             _(
                 "Citation coverage: %(cited)d of %(total)d counted recorded "
@@ -285,7 +358,9 @@ class ResearchAssistant(Gtk.Frame):
                 0,
             )
         self.brief_button.set_sensitive(True)
-        self.brief_button.get_parent().show()
+        parent = self.brief_button.get_parent()
+        if parent is not None:
+            parent.show()
         self.results.show_all()
 
     def _task_card(self, task: ResearchTask) -> Gtk.Frame:
@@ -377,7 +452,12 @@ class ResearchAssistant(Gtk.Frame):
 
     def cb_copy_search(self, button: Gtk.Button, task: ResearchTask) -> None:
         """Copy one example search for the user to run in any catalogue."""
-        if not task.searches:
+        if (
+            not task.searches
+            or not self._plan_current()
+            or self.plan is None
+            or task not in self.plan.tasks
+        ):
             return
         clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
         clipboard.set_text(task.searches[0], -1)
@@ -427,17 +507,13 @@ class ResearchAssistant(Gtk.Frame):
     def cb_create_question(self, button: Gtk.Button, task: ResearchTask) -> None:
         """Prefill a To Do research question from one suggestion."""
         plan = self.plan
-        person_line = ""
-        if plan is not None:
-            person_line = (
-                _("Person: %(name)s [%(id)s]")
-                % {
-                    "name": plan.display_name,
-                    "id": plan.gramps_id,
-                }
-                + "\n"
-            )
-        lines = [task.title, "", person_line.rstrip("\n"), _("Why: %s") % task.reason]
+        if not self._plan_current() or plan is None or task not in plan.tasks:
+            return
+        person_line = _("Person: %(name)s [%(id)s]") % {
+            "name": plan.display_name,
+            "id": plan.gramps_id,
+        }
+        lines = [task.title, "", person_line, _("Why: %s") % task.reason]
         if task.suggested_records:
             lines.append(_("Records to try: %s") % "; ".join(task.suggested_records))
         if task.searches:
@@ -512,7 +588,7 @@ class ResearchAssistant(Gtk.Frame):
         )
         for row, (key, title, initial, placeholder) in enumerate(fields):
             entry = Gtk.Entry()
-            entry.set_text(initial)
+            entry.set_text(initial or "")
             entry.set_placeholder_text(placeholder)
             entry.set_hexpand(True)
             grid.attach(_mnemonic_label(title, entry), 0, row, 1, 1)
@@ -584,7 +660,7 @@ class ResearchAssistant(Gtk.Frame):
 
     def cb_brief(self, button: Gtk.Button) -> None:
         """Preview the brief locally with explicit copy/save choices."""
-        if self.plan is None or not self._current():
+        if self.plan is None or not self._plan_current():
             return
         if self._brief_dialog is not None:
             self._brief_dialog.present()
@@ -630,7 +706,8 @@ class ResearchAssistant(Gtk.Frame):
         view = Gtk.TextView()
         view.set_editable(False)
         view.set_cursor_visible(True)
-        view.set_wrap_mode(Gtk.WrapMode.WORD)
+        view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        view.get_accessible().set_name(_("Research brief preview"))
         view.set_monospace(True)
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
@@ -648,29 +725,55 @@ class ResearchAssistant(Gtk.Frame):
         save_button.set_sensitive(not getattr(self.database, "readonly", True))
         dialog.add_button(_("_Close"), Gtk.ResponseType.CLOSE)
 
+        plan = self.plan
+
+        def brief_text() -> str:
+            """Recheck current privacy settings without promoting a shareable copy to local."""
+            selected = mode.get_active_id()
+            if selected not in ("local", "shareable") or (
+                selected == "shareable"
+                and not config.get("research-assistant.shareable-briefs")
+            ):
+                return ""
+            return render_research_brief(
+                plan,
+                shareable=selected == "shareable",
+                include_living=bool(config.get("research-assistant.include-living")),
+            )
+
         def cb_render_brief(widget: Gtk.ComboBoxText | None = None) -> None:
             """Re-render the retained plan in the selected privacy mode."""
-            if self.plan is None:
-                return
-            shareable = mode.get_active_id() == "shareable"
-            view.get_buffer().set_text(
-                render_research_brief(
-                    self.plan,
-                    shareable=shareable,
-                    include_living=bool(
-                        config.get("research-assistant.include-living")
-                    ),
+            view.get_buffer().set_text(brief_text() if self._plan_current() else "")
+
+        def reviewed_text() -> str:
+            """Require the exact displayed version before copying, saving or staging."""
+            if (
+                self._brief_dialog is not dialog
+                or self.plan is not plan
+                or not self._plan_current()
+            ):
+                return ""
+            buffer = view.get_buffer()
+            text = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), True)
+            if not text or text != brief_text():
+                buffer.set_text("")
+                self.status.set_text(
+                    _("Privacy settings changed. Reopen and review the brief.")
                 )
-            )
+                return ""
+            return text
 
         def cb_brief_response(widget: Gtk.Dialog, response: Gtk.ResponseType) -> None:
             """Copy, stage as a native note, or close without sending data."""
+            if response not in (Gtk.ResponseType.APPLY, Gtk.ResponseType.ACCEPT):
+                widget.destroy()
+                return
+            text = reviewed_text()
+            if not text:
+                widget.destroy()
+                return
             if response == Gtk.ResponseType.APPLY:
                 clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
-                text_buffer = view.get_buffer()
-                text = text_buffer.get_text(
-                    text_buffer.get_start_iter(), text_buffer.get_end_iter(), True
-                )
                 clipboard.set_text(text, -1)
                 clipboard.store()
                 self.status.set_text(
@@ -680,15 +783,8 @@ class ResearchAssistant(Gtk.Frame):
                     )
                 )
                 return
-            if response == Gtk.ResponseType.ACCEPT:
-                text_buffer = view.get_buffer()
-                text = text_buffer.get_text(
-                    text_buffer.get_start_iter(), text_buffer.get_end_iter(), True
-                )
-                widget.destroy()
-                self._open_prefilled_note(NoteType.RESEARCH, text)
-                return
             widget.destroy()
+            self._open_prefilled_note(NoteType.RESEARCH, text)
 
         def cb_brief_destroy(widget: Gtk.Dialog) -> None:
             """Release the retained dialog reference."""
@@ -696,34 +792,20 @@ class ResearchAssistant(Gtk.Frame):
 
         def cb_save_brief_file(widget: Gtk.Button) -> None:
             """Write the displayed brief only to a user-chosen local file."""
-            chooser = Gtk.FileChooserDialog(
-                title=_("Save research brief"),
-                transient_for=dialog,
-                action=Gtk.FileChooserAction.SAVE,
-            )
-            chooser.add_button(_("_Cancel"), Gtk.ResponseType.CANCEL)
-            chooser.add_button(_("_Save"), Gtk.ResponseType.ACCEPT)
-            chooser.set_do_overwrite_confirmation(True)
-            chooser.set_current_name(_("research-brief.txt"))
-            if chooser.run() == Gtk.ResponseType.ACCEPT:
-                filename = chooser.get_filename()
-                if filename:
-                    text_buffer = view.get_buffer()
-                    text = text_buffer.get_text(
-                        text_buffer.get_start_iter(), text_buffer.get_end_iter(), True
-                    )
-                    try:
-                        with open(
-                            filename, "w", encoding="utf-8", newline="\n"
-                        ) as target:
-                            target.write(text)
-                    except OSError as error:
-                        self.status.set_text(
-                            _("The brief could not be saved: %s") % error
-                        )
-                    else:
-                        self.status.set_text(_("Brief saved to %s") % filename)
-            chooser.destroy()
+            text = reviewed_text()
+            if text:
+                selected = mode.get_active_id()
+                choose_research_file(
+                    dialog,
+                    widget,
+                    self.database,
+                    _("Save research brief"),
+                    _("research-brief.txt"),
+                    text,
+                    lambda: mode.get_active_id() == selected
+                    and reviewed_text() == text,
+                    self.status,
+                )
 
         file_button.connect("clicked", cb_save_brief_file)
         mode.connect("changed", cb_render_brief)

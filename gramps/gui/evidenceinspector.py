@@ -113,7 +113,7 @@ def evidence_label(
     return label
 
 
-def evidence_fields(fields: list[tuple[str, str]]) -> Gtk.Box:
+def evidence_fields(fields: Sequence[tuple[str, str | None]]) -> Gtk.Box:
     """Keep structured fields labelled at both wide and narrow inspector sizes."""
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
     for name, value in fields:
@@ -186,7 +186,7 @@ def load_source_citations(
         if kind != "Citation":
             continue
         try:
-            citation = database.get_citation_from_handle(handle)
+            citation = database.get_citation_from_handle(CitationHandle(handle))
         except HandleError as error:
             errors.append("%s: %s" % (handle, str(error) or type(error).__name__))
             retryable = True
@@ -266,7 +266,7 @@ class SourceCitationList(Gtk.Box):
             self.retry.show() if retryable else self.retry.hide()
             return
         for citation in citations:
-            card = evidence_card(citation.get_gramps_id())
+            card = evidence_card(citation.get_gramps_id() or _("Citation"))
             card.pack_start(
                 self.links([("Citation", citation.handle)]), False, False, 0
             )
@@ -382,10 +382,9 @@ def reuse_citation(
         return error
     try:
         citation = database.get_citation_from_handle(handle)
+        source_handle = citation.get_reference_handle() if citation else None
         source = (
-            database.get_source_from_handle(citation.get_reference_handle())
-            if citation
-            else None
+            database.get_source_from_handle(source_handle) if source_handle else None
         )
     except HandleError:
         source = None

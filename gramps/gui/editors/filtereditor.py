@@ -36,7 +36,11 @@ Custom Filter Editor tool.
 import logging
 from copy import deepcopy
 from time import monotonic
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from gramps.gen.dbstate import DbState
+    from gramps.gui.displaystate import DisplayState
 
 log = logging.getLogger(".filtereditor")
 
@@ -1673,7 +1677,10 @@ class ShowResults(ManagedWindow):
 #
 # -------------------------------------------------------------------------
 class FilterEditor(ManagedWindow):
-    def __init__(self, namespace, filterdb, dbstate, uistate):
+    def __init__(
+        self, namespace: str, filterdb: str, dbstate: "DbState", uistate: "DisplayState"
+    ) -> None:
+        """Open the saved filter definitions for the selected namespace."""
         ManagedWindow.__init__(self, uistate, [], FilterEditor)
         self.dbstate = dbstate
         self.db = dbstate.db

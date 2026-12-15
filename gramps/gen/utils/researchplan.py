@@ -31,9 +31,14 @@ wrong, and missing values remain unknown rather than negative proof.
 # Standard Python modules
 #
 # -------------------------------------------------------------------------
+from collections.abc import Callable, Generator
 from contextlib import closing
 from dataclasses import dataclass, field
 import logging
+import os
+from pathlib import Path
+import stat
+import tempfile
 import unicodedata
 from typing import Any
 
@@ -49,6 +54,10 @@ from gramps.gen.display.place import displayer as place_displayer
 from gramps.gen.lib import Event, EventRef, EventType, Family, Person
 from gramps.gen.types import AnyHandle, EventHandle, FamilyHandle, PersonHandle
 from gramps.gen.utils.alive import probably_alive
+from gramps.gen.utils.configmanager import (
+    preserve_config_permissions,
+    replace_config_file,
+)
 
 _ = glocale.translation.gettext
 LOG = logging.getLogger(__name__)
@@ -83,7 +92,7 @@ def _date_text(event: Event) -> str:
     if date is None or date.is_empty():
         return ""
     try:
-        return glocale.date_displayer.display(date)
+        return str(glocale.date_displayer.display(date) or "")
     except Exception:
         year = date.get_year()
         return str(year) if year else ""
@@ -163,10 +172,12 @@ class Coverage:
 
     @property
     def percent(self) -> int:
-        """Return whole-percent citation coverage, or zero with no claims."""
+        """Reserve 100% for records with a citation on every counted claim."""
         if not self.total_claims:
             return 0
-        return round(100 * self.cited_claims / self.total_claims)
+        if self.cited_claims == self.total_claims:
+            return 100
+        return min(99, round(100 * self.cited_claims / self.total_claims))
 
 
 # -------------------------------------------------------------------------
@@ -203,6 +214,16 @@ def _search_text(name: str, claim: str, year: int, place: str) -> str:
     return " ".join(part for part in parts if part)
 
 
+def _native_reader(
+    database: DbReadBase, name: str
+) -> Callable[[], Generator[Any, None, None]] | None:
+    """Never take raw readers forwarded by a filtering proxy's __getattr__."""
+    if not callable(getattr(type(database), name, None)):
+        return None
+    reader = getattr(database, name, None)
+    return reader if callable(reader) else None
+
+
 # -------------------------------------------------------------------------
 #
 # CoverageCache
@@ -230,7 +251,7 @@ class CoverageCache:
 
     def preload(self) -> None:
         """Bulk-load event and family citation flags when raw iterators exist."""
-        raw_events = getattr(self._database, "_iter_raw_event_data", None)
+        raw_events = _native_reader(self._database, "_iter_raw_event_data")
         if callable(raw_events) and not self._events_complete:
             with closing(raw_events()) as iterator:
                 for handle, raw in iterator:
@@ -243,7 +264,7 @@ class CoverageCache:
                         type_val == EventType.MARRIAGE,
                     )
             self._events_complete = True
-        raw_families = getattr(self._database, "_iter_raw_family_data", None)
+        raw_families = _native_reader(self._database, "_iter_raw_family_data")
         if callable(raw_families) and not self._families_complete:
             with closing(raw_families()) as iterator:
                 for handle, raw in iterator:
@@ -471,6 +492,34 @@ def person_coverage(
     )
 
 
+def iter_person_coverage(
+    database: DbReadBase,
+) -> Generator[tuple[PersonHandle, Coverage | None], None, None]:
+    """Stream visible claims, counting unreadable people without hiding cursor errors."""
+    raw_people = _native_reader(database, "_iter_raw_person_data")
+    rows = raw_people() if raw_people else iter(database.iter_person_handles())
+    try:
+        for index, item in enumerate(rows):
+            if index % 2000 == 0:
+                cache = CoverageCache(database)
+            handle = item[0] if raw_people else item
+            coverage = None
+            try:
+                if raw_people:
+                    coverage = cache.coverage_for_raw_person(handle, item[1])
+                else:
+                    person = database.get_person_from_handle(handle)
+                    if person is not None:
+                        coverage = person_coverage(database, person, cache=cache)
+            except Exception:
+                LOG.debug("Unable to count coverage for a person", exc_info=True)
+            yield handle, coverage
+    finally:
+        close = getattr(rows, "close", None)
+        if callable(close):
+            close()
+
+
 def _find_possible_duplicates(
     database: DbReadBase,
     person_handle: PersonHandle,
@@ -499,7 +548,7 @@ def _find_possible_duplicates(
             birth_year and other_year and abs(birth_year - other_year) <= 2
         )
 
-    raw_iter_fn = getattr(database, "_iter_raw_person_data", None)
+    raw_iter_fn = _native_reader(database, "_iter_raw_person_data")
     if callable(raw_iter_fn):
         with closing(raw_iter_fn()) as raw_people:
             for handle, raw_person in raw_people:
@@ -579,8 +628,8 @@ def build_research_plan(
         if text and text not in variants:
             variants.append(text)
     try:
-        living_or_private = bool(person.get_privacy()) or probably_alive(
-            person, database
+        living_or_private = bool(person.get_privacy()) or bool(
+            probably_alive(person, database)
         )
     except Exception:
         # Privacy fails safe: an unreadable living estimate withholds details.
@@ -1014,7 +1063,8 @@ def build_research_plan(
                     "count": len(candidates),
                     "suffix": _("y") if len(candidates) == 1 else _("ies"),
                     "ids": ", ".join(
-                        candidate.get_gramps_id() for candidate in candidates
+                        candidate.get_gramps_id() or _("No ID")
+                        for candidate in candidates
                     ),
                 },
                 priority="medium",
@@ -1115,7 +1165,7 @@ def build_research_plan(
             % {
                 "role": role,
                 "name": name_displayer.display(other),
-                "id": other.get_gramps_id(),
+                "id": other.get_gramps_id() or _("No ID"),
             }
         )
 
@@ -1136,7 +1186,9 @@ def build_research_plan(
             )
             for kind, participant in backlinks:
                 if kind == "Person":
-                    add_associate(participant, _("Event participant (recorded)"))
+                    add_associate(
+                        PersonHandle(participant), _("Event participant (recorded)")
+                    )
         except Exception:
             LOG.debug("Event participant lookup unavailable", exc_info=True)
     if len(associates) > 20:
@@ -1167,7 +1219,7 @@ def build_research_plan(
     )
     return ResearchPlan(
         person_handle=person_handle,
-        gramps_id=person.get_gramps_id(),
+        gramps_id=person.get_gramps_id() or _("No ID"),
         display_name=display_name,
         known=tuple(known),
         tasks=tuple(tasks[: max(1, max_tasks)]),
@@ -1179,6 +1231,67 @@ def build_research_plan(
         living_or_private=living_or_private,
         duplicate_scan_limited=scan_limited,
     )
+
+
+def _text_destination(target: Path) -> os.stat_result | None:
+    """Only replace writable text documents without aliases or redirection."""
+    try:
+        info = target.lstat()
+    except FileNotFoundError:
+        return None
+    if (
+        target.suffix.casefold() != ".txt"
+        or not stat.S_ISREG(info.st_mode)
+        or info.st_nlink != 1
+        or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        or not info.st_mode & stat.S_IWUSR
+        or not os.access(target, os.W_OK)
+    ):
+        raise OSError(
+            _("Choose a new file or a writable .txt document that is not a link.")
+        )
+    return info
+
+
+def save_research_text(database: DbReadBase, filename: str, text: str) -> None:
+    """Publish complete UTF-8 text beside the chosen file, outside tree storage."""
+    requested = Path(filename)
+    if not requested.is_absolute() or (
+        os.name == "nt"
+        and (requested.drive.startswith("\\\\") or ":" in requested.name)
+    ):
+        raise OSError(_("Choose a local document path."))
+    target = requested.parent.resolve(strict=True) / requested.name
+    tree = database.get_save_path()
+    if tree and tree != ":memory:" and target.is_relative_to(Path(tree).resolve()):
+        raise OSError(_("Save the document outside the open family tree folder."))
+    original = _text_destination(target)
+    descriptor, staged = tempfile.mkstemp(prefix=".gramps-research-", dir=target.parent)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as output:
+            if original is not None and os.name == "nt":
+                preserve_config_permissions(staged, str(target))
+            output.write(text)
+            output.flush()
+            os.fsync(output.fileno())
+        if original is None:
+            if os.name == "nt":
+                os.rename(staged, target)
+            else:
+                os.link(staged, target)
+        else:
+            current = _text_destination(target)
+            if (
+                current is None
+                or not os.path.samestat(original, current)
+                or original.st_mtime_ns != current.st_mtime_ns
+                or original.st_size != current.st_size
+                or original.st_ctime_ns != current.st_ctime_ns
+            ):
+                raise OSError(_("The destination changed. Choose the file again."))
+            replace_config_file(staged, str(target))
+    finally:
+        Path(staged).unlink(missing_ok=True)
 
 
 def render_research_brief(

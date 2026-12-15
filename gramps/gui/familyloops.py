@@ -110,11 +110,11 @@ class FamilyLoopScan:
         if family is None:
             raise HandleError(_("A Family needed by the loop result is missing."))
         return (
-            parent.get_gramps_id(),
+            parent.get_gramps_id() or "",
             name_display.display(parent),
-            child.get_gramps_id(),
+            child.get_gramps_id() or "",
             name_display.display(child),
-            family.get_gramps_id(),
+            family.get_gramps_id() or "",
             str(self.loops),
             family_handle,
             parent_handle,

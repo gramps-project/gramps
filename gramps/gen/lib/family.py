@@ -497,7 +497,7 @@ class Family(
         """
         self.type.set(relationship_type)
 
-    def get_relationship(self):
+    def get_relationship(self) -> FamilyRelType:
         """
         Return the relationship type between the people identified as the
         father and mother in the relationship.

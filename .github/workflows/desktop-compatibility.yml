@@ -51,6 +51,10 @@ on:
       - 'gramps/gui/test/recordsearch_test.py'
       - 'gramps/gui/recordworkspace.py'
       - 'gramps/gui/test/recordworkspace_test.py'
+      - 'gramps/gen/utils/researchplan.py'
+      - 'gramps/gen/utils/test/researchplan_test.py'
+      - 'gramps/gui/researchassistant.py'
+      - 'gramps/plugins/gramplet/notes.py'
       - 'gramps/plugins/export/test/exportgedcom_test.py'
       - 'gramps/gen/lib/serialize.py'
       - 'gramps/gen/lib/json_utils.py'
@@ -145,6 +149,13 @@ jobs:
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_chart_gedcom_scan_and_review_without_network',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_busy_chart_delivers_completed_search_and_file',
               'gramps.gui.test.recordworkspace_test.RecordWorkspaceTest.test_research_refresh_preserves_query_caret_focus_and_tree_boundary',
+              'gramps.gen.utils.test.researchplan_test.ResearchPlanTest',
+              'gramps.gui.test.recordworkspace_test.RecordWorkspaceTest.test_coverage_can_reach_late_gaps_without_hiding_partial_results',
+              'gramps.gui.test.recordworkspace_test.RecordWorkspaceTest.test_coverage_ranks_exact_fractions_and_closes_cancelled_cursor',
+              'gramps.gui.test.recordworkspace_test.RecordWorkspaceTest.test_coverage_save_requires_the_original_scan',
+              'gramps.gui.test.recordworkspace_test.RecordWorkspaceTest.test_stale_brief_cannot_copy_search_or_create_note',
+              'gramps.gui.test.recordworkspace_test.RecordWorkspaceTest.test_preview_decode_and_scale_failures_are_recoverable',
+              'gramps.gui.test.recordworkspace_test.RecordWorkspaceTest.test_notes_gramplet_retains_detached_styled_note',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_gedcom_pages_retire_approvals_and_changed_files',
               'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_gedcom_local_projection',
               'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_gedcom_family_context_across_pages_and_branch',

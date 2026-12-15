@@ -157,7 +157,7 @@ class Notes(ReferenceGramplet):
             "owner": owner,
             "target": target,
             "record_signature": deepcopy(note.serialize()) if note else None,
-            "note": Note(note) if note else None,
+            "note": deepcopy(note) if note else None,
             "index": index,
             "page_index": len(run["ordered"]),
             "key": (owner["kind"], owner["handle"], index),
@@ -198,7 +198,7 @@ class Notes(ReferenceGramplet):
             run,
             [
                 str(index + 1),
-                note.get_gramps_id() if note else "",
+                (note.get_gramps_id() or "") if note else "",
                 str(note.get_type()) if note else _("Unavailable"),
                 first_line,
             ],

@@ -52,6 +52,8 @@ from gi.repository import Gio
 
 if TYPE_CHECKING:
     from gi.repository import Gtk
+    from gramps.gen.types import AnyHandle
+    from gramps.gui.displaystate import DisplayState
 
 # -------------------------------------------------------------------------
 #
@@ -817,7 +819,9 @@ def get_display_size(widget: "Gtk.Widget | Gdk.Window | None") -> tuple[int, int
     return 1024, 768
 
 
-def edit_object(dbstate, uistate, reftype, ref):
+def edit_object(
+    dbstate: Any, uistate: "DisplayState", reftype: str, ref: "AnyHandle"
+) -> None:
     """
     Invokes the appropriate editor for an object type and given handle.
     """

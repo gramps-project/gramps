@@ -103,7 +103,7 @@ class Event(
             self.__description = ""
             self.__type = EventType()
 
-    def serialize(self, no_text_date=False):
+    def serialize(self, no_text_date: bool = False) -> tuple[object, ...]:
         """
         Convert the data held in the event to a Python tuple that
         represents all the data elements.

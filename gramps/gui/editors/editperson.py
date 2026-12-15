@@ -31,7 +31,13 @@ to edit information about a particular Person.
 #
 # -------------------------------------------------------------------------
 from copy import copy
+from collections.abc import Callable
 import pickle
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from gramps.gen.dbstate import DbState
+    from gramps.gui.displaystate import DisplayState
 
 # -------------------------------------------------------------------------
 #
@@ -138,7 +144,14 @@ class EditPerson(EditPrimary):
 
     QR_CATEGORY = CATEGORY_QR_PERSON
 
-    def __init__(self, dbstate, uistate, track, person, callback=None):
+    def __init__(
+        self,
+        dbstate: "DbState",
+        uistate: "DisplayState",
+        track: list[int],
+        person: Person,
+        callback: Callable[[Person], object] | None = None,
+    ) -> None:
         """
         Create an EditPerson window.
 

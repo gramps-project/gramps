@@ -134,7 +134,7 @@ class VerifyFamily:
         self.name = family_name(family, db)
         self.mother_handle = family.get_mother_handle()
         self.father_handle = family.get_father_handle()
-        self.gramps_id = family.get_gramps_id()
+        self.gramps_id = family.get_gramps_id() or ""
         self.child_ref_list = family.get_child_ref_list()
         self.relationship = family.get_relationship()
 
@@ -223,7 +223,7 @@ class VerifyPerson:
         self.handle = person.get_handle()
         self.name = person.get_primary_name().get_name()
         self.surname = person.get_primary_name().get_surname()
-        self.gramps_id = person.get_gramps_id()
+        self.gramps_id = person.get_gramps_id() or ""
         self.gender = person.get_gender()
         self.family_handle_list = person.get_family_handle_list()
         self.parent_family_handle_list = person.get_parent_family_handle_list()

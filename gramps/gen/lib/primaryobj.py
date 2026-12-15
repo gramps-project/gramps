@@ -28,6 +28,7 @@ Basic Primary Object class for Gramps.
 #
 # -------------------------------------------------------------------------
 from abc import abstractmethod
+from typing import TYPE_CHECKING
 
 # -------------------------------------------------------------------------
 #
@@ -40,6 +41,9 @@ from .notebase import NoteBase
 from .privacybase import PrivacyBase
 from .tableobj import TableObject
 from .tagbase import TagBase
+
+if TYPE_CHECKING:
+    from ..types import AnyGrampsID
 
 
 # -------------------------------------------------------------------------
@@ -100,12 +104,11 @@ class BasicPrimaryObject(TableObject, PrivacyBase, TagBase):
         """
         self.gramps_id = gramps_id
 
-    def get_gramps_id(self):
+    def get_gramps_id(self) -> "AnyGrampsID | None":
         """
         Return the Gramps ID for the primary object.
 
-        :returns: Gramps ID associated with the object
-        :rtype: str
+        :returns: Gramps ID, or None before assignment.
         """
         return self.gramps_id
 

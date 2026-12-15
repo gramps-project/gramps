@@ -21,9 +21,10 @@
 # -------------------------------------------------------------------------
 # Standard Python modules
 # -------------------------------------------------------------------------
-from collections.abc import Iterable, Iterator
+from collections.abc import Generator, Iterable, Iterator
 from copy import deepcopy
 from dataclasses import dataclass
+from fractions import Fraction
 import logging
 from pathlib import Path
 from time import monotonic
@@ -106,8 +107,8 @@ from gramps.gui.researchquestions import (
 )
 from gramps.gui.treestarter import show_tree_starter, starter_state
 from gramps.gui.hintscreening import HintQueue
-from gramps.gui.researchassistant import ResearchAssistant
-from gramps.gen.utils.researchplan import CoverageCache, person_coverage
+from gramps.gui.researchassistant import ResearchAssistant, choose_research_file
+from gramps.gen.utils.researchplan import Coverage, iter_person_coverage
 from gramps.gui.integrationstatus import (
     comparison_status_label,
     familysearch_status,
@@ -153,7 +154,7 @@ def record_object(database: DbReadBase, kind: str, handle: AnyHandle | None) -> 
 def record_label(database: DbReadBase, kind: str, record: Any) -> str:
     """Display a record even when one of its linked records has been deleted."""
     if kind == "Tag":
-        return record.get_name()
+        return str(record.get_name() or RECORD_VIEWS[kind][1])
     try:
         label, _record = navigation_label(database, kind, record)
     except (HandleError, NotImplementedError):
@@ -242,8 +243,8 @@ def open_record(
         return False
     if kind == "Tag":
         if edit:
-            return manager.tags.cb_edit_tag(handle)
-        return manager.tags.cb_organize_tags(tag_handle=handle)
+            return bool(manager.tags.cb_edit_tag(handle))
+        return bool(manager.tags.cb_organize_tags(tag_handle=handle))
     if edit:
         if manager.dbstate.db.readonly:
             return False
@@ -343,10 +344,10 @@ def person_evidence(
             references.extend(event.get_referenced_handles_recursively())
     citations: set[CitationHandle] = set()
     sources: set[SourceHandle] = set()
-    for kind, handle in references:
+    for kind, reference_handle in references:
         if kind != "Citation":
             continue
-        citation = record_object(database, kind, handle)
+        citation = record_object(database, kind, reference_handle)
         if citation:
             citations.add(citation.handle)
             source = record_object(database, "Source", citation.get_reference_handle())
@@ -393,21 +394,24 @@ def person_avatar(
                     if Path(thumbnail).parent == Path(IMAGE_DIR):
                         raise ValueError("No portrait thumbnail available")
                     pixbuf = GdkPixbuf.Pixbuf.new_from_file(thumbnail)
+                    if pixbuf is None:
+                        raise ValueError("No portrait pixels available")
                     height = round(size * 1.18) if portrait else size
                     ratio = min(size / pixbuf.get_width(), height / pixbuf.get_height())
-                    image = Gtk.Image.new_from_pixbuf(
-                        pixbuf.scale_simple(
-                            max(1, round(pixbuf.get_width() * ratio)),
-                            max(1, round(pixbuf.get_height() * ratio)),
-                            GdkPixbuf.InterpType.BILINEAR,
-                        )
+                    scaled = pixbuf.scale_simple(
+                        max(1, round(pixbuf.get_width() * ratio)),
+                        max(1, round(pixbuf.get_height() * ratio)),
+                        GdkPixbuf.InterpType.BILINEAR,
                     )
+                    if scaled is None:
+                        raise ValueError("Portrait scaling failed")
+                    image = Gtk.Image.new_from_pixbuf(scaled)
                     image.set_size_request(size, height)
                     image.get_style_context().add_class("gramps-person-portrait")
                     image.get_accessible().set_name(name_displayer.display(person))
                     image.set_tooltip_text(media.get_description())
                     return image
-                except (GLib.Error, OSError, ValueError):
+                except (GLib.Error, OSError, ValueError, MemoryError):
                     pass
     name = person.get_primary_name()
     initials = "".join(
@@ -547,8 +551,9 @@ class OriginalImagePreview(Gtk.Box):
         if Path(path).is_file() and mime_type.startswith("image/"):
             try:
                 image = GdkPixbuf.Pixbuf.new_from_file(path)
-                self.original = image.apply_embedded_orientation() or image
-            except (GLib.Error, OSError):
+                if image is not None:
+                    self.original = image.apply_embedded_orientation() or image
+            except (GLib.Error, OSError, MemoryError):
                 pass
         if self.original is None:
             self.status.set_text(
@@ -583,11 +588,21 @@ class OriginalImagePreview(Gtk.Box):
         width, height = self.original.get_width(), self.original.get_height()
         size = max(1, round(width * factor)), max(1, round(height * factor))
         if size != self.rendered_size:
-            pixels = (
-                self.original
-                if factor == 1.0
-                else self.original.scale_simple(*size, GdkPixbuf.InterpType.BILINEAR)
-            )
+            try:
+                pixels = (
+                    self.original
+                    if factor == 1.0
+                    else self.original.scale_simple(
+                        *size, GdkPixbuf.InterpType.BILINEAR
+                    )
+                )
+            except (GLib.Error, MemoryError, OverflowError):
+                pixels = None
+            if pixels is None:
+                self.status.set_text(
+                    _("This zoom level is unavailable. Try Fit or Actual size.")
+                )
+                return
             self.image.set_from_pixbuf(pixels)
             self.rendered_size = size
         self.status.set_text(
@@ -803,7 +818,9 @@ class RecordSearch(Gtk.Dialog):
 class RetryableBacklinks(Gtk.Box):
     """Keep Source backlinks readable and recoverable after backend failures."""
 
-    def __init__(self, inspector: Any, database: DbReadBase, handle: AnyHandle) -> None:
+    def __init__(
+        self, inspector: Any, database: DbReadBase, handle: SourceHandle
+    ) -> None:
         """Capture the source and tree identity without retaining stale records."""
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.inspector = inspector
@@ -941,7 +958,7 @@ class RecordInspector(Gtk.Box):
         self.gramplet_popover: Gtk.Popover | None = None
         self.gramplet_anchor: tuple[Gtk.Button, int] | None = None
         self.note_drafts = NoteDrafts(manager)
-        self.note_choices: dict[AnyHandle, str] = {}
+        self.note_choices: dict[PersonHandle, NoteHandle] = {}
         self.dock_collapsed: set[str] = {"notes", "places"}
         self.dock_hidden: set[str] = set()
         self.resize_idle = 0
@@ -1072,8 +1089,14 @@ class RecordInspector(Gtk.Box):
         if self.popover is not None:
             self.popover.popdown()
             return
-        if self.get_parent() is self.manager.workspace_split:
-            self.manager.workspace_split.remove(self)
+        parent = self.get_parent()
+        if parent is not None:
+            if (
+                not isinstance(parent, Gtk.Container)
+                or parent is not self.manager.workspace_split
+            ):
+                return
+            parent.remove(self)
         self.popover = Gtk.Popover.new(button)
         self.popover.set_size_request(
             400, max(280, self.manager.window.get_allocated_height() - 120)
@@ -1106,6 +1129,7 @@ class RecordInspector(Gtk.Box):
     def cb_closed(self, *args: Any) -> None:
         """Erase old-tree selection immediately, including pinned records."""
         self.closing_tree = True
+        self.note_choices.clear()
         self.close_gramplet_controls()
         disconnect_records(self.database_connections)
         if self.history:
@@ -1476,8 +1500,9 @@ class RecordInspector(Gtk.Box):
                 tabs.append_page(details, Gtk.Label(label=_("Details")))
             outgoing = record.get_referenced_handles_recursively()
             tabs.append_page(self.links(outgoing), Gtk.Label(label=_("Links")))
+            used: Gtk.Widget
             if kind == "Source":
-                used = RetryableBacklinks(self, database, handle)
+                used = RetryableBacklinks(self, database, SourceHandle(handle))
             else:
                 try:
                     backlinks = list(database.find_backlink_handles(handle))
@@ -1492,9 +1517,10 @@ class RecordInspector(Gtk.Box):
             tabs.show_all()
             if selected_section:
                 for index in range(tabs.get_n_pages()):
-                    page = tabs.get_nth_page(index)
-                    if page.get_name() == selected_section or (
-                        tabs.get_tab_label_text(page) == selected_section
+                    section_page = tabs.get_nth_page(index)
+                    if section_page is not None and (
+                        section_page.get_name() == selected_section
+                        or tabs.get_tab_label_text(section_page) == selected_section
                     ):
                         tabs.set_current_page(index)
                         break
@@ -1906,7 +1932,7 @@ class RecordInspector(Gtk.Box):
         return box
 
     def cb_dock_note(
-        self, choices: Gtk.ComboBoxText, preview: Gtk.Box, person_handle: AnyHandle
+        self, choices: Gtk.ComboBoxText, preview: Gtk.Box, person_handle: PersonHandle
     ) -> None:
         """Re-resolve a note when selection changes, preserving all saved text styles."""
         for child in preview.get_children():
@@ -1914,15 +1940,19 @@ class RecordInspector(Gtk.Box):
                 preview.remove(child)
             else:
                 child.destroy()
-        if choices.get_active_id():
-            self.note_choices[person_handle] = choices.get_active_id()
-        note = record_object(self.manager.dbstate.db, "Note", choices.get_active_id())
+        selected = choices.get_active_id()
+        note_handle = NoteHandle(selected) if selected else None
+        if note_handle:
+            self.note_choices[person_handle] = note_handle
+        else:
+            self.note_choices.pop(person_handle, None)
+        note = record_object(self.manager.dbstate.db, "Note", note_handle)
         retained = next(
             (
                 draft
                 for draft in self.note_drafts.drafts
                 if draft.database is self.manager.dbstate.db
-                and draft.handle == choices.get_active_id()
+                and draft.handle == note_handle
             ),
             None,
         )
@@ -1947,7 +1977,7 @@ class RecordInspector(Gtk.Box):
         """Open the currently selected note without changing its owners or formatting."""
         handle = choices.get_active_id()
         if handle:
-            open_record(self.manager, "Note", handle, True)
+            open_record(self.manager, "Note", NoteHandle(handle), True)
 
     def places_dock(self, person: Person) -> Gtk.Box:
         """Show original place media, hierarchy and recorded participants together."""
@@ -2202,9 +2232,9 @@ class RecordInspector(Gtk.Box):
                     if event:
                         references.extend(event.get_referenced_handles_recursively())
         source_links = []
-        for kind, handle in references:
+        for kind, reference_handle in references:
             citation = (
-                record_object(database, "Citation", handle)
+                record_object(database, "Citation", reference_handle)
                 if kind == "Citation"
                 else None
             )
@@ -2447,13 +2477,17 @@ class ResearchDesk(Gtk.Box):
         self.search_status: Gtk.Label | None = None
         self.assistant_slot: Gtk.Box | None = None
         self.coverage_idle = 0
-        self.coverage_handles: Iterator[Any] | None = None
-        self.coverage_cache: CoverageCache | None = None
-        self.coverage_raw_mode = False
+        self.coverage_handles: (
+            Generator[tuple[PersonHandle, Coverage | None], None, None] | None
+        ) = None
+        self.coverage_all: Gtk.CheckButton | None = None
+        self.coverage_revision: int | None = None
         self.coverage_database: DbReadBase | None = None
-        self.coverage_results: list[tuple[int, int, PersonHandle]] = []
+        self.coverage_results: list[tuple[Fraction, int, PersonHandle, Coverage]] = []
         self.coverage_summary_lines: list[str] = []
         self.coverage_scanned = 0
+        self.coverage_unavailable = 0
+        self.coverage_gaps = 0
         self.coverage_limited = False
         self.coverage_status: Gtk.Label | None = None
         self.coverage_rows: Gtk.Box | None = None
@@ -2529,6 +2563,8 @@ class ResearchDesk(Gtk.Box):
         self._close_coverage_iterator()
         self.assistant_slot = None
         self.coverage_database = None
+        self.coverage_all = None
+        self.coverage_revision = None
         self.coverage_results = []
         self.coverage_summary_lines = []
         self.coverage_scanned = 0
@@ -2545,12 +2581,9 @@ class ResearchDesk(Gtk.Box):
         """Close any active raw coverage cursor before dropping references."""
         iterator = self.coverage_handles
         self.coverage_handles = None
-        self.coverage_cache = None
-        self.coverage_raw_mode = False
-        close = getattr(iterator, "close", None)
-        if callable(close):
+        if iterator is not None:
             try:
-                close()
+                iterator.close()
             except Exception:
                 LOG.debug("Coverage iterator close skipped", exc_info=True)
 
@@ -2567,6 +2600,8 @@ class ResearchDesk(Gtk.Box):
 
     def cb_records_changed(self, *args: Any) -> None:
         """Coalesce updates while the dashboard is visible."""
+        if self.coverage_database is not None:
+            self.invalidate_coverage()
         if self.get_mapped() and not self.refresh_idle:
             self.refresh_idle = GLib.idle_add(self.cb_refresh)
 
@@ -2633,7 +2668,9 @@ class ResearchDesk(Gtk.Box):
         state = _("Read-only tree") if database.readonly else _("Family tree")
         identity.pack_start(workspace_label(state, "gramps-eyebrow"), False, False, 0)
         identity.pack_start(
-            workspace_label(database.get_dbname(), "gramps-person-name"),
+            workspace_label(
+                database.get_dbname() or _("Family tree"), "gramps-person-name"
+            ),
             False,
             False,
             0,
@@ -2887,7 +2924,7 @@ class ResearchDesk(Gtk.Box):
             self.search_query.grab_focus()
             self.search_query.set_position(self.saved_search_position)
 
-    def saved_searches(self) -> Gtk.Widget:
+    def saved_searches(self) -> Gtk.Frame:
         """Expose existing application-wide filters against the current tree."""
         frame = Gtk.Frame()
         frame.get_style_context().add_class("gramps-saved-searches")
@@ -3136,6 +3173,15 @@ class ResearchDesk(Gtk.Box):
         actions.set_max_children_per_line(3)
         actions.set_column_spacing(6)
         actions.set_row_spacing(6)
+        self.coverage_all = Gtk.CheckButton.new_with_mnemonic(
+            _("Scan the _entire tree instead of the first 2,000 people")
+        )
+        scope_label = self.coverage_all.get_child()
+        if isinstance(scope_label, Gtk.Label):
+            scope_label.set_line_wrap(True)
+            scope_label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            scope_label.set_max_width_chars(36)
+        content.pack_start(self.coverage_all, False, False, 0)
         self.coverage_button = Gtk.Button(label=_("Scan evidence coverage"))
         self.coverage_button.connect("clicked", self.cb_coverage_scan, database)
         actions.add(self.coverage_button)
@@ -3146,12 +3192,15 @@ class ResearchDesk(Gtk.Box):
         self.coverage_export = Gtk.Button(label=_("Save summary…"))
         self.coverage_export.set_sensitive(False)
         self.coverage_export.set_tooltip_text(
-            _("Save this local evidence-coverage summary to a plain-text file.")
+            _(
+                "The plain-text summary includes the tree name and the people shown here."
+            )
         )
         self.coverage_export.connect("clicked", self.cb_export_coverage)
         actions.add(self.coverage_export)
         content.pack_start(actions, False, False, 0)
         self.coverage_status = text_label("")
+        workspace_status(self.coverage_status)
         content.pack_start(self.coverage_status, False, False, 0)
         self.coverage_rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         content.pack_start(self.coverage_rows, False, False, 0)
@@ -3170,10 +3219,15 @@ class ResearchDesk(Gtk.Box):
         for child in self.coverage_rows.get_children():
             child.destroy()
         self.coverage_database = database
+        self.coverage_revision = getattr(database, "has_changed", None)
         self.coverage_results = []
         self.coverage_summary_lines = []
         self.coverage_scanned = 0
+        self.coverage_unavailable = 0
+        self.coverage_gaps = 0
         self.coverage_limited = False
+        if self.coverage_all is not None:
+            self.coverage_all.set_sensitive(False)
         if self.coverage_status is not None:
             self.coverage_status.set_text(_("Scanning recorded claims…"))
         if self.coverage_button is not None:
@@ -3182,31 +3236,46 @@ class ResearchDesk(Gtk.Box):
             self.coverage_cancel.set_sensitive(True)
         if self.coverage_export is not None:
             self.coverage_export.set_sensitive(False)
-        try:
-            self.coverage_cache = CoverageCache(database, preload=True)
-            raw_people = getattr(database, "_iter_raw_person_data", None)
-            if callable(raw_people):
-                self.coverage_handles = iter(raw_people())
-                self.coverage_raw_mode = True
-            else:
-                self.coverage_handles = iter(database.iter_person_handles())
-                self.coverage_raw_mode = False
-        except Exception as error:
-            self._close_coverage_iterator()
-            self.finish_coverage_scan(error)
-            return
+        self.coverage_handles = iter_person_coverage(database)
         self.coverage_idle = GLib.idle_add(self.cb_coverage_batch)
 
-    def cb_coverage_cancel(self, button: Gtk.Button) -> None:
-        """Stop an in-progress coverage scan cleanly without changing records."""
+    def coverage_current(self, database: DbReadBase) -> bool:
+        """Accept rows only for the same visible tree and scan revision."""
+        return (
+            database is self.coverage_database
+            and database is self.manager.dbstate.db
+            and database.is_open()
+            and getattr(database, "has_changed", None) == self.coverage_revision
+        )
+
+    def invalidate_coverage(self) -> None:
+        """Retire results and cursors even while the Research Desk is hidden."""
         if self.coverage_idle:
             GLib.source_remove(self.coverage_idle)
             self.coverage_idle = 0
         self._close_coverage_iterator()
+        self.coverage_database = None
+        self.coverage_results = []
+        self.coverage_summary_lines = []
+        if self.coverage_rows is not None:
+            for child in self.coverage_rows.get_children():
+                child.destroy()
+        if self.coverage_export is not None:
+            self.coverage_export.set_sensitive(False)
         if self.coverage_button is not None:
             self.coverage_button.set_sensitive(True)
+        if self.coverage_all is not None:
+            self.coverage_all.set_sensitive(True)
         if self.coverage_cancel is not None:
             self.coverage_cancel.set_sensitive(False)
+        if self.coverage_status is not None:
+            self.coverage_status.set_text(
+                _("The tree changed. Scan evidence coverage again.")
+            )
+
+    def cb_coverage_cancel(self, button: Gtk.Button) -> None:
+        """Stop an in-progress coverage scan cleanly without changing records."""
+        self.invalidate_coverage()
         if self.coverage_status is not None:
             self.coverage_status.set_text(
                 _("Coverage scan cancelled after %(count)d people.")
@@ -3219,22 +3288,21 @@ class ResearchDesk(Gtk.Box):
         if (
             self.coverage_handles is None
             or database is None
-            or database is not self.manager.dbstate.db
-            or not database.is_open()
+            or not self.coverage_current(database)
             or self.coverage_rows is None
         ):
             self.coverage_idle = 0
-            self._close_coverage_iterator()
+            self.invalidate_coverage()
             return False
-        cache = self.coverage_cache
+        scan_all = self.coverage_all is not None and self.coverage_all.get_active()
         deadline = monotonic() + 0.008
         while monotonic() < deadline:
-            if self.coverage_scanned >= 2000:
+            if not scan_all and self.coverage_scanned >= 2000:
                 self.coverage_limited = True
                 self.finish_coverage_scan()
                 return False
             try:
-                item = next(self.coverage_handles)
+                handle, coverage = next(self.coverage_handles)
             except StopIteration:
                 self.finish_coverage_scan()
                 return False
@@ -3242,27 +3310,21 @@ class ResearchDesk(Gtk.Box):
                 self.finish_coverage_scan(error)
                 return False
             self.coverage_scanned += 1
-            try:
-                if self.coverage_raw_mode and cache is not None:
-                    handle, raw_person = item
-                    coverage = cache.coverage_for_raw_person(handle, raw_person)
-                else:
-                    handle = item
-                    person = record_object(database, "Person", handle)
-                    if person is None:
-                        continue
-                    coverage = person_coverage(database, person, cache=cache)
-            except Exception:
-                LOG.exception("Unable to count coverage for one person")
+            if coverage is None:
+                self.coverage_unavailable += 1
                 continue
-            if coverage.total_claims and coverage.percent < 100:
+            if coverage.cited_claims < coverage.total_claims:
+                self.coverage_gaps += 1
                 self.coverage_results.append(
                     (
-                        coverage.percent,
-                        -(coverage.total_claims - coverage.cited_claims),
+                        Fraction(coverage.cited_claims, coverage.total_claims),
+                        coverage.cited_claims - coverage.total_claims,
                         handle,
+                        coverage,
                     )
                 )
+                self.coverage_results.sort(key=lambda row: row[:3])
+                del self.coverage_results[8:]
         if self.coverage_status is not None:
             self.coverage_status.set_text(
                 _("Scanning recorded claims… (%(count)d checked)")
@@ -3273,19 +3335,21 @@ class ResearchDesk(Gtk.Box):
     def finish_coverage_scan(self, error: Exception | None = None) -> None:
         """Show the eight lowest-coverage people from the completed scan."""
         self.coverage_idle = 0
-        cache = self.coverage_cache
         self._close_coverage_iterator()
         database = self.coverage_database
+        if self.coverage_all is not None:
+            self.coverage_all.set_sensitive(True)
         if self.coverage_button is not None:
             self.coverage_button.set_sensitive(True)
         if self.coverage_cancel is not None:
             self.coverage_cancel.set_sensitive(False)
         if (
             database is None
-            or database is not self.manager.dbstate.db
+            or not self.coverage_current(database)
             or self.coverage_rows is None
             or self.coverage_status is None
         ):
+            self.invalidate_coverage()
             return
         if error is not None:
             LOG.exception("Evidence coverage scan failed")
@@ -3294,10 +3358,10 @@ class ResearchDesk(Gtk.Box):
                 % (str(error) or type(error).__name__)
             )
             return
-        self.coverage_results.sort()
         assistant_enabled = bool(config.get("research-assistant.enabled"))
         summary_lines = [
-            _("Evidence coverage worklist — %s") % database.get_dbname(),
+            _("Evidence coverage worklist — %s")
+            % (database.get_dbname() or _("Family tree")),
             _(
                 "Coverage counts citations on recorded claims; it does not "
                 "grade whether a cited claim is correct."
@@ -3305,14 +3369,16 @@ class ResearchDesk(Gtk.Box):
             "",
         ]
         shown = 0
-        for percent, _order, handle in self.coverage_results:
-            if shown >= 8:
-                break
-            person = record_object(database, "Person", handle)
+        for _fraction, _order, handle, coverage in self.coverage_results:
+            try:
+                person = record_object(database, "Person", handle)
+                if person is not None:
+                    person_name = record_label(database, "Person", person)
+            except Exception:
+                person = None
             if person is None:
+                self.coverage_unavailable += 1
                 continue
-            coverage = person_coverage(database, person, cache=cache)
-            person_name = record_label(database, "Person", person)
             summary_text = _("%(person)s — %(cited)d of %(total)d claims cited") % {
                 "person": person_name,
                 "cited": coverage.cited_claims,
@@ -3344,27 +3410,31 @@ class ResearchDesk(Gtk.Box):
             row.pack_start(open_button, False, False, 0)
             self.coverage_rows.pack_start(row, False, False, 0)
             shown += 1
-        if shown == 0:
-            self.coverage_status.set_text(
+        status = [
+            _(
+                "People scanned: %(count)d. People with uncited claims: %(gaps)d. Shown: %(shown)d."
+            )
+            % {
+                "count": self.coverage_scanned,
+                "gaps": self.coverage_gaps,
+                "shown": shown,
+            }
+        ]
+        if self.coverage_limited:
+            status.append(
                 _(
-                    "Every scanned person with counted claims has a "
-                    "citation on each one. That does not assess whether "
-                    "the cited claims are correct."
+                    "Stopped at the local limit. Select the entire tree to scan beyond it."
                 )
             )
-        elif self.coverage_limited:
-            status_text = _(
-                "Scanned the first %(count)d people (local limit); "
-                "this is not a complete tree check."
-            ) % {"count": self.coverage_scanned}
-            self.coverage_status.set_text(status_text)
-            summary_lines.extend(["", status_text])
-        else:
-            status_text = _("Scanned %(count)d people in this tree.") % {
-                "count": self.coverage_scanned
-            }
-            self.coverage_status.set_text(status_text)
-            summary_lines.extend(["", status_text])
+        if self.coverage_unavailable:
+            status.append(
+                _("Incomplete results. Unavailable records: %d. Scan again to retry.")
+                % self.coverage_unavailable
+            )
+        if not self.coverage_scanned:
+            status.append(_("No people are available in this tree."))
+        self.coverage_status.set_text(" ".join(status))
+        summary_lines.extend(["", *status])
         self.coverage_summary_lines = summary_lines if shown > 0 else []
         if self.coverage_export is not None:
             self.coverage_export.set_sensitive(shown > 0)
@@ -3374,12 +3444,7 @@ class ResearchDesk(Gtk.Box):
         self, button: Gtk.Button, database: DbReadBase, handle: PersonHandle
     ) -> None:
         """Build a local research plan for a worklist person right on the desk."""
-        if (
-            self.coverage_database is not database
-            or database is not self.manager.dbstate.db
-            or not database.is_open()
-            or self.assistant_slot is None
-        ):
+        if not self.coverage_current(database) or self.assistant_slot is None:
             return
         person = record_object(database, "Person", handle)
         if person is None:
@@ -3403,45 +3468,35 @@ class ResearchDesk(Gtk.Box):
 
     def cb_export_coverage(self, button: Gtk.Button) -> None:
         """Write the local evidence-coverage summary to a user-chosen file."""
-        if not self.coverage_summary_lines:
+        database = self.coverage_database
+        summary = self.coverage_summary_lines
+        if (
+            not summary
+            or database is None
+            or self.coverage_status is None
+            or button is not self.coverage_export
+        ):
             return
-        chooser = Gtk.FileChooserDialog(
-            title=_("Save evidence coverage summary"),
-            transient_for=self.manager.window,
-            action=Gtk.FileChooserAction.SAVE,
+        if not self.coverage_current(database):
+            self.invalidate_coverage()
+            return
+        choose_research_file(
+            self.manager.window,
+            button,
+            database,
+            _("Save evidence coverage summary"),
+            _("evidence-coverage-summary.txt"),
+            "\n".join(summary) + "\n",
+            lambda: self.coverage_current(database)
+            and self.coverage_summary_lines is summary,
+            self.coverage_status,
         )
-        chooser.add_button(_("_Cancel"), Gtk.ResponseType.CANCEL)
-        chooser.add_button(_("_Save"), Gtk.ResponseType.ACCEPT)
-        chooser.set_do_overwrite_confirmation(True)
-        chooser.set_current_name(_("evidence-coverage-summary.txt"))
-        if chooser.run() == Gtk.ResponseType.ACCEPT:
-            filename = chooser.get_filename()
-            if filename:
-                text = "\n".join(self.coverage_summary_lines) + "\n"
-                try:
-                    with open(filename, "w", encoding="utf-8", newline="\n") as target:
-                        target.write(text)
-                except OSError as error:
-                    if self.coverage_status is not None:
-                        self.coverage_status.set_text(
-                            _("The coverage summary could not be saved: %s") % error
-                        )
-                else:
-                    if self.coverage_status is not None:
-                        self.coverage_status.set_text(
-                            _("Coverage summary saved to %s") % filename
-                        )
-        chooser.destroy()
 
     def cb_open_coverage_person(
         self, button: Gtk.Button, database: DbReadBase, handle: PersonHandle
     ) -> None:
         """Open a worklist person only in the tree that supplied the row."""
-        if (
-            self.coverage_database is not database
-            or database is not self.manager.dbstate.db
-            or not database.is_open()
-        ):
+        if not self.coverage_current(database):
             return
         open_record(self.manager, "Person", handle)
 

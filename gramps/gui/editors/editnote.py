@@ -27,6 +27,12 @@
 #
 # -------------------------------------------------------------------------
 import logging
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from gramps.gen.dbstate import DbState
+    from gramps.gui.displaystate import DisplayState
 
 _LOG = logging.getLogger(".gui.editors.EditNote")
 
@@ -127,14 +133,14 @@ class NoteTab(GrampsTab):
 class EditNote(EditPrimary):
     def __init__(
         self,
-        dbstate,
-        uistate,
-        track,
-        note,
-        callback=None,
-        callertitle=None,
-        extratype=None,
-    ):
+        dbstate: "DbState",
+        uistate: "DisplayState",
+        track: list[int],
+        note: Note,
+        callback: Callable[[Note], object] | None = None,
+        callertitle: str | None = None,
+        extratype: list[int] | None = None,
+    ) -> None:
         """Create an EditNote window. Associate a note with the window.
 
         @param callertitle: Text passed by calling object to add to title

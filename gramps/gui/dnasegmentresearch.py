@@ -22,6 +22,7 @@
 # -------------------------------------------------------------------------
 # Standard Python modules
 # -------------------------------------------------------------------------
+from collections.abc import Iterator
 from copy import deepcopy
 from dataclasses import dataclass
 import logging
@@ -41,7 +42,7 @@ from gramps.gen.db import DbReadBase
 from gramps.gen.display.name import displayer as name_displayer
 from gramps.gen.errors import HandleError
 from gramps.gen.lib import DNAMatch, DNASegment, DNATest
-from gramps.gen.types import DNAMatchHandle, DNATestHandle
+from gramps.gen.types import AnyHandle, DNAMatchHandle, DNATestHandle
 from gramps.gui.dnainspector import dna_label, fields_grid, segment_fields
 from gramps.gui.recorddetails import (
     RecordDetailTarget,
@@ -376,6 +377,7 @@ class DNASegmentResearch(Gtk.Box):
                     )
                 )
                 return
+            iterator: Iterator[tuple[str, AnyHandle] | DNAMatchHandle]
             try:
                 iterator = iter(
                     self.database.find_backlink_handles(

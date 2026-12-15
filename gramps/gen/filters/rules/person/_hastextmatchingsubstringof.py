@@ -196,15 +196,15 @@ class HasTextMatchingSubstringOf(Rule):
                 continue
             for kind, handle in self.db.find_backlink_handles(citation.handle, classes):
                 if kind == "Person":
-                    self.person_map.add(handle)
+                    self.person_map.add(PersonHandle(handle))
                 elif kind == "Family":
-                    self.family_map[handle] = True
+                    self.family_map[FamilyHandle(handle)] = True
                 elif kind == "Event":
-                    self.event_map[handle] = True
+                    self.event_map[EventHandle(handle)] = True
                 elif kind == "Place":
-                    self.place_map[handle] = True
+                    self.place_map[PlaceHandle(handle)] = True
                 elif kind == "Media":
-                    self.media_map[handle] = True
+                    self.media_map[MediaHandle(handle)] = True
 
     def match_object(self, obj: BaseObject | None) -> bool:
         """Apply the chosen text search only to visible records."""

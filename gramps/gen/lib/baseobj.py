@@ -29,7 +29,11 @@ Base Object class for Gramps
 # -------------------------------------------------------------------------
 import re
 from abc import ABCMeta, abstractmethod
-from typing import Any
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from ..types import AnyHandle
 
 
 # -------------------------------------------------------------------------
@@ -159,7 +163,7 @@ class BaseObject(metaclass=ABCMeta):
 
         return False
 
-    def get_text_data_list(self):
+    def get_text_data_list(self) -> Sequence[object]:
         """
         Return the list of all textual attributes of the object.
 
@@ -168,7 +172,7 @@ class BaseObject(metaclass=ABCMeta):
         """
         return []
 
-    def get_text_data_child_list(self):
+    def get_text_data_child_list(self) -> Sequence["BaseObject"]:
         """
         Return the list of child objects that may carry textual data.
 
@@ -198,7 +202,7 @@ class BaseObject(metaclass=ABCMeta):
         """
         return []
 
-    def get_referenced_handles_recursively(self):
+    def get_referenced_handles_recursively(self) -> list[tuple[str, "AnyHandle"]]:
         """
         Return the list of (classname, handle) tuples for all referenced
         primary objects, whether directly or through child objects.

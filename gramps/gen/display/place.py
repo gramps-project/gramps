@@ -50,7 +50,7 @@ from ..errors import ValidationError
 
 if TYPE_CHECKING:
     from ..db import DbReadBase
-    from ..lib import Event
+    from ..lib import Date, Event, Place
     from ..proxy.cache import CacheProxyDb
 
 LOG = logging.getLogger(__name__)
@@ -102,7 +102,14 @@ class PlaceDisplay:
         else:
             return ""
 
-    def display(self, db, place, date=None, fmt=-1):
+    def display(
+        self,
+        db: DbReadBase | CacheProxyDb,
+        place: Place | None,
+        date: Date | None = None,
+        fmt: int = -1,
+    ) -> str:
+        """Format the visible place hierarchy for a date and display format."""
         if not place:
             return ""
         if not config.get("preferences.place-auto"):

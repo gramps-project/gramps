@@ -286,7 +286,7 @@ class StyledTextBuffer(UndoableBuffer):
         ),  # arguments
     }
 
-    def __init__(self):
+    def __init__(self) -> None:
         super(StyledTextBuffer, self).__init__()
 
         # Create fix tags.
@@ -317,8 +317,8 @@ class StyledTextBuffer(UndoableBuffer):
         self.mark_insert = self.create_mark("insert-start", start, True)
 
         # pattern matching attributes
-        self.patterns = []
-        self.matches = []
+        self.patterns: list[tuple[re.Pattern[str], int]] = []
+        self.matches: list[tuple[int, int, int, str]] = []
 
         # hook up on some signals whose default handler cannot be overriden
         self.connect("insert-text", self.on_insert_text)
@@ -591,7 +591,7 @@ class StyledTextBuffer(UndoableBuffer):
 
     # Public API
 
-    def set_text(self, s_text):
+    def set_text(self, s_text: StyledText) -> None:
         """
         Set the content of the buffer with markup tags.
 

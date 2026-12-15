@@ -29,6 +29,7 @@ into text intended to leave the tree unless explicitly enabled.
 # Standard Python modules
 #
 # -------------------------------------------------------------------------
+import os
 import shutil
 import tempfile
 import unittest
@@ -43,6 +44,7 @@ from unittest.mock import patch
 # -------------------------------------------------------------------------
 from gramps.gen.db import DbTxn
 from gramps.gen.db.utils import make_database
+from gramps.gen.proxy.private import PrivateProxyDb
 from gramps.gen.types import CitationHandle, PersonHandle
 from gramps.gen.lib import (
     ChildRef,
@@ -57,12 +59,15 @@ from gramps.gen.lib import (
 )
 from gramps.gen.utils import researchplan
 from gramps.gen.utils.researchplan import (
+    Coverage,
     CoverageCache,
     ResearchPlan,
     ResearchTask,
     build_research_plan,
+    iter_person_coverage,
     person_coverage,
     render_research_brief,
+    save_research_text,
 )
 
 
@@ -148,6 +153,114 @@ def fictional_person() -> tuple[Person, Event]:
 # -------------------------------------------------------------------------
 class ResearchPlanTest(unittest.TestCase):
     """Verify fictional gap detection and shareable-brief withholding."""
+
+    def test_missing_claim_never_rounds_to_complete(self) -> None:
+        """A single uncited claim remains actionable on a large timeline."""
+        self.assertEqual(Coverage(201, 200).percent, 99)
+        self.assertEqual(Coverage(201, 201).percent, 100)
+        self.assertEqual(Coverage().percent, 0)
+
+    def test_research_text_preserves_prior_document_and_tree(self) -> None:
+        """A failed save or aliased destination must not truncate user data."""
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            tree = root / "tree"
+            tree.mkdir()
+            database = make_database("sqlite")
+            database.load(str(tree))
+            try:
+                name = tree / "name.txt"
+                name.write_text("Fictional tree", encoding="utf-8")
+                target = root / "Ł-brief.txt"
+                save_research_text(database, str(target), "Fictional Ł\n")
+                self.assertEqual(target.read_bytes(), "Fictional Ł\n".encode())
+                with patch.object(researchplan.os, "fsync", side_effect=OSError()):
+                    with self.assertRaises(OSError):
+                        save_research_text(database, str(target), "Not saved")
+                self.assertEqual(target.read_bytes(), "Fictional Ł\n".encode())
+                self.assertFalse(list(root.glob(".gramps-research-*")))
+                save_research_text(database, str(target), "Complete replacement")
+                alias = root / "alias.txt"
+                os.link(target, alias)
+                with self.assertRaises(OSError):
+                    save_research_text(database, str(alias), "Unwanted")
+                with self.assertRaises(OSError):
+                    save_research_text(database, str(name), "Unwanted")
+                self.assertEqual(name.read_text(encoding="utf-8"), "Fictional tree")
+                self.assertEqual(target.read_bytes(), b"Complete replacement")
+            finally:
+                database.close()
+
+    def test_research_text_rejects_concurrent_changes(self) -> None:
+        """A file created or edited while staging is not the agreed destination."""
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            tree = root / "tree"
+            tree.mkdir()
+            database = make_database("sqlite")
+            database.load(str(tree))
+            try:
+                target = root / "brief.txt"
+                for content in ("Created independently", "Changed independently"):
+                    with patch.object(
+                        researchplan.os,
+                        "fsync",
+                        side_effect=lambda descriptor: target.write_text(
+                            content, encoding="utf-8"
+                        ),
+                    ):
+                        with self.assertRaises(OSError):
+                            save_research_text(database, str(target), "Unwanted")
+                    self.assertEqual(target.read_text(encoding="utf-8"), content)
+                    self.assertFalse(list(root.glob(".gramps-research-*")))
+            finally:
+                database.close()
+
+    def test_projection_never_forwards_unfiltered_bulk_readers(self) -> None:
+        """Private people, events and families cannot leak into scans or duplicates."""
+        with tempfile.TemporaryDirectory() as folder:
+            database = make_database("sqlite")
+            database.load(folder)
+            try:
+                with DbTxn("Fictional visibility", database) as txn:
+                    public = Person()
+                    public.get_primary_name().set_first_name("Visible")
+                    event = Event()
+                    event.set_type(EventType.BIRTH)
+                    event.set_date_object(Date(1880, 1, 1))
+                    reference = EventRef()
+                    reference.set_reference_handle(database.add_event(event, txn))
+                    public.add_event_ref(reference)
+                    public.set_birth_ref(reference)
+                    visible = database.add_person(public, txn)
+                    hidden = Person()
+                    hidden.set_privacy(True)
+                    hidden.get_primary_name().set_first_name("Visible")
+                    hidden.add_event_ref(reference)
+                    hidden.set_birth_ref(reference)
+                    database.add_person(hidden, txn)
+                projection = PrivateProxyDb(database)
+                with (
+                    patch.object(database, "_iter_raw_person_data") as people,
+                    patch.object(database, "_iter_raw_event_data") as events,
+                    patch.object(database, "_iter_raw_family_data") as families,
+                    patch.object(researchplan, "probably_alive", return_value=False),
+                ):
+                    CoverageCache(projection, preload=True)
+                    self.assertEqual(
+                        list(iter_person_coverage(projection)),
+                        [(visible, Coverage(2, 0))],
+                    )
+                    plan = build_research_plan(projection, visible)
+                    assert plan is not None
+                    self.assertNotIn(
+                        "review-duplicates", {task.key for task in plan.tasks}
+                    )
+                    people.assert_not_called()
+                    events.assert_not_called()
+                    families.assert_not_called()
+            finally:
+                database.close()
 
     def test_plan_reports_recorded_gaps_without_deciding_identity(self) -> None:
         """An uncited birth with no parents or death yields lead tasks."""

@@ -30,6 +30,7 @@ Media Reference class for Gramps.
 # Gramps modules
 #
 # -------------------------------------------------------------------------
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from ..const import GRAMPS_LOCALE as glocale
@@ -260,6 +261,6 @@ class MediaRef(
         """Set subsection of an image."""
         self.rect = coord
 
-    def get_rectangle(self):
+    def get_rectangle(self) -> Sequence[float] | None:
         """Return the subsection of an image."""
         return self.rect

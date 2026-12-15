@@ -2784,11 +2784,23 @@ class CheckIntegrity:
         for handle in self.db.get_source_handles():
             self.progress.step()
             source = self.db.get_source_from_handle(handle)
+            if source is None:
+                raise HandleError(
+                    _("A source needed for the media check is unavailable.")
+                )
+            for reference in source.get_media_list():
+                for item in reference.get_citation_list():
+                    if not isinstance(item, str) and not (
+                        isinstance(item, (tuple, list)) and len(item) == 6
+                    ):
+                        raise HandleError(
+                            _("Invalid citation in a source media reference.")
+                        )
             new_media_ref_list = []
             citation_changed = False
             for media_ref in source.get_media_list():
                 citation_list = media_ref.get_citation_list()
-                new_citation_list = []
+                new_citation_list: list[CitationHandle] = []
                 for citation_handle in citation_list:
                     # Either citation_handle is a handle, in which case it has
                     # been converted, or it is a 6-tuple, in which case it now
@@ -2809,7 +2821,7 @@ class CheckIntegrity:
                         new_citation.set_confidence_level(sourceref[3])
                         new_citation.set_reference_handle(sourceref[4])
                         new_citation.set_page(sourceref[5])
-                        citation_handle = create_id()
+                        citation_handle = CitationHandle(create_id())
                         new_citation.set_handle(citation_handle)
                         self.replaced_sourceref.append(handle)
                         citation_changed = True
@@ -2821,7 +2833,12 @@ class CheckIntegrity:
                         )
                         self.db.add_citation(new_citation, self.trans)
 
-                    new_citation_list.append(citation_handle)
+                    if isinstance(citation_handle, str):
+                        new_citation_list.append(CitationHandle(citation_handle))
+                    else:
+                        raise HandleError(
+                            _("Invalid citation in a source media reference.")
+                        )
 
                 media_ref.set_citation_list(new_citation_list)
                 new_media_ref_list.append(media_ref)

@@ -18,9 +18,30 @@ mode unless living details are explicitly enabled.
 
 ``person_coverage`` and ``CoverageCache`` expose the same claim counting
 without tasks and are shared by the Person workspace summary strip and the
-Research Desk coverage worklist, which scans in bounded idle batches for its
-captured tree with live progress, cancellation, on-desk plan loading, and local
-text summary export. ``gramps/plugins/textreport/researchbriefreport.py`` renders the same
+Research Desk coverage worklist. ``iter_person_coverage`` reads on demand,
+refreshing its event and family cache every 2,000 people. Only a raw reader
+declared on the database class qualifies for the fast path. A proxy forwarding
+attributes to its underlying database must use its visible handles and getters.
+The same rule applies to duplicate preselection and optional bulk preload.
+
+The desk yields between short batches on the GTK thread. The 2,000-person
+default is a scan boundary, not an estimate of tree size. Entire-tree mode
+continues until exhaustion, cancellation, error or revision change. Rank by
+exact cited fraction, then descending count of uncited claims and handle.
+Keep eight candidates, not every person. Missing rows count as unavailable;
+a cursor failure does not publish a finished summary. Editing or switching
+the tree retires the current results.
+
+``choose_research_file`` captures the reviewed text and rechecks its owner
+and revision on the GTK response signal. A research brief also checks the
+selected mode and rendered text against current preferences. The coverage
+summary is local and **not** privacy-redacted. ``save_research_text`` stages
+UTF-8 with LF endings in the destination directory, flushes it and checks
+an existing text file's identity and timestamps before replacement. New
+files use non-replacing publication. This does not lock out other programs
+between the final check and replacement. Save outside the active tree.
+
+``gramps/plugins/textreport/researchbriefreport.py`` renders the same
 plan through the report framework (privacy-checked by default), and the
 plan carries recorded FAN cluster members for local briefs only.
 ``gramps/gui/transcription.py`` stages Transcript Notes on their exact

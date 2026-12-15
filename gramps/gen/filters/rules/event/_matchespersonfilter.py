@@ -39,6 +39,7 @@ from .. import MatchesFilterBase
 #
 # -------------------------------------------------------------------------
 from ....lib import Event
+from ....types import FamilyHandle
 from ....db import Database
 
 
@@ -89,7 +90,9 @@ class MatchesPersonFilter(MatchesFilterBase):
                 for classname, handle in db.find_backlink_handles(
                     event.handle, ["Family"]
                 ):
-                    family = db.get_family_from_handle(handle)
+                    if classname != "Family":
+                        continue
+                    family = db.get_family_from_handle(FamilyHandle(handle))
                     if family:
                         if family.father_handle:
                             father = db.get_person_from_handle(family.father_handle)

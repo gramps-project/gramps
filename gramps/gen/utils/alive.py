@@ -31,6 +31,7 @@ privacy in reports and exports.
 #
 # -------------------------------------------------------------------------
 import logging
+from typing import TYPE_CHECKING
 
 # -------------------------------------------------------------------------
 #
@@ -44,6 +45,9 @@ from ..lib.json_utils import DataDict
 from ..errors import DatabaseError
 from ..const import GRAMPS_LOCALE as glocale
 from ..proxy.proxybase import ProxyDbBase
+
+if TYPE_CHECKING:
+    from ..db import DbReadBase
 
 LOG = logging.getLogger(".gen.utils.alive")
 
@@ -999,15 +1003,15 @@ class ProbablyAlive:
 #
 # -------------------------------------------------------------------------
 def probably_alive(
-    person,
-    db,
-    current_date=None,
-    limit=0,
-    max_sib_age_diff=None,
-    max_age_prob_alive=None,
-    avg_generation_gap=None,
-    return_range=False,
-):
+    person: Person,
+    db: "DbReadBase",
+    current_date: Date | None = None,
+    limit: int = 0,
+    max_sib_age_diff: int | None = None,
+    max_age_prob_alive: int | None = None,
+    avg_generation_gap: int | None = None,
+    return_range: bool = False,
+) -> bool | tuple[bool, Date | None, Date | None, str, Person | None]:
     """
     Return true if the person may be alive on current_date.
 

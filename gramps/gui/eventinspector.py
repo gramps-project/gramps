@@ -254,8 +254,15 @@ def edit_participation(
             "This participation has changed or is unavailable. Refresh the record."
         )
     try:
-        factory = EditPerson if target.kind == "Person" else EditFamily
-        editor = factory(manager.dbstate, manager.uistate, [], owner)
+        editor: EditPerson | EditFamily
+        if isinstance(owner, Person) and target.kind == "Person":
+            editor = EditPerson(manager.dbstate, manager.uistate, [], owner)
+        elif isinstance(owner, Family) and target.kind == "Family":
+            editor = EditFamily(manager.dbstate, manager.uistate, [], owner)
+        else:
+            return _(
+                "This participation has changed or is unavailable. Refresh the record."
+            )
     except WindowActiveError:
         return _("Finish the open record editor before editing this participation.")
     section = editor.event_list
@@ -441,7 +448,9 @@ def event_label(text: str, heading: bool = False, selectable: bool = True) -> Gt
     return label
 
 
-def event_field(title: str, value: str, title_selectable: bool = False) -> Gtk.Box:
+def event_field(
+    title: str, value: str | None, title_selectable: bool = False
+) -> Gtk.Box:
     """Keep each field labelled and readable at narrow inspector widths."""
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
     label = event_label(title, selectable=title_selectable)

@@ -31,7 +31,7 @@ from this class.
 #
 # -------------------------------------------------------------------------
 import logging
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from typing import TYPE_CHECKING, Any
 
 # -------------------------------------------------------------------------
@@ -50,6 +50,7 @@ from .undoredo import DbUndo
 if TYPE_CHECKING:
     from ..lib import Citation, Event, Family, Person, Place, Source
     from ..types import (
+        AnyHandle,
         CitationHandle,
         DNAMatchHandle,
         DNATestHandle,
@@ -119,7 +120,9 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def find_backlink_handles(self, handle, include_classes=None):
+    def find_backlink_handles(
+        self, handle: "AnyHandle", include_classes: Iterable[str] | None = None
+    ) -> Iterator[tuple[str, "AnyHandle"]]:
         """
         Find all objects that hold a reference to the object handle.
 
@@ -667,7 +670,7 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def get_source_from_handle(self, handle):
+    def get_source_from_handle(self, handle: "SourceHandle") -> "Source | None":
         """
         Return a Source in the database from the passed handle.
 
@@ -1662,7 +1665,7 @@ class DbReadBase:
         """
         raise NotImplementedError
 
-    def get_dbname(self):
+    def get_dbname(self) -> str | None:
         """
         A name for this database on this computer.
         """

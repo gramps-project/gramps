@@ -959,13 +959,12 @@ class NameDisplay:
         num = self._is_format_valid(name.display_as)
         return self.name_formats[num][_F_FN](name)
 
-    def raw_display_name(self, raw_data):
+    def raw_display_name(self, raw_data: dict[str, Any]) -> str:
         """
         Return a text string representing the :class:`~.name.Name` instance
         in a manner that should be used for normal displaying.
 
-        :param name: raw unserialized data of name that is to be displayed.
-        :type name: tuple
+        :param raw_data: Unserialised fields of the name to display.
         :returns: Returns the :class:`~.name.Name` string representation
         :rtype: str
         """

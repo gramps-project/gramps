@@ -974,7 +974,7 @@ class PersonWorkspaceView(NavigationView):
             message = _(
                 "This attachment has changed or is unavailable. Refresh the workspace."
             )
-        if message:
+        if message or person is None:
             WarningDialog(_("Media attachment"), message, parent=self.uistate.window)
             return
         try:
@@ -1055,7 +1055,7 @@ class PersonWorkspaceView(NavigationView):
             message = _(
                 "This detail has changed or is unavailable. Refresh the workspace."
             )
-        if message:
+        if message or person is None:
             WarningDialog(_("Person details"), message, parent=self.uistate.window)
             return
         try:

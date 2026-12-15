@@ -67,7 +67,7 @@ class Note(BasicPrimaryObject):
 
     FLOWED, FORMATTED = list(range(2))
 
-    def __init__(self, text=""):
+    def __init__(self, text: str = "") -> None:
         """Create a new Note object, initializing from the passed string."""
         BasicPrimaryObject.__init__(self)
         self.text = StyledText(text)
@@ -256,7 +256,7 @@ class Note(BasicPrimaryObject):
         self._merge_privacy(acquisition)
         self._merge_tag_list(acquisition)
 
-    def set(self, text):
+    def set(self, text: str) -> None:
         """Set the text associated with the note to the passed string.
 
         :param text: The *clear* text defining the note contents.
@@ -293,7 +293,7 @@ class Note(BasicPrimaryObject):
         """
         self.text = text
 
-    def get_styledtext(self):
+    def get_styledtext(self) -> StyledText:
         """Return the text string associated with the note.
 
         :returns: The *formatted* text of the note contents.
@@ -317,7 +317,7 @@ class Note(BasicPrimaryObject):
         """
         self.format = note_format
 
-    def get_format(self):
+    def get_format(self) -> int:
         """Return the format of the note.
 
         The value can either indicate Flowed or Preformatted.
@@ -327,15 +327,14 @@ class Note(BasicPrimaryObject):
         """
         return self.format
 
-    def set_type(self, the_type):
+    def set_type(self, the_type: NoteType | str | int | tuple[int, str]) -> None:
         """Set descriptive type of the Note.
 
         :param the_type: descriptive type of the Note
-        :type the_type: str
         """
         self.type.set(the_type)
 
-    def get_type(self):
+    def get_type(self) -> NoteType:
         """Get descriptive type of the Note.
 
         :returns: the descriptive type of the Note

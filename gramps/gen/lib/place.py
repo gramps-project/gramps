@@ -342,7 +342,7 @@ class Place(CitationBase, NoteBase, MediaBase, UrlBase, PrimaryObject):
         """
         self.title = title
 
-    def get_title(self):
+    def get_title(self) -> str:
         """
         Return the descriptive title of the Place object.
 

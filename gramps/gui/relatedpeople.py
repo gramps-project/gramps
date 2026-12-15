@@ -138,7 +138,7 @@ class RelatedPeopleScan:
             parent_names = []
             if main_family:
                 family = self.family(main_family)
-                family_id = family.get_gramps_id()
+                family_id = family.get_gramps_id() or ""
                 yield "work", None
                 for parent in (family.get_father_handle(), family.get_mother_handle()):
                     if parent:

@@ -269,6 +269,42 @@ class SourceMediaRepairTest(unittest.TestCase):
         transaction.db.commit_person.assert_not_called()
         self.assertEqual(repair.duplicate_links, [])
 
+    def test_media_check_rejects_incomplete_source_before_conversion(self) -> None:
+        """A hidden source or malformed link must not yield a partial conversion."""
+        from gramps.gen.errors import HandleError
+        from gramps.gen.lib import Citation, Date, MediaRef, Source
+        from gramps.plugins.tool.check import CheckIntegrity
+
+        transaction = Mock()
+        database = transaction.db
+        database.get_source_handles.return_value = ["fictional"]
+        repair = CheckIntegrity(Mock(), None, transaction, Mock())
+        database.get_source_from_handle.return_value = None
+        with self.assertRaises(HandleError):
+            repair.check_media_sourceref()
+        source = Source()
+        database.get_source_from_handle.return_value = source
+        notes: list[str] = []
+        legacy = (
+            Date(1900).serialize(),
+            True,
+            notes,
+            Citation.CONF_HIGH,
+            "source",
+            "12",
+        )
+        for link in (legacy, ("incomplete",)):
+            media = MediaRef()
+            media.unserialize((False, [link], [], [], None, None))
+            source.add_media_reference(media)
+        before = source.serialize()
+        with self.assertRaises(HandleError):
+            repair.check_media_sourceref()
+        database.add_citation.assert_not_called()
+        database.commit_source.assert_not_called()
+        self.assertEqual(source.serialize(), before)
+        self.assertFalse(repair.replaced_sourceref)
+
     def test_mixed_legacy_and_converted_references(self) -> None:
         """Repair legacy media references once and preserve short citation handles."""
         from gramps.gen.lib import Citation, Date, MediaRef, Source

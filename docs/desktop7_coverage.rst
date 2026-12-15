@@ -65,7 +65,11 @@ Workflow contracts
    first launch separately, including failure to save initial settings.
 2. **Research desk.** ``research_test`` and ``researchplan_test`` distinguish
    gaps in recorded evidence from identity conclusions and limit what leaves
-   the local workspace in a shareable summary.
+   the local workspace in a shareable brief. ``recordworkspace_test`` covers
+   the local scan limit, optional whole-tree scan, exact ranking, incomplete
+   results, cursor cancellation, revised briefs and late chooser responses.
+   File cases cover interrupted writes, competing changes, hard links and
+   refusal to write inside the current tree. The worklist is not redacted.
 3. **People and record lists.** ``sidebarfilter_test`` covers the eleven native
    sidebar forms, including reset labelling, wrapping status text and restoring
    unfinished input without applying a filter. ``workspace_test`` covers saved

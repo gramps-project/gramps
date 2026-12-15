@@ -62,4 +62,4 @@ class ProbablyAlive(Rule):
             self.current_date = None
 
     def apply_to_one(self, db, person: Person) -> bool:
-        return probably_alive(person, db, self.current_date)
+        return bool(probably_alive(person, db, self.current_date))

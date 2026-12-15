@@ -346,7 +346,7 @@ def place_pages(
     details.pack_start(
         place_fields(
             [
-                (_("Record ID"), record.get_gramps_id()),
+                (_("Record ID"), record.get_gramps_id() or ""),
                 (_("Title"), record.get_title()),
                 (_("Type"), str(record.get_type())),
                 (_("Code"), record.get_code()),

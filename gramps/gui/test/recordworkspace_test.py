@@ -53,6 +53,7 @@ from gramps.gen.types import (
     SourceHandle,
 )
 from gramps.gen.utils.research import CitationTarget, attach_citation_to_people
+from gramps.gen.utils.researchplan import Coverage
 from gramps.gui.recordworkspace import (
     RECORD_VIEWS,
     RecordInspector,
@@ -70,6 +71,7 @@ from gramps.gui.recordworkspace import (
     search_records,
 )
 from gramps.plugins.db.dbapi.sqlite import SQLite
+from gramps.plugins.gramplet.notes import Notes
 from gramps.plugins.view.evidenceworkspace import EvidenceWorkspaceView
 from gramps.gui.widgets.grampletbar import GrampletBar
 from gramps.gui.uimanager import UIManager
@@ -2155,6 +2157,36 @@ class RecordWorkspaceTest(unittest.TestCase):
         preview.cb_scale(None, None)
         self.assertLessEqual(preview.rendered_size[0], 400)
         self.assertEqual(path.read_bytes(), original_bytes)
+
+    def test_preview_decode_and_scale_failures_are_recoverable(self) -> None:
+        """Never replace good pixels or advertise an unsuccessful zoom as rendered."""
+        path = Path(self.directory.name) / "fictional.png"
+        path.write_bytes(b"fixture")
+        with patch("gramps.gui.recordworkspace.GdkPixbuf") as decoder:
+            load = decoder.Pixbuf.new_from_file
+            load.return_value = None
+            unavailable = OriginalImagePreview(str(path), "image/png")
+            self.widgets.append(unavailable)
+            self.assertIsNone(unavailable.original)
+            self.assertFalse(unavailable.zoom_in.get_sensitive())
+            pixels = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, True, 8, 8, 8)
+            original = Mock()
+            original.get_width.return_value = original.get_height.return_value = 40
+            original.scale_simple.return_value = pixels
+            loaded = Mock()
+            loaded.apply_embedded_orientation.return_value = original
+            load.return_value = loaded
+            preview = OriginalImagePreview(str(path), "image/png")
+            self.widgets.append(preview)
+            previous = preview.rendered_size
+            original.scale_simple.return_value = None
+            preview.cb_scale(preview.zoom_in, 1.5)
+            self.assertEqual(preview.rendered_size, previous)
+            self.assertIs(preview.image.get_pixbuf(), pixels)
+            self.assertIn("unavailable", preview.status.get_text())
+            original.scale_simple.return_value = pixels
+            preview.render()
+            self.assertEqual(preview.rendered_size, (60, 60))
 
     def test_original_preview_handles_missing_remote_and_non_image_files(self) -> None:
         """Unavailable and unsupported originals keep a safe native-open fallback."""
@@ -4322,6 +4354,143 @@ class RecordWorkspaceTest(unittest.TestCase):
             self.database.get_person_from_handle(person.handle).serialize(), before
         )
 
+    def test_coverage_can_reach_late_gaps_without_hiding_partial_results(self) -> None:
+        """Default scope, exact ranking and unreadable rows remain visible in the summary."""
+        desk = ResearchDesk(self.manager)
+        self.widgets.append(desk)
+        assert desk.coverage_all is not None and desk.coverage_button is not None
+        assert desk.coverage_export is not None and desk.coverage_status is not None
+        handle = self.objects["Person"].handle
+        rows = [(handle, Coverage(1, 1))] * 2000 + [
+            (handle, Coverage(201, 200)),
+            (handle, None),
+        ]
+        with patch(
+            "gramps.gui.recordworkspace.iter_person_coverage",
+            side_effect=lambda database: (item for item in rows),
+        ):
+            desk.coverage_button.clicked()
+            while desk.coverage_idle:
+                GLib.MainContext.default().iteration(True)
+            self.assertTrue(desk.coverage_limited)
+            self.assertIn("limit", desk.coverage_status.get_text())
+            self.assertFalse(desk.coverage_export.get_sensitive())
+            desk.coverage_all.set_active(True)
+            desk.coverage_button.clicked()
+            while desk.coverage_idle:
+                GLib.MainContext.default().iteration(True)
+            self.assertFalse(desk.coverage_limited)
+            self.assertEqual(desk.coverage_scanned, 2002)
+            self.assertEqual(desk.coverage_unavailable, 1)
+            self.assertEqual(desk.coverage_gaps, 1)
+            self.assertIn("Incomplete", desk.coverage_status.get_text())
+            self.assertIn("200 of 201", "\n".join(desk.coverage_summary_lines))
+            self.assertTrue(desk.coverage_export.get_sensitive())
+        desk.cb_records_changed()
+        self.assertFalse(desk.coverage_export.get_sensitive())
+        self.assertFalse(desk.coverage_summary_lines)
+
+    def test_coverage_ranks_exact_fractions_and_closes_cancelled_cursor(self) -> None:
+        """No bulk preload; a cancelled scan releases the underlying reader."""
+        desk = ResearchDesk(self.manager)
+        self.widgets.append(desk)
+        assert desk.coverage_button is not None and desk.coverage_cancel is not None
+        self.assertIsNotNone(desk.coverage_all)
+        handle = self.objects["Person"].handle
+        rows = [(handle, Coverage(1000, 999))] * 9 + [(handle, Coverage(201, 200))]
+        with patch(
+            "gramps.gui.recordworkspace.iter_person_coverage",
+            return_value=(item for item in rows),
+        ):
+            desk.coverage_button.clicked()
+            while desk.coverage_idle:
+                GLib.MainContext.default().iteration(True)
+        self.assertEqual(len(desk.coverage_results), 8)
+        self.assertEqual(desk.coverage_results[0][-1], Coverage(201, 200))
+        self.assertEqual(desk.coverage_gaps, 10)
+        with (
+            patch.object(self.database, "_iter_raw_person_data") as people,
+            patch.object(self.database, "_iter_raw_event_data") as events,
+            patch.object(self.database, "_iter_raw_family_data") as families,
+        ):
+            people.return_value.__iter__.return_value = iter([(handle, {})])
+            desk.coverage_button.clicked()
+            people.assert_not_called()
+            assert desk.coverage_handles is not None
+            next(desk.coverage_handles)
+            desk.coverage_cancel.clicked()
+            people.return_value.close.assert_called_once()
+            events.assert_not_called()
+            families.assert_not_called()
+        self.assertIsNone(desk.coverage_handles)
+        self.assertFalse(desk.coverage_results)
+
+    def test_coverage_save_requires_the_original_scan(self) -> None:
+        """A pending chooser cannot write a refreshed or closed tree's details."""
+        desk = ResearchDesk(self.manager)
+        self.widgets.append(desk)
+        assert desk.coverage_button is not None and desk.coverage_export is not None
+        desk.coverage_button.clicked()
+        while desk.coverage_idle:
+            GLib.MainContext.default().iteration(True)
+        with (
+            TemporaryDirectory() as folder,
+            patch("gramps.gui.researchassistant.Gtk.FileChooserDialog") as factory,
+        ):
+            destination = Path(folder) / "coverage.txt"
+            chooser = factory.return_value
+            chooser.get_filename.return_value = str(destination)
+            desk.coverage_export.clicked()
+            response = next(
+                call.args[1]
+                for call in chooser.connect.call_args_list
+                if call.args[0] == "response"
+            )
+            desk.coverage_button.clicked()
+            while desk.coverage_idle:
+                GLib.MainContext.default().iteration(True)
+            response(chooser, Gtk.ResponseType.ACCEPT)
+            self.assertFalse(destination.exists())
+            chooser.connect.reset_mock()
+            desk.coverage_export.clicked()
+            response = next(
+                call.args[1]
+                for call in chooser.connect.call_args_list
+                if call.args[0] == "response"
+            )
+            response(chooser, Gtk.ResponseType.ACCEPT)
+            self.assertEqual(
+                destination.read_text(encoding="utf-8"),
+                "\n".join(desk.coverage_summary_lines) + "\n",
+            )
+
+    def test_stale_brief_cannot_copy_search_or_create_note(self) -> None:
+        """A changed tree retires the displayed brief and its earlier search terms."""
+        person = self.objects["Person"]
+        assistant = ResearchAssistant(
+            self.manager, self.database, person.handle, "Fictional", Mock()
+        )
+        self.widgets.append(assistant)
+        assistant.cb_build(assistant.build_button)
+        assert assistant.plan is not None
+        task = next(task for task in assistant.plan.tasks if task.searches)
+        assistant.cb_brief(assistant.brief_button)
+        assert assistant._brief_dialog is not None
+        with DbTxn("Fictional privacy change", self.database) as txn:
+            person.set_privacy(True)
+            self.database.commit_person(person, txn)
+        with (
+            patch("gramps.gui.researchassistant.Gtk.Clipboard") as clipboard,
+            patch("gramps.gui.researchassistant.EditNote") as editor,
+        ):
+            assistant.cb_copy_search(assistant.build_button, task)
+            assistant.cb_create_question(assistant.build_button, task)
+            assistant._brief_dialog.response(Gtk.ResponseType.APPLY)
+            clipboard.get.assert_not_called()
+            editor.assert_not_called()
+        self.assertIsNone(assistant._brief_dialog)
+        self.assertIn("again", assistant.status.get_text())
+
     def test_research_question_cancel_and_tree_close(self) -> None:
         """Native research questions use To Do notes and tree titles clear on close."""
         desk = ResearchDesk(self.manager)
@@ -4892,6 +5061,9 @@ class RecordWorkspaceTest(unittest.TestCase):
             self.assertIs(self.window.get_focus(), other)
 
             switched_directory = TemporaryDirectory()
+            (Path(switched_directory.name) / "name.txt").write_text(
+                "Fictional switched tree", encoding="utf-8"
+            )
             switched_database = SQLite()
             switched_database.load(switched_directory.name)
             self.manager.dbstate.db = switched_database
@@ -5108,6 +5280,32 @@ class RecordWorkspaceTest(unittest.TestCase):
             self.assertEqual(desk.search_query.get_text(), "Fictional")
             self.assertIs(definitions.filter_namespaces["Person"][0], definition)
             self.manager.dbstate.db = self.database
+
+    def test_notes_gramplet_retains_detached_styled_note(self) -> None:
+        """Copied gramplet previews keep formatting, privacy and type independently."""
+        note = self.objects["Note"]
+        note.set_styledtext(
+            lib.StyledText(
+                "Fictional",
+                [lib.StyledTextTag(lib.StyledTextTagType.BOLD, True, [(0, 9)])],
+            )
+        )
+        note.set_privacy(True)
+        note.set_format(lib.Note.FORMATTED)
+        note.set_type(lib.NoteType.TODO)
+        snapshot = deepcopy(note.serialize())
+        owner = {
+            "kind": "Person",
+            "handle": self.objects["Person"].handle,
+            "label": "Fictional",
+        }
+        gramplet = Mock(root_kind="Person", db=self.database)
+        run: dict[str, Any] = {"ordered": []}
+        Notes.append_note(gramplet, run, note, note.handle, owner, 0, (note.handle,))
+        copied = run["ordered"][0]["note"]
+        note.set("Changed independently")
+        self.assertEqual(copied.serialize(), snapshot)
+        self.assertTrue(copied.get_styledtext().get_tags())
 
     def test_note_preview_preserves_styles_and_cannot_edit(self) -> None:
         """Rendering formatted notes leaves the original native note unchanged."""
@@ -5423,6 +5621,9 @@ class ResearchAssistantAndCoverageTest(unittest.TestCase):
     def test_assistant_dialogs_and_coverage_worklist_actions(self) -> None:
         """Dialogs bind mnemonic labels/cursor; worklist supports cancel and plan."""
         with TemporaryDirectory() as tmpdir:
+            (Path(tmpdir) / "name.txt").write_text(
+                "Fictional desk tree", encoding="utf-8"
+            )
             database = SQLite()
             database.load(tmpdir)
             try:
