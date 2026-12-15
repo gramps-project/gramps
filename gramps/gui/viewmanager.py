@@ -1466,19 +1466,24 @@ class ViewManager(CLIManager):
             self.active_page = self.pages[0]
         self.__connect_active_page(page_num)
         self.active_page.set_active()
-        while Gtk.events_pending():
-            Gtk.main_iteration()
+        target = self.active_page
+        deadline = time.monotonic() + 0.016
+        while time.monotonic() < deadline and Gtk.events_pending():
+            Gtk.main_iteration_do(False)
 
         # bug 12048 this avoids crash if part of toolbar in view is not shown
         # because of a small screen when changing views.  Part of the Gtk code
         # was deleting a toolbar object too soon; and another part of Gtk still
         # had a reference.
-        def page_changer(self):
+        def cb_page_changed() -> bool:
+            """Do not rebuild a new view's toolbar on behalf of a retired page."""
+            if self.active_page is not target:
+                return False
             self.uimanager.update_menu()
-            self.active_page.change_page()
+            target.change_page()
             return False
 
-        GLib.idle_add(page_changer, self, priority=GLib.PRIORITY_DEFAULT_IDLE - 10)
+        GLib.idle_add(cb_page_changed, priority=GLib.PRIORITY_DEFAULT_IDLE - 10)
 
     def __delete_pages(self):
         """

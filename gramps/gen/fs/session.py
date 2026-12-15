@@ -1978,7 +1978,8 @@ def cb_authentication_settings_changed(*args: Any) -> None:
             release_session(session)
 
 
-def get_active_session():
+def get_active_session() -> Session | None:
+    """Return the current session without creating a new connection."""
     return (
         GLOBAL_SESSION
         or SESSION

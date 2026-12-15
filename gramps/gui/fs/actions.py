@@ -959,7 +959,7 @@ def find_profile_for_review(
     from gramps.gui.fs.session import get_active_session
 
     database = dbstate.db
-    if database.readonly or not database.has_person_handle(handle):
+    if session is None or database.readonly or not database.has_person_handle(handle):
         return
     epoch = session.authorization_epoch
     try:
@@ -974,6 +974,7 @@ def find_profile_for_review(
         return (
             dbstate.db is database
             and get_active_session() is session
+            and session is not None
             and session.logged
             and session.authorization_epoch == epoch
             and lifecycle.generation == generation

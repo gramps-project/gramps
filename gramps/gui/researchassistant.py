@@ -60,6 +60,7 @@ from gramps.gen.utils.researchplan import (
     render_research_brief,
 )
 from gramps.gui.editors import EditNote
+from gramps.gui.workspace import workspace_status
 
 _ = glocale.translation.gettext
 LOG = logging.getLogger(__name__)
@@ -69,6 +70,8 @@ def _label(text: str, style: str | None = None) -> Gtk.Label:
     """Create a wrapping, selectable native label."""
     label = Gtk.Label(label=text, xalign=0)
     label.set_line_wrap(True)
+    label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+    label.set_max_width_chars(52)
     label.set_selectable(True)
     if style:
         label.get_style_context().add_class(style)
@@ -120,9 +123,7 @@ class ResearchAssistant(Gtk.Frame):
         content.pack_start(
             _label(
                 _(
-                    "Local suggestions from what is recorded in this tree. "
-                    "They are leads to investigate in original records — "
-                    "not identity decisions, and nothing is sent anywhere."
+                    "Build a plan from this tree without sending data. Check each lead against original records before deciding identity."
                 ),
                 "dim-label",
             ),
@@ -142,6 +143,7 @@ class ResearchAssistant(Gtk.Frame):
         build_label.set_ellipsize(Pango.EllipsizeMode.END)
         build_label.set_max_width_chars(38)
         self.build_button = Gtk.Button()
+        self.build_button.get_style_context().add_class("suggested-action")
         self.build_button.add(build_label)
         self.build_button.get_accessible().set_name(build_text)
         self.build_button.set_tooltip_text(
@@ -168,6 +170,7 @@ class ResearchAssistant(Gtk.Frame):
         controls.add(log_button)
         content.pack_start(controls, False, False, 0)
         self.status = _label("")
+        workspace_status(self.status)
         content.pack_start(self.status, False, False, 0)
         self.results = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         content.pack_start(self.results, False, False, 0)
@@ -175,6 +178,8 @@ class ResearchAssistant(Gtk.Frame):
         # The frame opts out of ancestor show_all so the enabled setting
         # wins; its own children must therefore be shown explicitly.
         content.show_all()
+        self.brief_button.get_parent().hide()
+        self.results.hide()
         self.set_visible(bool(config.get("research-assistant.enabled")))
 
     def _current(self) -> bool:
@@ -280,6 +285,7 @@ class ResearchAssistant(Gtk.Frame):
                 0,
             )
         self.brief_button.set_sensitive(True)
+        self.brief_button.get_parent().show()
         self.results.show_all()
 
     def _task_card(self, task: ResearchTask) -> Gtk.Frame:

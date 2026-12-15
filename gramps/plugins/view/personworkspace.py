@@ -55,7 +55,7 @@ from gramps.gen.dbstate import DbState
 from gramps.gen.display.name import displayer as name_displayer
 from gramps.gen.display.place import displayer as place_displayer
 from gramps.gen.errors import HandleError, WindowActiveError
-from gramps.gen.lib import ChildRef, Date, Event, Family, Person, Surname
+from gramps.gen.lib import ChildRef, Event, Family, Person, Surname
 from gramps.gen.lib.baseobj import BaseObject
 from gramps.gen.lib.primaryobj import BasicPrimaryObject
 from gramps.gen.plug._pluginreg import PluginData
@@ -104,7 +104,7 @@ from gramps.gui.selectors import SelectorFactory
 from gramps.gui.views.bookmarks import PersonBookmarks
 from gramps.gui.views.navigationview import NavigationView
 from gramps.gui.views.pageview import scroll_position, restore_scroll_position
-from gramps.gui.workspace import workspace_icon
+from gramps.gui.workspace import cb_workspace_pair, workspace_icon, workspace_label
 from gramps.gen.utils.researchplan import build_research_plan
 from gramps.gui.researchassistant import ResearchAssistant
 
@@ -463,7 +463,7 @@ class PersonWorkspaceView(NavigationView):
         """Start with room for the person, retaining every saved Gramplet layout."""
         widget = super().build_interface()
         for bar in (self.sidebar, self.bottombar):
-            if bar.empty and not os.path.exists(bar.configfile):
+            if bar is not None and bar.empty and not os.path.exists(bar.configfile):
                 bar.hide()
         return widget
 
@@ -556,13 +556,24 @@ class PersonWorkspaceView(NavigationView):
     def render_person(self, person: Person, selected_tab: int) -> None:
         """Build the person summary and its record-backed sections."""
         assert self.content is not None
-        header = Gtk.Box(spacing=16)
+        header = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        header.connect("size-allocate", cb_workspace_pair, 740)
         header.get_style_context().add_class("gramps-person-identity")
+        profile = Gtk.Box(spacing=16)
+        header.pack_start(profile, True, True, 0)
         avatar = person_avatar(person, 76, self.dbstate.db)
         avatar.get_style_context().add_class("gramps-person-hero")
-        header.pack_start(avatar, False, False, 0)
-        identity = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        profile.pack_start(avatar, False, False, 0)
+        identity = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
         identity.set_valign(Gtk.Align.CENTER)
+        identity.pack_start(
+            workspace_label(
+                _("Person · %s") % person.get_gramps_id(), "gramps-eyebrow"
+            ),
+            False,
+            False,
+            0,
+        )
         identity.pack_start(
             self.text(name_displayer.display(person), "gramps-person-name"),
             False,
@@ -571,7 +582,6 @@ class PersonWorkspaceView(NavigationView):
         )
         details = [
             person_lifespan(self.dbstate.db, person, compact=True),
-            person.get_gramps_id(),
         ]
         metadata = Gtk.Box(spacing=10)
         metadata.pack_start(
@@ -586,15 +596,16 @@ class PersonWorkspaceView(NavigationView):
             lock.get_accessible().set_name(_("Private record"))
             metadata.pack_start(lock, False, False, 0)
         identity.pack_start(metadata, False, False, 0)
-        header.pack_start(identity, True, True, 0)
+        profile.pack_start(identity, True, True, 0)
         actions = Gtk.Box(spacing=8)
         actions.set_valign(Gtk.Align.CENTER)
         edit = self.editor_button(person, _("Edit full record"))
         edit.set_image(workspace_icon("document-edit-symbolic", 18))
         edit.set_always_show_image(True)
+        edit.get_style_context().add_class("suggested-action")
         actions.pack_start(edit, False, False, 0)
         actions.pack_start(
-            self.fact_actions(person.handle, _("Add fact"), True), False, False, 0
+            self.fact_actions(person.handle, _("Add fact"), False), False, False, 0
         )
         more = Gtk.MenuButton()
         more.add(
@@ -619,9 +630,10 @@ class PersonWorkspaceView(NavigationView):
         self.notebook.connect("switch-page", self.cb_section_changed)
         self.content.pack_start(self.notebook, True, True, 0)
 
-        overview = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        overview.pack_start(self.timeline(entries, person.handle), False, False, 0)
-        overview.pack_start(self.family_summary(person), False, False, 0)
+        overview = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        overview.connect("size-allocate", cb_workspace_pair, 860)
+        overview.pack_start(self.timeline(entries, person.handle), True, True, 0)
+        overview.pack_start(self.family_summary(person), False, True, 0)
         for label, body in (
             (_("Overview"), overview),
             (_("Facts"), self.facts(person, entries)),
@@ -1247,7 +1259,8 @@ class PersonWorkspaceView(NavigationView):
         columns = Gtk.FlowBox()
         columns.set_selection_mode(Gtk.SelectionMode.NONE)
         columns.set_min_children_per_line(1)
-        columns.set_max_children_per_line(3)
+        columns.set_max_children_per_line(1)
+        columns.set_row_spacing(12)
         columns.set_homogeneous(False)
         columns.set_column_spacing(12)
         for title, family_handles, relation in (
@@ -1261,7 +1274,7 @@ class PersonWorkspaceView(NavigationView):
             cards = Gtk.FlowBox()
             cards.set_selection_mode(Gtk.SelectionMode.NONE)
             cards.set_min_children_per_line(1)
-            cards.set_max_children_per_line(2)
+            cards.set_max_children_per_line(1)
             cards.set_column_spacing(6)
             cards.set_row_spacing(4)
             group.pack_start(cards, False, False, 0)
@@ -1331,17 +1344,28 @@ class PersonWorkspaceView(NavigationView):
         heading = box.get_children()[0]
         box.remove(heading)
         heading.destroy()
-        heading = Gtk.Box(spacing=4)
-        heading.pack_start(
-            self.text(_("Family"), "gramps-person-section"), False, False, 0
-        )
-        heading.pack_start(self.text(_("(close relatives)")), False, False, 0)
+        heading = self.text(_("Close family"), "gramps-person-section")
         titlebar = Gtk.Box(spacing=10)
         titlebar.pack_start(heading, True, True, 0)
-        titlebar.pack_end(details, False, False, 0)
+        tree = Gtk.Button(label=_("View tree"))
+        tree.connect("clicked", self.cb_open_tree, person.handle, self.dbstate.db)
+        titlebar.pack_end(tree, False, False, 0)
+        box.pack_end(details, False, False, 0)
         box.pack_start(titlebar, False, False, 0)
         box.reorder_child(titlebar, 0)
         return box
+
+    def cb_open_tree(
+        self, button: Gtk.Button, handle: PersonHandle, database: DbReadBase
+    ) -> None:
+        """Move from the profile to its branch through the native navigation history."""
+        if self.dbstate.db is database:
+            open_record(
+                self.uistate.viewmanager,
+                "Person",
+                handle,
+                preferred_view="familyworkspaceview",
+            )
 
     def cb_family_columns_allocated(
         self, columns: Gtk.FlowBox, _allocation: Any
@@ -1766,39 +1790,16 @@ class PersonWorkspaceView(NavigationView):
                         0,
                     )
             else:
-                date = date_displayer.display(event.get_date_object()) or _(
-                    "Date unknown"
-                )
-                year = event.get_date_object().get_year()
-                date_column.pack_start(
-                    self.text(str(year) if year else "—", "gramps-person-section"),
-                    False,
-                    False,
-                    0,
-                )
-                compact_date = date
                 recorded_date = event.get_date_object()
-                if (
-                    recorded_date.is_regular()
-                    and not recorded_date.get_slash()
-                    and recorded_date.get_new_year() == Date.NEWYEAR_JAN1
-                    and recorded_date.get_calendar() == Date.CAL_GREGORIAN
-                ):
-                    # Translators: reorder day and abbreviated month as needed.
-                    compact_date = _("%(day)d %(month)s") % {
-                        "day": recorded_date.get_day(),
-                        "month": date_displayer.format_short_month(
-                            recorded_date.get_month(), "", date_displayer.short_months
-                        ),
-                    }
-                date_column.pack_start(
-                    self.text(compact_date, "dim-label"), False, False, 0
-                )
+                date = date_displayer.display(recorded_date) or _("Date unknown")
+                date_label = self.text(date, "gramps-event-date")
+                date_label.set_max_width_chars(14)
+                date_column.pack_start(date_label, False, False, 0)
                 heading = self.editor_button(event, str(event.get_type()))
                 heading.get_style_context().add_class("gramps-timeline-title")
                 heading_row = Gtk.Box(spacing=12)
                 heading_row.pack_start(heading, False, False, 0)
-                if event.get_date_object().is_regular():
+                if recorded_date.is_regular():
                     precision = self.text(_("Exact"), "gramps-date-precision")
                     precision.set_tooltip_text(
                         _(
@@ -1892,9 +1893,9 @@ class PersonWorkspaceView(NavigationView):
                 heading_row.pack_end(more, False, False, 0)
                 body.pack_start(heading_row, False, False, 0)
                 place = place_displayer.display_event(self.dbstate.db, event)
-                body.pack_start(
-                    self.text(" · ".join(filter(None, (date, place)))), False, False, 0
-                )
+                if place:
+                    body.pack_start(self.text(place), False, False, 0)
+                heading.get_accessible().set_description(date)
                 if event.get_type().is_marriage() and person_handle:
                     person = read_record(self.dbstate.db, "Person", person_handle)
                     for family_handle in (

@@ -553,36 +553,6 @@ if available:
         navtypes=["Media"],
         help_url=GRAMPLET_HELP,
     )
-else:
-    from gramps.gen.config import config
-
-    if not config.get("interface.ignore-gexiv2"):
-        from gramps.gen.constfunc import has_display
-
-        if has_display():
-            from gramps.gui.dialog import MessageHideDialog
-            from gramps.gen.const import URL_WIKISTRING
-
-            gexiv2_dict = {
-                "gramps_wiki_build_gexiv2_url": URL_WIKISTRING
-                + "GEPS_029:_GTK3-GObject_introspection"
-                "_Conversion#GExiv2_for_Image_metadata"
-            }
-            title = _("GExiv2 module not loaded.")
-            message = _(
-                "Image metadata functionality will not be available.\n"
-                "To build it for Gramps see "
-                "%(gramps_wiki_build_gexiv2_url)s" % gexiv2_dict
-            )
-            # Only show this warning when a real GUI window is available to
-            # parent it. Plugin registration also runs headlessly (CLI
-            # commands, scripts, tests) with uistate=None; attempting a
-            # parentless modal dialog there blocks forever waiting for a
-            # click that never comes instead of just skipping the notice.
-            if uistate:
-                MessageHideDialog(
-                    title, message, "interface.ignore-gexiv2", parent=uistate.window
-                )
 
 register(
     GRAMPLET,

@@ -42,7 +42,7 @@ from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
 from ..managedwindow import ManagedWindow
-from ..workspace import SectionNotebook
+from ..workspace import SectionNotebook, workspace_icon, workspace_label
 from gramps.gen.datehandler import displayer, parser
 from gramps.gen.display.name import displayer as name_displayer
 from gramps.gen.config import config
@@ -101,6 +101,10 @@ class EditPrimary(ManagedWindow, DbGUIElement, metaclass=abc.ABCMeta):
         self._create_tabbed_pages()
         self._setup_fields()
         self._connect_signals()
+        if config.get("interface.modern-workspace") and isinstance(
+            self.window, Gtk.Dialog
+        ):
+            self.build_editor_header()
         # if the database is changed, all info shown is invalid and the window
         # should close
         self.dbstate_connect_key = self.dbstate.connect(
@@ -108,6 +112,38 @@ class EditPrimary(ManagedWindow, DbGUIElement, metaclass=abc.ABCMeta):
         )
         self.show()
         self._post_init()
+
+    def build_editor_header(self) -> None:
+        """Identify the captured tree and record without duplicating editable fields."""
+        content = self.window.get_content_area()
+        self.window.get_style_context().add_class("gramps-record-editor")
+        heading = Gtk.Box(spacing=12)
+        heading.get_style_context().add_class("gramps-library-title")
+        heading.pack_start(
+            workspace_icon("document-edit-symbolic", 24), False, False, 0
+        )
+        heading.pack_start(
+            workspace_label(self.db.get_dbname(), "gramps-card-title"), True, True, 0
+        )
+        if self.db.readonly:
+            status = _("Read-only")
+        elif self.original is None:
+            status = _("New record")
+        else:
+            status = _("Editing record")
+        identifier = (
+            self.original.get_gramps_id() if self.original is not None else None
+        )
+        heading.pack_end(
+            workspace_label(
+                " · ".join(filter(None, (status, identifier))), "gramps-eyebrow"
+            ),
+            False,
+            False,
+            0,
+        )
+        content.pack_start(heading, False, False, 0)
+        content.reorder_child(heading, 0)
 
     def _local_init(self):
         """
@@ -180,6 +216,8 @@ class EditPrimary(ManagedWindow, DbGUIElement, metaclass=abc.ABCMeta):
 
     def define_ok_button(self, button, function):
         self.ok_button = button
+        if config.get("interface.modern-workspace"):
+            button.get_style_context().add_class("suggested-action")
         button.connect("clicked", function)
         button.set_sensitive(not self.db.readonly)
 

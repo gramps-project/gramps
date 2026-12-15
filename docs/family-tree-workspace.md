@@ -3,8 +3,13 @@
 Open **Family tree** and choose a starting person. The horizontal view puts
 parents to the right of the starting person and grandparents farther right.
 Partners occupy the starting generation and
-children the following generation. Change the layout to see ancestors above
-the starting person, open an ancestor fan, or read the relationships in a list.
+children the following generation. Choose ancestors left or right, above or
+below the starting person, open an ancestor fan, or read relationships in a list.
+**All ancestor levels** follows the recorded depth of this branch. The
+starting person and the saved Home Person need not be the same person.
+Search the displayed generations by name or ID. Press Enter again for the
+next match. Zoom in for additional card detail. A local review lead is not
+a provider match, and the lack of a badge does not mean no evidence exists.
 The list includes the recorded relationship types. Dashed parent links indicate
 a relationship other than recorded birth, including an unspecified relationship.
 

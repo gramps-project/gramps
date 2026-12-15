@@ -234,38 +234,51 @@ class MetadataView(Gtk.TreeView):
 
         self.model = ListModel(self, titles, list_mode="tree")
 
-    def display_exif_tags(self, image_path):
+    def display_exif_tags(self, image_path: str) -> bool:
         """
         Display the exif tags.
         """
         self.sections = {}
+        self.pixbuf = None
 
         # set fixed_height_mode to FALSE so thumbnails are not truncated.
         self.model.tree.set_fixed_height_mode(False)
         self.model.clear()
 
-        if not os.path.exists(image_path):
+        if not os.path.isfile(image_path):
             return False
 
         retval = False
-        with open(image_path, "rb") as fd:
-            try:
-                buf = fd.read()
-                metadata = GExiv2.Metadata()
-                metadata.open_buf(buf)
-                self.pixbuf = GdkPixbuf.Pixbuf.new_from_file(image_path)
-                get_human = metadata.get_tag_interpreted_string
-                available = set(self.__get_all_tags(metadata))
+        try:
+            metadata = GExiv2.Metadata()
+            metadata.open_path(image_path)
+            get_human = metadata.get_tag_interpreted_string
+            available = set(self.__get_all_tags(metadata))
+        except Exception:
+            _LOG.warning("Unable to read image metadata")
+            return False
 
-                for section, key, key2, func in TAGS:
-                    if key not in available:
-                        continue
+        for section, key, key2, func in TAGS:
+            if key not in available:
+                continue
+            try:
+                if key == "Xmp.mwg-rs.Regions/mwg-rs:RegionList[1]/mwg-rs:Name":
+                    self.pixbuf = GdkPixbuf.Pixbuf.new_from_file(image_path)
+                    self.__get_named_regions(metadata, available)
+                else:
 
                     if func is format_datetime:
-                        human_value = format_datetime(metadata[key])
+                        human_value = format_datetime(
+                            metadata.get_tag_string(key) or ""
+                        )
                     elif func is format_gps:
                         human_value = format_gps(
-                            metadata[key], metadata[key2] if key2 in available else None
+                            metadata.get_tag_string(key) or "",
+                            (
+                                metadata.get_tag_string(key2)
+                                if key2 in available
+                                else None
+                            ),
                         )
                     else:
                         human_value = get_human(key)
@@ -275,22 +288,16 @@ class MetadataView(Gtk.TreeView):
                     if human_value is None:
                         human_value = ""
 
-                    # If first named region is found - find all named regions
-                    if key == "Xmp.mwg-rs.Regions/mwg-rs:RegionList[1]/mwg-rs:Name":
-                        self.__get_named_regions(metadata)
-                        continue
-
                     label = metadata.get_tag_label(key)
                     namespace = self.__get_tag_namespace(key)
 
                     node = self.__add_section(section)
                     self.model.add([namespace, label, None, human_value], node=node)
 
-                    retval = self.model.count > 0
-                self.model.tree.expand_all()
+                retval = self.model.count > 0
             except Exception:
-                _LOG.warning("Unable to display image metadata")
-
+                _LOG.warning("Unable to display metadata field %s", key)
+        self.model.tree.expand_all()
         return retval
 
     def __add_section(self, section):
@@ -304,24 +311,20 @@ class MetadataView(Gtk.TreeView):
             node = self.sections[section]
         return node
 
-    def get_has_data(self, image_path):
+    def get_has_data(self, image_path: str) -> bool:
         """
         Return True if the gramplet has data, else return False.
         """
-        if not os.path.exists(image_path):
+        if not os.path.isfile(image_path):
             return False
-        with open(image_path, "rb") as fd:
-            retval = False
-            try:
-                buf = fd.read()
-                metadata = GExiv2.Metadata()
-                metadata.open_buf(buf)
-                available = set(self.__get_all_tags(metadata))
-                retval = any(key in available for _, key, _, _ in TAGS)
-            except Exception:
-                _LOG.warning("Unable to read image metadata")
-
-        return retval
+        try:
+            metadata = GExiv2.Metadata()
+            metadata.open_path(image_path)
+            available = set(self.__get_all_tags(metadata))
+            return any(key in available for _, key, _, _ in TAGS)
+        except Exception:
+            _LOG.warning("Unable to read image metadata")
+            return False
 
     def __get_all_tags(self, metadata):
         """
@@ -335,7 +338,9 @@ class MetadataView(Gtk.TreeView):
 
         return tag_list
 
-    def __get_named_regions(self, metadata):
+    def __get_named_regions(
+        self, metadata: GExiv2.Metadata, available: set[str]
+    ) -> None:
         """
         Retrieve all XMP named regions in an image and populate the treeview row.
         """
@@ -347,51 +352,39 @@ class MetadataView(Gtk.TreeView):
         region_w = region_tag + "mwg-rs:Area/stArea:w"
         region_h = region_tag + "mwg-rs:Area/stArea:h"
 
+        if self.pixbuf is None:
+            return
         pixbuf_width = self.pixbuf.get_width()
         pixbuf_height = self.pixbuf.get_height()
 
-        i = 1
-        while True:
-            name = metadata.get(region_name % i)
-            region_name_display = region_name % i
-
-            if name is None:
+        for index in range(1, len(available) + 1):
+            if region_name % index not in available:
                 break
+            name = metadata.get_tag_string(region_name % index)
+            coordinates = [
+                field % index for field in (region_x, region_y, region_w, region_h)
+            ]
             try:
-                x = float(metadata.get(region_x % i)) * pixbuf_width
-                y = float(metadata.get(region_y % i)) * pixbuf_height
-                w = float(metadata.get(region_w % i)) * pixbuf_width
-                h = float(metadata.get(region_h % i)) * pixbuf_height
-            except ValueError:
-                x = pixbuf_width / 2
-                y = pixbuf_height / 2
-                w = pixbuf_width
-                h = pixbuf_height
+                if not available.issuperset(coordinates):
+                    raise ValueError("Incomplete image region")
+                centre_x, centre_y, width, height = (
+                    float(metadata.get_tag_string(field)) for field in coordinates
+                )
+                region = (
+                    max(0, int((centre_x - width / 2) * pixbuf_width)),
+                    max(0, int((centre_y - height / 2) * pixbuf_height)),
+                    min(pixbuf_width, int((centre_x + width / 2) * pixbuf_width)),
+                    min(pixbuf_height, int((centre_y + height / 2) * pixbuf_height)),
+                )
+                person_thumbnail = self.__get_thumbnail(region, THUMBNAIL_IMAGE_SIZE)
+            except (TypeError, ValueError, OverflowError):
+                person_thumbnail = None
 
-            # ensure region does not exceed bounds of image
-            region_p1 = x - (w / 2)
-            if region_p1 < 0:
-                region_p1 = 0
-            region_p2 = y - (h / 2)
-            if region_p2 < 0:
-                region_p2 = 0
-            region_p3 = x + (w / 2)
-            if region_p3 > pixbuf_width:
-                region_p3 = pixbuf_width
-            region_p4 = y + (h / 2)
-            if region_p4 > pixbuf_height:
-                region_p4 = pixbuf_height
-
-            region = (region_p1, region_p2, region_p3, region_p4)
-            person_thumbnail = self.__get_thumbnail(region, THUMBNAIL_IMAGE_SIZE)
-
-            label = metadata.get_tag_label(region_name % i)
-            namespace = self.__get_tag_namespace(region_name % i)
+            label = metadata.get_tag_label(region_name % index)
+            namespace = self.__get_tag_namespace(region_name % index)
 
             node = self.__add_section(PEOPLE)
             self.model.add([namespace, label, person_thumbnail, name], node=node)
-
-            i += 1
 
     def __get_thumbnail(self, region, thumbnail_size):
         """
@@ -401,14 +394,14 @@ class MetadataView(Gtk.TreeView):
         h = region[3] - region[1]
 
         if (
-            w <= self.pixbuf.get_width()
-            and h <= self.pixbuf.get_height()
+            0 < w <= self.pixbuf.get_width()
+            and 0 < h <= self.pixbuf.get_height()
             and self.pixbuf
         ):
             subpixbuf = self.pixbuf.new_subpixbuf(region[0], region[1], w, h)
             size = self.__resize_keep_aspect(w, h, *thumbnail_size)
             return subpixbuf.scale_simple(
-                size[0], size[1], GdkPixbuf.InterpType.BILINEAR
+                max(1, size[0]), max(1, size[1]), GdkPixbuf.InterpType.BILINEAR
             )
         else:
             return None

@@ -30,6 +30,7 @@
 # -------------------------------------------------------------------------
 import os
 import sys
+from typing import TYPE_CHECKING, Any
 
 # -------------------------------------------------------------------------
 #
@@ -59,6 +60,11 @@ from gramps.gen.const import ICON, SPLASH, GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
 from gramps.gen.config import config
+
+if TYPE_CHECKING:
+    from gramps.gen.dbstate import DbState
+    from gramps.gen.plug._export import ExportPlugin
+    from gramps.gui.displaystate import DisplayState
 from ...pluginmanager import GuiPluginManager
 from gramps.gen.utils.file import find_folder, get_new_filename
 from ...managedwindow import ManagedWindow
@@ -110,7 +116,7 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
         "prepare": "override",
     }
 
-    def __init__(self, dbstate, uistate):
+    def __init__(self, dbstate: "DbState", uistate: "DisplayState") -> None:
         """
         Set up the assistant, and build all the possible assistant pages.
 
@@ -122,9 +128,9 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
         self.uistate = uistate
 
         self.writestarted = False
-        self.confirm = None
+        self.confirm: Gtk.Label | None = None
         self.export_diagnostics: list[str] = []
-        self.exchange_exporter = None
+        self.exchange_exporter: ExportPlugin | None = None
         self.recovery_copy: SavedCopy | None = None
         self.recovery_error = ""
         self.modern = config.get("interface.modern-workspace")
@@ -161,7 +167,7 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
 
         pmgr = GuiPluginManager.get_instance()
         self.__exporters = pmgr.get_export_plugins()
-        self.map_exporters = {}
+        self.map_exporters: dict[int, ExportPlugin] = {}
 
         self.__previous_page = -1
 
@@ -180,7 +186,7 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
         # no progress page, looks ugly, and user needs to hit forward at end!
         self.create_page_summary()
 
-        self.option_box_instance = None
+        self.option_box_instance: Any = None
         # we need our own forward function as options page must not always be shown
         self.set_forward_page_func(self.forward_func, None)
 
@@ -596,7 +602,8 @@ class ExportAssistant(ManagedWindow, Gtk.Assistant):
         else:
             self.close()
 
-    def do_cancel(self):
+    def do_cancel(self) -> None:
+        """Close the assistant using the normal write and recovery safeguards."""
         self.do_close()
 
     def cb_restore_copy(self, button: Gtk.Button) -> None:

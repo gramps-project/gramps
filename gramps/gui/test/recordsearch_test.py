@@ -1575,6 +1575,26 @@ class CatalogueTest(unittest.TestCase):
                 )
                 self.assertLessEqual(view.get_preferred_width()[0], 320)
 
+    def test_service_browser_does_not_dispatch_or_leak_consent(self) -> None:
+        """Filter and select the same route with both native selectors offline."""
+        switch = Mock()
+        directory = ServiceDirectory(self.state, self.ui, switch)
+        self.addCleanup(directory.destroy)
+        directory.show_all()
+        with patch("gramps.gui.recordsearch.search_records") as request:
+            directory.browser.get_selection().select_path(1)
+            self.assertEqual(directory.choice.get_active(), 1)
+            directory.filter.set_text("WikiTree")
+            self.assertEqual(directory.choice.get_active_id(), "WikiTree")
+            directory.filter.set_text("no fictional provider")
+            self.assertFalse(directory.details.get_children())
+            directory.reset.clicked()
+            self.assertTrue(directory.choice.set_active_id("Geni"))
+            model, node = directory.browser.get_selection().get_selected()
+            self.assertEqual(model[node][0], "Geni")
+            request.assert_not_called()
+            switch.assert_not_called()
+
     def test_directory_tasks_match_offered_routes(self) -> None:
         """Find the same provider actions by task without opening an account."""
         switch = Mock()

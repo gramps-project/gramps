@@ -30,6 +30,7 @@ Group common stuff Gramps GUI elements must be able to do when tracking a DB:
 # Gramps modules
 #
 # -------------------------------------------------------------------------
+from gramps.gen.db import DbReadBase
 from gramps.gen.utils.callman import CallbackManager
 
 
@@ -90,7 +91,7 @@ class DbGUIElement:
         # set a new callback manager
         self.callman = CallbackManager(database)
 
-    def _change_db(self, database):
+    def _change_db(self, database: DbReadBase) -> None:
         """
         Change the database the GUI element works on to database.
         This removes all callbacks and all registered handles.

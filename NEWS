@@ -1,4 +1,19 @@
 Desktop edition 7.0.0 — development update, 15 December 2026
+* feat(setup): Compare Windows builds, check an open installation again
+  without restarting Setup and remember each mode's folder independently.
+* fix(charts): Show people without public IDs, keep timeline dates intact
+  and retain keyboard navigation in embedded settings searches.
+* feat(desktop): Redesign tree selection, the research desk, navigation,
+  record lists, person profiles and evidence review. Pin native views by ID,
+  switch between research and widgets, and jump to a live editor section.
+* feat(charts): Find people within the displayed branch by name or ID.
+  Inspect matches without moving the starting person or contacting a provider.
+* feat(connections): Browse matching services beside their available actions.
+  Keep account state separate from file routes and website links.
+* fix(media): Group file actions, surface missing metadata support in Media
+  rather than at startup, and read photo tags without Python mapping overrides.
+* fix(data): Keep the original tree bound to the resume action, show the
+  configured database backend at creation and reject expired account actions.
 * feat(connections): Search one Genealogy Online page by name using basic
   access. Alternatively, compare an authorised publication
   in memory, without sending a name or importing the tree. Save a private

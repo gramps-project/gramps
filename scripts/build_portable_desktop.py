@@ -356,6 +356,17 @@ def _stage_dependencies(runtime: Path, inputs: Path) -> None:
 def _copy_runtime(source: Path, runtime: Path, inputs: Path) -> None:
     """Refresh the frozen import archive and its unpacked packages together."""
     library = source / "lib"
+    for asset in (
+        "libexiv2-28.dll",
+        "libgexiv2-2.dll",
+        "girepository-1.0/GExiv2-0.10.typelib",
+    ):
+        dependency = library / asset
+        if not dependency.is_file() or not dependency.stat().st_size:
+            raise ValueError(
+                _("Windows build withheld: missing photo metadata component: %s")
+                % asset
+            )
     for required in (library, library / "library.zip", source / "etc"):
         if required.resolve(strict=True) != required.absolute():
             raise ValueError(_("Redirected runtime path: %s") % required)

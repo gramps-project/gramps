@@ -71,6 +71,7 @@ from gramps.gui.ddtargets import DdTargets
 from gramps.gui.dialog import ErrorDialog
 from gramps.gen.plug import CATEGORY_QR_MEDIA
 from gramps.gui.medialibrary import MediaLibrary
+from gramps.gui.pluginmanager import GuiPluginManager
 
 
 # -------------------------------------------------------------------------
@@ -162,9 +163,38 @@ class MediaView(ListView):
     def build_widget(self) -> Gtk.Widget:
         """Keep the full native list beside the modern media grid."""
         widget = super().build_widget()
+        if not self.metadata_available() and not config.get("interface.ignore-gexiv2"):
+            notice = Gtk.InfoBar()
+            notice.set_message_type(Gtk.MessageType.WARNING)
+            notice.set_show_close_button(True)
+            message = Gtk.Label(
+                label=_(
+                    "Photo metadata is unavailable. This installation needs GExiv2 "
+                    "and the Image Metadata widget. You can still view and link media."
+                ),
+                xalign=0,
+            )
+            message.set_line_wrap(True)
+            message.set_max_width_chars(60)
+            notice.get_content_area().pack_start(message, True, True, 0)
+            notice.add_button(_("Do not show again"), Gtk.ResponseType.ACCEPT)
+            notice.connect("response", self.cb_metadata_notice)
+            self.vbox.pack_start(notice, False, False, 0)
+            self.vbox.reorder_child(notice, 0)
         self.media_library = MediaLibrary(self)
         self.vbox.pack_start(self.media_library, True, True, 0)
         return widget
+
+    @staticmethod
+    def metadata_available() -> bool:
+        """Use the registration result rather than probing optional libraries twice."""
+        return GuiPluginManager.get_instance().get_plugin("Metadata Viewer") is not None
+
+    def cb_metadata_notice(self, notice: Gtk.InfoBar, response: int) -> None:
+        """Only remember an explicit request to suppress future notices."""
+        if response == Gtk.ResponseType.ACCEPT:
+            config.set("interface.ignore-gexiv2", True)
+        notice.destroy()
 
     def capture_task_state(self) -> dict[str, Any]:
         """Preserve the shared list state and each task's media representation."""
@@ -595,7 +625,7 @@ class MediaView(ListView):
                 "Media Citations",
                 "Media Notes",
                 "Media Attributes",
-                "Metadata Viewer",
+                *(("Metadata Viewer",) if self.metadata_available() else ()),
                 "Media Backlinks",
             ),
         )

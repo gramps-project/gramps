@@ -166,7 +166,7 @@ class PageView(DbGUIElement, metaclass=ABCMeta):
 
         DbGUIElement.__init__(self, dbstate.db)
 
-    def build_interface(self):
+    def build_interface(self) -> Gtk.Paned:
         """
         Builds the container widget for the interface.
         Returns a gtk container widget.
@@ -649,8 +649,8 @@ class PageView(DbGUIElement, metaclass=ABCMeta):
     def get_gramplet_owners(self) -> list[tuple[object, str, GuiGramplet]]:
         """Enumerate typed native panes and exact live instances without imports."""
         owners: list[tuple[object, str, GuiGramplet]] = []
-        seen_widgets = set()
-        seen_instances = set()
+        seen_widgets: set[int] = set()
+        seen_instances: set[int] = set()
         pending = [self.widget, self.top, self.sidebar, self.bottombar]
         while pending:
             widget = pending.pop()

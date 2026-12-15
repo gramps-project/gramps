@@ -32,11 +32,12 @@ from gi.repository import Gio, GLib, Gtk
 # -------------------------------------------------------------------------
 # Gramps modules
 # -------------------------------------------------------------------------
+from gramps.gen.config import config
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.dbstate import DbState
 from gramps.gui.basesidebar import BaseSidebar
 from gramps.gui.displaystate import DisplayState
-from gramps.gui.workspace import workspace_icon
+from gramps.gui.workspace import workspace_icon, workspace_label
 
 _ = glocale.translation.gettext
 
@@ -98,15 +99,36 @@ class ResearchSidebar(BaseSidebar):
         self.catalogue_buttons: dict[str, Gtk.ToggleButton] = {}
         self.window = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.window.set_name("research-navigation")
-        self.window.set_size_request(222, -1)
+        self.window.set_size_request(212, -1)
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         scroll.add(box)
         self.window.pack_start(scroll, True, True, 0)
         footer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        footer.set_margin_top(24)
+        footer.set_margin_top(10)
         footer.pack_start(Gtk.Separator(), False, False, 8)
+        self.routes = {
+            meta.id: (category, index, meta.name)
+            for category, entries in enumerate(self.views)
+            for index, (meta, _factory) in enumerate(entries)
+            if getattr(meta, "id", None)
+        }
+        self.pinned = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.pinned.get_accessible().set_name(_("Pinned views"))
+        self.pinned.set_no_show_all(True)
+        box.pack_start(self.pinned, False, False, 0)
+        heading = Gtk.Box(spacing=6)
+        heading.pack_start(
+            workspace_label(_("Workspace"), "gramps-nav-group"), True, True, 0
+        )
+        self.pin = Gtk.Button()
+        self.pin.connect("clicked", self.cb_pin)
+        self.pin.get_style_context().add_class("gramps-pin-view")
+        heading.pack_end(self.pin, False, False, 0)
+        box.pack_start(heading, False, False, 0)
+        self.refresh_pins()
+        self.update_pin()
         actions = Gio.SimpleActionGroup()
         select = Gio.SimpleAction.new("select", GLib.VariantType.new("(ii)"))
         select.connect("activate", self.cb_select_view)
@@ -121,6 +143,7 @@ class ResearchSidebar(BaseSidebar):
             content.pack_start(image, False, False, 0)
             content.pack_start(Gtk.Label(label=title, xalign=0), True, True, 0)
             button.add(content)
+            button.get_accessible().set_name(title)
             button.set_tooltip_text(title)
             button.connect("clicked", self.cb_select_category, category_ids)
             button.drag_dest_set(0, [], 0)
@@ -140,6 +163,7 @@ class ResearchSidebar(BaseSidebar):
             chooser.get_style_context().add_class("gramps-view-chooser")
             chooser.set_relief(Gtk.ReliefStyle.NONE)
             chooser.set_tooltip_text(_("Choose any view in %s") % title)
+            chooser.get_accessible().set_name(chooser.get_tooltip_text())
             menu = Gio.Menu()
             for cat_num in category_ids:
                 section = Gio.Menu()
@@ -174,6 +198,25 @@ class ResearchSidebar(BaseSidebar):
         report_menu.set_menu_model(reports)
         report_row.pack_end(report_menu, False, False, 0)
         box.pack_start(report_row, False, False, 0)
+        transfer = Gtk.MenuButton()
+        transfer.add(self.action_label(_("Tree files"), "computer-symbolic"))
+        transfer.get_accessible().set_name(_("Import, export and recovery"))
+        files = Gio.Menu()
+        for label, action in (
+            (_("Manage family trees"), "Open"),
+            (_("Import records…"), "Import"),
+            (_("Import results"), "ImportResults"),
+            (_("Export with filters…"), "Export"),
+            (_("Back up tree…"), "Backup"),
+            (_("Saved copies"), "SavedCopies"),
+        ):
+            files.append(label, "win." + action)
+        transfer.set_menu_model(files)
+        box.pack_start(transfer, False, False, 0)
+        footer.pack_start(
+            workspace_label(_("Manage"), "gramps-nav-group"), False, False, 0
+        )
+        footer.reorder_child(footer.get_children()[-1], 1)
         box.pack_start(footer, False, False, 0)
         addons = Gio.Menu()
         addons.append(_("Add-on manager"), "win.AddonManager")
@@ -195,7 +238,96 @@ class ResearchSidebar(BaseSidebar):
         settings.add(self.action_label(_("Settings"), "emblem-system-symbolic"))
         settings.set_action_name("app.preferences")
         footer.pack_start(settings, False, False, 0)
+        support = Gtk.MenuButton()
+        support.add(
+            self.action_label(_("Help & activity"), "dialog-information-symbolic")
+        )
+        help_menu = Gio.Menu()
+        for label, action in (
+            (_("Change history"), "UndoHistory"),
+            (_("Clipboard"), "Clipboard"),
+            (_("Recent operations"), "LocalActivity"),
+            (_("Keyboard shortcuts"), "KeyBindings"),
+            (_("Plugin status"), "PluginStatus"),
+            (_("User manual"), "UserManual"),
+        ):
+            help_menu.append(label, "win." + action)
+        support.set_menu_model(help_menu)
+        footer.pack_start(support, False, False, 0)
         self.window.show_all()
+
+    def current_view(self) -> str | None:
+        """Only pin a registered view, never a record, task title or query."""
+        if self.panel_destination is not None:
+            return None
+        category, index = self.current
+        if category is None:
+            return None
+        if index is None and 0 <= category < len(self.viewmanager.current_views):
+            index = self.viewmanager.current_views[category]
+        return next(
+            (
+                key
+                for key, route in self.routes.items()
+                if route[:2] == (category, index)
+            ),
+            None,
+        )
+
+    def update_pin(self) -> None:
+        """Reflect the current destination without making selection a write."""
+        key = self.current_view()
+        pinned = key in config.get("interface.workspace-pins")
+        label = _("Unpin current view") if pinned else _("Pin current view")
+        if key:
+            label += ": " + self.routes[key][2]
+        self.pin.set_sensitive(bool(key))
+        self.pin.set_tooltip_text(label)
+        self.pin.get_accessible().set_name(label)
+        self.pin.set_image(
+            Gtk.Image.new_from_icon_name(
+                "starred-symbolic" if pinned else "non-starred-symbolic",
+                Gtk.IconSize.MENU,
+            )
+        )
+
+    def cb_pin(self, button: Gtk.Button) -> None:
+        """Preserve unavailable add-on pins and toggle just the current page."""
+        key = self.current_view()
+        if not key:
+            return
+        pins = list(config.get("interface.workspace-pins"))
+        if key in pins:
+            pins.remove(key)
+        else:
+            pins.append(key)
+        config.set("interface.workspace-pins", pins)
+        self.refresh_pins()
+        self.update_pin()
+
+    def refresh_pins(self) -> None:
+        """Rebuild shortcut buttons from the available native view catalogue."""
+        for child in self.pinned.get_children():
+            child.destroy()
+        for key in config.get("interface.workspace-pins"):
+            if not isinstance(key, str) or key not in self.routes:
+                continue
+            category, index, title = self.routes[key]
+            button = Gtk.Button()
+            content = Gtk.Box(spacing=10)
+            content.add(
+                Gtk.Image.new_from_icon_name("starred-symbolic", Gtk.IconSize.MENU)
+            )
+            content.pack_start(
+                workspace_label(title, "gramps-pin-label", 16), True, True, 0
+            )
+            button.add(content)
+            button.set_action_target_value(GLib.Variant("(ii)", (category, index)))
+            button.set_action_name("research.select")
+            button.get_accessible().set_name(_("Pinned view: %s") % title)
+            self.pinned.pack_start(button, False, False, 0)
+            button.show_all()
+        self.pinned.set_visible(bool(self.pinned.get_children()))
 
     @staticmethod
     def action_label(title: str, icon: str) -> Gtk.Box:
@@ -218,6 +350,7 @@ class ResearchSidebar(BaseSidebar):
     def view_changed(self, cat_num: int | None, view_num: int | None) -> None:
         """Mark the specific destination; Records remains the complete catalogue."""
         self.current = (cat_num, view_num)
+        self.update_pin()
         exact = [ids for _button, ids in self.buttons if cat_num in ids]
         smallest = min((len(ids) for ids in exact), default=0)
         self.updating_selection = True

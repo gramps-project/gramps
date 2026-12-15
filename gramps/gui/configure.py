@@ -259,7 +259,9 @@ class ConfigureDialog(ManagedWindow):
         self.panel = Gtk.Notebook()
         self.panel.set_scrollable(True)
         SectionNotebook(self.panel)
-        self.window.vbox.pack_start(SectionSearch(self.panel), False, False, 0)
+        self.window.vbox.pack_start(
+            SectionSearch(self.panel, dialogtitle), False, False, 0
+        )
         self.window.vbox.pack_start(self.panel, True, True, 0)
         self.__save_notice = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.__save_notice.set_border_width(8)
@@ -306,6 +308,12 @@ class ConfigureDialog(ManagedWindow):
             if self._preference_reset is not None:
                 self._preference_reset.begin_page()
             labeltitle, widget = func(self)
+            if config.get("interface.modern-workspace") and isinstance(
+                widget, Gtk.ScrolledWindow
+            ):
+                horizontal, vertical = widget.get_policy()
+                if horizontal == Gtk.PolicyType.NEVER:
+                    widget.set_policy(Gtk.PolicyType.AUTOMATIC, vertical)
             self.panel.append_page(widget, MarkupLabel(labeltitle))
             if self._preference_reset is not None:
                 self._preference_reset.finish_page(widget)

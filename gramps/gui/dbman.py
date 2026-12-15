@@ -108,6 +108,12 @@ from gramps.gen.plug._import import ImportPlugin
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gui.widgets.persistenttreeview import PersistentTreeView
 from gramps.gui.recordworkspace import text_label
+from gramps.gui.workspace import (
+    cb_workspace_pair,
+    workspace_grid,
+    workspace_icon,
+    workspace_status,
+)
 
 _ = glocale.translation.gettext
 
@@ -460,9 +466,14 @@ class DbManager(CLIDbManager, ManagedWindow):
 
     connect_btn: Gtk.Button
     new_btn: Gtk.Button
+    rename_btn: Gtk.Button
+    convert_btn: Gtk.Button
+    remove_btn: Gtk.Button
+    repair_btn: Gtk.Button
     info_btn: Gtk.Button
     close_btn: Gtk.Button
     rcs_btn: Gtk.Button
+    tree_pages: Gtk.Stack | None = None
     _tree_worker: ThreadPoolExecutor | None = None
 
     ICON_MAP = {
@@ -542,55 +553,55 @@ class DbManager(CLIDbManager, ManagedWindow):
         content = self.top.get_content_area()
         header = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         header.set_border_width(12)
-        header.pack_start(
-            text_label(_("Family trees"), "gramps-person-name"), False, False, 0
+        titlebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        titlebar.connect("size-allocate", cb_workspace_pair, 650)
+        titlebar.get_style_context().add_class("gramps-library-title")
+        title = Gtk.Box(spacing=14)
+        title.pack_start(workspace_icon("view-family-symbolic", 36), False, False, 0)
+        title.pack_start(
+            text_label(_("Family trees"), "gramps-person-name"), True, True, 0
         )
-        header.pack_start(
-            text_label(
-                _("Choose a tree to resume your research, or create a new family tree.")
-            ),
-            False,
-            False,
-            0,
-        )
+        titlebar.pack_start(title, True, True, 0)
+        header.pack_start(titlebar, False, False, 0)
         content.pack_start(header, False, False, 0)
         content.reorder_child(header, 0)
         body = self.glade.get_object("hbox138")
         content.set_child_packing(body, True, True, 0, Gtk.PackType.START)
         button_box = self.glade.get_object("vbuttonbox2")
         body.remove(button_box)
-        button_box.set_orientation(Gtk.Orientation.HORIZONTAL)
-        button_box.set_layout(Gtk.ButtonBoxStyle.START)
-        button_box.set_margin_start(0)
         self.new_btn.set_label(_("New tree"))
+        self.new_btn.get_style_context().add_class("suggested-action")
         self.info_btn.set_label(_("Tree information"))
         self.close_btn.set_label(_("Close tree"))
         self.connect_btn.set_label(_("Open selected tree"))
-        toolbar = Gtk.ScrolledWindow()
-        toolbar.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
-        toolbar.add(button_box)
-        content.pack_start(toolbar, False, False, 0)
-        content.reorder_child(toolbar, 1)
-        search = Gtk.SearchEntry()
+        self.connect_btn.get_style_context().add_class("suggested-action")
+        for button in button_box.get_children():
+            button_box.remove(button)
+        self.tree_search = search = Gtk.SearchEntry()
+        search.set_width_chars(26)
+        search.set_valign(Gtk.Align.CENTER)
+        search.set_no_show_all(True)
         search.set_placeholder_text(_("Find a family tree by name"))
         search.get_accessible().set_name(_("Find a family tree"))
         self.dblist.set_search_column(NAME_COL)
         self.dblist.set_search_entry(search)
-        header.pack_start(search, False, False, 6)
-        transfer = Gtk.Box(spacing=8)
+        titlebar.pack_end(search, False, False, 0)
+        transfer = workspace_grid(_("Family tree actions"), 4)
+        transfer.add(self.new_btn)
         for title, restore in ((_("Import tree"), False), (_("Restore backup"), True)):
             button = Gtk.Button(label=title)
             button.set_tooltip_text(
                 _("Create a separate tree from a file; keep the currently open tree.")
             )
             button.connect("clicked", self.cb_import_tree, restore)
-            transfer.pack_start(button, False, False, 0)
+            transfer.add(button)
         header.pack_start(transfer, False, False, 0)
         self.tree_import_results = ImportResults()
         results_button = Gtk.Button(label=_("Import results"))
         results_button.connect("clicked", self.cb_tree_import_results)
-        transfer.pack_start(results_button, False, False, 0)
+        transfer.add(results_button)
         self.import_status = text_label("")
+        workspace_status(self.import_status)
         header.pack_start(self.import_status, False, False, 0)
         list_box = self.glade.get_object("vbox133")
         body.remove(list_box)
@@ -603,9 +614,57 @@ class DbManager(CLIDbManager, ManagedWindow):
         self.tree_summary.get_style_context().add_class("gramps-person-card")
         detail_scroll = Gtk.ScrolledWindow()
         detail_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        detail_scroll.add(self.tree_summary)
+        details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        actions = workspace_grid(_("Selected tree"), 2)
+        for button in (self.info_btn, self.rename_btn, self.close_btn, self.rcs_btn):
+            if button is not self.rcs_btn or _RCS_FOUND:
+                actions.add(button)
+        maintenance = Gtk.Expander(label=_("Maintenance and removal"))
+        operations = workspace_grid(_("Maintenance and removal"), 3)
+        for button in (self.convert_btn, self.repair_btn, self.remove_btn):
+            operations.add(button)
+        maintenance.add(operations)
+        self.selection_tools = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.selection_tools.set_border_width(16)
+        self.selection_tools.pack_start(actions, False, False, 0)
+        self.selection_tools.pack_start(maintenance, False, False, 0)
+        self.selection_tools.set_no_show_all(True)
+        actions.show_all()
+        maintenance.show_all()
+        details.pack_start(self.selection_tools, False, False, 0)
+        details.pack_start(self.tree_summary, False, False, 0)
+        detail_scroll.add(details)
         split.pack2(detail_scroll, resize=True, shrink=True)
-        body.pack_start(split, True, True, 0)
+        self.tree_pages = Gtk.Stack()
+        self.tree_pages.set_transition_type(Gtk.StackTransitionType.NONE)
+        self.tree_pages.add_named(split, "library")
+        welcome = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        welcome.get_style_context().add_class("gramps-library-empty")
+        welcome.set_valign(Gtk.Align.CENTER)
+        welcome.set_halign(Gtk.Align.CENTER)
+        welcome.pack_start(workspace_icon("view-family-symbolic", 68), False, False, 0)
+        for message, style in (
+            (_("Start your first family tree"), "gramps-card-title"),
+            (
+                _(
+                    "Choose New tree to start with a person, Import tree to use a genealogy file, or Restore backup to recover a saved copy."
+                ),
+                "",
+            ),
+            (
+                _("Imports and restores create a separate tree."),
+                "gramps-person-section",
+            ),
+        ):
+            label = text_label(message, style)
+            label.set_max_width_chars(52)
+            label.set_halign(Gtk.Align.CENTER)
+            label.set_justify(Gtk.Justification.CENTER)
+            welcome.pack_start(label, False, False, 0)
+        welcome_scroll = Gtk.ScrolledWindow()
+        welcome_scroll.add(welcome)
+        self.tree_pages.add_named(welcome_scroll, "welcome")
+        body.pack_start(self.tree_pages, True, True, 0)
         self.selection.connect("changed", self.cb_tree_summary)
         self.dblist.connect("notify::model", self.cb_tree_model)
         self.tree_summary_model: Gtk.TreeModel | None = None
@@ -618,10 +677,9 @@ class DbManager(CLIDbManager, ManagedWindow):
         )
         self.top.connect("destroy", self.cb_tree_workspace_destroy)
         self.dblist.connect("destroy", self.cb_tree_workspace_destroy)
-        self.cb_tree_model(self.dblist)
         header.show_all()
-        toolbar.show_all()
         body.show_all()
+        self.cb_tree_model(self.dblist)
         if not _RCS_FOUND:
             self.rcs_btn.set_no_show_all(True)
             self.rcs_btn.hide()
@@ -1031,6 +1089,15 @@ class DbManager(CLIDbManager, ManagedWindow):
         store, node = (
             self.selection.get_selected() if model is not None else (None, None)
         )
+        if self.tree_pages is not None:
+            populated = model is not None and model.get_iter_first() is not None
+            self.tree_pages.set_visible_child_name(
+                "library" if populated else "welcome"
+            )
+            self.tree_search.set_visible(populated)
+            self.selection_tools.set_visible(node is not None)
+            if not populated:
+                self.new_btn.grab_focus()
         if model is not None and model.get_iter_first() is None:
             self.tree_summary.pack_start(
                 text_label(
@@ -2415,6 +2482,8 @@ class DbManager(CLIDbManager, ManagedWindow):
         """
         Create a new database, append to model
         """
+        if create_db and dbid is None:
+            dbid = config.get("database.backend")
         new_path, title = self.create_new_db_cli(title, create_db, dbid)
         path_name = os.path.join(new_path, NAME_FILE)
         tval, last = time_val(new_path)

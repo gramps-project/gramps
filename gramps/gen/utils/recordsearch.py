@@ -1540,6 +1540,19 @@ class WikiRelatives:
             raise ValueError
         anchor = keys[self.key]
         if (
+            isinstance(anchor, dict)
+            and isinstance(anchor.get("status"), str)
+            and anchor["status"].strip()
+            and not anchor.get("Id")
+            and people in ([], {})
+        ):
+            raise ValidationError(
+                _(
+                    "WikiTree could not return this branch. Check the profile ID "
+                    "and whether the profile is public. No records were added."
+                )
+            )
+        if (
             not isinstance(anchor, dict)
             or anchor.get("status", "") != ""
             or str(_number(anchor["Id"])) != self.identifier

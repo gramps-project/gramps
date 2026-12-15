@@ -54,6 +54,8 @@ class EvidenceWorkspaceCatalogueTest(unittest.TestCase):
             )
         )
         self.view.catalogue_status = Gtk.Label()
+        self.view.first_source = Gtk.Button()
+        self.view.tabs = None
         self.view.catalogue_complete = True
         self.view.catalogue_rows = {}
         self.view.catalogue_iterator = None
@@ -87,6 +89,24 @@ class EvidenceWorkspaceCatalogueTest(unittest.TestCase):
         self.view.source_tree.destroy()
         self.view.search.destroy()
         self.view.catalogue_status.destroy()
+        self.view.first_source.destroy()
+
+    def test_first_result_respects_current_filter_and_tree(self) -> None:
+        """Never open a filtered-out record or follow a retired catalogue."""
+        self.view.search.set_text("second")
+        self.view.cb_source_search(self.view.search)
+        self.view.cb_first_source(self.view.first_source)
+        self.change_active.assert_called_once_with(self.source_two)
+        self.change_active.reset_mock()
+        self.view.search.set_text("unavailable")
+        self.view.cb_source_search(self.view.search)
+        self.assertFalse(self.view.first_source.get_sensitive())
+        self.view.cb_first_source(self.view.first_source)
+        self.view.search.set_text("")
+        self.view.cb_source_search(self.view.search)
+        self.view.closing = True
+        self.view.cb_first_source(self.view.first_source)
+        self.change_active.assert_not_called()
 
     def test_search_counts_matches_and_retains_selected_source_history(self) -> None:
         """Filtering updates counts without moving history or clearing evidence."""

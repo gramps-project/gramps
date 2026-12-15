@@ -54,8 +54,8 @@ _ = glocale.translation.gettext
 LOG = logging.getLogger(__name__)
 
 PALETTES = {
-    1: ("#edf4f8", "#ffffff", "#142747", "#00536a", "#ffffff"),
-    2: ("#16252e", "#20343f", "#eaf3f7", "#8fd3df", "#122c34"),
+    1: ("#f3f5f0", "#ffffff", "#162e2b", "#155344", "#ffffff"),
+    2: ("#101c20", "#1a2c2f", "#eff8f3", "#8fd3df", "#0d2923"),
     3: ("#ffffff", "#ffffff", "#000000", "#003b7a", "#ffffff"),
     4: ("#000000", "#000000", "#ffffff", "#ffe375", "#000000"),
 }
@@ -120,6 +120,84 @@ def palette_css(palette: int) -> bytes:
         f"@define-color workspace_{name} {value};"
         for name, value in zip(names, PALETTES[palette])
     ).encode("utf-8")
+
+
+def workspace_label(text: str, style: str, limit: int = 30) -> Gtk.Label:
+    """Keep long names and translations available without forcing a wider window."""
+    label = Gtk.Label(label=text, xalign=0)
+    label.set_max_width_chars(limit)
+    label.set_ellipsize(Pango.EllipsizeMode.END)
+    label.set_tooltip_text(text)
+    label.get_style_context().add_class(style)
+    return label
+
+
+def workspace_card(title: str, detail: str, icon: str) -> Gtk.Button:
+    """Present an action and its live context as one keyboard target."""
+    button = Gtk.Button()
+    button.get_style_context().add_class("gramps-action-card")
+    content = Gtk.Box(spacing=12)
+    image = workspace_icon(icon, 24)
+    image.get_style_context().add_class("gramps-card-icon")
+    image.set_valign(Gtk.Align.CENTER)
+    content.pack_start(image, False, False, 0)
+    labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+    labels.pack_start(workspace_label(title, "gramps-card-title"), False, False, 0)
+    labels.pack_start(workspace_label(detail, "gramps-card-detail"), False, False, 0)
+    content.pack_start(labels, True, True, 0)
+    button.add(content)
+    description = _("%(title)s · %(detail)s") % {"title": title, "detail": detail}
+    button.get_accessible().set_name(description)
+    button.set_tooltip_text(description)
+    return button
+
+
+def cb_status_text(label: Gtk.Label, parameter: Any) -> None:
+    """Reserve space for a status only while it has something to report."""
+    label.set_visible(bool(label.get_text()))
+
+
+def workspace_status(label: Gtk.Label) -> None:
+    """Make non-empty updates available without a permanent blank line."""
+    label.set_no_show_all(True)
+    label.connect("notify::label", cb_status_text)
+    cb_status_text(label, None)
+
+
+def workspace_grid(name: str, columns: int) -> Gtk.FlowBox:
+    """Align task cards and wrap as their natural text size changes."""
+    grid = Gtk.FlowBox()
+    grid.set_selection_mode(Gtk.SelectionMode.NONE)
+    grid.set_min_children_per_line(1)
+    grid.set_max_children_per_line(columns)
+    grid.set_row_spacing(10)
+    grid.set_column_spacing(10)
+    grid.set_homogeneous(True)
+    grid.get_style_context().add_class("gramps-action-grid")
+    grid.get_accessible().set_name(name)
+    grid.connect("add", cb_card_added)
+    return grid
+
+
+def cb_card_added(grid: Gtk.FlowBox, child: Gtk.Widget) -> None:
+    """Keep keyboard focus on the action, not its decorative wrapper."""
+    wrapper = child if isinstance(child, Gtk.FlowBoxChild) else child.get_parent()
+    if wrapper is not None:
+        wrapper.set_can_focus(False)
+
+
+def cb_workspace_pair(pair: Gtk.Box, allocation: Gdk.Rectangle, threshold: int) -> None:
+    """Stack related groups when their available width cannot support two columns."""
+    if allocation.width <= 1:
+        return
+    scale = config.get("interface.workspace-text-scale")
+    orientation = (
+        Gtk.Orientation.HORIZONTAL
+        if allocation.width * 125 >= threshold * scale
+        else Gtk.Orientation.VERTICAL
+    )
+    if pair.get_orientation() != orientation:
+        pair.set_orientation(orientation)
 
 
 def menu_text(text: str) -> str:
@@ -430,16 +508,18 @@ class RecordListHeader(Gtk.Box):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.set_no_show_all(True)
         self.get_style_context().add_class("gramps-record-heading")
+        self.connect("size-allocate", cb_workspace_pair, 620)
         identity = Gtk.Box(spacing=12)
+        identity.set_valign(Gtk.Align.CENTER)
         heading = Gtk.Label(label=title, xalign=0)
         heading.set_ellipsize(Pango.EllipsizeMode.END)
         heading.set_tooltip_text(title)
         heading.get_style_context().add_class("gramps-workspace-title")
         identity.pack_start(heading, True, True, 0)
         self.count = Gtk.Label(xalign=1)
-        self.count.get_style_context().add_class("dim-label")
+        self.count.get_style_context().add_class("gramps-record-count")
         identity.pack_end(self.count, False, False, 0)
-        self.pack_start(identity, False, False, 0)
+        self.pack_start(identity, True, True, 0)
 
         self.actions = Gtk.Box(spacing=8)
         self.add_button = Gtk.Button(label=_("Add"))
@@ -461,6 +541,17 @@ class RecordListHeader(Gtk.Box):
         self.selected.set_ellipsize(Pango.EllipsizeMode.END)
         self.selected.get_style_context().add_class("dim-label")
         self.actions.pack_start(self.selected, True, True, 0)
+
+        for icon, action, label in (
+            ("view-list-symbolic", "win.ListLayouts", _("Saved list layouts")),
+            ("document-properties-symbolic", "win.FilterEdit", _("Define filter")),
+        ):
+            tool = Gtk.Button()
+            tool.add(workspace_icon(icon, 18))
+            tool.set_action_name(action)
+            tool.set_tooltip_text(label)
+            tool.get_accessible().set_name(label)
+            self.actions.pack_start(tool, False, False, 0)
 
         menu = Gio.Menu()
         records = Gio.Menu()
@@ -530,6 +621,22 @@ class SectionNotebook:
         self.notebook = notebook
         self.position = notebook.get_tab_pos()
         self.scrollable = notebook.get_scrollable()
+        self.jump: Gtk.MenuButton | None = None
+        if (
+            notebook.get_show_tabs()
+            and notebook.get_action_widget(Gtk.PackType.END) is None
+        ):
+            self.jump = Gtk.MenuButton()
+            self.jump.set_no_show_all(True)
+            self.jump.set_tooltip_text(_("Jump to section"))
+            self.jump.get_accessible().set_name(_("Jump to section"))
+            icon = workspace_icon("view-list-symbolic", 18)
+            self.jump.add(icon)
+            icon.show()
+            menu = Gtk.Menu()
+            menu.connect("show", self.cb_menu)
+            self.jump.set_popup(menu)
+            notebook.set_action_widget(self.jump, Gtk.PackType.END)
         self.callback = config.connect(
             "interface.modern-workspace", self.cb_appearance_changed
         )
@@ -537,9 +644,37 @@ class SectionNotebook:
         notebook.connect("direction-changed", self.cb_appearance_changed)
         self.cb_appearance_changed()
 
+    def cb_menu(self, menu: Gtk.Menu) -> None:
+        """Resolve live labels, including translated plug-in and record counts."""
+        for child in menu.get_children():
+            child.destroy()
+        for index, page in enumerate(self.notebook.get_children()):
+            if not page.get_visible():
+                continue
+            label = self.notebook.get_tab_label(page)
+            if not isinstance(label, Gtk.Label):
+                label = getattr(page, "label", None)
+            title = label.get_text() if isinstance(label, Gtk.Label) else ""
+            item = Gtk.CheckMenuItem(label=title or _("Section %d") % (index + 1))
+            item.set_draw_as_radio(True)
+            item.set_active(index == self.notebook.get_current_page())
+            item.set_sensitive(page.is_sensitive())
+            item.connect("activate", self.cb_jump, page)
+            menu.append(item)
+        menu.show_all()
+
+    def cb_jump(self, item: Gtk.MenuItem, page: Gtk.Widget) -> None:
+        """Do not select a replacement page if the original has been removed."""
+        index = self.notebook.page_num(page)
+        if index >= 0 and page.get_visible() and page.is_sensitive():
+            self.notebook.set_current_page(index)
+            self.notebook.grab_focus()
+
     def cb_appearance_changed(self, *args: object) -> None:
         """Change only presentation; hidden rule-selector tabs stay hidden."""
         context = self.notebook.get_style_context()
+        if self.jump is not None:
+            self.jump.set_visible(config.get("interface.modern-workspace"))
         if config.get("interface.modern-workspace"):
             direction = self.notebook.get_direction()
             position = (
@@ -608,7 +743,7 @@ class ActionLabel:
 class SectionSearch(Gtk.Box):
     """Find existing option labels without reading entry values or hiding pages."""
 
-    def __init__(self, notebook: Gtk.Notebook) -> None:
+    def __init__(self, notebook: Gtk.Notebook, title: str = "") -> None:
         """Search the current native pages, including dynamically added options."""
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.notebook = notebook
@@ -620,7 +755,24 @@ class SectionSearch(Gtk.Box):
         self.search.connect("search-changed", self.cb_search)
         self.search.connect("key-press-event", self.cb_search_key)
         self.search.connect("activate", self.cb_activate_search)
-        self.pack_start(self.search, False, False, 0)
+        self.search.get_accessible().set_name(_("Find a setting or option"))
+        if title:
+            bar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+            bar.connect("size-allocate", cb_workspace_pair, 560)
+            bar.get_style_context().add_class("gramps-library-title")
+            identity = Gtk.Box(spacing=10)
+            identity.pack_start(
+                workspace_icon("emblem-system-symbolic", 28), False, False, 0
+            )
+            identity.pack_start(
+                workspace_label(title, "gramps-card-title"), True, True, 0
+            )
+            bar.pack_start(identity, False, False, 0)
+            bar.pack_start(self.search, True, True, 0)
+            self.pack_start(bar, False, False, 0)
+            bar.show_all()
+        else:
+            self.pack_start(self.search, False, False, 0)
         self.results = Gtk.ListBox()
         self.results.set_selection_mode(Gtk.SelectionMode.NONE)
         self.result_buttons: list[Gtk.Button] = []
@@ -1135,11 +1287,20 @@ class WorkspaceHeader(Gtk.Box):
         self.category = Gtk.Label(label=_("Research workspace"), xalign=0)
         self.title = Gtk.Label(label=_("Gramps"), xalign=0)
         self.brand = Gtk.Box(spacing=8)
+        self.navigation = Gtk.Button.new_from_icon_name(
+            "sidebar-show-symbolic", Gtk.IconSize.BUTTON
+        )
+        self.navigation.set_action_name("win.Navigator")
+        self.navigation.set_tooltip_text(_("Show or hide navigation"))
+        self.navigation.get_accessible().set_name(_("Show or hide navigation"))
+        self.navigation.set_valign(Gtk.Align.CENTER)
+        self.navigation.get_style_context().add_class("flat")
+        self.pack_start(self.navigation, False, False, 0)
         self.brand.add(
             Gtk.Image.new_from_icon_name("gramps", Gtk.IconSize.LARGE_TOOLBAR)
         )
         self.brand.add(Gtk.Label(label=_("Gramps"), xalign=0))
-        self.brand.get_style_context().add_class("gramps-person-section")
+        self.brand.get_style_context().add_class("gramps-wordmark")
         self.pack_start(self.brand, False, False, 0)
         self.tree_button = Gtk.Button()
         tree_content = Gtk.Box(spacing=10)
@@ -1185,6 +1346,47 @@ class WorkspaceHeader(Gtk.Box):
         inspector.connect("clicked", self.cb_toggle_inspector)
         inspector.set_valign(Gtk.Align.CENTER)
         self.pack_end(inspector, False, False, 0)
+        self.create = Gtk.MenuButton()
+        self.create.set_valign(Gtk.Align.CENTER)
+        create_content = Gtk.Box(spacing=6)
+        create_content.add(
+            Gtk.Image.new_from_icon_name("list-add-symbolic", Gtk.IconSize.MENU)
+        )
+        self.create_label = Gtk.Label(label=_("New"))
+        create_content.add(self.create_label)
+        self.create.add(create_content)
+        self.create.get_accessible().set_name(_("Create a record"))
+        self.create.set_tooltip_text(_("Create a record"))
+        self.create.get_style_context().add_class("suggested-action")
+        choices = Gio.Menu()
+        for group, entries in (
+            (
+                _("Family"),
+                (
+                    (_("Person"), "Person"),
+                    (_("Family"), "Family"),
+                    (_("Event"), "Event"),
+                    (_("Place"), "Place"),
+                ),
+            ),
+            (
+                _("Evidence"),
+                (
+                    (_("Source"), "Source"),
+                    (_("Citation"), "Citation"),
+                    (_("Repository"), "Repository"),
+                    (_("Media"), "Media"),
+                    (_("Note"), "Note"),
+                ),
+            ),
+            (_("DNA"), ((_("DNA test"), "DNATest"), (_("DNA match"), "DNAMatch"))),
+        ):
+            section = Gio.Menu()
+            for label, kind in entries:
+                section.append(label, "win." + kind + "Add")
+            choices.append_section(group, section)
+        self.create.set_menu_model(choices)
+        self.pack_end(self.create, False, False, 0)
         self.tools = Gtk.MenuButton()
         tool_content = Gtk.Box(spacing=6)
         tool_content.add(
@@ -1348,6 +1550,7 @@ class WorkspaceHeader(Gtk.Box):
         narrow = density == "narrow"
         self.set_spacing(4 if narrow else 10)
         self.brand.set_visible(not narrow)
+        self.create_label.set_visible(not narrow)
         self.storage_state.set_visible(wide)
         self.view_context.set_visible(wide)
         self.tools_label.set_visible(not narrow)
@@ -1456,6 +1659,7 @@ class WorkspaceHeader(Gtk.Box):
         else:
             state = _("Tree open")
         self.storage_state.set_text(state)
+        self.create.set_sensitive(bool(database.is_open() and not database.readonly))
 
     def set_view(self, category: str, title: str) -> None:
         """Display the current registered category and view name."""

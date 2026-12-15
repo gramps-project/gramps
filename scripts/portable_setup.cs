@@ -248,7 +248,7 @@ internal static class GrampsSetup {
         return true;
     }
 
-    private static void RequireClosed(string target) {
+    private static bool IsRunning(string target) {
         foreach (string name in new string[] { AppExeName, LegacyAppExeName }) {
             string exe = Path.Combine(target, name);
             foreach (Process process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(name))) {
@@ -257,10 +257,17 @@ internal static class GrampsSetup {
                     try { runningPath = process.MainModule.FileName; }
                     catch (InvalidOperationException) { continue; }
                     if (String.Equals(runningPath, exe, StringComparison.OrdinalIgnoreCase)) {
-                        throw new InvalidOperationException(Product + " is running from that folder. Close it first, then run Setup again.");
+                        return true;
                     }
                 }
             }
+        }
+        return false;
+    }
+
+    private static void RequireClosed(string target) {
+        if (IsRunning(target)) {
+            throw new InvalidOperationException("Save your work and close Gramps in this folder before trying again.");
         }
     }
 
@@ -290,6 +297,14 @@ internal static class GrampsSetup {
 
     private static string Install(Options options, PayloadInfo info, ProgressHandler progress) {
         string target = NormalizeTarget(options.Target);
+        bool created;
+        using (Mutex guard = new Mutex(false, @"Local\Gramps.Setup." + TargetHash(target), out created)) {
+            if (!created) throw new InvalidOperationException("Another Setup is working on this folder. Finish it first.");
+            return InstallToFolder(target, options, info, progress);
+        }
+    }
+
+    private static string InstallToFolder(string target, Options options, PayloadInfo info, ProgressHandler progress) {
         string mode = options.Mode.ToLowerInvariant();
         Log("Install mode=" + mode + " target=" + target);
         RequireClosed(target);
@@ -349,7 +364,7 @@ internal static class GrampsSetup {
             if (!options.NoRegistry) RegisterInstall(target, info, mode, displayName, oldDisplayName);
             Report(progress, "Installation complete.", 100);
             string verb = mode == "update" ? "updated" : "installed";
-            return Product + " was " + verb + " in:\r\n" + target +
+            return info.PackageName + " was " + verb + " in:\r\n" + target +
                    (mode == "update"
                        ? "\r\n\r\nYour existing profile, family trees and settings were kept."
                        : "\r\n\r\nThis separate program has its own new empty profile.");
@@ -412,8 +427,8 @@ internal static class GrampsSetup {
         List<string> backedUp = new List<string>();
         List<string> installed = new List<string>();
         List<string> managed = new List<string>();
-        managed.AddRange(ManagedDirectories);
         managed.AddRange(ManagedFiles);
+        managed.AddRange(ManagedDirectories);
         bool preserveBackup = false;
         try {
             foreach (string relative in managed) {
@@ -424,6 +439,7 @@ internal static class GrampsSetup {
                 MovePath(current, saved);
                 backedUp.Add(relative);
             }
+            managed.Reverse();
             foreach (string relative in managed) {
                 string staged = Path.Combine(staging, relative);
                 if (!File.Exists(staged) && !Directory.Exists(staged)) continue;
@@ -436,6 +452,7 @@ internal static class GrampsSetup {
             if (!IsPortableInstall(target, out error)) throw new InvalidOperationException(error);
         } catch {
             foreach (string relative in installed) DeletePathQuietly(Path.Combine(target, relative));
+            backedUp.Reverse();
             foreach (string relative in backedUp) {
                 string saved = Path.Combine(backup, relative);
                 string destination = Path.Combine(target, relative);
@@ -724,128 +741,182 @@ internal static class GrampsSetup {
         private readonly CheckBox _launchBox = new CheckBox();
         private readonly Button _installButton = new Button();
         private readonly Button _cancelButton = new Button();
-        private readonly string _detected;
-        private readonly string _defaultSeparate;
+        private readonly Button _browseButton = new Button();
+        private readonly Panel _viewport = new Panel { AutoScroll = true, Dock = DockStyle.Fill, TabIndex = 0 };
+        private string _updateTarget;
+        private string _separateTarget;
         private bool _installing;
-        private bool _targetEdited;
+        private bool _checking;
         public int ExitCode;
 
         public SetupForm(Options options, PayloadInfo info) {
             _options = options;
             _info = info;
-            List<string> detected = DetectedInstallations();
-            _detected = detected.Count > 0 ? detected[0] : "";
+            List<string> detected = options.NoRegistry && !String.IsNullOrWhiteSpace(options.Target)
+                ? new List<string>() : DetectedInstallations();
+            _updateTarget = detected.Count > 0 ? detected[0] : "";
             string programs = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs");
-            _defaultSeparate = Path.Combine(programs,
+            _separateTarget = Path.Combine(programs,
                 String.IsNullOrWhiteSpace(info.PackageName) ? Product : info.PackageName);
+            bool update = options.Mode == "update" || (options.Mode != "separate" && detected.Count > 0);
+            if (!String.IsNullOrWhiteSpace(options.Target)) {
+                if (update) _updateTarget = options.Target;
+                else _separateTarget = options.Target;
+            }
 
+            SuspendLayout();
             Text = Product + " Setup";
-            ClientSize = new Size(760, 560);
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = false;
+            Font = SystemFonts.MessageBoxFont;
+            AutoScaleMode = AutoScaleMode.Font;
             StartPosition = FormStartPosition.CenterScreen;
-            Font = new Font("Segoe UI", 9F);
-
-            Label heading = new Label();
-            heading.Text = "Install " + Product;
-            heading.Font = new Font("Segoe UI", 16F, FontStyle.Bold);
-            heading.SetBounds(28, 22, 700, 34);
-            Controls.Add(heading);
-
-            Label intro = new Label();
-            intro.Text = "Update an existing installation and keep its profile, family trees and settings, " +
-                         "or install this version as a separate programme with a new empty profile.";
-            intro.SetBounds(28, 62, 700, 42);
-            Controls.Add(intro);
-
-            GroupBox modeGroup = new GroupBox();
-            modeGroup.Text = "Installation type";
-            modeGroup.SetBounds(28, 112, 704, 118);
-            Controls.Add(modeGroup);
-
-            _updateRadio.Text = "Upgrade/update an existing installation (keep profile, trees and settings)";
-            _updateRadio.SetBounds(18, 28, 660, 24);
-            _updateRadio.CheckedChanged += ModeChanged;
-            modeGroup.Controls.Add(_updateRadio);
-            _separateRadio.Text = "Install as a separate programme (new folder and new empty profile)";
-            _separateRadio.SetBounds(18, 62, 660, 24);
-            _separateRadio.CheckedChanged += ModeChanged;
-            modeGroup.Controls.Add(_separateRadio);
-            _detectedLabel.SetBounds(18, 90, 660, 22);
-            modeGroup.Controls.Add(_detectedLabel);
-
-            Label targetLabel = new Label();
-            targetLabel.Text = "Installation folder";
-            targetLabel.SetBounds(28, 250, 300, 22);
-            Controls.Add(targetLabel);
-            _targetBox.SetBounds(28, 278, 580, 28);
-            _targetBox.TextChanged += delegate { _targetEdited = true; };
-            Controls.Add(_targetBox);
-            Button browse = new Button();
-            browse.Text = "Browse...";
-            browse.SetBounds(620, 276, 112, 32);
-            browse.Click += BrowseClick;
-            Controls.Add(browse);
-
-            _desktopBox.Text = "Create a desktop shortcut";
+            Size screen = Screen.FromPoint(Cursor.Position).WorkingArea.Size;
+            MinimumSize = new Size(Math.Min(480, screen.Width), Math.Min(420, screen.Height));
+            ClientSize = new Size(Math.Min(720, screen.Width - 40), Math.Min(640, screen.Height - 60));
+            BackColor = SystemColors.Window;
+            ForeColor = SystemColors.WindowText;
+            bool contrast = SystemInformation.HighContrast;
+            Color accent = contrast ? SystemColors.Highlight : Color.FromArgb(21, 83, 68);
+            Color onAccent = contrast ? SystemColors.HighlightText : Color.White;
+            var footer = new FlowLayoutPanel {
+                Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(12, 8, 12, 8),
+                BackColor = SystemColors.Control, ForeColor = SystemColors.ControlText,
+                FlowDirection = FlowDirection.RightToLeft, TabIndex = 1
+            };
+            var bottom = new TableLayoutPanel {
+                ColumnCount = 1, AutoSize = true, Dock = DockStyle.Bottom, TabIndex = 1
+            };
+            bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            Controls.Add(_viewport);
+            Controls.Add(bottom);
+            var body = new TableLayoutPanel {
+                ColumnCount = 1, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Dock = DockStyle.Top, Padding = new Padding(18, 16, 18, 12)
+            };
+            body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            _viewport.Controls.Add(body);
+            Label heading = new Label {
+                Text = Product + "  " + info.Version, Font = new Font(Font.FontFamily, 18F, FontStyle.Bold),
+                BackColor = accent, ForeColor = onAccent, Padding = new Padding(14, 10, 14, 10)
+            };
+            AddRow(body, heading);
+            AddRow(body, new Label { Text = "New build: " + info.PackageName, UseMnemonic = false });
+            _updateRadio.Text = "&Upgrade the existing program and keep my trees and settings";
+            _separateRadio.Text = "Install a &separate program with a new, empty profile";
+            _updateRadio.Checked = update;
+            _separateRadio.Checked = !update;
+            AddRow(body, _updateRadio);
+            AddRow(body, _separateRadio);
+            AddRow(body, new Label { Text = "Installation &folder" });
+            var picker = new TableLayoutPanel { ColumnCount = 2, Margin = Padding.Empty };
+            picker.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            picker.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            _targetBox.AccessibleName = "Installation folder";
+            _targetBox.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            _targetBox.Text = update ? _updateTarget : _separateTarget;
+            _browseButton.Text = "&Browse…";
+            _browseButton.AutoSize = true;
+            _browseButton.Click += BrowseClick;
+            picker.Controls.Add(_targetBox, 0, 0);
+            picker.Controls.Add(_browseButton, 1, 0);
+            AddRow(body, picker);
+            _detectedLabel.UseMnemonic = false;
+            AddRow(body, _detectedLabel);
+            _desktopBox.Text = "Create a &desktop shortcut";
             _desktopBox.Checked = options.DesktopShortcut;
-            _desktopBox.SetBounds(28, 330, 320, 24);
-            Controls.Add(_desktopBox);
-            _startMenuBox.Text = "Create Start menu shortcuts";
+            AddRow(body, _desktopBox);
+            _startMenuBox.Text = "Create Start &menu shortcuts";
             _startMenuBox.Checked = options.StartMenuShortcut;
-            _startMenuBox.SetBounds(28, 362, 320, 24);
-            Controls.Add(_startMenuBox);
-            _launchBox.Text = "Launch " + Product + " after installation";
-            _launchBox.Checked = false;
-            _launchBox.SetBounds(28, 394, 380, 24);
-            Controls.Add(_launchBox);
-
-            _statusLabel.Text = "";
-            _statusLabel.SetBounds(28, 438, 704, 28);
-            Controls.Add(_statusLabel);
-            _progress.SetBounds(28, 470, 704, 20);
-            Controls.Add(_progress);
-
-            _installButton.Text = "Install";
-            _installButton.SetBounds(500, 510, 110, 34);
-            _installButton.Click += InstallClick;
-            Controls.Add(_installButton);
+            AddRow(body, _startMenuBox);
+            _launchBox.Text = "&Launch " + Product + " when finished";
+            AddRow(body, _launchBox);
+            _statusLabel.AccessibleRole = AccessibleRole.StatusBar;
+            _statusLabel.UseMnemonic = false;
+            _statusLabel.Padding = new Padding(10);
+            _statusLabel.BackColor = SystemColors.Control;
+            _statusLabel.ForeColor = SystemColors.ControlText;
+            AddRow(bottom, _statusLabel);
+            _progress.AccessibleName = "Installation progress";
+            _progress.Dock = DockStyle.Fill;
+            _progress.Visible = false;
+            bottom.Controls.Add(_progress);
+            bottom.Controls.Add(footer);
             _cancelButton.Text = "Cancel";
-            _cancelButton.SetBounds(622, 510, 110, 34);
             _cancelButton.Click += delegate { Close(); };
-            Controls.Add(_cancelButton);
+            _installButton.BackColor = accent;
+            _installButton.ForeColor = onAccent;
+            _installButton.FlatStyle = FlatStyle.Flat;
+            _installButton.Click += InstallClick;
+            _installButton.TabIndex = 0;
+            _cancelButton.TabIndex = 1;
+            foreach (Button button in new[] { _cancelButton, _installButton }) {
+                button.AutoSize = true;
+                button.MinimumSize = new Size(120, 44);
+                footer.Controls.Add(button);
+            }
             AcceptButton = _installButton;
             CancelButton = _cancelButton;
             FormClosing += FormClosingHandler;
+            _targetBox.TextChanged += TargetChanged;
+            _updateRadio.CheckedChanged += ModeChanged;
+            _separateRadio.CheckedChanged += ModeChanged;
+            Shown += delegate { ReviewTarget(); };
+            ResumeLayout(true);
+        }
 
-            if (!String.IsNullOrEmpty(_detected)) {
-                _detectedLabel.Text = "Existing installation found: " + _detected;
-                _updateRadio.Checked = options.Mode != "separate";
-                _separateRadio.Checked = !_updateRadio.Checked;
-            } else {
-                _detectedLabel.Text = "No existing portable installation was detected. You can browse to one for an update.";
-                _separateRadio.Checked = true;
-            }
-            if (!String.IsNullOrWhiteSpace(options.Target)) {
-                _targetBox.Text = options.Target;
-                _targetEdited = true;
-            } else {
-                ApplyModeTarget();
-            }
-            if (options.Mode == "update") _updateRadio.Checked = true;
-            if (options.Mode == "separate") _separateRadio.Checked = true;
+        private static void AddRow(TableLayoutPanel panel, Control item) {
+            item.AutoSize = true;
+            item.Dock = DockStyle.Fill;
+            item.Margin = new Padding(3, 4, 3, 4);
+            if (item is ButtonBase) item.MinimumSize = new Size(0, 32);
+            panel.Controls.Add(item);
         }
 
         private void ModeChanged(object sender, EventArgs e) {
-            if (!_targetEdited) ApplyModeTarget();
+            if (!((RadioButton)sender).Checked) return;
+            _targetBox.Text = _updateRadio.Checked ? _updateTarget : _separateTarget;
+            ReviewTarget();
         }
 
-        private void ApplyModeTarget() {
-            _targetEdited = false;
-            _targetBox.Text = _updateRadio.Checked && !String.IsNullOrEmpty(_detected)
-                ? _detected : _defaultSeparate;
-            _targetEdited = false;
+        private void TargetChanged(object sender, EventArgs e) {
+            if (_updateRadio.Checked) _updateTarget = _targetBox.Text;
+            else _separateTarget = _targetBox.Text;
+            _checking = true;
+            _installButton.Text = "&Check folder";
+            _detectedLabel.Text = "";
+            _statusLabel.Text = "Check the selected folder before installing.";
+        }
+
+        private bool ReviewTarget() {
+            _checking = true;
+            _installButton.Text = "&Check again";
+            _detectedLabel.Text = "";
+            try {
+                string target = NormalizeTarget(_targetBox.Text);
+                if (_updateRadio.Checked) {
+                    string error;
+                    if (!IsPortableInstall(target, out error)) throw new InvalidOperationException(error);
+                    _detectedLabel.Text = "Installed build: " + ReadBuildInfo(target, "package_name");
+                    if (IsRunning(target)) {
+                        _statusLabel.Text = "Gramps is open. Save your work, close Gramps, then choose Check again here. Setup will not close it for you.";
+                        return false;
+                    }
+                    _statusLabel.Text = "Ready to upgrade. Keep a separate backup of your family trees and media.";
+                    _installButton.Text = "&Upgrade";
+                } else {
+                    if (File.Exists(target) || (Directory.Exists(target) && Directory.GetFileSystemEntries(target).Length > 0)) {
+                        throw new InvalidOperationException("Choose a new or empty folder, or select Upgrade to keep an existing profile.");
+                    }
+                    _detectedLabel.Text = "New installation · separate profile";
+                    _statusLabel.Text = "Ready to install. This copy will not open your existing trees automatically.";
+                    _installButton.Text = "&Install";
+                }
+                _checking = false;
+                return true;
+            } catch (Exception error) {
+                _statusLabel.Text = error.Message;
+                return false;
+            }
         }
 
         private void BrowseClick(object sender, EventArgs e) {
@@ -857,12 +928,14 @@ internal static class GrampsSetup {
                 if (Directory.Exists(_targetBox.Text)) dialog.SelectedPath = _targetBox.Text;
                 if (dialog.ShowDialog(this) == DialogResult.OK) {
                     _targetBox.Text = dialog.SelectedPath;
-                    _targetEdited = true;
+                    ReviewTarget();
                 }
             }
         }
 
         private void InstallClick(object sender, EventArgs e) {
+            bool reviewOnly = _checking;
+            if (_installing || !ReviewTarget() || reviewOnly) return;
             _options.Mode = _updateRadio.Checked ? "update" : "separate";
             _options.Target = _targetBox.Text;
             _options.DesktopShortcut = _desktopBox.Checked;
@@ -894,6 +967,8 @@ internal static class GrampsSetup {
                     BeginInvoke((MethodInvoker)delegate {
                         ExitCode = 1;
                         SetInstallUi(true);
+                        _checking = true;
+                        _installButton.Text = "&Check again";
                         _statusLabel.Text = error.Message;
                         MessageBox.Show(this, error.Message, Product + " Setup",
                             MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -914,6 +989,9 @@ internal static class GrampsSetup {
 
         private void SetInstallUi(bool enabled) {
             _installing = !enabled;
+            _progress.Value = 0;
+            _progress.Visible = !enabled;
+            _browseButton.Enabled = enabled;
             _installButton.Enabled = enabled;
             _cancelButton.Enabled = enabled;
             _updateRadio.Enabled = enabled;

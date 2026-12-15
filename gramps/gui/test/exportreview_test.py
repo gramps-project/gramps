@@ -581,7 +581,7 @@ class ExportReviewTest(unittest.TestCase):
         assistant = self.assistant(None)
         assistant.chooser.set_current_folder(str(self.root))
         assistant.chooser.set_current_name("cannot-write.ged")
-        exporter = assistant.map_exporters[0].get_export_function()
+        exporter = self.mock_exporter(assistant)
         diagnostic = "Cannot write family & <draft>.ged"
         exporter.side_effect = OSError(diagnostic)
 
@@ -601,7 +601,7 @@ class ExportReviewTest(unittest.TestCase):
         assistant = self.assistant(None)
         assistant.chooser.set_current_folder(str(self.root))
         assistant.chooser.set_current_name("callback-export.ged")
-        exporter = assistant.map_exporters[0].get_export_function()
+        exporter = self.mock_exporter(assistant)
         diagnostic = "Cannot write source & <evidence>.ged"
 
         def report_error(
@@ -640,6 +640,13 @@ class ExportReviewTest(unittest.TestCase):
         successful = assistant.result_details.get_text()
         self.assertNotIn(diagnostic, successful)
         self.assertNotIn("No further error details were provided", successful)
+
+    def mock_exporter(self, assistant: ExportAssistant) -> Mock:
+        """Reject a real plug-in before simulating failures on the fixture."""
+        exporter = assistant.map_exporters[0].get_export_function()
+        if not isinstance(exporter, Mock):
+            self.fail("Expected a test exporter")
+        return exporter
 
     def assistant(
         self,
@@ -892,9 +899,11 @@ class ExportReviewTest(unittest.TestCase):
             assistant.pages["confirm"],
         )
         assistant.set_current_page(assistant.pages["confirm"])
+        if assistant.confirm is None:
+            self.fail("Missing export confirmation")
         self.assertEqual(assistant.confirm.get_text(), "Custom & confirmation")
         self.assertTrue(assistant.confirm.get_use_markup())
-        exporter = assistant.map_exporters[0].get_export_function()
+        exporter = self.mock_exporter(assistant)
         exporter.assert_not_called()
         with patch.object(config, "set"):
             self.assertTrue(assistant.save())

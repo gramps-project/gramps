@@ -1547,6 +1547,15 @@ class RecordContractTest(unittest.TestCase):
             ):
                 query.parse(payload)
 
+    def test_refused_branch_does_not_disclose_the_provider_message(self) -> None:
+        """An unavailable key is distinct from a successful branch with no matches."""
+        query = WikiRelatives("Fictionalzz-91", "900001", "Ancestors")
+        refusal = {"status": "private response", "Id": None}
+        payload = [{"status": "", "resultByKey": {query.key: refusal}, "people": []}]
+        with self.assertRaisesRegex(ValidationError, "WikiTree") as failure:
+            query.parse(payload)
+        self.assertNotIn("private response", str(failure.exception))
+
     def test_wiki_relatives_require_the_same_public_anchor(self) -> None:
         """A parallel, renamed, malformed or newly hidden anchor retires the result."""
         query = WikiRelatives("Fictionalzz-91", "900001", "Parents")

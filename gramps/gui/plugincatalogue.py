@@ -31,7 +31,7 @@ from typing import Any
 # -------------------------------------------------------------------------
 # GTK/Gnome modules
 # -------------------------------------------------------------------------
-from gi.repository import Gtk, Pango
+from gi.repository import Gdk, Gtk, Pango
 
 # -------------------------------------------------------------------------
 # Gramps modules
@@ -56,6 +56,7 @@ from gramps.gui.dialog import ErrorDialog
 from gramps.gui.plug.tool import tool_categories
 from gramps.gui.pluginmanager import GuiPluginManager
 from gramps.gui.recordworkspace import text_label
+from gramps.gui.workspace import cb_workspace_pair, workspace_grid, workspace_icon
 from gramps.gui.plugindiagnostic import PluginDiagnostic
 
 _ = glocale.translation.gettext
@@ -316,12 +317,30 @@ class PluginCatalogue(Gtk.Box):
         self.unavailable: set[str] = set()
         self.set_border_width(16)
         self.get_style_context().add_class("gramps-person-workspace")
-        titlebar = Gtk.Box(spacing=12)
+        titlebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        titlebar.connect("size-allocate", cb_workspace_pair, 940)
+        titlebar.get_style_context().add_class("gramps-library-title")
+        heading = Gtk.Box(spacing=12)
+        heading.pack_start(
+            workspace_icon(
+                (
+                    "application-x-addon-symbolic"
+                    if scope == "plugins"
+                    else "document-properties-symbolic"
+                ),
+                32,
+            ),
+            False,
+            False,
+            0,
+        )
         self.title = text_label(
             _("Add-ons") if scope == "plugins" else _("Reports & tools"),
             "gramps-person-name",
         )
-        titlebar.pack_start(self.title, True, True, 0)
+        heading.pack_start(self.title, True, True, 0)
+        titlebar.pack_start(heading, True, True, 0)
+        actions = workspace_grid(_("Publishing and extensions"), 3)
         for label, action in (
             (_("Compose a book"), "win.Books"),
             (_("Browse add-ons and updates"), "win.AddonManager"),
@@ -329,11 +348,9 @@ class PluginCatalogue(Gtk.Box):
         ):
             button = Gtk.Button(label=label)
             button.set_action_name(action)
-            titlebar.pack_start(button, False, False, 0)
-        title_scroll = Gtk.ScrolledWindow()
-        title_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
-        title_scroll.add(titlebar)
-        self.pack_start(title_scroll, False, False, 0)
+            actions.add(button)
+        titlebar.pack_start(actions, False, False, 0)
+        self.pack_start(titlebar, False, False, 0)
         self.search = Gtk.SearchEntry()
         self.search.set_placeholder_text(
             _("Search by name, purpose, author or plugin ID")
@@ -341,8 +358,11 @@ class PluginCatalogue(Gtk.Box):
         self.search.get_accessible().set_name(_("Search catalogue"))
         self.search.connect("search-changed", self.cb_filter)
         self.search.connect("activate", self.cb_search_activate)
+        filters = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        filters.connect("size-allocate", cb_workspace_pair, 860)
+        filters.pack_start(self.search, True, True, 0)
         controls = Gtk.Box(spacing=12)
-        controls.pack_start(self.search, True, True, 0)
+        filters.pack_start(controls, False, False, 0)
         self.kind = Gtk.ComboBoxText()
         for ident, label in (
             ("all", _("Reports and tools")),
@@ -368,11 +388,12 @@ class PluginCatalogue(Gtk.Box):
         refresh.set_tooltip_text(_("Refresh catalogue status"))
         refresh.connect("clicked", self.cb_reload)
         controls.pack_start(refresh, False, False, 0)
-        self.pack_start(controls, False, False, 0)
+        self.pack_start(filters, False, False, 0)
         self.count = text_label("")
         self.pack_start(self.count, False, False, 0)
         self.split = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL)
         self.split.set_position(450)
+        self.split.connect("size-allocate", self.cb_split_layout)
         self.pack_start(self.split, True, True, 0)
         self.store = Gtk.ListStore(object, str, str, str, str, str)
         self.filtered = self.store.filter_new()
@@ -383,6 +404,7 @@ class PluginCatalogue(Gtk.Box):
         self.tree.get_accessible().set_name(_("Catalogue entries"))
         for index, label in ((1, _("Name")), (2, _("Category")), (5, _("Status"))):
             renderer = Gtk.CellRendererText()
+            renderer.set_property("ypad", 10)
             renderer.set_property("ellipsize", Pango.EllipsizeMode.END)
             column = Gtk.TreeViewColumn(label, renderer, text=index)
             column.set_resizable(True)
@@ -399,6 +421,7 @@ class PluginCatalogue(Gtk.Box):
         self.split.pack1(scroll, resize=True, shrink=True)
         self.details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         self.details.set_border_width(18)
+        self.details.get_style_context().add_class("gramps-person-card")
         detail_scroll = Gtk.ScrolledWindow()
         detail_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         detail_scroll.add(self.details)
@@ -413,6 +436,17 @@ class PluginCatalogue(Gtk.Box):
         self.connect("destroy", self.cb_destroy)
         self.connect("map", self.cb_database)
         self.cb_reload()
+
+    def cb_split_layout(self, split: Gtk.Paned, allocation: Gdk.Rectangle) -> None:
+        """Preserve the chosen report, tool or extension when the view narrows."""
+        unit = split.create_pango_layout("0").get_pixel_size()[0]
+        narrow = allocation.width < max(800, unit * 96)
+        orientation = Gtk.Orientation.VERTICAL if narrow else Gtk.Orientation.HORIZONTAL
+        if allocation.width > 1 and split.get_orientation() != orientation:
+            split.set_orientation(orientation)
+            split.set_position(
+                allocation.height * 2 // 5 if narrow else allocation.width // 2
+            )
 
     def entry_state(self, entry: PluginData | PluginRegistrationIssue) -> str:
         """Keep hidden, unsupported, unavailable and rejected states distinct."""
@@ -658,7 +692,9 @@ class PluginCatalogue(Gtk.Box):
             )
             action.set_sensitive(not reason)
             action.connect("clicked", self.cb_launch)
+            action.get_style_context().add_class("suggested-action")
             self.details.pack_start(action, False, False, 0)
+            self.details.reorder_child(action, 3)
         elif plugin.ptype in (VIEW, GRAMPLET):
             self.render_configuration_owners(plugin)
             reason = ""

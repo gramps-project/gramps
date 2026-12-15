@@ -23,6 +23,29 @@ Gramps API. The existing `gramps61` profile, base 6.1 add-on catalogue and
 database schema 23 are retained. Back up your trees and media before an
 upgrade. Use a separate installation for a fresh profile.
 
+**Updating on Windows:** run `Gramps-Setup.exe` and compare **New build**
+with **Installed build**. If Gramps is still open, save your work and close
+it. Select **Check again**, confirm the existing folder, then **Upgrade**.
+The check does not install anything or force Gramps to close. **Install a
+separate program** starts with an empty profile in a different folder.
+
+**Start in the research desk.** Select a family tree, resume the current
+person or open a live record total. Use the layout switcher to keep the
+desk, your Research Widgets or both on screen. Star a view in the sidebar
+to pin its name without storing a person's details. **New** uses the
+original record editors. **Tree files** groups import, export and recovery.
+
+The person overview puts a timeline beside close family where space permits.
+Type a name or ID in **Family tree** and press Enter to inspect a match
+without changing the starting person. **Evidence** pairs a filterable
+source catalogue with a reader. **Media → File actions** contains relinking,
+copying and portrait cropping. A missing optional image metadata reader
+no longer interrupts startup. See the [desktop guide](docs/family-tree-workspace.md).
+
+**Integrations → Services** filters locally by task or website. A directory
+entry is not a signed-in account, a provider approval or a live hint feed.
+Check the displayed capabilities and review any fields before sending them.
+
 The shared GTK header shows the active view when space permits. Narrower
 windows keep tree selection, search and the inspector available with labelled
 controls. **Preferences → Appearance** offers two high-contrast palettes,
@@ -346,6 +369,16 @@ See the [developer guide](docs/developer_guide.rst) for packaging details.
 
 ```mermaid
 flowchart TD
+    subgraph Desktop workspace
+        Library[Family trees] --> Desk[Research desk or widgets]
+        Desk --> OpenTree{Still the same open tree?}
+        OpenTree -->|No| Library
+        OpenTree -->|Yes| Person[Native person workspace]
+        Person --> Branch[Local chart and in-branch search]
+        Branch --> Card
+        Person --> Evidence[Source catalogue and original evidence]
+        Desk --> Services
+    end
     subgraph Catalogue review
         Services[Filter local services by task] --> Route{Which action?}
         Route -->|FamilySearch| Native[Account or linked hint review]

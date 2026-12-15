@@ -26,7 +26,7 @@ DashboardView interface.
 # Python modules
 #
 # -------------------------------------------------------------------------
-from gi.repository import GObject, Gtk
+from gi.repository import Gtk
 
 # -------------------------------------------------------------------------
 #
@@ -35,6 +35,7 @@ from gi.repository import GObject, Gtk
 # -------------------------------------------------------------------------
 from gramps.gui.views.pageview import PageView
 from gramps.gui.recordworkspace import ResearchDesk
+from gramps.gen.config import config
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
@@ -77,17 +78,54 @@ class DashboardView(PageView):
         desk_scroll = Gtk.ScrolledWindow()
         desk_scroll.set_no_show_all(True)
         desk_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        desk_scroll.set_propagate_natural_height(True)
-        desk_scroll.set_max_content_height(520)
         desk_scroll.get_accessible().set_name(_("Research desk"))
         desk_scroll.add(self.research_desk)
         desk_scroll.get_child().show()
-        self.research_desk.bind_property(
-            "visible", desk_scroll, "visible", GObject.BindingFlags.SYNC_CREATE
-        )
         host.pack1(desk_scroll, True, True)
         host.pack2(self.widget, True, True)
-        return host
+        self.widget.show_all()
+        self.widget.set_no_show_all(True)
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.desk_scroll = desk_scroll
+        self.switcher = Gtk.Box(spacing=4)
+        self.switcher.get_style_context().add_class("gramps-desk-switcher")
+        self.switcher.get_accessible().set_name(_("Dashboard layout"))
+        self.switcher.set_no_show_all(True)
+        self.modes: dict[str, Gtk.RadioButton] = {}
+        previous = None
+        for key, label in (
+            ("desk", _("Research desk")),
+            ("widgets", _("Research Widgets")),
+            ("split", _("Split view")),
+        ):
+            choice = Gtk.RadioButton.new_with_label_from_widget(previous, label)
+            choice.set_mode(False)
+            self.modes[key] = choice
+            self.switcher.pack_start(choice, False, False, 0)
+            choice.show_all()
+            previous = choice
+        selected = config.get("interface.desk-layout")
+        self.modes.get(selected, self.modes["desk"]).set_active(True)
+        for key, choice in self.modes.items():
+            choice.connect("toggled", self.cb_layout, key)
+        root.pack_start(self.switcher, False, False, 0)
+        root.pack_start(host, True, True, 0)
+        self.research_desk.connect("notify::visible", self.cb_desk_visibility)
+        self.cb_desk_visibility()
+        return root
+
+    def cb_layout(self, choice: Gtk.RadioButton, key: str) -> None:
+        """Retain the active Gramplets and their state across layout switches."""
+        if choice.get_active():
+            config.set("interface.desk-layout", key)
+            self.cb_desk_visibility()
+
+    def cb_desk_visibility(self, *args: object) -> None:
+        """Classic mode still shows the original configurable Gramplet grid."""
+        modern = self.research_desk.get_visible()
+        self.switcher.set_visible(modern)
+        self.desk_scroll.set_visible(modern and not self.modes["widgets"].get_active())
+        self.widget.set_visible(not modern or not self.modes["desk"].get_active())
 
     def build_tree(self):
         """

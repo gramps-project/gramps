@@ -2666,6 +2666,32 @@ class WorkspaceWidgetsTest(unittest.TestCase):
         notebook.set_direction(Gtk.TextDirection.RTL)
         self.assertEqual(notebook.get_tab_pos(), Gtk.PositionType.RIGHT)
 
+    def test_section_menu_rechecks_dynamic_pages(self) -> None:
+        """Never switch to another tab after an add-on removes the selected one."""
+        notebook = Gtk.Notebook()
+        self.window.add(notebook)
+        original = Gtk.Entry()
+        temporary = Gtk.Entry()
+        notebook.append_page(original, Gtk.Label(label="Name"))
+        notebook.append_page(temporary, Gtk.Label(label="Other names"))
+        presentation = SectionNotebook(notebook)
+        self.window.show_all()
+        menu = Gtk.Menu()
+        self.addCleanup(menu.destroy)
+        presentation.cb_menu(menu)
+        self.assertEqual([item.get_label() for item in menu], ["Name", "Other names"])
+        item = menu.get_children()[1]
+        item.activate()
+        self.assertEqual(notebook.get_current_page(), 1)
+        notebook.remove_page(1)
+        replacement = Gtk.Entry()
+        replacement.show()
+        notebook.append_page(replacement, Gtk.Label(label="New section"))
+        item.activate()
+        self.assertEqual(notebook.get_current_page(), 0)
+        config.set("interface.modern-workspace", False)
+        self.assertFalse(notebook.get_action_widget(Gtk.PackType.END).get_visible())
+
     def test_hidden_tabs_remain_hidden(self) -> None:
         """Never expose notebook pages owned by a rule-selector control."""
         notebook = Gtk.Notebook()

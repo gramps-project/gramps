@@ -72,6 +72,12 @@ from gramps.gui.views.bookmarks import SourceBookmarks
 from gramps.gui.views.navigationview import NavigationView
 from gramps.gui.views.pageview import scroll_position, restore_scroll_position
 from gramps.gui.utils import open_file_with_default_application
+from gramps.gui.workspace import (
+    cb_workspace_pair,
+    workspace_card,
+    workspace_grid,
+    workspace_icon,
+)
 
 _ = glocale.translation.gettext
 ngettext = glocale.translation.ngettext
@@ -102,6 +108,7 @@ class EvidenceWorkspaceView(NavigationView):
         self.catalogue_rows: dict[SourceHandle, Gtk.TreeIter] = {}
         self.catalogue_position: tuple[float, float] | None = None
         self.attachment_status: Gtk.Label | None = None
+        self.first_source: Gtk.Button | None = None
         super().__init__(
             _("Evidence workspace"), pdata, dbstate, uistate, SourceBookmarks, nav_group
         )
@@ -170,21 +177,38 @@ class EvidenceWorkspaceView(NavigationView):
     def build_widget(self) -> Gtk.Widget:
         """Build a searchable source catalogue beside its native evidence sections."""
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        root.get_style_context().add_class("gramps-evidence-workspace")
+        toolbar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        toolbar.connect("size-allocate", cb_workspace_pair, 630)
+        toolbar.get_style_context().add_class("gramps-library-title")
+        heading = Gtk.Box(spacing=12)
+        heading.pack_start(
+            workspace_icon("text-x-generic-symbolic", 30), False, False, 0
+        )
+        heading.pack_start(
+            text_label(_("Evidence"), "gramps-person-name"), True, True, 0
+        )
+        toolbar.pack_start(heading, True, True, 0)
+        actions = workspace_grid(_("Source actions"), 2)
         sources = Gtk.ToggleButton(label=_("Sources"))
         self.sources_toggle = sources
         sources.set_active(True)
-        sources.set_halign(Gtk.Align.START)
-        root.pack_start(sources, False, False, 0)
+        sources.get_accessible().set_name(_("Show source catalogue"))
+        actions.add(sources)
+        toolbar.pack_end(actions, False, False, 0)
+        root.pack_start(toolbar, False, False, 0)
         self.attachment_status = text_label("")
         self.attachment_status.set_no_show_all(True)
         root.pack_start(self.attachment_status, False, False, 0)
         split = Gtk.Paned()
         root.pack_start(split, True, True, 0)
         left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        left.get_style_context().add_class("gramps-library-catalogue")
         left.set_border_width(10)
         search = Gtk.SearchEntry()
         self.search = search
         search.set_placeholder_text(_("Find a source"))
+        search.get_accessible().set_name(_("Find a source by title or ID"))
         left.pack_start(search, False, False, 0)
         self.catalogue = Gtk.ListStore(str, str)
         filtered = self.catalogue.filter_new()
@@ -198,9 +222,10 @@ class EvidenceWorkspaceView(NavigationView):
         search.connect("search-changed", self.cb_source_search)
         tree = Gtk.TreeView(model=filtered)
         self.source_tree = tree
-        column = Gtk.TreeViewColumn(
-            _("Source catalogue"), Gtk.CellRendererText(), text=1
-        )
+        renderer = Gtk.CellRendererText(ellipsize=Pango.EllipsizeMode.END, ypad=12)
+        column = Gtk.TreeViewColumn(_("Source catalogue"), renderer, text=1)
+        tree.get_accessible().set_name(_("Source catalogue"))
+        tree.set_headers_visible(False)
         column.set_resizable(True)
         tree.append_column(column)
         tree.get_selection().connect("changed", self.cb_source_selected)
@@ -215,7 +240,8 @@ class EvidenceWorkspaceView(NavigationView):
         self.add_source = add
         add.set_sensitive(self.dbstate.is_open() and not self.dbstate.db.readonly)
         add.connect("clicked", self.cb_add_source)
-        left.pack_start(add, False, False, 0)
+        add.get_style_context().add_class("suggested-action")
+        actions.add(add)
         full = Gtk.Button(label=_("Full source list and filters"))
         full.connect("clicked", self.cb_full_list)
         left.pack_start(full, False, False, 0)
@@ -235,8 +261,20 @@ class EvidenceWorkspaceView(NavigationView):
         scroll.add(backdrop)
         self.body_scroll = scroll
         split.pack2(scroll, True, False)
+        split.connect("size-allocate", self.cb_catalogue_layout)
         split.connect("destroy", self.cb_destroy)
         return root
+
+    def cb_catalogue_layout(self, split: Gtk.Paned, allocation: Gdk.Rectangle) -> None:
+        """Stack the source catalogue over the reader when columns no longer fit."""
+        unit = split.create_pango_layout("0").get_pixel_size()[0]
+        narrow = allocation.width < max(690, unit * 86)
+        orientation = Gtk.Orientation.VERTICAL if narrow else Gtk.Orientation.HORIZONTAL
+        if split.get_orientation() != orientation and allocation.width > 1:
+            split.set_orientation(orientation)
+            split.set_position(
+                allocation.height // 3 if narrow else max(250, allocation.width // 4)
+            )
 
     def cb_sources(self, button: Gtk.ToggleButton, catalogue: Gtk.Revealer) -> None:
         """Make room for reading without discarding the source query or selection."""
@@ -286,7 +324,7 @@ class EvidenceWorkspaceView(NavigationView):
         """Leave room for evidence while preserving saved and populated add-on panes."""
         widget = super().build_interface()
         for bar in (self.sidebar, self.bottombar):
-            if bar.empty and not os.path.exists(bar.configfile):
+            if bar is not None and bar.empty and not os.path.exists(bar.configfile):
                 bar.hide()
         return widget
 
@@ -323,6 +361,16 @@ class EvidenceWorkspaceView(NavigationView):
                 total,
             ) % {"visible": visible, "total": total}
         self.catalogue_status.set_text(message)
+        if self.tabs is None and self.first_source is not None:
+            self.first_source.set_sensitive(visible > 0)
+
+    def cb_first_source(self, button: Gtk.Button) -> None:
+        """Open only the first visible search result, following native history."""
+        if self.closing or not self.catalogue_complete or not self.dbstate.is_open():
+            return
+        first = self.filtered.get_iter_first()
+        if first is not None:
+            self.change_active(SourceHandle(self.filtered[first][0]))
 
     def cb_destroy(self, widget: Gtk.Widget) -> None:
         """Release pending main-thread work when the native view is removed."""
@@ -334,6 +382,7 @@ class EvidenceWorkspaceView(NavigationView):
             for widget in self.body.get_children():
                 widget.destroy()
         self.tabs = None
+        self.first_source = None
 
     def build_tree(self) -> None:
         """Populate the catalogue in small main-thread batches through the proxy."""
@@ -422,25 +471,61 @@ class EvidenceWorkspaceView(NavigationView):
             None if self.closing else record_object(self.dbstate.db, "Source", handle)
         )
         if source is None:
-            self.body.pack_start(
-                text_label(
+            guide = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+            guide.get_style_context().add_class("gramps-library-empty")
+            guide.set_valign(Gtk.Align.CENTER)
+            guide.pack_start(
+                workspace_icon("text-x-generic-symbolic", 52), False, False, 0
+            )
+            for message, style in (
+                (_("Read the original record"), "gramps-card-title"),
+                (
                     _(
                         "Choose a source to review its evidence and the people it supports."
                     ),
-                    "gramps-person-section",
+                    "",
                 ),
-                False,
-                False,
-                0,
+            ):
+                label = text_label(message, style)
+                label.set_halign(Gtk.Align.CENTER)
+                label.set_justify(Gtk.Justification.CENTER)
+                guide.pack_start(label, False, False, 0)
+            actions = workspace_grid(_("Explore evidence"), 2)
+            self.first_source = workspace_card(
+                _("Open first result"),
+                _("Read citations and media"),
+                "document-properties-symbolic",
             )
+            self.first_source.set_sensitive(
+                self.catalogue_complete and bool(len(self.filtered))
+            )
+            self.first_source.connect("clicked", self.cb_first_source)
+            actions.add(self.first_source)
+            browse = workspace_card(
+                _("All sources"),
+                _("Browse the full list and filters"),
+                "view-list-symbolic",
+            )
+            browse.connect("clicked", self.cb_full_list)
+            actions.add(browse)
+            guide.pack_start(actions, False, False, 0)
+            self.body.pack_start(guide, True, True, 0)
             self.body.show_all()
             return
-        heading = Gtk.Box(spacing=12)
+        heading = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        heading.connect("size-allocate", cb_workspace_pair, 520)
+        heading.get_style_context().add_class("gramps-person-identity")
         self.body.pack_start(heading, False, False, 0)
-        heading.pack_start(
-            text_label(
-                source.get_title() or source.get_gramps_id(), "gramps-person-name"
-            ),
+        identity = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        heading.pack_start(identity, True, True, 0)
+        identity.pack_start(
+            text_label(_("Source · %s") % source.get_gramps_id(), "gramps-eyebrow"),
+            False,
+            False,
+            0,
+        )
+        identity.pack_start(
+            text_label(source.get_title() or _("Untitled source"), "gramps-card-title"),
             True,
             True,
             0,
@@ -492,11 +577,8 @@ class EvidenceWorkspaceView(NavigationView):
     @property
     def reading_evidence(self) -> bool:
         """Identify the self-contained reader so the inspector can remain transient."""
-        return bool(
-            self.tabs
-            and isinstance(
-                self.tabs.get_nth_page(self.tabs.get_current_page()), EvidenceReader
-            )
+        return self.tabs is None or isinstance(
+            self.tabs.get_nth_page(self.tabs.get_current_page()), EvidenceReader
         )
 
     def cb_reader_page(

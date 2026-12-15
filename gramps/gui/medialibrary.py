@@ -65,6 +65,7 @@ from gramps.gui.recordworkspace import (
     text_label,
 )
 from gramps.gui.display import display_url
+from gramps.gui.workspace import workspace_grid, workspace_icon
 from gramps.gui.utils import open_file_with_default_application
 from gramps.gui.utils import is_right_click
 from gramps.gui.dialog import ErrorDialog
@@ -853,32 +854,35 @@ class MediaLibrary(Gtk.Box):
         )
         self.load_source = 0
         self.database_connections: list[tuple[Any, Any]] = []
-        self.toolbar = Gtk.Box(spacing=8)
-        self.toolbar.pack_start(
-            text_label(_("Media library"), "gramps-person-section"), True, True, 0
-        )
+        self.toolbar = workspace_grid(_("Media library"), 4)
+        self.toolbar.get_style_context().add_class("gramps-media-actions")
         self.grid_toggle = Gtk.ToggleButton(label=_("Grid"))
         self.grid_toggle.set_tooltip_text(
             _("Switch between the media grid and the complete native list")
         )
         self.grid_toggle.set_active(view._config.get("interface.media-grid"))
         self.grid_toggle.connect("toggled", self.cb_mode)
-        self.toolbar.pack_start(self.grid_toggle, False, False, 0)
+        self.grid_toggle.set_image(workspace_icon("view-grid-symbolic", 18))
+        self.grid_toggle.set_always_show_image(True)
+        self.toolbar.add(self.grid_toggle)
         self.preview = Gtk.Button(label=_("Preview original"))
         self.preview.connect("clicked", self.cb_preview)
-        self.toolbar.pack_start(self.preview, False, False, 0)
+        self.toolbar.add(self.preview)
+        operations = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        operations.set_border_width(10)
         self.relink = Gtk.Button(label=_("Relink file"))
         self.relink.connect("clicked", self.cb_relink)
-        self.toolbar.pack_start(self.relink, False, False, 0)
+        operations.pack_start(self.relink, False, False, 0)
         self.link = Gtk.Button(label=_("Link file"))
         self.link.connect("clicked", self.cb_link)
-        self.toolbar.pack_start(self.link, False, False, 0)
+        self.link.get_style_context().add_class("suggested-action")
+        self.toolbar.add(self.link)
         self.copy = Gtk.Button(label=_("Copy file"))
         self.copy.connect("clicked", self.cb_copy)
-        self.toolbar.pack_start(self.copy, False, False, 0)
+        operations.pack_start(self.copy, False, False, 0)
         self.crop = Gtk.Button(label=_("Portrait crop"))
         self.crop.connect("clicked", self.cb_crop)
-        self.toolbar.pack_start(self.crop, False, False, 0)
+        operations.pack_start(self.crop, False, False, 0)
         for label, action in (
             (_("Add media"), "win.Add"),
             (_("Edit details"), "win.Edit"),
@@ -886,12 +890,20 @@ class MediaLibrary(Gtk.Box):
         ):
             button = Gtk.Button(label=label)
             button.set_action_name(action)
-            self.toolbar.pack_start(button, False, False, 0)
-        toolbar_scroll = Gtk.ScrolledWindow()
-        toolbar_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
-        toolbar_scroll.add(self.toolbar)
-        self.toolbar_host = toolbar_scroll
-        self.pack_start(toolbar_scroll, False, False, 0)
+            operations.pack_start(button, False, False, 0)
+        more = Gtk.MenuButton(label=_("File actions"))
+        more.set_image(workspace_icon("view-more-horizontal-symbolic", 18))
+        more.set_always_show_image(True)
+        popover = Gtk.Popover.new(more)
+        popover.add(operations)
+        for action in operations.get_children():
+            action.connect("clicked", self.cb_dismiss_actions, popover)
+        operations.show_all()
+        more.set_popover(popover)
+        self.toolbar.add(more)
+        self.toolbar_host = self.toolbar
+        self.toolbar_host.show_all()
+        self.pack_start(self.toolbar_host, False, False, 0)
         self.guidance = Gtk.Label()
         self.guidance.set_name("gramps-media-selection-guidance")
         self.guidance.set_xalign(0)
@@ -941,8 +953,20 @@ class MediaLibrary(Gtk.Box):
         )
         self.grid.connect("drag-data-received", self.cb_drop)
         self.grid_scroll = Gtk.ScrolledWindow()
+        overlay = Gtk.Overlay()
         self.grid_scroll.add(self.grid)
-        self.stack.add_named(self.grid_scroll, "grid")
+        overlay.add(self.grid_scroll)
+        self.empty = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.empty.set_valign(Gtk.Align.CENTER)
+        self.empty.set_halign(Gtk.Align.CENTER)
+        self.empty.get_style_context().add_class("gramps-library-empty")
+        self.empty.add(workspace_icon("image-x-generic-symbolic", 48))
+        self.empty.add(text_label(_("No media in this tree"), "gramps-card-title"))
+        self.empty.show_all()
+        self.empty.set_no_show_all(True)
+        overlay.add_overlay(self.empty)
+        overlay.set_overlay_pass_through(self.empty, True)
+        self.stack.add_named(overlay, "grid")
         self.pack_start(self.stack, True, True, 0)
         self.model_signal = view.list.connect("notify::model", self.cb_model)
         self.selection_signal = view.selection.connect(
@@ -960,6 +984,10 @@ class MediaLibrary(Gtk.Box):
         self.cb_model(view.list)
         self.stack.show_all()
         self.cb_appearance()
+
+    def cb_dismiss_actions(self, button: Gtk.Button, popover: Gtk.Popover) -> None:
+        """Return keyboard focus to the library after dispatching an action."""
+        popover.popdown()
 
     def cb_appearance(self, *args: Any) -> None:
         """Classic mode keeps the original list, columns and menu behaviour."""
@@ -1432,6 +1460,9 @@ class MediaLibrary(Gtk.Box):
         """Enable record operations only for one selection in a writable tree."""
         is_open = self.view.dbstate.is_open()
         writable = is_open and not self.view.dbstate.db.readonly
+        self.empty.set_visible(
+            is_open and not self.view.dbstate.db.get_number_of_media()
+        )
         selected = self.view.selected_handles()
         self.link.set_sensitive(writable)
         self.relink.set_sensitive(writable and len(selected) == 1)

@@ -536,6 +536,7 @@ class FamilyInspector(PersonWorkspaceView):
             and not self.detail_edit_blocker(db)
             and session
             and session is get_active_session()
+            and session is not None
             and session.logged
             and session.authorization_epoch == epoch
             and config.get("familysearch.enable")
@@ -564,6 +565,7 @@ class FamilyInspector(PersonWorkspaceView):
             self.selected_handle != handle
             or self.detail_edit_blocker(db)
             or session is not get_active_session()
+            or session is None
             or not session.logged
             or session.authorization_epoch != epoch
             or not config.get("familysearch.enable")

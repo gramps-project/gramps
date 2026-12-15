@@ -38,7 +38,7 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Atk", "1.0")
-from gi.repository import Atk, GLib, GObject, Gtk, Pango
+from gi.repository import Atk, Gdk, GLib, GObject, Gtk, Pango
 
 # -------------------------------------------------------------------------
 # Gramps modules
@@ -80,6 +80,7 @@ from gramps.gen.utils.services import (
     ServiceTask,
     matching_services,
 )
+from gramps.gui.workspace import cb_workspace_pair
 
 if TYPE_CHECKING:
     from gramps.gui.displaystate import DisplayState
@@ -743,7 +744,7 @@ class RecordSearch(Gtk.Box):
         if self.method.get_active_id() == method:
             self.cb_method(self.method)
             return True
-        return self.method.set_active_id(method)
+        return bool(self.method.set_active_id(method))
 
     def close_chooser(self) -> None:
         """Retire a file selection belonging to an earlier person or tree."""
@@ -1979,7 +1980,13 @@ class ServiceDirectory(Gtk.Box):
         self.open_search = open_search
         self.open_section = open_section
         self.displayed: Service | None = None
-        self.pack_start(_label(_("Find a service"), True), False, False, 0)
+        self.connect("size-allocate", self.cb_layout)
+        self.set_spacing(16)
+        browse = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        browse.get_style_context().add_class("gramps-research-panel")
+        browse.set_valign(Gtk.Align.START)
+        self.pack_start(browse, False, False, 0)
+        browse.pack_start(_label(_("Find a service"), True), False, False, 0)
         self.task = _combo(_("Service task"))
         self.task.get_accessible().set_description(
             _(
@@ -1991,8 +1998,8 @@ class ServiceDirectory(Gtk.Box):
         self.task.set_active_id(ServiceTask.ALL.value)
         task_label = _label(_("What do you want to do?"))
         task_label.set_mnemonic_widget(self.task)
-        self.pack_start(task_label, False, False, 0)
-        self.pack_start(self.task, False, False, 0)
+        browse.pack_start(task_label, False, False, 0)
+        browse.pack_start(self.task, False, False, 0)
         self.filter = Gtk.SearchEntry()
         self.filter.set_placeholder_text(_("Name or website"))
         self.filter.get_accessible().set_name(_("Filter by service name or website"))
@@ -2002,22 +2009,67 @@ class ServiceDirectory(Gtk.Box):
             )
         )
         self.filter.set_size_request(-1, 44)
-        self.pack_start(self.filter, False, False, 0)
+        browse.pack_start(self.filter, False, False, 0)
         self.reset = _button(_("Clear filters"), self.cb_reset_filters)
         self.reset.show_all()
         self.reset.set_no_show_all(True)
-        self.pack_start(self.reset, False, False, 0)
+        browse.pack_start(self.reset, False, False, 0)
         self.status = _label("")
         self.status.get_accessible().set_role(Atk.Role.STATUSBAR)
-        self.pack_start(self.status, False, False, 0)
+        browse.pack_start(self.status, False, False, 0)
         self.choice = _combo(_("Genealogy service"))
-        self.pack_start(self.choice, False, False, 0)
+        self.picker = Gtk.Stack()
+        self.picker.set_transition_type(Gtk.StackTransitionType.NONE)
+        self.picker.set_homogeneous(False)
+        self.picker.add_named(self.choice, "compact")
+        self.browser = Gtk.TreeView(model=self.choice.get_model())
+        self.browser.set_headers_visible(False)
+        self.browser.get_accessible().set_name(_("Matching services"))
+        renderer = Gtk.CellRendererText(
+            ellipsize=Pango.EllipsizeMode.END, ypad=13, xpad=8
+        )
+        self.browser.append_column(Gtk.TreeViewColumn(_("Service"), renderer, text=0))
+        self.browser.set_search_column(0)
+        selection = self.browser.get_selection()
+        self.browse_handler = selection.connect("changed", self.cb_browse)
+        results = Gtk.ScrolledWindow()
+        results.set_min_content_height(300)
+        results.set_min_content_width(264)
+        results.add(self.browser)
+        self.picker.add_named(results, "list")
+        browse.pack_start(self.picker, True, True, 0)
         self.details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        self.pack_start(self.details, False, False, 0)
+        self.details.get_style_context().add_class("gramps-research-panel")
+        self.details.set_valign(Gtk.Align.START)
+        self.pack_start(self.details, True, True, 0)
         self.task.connect("changed", self.cb_filter)
         self.filter.connect("changed", self.cb_filter)
         self.choice_handler = self.choice.connect("changed", self.cb_service)
         self.cb_filter(self.filter)
+
+    def cb_layout(self, widget: Gtk.Box, allocation: Gdk.Rectangle) -> None:
+        """Use a keyboard list alongside the review, or a compact selector above it."""
+        cb_workspace_pair(widget, allocation, 850)
+        wide = self.get_orientation() == Gtk.Orientation.HORIZONTAL
+        target = "list" if wide else "compact"
+        if self.picker.get_visible_child_name() != target:
+            focused = self.browser.has_focus() or self.choice.has_focus()
+            self.picker.set_visible_child_name(target)
+            if focused:
+                self.focus_service()
+
+    def focus_service(self) -> None:
+        """Focus whichever view of the service catalogue is on screen."""
+        if self.picker.get_visible_child_name() == "list":
+            self.browser.grab_focus()
+        else:
+            self.choice.grab_focus()
+
+    def cb_browse(self, selection: Gtk.TreeSelection) -> None:
+        """Use a single selection model without starting a request or changing consent."""
+        model, selected = selection.get_selected()
+        if selected is not None:
+            self.choice.set_active_iter(selected)
 
     def cb_reset_filters(self, button: Gtk.Button) -> None:
         """Remove both filters and return keyboard focus to the search field."""
@@ -2032,7 +2084,10 @@ class ServiceDirectory(Gtk.Box):
         self.reset.set_visible(bool(query) or task is not ServiceTask.ALL)
         selected = self.choice.get_active_id()
         matches = matching_services(query, task)
-        with self.choice.handler_block(self.choice_handler):
+        with (
+            self.choice.handler_block(self.choice_handler),
+            self.browser.get_selection().handler_block(self.browse_handler),
+        ):
             self.choice.remove_all()
             for service in matches:
                 self.choice.append(service.name, service.name)
@@ -2053,6 +2108,12 @@ class ServiceDirectory(Gtk.Box):
             else _("No matching services. Change the task or clear the filters.")
         )
         service = SERVICES_BY_NAME.get(combo.get_active_id() or "")
+        selected = combo.get_active_iter()
+        if selected is not None:
+            selection = self.browser.get_selection()
+            with selection.handler_block(self.browse_handler):
+                selection.select_iter(selected)
+                self.browser.scroll_to_cell(combo.get_model().get_path(selected))
         if service is self.displayed:
             return
         self.displayed = service
@@ -2060,7 +2121,12 @@ class ServiceDirectory(Gtk.Box):
         if service is None:
             return
         tasks = service.tasks
-        self.details.pack_start(_label(service.name, True), False, False, 0)
+        name = _label(service.name, True)
+        name.get_style_context().add_class("gramps-card-title")
+        self.details.pack_start(name, False, False, 0)
+        host = _label(service.site)
+        host.set_selectable(True)
+        self.details.pack_start(host, False, False, 0)
         self.details.pack_start(_label(service.guidance), False, False, 0)
         actions = self.provider_actions(service)
         if ServiceTask.INDEX in tasks:

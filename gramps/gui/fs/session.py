@@ -533,5 +533,6 @@ class Session(fs_session_core.Session):
         return True
 
 
-def get_active_session():
+def get_active_session() -> fs_session_core.Session | None:
+    """Use the shared session without signing in or creating another one."""
     return fs_session_core.get_active_session()

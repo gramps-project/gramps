@@ -10,6 +10,15 @@ Use an isolated profile and fictional trees as described in the developer guide.
 Design choices
 --------------
 
+The tree manager separates creation and file recovery from operations on a
+selected tree. The research desk and configurable widget pane share the
+existing dashboard. Views can be pinned without storing names or searches.
+The native section menu follows live tab labels and rechecks its destination
+after extension changes. For a narrow window the provider list becomes a
+selector; the source catalogue and the report browser stack above details.
+These workflows target better keyboard and large-text access. They do not
+establish WCAG AAA conformance or authenticated provider coverage.
+
 Native editors, configurable views and third-party extensions use GTK 3 and
 the existing Gramps object model. Retaining those interfaces lets a researcher
 switch views or review an existing tree without a database conversion, network

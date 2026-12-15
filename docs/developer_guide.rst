@@ -890,6 +890,11 @@ downloads packages nor starts Gramps. It refuses an existing output folder.
 Do not use a research profile as a source of runtime files. The runtime base
 supplies GTK, its resources, the frozen dependency archive and compatible
 extension names. The base itself must come from a trusted installation.
+The Windows builder requires the Exiv2 and GExiv2 libraries and matching
+GExiv2 type information. Test the installed reader with a fictional JPEG
+containing a known description and date. A file check alone does not prove
+that the native binding works. In other distributions without that binding,
+the Media view explains what is missing without interrupting startup.
 
 ``RUNTIME_PACKAGES`` and ``UCRT_PACKAGES`` in the builder specify exact
 filenames and SHA-256 digests. Obtain the universal Certifi, urllib3 and
@@ -1034,7 +1039,15 @@ embeds that same payload and offers a separate installation or an in-place
 update. Update stages outside the destination, swaps only managed programme
 paths, preserves ``profile`` and unrelated user files, rolls those programme
 paths back on failure, and checks for a running destination executable both
-before extraction and immediately before the swap. Setup rejects a linked
+before extraction and immediately before the swap. Interactive Setup shows
+the installed and proposed builds, including when both say 7.0.0. If Gramps
+is open, save and close it, select **Check again**, then **Upgrade**.
+Checking never starts the installation. Upgrade and separate installation
+remember their own folder choices while the window is open. Setup does
+not stop running applications or schedule a background update. A named
+mutex prevents two copies of Setup in one Windows session working on the
+same normalised target. During a swap the launcher is removed before its
+libraries and restored last. Setup rejects a linked
 destination, links within managed programme paths, and files or directories
 of the wrong kind at managed names. It does not traverse the profile. The
 setup/uninstaller sources are ``scripts/portable_setup.cs`` and
@@ -1042,9 +1055,10 @@ setup/uninstaller sources are ``scripts/portable_setup.cs`` and
 supplied resource base with current source data/artwork overlaid; missing
 ``.mo`` translation catalogues are compiled automatically from ``po/*.po`` so
 all bundled locales ship in the package, while internal workspace notes
-(``docs/ux`` and ``docs/project-separation-*.json``) are excluded. Both
-``build-info.json`` and ``setup-info.json`` record the git commit, bundled
-locale count, and SHA-256 hashes. Uninstallation verifies shortcut target
+(``docs/ux`` and ``docs/project-separation-*.json``) are excluded. The
+distribution's ``setup-info.json`` identifies the Setup executable digest;
+the installed ``setup-info.json`` records the installation mode, package
+and previous build, not a file manifest. Uninstallation verifies shortcut target
 ownership before removing Start Menu or Desktop links.
 Current GTK/platform/translation behaviour requires separate runtime evidence.
 

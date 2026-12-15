@@ -32,7 +32,7 @@ from typing import Any
 # -------------------------------------------------------------------------
 # GTK/Gnome modules
 # -------------------------------------------------------------------------
-from gi.repository import GdkPixbuf, GLib, Gtk, Pango
+from gi.repository import GdkPixbuf, GLib, GObject, Gtk, Pango
 
 # -------------------------------------------------------------------------
 # Gramps modules
@@ -72,7 +72,14 @@ from gramps.gen.types import (
     SourceHandle,
     NoteHandle,
 )
-from gramps.gui.workspace import workspace_icon
+from gramps.gui.workspace import (
+    cb_workspace_pair,
+    workspace_card,
+    workspace_grid,
+    workspace_icon,
+    workspace_label,
+    workspace_status,
+)
 from gramps.gen.utils.db import navigation_label
 from gramps.gen.utils.file import media_path_full
 from gramps.gen.utils.thumbnails import get_thumbnail_image, get_thumbnail_path
@@ -203,7 +210,29 @@ def record_text(record: BaseObject) -> Iterator[str]:
         yield from record_text(child)
 
 
-def open_record(manager: Any, kind: str, handle: AnyHandle, edit: bool = False) -> bool:
+def cb_workspace_view(
+    button: Gtk.Button, manager: Any, database: DbReadBase, identifier: str
+) -> None:
+    """Resolve a live view by ID; never dispatch a shortcut from another tree."""
+    if manager.dbstate.db is not database or not database.is_open():
+        return
+    for category, views in enumerate(manager.get_views()):
+        for index, (metadata, _factory) in enumerate(views):
+            if metadata.id == identifier:
+                manager.goto_page(category, index)
+                return
+    button.set_sensitive(False)
+    button.set_tooltip_text(_("This view is no longer available."))
+
+
+def open_record(
+    manager: Any,
+    kind: str,
+    handle: AnyHandle,
+    edit: bool = False,
+    *,
+    preferred_view: str | None = None,
+) -> bool:
     """Re-resolve a search/inspector target and preserve native view/editor dispatch."""
     if not manager.hpane.get_sensitive():
         return False
@@ -223,6 +252,12 @@ def open_record(manager: Any, kind: str, handle: AnyHandle, edit: bool = False) 
     if not manager.dbstate.is_open() or not database.is_open():
         return False
     view_id = RECORD_VIEWS.get(kind, (None, None))[0]
+    if preferred_view and any(
+        meta.id == preferred_view
+        for group in manager.get_views()
+        for meta, _factory in group
+    ):
+        view_id = preferred_view
     for category, views in enumerate(manager.get_views()):
         for index, (pdata, _viewclass) in enumerate(views):
             if pdata.id == view_id:
@@ -399,6 +434,9 @@ def person_lifespan(database: DbReadBase, person: Person, compact: bool = False)
             and date.get_year()
             and date.get_modifier() == 0
             and date.get_quality() == 0
+            and date.get_calendar() == Date.CAL_GREGORIAN
+            and not date.get_slash()
+            and date.get_new_year() == Date.NEWYEAR_JAN1
             else date_displayer.display(date) if date else ""
         )
     if dates[0] and dates[1]:
@@ -904,7 +942,7 @@ class RecordInspector(Gtk.Box):
         self.gramplet_anchor: tuple[Gtk.Button, int] | None = None
         self.note_drafts = NoteDrafts(manager)
         self.note_choices: dict[AnyHandle, str] = {}
-        self.dock_collapsed: set[str] = set()
+        self.dock_collapsed: set[str] = {"notes", "places"}
         self.dock_hidden: set[str] = set()
         self.resize_idle = 0
         self.set_name("record-inspector")
@@ -935,7 +973,7 @@ class RecordInspector(Gtk.Box):
         controls.pack_end(close, False, False, 0)
         self.pack_start(controls, False, False, 0)
         scroll = Gtk.ScrolledWindow()
-        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.body.set_border_width(10)
         scroll.add(self.body)
@@ -966,13 +1004,20 @@ class RecordInspector(Gtk.Box):
             child.show_all()
         self.cb_visibility()
 
+    def compact_layout(self, width: int) -> bool:
+        """Reserve room for filters and Gramplets before docking a second inspector."""
+        page = self.manager.active_page
+        minimum = 1570 if getattr(page, "record_header", None) is not None else 1220
+        scale = config.get("interface.workspace-text-scale")
+        return width * 125 < minimum * scale or bool(
+            getattr(page, "reading_evidence", False)
+        )
+
     def cb_visibility(self, *args: Any) -> None:
         """Respect the saved inspector choice and the classic shell setting."""
         width = self.manager.window.get_allocated_width()
         if width > 1:
-            self.compact = width < 1220 * config.get(
-                "interface.workspace-text-scale"
-            ) / 125 or getattr(self.manager.active_page, "reading_evidence", False)
+            self.compact = self.compact_layout(width)
         modern = config.get("interface.modern-workspace")
         if self.popover is not None and (not self.compact or not modern):
             self.popover.popdown()
@@ -1009,9 +1054,7 @@ class RecordInspector(Gtk.Box):
 
     def cb_window_size(self, window: Gtk.Window, allocation: Any) -> None:
         """Collapse the secondary pane before it can clip the main record."""
-        compact = allocation.width < 1220 * config.get(
-            "interface.workspace-text-scale"
-        ) / 125 or getattr(self.manager.active_page, "reading_evidence", False)
+        compact = self.compact_layout(allocation.width)
         if compact != self.compact:
             self.compact = compact
             if not self.resize_idle:
@@ -1695,7 +1738,7 @@ class RecordInspector(Gtk.Box):
             panel.pack_start(heading, False, False, 0)
             scroll = Gtk.ScrolledWindow()
             scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-            scroll.set_min_content_height(182)
+            scroll.set_min_content_height(148)
             content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
             content.set_border_width(10)
             content.pack_start(
@@ -1709,8 +1752,6 @@ class RecordInspector(Gtk.Box):
                 0,
             )
             scroll.add(content)
-            if kind == "notes":
-                scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.NEVER)
             panel.pack_start(scroll, True, True, 0)
             self.dock.pack_start(panel, True, True, 0)
             panel.show_all()
@@ -2422,11 +2463,11 @@ class ResearchDesk(Gtk.Box):
         self.coverage_cancel: Gtk.Button | None = None
         self.coverage_export: Gtk.Button | None = None
         self.database_connections: list[tuple[Any, int]] = []
-        self.set_border_width(14)
+        self.set_border_width(18)
         self.set_no_show_all(True)
         self.get_style_context().add_class("gramps-research-desk")
-        self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        self.pack_start(self.body, False, False, 0)
+        self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        self.pack_start(self.body, True, True, 0)
         self.connections = [
             (
                 manager.dbstate,
@@ -2541,6 +2582,144 @@ class ResearchDesk(Gtk.Box):
         self.refresh()
         return False
 
+    def start_panel(self) -> Gtk.Widget:
+        """Offer safe tree entry, recovery and setup before a tree is open."""
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+        panel.get_style_context().add_class("gramps-start-panel")
+        panel.pack_start(workspace_icon("view-family-symbolic", 60), False, False, 0)
+        heading = text_label(_("Start your family history"), "gramps-person-name")
+        heading.set_halign(Gtk.Align.CENTER)
+        panel.pack_start(heading, False, False, 0)
+        message = text_label(
+            _("Open a tree, create one or restore a backup in the family tree manager.")
+        )
+        message.set_halign(Gtk.Align.CENTER)
+        message.set_justify(Gtk.Justification.CENTER)
+        panel.pack_start(message, False, False, 0)
+        start = Gtk.Button(label=_("Manage family trees"))
+        start.get_style_context().add_class("suggested-action")
+        start.set_action_name("win.Open")
+        start.set_halign(Gtk.Align.CENTER)
+        panel.pack_start(start, False, False, 0)
+        actions = workspace_grid(_("Getting started"), 3)
+        for title, detail, icon, action in (
+            (
+                _("Saved copies"),
+                _("Review recent backups"),
+                "computer-symbolic",
+                "win.SavedCopies",
+            ),
+            (
+                _("Preferences"),
+                _("Appearance and language"),
+                "emblem-system-symbolic",
+                "app.preferences",
+            ),
+            (
+                _("Shortcuts"),
+                _("Learn the keyboard controls"),
+                "dialog-information-symbolic",
+                "win.KeyBindings",
+            ),
+        ):
+            card = workspace_card(title, detail, icon)
+            card.set_action_name(action)
+            actions.add(card)
+        panel.pack_start(actions, False, False, 16)
+        return panel
+
+    def tree_summary(self, database: DbReadBase, record: Person | None) -> Gtk.Widget:
+        """Turn live tree totals and the active person into research entry points."""
+        summary = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        heading = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        heading.connect("size-allocate", cb_workspace_pair, 680)
+        heading.get_style_context().add_class("gramps-desk-heading")
+        identity = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        identity.set_valign(Gtk.Align.CENTER)
+        state = _("Read-only tree") if database.readonly else _("Family tree")
+        identity.pack_start(workspace_label(state, "gramps-eyebrow"), False, False, 0)
+        identity.pack_start(
+            workspace_label(database.get_dbname(), "gramps-person-name"),
+            False,
+            False,
+            0,
+        )
+        heading.pack_start(identity, True, True, 0)
+        if record is not None:
+            resume = Gtk.Button()
+            resume.get_style_context().add_class("gramps-resume")
+            name = name_displayer.display(record)
+            row = Gtk.Box(spacing=12)
+            row.pack_start(person_avatar(record, 46, database), False, False, 0)
+            labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+            labels.pack_start(
+                workspace_label(_("Continue research"), "gramps-eyebrow"),
+                False,
+                False,
+                0,
+            )
+            labels.pack_start(
+                workspace_label(name, "gramps-card-title", 22), False, False, 0
+            )
+            labels.pack_start(
+                workspace_label(
+                    person_lifespan(database, record, compact=True),
+                    "gramps-card-detail",
+                ),
+                False,
+                False,
+                0,
+            )
+            row.pack_start(labels, True, True, 0)
+            resume.add(row)
+            resume.get_accessible().set_name(
+                _("Resume: %s") % record_label(database, "Person", record)
+            )
+            resume.connect("clicked", self.cb_resume, database, record.handle)
+            heading.pack_end(resume, False, False, 0)
+        summary.pack_start(heading, False, False, 0)
+        grid = workspace_grid(_("Browse this tree"), 4)
+        catalogue = getattr(self.manager, "get_views", None)
+        routes = (
+            {meta.id for group in catalogue() for meta, _factory in group}
+            if catalogue
+            else set()
+        )
+        for title, count, icon, identifier in (
+            (
+                _("People"),
+                database.get_number_of_people(),
+                "avatar-default-symbolic",
+                "personlistview",
+            ),
+            (
+                _("Families"),
+                database.get_number_of_families(),
+                "view-family-symbolic",
+                "familyworkspaceview",
+            ),
+            (
+                _("Events"),
+                database.get_number_of_events(),
+                "view-list-symbolic",
+                "eventview",
+            ),
+            (
+                _("Sources"),
+                database.get_number_of_sources(),
+                "text-x-generic-symbolic",
+                "evidenceworkspaceview",
+            ),
+        ):
+            card = workspace_card(str(count), title, icon)
+            card.set_sensitive(identifier in routes)
+            card.connect(
+                "clicked", cb_workspace_view, self.manager, database, identifier
+            )
+            grid.add(card)
+        summary.pack_start(grid, False, False, 0)
+        return summary
+
     def refresh(self, preserve_search: bool = True) -> None:
         """Show current research context and native entry actions."""
         database = self.manager.dbstate.db
@@ -2556,48 +2735,19 @@ class ResearchDesk(Gtk.Box):
             self.sections.get_current_page() if preserve_search and self.sections else 0
         )
         self.clear_body()
-        heading = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        heading.get_style_context().add_class("gramps-desk-heading")
-        heading.pack_start(
-            text_label(_("Research desk"), "gramps-person-name"), False, False, 0
-        )
-        self.body.pack_start(heading, False, False, 0)
-        if database.is_open():
-            heading.pack_start(
-                text_label(
-                    _("%(tree)s · %(people)s people · %(sources)s sources")
-                    % {
-                        "tree": database.get_dbname(),
-                        "people": database.get_number_of_people(),
-                        "sources": database.get_number_of_sources(),
-                    }
-                ),
-                False,
-                False,
-                0,
-            )
-        else:
-            self.body.pack_start(
-                text_label(
-                    _(
-                        "Open or create a family tree to begin. Your Research Widgets remain below."
-                    )
-                ),
-                False,
-                False,
-                0,
-            )
-        controls = Gtk.FlowBox()
-        controls.set_selection_mode(Gtk.SelectionMode.NONE)
-        controls.set_min_children_per_line(1)
-        controls.set_max_children_per_line(5)
-        controls.set_column_spacing(6)
-        controls.set_row_spacing(4)
-        controls.get_accessible().set_name(_("Research actions"))
+        if not database.is_open():
+            self.body.pack_start(self.start_panel(), True, True, 0)
+            self.body.show_all()
+            return
+        handle = self.manager.uistate.get_active("Person", 0)
+        record = record_object(database, "Person", handle)
+        self.body.pack_start(self.tree_summary(database, record), False, False, 0)
+        controls = workspace_grid(_("Research actions"), 4)
         trees = Gtk.Button(label=_("Manage family trees"))
         trees.set_action_name("win.Open")
         controls.add(trees)
         question = Gtk.Button(label=_("New research question"))
+        question.get_style_context().add_class("suggested-action")
         question.set_sensitive(
             database.is_open() and not getattr(database, "readonly", True)
         )
@@ -2626,24 +2776,18 @@ class ResearchDesk(Gtk.Box):
             starter.set_sensitive(not database.readonly)
             starter.connect("clicked", self.cb_tree_starter)
             self.body.pack_start(starter, False, False, 0)
-        handle = self.manager.uistate.get_active("Person", 0)
-        record = record_object(database, "Person", handle)
-        if record:
-            resume = Gtk.Button(
-                label=_("Resume: %s") % record_label(database, "Person", record)
-            )
-            resume.connect("clicked", self.cb_resume, handle)
-            self.body.pack_start(resume, False, False, 0)
         if database.is_open():
             self.sections = Gtk.Notebook()
+            self.sections.get_style_context().add_class("gramps-desk-tabs")
             self.sections.set_scrollable(True)
             self.sections.get_accessible().set_name(_("Research desk sections"))
             self.body.pack_start(self.sections, True, True, 0)
-            primary_column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            primary_column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+            primary_column.connect("size-allocate", cb_workspace_pair, 920)
             self.assistant_slot = Gtk.Box(
                 orientation=Gtk.Orientation.VERTICAL, spacing=0
             )
-            primary_column.pack_start(self.assistant_slot, False, False, 0)
+            self.assistant_slot.set_valign(Gtk.Align.START)
             if record:
                 self.assistant_slot.pack_start(
                     ResearchAssistant(
@@ -2669,19 +2813,22 @@ class ResearchDesk(Gtk.Box):
                 scroll = Gtk.ScrolledWindow()
                 scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
                 scroll.set_min_content_height(160)
-                scroll.set_max_content_height(320)
-                scroll.set_propagate_natural_height(True)
                 scroll.get_accessible().set_name(title)
                 panel.set_border_width(10)
                 scroll.add(panel)
                 self.sections.append_page(scroll, Gtk.Label(label=title))
-            primary_column.pack_start(
+            self.question_panel = Gtk.Box(
+                orientation=Gtk.Orientation.VERTICAL, spacing=10
+            )
+            self.question_panel.set_valign(Gtk.Align.START)
+            self.question_panel.get_style_context().add_class("gramps-research-panel")
+            self.question_panel.pack_start(
                 text_label(_("Research questions"), "gramps-person-section"),
                 False,
                 False,
                 0,
             )
-            primary_column.pack_start(
+            self.question_panel.pack_start(
                 text_label(
                     _(
                         "Shows To Do notes in batches. Load more to continue reading questions in this tree."
@@ -2691,18 +2838,18 @@ class ResearchDesk(Gtk.Box):
                 False,
                 0,
             )
-            self.question_panel = Gtk.Box(
-                orientation=Gtk.Orientation.VERTICAL, spacing=6
-            )
             self.question_status = text_label(_("Loading research questions…"))
             self.question_diagnostics = Gtk.Label(xalign=0)
             self.question_diagnostics.set_selectable(True)
             self.question_diagnostics.set_line_wrap(True)
+            self.question_diagnostics.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            workspace_status(self.question_status)
+            workspace_status(self.question_diagnostics)
             self.questions = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
             question_scroll = Gtk.ScrolledWindow()
             question_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
             question_scroll.set_min_content_height(42)
-            question_scroll.set_max_content_height(120)
+            question_scroll.set_max_content_height(420)
             question_scroll.set_propagate_natural_height(True)
             question_scroll.add(self.questions)
             self.question_retry = Gtk.Button(label=_("Retry questions"))
@@ -2711,6 +2858,11 @@ class ResearchDesk(Gtk.Box):
             self.question_more = Gtk.Button(label=_("Load more questions"))
             self.question_more.set_sensitive(False)
             self.question_more.connect("clicked", self.cb_more_questions)
+            for action in (self.question_more, self.question_retry):
+                action.set_no_show_all(True)
+                action.bind_property(
+                    "sensitive", action, "visible", GObject.BindingFlags.SYNC_CREATE
+                )
             for child in (
                 self.question_status,
                 self.question_diagnostics,
@@ -2719,7 +2871,13 @@ class ResearchDesk(Gtk.Box):
                 self.question_retry,
             ):
                 self.question_panel.pack_start(child, False, False, 0)
-            primary_column.pack_start(self.question_panel, False, False, 0)
+            primary_column.pack_start(self.question_panel, True, True, 0)
+            primary_column.pack_start(
+                self.assistant_slot,
+                bool(record and config.get("research-assistant.enabled")),
+                True,
+                0,
+            )
             self.start_question_scan(database)
         self.body.show_all()
         if self.sections is not None:
@@ -3396,7 +3554,7 @@ class ResearchDesk(Gtk.Box):
                 0,
             )
             if self.question_status is not None:
-                self.question_status.set_text(_("Research questions loaded."))
+                self.question_status.set_text("")
         elif self.question_status is not None:
             self.question_status.set_text("")
         if self.questions is not None:
@@ -3527,9 +3685,18 @@ class ResearchDesk(Gtk.Box):
         except WindowActiveError:
             pass
 
-    def cb_resume(self, button: Gtk.Button, handle: AnyHandle) -> None:
+    def cb_resume(
+        self, button: Gtk.Button, database: DbReadBase, handle: PersonHandle
+    ) -> None:
         """Resolve a previous selection before returning to its native view."""
-        open_record(self.manager, "Person", handle)
+        if self.manager.dbstate.db is not database or not database.is_open():
+            return
+        if not record_object(database, "Person", handle):
+            self.refresh()
+            return
+        open_record(
+            self.manager, "Person", handle, preferred_view="personworkspaceview"
+        )
 
     def cb_tree_starter(self, button: Gtk.Button) -> None:
         """Open an optional full-native person/source guide in the current tree."""

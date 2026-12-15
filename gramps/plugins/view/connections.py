@@ -142,7 +142,7 @@ class ConnectionsView(PageView):
         """Keep account details visible while preserving saved add-on panel layouts."""
         widget = super().build_interface()
         for bar in (self.sidebar, self.bottombar):
-            if bar.empty and not os.path.exists(bar.configfile):
+            if bar is not None and bar.empty and not os.path.exists(bar.configfile):
                 bar.hide()
         return widget
 
@@ -259,7 +259,10 @@ class ConnectionsView(PageView):
                 directory.filter.set_text("")
                 directory.choice.set_active_id(provider)
             tabs.set_current_page(tabs.page_num(directory))
-            (directory.choice if provider else directory.filter).grab_focus()
+            if provider:
+                directory.focus_service()
+            else:
+                directory.filter.grab_focus()
 
         browse.connect("activate", cb_open_service)
         accounts = Gtk.FlowBox()
@@ -594,11 +597,13 @@ class ConnectionsView(PageView):
         settings.connect("clicked", self.cb_settings)
         data_actions.add(settings)
         controls_page.pack_start(data_actions, False, False, 0)
-        if self.dbstate.is_open() and logged:
-            controls_session = get_active_session()
+        controls_session = (
+            get_active_session() if self.dbstate.is_open() and logged else None
+        )
+        if controls_session is not None and controls_session.logged:
             controls_epoch = controls_session.authorization_epoch
             try:
-                connected = review_history(database, get_active_session()).connected()
+                connected = review_history(database, controls_session).connected()
                 connection_state = (
                     _("Native FamilySearch requests enabled for this tree/account")
                     if connected
@@ -757,6 +762,7 @@ class ConnectionsView(PageView):
         if (
             self.dbstate.db is database
             and get_active_session() is session
+            and session is not None
             and session.logged
             and session.authorization_epoch == epoch
         ):
@@ -778,6 +784,7 @@ class ConnectionsView(PageView):
         if (
             self.dbstate.db is database
             and get_active_session() is session
+            and session is not None
             and session.logged
             and session.authorization_epoch == epoch
         ):
