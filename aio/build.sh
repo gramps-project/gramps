@@ -49,6 +49,7 @@ pacman -S --needed --noconfirm \
     intltool \
     mingw-w64-ucrt-x86_64-adwaita-icon-theme \
     mingw-w64-ucrt-x86_64-db \
+    mingw-w64-ucrt-x86_64-enchant \
     mingw-w64-ucrt-x86_64-geocode-glib \
     mingw-w64-ucrt-x86_64-gexiv2 \
     mingw-w64-ucrt-x86_64-ghostscript \
@@ -88,7 +89,6 @@ pacman -S --needed --noconfirm \
 # Older versions from archives due to compatibility issues with
 # latest versions.  When resolved, move back to list above.
 pacman -U --needed --noconfirm \
-    https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-enchant-2.6.7-5-any.pkg.tar.zst \
     https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-graphviz-12.2.1-4-any.pkg.tar.zst
 
 ## create a python virtual environment so that we have a clean starting point
@@ -102,8 +102,9 @@ python -m pip install --upgrade pip
 pip install --upgrade orjson==3.11.7 pydot pydotplus pygraphviz requests selenium
 
 ## download dictionaries
-mkdir -p /ucrt64/share/enchant/hunspell
-pushd /ucrt64/share/enchant/hunspell
+# enchant 2.8 looks for these in share/hunspell, not share/enchant/hunspell
+mkdir -p /ucrt64/share/hunspell
+pushd /ucrt64/share/hunspell
 rootdir=https://raw.githubusercontent.com/wooorm/dictionaries/main/dictionaries/
 dicts=(
     bg:bg_BG
