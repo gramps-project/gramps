@@ -77,6 +77,7 @@ from gramps.gen.utils.recordsearch import (
     GedcomGroup,
     GedcomIndex,
     GedcomSearch,
+    GedcomShortlist,
     SearchHit,
     SearchPage,
     SearchQuery,
@@ -106,6 +107,7 @@ _SearchTask = (
     | TranscriptionBrowse
     | WikiRelatives
     | GedcomSearch
+    | GedcomShortlist
     | GedcomIndex
     | str
     | Path
@@ -579,7 +581,14 @@ def _fetch(
         elif isinstance(query, GedcomIndex):
             page = query.load(offset, token)
         elif isinstance(
-            query, (ArchiveDirectory, TranscriptionBrowse, WikiRelatives, GedcomSearch)
+            query,
+            (
+                ArchiveDirectory,
+                TranscriptionBrowse,
+                WikiRelatives,
+                GedcomSearch,
+                GedcomShortlist,
+            ),
         ):
             page = query.load(token)
         elif isinstance(query, str):
@@ -593,7 +602,7 @@ def _fetch(
     except Exception:
         error = (
             _("The index file could not be read. No records were changed.")
-            if isinstance(query, (Path, GedcomSearch, GedcomIndex))
+            if isinstance(query, (Path, GedcomSearch, GedcomIndex, GedcomShortlist))
             else _("Search could not be completed. No records were changed.")
         )
     finally:
@@ -874,6 +883,18 @@ class RecordSearch(Gtk.Box):
             self.file_action.get_style_context().add_class("suggested-action")
             self.file_action.set_no_show_all(True)
             self.pack_start(self.file_action, False, False, 0)
+            self.other_action = _button(
+                _("Check other names by year and relative"),
+                self.cb_review_file,
+                "other",
+            )
+            self.other_action.set_tooltip_text(
+                _(
+                    "No exact name match. Check whether another record shares a birth or death year and a relative's name in the same role."
+                )
+            )
+            self.other_action.set_no_show_all(True)
+            self.pack_start(self.other_action, False, False, 0)
             self.year_action = _button(
                 _("Compare names with a shared year"), self.cb_review_file, "year"
             )
@@ -1524,6 +1545,7 @@ class RecordSearch(Gtk.Box):
         if self.reviewing_branch:
             self.invalidate(_("The chart comparison changed. Review the file again."))
         self.file_action.hide()
+        self.other_action.hide()
         self.year_action.hide()
         self.family_action.hide()
         if branch.index is None or self.closed or not self.target:
@@ -1531,19 +1553,31 @@ class RecordSearch(Gtk.Box):
         try:
             database, active = self.scope()
             person = database.get_person_from_handle(active) if active else None
-            if person and branch.index.matches(record_names(person)):
+            if not person:
+                return
+            names = record_names(person)
+            settings = HintSettings.current()
+            if branch.index.matches(names):
                 self.file_action.show()
-                if branch.index.shares_year(
-                    record_names(person), vital_dates(database, person)
-                ):
+                if branch.index.shares_year(names, vital_dates(database, person)):
                     self.year_action.show()
-                if branch.index.families and HintSettings.current().compare_relatives:
+                if branch.index.families and settings.compare_relatives:
                     matches = branch.index.relative_matches(
-                        record_names(person),
-                        record_relatives(database, person, public_only=True),
+                        names, record_relatives(database, person, public_only=True)
                     )
                     if next(matches, None) is not None:
                         self.family_action.show()
+            elif (
+                settings.dates
+                and settings.compare_relatives
+                and any(name.strip() for name in names)
+                and branch.index.can_check_other_names(vital_dates(database, person))
+                and any(
+                    name.strip()
+                    for _, name in record_relatives(database, person, public_only=True)
+                )
+            ):
+                self.other_action.show()
         except (HandleError, ValidationError, RuntimeError):
             return
 
@@ -1558,17 +1592,32 @@ class RecordSearch(Gtk.Box):
             if not active:
                 raise ValidationError(_("Select a person in an open family tree."))
             self.review = SearchReview.capture(database, active)
-            if criterion == "family" and not HintSettings.current().compare_relatives:
+            local = self.review.local
+            settings = HintSettings.current()
+            if criterion == "family" and not settings.compare_relatives:
                 raise ValidationError(
                     _("Relative screening is off. Review all name matches instead.")
                 )
-            query = self.branch.index.review(
-                self.review.local.names,
-                shared_year=self.review.local.facts if criterion == "year" else None,
-                shared_relative=(
-                    self.review.local.relatives if criterion == "family" else None
-                ),
-            )
+            if criterion in ("", "other"):
+                self.file_clues = GedcomClues.capture(local, settings)
+            if criterion == "other" and (
+                not self.file_clues
+                or not self.file_clues.years
+                or not self.file_clues.relatives
+                or self.branch.index.matches(local.names)
+            ):
+                raise ValidationError(
+                    _("The comparison criteria changed. Reopen the person's card.")
+                )
+            query: GedcomShortlist | GedcomIndex
+            if self.file_clues:
+                query = self.branch.index.shortlist(local.names, self.file_clues)
+            else:
+                query = self.branch.index.review(
+                    local.names,
+                    shared_year=local.facts if criterion == "year" else None,
+                    shared_relative=local.relatives if criterion == "family" else None,
+                )
         except ValidationError as failure:
             self.invalidate(str(failure))
             return
@@ -1936,6 +1985,8 @@ class RecordSearch(Gtk.Box):
             self.status.set_text(_("Loading a public list from Open Archives…"))
         elif isinstance(query, SearchQuery) and query.method == "transcription_page":
             self.status.set_text(_("Reading the selected transcription…"))
+        elif isinstance(query, GedcomShortlist):
+            self.status.set_text(_("Checking the chart's GEDCOM for shared clues…"))
         elif isinstance(query, (GedcomSearch, GedcomIndex)):
             self.status.set_text(_("Comparing names in the local GEDCOM…"))
         elif isinstance(query, Path):
@@ -2115,6 +2166,8 @@ class RecordSearch(Gtk.Box):
             message = _(
                 "No exact name matches. You can review different names separately."
             )
+        elif not page.total and self.branch_filter == "other":
+            message = _("No eligible record shares both a year and a relative.")
         elif not page.total:
             message = _("No records found. Try a different spelling or fewer details.")
         elif (

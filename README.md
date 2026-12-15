@@ -103,6 +103,12 @@ appears when a parent, partner or child name also matches in the same role.
 For example, a parent's name will not count as a matching child. Other
 dates, places and relationships may still conflict.
 
+**Review GEDCOM matches** also offers the **Across the file** groups without
+choosing the file again. For a card with no matching name, look in **Records**
+for **Check other names by year and relative**. This checks the local index;
+it does not open a differently named record until you choose that group.
+The chart count still includes only people with an exact name match.
+
 For other searches, select a card and choose **Records**. The comparison is
 for that person, not necessarily the Home Person or the centre of the chart.
 Use **Expand person details** for more room, then **Show family tree** to

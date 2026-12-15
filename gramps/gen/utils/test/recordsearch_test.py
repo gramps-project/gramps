@@ -336,6 +336,53 @@ class RecordContractTest(unittest.TestCase):
             with self.assertRaises(ValidationError):
                 index.select(group.BOTH).load(0, Event())
 
+    def test_chart_discovery_reuses_screened_offsets(self) -> None:
+        """Match the file picker without reparsing the tree or forwarding local names."""
+        with TemporaryDirectory() as folder:
+            path = Path(folder, "fictional.ged")
+            path.write_text(gedcom_clue_file(), encoding="utf-8-sig")
+            branch = GedcomBranch.load(path, Event())
+            local = HintRecord(
+                "Gramps",
+                "fictional",
+                names=("Local-only Fictionalzz", "Recorded Aliaszz"),
+                facts=(HintFact("death:date", "1810", (1810, 1810)),),
+                relatives=(("father", "Maë Examplezz"),),
+            )
+            settings = HintSettings(mode="standard")
+            for names, options in (
+                (local.names, settings),
+                (("Other namezz",), settings),
+                (local.names, replace(settings, dates=False)),
+                (local.names, replace(settings, relatives=False)),
+                (("Other namezz",), replace(settings, relatives=False)),
+            ):
+                clues = recordsearch.GedcomClues.capture(local, options)
+                assert clues is not None
+                expected = GedcomSearch(path, "", names, clues).load(Event())
+                query = branch.shortlist(names, clues)
+                self.assertNotIn("Fictionalzz", repr(query))
+                self.assertNotIn("Examplezz", repr(query))
+                with patch.object(GedcomSearch, "_people", side_effect=AssertionError):
+                    page = query.load(Event())
+                self.assertEqual(replace(page, hits=()), replace(expected, hits=()))
+                for hit, original in zip(page.hits, expected.hits, strict=True):
+                    self.assertEqual(
+                        replace(hit, retrieved=original.retrieved), original
+                    )
+                self.assertEqual(page.gedcom, expected.gedcom)
+            cancelled = Event()
+            cancelled.set()
+            with self.assertRaises(ValidationError):
+                query.load(cancelled)
+            with self.assertRaises(ValidationError):
+                branch.shortlist(("  ",), query.clues)
+            path.write_text(
+                gedcom_clue_file().replace("1810", "1808"), encoding="utf-8"
+            )
+            with self.assertRaises(ValidationError):
+                query.load(Event())
+
     def test_gedcom_clues_do_not_widen_typed_or_disabled_searches(self) -> None:
         """Roles, year ambiguity and explicit search terms constrain whole-file leads."""
         with TemporaryDirectory() as folder:

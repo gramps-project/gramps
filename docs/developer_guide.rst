@@ -401,8 +401,11 @@ projections never authorise an external request or a change to a fact.
 and eligibility rules. A bounded worker builds an in-memory mapping of
 normalised name digests to character offsets. A second mapping binds each
 name digest to an event kind and year on that same eligible individual.
-The GTK thread checks primary birth and death assertions only for matching
-names. ``GedcomBranch.review(names, shared_year=facts)`` requires one
+The index also groups offsets by a digest of the event kind and year,
+independent of the name. The chart still badges only exact names. An
+inspected card without an exact match can offer a check when the settings,
+year and public family context permit it. This is not a claim of a match.
+``GedcomBranch.review(names, shared_year=facts)`` requires one
 unambiguous single-year interval for at least one corresponding claim.
 It de-duplicates aliases by file position. An empty tuple is a restricted
 query with no matches; omitting the argument retains the full name search.
@@ -422,6 +425,13 @@ matches in file order and deduplicates offsets. The resulting ``GedcomIndex``
 checks the selected file's digest on the first page as well as subsequent
 pages. The chart's count is of displayed people, not of candidate records.
 An independently entered provider search is not a branch-file comparison.
+
+``GedcomBranch.shortlist(names, clues)`` captures normalised name digests
+for the inspected card. The worker intersects the existing file offsets via
+``GedcomClues.groups`` without parsing the whole file again. Every initial
+lookup, including a negative one, verifies the original file digest. The
+first page contains only namesakes; other names always need an explicit
+group selection. No plain local name or tree record goes to this worker.
 
 The reader accepts a single regular UTF-8 file (optional BOM) up to 8 MiB,
 250,000 lines, 8,192 characters per line and 4,096 subordinate lines per

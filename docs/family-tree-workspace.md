@@ -118,8 +118,15 @@ attached to the person, family or recorded events.
 
 Select the person you want to compare. In **Records** or **Record search**,
 choose the local GEDCOM option, leave **Name in the file** blank and choose
-the file. Entering words runs a text search instead. The chart's separate
-**Review GEDCOM matches** action still reviews namesakes only.
+the file. Entering words runs a text search instead.
+
+If you already chose **Compare tree…** on the chart, open a card's **Records**
+tab. **Review GEDCOM matches** starts with namesakes and offers the same
+groups without a second file selection. If there is no exact name match,
+**Check other names by year and relative** can appear instead. It needs an
+eligible year in the file, family links and a public relative on the card.
+The button offers a check, not a result. Choose the separate group to see
+any leads. The chart's badges and arrow buttons still count namesakes only.
 
 **Across the file** appears when screening finds a different group to review.
 It starts with the person's recorded names, including alternatives. Counts

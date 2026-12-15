@@ -1295,6 +1295,14 @@ class GedcomClues:
         return groups if any(values != names for values in groups.values()) else {}
 
 
+def _checked_gedcom(path: Path, digest: str) -> bytes:
+    """Require the same file bytes even if a chart lookup found no candidates."""
+    data = _local_snapshot(path, MAX_GEDCOM_BYTES)
+    if sha256(data).hexdigest() != digest:
+        raise ValidationError(_("The GEDCOM file changed. Choose the file again."))
+    return data
+
+
 # -------------------------------------------------------------------------
 # GedcomIndex
 # -------------------------------------------------------------------------
@@ -1327,9 +1335,7 @@ class GedcomIndex:
             or cancelled.is_set()
         ):
             raise ValidationError(_("This page is unavailable. Choose the file again."))
-        data = _local_snapshot(self.path, MAX_GEDCOM_BYTES)
-        if sha256(data).hexdigest() != self.digest:
-            raise ValidationError(_("The GEDCOM file changed. Choose the file again."))
+        data = _checked_gedcom(self.path, self.digest)
         stop = offset + GEDCOM_PAGE_SIZE
         hits = _gedcom_page(
             data, self.digest, self.positions[offset:stop], self.families, cancelled
@@ -1500,6 +1506,7 @@ class GedcomBranch:
     )
     families: _FamilyOffsets = field(default_factory=dict, repr=False)
     relative_keys: dict[int, bytes] = field(default_factory=dict, repr=False)
+    year_offsets: dict[bytes, tuple[int, ...]] = field(default_factory=dict, repr=False)
 
     @staticmethod
     def keys(names: tuple[str, ...]) -> set[bytes]:
@@ -1528,6 +1535,7 @@ class GedcomBranch:
         data = _local_snapshot(path, MAX_GEDCOM_BYTES)
         offsets: dict[bytes, list[int]] = {}
         dated: dict[bytes, list[int]] = {}
+        years: dict[bytes, list[int]] = {}
         families = _GedcomFamilies()
         relative_keys: dict[int, bytes] = {}
         for position, identifier, names, facts in GedcomSearch._people(
@@ -1535,10 +1543,13 @@ class GedcomBranch:
         ):
             if identifier in families.people:
                 relative_keys[position] = sha256(normal(names[0]).encode()).digest()
-            for key in cls.keys(names):
+            keys = cls.keys(names)
+            for key in keys:
                 offsets.setdefault(key, []).append(position)
-            for key in cls.dated_keys(names, facts):
-                dated.setdefault(key, []).append(position)
+            for suffix in _event_years(facts):
+                years.setdefault(sha256(suffix).digest(), []).append(position)
+                for key in keys:
+                    dated.setdefault(sha256(key + suffix).digest(), []).append(position)
         return cls(
             path,
             sha256(data).hexdigest(),
@@ -1546,6 +1557,7 @@ class GedcomBranch:
             {key: tuple(values) for key, values in dated.items()},
             families.offsets(cancelled),
             relative_keys,
+            {key: tuple(values) for key, values in years.items()},
         )
 
     def matches(self, names: tuple[str, ...]) -> bool:
@@ -1555,6 +1567,20 @@ class GedcomBranch:
     def shares_year(self, names: tuple[str, ...], facts: tuple[HintFact, ...]) -> bool:
         """Flag a reason to compare records, not an identity or agreement on all dates."""
         return any(key in self.dated_offsets for key in self.dated_keys(names, facts))
+
+    def can_check_other_names(self, facts: tuple[HintFact, ...]) -> bool:
+        """Rule out impossible searches before reading local family names on GTK."""
+        return bool(self.families) and any(
+            sha256(suffix).digest() in self.year_offsets
+            for suffix in _event_years(facts)
+        )
+
+    def shortlist(self, names: tuple[str, ...], clues: GedcomClues) -> GedcomShortlist:
+        """Prepare a worker request without retaining the selected names or person."""
+        keys = frozenset(self.keys(names))
+        if not keys:
+            raise ValidationError(_("Select a person with a name."))
+        return GedcomShortlist(self, keys, clues)
 
     def relative_matches(
         self, names: tuple[str, ...], relatives: tuple[tuple[str, str], ...]
@@ -1608,6 +1634,41 @@ class GedcomBranch:
         return GedcomIndex(
             self.path, self.digest, tuple(sorted(positions)), self.families
         )
+
+
+@dataclass(frozen=True, repr=False)
+class GedcomShortlist:
+    """Resolve chart clues from screened offsets, not a second whole-file parse."""
+
+    branch: GedcomBranch
+    keys: frozenset[bytes]
+    clues: GedcomClues
+
+    def load(self, cancelled: Event) -> SearchPage:
+        """Start with exact names, including an empty page before any wider review."""
+        if cancelled.is_set():
+            raise ValidationError(_("Search cancelled."))
+        names: set[int] = set()
+        years: set[int] = set()
+        for key in self.keys:
+            names.update(self.branch.offsets.get(key, ()))
+        for suffix in self.clues.years:
+            years.update(self.branch.year_offsets.get(sha256(suffix).digest(), ()))
+        positions = tuple(sorted(names))
+        groups = self.clues.groups(
+            positions, years, self.branch.families, self.branch.relative_keys, cancelled
+        )
+        if not positions and not groups:
+            _checked_gedcom(self.branch.path, self.branch.digest)
+            return SearchPage((), 0, 0, None)
+        index = GedcomIndex(
+            self.branch.path,
+            self.branch.digest,
+            positions,
+            self.branch.families,
+            groups,
+        )
+        return index.load(0, cancelled)
 
 
 def _publication_person(publication: str, row: dict[str, Any]) -> SearchHit:

@@ -1,4 +1,7 @@
 Desktop edition 7.0.0 — development update, 15 December 2026
+* feat(research): Check year and relative clues from the family chart without
+  choosing the same GEDCOM again. Review different names separately even
+  when there is no exact name match on the selected card.
 * fix(research): Stop flagging matching names and relatives as different
   when a missing name part leaves a space at either end. Keep the original
   text visible and treat blank names as missing.

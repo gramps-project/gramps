@@ -2152,6 +2152,70 @@ class CatalogueTest(unittest.TestCase):
             self.database.commit_person(self.person, transaction)
         self.panel.method.set_active_id("gedcom")
 
+    def test_chart_rechecks_clues_without_a_name_match(self) -> None:
+        """Offer separate leads on a card; never silently select them or reuse approval."""
+        self.prepare_gedcom_clues()
+        branch = BranchFile()
+        self.addCleanup(branch.destroy)
+        self.panel = RecordSearch(
+            self.state, self.ui, person=self.person.handle, branch=branch
+        )
+        self.addCleanup(self.panel.destroy)
+        self.panel.show_all()
+        with TemporaryDirectory() as folder, patch("socket.socket.connect") as network:
+            path = Path(folder, "fictional.ged")
+            for exact in (True, False):
+                text = gedcom_clue_file()
+                if not exact:
+                    text = text.replace("Local-only", "Unrelated")
+                path.write_text(text, encoding="utf-8")
+                branch.start(path)
+                deadline = monotonic() + 5
+                while branch.token and monotonic() < deadline:
+                    GLib.MainContext.default().iteration(False)
+                    sleep(0.002)
+                self.assertIsNotNone(branch.index)
+                self.assertEqual(self.panel.file_action.get_visible(), exact)
+                self.assertEqual(self.panel.other_action.get_visible(), not exact)
+                if exact:
+                    self.panel.file_action.clicked()
+                    self.wait()
+                    self.assertEqual(len(self.panel.rows), 50)
+                    action(self.panel, "Name + year + relative: 1").clicked()
+                    self.wait()
+                    self.assertEqual(self.panel.rows[0][0].title, "@B@")
+                    action(self.panel, "I reviewed this source").clicked()
+                else:
+                    self.assertFalse(self.panel.rows)
+                    self.assertTrue(self.panel.other_action.get_can_focus())
+                    self.panel.other_action.clicked()
+                    self.wait()
+                    self.assertIn("No exact name matches", self.panel.status.get_text())
+                    self.assertFalse(self.panel.rows)
+                count = 1 if exact else 2
+                action(
+                    self.panel, f"Different name · year + relative: {count}"
+                ).clicked()
+                self.wait()
+                self.assertEqual(len(self.panel.rows), count)
+                self.assertFalse(
+                    action(self.panel, "Add private citation").get_sensitive()
+                )
+            action(self.panel, "I reviewed this source").clicked()
+            config.set("hints.dates", False)
+            action(self.panel, "Add private citation").clicked()
+            self.assertFalse(self.database.get_number_of_citations())
+            self.assertIsNone(self.panel.page)
+            self.panel.other_action.clicked()
+            self.assertIsNone(self.panel.token)
+            config.set("hints.dates", True)
+            path.write_text("0 HEAD\n0 TRLR\n", encoding="utf-8")
+            self.panel.other_action.clicked()
+            self.wait()
+            self.assertIsNone(branch.index)
+            self.assertFalse(self.panel.other_action.get_visible())
+            network.assert_not_called()
+
     def test_gedcom_group_keyboard_traversal(self) -> None:
         """Reach every whole-file action once, without stopping on a layout wrapper."""
         self.prepare_gedcom_clues()

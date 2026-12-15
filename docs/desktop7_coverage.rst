@@ -459,6 +459,10 @@ the exact name matches from **Compare tree…**. The latter uses a local file,
 not an online matching API. The two ``recordsearch_test`` modules cover
 alias deduplication, restricted records, invalid trailers, file substitution,
 changing branches during a read and a review with no network request.
+The chart shortlist is compared with an independent file selection, including
+alternative names, no exact result, a missing clue, cancellation and file
+replacement. The GTK case checks separate activation of other names and
+withdrawal of citation approval after a change to date screening.
 
 Below 80% cards retain names, relationships and available research indicators.
 Zoom in for lifespans, then places and sources; at 120% these details extend

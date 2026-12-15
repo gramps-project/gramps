@@ -21,8 +21,14 @@ Selection is not authorisation to transmit a query or import a result.
 ``gramps.gui.recordsearch.comparison_board(local, incoming)`` accepts two
 ``HintRecord`` values and has no persistence or transport. The text filter
 compares sorted values for each claim without normalising spelling, dates or
-case. Sorting does not affect display order. No claim on either side means
-there is no row. The existing screening assessment is independent.
+case. Name and family rows ignore outer whitespace and omit blank entries;
+event values remain literal. Sorting does not affect display order. No claim
+on either side means there is no row. Screening is independent.
+
+``GedcomBranch.shortlist(names, clues)`` returns a local worker request.
+Call ``load(cancelled)`` to obtain a ``SearchPage`` starting at exact names.
+Check ``page.gedcom`` and its groups before offering a different scope.
+This call never contacts a provider and cannot authorise a citation.
 
 ``TreeMatchRequest.prepare(database, handle, pid, session, epoch)`` and
 ``HistoricalHintRequest.prepare(...)`` in ``gramps.gen.fs.recordhints``
