@@ -129,6 +129,7 @@ jobs:
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_transcription_direct_lookup_and_private_citation',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_transcription_filters_retire_child_directories_and_consent',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_transcription_read_cancel_and_late_delivery',
+              'gramps.gui.test.recordsearch_test.CatalogueTest.test_transcription_find_reveals_distant_match_after_layout',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_transcription_reader_is_local_searchable_and_reversible',
               'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_wiki_visibility_is_not_inferred_from_a_name',
               'gramps.gen.utils.test.recordsearch_test.RecordContractTest.test_wiki_id_disallows_redirects_and_hidden_fields',

@@ -332,12 +332,18 @@ def transcription_reader(hit: SearchHit) -> Gtk.Box:
     view.set_editable(False)
     view.set_accepts_tab(False)
     view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+    view.set_left_margin(10)
+    view.set_right_margin(10)
+    view.set_top_margin(8)
+    view.set_bottom_margin(8)
+    view.get_style_context().add_class("gramps-transcription")
     view.get_accessible().set_name(heading)
     buffer = view.get_buffer()
     buffer.set_text(hit.transcript)
     buffer.place_cursor(buffer.get_start_iter())
     scroll = Gtk.ScrolledWindow()
     scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    scroll.set_shadow_type(Gtk.ShadowType.IN)
     scroll.set_min_content_height(220)
     scroll.add(view)
     entry = Gtk.SearchEntry()
@@ -350,14 +356,42 @@ def transcription_reader(hit: SearchHit) -> Gtk.Box:
     caption.set_mnemonic_widget(entry)
     status = _label("")
     status.get_accessible().set_role(Atk.Role.STATUSBAR)
+    reveal = 0
+
+    def cb_reveal() -> bool:
+        """Use the final wrapped line geometry once GTK has validated the page."""
+        nonlocal reveal
+        reveal = 0
+        bounds = buffer.get_selection_bounds()
+        if view.get_mapped() and bounds:
+            match = view.get_iter_location(bounds[0])
+            area = view.get_visible_rect()
+            if match.y < area.y or match.y + match.height > area.y + area.height:
+                adjustment = scroll.get_vadjustment()
+                adjustment.set_value(
+                    adjustment.get_value()
+                    + match.y
+                    - area.y
+                    - (area.height - match.height) / 2
+                )
+        return False
+
+    def cb_cancel_reveal(widget: Gtk.Widget) -> None:
+        """Do not keep a retired transcript or a previous search alive."""
+        nonlocal reveal
+        if reveal:
+            GLib.source_remove(reveal)
+            reveal = 0
 
     def cb_reset(widget: Gtk.SearchEntry) -> None:
         """Start each new literal search at the beginning of the page."""
+        cb_cancel_reveal(widget)
         buffer.place_cursor(buffer.get_start_iter())
         status.set_text("")
 
     def cb_find(widget: Gtk.Widget, backwards: bool) -> None:
         """Select the next occurrence with one wrap, including from the keyboard."""
+        nonlocal reveal
         terms = entry.get_text()
         if not terms:
             entry.grab_focus()
@@ -375,11 +409,13 @@ def transcription_reader(hit: SearchHit) -> Gtk.Box:
             if match:
                 start, end = match
                 buffer.select_range(start, end)
-                view.scroll_to_iter(start, 0.1, False, 0.0, 0.0)
+                if not reveal:
+                    reveal = GLib.idle_add(cb_reveal, priority=GLib.PRIORITY_LOW)
                 status.set_text(_("Match on line %d") % (start.get_line() + 1))
                 return
         status.set_text(_("No match on this page."))
 
+    view.connect("destroy", cb_cancel_reveal)
     entry.connect("changed", cb_reset)
     entry.connect("activate", cb_find, False)
     actions = _actions()

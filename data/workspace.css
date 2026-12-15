@@ -468,6 +468,10 @@ assistant.gramps-managed-window .sidebar label.highlight {
 .gramps-result-browser .gramps-person-section { color: @workspace_text; }
 .gramps-record-search button.link label { color: @workspace_accent; }
 .gramps-record-search entry.search image { color: @workspace_text; }
+.gramps-record-search textview.gramps-transcription text selection {
+  background-color: @workspace_accent;
+  color: @workspace_selected_text;
+}
 .gramps-result-browser button:focus, .gramps-result-browser entry:focus {
   outline: 2px solid @workspace_accent;
   outline-offset: 1px;

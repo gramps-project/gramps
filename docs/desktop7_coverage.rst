@@ -503,6 +503,14 @@ returned zero results. The fictional missing page returned a not-found error.
 These checks do not establish filter accuracy or positive live record reads.
 Positive records and page text were tested with fictional responses only.
 
+The page reader test checks the selected line against the visible text
+rectangle after layout, rather than treating a selection as evidence that
+the reader scrolled. A separate hidden GTK run exercised a 2,000-item
+inventory list and a 130,011-character fictional transcript. The final
+match was visible at widths of 320, 440, 560 and 1,180 pixels, including
+right-to-left layout at 200% text. These samples do not cover all fonts,
+locales, input devices or assistive technologies.
+
 The post-repair run passed 256 overlapping search, Connections, chart,
 Research Desk and hint tests. It includes matching profile IDs and URLs,
 withholding duplicate or private candidates, clearing tokens and consent,

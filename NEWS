@@ -1,4 +1,6 @@
 Desktop edition 7.0.0 — development update, 15 December 2026
+* fix(desktop): Reveal a transcription match even when the page is still
+  wrapping. Keep the highlighted words visible while using the search box.
 * feat(research): Search Open Archives births, marriages and deaths.
   Browse transcription archives, collections and inventories. Read a page
   by ID or from a result and find words locally without copying the page

@@ -66,6 +66,7 @@ from gramps.gen.utils.recordsearch import (
     TranscriptionLevel,
     parse_page,
     parse_participants,
+    search_records,
 )
 from gramps.gen.utils.services import SERVICES, ServiceTask, Transfer, matching_services
 from gramps.gen.utils.test.recordsearch_test import (
@@ -80,6 +81,7 @@ from gramps.gui.recordsearch import (
     RecordSearch,
     ServiceDirectory,
     comparison_board,
+    transcription_reader,
 )
 
 
@@ -1818,6 +1820,50 @@ class CatalogueTest(unittest.TestCase):
             self.assertEqual(self.panel.selection, "transcription/" + data["id"])
             self.assertEqual(request.call_count, 2)
             self.assertFalse(self.database.get_number_of_citations())
+
+    def test_transcription_find_reveals_distant_match_after_layout(self) -> None:
+        """A selected occurrence must scroll into view even before the first draw."""
+        data = transcription_document()
+        data["transcript"] = "Fictional line about a port\n" * 2800 + "LastKeyword"
+        with patch("gramps.gen.utils.recordsearch._request_json", return_value=data):
+            page = SearchQuery("transcription_page", data["id"])
+            hit = search_records(page, 0, Event()).hits[0]
+        reader = transcription_reader(hit)
+        window = Gtk.OffscreenWindow()
+        self.addCleanup(window.destroy)
+        window.set_default_size(380, 620)
+        window.add(reader)
+        entry = next(
+            child for child in descendants(reader) if isinstance(child, Gtk.SearchEntry)
+        )
+        view = next(
+            child for child in descendants(reader) if isinstance(child, Gtk.TextView)
+        )
+        buffer = view.get_buffer()
+        window.show_all()
+        for term in ("lastkeyword", "Fictional"):
+            entry.set_text(term)
+            entry.emit("activate")
+            start, end = buffer.get_selection_bounds()
+            self.assertEqual(
+                buffer.get_text(start, end, True).casefold(), term.casefold()
+            )
+            deadline = monotonic() + 5
+            while monotonic() < deadline:
+                if not GLib.MainContext.default().iteration(False):
+                    sleep(0.001)
+                match = view.get_iter_location(start)
+                area = view.get_visible_rect()
+                if (
+                    match.height
+                    and area.y <= match.y
+                    and match.y + match.height <= area.y + area.height
+                ):
+                    break
+            else:
+                self.fail(
+                    f"Selected line {start.get_line()} outside the visible reader"
+                )
 
     def test_transcription_direct_lookup_and_private_citation(self) -> None:
         """Use the service card without a hidden fetch or saving the page body."""
