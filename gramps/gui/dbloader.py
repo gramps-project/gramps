@@ -29,12 +29,13 @@ Handling of loading new/existing databases.
 # -------------------------------------------------------------------------
 import os
 import logging
+import stat
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from threading import Event
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 # -------------------------------------------------------------------------
 #
@@ -71,6 +72,11 @@ from gramps.gen.plug._importanalysis import (
 )
 from gramps.gen.plug._import import ImportPlugin
 
+if TYPE_CHECKING:
+    from gramps.gen.db.base import DbReadBase
+    from gramps.gen.dbstate import DbState
+    from gramps.gui.displaystate import DisplayState
+
 _ = glocale.translation.gettext
 
 
@@ -88,14 +94,18 @@ class ImportFileIdentity:
 def import_file_identity(filename: str) -> ImportFileIdentity | None:
     """Return a stable local file identity, or None when the file is unavailable."""
     try:
-        path = os.path.normcase(os.path.realpath(filename))
+        path = os.path.realpath(filename)
         details = os.stat(path)
-    except OSError:
+    except (OSError, ValueError):
         return None
-    if not os.path.isfile(path):
+    if not stat.S_ISREG(details.st_mode):
         return None
     return ImportFileIdentity(
-        path, details.st_dev, details.st_ino, details.st_size, details.st_mtime_ns
+        os.path.normcase(path),
+        details.st_dev,
+        details.st_ino,
+        details.st_size,
+        details.st_mtime_ns,
     )
 
 
@@ -147,7 +157,9 @@ def review_import_file(
     dialog.add_button(_("_Cancel"), Gtk.ResponseType.CANCEL)
     dialog.add_button(_("_Import"), Gtk.ResponseType.OK)
     dialog.set_default_response(Gtk.ResponseType.CANCEL)
-    dialog.get_widget_for_response(Gtk.ResponseType.CANCEL).grab_focus()
+    cancel = dialog.get_widget_for_response(Gtk.ResponseType.CANCEL)
+    if cancel is not None:
+        cancel.grab_focus()
     try:
         accepted = dialog.run() == Gtk.ResponseType.OK
     finally:
@@ -316,7 +328,7 @@ def _group_import_findings(
 
 
 def _append_csv_column_details(
-    dialog: Gtk.Dialog,
+    dialog: Gtk.MessageDialog,
     sections: dict[int, list[str]],
     container: Gtk.Box | None = None,
 ) -> None:
@@ -347,17 +359,19 @@ def _append_csv_column_details(
         scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
         scroller.set_size_request(-1, 180)
         scroller.add(details)
-        dialog.get_message_area().pack_start(scroller, False, True, 6)
+        area = cast(Gtk.Box, dialog.get_message_area())
+        area.pack_start(scroller, False, True, 6)
         scroller.show_all()
 
 
 def _append_import_assessment(
-    dialog: Gtk.Dialog, assessment: str, csv_sections: dict[int, list[str]]
+    dialog: Gtk.MessageDialog, assessment: str, csv_sections: dict[int, list[str]]
 ) -> Gtk.ScrolledWindow:
     """Place selectable assessment text in a bounded native scroll region."""
     content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
     text_view = Gtk.TextView()
     text_view.set_editable(False)
+    text_view.get_accessible().set_name(_("Import assessment"))
     text_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
     text_view.set_left_margin(6)
     text_view.set_right_margin(6)
@@ -369,7 +383,8 @@ def _append_import_assessment(
     scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
     scroller.set_size_request(-1, 220)
     scroller.add(content)
-    dialog.get_message_area().pack_start(scroller, True, True, 6)
+    area = cast(Gtk.Box, dialog.get_message_area())
+    area.pack_start(scroller, True, True, 6)
     scroller.show_all()
     return scroller
 
@@ -488,22 +503,73 @@ from gramps.gen.errors import DbError
 from .managedwindow import ManagedWindow
 
 
+@dataclass(frozen=True, eq=False)
+class _ImportTarget:
+    """Bind the undo warning and file review to one writable tree session."""
+
+    database: "DbReadBase"
+    revision: int | None
+    generation: int
+
+    @classmethod
+    def capture(cls, state: "DbState") -> "_ImportTarget":
+        """Remember the active view, including its privacy boundaries."""
+        database = state.db
+        revision = getattr(database, "has_changed", None)
+        return cls(
+            database,
+            revision if type(revision) is int else None,
+            import_results_for(state).generation,
+        )
+
+    def same_session(self, state: "DbState") -> bool:
+        """An importer may edit its own tree, but cannot transfer its report."""
+        return (
+            state.is_open()
+            and state.db is self.database
+            and import_results_for(state).generation == self.generation
+        )
+
+    def check(self, state: "DbState", parent: Gtk.Window) -> bool:
+        """Stop before a batch write if consent no longer matches the destination."""
+        if (
+            self.same_session(state)
+            and not self.database.readonly
+            and self.revision is not None
+            and getattr(self.database, "has_changed", None) == self.revision
+        ):
+            return True
+        ErrorDialog(
+            _("Import stopped before writing"),
+            _(
+                "The destination tree changed, closed or is not writable. "
+                "Open the intended tree for editing and review the import again."
+            ),
+            parent=parent,
+        )
+        return False
+
+
 # -------------------------------------------------------------------------
 #
 # DbLoader class
 #
 # -------------------------------------------------------------------------
 class DbLoader(CLIDbLoader):
-    def __init__(self, dbstate, uistate):
+    _import_pending = False
+
+    def __init__(self, dbstate: "DbState", uistate: "DisplayState") -> None:
+        """Bind tree operations and their reports to this desktop window."""
         CLIDbLoader.__init__(self, dbstate)
         self.uistate = uistate
-        self.import_info = None
+        self.import_info: object | None = None
         self.import_report_error: str | None = None
 
-    def _warn(self, title, warnmessage):
+    def _warn(self, title: str, warnmessage: str) -> None:
+        """Show a database warning in the owning window."""
         WarningDialog(title, warnmessage, parent=self.uistate.window)
 
-    def _errordialog(self, title, errormessage):
+    def _errordialog(self, title: str, errormessage: str) -> int:
         """
         Show the error.
         In the GUI, the error is shown, and a return happens
@@ -511,22 +577,29 @@ class DbLoader(CLIDbLoader):
         ErrorDialog(title, errormessage, parent=self.uistate.window)
         return 1
 
-    def _dberrordialog(self, msg):
-        import traceback
-
-        exc = traceback.format_exc()
-        try:
-            DBErrorDialog(str(msg.value), parent=self.uistate.window)
-            _LOG.error(str(msg.value))
-        except:
-            DBErrorDialog(str(msg), parent=self.uistate.window)
-            _LOG.error(str(msg) + "\n" + exc)
+    def _dberrordialog(self, msg: Exception | str) -> None:
+        """Display the backend message without logging connection details."""
+        DBErrorDialog(str(getattr(msg, "value", msg)), parent=self.uistate.window)
+        _LOG.error("Database open failed (%s)", type(msg).__name__)
 
     def import_file(self) -> bool | None:
+        """Do not re-enter an open warning, review or batch importer."""
+        if self._import_pending:
+            return False
+        self._import_pending = True
+        try:
+            return self._choose_import_file()
+        finally:
+            self._import_pending = False
+
+    def _choose_import_file(self) -> bool | None:
         """Explain batch-import recovery for every open tree, including empty trees."""
         self.import_info = None
         self.import_report_error = None
         if not self.dbstate.is_open():
+            return False
+        target = _ImportTarget.capture(self.dbstate)
+        if not target.check(self.dbstate, self.uistate.window):
             return False
         # First thing first: import is a batch transaction
         # so we will lose the undo history. Warn the user.
@@ -544,13 +617,16 @@ class DbLoader(CLIDbLoader):
             _("_Stop"),
             parent=self.uistate.window,
         )
-        if not warn_dialog.run():
+        if not warn_dialog.run() or not target.check(self.dbstate, self.uistate.window):
             return False
 
-        GrampsImportFileDialog(self.dbstate, self.uistate, callback=self.set_info)
+        GrampsImportFileDialog(
+            self.dbstate, self.uistate, callback=self.set_info, target=target
+        )
         return None
 
-    def set_info(self, info):
+    def set_info(self, info: object | None) -> None:
+        """Keep the native importer's optional report for this attempt."""
         self.import_info = info
         self.import_report_error = None
 
@@ -560,9 +636,11 @@ class DbLoader(CLIDbLoader):
         If so, this method will return this text, otherwise the empty string
         is returned
         """
-        if callable(getattr(self.import_info, "info_text", None)):
+        formatter = getattr(self.import_info, "info_text", None)
+        if callable(formatter):
             try:
-                return self.import_info.info_text()
+                report = formatter()
+                return "" if report is None else str(report)
             except Exception as error:
                 self.import_report_error = str(error)
                 _LOG.exception("Could not format import report")
@@ -714,7 +792,7 @@ class DbLoader(CLIDbLoader):
             self._dberrordialog(msg)
         except Exception as newerror:
             self.dbstate.no_database()
-            self._dberrordialog(str(newerror))
+            self._dberrordialog(newerror)
 
         finally:
             self.uistate.progress.hide()
@@ -726,7 +804,7 @@ class DbLoader(CLIDbLoader):
 # FileChooser filters: what to show in the file chooser
 #
 # -------------------------------------------------------------------------
-def add_all_files_filter(chooser):
+def add_all_files_filter(chooser: Gtk.FileChooser) -> None:
     """
     Add an all-permitting filter to the file chooser dialog.
     """
@@ -736,11 +814,11 @@ def add_all_files_filter(chooser):
     chooser.add_filter(mime_filter)
 
 
-def icase(ext):
+def icase(ext: str) -> str:
     """
-    Return a glob reresenting a case insensitive file extension.
+    Return a glob representing a case insensitive file extension.
     """
-    return "".join(["[{}{}]".format(s.lower(), s.upper()) for s in ext])
+    return "".join(f"[{letter.lower()}{letter.upper()}]" for letter in ext)
 
 
 # -------------------------------------------------------------------------
@@ -749,10 +827,15 @@ def icase(ext):
 #
 # -------------------------------------------------------------------------
 class GrampsFormatWidget(Gtk.ComboBox):
-    def __init__(self):
+    def __init__(self) -> None:
+        """Initialise an empty importer selector."""
         Gtk.ComboBox.__init__(self, model=None)
 
-    def set(self, format_list):
+    def set(
+        self,
+        format_list: Sequence[tuple[str, str] | tuple[str, str, ImportPlugin | None]],
+    ) -> None:
+        """Keep extension, label and optional importer together in display order."""
         self.store = Gtk.ListStore(GObject.TYPE_STRING)
         self.set_model(self.store)
         cell = Gtk.CellRendererText()
@@ -763,23 +846,25 @@ class GrampsFormatWidget(Gtk.ComboBox):
         for format_entry in format_list:
             label = format_entry[1]
             self.store.append(row=[label])
-        self.set_active(False)
+        self.set_active(0)
 
-    def get_value(self):
+    def get_value(self) -> str | None:
+        """Return the active extension or automatic detection mode."""
         active = self.get_active()
         if active < 0:
             return None
         return self.format_list[active][0]
 
-    def get_plugin(self):
+    def get_plugin(self) -> ImportPlugin | None:
         """Return the exact importer selected by name, if one was selected."""
         active = self.get_active()
-        if active < 0 or len(self.format_list[active]) < 3:
+        if active < 0:
             return None
-        return self.format_list[active][2]
+        selected = self.format_list[active]
+        return selected[2] if len(selected) == 3 else None
 
 
-def format_maker():
+def format_maker() -> tuple[Gtk.Box, GrampsFormatWidget]:
     """
     A factory function making format selection widgets.
 
@@ -788,7 +873,9 @@ def format_maker():
     The returned box contains both the label and the selector.
     """
     pmgr = GuiPluginManager.get_instance()
-    format_list = [("auto", _("Automatically detected"), None)]
+    format_list: list[tuple[str, str, ImportPlugin | None]] = [
+        ("auto", _("Automatically detected"), None)
+    ]
 
     for plugin in pmgr.get_import_plugins():
         format_list.append((plugin.get_extension(), plugin.get_name(), plugin))
@@ -807,7 +894,9 @@ def format_maker():
 
 
 class GrampsLoginDialog(ManagedWindow):
-    def __init__(self, uistate):
+    window: Gtk.Dialog
+
+    def __init__(self, uistate: "DisplayState") -> None:
         """
         A login dialog to obtain credentials to connect to a database
         """
@@ -819,45 +908,57 @@ class GrampsLoginDialog(ManagedWindow):
         grid.set_border_width(6)
         grid.set_row_spacing(6)
         grid.set_column_spacing(6)
-        label = Gtk.Label(label=_("Username: "))
+        label = Gtk.Label.new_with_mnemonic(_("_Username:"))
         grid.attach(label, 0, 0, 1, 1)
         self.username = Gtk.Entry()
+        label.set_mnemonic_widget(self.username)
         self.username.set_hexpand(True)
         grid.attach(self.username, 1, 0, 1, 1)
-        label = Gtk.Label(label=_("Password: "))
+        label = Gtk.Label.new_with_mnemonic(_("_Password:"))
         grid.attach(label, 0, 1, 1, 1)
         self.password = Gtk.Entry()
+        label.set_mnemonic_widget(self.password)
         self.password.set_hexpand(True)
         self.password.set_visibility(False)
         self.password.set_input_purpose(Gtk.InputPurpose.PASSWORD)
         grid.attach(self.password, 1, 1, 1, 1)
-        dialog.vbox.pack_start(grid, True, True, 0)
+        dialog.get_content_area().pack_start(grid, True, True, 0)
         dialog.add_buttons(
-            _("_Cancel"), Gtk.ResponseType.CANCEL, _("Login"), Gtk.ResponseType.OK
+            _("_Cancel"), Gtk.ResponseType.CANCEL, _("_Log in"), Gtk.ResponseType.OK
         )
         self.set_window(dialog, None, self.title)
 
-    def run(self):
+    def run(self) -> tuple[str, str] | None:
+        """Read the entries only after explicit approval, then clear the password."""
         self.show()
-        response = self.window.run()
-        username = self.username.get_text()
-        password = self.password.get_text()
-        if response == Gtk.ResponseType.CANCEL:
-            self.close()
+        try:
+            if self.window.run() == Gtk.ResponseType.OK and self.opened:
+                return self.username.get_text(), self.password.get_text()
             return None
-        elif response == Gtk.ResponseType.OK:
-            self.close()
-            return (username, password)
+        finally:
+            self.password.set_text("")
+            if self.opened:
+                self.close()
 
 
 class GrampsImportFileDialog(ManagedWindow):
     _activity_operation: ActivityOperation | None = None
+    _importing = False
+    import_info: Any = None
 
-    def __init__(self, dbstate, uistate, callback=None):
+    def __init__(
+        self,
+        dbstate: "DbState",
+        uistate: "DisplayState",
+        callback: Callable[[Any], None] | None = None,
+        *,
+        target: _ImportTarget | None = None,
+    ) -> None:
         """
         A dialog to import a file into Gramps
         """
         self.dbstate = dbstate
+        target = target or _ImportTarget.capture(dbstate)
 
         self.title = _("Import Family Tree")
         ManagedWindow.__init__(self, uistate, [], self.__class__, modal=True)
@@ -899,7 +1000,9 @@ class GrampsImportFileDialog(ManagedWindow):
         import_dialog.set_extra_widget(box)
 
         import_dialog.set_current_folder(config.get("paths.recent-import-dir"))
-        self.run_import_file_chooser(import_dialog, pmgr, type_selector, callback)
+        self.run_import_file_chooser(
+            import_dialog, pmgr, type_selector, callback, target=target
+        )
 
     def run_import_file_chooser(
         self,
@@ -907,82 +1010,85 @@ class GrampsImportFileDialog(ManagedWindow):
         pmgr: GuiPluginManager,
         type_selector: GrampsFormatWidget,
         callback: Callable[[Any], None] | None,
+        *,
+        target: _ImportTarget | None = None,
     ) -> None:
         """Keep the managed chooser active until import succeeds or it closes."""
-        while True:
+        target = target or _ImportTarget.capture(self.dbstate)
+        while target.check(self.dbstate, self.uistate.window):
             # the import_dialog.run() makes it modal, so any change to that
             # line would require the ManagedWindow.__init__ to be changed also
             response = import_dialog.run()
-            if response in (Gtk.ResponseType.CANCEL, Gtk.ResponseType.DELETE_EVENT):
+            if response != Gtk.ResponseType.OK:
                 break
-            elif response == Gtk.ResponseType.OK:
-                filename = import_dialog.get_filename()
-                if self.check_errors(filename):
-                    # displays errors if any
-                    continue
+            if not target.check(self.dbstate, self.uistate.window):
+                break
+            filename = import_dialog.get_filename()
+            if self.check_errors(filename) or not filename:
+                # displays errors if any
+                continue
 
-                the_path, the_file = os.path.split(filename)
-                config.set("paths.recent-import-dir", the_path)
+            extension = type_selector.get_value()
+            get_plugin = getattr(type_selector, "get_plugin", None)
+            selected_plugin = get_plugin() if callable(get_plugin) else None
+            if extension == "auto":
+                # Guess the file format based on the file extension.
+                # This will get the lower case extension without a period,
+                # or an empty string.
+                extension = os.path.splitext(filename)[-1][1:].lower()
 
-                extension = type_selector.get_value()
-                get_plugin = getattr(type_selector, "get_plugin", None)
-                selected_plugin = get_plugin() if callable(get_plugin) else None
-                if extension == "auto":
-                    # Guess the file format based on the file extension.
-                    # This will get the lower case extension without a period,
-                    # or an empty string.
-                    extension = os.path.splitext(filename)[-1][1:].lower()
-
-                review_cancelled = False
-                plugins = (
-                    [selected_plugin]
-                    if selected_plugin is not None
-                    else pmgr.get_import_plugins()
-                )
-                for plugin in plugins:
-                    if extension == plugin.get_extension():
-                        importer = plugin.get_import_function()
-                        database = getattr(self.dbstate, "db", None)
-                        get_dbname = getattr(database, "get_dbname", None)
-                        destination = (
-                            get_dbname()
-                            if callable(get_dbname)
-                            else _("Currently open family tree")
-                        )
-                        identity = review_importer_file(
-                            filename,
-                            plugin,
-                            destination,
-                            self.uistate.window,
-                        )
-                        if identity is None:
-                            review_cancelled = True
-                            break
-                        self.close()
-                        self.do_import(
-                            importer,
-                            filename,
-                            identity,
-                            importer_name=plugin.get_name(),
-                        )
-                        if callback is not None:
-                            callback(self.import_info)
-                        return
-
-                if review_cancelled:
-                    continue
-
-                # Finally, we give up and declare this an unknown format
-                ErrorDialog(
-                    _("Could not open file: %s") % filename,
-                    _(
-                        'File type "%s" is unknown to Gramps.\n\n'
-                        "Valid types are: Gramps database, native XML (.gramps), "
-                        "native media package, GEDCOM, and others."
+            review_cancelled = False
+            plugins = (
+                [selected_plugin]
+                if selected_plugin is not None
+                else pmgr.get_import_plugins()
+            )
+            for plugin in plugins:
+                if extension == plugin.get_extension():
+                    importer = plugin.get_import_function()
+                    importer_name = plugin.get_name()
+                    destination = target.database.get_dbname() or _(
+                        "Currently open family tree"
                     )
-                    % extension,
-                    parent=self.uistate.window,
+                    identity = review_importer_file(
+                        filename,
+                        plugin,
+                        destination,
+                        self.uistate.window,
+                    )
+                    if identity is None:
+                        review_cancelled = True
+                        break
+                    self.close()
+                    invoked = self.do_import(
+                        importer,
+                        filename,
+                        identity,
+                        importer_name=importer_name,
+                        target=target,
+                    )
+                    if (
+                        invoked
+                        and callback is not None
+                        and target.same_session(self.dbstate)
+                    ):
+                        callback(self.import_info)
+                    return
+
+            if review_cancelled:
+                continue
+
+            # Finally, we give up and declare this an unknown format
+            ErrorDialog(
+                _("Could not open file: %s") % filename,
+                _(
+                    'File type "%s" is unknown to Gramps.\n\n'
+                    "Valid types are: Gramps database, native XML (.gramps), "
+                    "native media package, GEDCOM, and others."
                 )
+                % extension,
+                parent=self.uistate.window,
+            )
 
         if getattr(self, "opened", True):
             self.close()
@@ -994,7 +1100,7 @@ class GrampsImportFileDialog(ManagedWindow):
         In this process, a warning dialog can pop up.
 
         """
-        if not isinstance(filename, str):
+        if not isinstance(filename, str) or not filename:
             return True
 
         filename = os.path.normpath(os.path.abspath(filename))
@@ -1032,9 +1138,38 @@ class GrampsImportFileDialog(ManagedWindow):
         filename: str,
         identity: ImportFileIdentity | None = None,
         importer_name: str = "",
-    ) -> None:
-        """Run the native importer and always restore controls after reporting failure."""
+        *,
+        target: _ImportTarget | None = None,
+    ) -> bool:
+        """Return whether the importer was invoked, not whether it succeeded."""
+        if self._importing:
+            return False
+        self._importing = True
         self.import_info = None
+        try:
+            if not self._file_current(filename, identity):
+                return False
+            target = target or _ImportTarget.capture(self.dbstate)
+            if not target.check(self.dbstate, self.uistate.window):
+                return False
+            self.uistate.set_sensitive(False)
+            try:
+                self._begin_progress()
+                if not target.check(self.dbstate, self.uistate.window):
+                    return False
+                return self._run_import(
+                    importer, filename, identity, importer_name, target
+                )
+            finally:
+                try:
+                    self._end_progress()
+                finally:
+                    self.uistate.set_sensitive(True)
+        finally:
+            self._importing = False
+
+    def _file_current(self, filename: str, identity: ImportFileIdentity | None) -> bool:
+        """Keep the reviewed file identity across the native progress redraw."""
         if identity is not None and import_file_identity(filename) != identity:
             ErrorDialog(
                 _("Import file changed"),
@@ -1043,17 +1178,23 @@ class GrampsImportFileDialog(ManagedWindow):
                 ),
                 parent=self.uistate.window,
             )
-            return
-        self._begin_progress()
-        self.uistate.set_sensitive(False)
-        operation = activity_for(self.dbstate).start(ActivityKind.IMPORT)
-        self._activity_operation = operation
-        outcome = ActivityOutcome.IMPORT_FAILED
-        database = self.dbstate.db
+            return False
+        return True
+
+    def _run_import(
+        self,
+        importer: Callable[..., Any],
+        filename: str,
+        identity: ImportFileIdentity | None,
+        importer_name: str,
+        target: _ImportTarget,
+    ) -> bool:
+        """Recheck after activity and count callbacks and record only real attempts."""
+        database = target.database
         history = import_results_for(self.dbstate)
-        generation = history.generation
+        invoked = False
         try:
-            destination = database.get_dbname()
+            destination = database.get_dbname() or _("Currently open family tree")
         except Exception:
             destination = _("Currently open family tree")
         result = ImportResult(
@@ -1064,15 +1205,25 @@ class GrampsImportFileDialog(ManagedWindow):
             getattr(importer, "__qualname__", type(importer).__name__),
         )
         result.capture_counts(before=True)
-        user = ImportResultUser(
-            result,
-            callback=self._pulse_progress,
-            uistate=self.uistate,
-            dbstate=self.dbstate,
-            activity=operation,
-        )
-
+        if not target.check(self.dbstate, self.uistate.window):
+            return False
+        operation = activity_for(self.dbstate).start(ActivityKind.IMPORT)
+        self._activity_operation = operation
+        outcome = ActivityOutcome.IMPORT_FAILED
+        user = None
         try:
+            user = ImportResultUser(
+                result,
+                callback=self._pulse_progress,
+                uistate=self.uistate,
+                dbstate=self.dbstate,
+                activity=operation,
+            )
+            if not target.check(
+                self.dbstate, self.uistate.window
+            ) or not self._file_current(filename, identity):
+                return False
+            invoked = True
             # an importer can return an object with info, object.info_text()
             # returns that info. Otherwise None is set to import_info
             self.import_info = importer(
@@ -1091,8 +1242,9 @@ class GrampsImportFileDialog(ManagedWindow):
                     ),
                     parent=self.uistate.window,
                 )
-            dirname = os.path.dirname(filename) + os.path.sep
-            config.set("paths.recent-import-dir", dirname)
+            if target.same_session(self.dbstate):
+                dirname = os.path.dirname(filename) + os.path.sep
+                config.set("paths.recent-import-dir", dirname)
             if import_returned:
                 # Legacy importers normally return None. Only the explicit
                 # failure above owns a failure result; no item counts are inferred.
@@ -1125,31 +1277,40 @@ class GrampsImportFileDialog(ManagedWindow):
                 parent=self.uistate.window,
             )
         finally:
-            result.capture_counts(before=False)
-            result.ended = datetime.now()
-            history.add(result, generation=generation)
-            operation.finish(outcome)
-            self._activity_operation = None
-            self.uistate.set_sensitive(True)
             try:
-                user.end_progress()
+                if invoked and target.same_session(self.dbstate):
+                    result.capture_counts(before=False)
+                    result.ended = datetime.now()
+                    history.add(result, generation=target.generation)
             finally:
-                self._end_progress()
+                self._activity_operation = None
+                try:
+                    operation.finish(outcome)
+                finally:
+                    if user is not None:
+                        user.end_progress()
+        return invoked
 
-    def build_menu_names(self, obj):  # this is meaningless since it's modal
+    def build_menu_names(self, obj: object) -> tuple[str, None]:
+        """Expose the modal chooser title without a separate menu entry."""
         return (self.title, None)
 
-    def _begin_progress(self):
+    def _begin_progress(self) -> None:
+        """Show progress before the final destination and file checks."""
         self.uistate.set_busy_cursor(True)
         self.uistate.progress.show()
         self.uistate.pulse_progressbar(0)
 
-    def _pulse_progress(self, value):
+    def _pulse_progress(self, value: float) -> None:
+        """Update both the activity journal and the native progress display."""
         operation = getattr(self, "_activity_operation", None)
         if operation is not None:
             operation.update(value)
         self.uistate.pulse_progressbar(value)
 
-    def _end_progress(self):
-        self.uistate.set_busy_cursor(False)
-        self.uistate.progress.hide()
+    def _end_progress(self) -> None:
+        """Restore the cursor and progress display after every attempt."""
+        try:
+            self.uistate.set_busy_cursor(False)
+        finally:
+            self.uistate.progress.hide()

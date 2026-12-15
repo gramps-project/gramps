@@ -248,6 +248,13 @@ does not prove identity, and different date formats may describe the same day.
 
 The file buttons open local assistants; they do not send files. Back up the
 original tree and review downloads in an empty tree before combining records.
+An import into the open tree clears undo history. Check the destination in
+**Review import**. If the file or tree changes before the importer starts,
+Gramps stops. Reopen the intended tree for editing and review the file again.
+When restoring a backup, a separate tree may already have been created.
+Check **Import results** before using that tree or retrying. Cancelling the
+chooser does not clear the open tree's undo controls.
+
 Check privacy filters before exporting. Do not upload a Gramps recovery
 package as part of an ordinary GEDCOM transfer. Service copies use a separate
 set of filters for private records, people assessed as living and unlinked

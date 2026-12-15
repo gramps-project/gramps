@@ -41,6 +41,7 @@ from gi.repository import Gdk, GLib, Gtk
 # Gramps modules
 # -------------------------------------------------------------------------
 from gramps.gui import dbloader
+from gramps.gui.activity import activity_for
 from gramps.gui.dbman import (
     BACKEND_COL,
     DATE_COL,
@@ -60,11 +61,12 @@ from gramps.gui.dbman import (
     _show_tree_deletion_result,
 )
 from gramps.gui.viewmanager import ViewManager
-from gramps.gui.importresult import ImportResult, ImportResults
+from gramps.gui.importresult import ImportResult, ImportResults, import_results_for
 from gramps.gui.dbloader import (
     DbLoader,
     GrampsFormatWidget,
     GrampsImportFileDialog,
+    GrampsLoginDialog,
     _append_csv_column_details,
     _append_import_assessment,
     _connect_import_analysis_cancellation,
@@ -82,6 +84,8 @@ from gramps.gen.plug._importanalysis import (
 )
 from gramps.gen.config import config
 from gramps.gen.db import DbTxn
+from gramps.gen.db.base import DbWriteBase
+from gramps.gen.dbstate import DbState
 from gramps.gen.db.exceptions import DbSupportedError, DbUpgradeRequiredError
 from gramps.gen.lib import Note
 from gramps.gen.user import User
@@ -94,6 +98,19 @@ from gramps.gen.db.utils import (
 from gramps.gen.plug._import import ImportPlugin
 from gramps.plugins.export import exportxml
 from gramps.plugins.importer import importxml
+
+
+def writable_import_state() -> DbState:
+    """Provide a writable, revisioned destination for isolated chooser tests."""
+    state = DbState()
+    state.db = Mock(
+        spec=DbWriteBase,
+        get_dbname=Mock(return_value="Fictional tree"),
+        is_open=Mock(return_value=True),
+        readonly=False,
+        has_changed=0,
+    )
+    return state
 
 
 def mock_method(
@@ -486,7 +503,7 @@ class ImportFileValidationTest(unittest.TestCase):
         for outcome in (False, ValueError("Fictional import failure")):
             dialog: Any = GrampsImportFileDialog.__new__(GrampsImportFileDialog)
             dialog.uistate = Mock()
-            dialog.dbstate = Mock()
+            dialog.dbstate = writable_import_state()
             dialog._begin_progress = Mock()
             dialog._end_progress = Mock()
             importer = (
@@ -517,7 +534,7 @@ class ImportFileValidationTest(unittest.TestCase):
         """Encoding diagnostics retain partial-change and retry guidance."""
         dialog: Any = GrampsImportFileDialog.__new__(GrampsImportFileDialog)
         dialog.uistate = Mock()
-        dialog.dbstate = Mock()
+        dialog.dbstate = writable_import_state()
         dialog._begin_progress = Mock()
         dialog._end_progress = Mock()
         failure = UnicodeDecodeError(
@@ -547,7 +564,7 @@ class ImportFileValidationTest(unittest.TestCase):
         """A tree containing only sources or DNA records still needs recovery advice."""
         for counts in ((1, 0, 0), (0, 1, 0), (0, 0, 1)):
             loader = DbLoader.__new__(DbLoader)
-            loader.dbstate = Mock()
+            loader.dbstate = writable_import_state()
             loader.uistate = Mock()
             loader.dbstate.db.get_number_of_people.return_value = 0
             loader.dbstate.db.get_total.return_value = counts[0]
@@ -598,6 +615,257 @@ class ImportFileValidationTest(unittest.TestCase):
                 with patch("gramps.gui.dbloader.os.access", return_value=False):
                     self.assertTrue(dialog.check_errors(str(path)))
             self.assertEqual(path.read_bytes(), b"0 HEAD\n0 TRLR\n")
+
+    def test_import_cannot_follow_a_different_tree_after_undo_warning(self) -> None:
+        """Consent to losing undo history belongs to only one open tree."""
+        state = writable_import_state()
+        loader = DbLoader.__new__(DbLoader)
+        loader.dbstate = state
+        loader.uistate = Mock()
+
+        def cb_accept() -> bool:
+            """Change the target while the confirmation is running."""
+            state.db = writable_import_state().db
+            return True
+
+        with (
+            patch("gramps.gui.dbloader.QuestionDialog2") as warning,
+            patch("gramps.gui.dbloader.GrampsImportFileDialog") as chooser,
+            patch("gramps.gui.dbloader.ErrorDialog") as error,
+        ):
+            warning.return_value.run.side_effect = cb_accept
+            self.assertFalse(loader.import_file())
+            chooser.assert_not_called()
+            error.assert_called_once()
+
+    def test_import_reentry_and_replacement_cannot_publish_a_report(self) -> None:
+        """A nested command or retired destination must not update the new tree."""
+        state = writable_import_state()
+        manager = ViewManager.__new__(ViewManager)
+        manager.dbstate = state
+        loader = DbLoader.__new__(DbLoader)
+        manager.db_loader = loader
+        loader.dbstate = state
+        loader.uistate = Mock()
+        refresh = mock_method(self, manager, "_ViewManager__post_load")
+        report = mock_method(self, manager, "cb_import_results")
+
+        def cb_choose(*_args: object, **_kwargs: object) -> None:
+            """Deliver another shortcut before closing the original session."""
+            manager.import_data()
+            state.db = writable_import_state().db
+            state.signal_change()
+
+        with (
+            patch("gramps.gui.dbloader.QuestionDialog2") as question,
+            patch(
+                "gramps.gui.dbloader.GrampsImportFileDialog", side_effect=cb_choose
+            ) as chooser,
+        ):
+            question.return_value.run.return_value = True
+            manager.import_data()
+            chooser.assert_called_once()
+            question.assert_called_once()
+            refresh.assert_not_called()
+            report.assert_not_called()
+            question.return_value.run.return_value = False
+            self.assertFalse(loader.import_file())
+            self.assertEqual(question.call_count, 2)
+
+    def test_import_cancellation_preserves_undo_and_previous_result(self) -> None:
+        """Closing the chooser without running a reader is not a batch edit."""
+        manager = ViewManager.__new__(ViewManager)
+        manager.dbstate = writable_import_state()
+        manager.db_loader = DbLoader.__new__(DbLoader)
+        manager.db_loader.dbstate = manager.dbstate
+        manager.db_loader.uistate = Mock()
+        history = import_results_for(manager.dbstate)
+        previous = ImportResult(
+            manager.dbstate.db, "earlier.ged", "GEDCOM", "Fictional"
+        )
+        history.add(previous)
+        refresh = mock_method(self, manager, "_ViewManager__post_load")
+        report = mock_method(self, manager, "cb_import_results")
+        with (
+            patch("gramps.gui.dbloader.QuestionDialog2") as warning,
+            patch("gramps.gui.dbloader.GrampsImportFileDialog") as chooser,
+        ):
+            warning.return_value.run.return_value = True
+            manager.import_data()
+            chooser.assert_called_once()
+        refresh.assert_not_called()
+        report.assert_not_called()
+        self.assertEqual(history.entries, [previous])
+
+    def test_import_activity_cannot_start_a_second_batch(self) -> None:
+        """An activity notification can neither nest a reader nor hide its report."""
+        dialog = GrampsImportFileDialog.__new__(GrampsImportFileDialog)
+        dialog.dbstate = writable_import_state()
+        dialog.uistate = Mock()
+        nested = Mock()
+        importer = Mock(return_value=None)
+        attempts: list[bool] = []
+        activity = activity_for(dialog.dbstate)
+
+        def cb_nested(_journal: object) -> None:
+            """Simulate an add-on reacting to the native activity journal."""
+            if not attempts:
+                attempts.append(dialog.do_import(nested, "other.ged"))
+
+        handler = activity.connect("changed", cb_nested)
+        self.addCleanup(activity.disconnect, handler)
+        with patch("gramps.gui.dbloader.config") as settings:
+            self.assertTrue(dialog.do_import(importer, "fictional.ged"))
+        self.assertEqual(attempts, [False])
+        nested.assert_not_called()
+        importer.assert_called_once()
+        settings.set.assert_called_once()
+        (result,) = import_results_for(dialog.dbstate).entries
+        self.assertEqual(result.return_kind, "none")
+        dialog.uistate.progress.hide.assert_called_once()
+
+    def test_import_rechecks_destination_and_file_after_callbacks(self) -> None:
+        """Review, chooser closure and progress must not redirect a batch import."""
+        for change in (
+            "chooser",
+            "review",
+            "closure",
+            "progress",
+            "file",
+            "revision",
+            "read-only",
+            "closed",
+            "reopened",
+            "counts",
+            "activity",
+            "late file",
+        ):
+            with self.subTest(change=change), TemporaryDirectory() as directory:
+                state = writable_import_state()
+                original = cast(Mock, state.db)
+                dialog = GrampsImportFileDialog.__new__(GrampsImportFileDialog)
+                dialog.dbstate = state
+                dialog.uistate = Mock()
+                source = Path(directory) / "Fictional.ged"
+                source.write_bytes(b"0 HEAD\n0 TRLR\n")
+                identity = import_file_identity(str(source))
+                self.assertIsNotNone(identity)
+                importer = Mock(return_value=None)
+                plugin = ImportPlugin("GEDCOM", "Fictional import", importer, "ged")
+                chooser = Mock()
+                chooser.get_filename.return_value = str(source)
+                selector = Mock()
+                selector.get_value.return_value = "ged"
+                selector.get_plugin.return_value = plugin
+                completion = Mock()
+                history = import_results_for(state)
+
+                def cb_change(stage: str) -> None:
+                    """Model a change made by a callback instead of by the importer."""
+                    if change == stage:
+                        state.db = writable_import_state().db
+                    elif stage == "activity" and change == "late file":
+                        source.write_bytes(b"file swapped on activity")
+                    elif stage == "progress":
+                        if change == "file":
+                            source.write_bytes(b"changed after review")
+                        elif change == "revision":
+                            original.has_changed += 1
+                        elif change == "read-only":
+                            original.readonly = True
+                        elif change == "closed":
+                            original.is_open.return_value = False
+                        elif change == "reopened":
+                            state.signal_change()
+
+                def cb_review(*_args: object) -> dbloader.ImportFileIdentity | None:
+                    """Approve the original file while the review dialog owns focus."""
+                    cb_change("review")
+                    return identity
+
+                def cb_choose() -> int:
+                    """Select the file once and cancel any retry."""
+                    if chooser.run.call_count > 1:
+                        return Gtk.ResponseType.CANCEL
+                    cb_change("chooser")
+                    return Gtk.ResponseType.OK
+
+                chooser.run.side_effect = cb_choose
+                dialog.uistate.pulse_progressbar.side_effect = lambda _value: cb_change(
+                    "progress"
+                )
+                original.get_number_of_people.side_effect = lambda: cb_change("counts")
+                activity = activity_for(state)
+                handler = activity.connect(
+                    "changed", lambda _journal: cb_change("activity")
+                )
+                self.addCleanup(activity.disconnect, handler)
+                with (
+                    patch.object(
+                        dialog, "close", side_effect=lambda: cb_change("closure")
+                    ),
+                    patch(
+                        "gramps.gui.dbloader.review_importer_file",
+                        side_effect=cb_review,
+                    ),
+                    patch("gramps.gui.dbloader.ErrorDialog") as error,
+                    patch("gramps.gui.dbloader.config") as settings,
+                ):
+                    dialog.run_import_file_chooser(
+                        chooser, Mock(), selector, completion
+                    )
+                importer.assert_not_called()
+                completion.assert_not_called()
+                settings.set.assert_not_called()
+                error.assert_called_once()
+                self.assertFalse(history.entries)
+                if dialog.uistate.progress.show.called:
+                    dialog.uistate.progress.hide.assert_called_once()
+                    dialog.uistate.set_sensitive.assert_called_with(True)
+
+    def test_destroyed_chooser_never_reopens_itself(self) -> None:
+        """A GTK dialog destroyed during run returns NONE, not Cancel."""
+        dialog = GrampsImportFileDialog.__new__(GrampsImportFileDialog)
+        dialog.dbstate = writable_import_state()
+        dialog.uistate = Mock()
+        dialog.opened = False
+        chooser = Mock()
+        chooser.run.side_effect = [Gtk.ResponseType.NONE, Gtk.ResponseType.CANCEL]
+        completion = Mock()
+        with patch.object(dialog, "close") as close:
+            dialog.run_import_file_chooser(chooser, Mock(), Mock(), completion)
+        chooser.run.assert_called_once()
+        chooser.get_filename.assert_not_called()
+        completion.assert_not_called()
+        close.assert_not_called()
+
+    def test_database_login_reads_only_approved_fields(self) -> None:
+        """Discard cancelled input, including when GTK has closed the modal."""
+        for response in (
+            Gtk.ResponseType.CANCEL,
+            Gtk.ResponseType.DELETE_EVENT,
+            Gtk.ResponseType.NONE,
+            Gtk.ResponseType.OK,
+        ):
+            with self.subTest(response=response):
+                login = GrampsLoginDialog.__new__(GrampsLoginDialog)
+                login.window = Mock()
+                login.window.run.return_value = response
+                login.opened = response != Gtk.ResponseType.DELETE_EVENT
+                login.username = Mock()
+                login.password = Mock()
+                login.username.get_text.return_value = "fictional"
+                login.password.get_text.return_value = "example-only"
+                with patch.object(login, "show"), patch.object(login, "close") as close:
+                    result = login.run()
+                if response == Gtk.ResponseType.OK:
+                    self.assertEqual(result, ("fictional", "example-only"))
+                else:
+                    self.assertIsNone(result)
+                    login.username.get_text.assert_not_called()
+                    login.password.get_text.assert_not_called()
+                login.password.set_text.assert_called_once_with("")
+                self.assertEqual(close.call_count, int(login.opened))
 
     def test_review_identity_rejects_replaced_file_before_import(self) -> None:
         """A reviewed file replaced before execution never reaches the importer."""
@@ -849,9 +1117,7 @@ class ImportFileValidationTest(unittest.TestCase):
                 },
             )
             manager = GrampsImportFileDialog.__new__(GrampsImportFileDialog)
-            manager.dbstate = Mock(
-                db=Mock(get_dbname=Mock(return_value="Fictional tree"))
-            )
+            manager.dbstate = writable_import_state()
             manager.uistate = Mock(window=Gtk.Window())
             mock_method(self, manager, "check_errors", return_value=False)
             close = mock_method(self, manager, "close")
@@ -1961,6 +2227,7 @@ class SeparateTreeImportTest(unittest.TestCase):
         self.database = Mock()
         self.database.requires_login.return_value = False
         self.database.is_open.return_value = True
+        self.database.readonly = False
         self.previous_import_path = config.get("paths.recent-import-dir")
 
     def tearDown(self) -> None:
@@ -2113,6 +2380,58 @@ class SeparateTreeImportTest(unittest.TestCase):
         self.create_tree.assert_not_called()
         importer.assert_not_called()
 
+    def test_separate_import_stops_after_destination_setup_changes(self) -> None:
+        """Do not import a substituted backup or write to an unavailable tree."""
+        filename = Path(self.directory.name, "fictional.gramps")
+        for change in ("load", "counts", "closed", "read-only"):
+            with self.subTest(change=change):
+                filename.write_bytes(b"reviewed backup")
+                identity = import_file_identity(str(filename))
+                self.assertIsNotNone(identity)
+                self.database.reset_mock()
+                self.database.readonly = False
+                self.database.is_open.return_value = True
+                importer = Mock(return_value=None)
+
+                def cb_load(*_args: object) -> None:
+                    """Change the file while loading the destination backend."""
+                    if change == "load":
+                        filename.write_bytes(b"replacement during load")
+
+                def cb_count() -> int:
+                    """Model a late callback as the before-counts are captured."""
+                    if change == "counts":
+                        filename.write_bytes(b"replacement during counts")
+                    elif change == "closed":
+                        self.database.is_open.return_value = False
+                    elif change == "read-only":
+                        self.database.readonly = True
+                    return 0
+
+                self.database.load.side_effect = cb_load
+                self.database.get_number_of_people.side_effect = cb_count
+                with (
+                    patch("gramps.gui.dbman.make_database", return_value=self.database),
+                    patch("gramps.gui.dbman.ErrorDialog") as error,
+                ):
+                    path = self.manager.import_tree_file(
+                        str(filename), importer, reviewed_file=identity
+                    )
+                self.assertEqual(path, self.directory.name)
+                importer.assert_not_called()
+                error.assert_called_once()
+                self.database.close.assert_called_once()
+                self.assertFalse(self.manager.tree_import_active)
+                self.assertTrue(self.manager.top.get_sensitive())
+                self.assertTrue(self.manager.top.get_deletable())
+                self.assertEqual(
+                    config.get("paths.recent-import-dir"), self.previous_import_path
+                )
+                result = self.manager.tree_import_results.entries[-1]
+                self.assertEqual(result.return_kind, "pending")
+                self.assertIn("not started", result.copy_text())
+                self.assertIn("retained", self.manager.import_status.get_text())
+
     def test_database_notifications_cannot_report_import_success(self) -> None:
         """Native database errors and repair advice override a returned report."""
         for method, dialog_name in (
@@ -2213,7 +2532,7 @@ class SeparateTreeImportTest(unittest.TestCase):
         plugin.get_extension.return_value = "gramps"
         importer = plugin.get_import_function.return_value
         manager = GrampsImportFileDialog.__new__(GrampsImportFileDialog)
-        manager.dbstate = Mock(db=Mock(get_dbname=Mock(return_value="Fictional tree")))
+        manager.dbstate = writable_import_state()
         manager.uistate = Mock(window=self.manager.top)
         mock_method(self, manager, "check_errors", return_value=False)
         close = mock_method(self, manager, "close")
@@ -2251,7 +2570,7 @@ class SeparateTreeImportTest(unittest.TestCase):
         )
         close.assert_called_once_with()
         callback.assert_called_once_with(manager.import_info)
-        self.assertEqual(preferences.set.call_count, 2)
+        preferences.set.assert_not_called()
         error.assert_not_called()
         self.assertIsNotNone(first_identity)
 
@@ -2263,7 +2582,7 @@ class SeparateTreeImportTest(unittest.TestCase):
         for plugin in plugins:
             plugin.get_extension.return_value = "gramps"
         manager = GrampsImportFileDialog.__new__(GrampsImportFileDialog)
-        manager.dbstate = Mock(db=Mock(get_dbname=Mock(return_value="Fictional tree")))
+        manager.dbstate = writable_import_state()
         manager.uistate = Mock(window=self.manager.top)
         mock_method(self, manager, "check_errors", return_value=False)
         close = mock_method(self, manager, "close")
@@ -2306,7 +2625,7 @@ class SeparateTreeImportTest(unittest.TestCase):
         selected.get_name.return_value = "Fictional selected importer"
         identity = import_file_identity(str(filename))
         manager = GrampsImportFileDialog.__new__(GrampsImportFileDialog)
-        manager.dbstate = Mock(db=Mock(get_dbname=Mock(return_value="Fictional tree")))
+        manager.dbstate = writable_import_state()
         manager.uistate = Mock(window=self.manager.top)
         mock_method(self, manager, "check_errors", return_value=False)
         mock_method(self, manager, "close")
@@ -2330,11 +2649,14 @@ class SeparateTreeImportTest(unittest.TestCase):
         review.assert_called_once_with(
             str(filename), selected, "Fictional tree", manager.uistate.window
         )
+        target = do_import.call_args.kwargs["target"]
+        self.assertIs(target.database, manager.dbstate.db)
         do_import.assert_called_once_with(
             selected_importer,
             str(filename),
             identity,
             importer_name="Fictional selected importer",
+            target=target,
         )
         first.get_import_function.assert_not_called()
         self.assertIsNot(first_importer, selected_importer)
@@ -2348,7 +2670,7 @@ class SeparateTreeImportTest(unittest.TestCase):
         plugin = Mock()
         plugin.get_extension.return_value = "gramps"
         manager = GrampsImportFileDialog.__new__(GrampsImportFileDialog)
-        manager.dbstate = Mock(db=Mock(get_dbname=Mock(return_value="Fictional tree")))
+        manager.dbstate = writable_import_state()
         manager.uistate = Mock(window=self.manager.top)
         mock_method(self, manager, "check_errors", return_value=False)
         close = mock_method(self, manager, "close")

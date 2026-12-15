@@ -967,6 +967,24 @@ class DbManager(CLIDbManager, ManagedWindow):
                 database.load(path, user.callback, username=login[0], password=login[1])
             state.change_database_noclose(database)
             result.capture_counts(before=True)
+            reason = ""
+            if state.db is not database or not state.is_open() or database.readonly:
+                reason = _("The new tree is no longer open for editing.")
+            elif (
+                reviewed_file is not None
+                and import_file_identity(filename) != reviewed_file
+            ):
+                reason = _("The selected file changed after review.")
+            if reason:
+                title = _("Import not started")
+                message = _(
+                    "%(reason)s The new tree has been retained for inspection. "
+                    "Review the file again before importing."
+                ) % {"reason": reason}
+                result.add_notice("error", title, message)
+                self.import_status.set_text(message)
+                ErrorDialog(title, message, parent=self.top)
+                return path
             information = importer(database, filename, user)
             result.returned(information)
             if information is False:

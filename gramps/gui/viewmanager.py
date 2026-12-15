@@ -1535,17 +1535,28 @@ class ViewManager(CLIManager):
         else:
             configaction.set_enabled(False)
 
-    def import_data(self, *obj):
-        """
-        Imports a file
-        """
-        if self.dbstate.is_open():
-            history = import_results_for(self.dbstate)
-            previous = history.entries[-1] if history.entries else None
-            self.db_loader.import_file()
-            self.__post_load()
-            if history.entries and history.entries[-1] is not previous:
-                self.cb_import_results()
+    def import_data(self, *obj: object) -> None:
+        """Refresh undo controls only for an actual import into this session."""
+        if not self.dbstate.is_open():
+            return
+        database = self.dbstate.db
+        history = import_results_for(self.dbstate)
+        generation = history.generation
+        previous = history.entries[-1] if history.entries else None
+        if self.db_loader.import_file() is False:
+            return
+        if (
+            not self.dbstate.is_open()
+            or self.dbstate.db is not database
+            or history.generation != generation
+            or not history.entries
+            or history.entries[-1] is previous
+        ):
+            return
+        result = history.entries[-1]
+        self.__post_load()
+        if history.entries and history.entries[-1] is result:
+            self.cb_import_results()
 
     def __open_activate(self, obj, value):
         """
@@ -1580,7 +1591,7 @@ class ViewManager(CLIManager):
                         new_title += tit2 + " <= [" + tit1 + "]"
                     self.uistate.window.set_title(new_title)
 
-    def __post_load(self):
+    def __post_load(self) -> None:
         """
         This method is for the common UI post_load, both new files
         and added data like imports.

@@ -286,6 +286,18 @@ or ``gramps`` exporter by module and extension, never the media ZIP. It
 does not skip the introduction, filters, confirmation or destination.
 No account status, DNA interchange or upload is inferred from these entries.
 
+The current-tree import command captures the database object, commit counter
+and in-memory import history generation before the undo warning. The chooser
+and progress callbacks cannot redirect the operation. Before dispatch, Gramps
+checks the writable session and compares the reviewed file's resolved path,
+device, file identifier, size and modification time. Separate-tree import and
+backup recovery repeat the file check after loading the new database and
+collecting its initial counts. A stopped operation retains an already created
+tree with a notice, not a completion claim. These checks do not lock the file
+or guarantee its contents once an add-on opens it. The current tree refreshes
+undo controls for actual attempts, including legacy importers returning
+``None`` and failures that may have written partial results, not cancellations.
+
 ``Service.tasks`` derives the available directory actions from each entry's
 ``methods``, native ``sections``, key requirement, local index support and
 transfer directions. ``ServiceDirectory.provider_actions`` renders the same

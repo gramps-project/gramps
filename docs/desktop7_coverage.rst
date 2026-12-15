@@ -161,6 +161,11 @@ Workflow contracts
     idempotence of the citation and duplicate-link repairs.
 17. **Import.** ``import_safety_test``, ``imports_test`` and ``clidbman_test``
     cover package analysis, format handling, binary streams and cleanup.
+    ``ImportFileValidationTest`` checks the destination from the undo warning
+    through review, progress and activity callbacks, including cancellation,
+    nested commands, file replacement and changes of tree or revision.
+    ``SeparateTreeImportTest`` checks login, destination setup, late source
+    changes and retention of an already created tree when import stops.
     ``importvcard_test`` covers unavailable dates, including invalid leap days.
     Inspect the import result separately from any provider matching decision.
 18. **Export and backup.** ``exportreview_test``, ``exportgedcom_test`` and

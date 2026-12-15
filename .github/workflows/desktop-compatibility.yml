@@ -19,6 +19,11 @@ on:
       - 'gramps/gen/utils/test/file_test.py'
       - 'gramps/gui/test/medialibrary_test.py'
       - 'gramps/plugins/thumbnailer/**'
+      - 'gramps/gui/dbloader.py'
+      - 'gramps/gui/dbman.py'
+      - 'gramps/gui/viewmanager.py'
+      - 'gramps/gui/importresult.py'
+      - 'gramps/gui/test/dbman_test.py'
       - 'gramps/gui/plug/export/**'
       - 'gramps/gui/test/exportreview_test.py'
       - 'gramps/plugins/export/exportgedcom.py'
@@ -219,6 +224,20 @@ jobs:
               'gramps.gen.utils.test.recordsearch_test.SearchReviewTest.test_index_citation_is_private_exact_and_undoable',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_local_index_review_cannot_become_a_remote_search',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_index_scope_change_and_late_reads',
+              'gramps.gui.test.dbman_test.ImportFileValidationTest.test_import_cannot_follow_a_different_tree_after_undo_warning',
+              'gramps.gui.test.dbman_test.ImportFileValidationTest.test_import_rechecks_destination_and_file_after_callbacks',
+              'gramps.gui.test.dbman_test.ImportFileValidationTest.test_import_reentry_and_replacement_cannot_publish_a_report',
+              'gramps.gui.test.dbman_test.ImportFileValidationTest.test_import_cancellation_preserves_undo_and_previous_result',
+              'gramps.gui.test.dbman_test.ImportFileValidationTest.test_import_activity_cannot_start_a_second_batch',
+              'gramps.gui.test.dbman_test.ImportFileValidationTest.test_database_login_reads_only_approved_fields',
+              'gramps.gui.test.dbman_test.ImportFileValidationTest.test_destroyed_chooser_never_reopens_itself',
+              'gramps.gui.test.dbman_test.ImportFileValidationTest.test_review_identity_rejects_replaced_file_before_import',
+              'gramps.gui.test.dbman_test.ImportFileValidationTest.test_report_formatting_failure_keeps_import_and_syncs_undo_actions',
+              'gramps.gui.test.dbman_test.ImportFileValidationTest.test_import_failure_is_visible_and_restores_controls',
+              'gramps.gui.test.dbman_test.SeparateTreeImportTest.test_cancelled_import_review_returns_to_chooser_for_fresh_review',
+              'gramps.gui.test.dbman_test.SeparateTreeImportTest.test_explicitly_selected_importer_identity_wins_for_shared_extension',
+              'gramps.gui.test.dbman_test.SeparateTreeImportTest.test_file_change_during_login_creates_no_tree',
+              'gramps.gui.test.dbman_test.SeparateTreeImportTest.test_separate_import_stops_after_destination_setup_changes',
               'gramps.gui.test.exportreview_test.ExportReviewTest.test_changed_export_destination_requires_new_confirmation',
               'gramps.gui.test.exportreview_test.ExportReviewTest.test_export_rechecks_tree_format_and_options',
               'gramps.gui.test.exportreview_test.ExportReviewTest.test_export_requires_a_valid_unchanged_file',
