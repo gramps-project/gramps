@@ -73,6 +73,7 @@ from gramps.gen.utils.test.recordsearch_test import (
     portal_page,
 )
 from gramps.gui.recordsearch import (
+    BranchFile,
     EchoPanel,
     RecordSearch,
     ServiceDirectory,
@@ -474,6 +475,37 @@ class CatalogueTest(unittest.TestCase):
             self.assertNotIn("Back to listings", buttons)
             self.assertEqual(self.database.get_number_of_citations(), 0)
             send.assert_called_once()
+
+    def test_busy_chart_delivers_completed_search_and_file(self) -> None:
+        """A persistent high-idle redraw must not starve either one-shot reply."""
+        branch = BranchFile()
+        self.addCleanup(branch.destroy)
+        context = GLib.MainContext.default()
+        with (
+            TemporaryDirectory() as folder,
+            patch(
+                "gramps.gui.recordsearch.search_records", return_value=self.page
+            ) as send,
+        ):
+            path = Path(folder, "fictional.ged")
+            path.write_text(
+                "0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @I@ INDI\n"
+                "1 NAME River /Fictionalzz/\n1 DEAT\n2 DATE 1890\n0 TRLR\n",
+                encoding="utf-8",
+            )
+            source = GLib.idle_add(lambda: True, priority=GLib.PRIORITY_HIGH_IDLE)
+            try:
+                self.submit()
+                branch.start(path)
+                deadline = monotonic() + 5
+                while (self.panel.token or branch.token) and monotonic() < deadline:
+                    context.iteration(False)
+                    sleep(0.002)
+                send.assert_called_once()
+                self.assertIs(self.panel.page, self.page)
+                self.assertIsNotNone(branch.index)
+            finally:
+                GLib.source_remove(source)
 
     def test_chart_gedcom_scan_and_review_without_network(self) -> None:
         """Review a parent without changing the starting person or trusting a stale file."""

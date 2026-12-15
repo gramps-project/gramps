@@ -4841,9 +4841,11 @@ class RecordWorkspaceTest(unittest.TestCase):
             root.pack_start(desk, True, True, 0)
             root.pack_start(other, False, False, 0)
             self.window.add(root)
+            self.window.set_accept_focus(False)
             self.window.show_all()
 
             def settle() -> None:
+                """Process pending layout without depending on OS foreground focus."""
                 for _ in range(100):
                     if not GLib.MainContext.default().pending():
                         break
@@ -4862,6 +4864,8 @@ class RecordWorkspaceTest(unittest.TestCase):
             desk.search_query.set_position(4)
             self.assertIs(self.window.get_focus(), desk.search_query)
             self.assertEqual(desk.search_query.get_position(), 4)
+            desk.refresh()
+            self.assertIs(self.window.get_focus(), desk.search_query)
             desk.refresh()
             settle()
             self.assertEqual(desk.sections.get_current_page(), 1)
@@ -4891,6 +4895,9 @@ class RecordWorkspaceTest(unittest.TestCase):
             switched_database = SQLite()
             switched_database.load(switched_directory.name)
             self.manager.dbstate.db = switched_database
+            desk.refresh()
+            self.assertEqual(desk.search_query.get_text(), "")
+            self.assertEqual(desk.sections.get_current_page(), 0)
             desk.cb_changed()
             self.assertEqual(desk.search_query.get_text(), "")
             self.assertEqual(desk.saved_search_kind, "Person")

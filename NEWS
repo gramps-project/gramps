@@ -1,4 +1,7 @@
 Desktop edition 7.0.0 — development update, 15 December 2026
+* fix(desktop): Keep the Research Desk search caret through repeated
+  updates, clear it on a tree change and show finished record searches
+  and file comparisons even when the chart is continuously redrawing.
 * feat(research): Compare parents, partners and children alongside GEDCOM
   namesakes. Find a shared relative across a local file or filter the current
   page. Check both ends of each link and keep restricted names out of view.

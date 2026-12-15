@@ -2441,9 +2441,7 @@ class ResearchDesk(Gtk.Box):
         self.saved_search_kind = "Person"
         self.saved_search_query = ""
         self.saved_search_position = 0
-        self.saved_search_focus = False
         self.search_database: DbReadBase | None = None
-        self.search_focus_idle = 0
         self.search_rows: Gtk.Box | None = None
         self.search_query: Gtk.SearchEntry | None = None
         self.search_status: Gtk.Label | None = None
@@ -2501,7 +2499,6 @@ class ResearchDesk(Gtk.Box):
         self.search_database = None
         self.saved_search_query = ""
         self.saved_search_position = 0
-        self.saved_search_focus = False
         self.saved_search_kind = "Person"
 
     def clear_body(self) -> None:
@@ -2513,9 +2510,6 @@ class ResearchDesk(Gtk.Box):
         if self.refresh_idle:
             GLib.source_remove(self.refresh_idle)
             self.refresh_idle = 0
-        if self.search_focus_idle:
-            GLib.source_remove(self.search_focus_idle)
-            self.search_focus_idle = 0
         self.question_handles = None
         self.question_database = None
         self.question_count = 0
@@ -2727,10 +2721,12 @@ class ResearchDesk(Gtk.Box):
             self.question_limit = 8
             self.reset_search_context()
             self.search_database = database
+            preserve_search = False
+        restore_focus = False
         if preserve_search and self.search_query is not None:
             self.saved_search_query = self.search_query.get_text()
             self.saved_search_position = self.search_query.get_position()
-            self.saved_search_focus = self.search_query.has_focus()
+            restore_focus = self.search_query.is_focus()
         section = (
             self.sections.get_current_page() if preserve_search and self.sections else 0
         )
@@ -2882,22 +2878,14 @@ class ResearchDesk(Gtk.Box):
         self.body.show_all()
         if self.sections is not None:
             self.sections.set_current_page(max(0, section))
-        if self.saved_search_focus:
-            self.search_focus_idle = GLib.idle_add(self.cb_restore_search_focus)
-
-    def cb_restore_search_focus(self) -> bool:
-        """Restore focus only to the same tree's search field after rebuilding."""
-        self.search_focus_idle = 0
         if (
-            self.saved_search_focus
+            restore_focus
             and self.search_query is not None
             and self.search_database is self.manager.dbstate.db
             and self.search_query.get_mapped()
         ):
             self.search_query.grab_focus()
             self.search_query.set_position(self.saved_search_position)
-        self.saved_search_focus = False
-        return False
 
     def saved_searches(self) -> Gtk.Widget:
         """Expose existing application-wide filters against the current tree."""

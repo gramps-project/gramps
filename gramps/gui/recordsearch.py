@@ -37,6 +37,7 @@ from weakref import ReferenceType, ref
 import gi
 
 gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
 gi.require_version("Atk", "1.0")
 from gi.repository import Atk, Gdk, GLib, GObject, Gtk, Pango
 
@@ -435,7 +436,9 @@ def _fetch(
     finally:
         _WORKERS.release()
     if not token.is_set():
-        GLib.idle_add(_deliver, target, token, page, error)
+        GLib.idle_add(
+            _deliver, target, token, page, error, priority=GLib.PRIORITY_DEFAULT
+        )
 
 
 def _deliver(
@@ -663,7 +666,7 @@ def _read_branch(target: ReferenceType[BranchFile], token: Event, path: Path) ->
         return GLib.SOURCE_REMOVE
 
     if not token.is_set():
-        GLib.idle_add(cb_deliver)
+        GLib.idle_add(cb_deliver, priority=GLib.PRIORITY_DEFAULT)
 
 
 # -------------------------------------------------------------------------

@@ -223,6 +223,9 @@ Workflow contracts
     names, challenged links, swapped roles, disabled screening, citation
     identity after filtering and undo. A separate year match on a namesake
     cannot supply the missing relative. These checks use fictional records.
+    A continuously pending high-idle source exercises delivery of completed
+    comparisons. The Research Desk fixture checks immediate focus retention
+    through successive refreshes and query removal on a direct tree change.
     Directory tests combine task and hostname filters, check key requirements,
     verify preview retirement and return keyboard focus on reset. The Linux
     AT-SPI check edits the filter and reads the count and actions.
