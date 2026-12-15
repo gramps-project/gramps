@@ -451,13 +451,18 @@ def comparison_board(local: HintRecord, incoming: HintRecord) -> Gtk.Box:
 
     def values(record: HintRecord, claim: str) -> tuple[str, ...]:
         """Retain every supplied value, including contradictory assertions."""
-        if claim == "names":
-            return tuple(name for name in record.names if name)
-        if claim in FAMILY_LABELS:
-            return record.family_names(claim)
+        if claim == "names" or claim in FAMILY_LABELS:
+            names = record.names if claim == "names" else record.family_names(claim)
+            return tuple(name for name in names if name.strip())
         return tuple(
             fact.value for fact in record.facts if fact.claim == claim and fact.value
         )
+
+    def wording(claim: str, entries: tuple[str, ...]) -> list[str]:
+        """Ignore name formatter padding, not spelling, duplicates or event text."""
+        if claim == "names" or claim in FAMILY_LABELS:
+            return sorted(name.strip() for name in entries)
+        return sorted(entries)
 
     for claim, caption in fields:
         left, right = values(local, claim), values(incoming, claim)
@@ -465,7 +470,7 @@ def comparison_board(local: HintRecord, incoming: HintRecord) -> Gtk.Box:
             continue
         row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         row.get_style_context().add_class("gramps-claim-pair")
-        if sorted(left) == sorted(right):
+        if wording(claim, left) == wording(claim, right):
             status = _("Same wording")
             same.append(row)
         else:

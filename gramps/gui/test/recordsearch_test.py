@@ -1002,6 +1002,65 @@ class CatalogueTest(unittest.TestCase):
                 self.assertFalse(self.panel.comparison.get_children())
                 self.assertEqual(self.state.db.get_number_of_sources(), 0)
 
+    def test_comparison_ignores_only_outer_name_spacing(self) -> None:
+        """Ignore formatter padding without changing evidence or hiding real conflicts."""
+        local = HintRecord(
+            "Gramps",
+            "local",
+            names=(" Robin  ", "\t"),
+            facts=(HintFact("birth:place", "Port Example "),),
+            relatives=(
+                ("father", "Maë Examplezz "),
+                ("partner", "Kai  Doe"),
+                ("child", "  "),
+            ),
+        )
+        incoming = HintRecord(
+            "GEDCOM",
+            "remote",
+            names=("Robin",),
+            facts=(HintFact("birth:place", "Port Example"),),
+            relatives=(
+                ("parent", " Maë Examplezz"),
+                ("spouse", "Kai Doe"),
+                ("child", "Lee"),
+            ),
+        )
+        board = comparison_board(local, incoming)
+        self.addCleanup(board.destroy)
+        action(board, "Show only differences and missing values").clicked()
+        board.show_all()
+        labels = {
+            widget.get_text(): widget
+            for widget in descendants(board)
+            if isinstance(widget, Gtk.Label)
+        }
+        self.assertIn("Gramps:  Robin  ", labels)
+        self.assertIn("GEDCOM:  Maë Examplezz", labels)
+        for caption, visible in (
+            ("Names · Same wording", False),
+            ("Parents · Same wording", False),
+            ("Partners · Different wording", True),
+            ("Birth place · Different wording", True),
+            ("Children · Only in GEDCOM", True),
+        ):
+            self.assertIn(caption, labels)
+            row = labels[caption].get_parent()
+            assert row is not None
+            self.assertEqual(row.get_visible(), visible)
+        for names in (("robin",), ("Robyn",), ("Robin", "Robin")):
+            with self.subTest(names=names):
+                board = comparison_board(local, HintRecord("File", "one", names=names))
+                self.addCleanup(board.destroy)
+                self.assertIn(
+                    "Names · Different wording",
+                    [
+                        widget.get_text()
+                        for widget in descendants(board)
+                        if isinstance(widget, Gtk.Label)
+                    ],
+                )
+
     def test_field_differences_do_not_change_the_source_or_the_decision(self) -> None:
         """Filter only equal text; keep partial, conflicting and empty claims distinct."""
         local = HintRecord(
@@ -2169,6 +2228,14 @@ class CatalogueTest(unittest.TestCase):
             self.assertFalse(self.panel.selected)
             self.assertEqual(self.panel.rows[0][0].title, "@O@")
             self.assertEqual(self.panel.rows[0][1]["outcome"], "possible")
+            self.assertIn(
+                "Parents · Same wording",
+                [
+                    widget.get_text()
+                    for widget in descendants(self.panel.detail)
+                    if isinstance(widget, Gtk.Label)
+                ],
+            )
             action(self.panel, "Reject").clicked()
             self.assertFalse(self.panel.rows)
             action(self.panel, "All name matches: 54").clicked()

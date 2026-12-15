@@ -144,6 +144,12 @@ approvals and hides rejected results again. **All name matches** returns
 to the original group. **Clear file** stops the search and releases the file.
 Adding a private citation does not change a name or create a relationship.
 
+In **Compare records**, **Same wording** ignores spaces at the ends of a
+person's or relative's name. A blank name counts as missing. The comparison
+keeps differences in spelling, capitalisation, internal spacing, repeated
+names and event text. **Show only differences and missing values** hides
+equal rows without changing either record or deciding whether they match.
+
 ## Review a page of records
 
 Choose **Records** and select **Open Archives · name search**. **Load archives**

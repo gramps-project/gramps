@@ -197,6 +197,7 @@ jobs:
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_comparison_clears_on_scope_decision_and_withdrawal',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_comparison_reflows_and_keeps_the_remaining_selection',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_field_differences_do_not_change_the_source_or_the_decision',
+              'gramps.gui.test.recordsearch_test.CatalogueTest.test_comparison_ignores_only_outer_name_spacing',
               'gramps.gen.fs.test.recordhints_test.HistoricalHintTest',
               'gramps.gen.utils.test.hints_test.HintScreeningTest.test_unreadable_policy_is_not_a_new_connection',
               'gramps.gen.utils.test.hints_test.HintScreeningTest.test_failed_receipt_enumeration_cannot_reopen_rejection',

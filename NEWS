@@ -1,4 +1,7 @@
 Desktop edition 7.0.0 — development update, 15 December 2026
+* fix(research): Stop flagging matching names and relatives as different
+  when a missing name part leaves a space at either end. Keep the original
+  text visible and treat blank names as missing.
 * feat(research): Compare years and family roles across all eligible local
   GEDCOM records. Review different names separately when the same record
   shares both clues, even when there are no exact name matches.
