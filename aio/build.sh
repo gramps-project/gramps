@@ -53,6 +53,7 @@ pacman -S --needed --noconfirm \
     mingw-w64-ucrt-x86_64-gexiv2 \
     mingw-w64-ucrt-x86_64-ghostscript \
     mingw-w64-ucrt-x86_64-goocanvas \
+    mingw-w64-ucrt-x86_64-gspell \
     mingw-w64-ucrt-x86_64-hunspell \
     mingw-w64-ucrt-x86_64-iso-codes \
     mingw-w64-ucrt-x86_64-nsis \
@@ -88,8 +89,7 @@ pacman -S --needed --noconfirm \
 # latest versions.  When resolved, move back to list above.
 pacman -U --needed --noconfirm \
     https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-enchant-2.6.7-5-any.pkg.tar.zst \
-    https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-graphviz-12.2.1-4-any.pkg.tar.zst \
-    https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-gspell-1.14.0-4-any.pkg.tar.zst
+    https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-graphviz-12.2.1-4-any.pkg.tar.zst
 
 ## create a python virtual environment so that we have a clean starting point
 pythonvenv=$TMP/grampspythonenv
