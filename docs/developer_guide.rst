@@ -866,6 +866,17 @@ Participants can share a locator without sharing a review decision. The GTK
 filter never retrieves another page or stores reference text in the journal.
 An incomplete read leaves comparison available but withholds attachment.
 
+``SearchReview.capture`` captures the tree revision before reading the
+selected person and checks it again after reading their local context.
+Decision and citation checks repeat that guard, including on read-only trees.
+The GTK page stores text and visibility filters only in memory. A follow-up
+keeps a separate parent snapshot and starts with an empty filter. A new
+search, page, tree or person drops the prior page's filters and approvals.
+The new-or-reopened queue excludes unreadable decisions. It is independent
+of citation status. After a decision the view rebuilds or retires the old
+controls before notifying the chart. A notification or redraw failure cannot
+undo the journal write or authorise a second one.
+
 ``SearchReview.cite_many(database, active, hits)`` returns the citation
 handles in input order. It accepts one to three reviewed results, checks
 all local decisions, refuses repeated or already attached document locators

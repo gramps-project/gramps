@@ -460,9 +460,21 @@ Find words on the page locally with Enter, **Previous occurrence** or
 **Next occurrence**. Check the original before relying on a transcription.
 Private citations save the page title and link, not the excerpts or text.
 
-Use **Include hidden and rejected results** to reconsider a decision. After
-inspecting the listing, **Add private citation** creates a private source and
-citation attached to the selected person. It does not edit names or dates,
+Choose **New or reopened results only** to work through one page. A local
+decision moves you to the next visible result, or back one if you reached
+the end. **Clear page filters** restores the list without another request.
+To revisit a deferred result, clear the filters. To reconsider an ignored
+or rejected result, also select **Include hidden and rejected results** and
+choose **Reopen** on that result. These choices do not change the website.
+
+The page keeps your local filter when you make a decision or return from
+participants, relatives or a transcription. Filters do not pass to the
+follow-up request or the next page. Changing the list clears previous
+comparisons and citation approvals. If a decision was saved but the list
+could not refresh, search again to see it rather than repeating the action.
+
+After inspecting the listing, choose **Add private citation** to create a
+private source and citation for the selected person. It does not edit names or dates,
 merge people or accept a website hint. Undo removes the addition. Local
 feedback is separate from tree history. The **Hints** tab keeps approved
 FamilySearch lookups separate; review and decide on FamilySearch itself.

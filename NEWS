@@ -1,4 +1,10 @@
 Desktop edition 7.0.0 — development update, 16 December 2026
+* feat(research): Work through new and reopened results on one page. Keep
+  the local filters and keyboard position after a decision or a return from
+  a related listing. Never send the filter text to a provider.
+* fix(research): Clear citation approvals even if a decision fails. Report
+  a saved decision separately from a failed refresh and reject a review
+  if the tree changed while reading the selected person.
 * fix(notes): Keep links and formatting on the correct words when appending
   a shared note, splitting repeated text or joining a stream of fragments.
   Reopening a different note no longer retains the previous formatting.

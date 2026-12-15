@@ -100,32 +100,42 @@ class SearchReview:
         """Keep the selected record and all local context on the caller's thread."""
         if not database.is_open() or not handle:
             raise ValidationError(_("Select a person in an open family tree."))
+        revision = getattr(database, "has_changed", None)
         person = database.get_person_from_handle(handle)
         if person is None:
             raise HandleError(handle)
-        return cls(
+        review = cls(
             database,
             handle,
-            getattr(database, "has_changed", None),
+            revision,
             local_record(database, person, public_relatives=True),
             catalogue_history(database),
         )
+        review._check_snapshot()
+        return review
+
+    def _check_snapshot(self) -> None:
+        """A read-only tree is valid, but all reads must share one revision."""
+        if (
+            not self.database.is_open()
+            or getattr(self.database, "has_changed", None) != self.revision
+        ):
+            raise ValidationError(
+                _("The person or tree changed. Review the search results again.")
+            )
 
     def require_current(
         self, database: DbReadBase, active: PersonHandle | None
     ) -> Person:
         """Check again immediately before a decision, including after undo or reload."""
-        if (
-            database is self.database
-            and database.is_open()
-            and active == self.handle
-            and getattr(database, "has_changed", None) == self.revision
-        ):
+        if database is self.database and active == self.handle:
+            self._check_snapshot()
             person = database.get_person_from_handle(self.handle)
             if (
                 person is not None
                 and local_record(database, person, public_relatives=True) == self.local
             ):
+                self._check_snapshot()
                 return person
         raise ValidationError(
             _("The person or tree changed. Review the search results again.")
@@ -172,7 +182,9 @@ class SearchReview:
     ) -> frozenset[str]:
         """Match this page to the reviewed person without exposing other citations."""
         person = self.require_current(database, active)
-        return _cited_ids(database, person, hits)
+        cited = _cited_ids(database, person, hits)
+        self._check_snapshot()
+        return cited
 
     def cite(
         self, database: DbWriteBase, active: PersonHandle | None, hit: SearchHit

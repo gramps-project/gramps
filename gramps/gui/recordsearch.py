@@ -25,6 +25,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from threading import BoundedSemaphore, Event, Thread
 from time import monotonic
@@ -842,6 +843,38 @@ def _read_branch(target: ReferenceType[BranchFile], token: Event, path: Path) ->
 
 
 # -------------------------------------------------------------------------
+# _PageFilters
+# -------------------------------------------------------------------------
+@dataclass(frozen=True, repr=False)
+class _PageFilters:
+    """Local display choices, never part of a request or a saved decision."""
+
+    text: str = ""
+    relatives: bool = False
+    hide_cited: bool = False
+    pending: bool = False
+
+    @property
+    def active(self) -> bool:
+        """Keep a way back even when no records match."""
+        return bool(self.text or self.relatives or self.hide_cited or self.pending)
+
+
+# -------------------------------------------------------------------------
+# _Listing
+# -------------------------------------------------------------------------
+@dataclass(frozen=True, repr=False)
+class _Listing:
+    """Restore the parent page after a single, separately requested lookup."""
+
+    page: SearchPage
+    selection: str
+    relatives: WikiRelatives | None
+    filters: _PageFilters
+    include_hidden: bool
+
+
+# -------------------------------------------------------------------------
 # RecordSearch
 # -------------------------------------------------------------------------
 class RecordSearch(Gtk.Box):
@@ -868,7 +901,9 @@ class RecordSearch(Gtk.Box):
         self.review: SearchReview | None = None
         self.context: tuple[Any, PersonHandle | None] | None = None
         self.page: SearchPage | None = None
-        self.listing: tuple[SearchPage, str, WikiRelatives | None] | None = None
+        self.listing: _Listing | None = None
+        self.page_filters = _PageFilters()
+        self.result_position = 0
         self.selection = ""
         self.offset = 0
         self.cursors: dict[int, str] = {}
@@ -1016,6 +1051,8 @@ class RecordSearch(Gtk.Box):
         self.review = self.context = self.page = None
         self.file_clues = None
         self.listing = None
+        self.page_filters = _PageFilters()
+        self.selection = ""
         self.rows.clear()
         self.cited = None
         self.selected.clear()
@@ -1790,6 +1827,8 @@ class RecordSearch(Gtk.Box):
         self.offset = 0
         self.cursors.clear()
         self.listing = None
+        self.page_filters = _PageFilters()
+        self.result_position = 0
         self.selection = ""
         self.rows.clear()
         self.cited = None
@@ -1949,25 +1988,36 @@ class RecordSearch(Gtk.Box):
                 _("A previous search is still finishing. Try again shortly.")
             )
             return
-        self.listing = (
+        self.listing = _Listing(
             self.page,
             self.selection,
             request if isinstance(request, WikiRelatives) else None,
+            self.page_filters,
+            self.all_results.get_active(),
         )
         self.selection = ""
         self.start_loading(request)
 
     def cb_back(self, button: Gtk.Button) -> None:
         """Return to the original listing and row without repeating the search."""
-        if self.listing is None or not self.current():
+        if (
+            self.listing is None
+            or (button is not self.cancel and not button.is_ancestor(self.results))
+            or not self.current()
+        ):
             return
         if self.token is not None:
             self.token.set()
             self.token = None
         self.cancel.set_sensitive(False)
         self.search.set_sensitive(True)
-        self.page, self.selection, _request = self.listing
+        parent = self.listing
         self.listing = None
+        self.page = None
+        self.all_results.set_active(parent.include_hidden)
+        self.page, self.selection = parent.page, parent.selection
+        self.page_filters = parent.filters
+        self.result_position = 0
         self.render()
 
     def start_loading(
@@ -1977,6 +2027,10 @@ class RecordSearch(Gtk.Box):
     ) -> None:
         """Use a reserved worker for one request, never an automatic follow-up."""
         self.token, self.page = Event(), None
+        self.page_filters = _PageFilters()
+        self.result_position = 0
+        if self.listing:
+            self.all_results.set_active(False)
         self.rows.clear()
         self.cited = None
         self.clear_comparison()
@@ -2108,11 +2162,23 @@ class RecordSearch(Gtk.Box):
         if self.page and self.current():
             self.render()
 
+    def cb_clear_page_filters(self, button: Gtk.Button) -> None:
+        """Clear local filters only; never reveal dismissed records by default."""
+        if button.is_ancestor(self.results) and self.current():
+            self.page_filters = _PageFilters()
+            self.render()
+
     def render(self) -> None:
         """Apply native screening settings without writing provider payloads."""
         page = self.page
         if page is None:
             return
+        window = self.get_toplevel()
+        focus = window.get_focus() if isinstance(window, Gtk.Window) else None
+        restore_focus = focus is not None and any(
+            focus.is_ancestor(area)
+            for area in (self.results, self.detail, self.comparison)
+        )
         self.clear_comparison()
         _clear(self.results)
         _clear(self.detail)
@@ -2210,7 +2276,7 @@ class RecordSearch(Gtk.Box):
                 self.results.pack_start(
                     _button(_("Back to listings"), self.cb_back), False, False, 0
                 )
-            relatives = self.listing[2] if self.listing else None
+            relatives = self.listing.relatives if self.listing else None
             if self.method.get_active_id() == "transcriptions":
                 choice_title = _("Transcription page")
                 heading = _("Selected page")
@@ -2263,20 +2329,28 @@ class RecordSearch(Gtk.Box):
             self.cited = cited
         self.status.set_text(message)
         self.all_results.set_visible(bool(local and page.hits))
-        if self.rows:
-            self.show_result_browser(choice_title)
-        if self.listing:
-            self.results.show_all()
+        target: Gtk.Widget = self.all_results
+        if self.rows or self.page_filters.active:
+            target = self.show_result_browser(choice_title)
+        else:
+            self.selection = ""
+            self.result_position = 0
+        if self.page is not page:
             return
-        pages = _actions()
-        navigate = self.cb_gedcom_page if page.gedcom else self.cb_search
-        page_size = GEDCOM_PAGE_SIZE if page.gedcom else PAGE_SIZE
-        if self.offset:
-            pages.add(_button(_("Previous page"), navigate, self.offset - page_size))
-        if page.next_offset is not None:
-            pages.add(_button(_("Next page"), navigate, page.next_offset))
-        self.results.pack_start(pages, False, False, 0)
+        if not self.listing:
+            pages = _actions()
+            navigate = self.cb_gedcom_page if page.gedcom else self.cb_search
+            page_size = GEDCOM_PAGE_SIZE if page.gedcom else PAGE_SIZE
+            if self.offset:
+                pages.add(
+                    _button(_("Previous page"), navigate, self.offset - page_size)
+                )
+            if page.next_offset is not None:
+                pages.add(_button(_("Next page"), navigate, page.next_offset))
+            self.results.pack_start(pages, False, False, 0)
         self.results.show_all()
+        if restore_focus and target.get_mapped():
+            target.grab_focus()
 
     def show_gedcom_groups(self, index: GedcomIndex) -> None:
         """Offer whole-file offsets separately from the current page and its decisions."""
@@ -2302,8 +2376,8 @@ class RecordSearch(Gtk.Box):
                 actions.add(_button(title, self.cb_gedcom_page, 0, group))
         self.results.pack_start(actions, False, False, 0)
 
-    def show_result_browser(self, title: str) -> None:
-        """Browse a screened page without changing the provider query or page."""
+    def show_result_browser(self, title: str) -> Gtk.Widget:
+        """Browse locally and return the keyboard target for a rebuilt page."""
         browser = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         browser.get_style_context().add_class("gramps-result-browser")
         self.results.pack_start(browser, False, False, 0)
@@ -2311,7 +2385,9 @@ class RecordSearch(Gtk.Box):
         position.get_accessible().set_role(Atk.Role.STATUSBAR)
         browser.pack_start(position, False, False, 0)
         choice = _combo(title)
+        filters = self.page_filters
         search = Gtk.SearchEntry()
+        search.set_text(filters.text)
         search.set_width_chars(12)
         search.set_size_request(-1, 44)
         search.get_accessible().set_name(_("Filter results on this page locally"))
@@ -2328,13 +2404,15 @@ class RecordSearch(Gtk.Box):
         following = _button(_("Next result"), self.cb_step_result, choice, 1)
         controls.add(previous)
         controls.add(following)
-        if len(self.rows) == 1:
+        if len(self.rows) <= 1:
             controls.set_no_show_all(True)
+        if len(self.rows) <= 1 and not filters.text:
             search.set_no_show_all(True)
             prompt.set_no_show_all(True)
         browser.pack_start(prompt, False, False, 0)
         browser.pack_start(search, False, False, 0)
         shared = _check(_("Only results with a matching relative"))
+        shared.set_active(filters.relatives)
         shared.set_tooltip_text(
             _(
                 "Show results on this page with a matching parent, partner or child name. This does not prove a relationship."
@@ -2343,9 +2421,25 @@ class RecordSearch(Gtk.Box):
         browser.pack_start(shared, False, False, 0)
         cited = self.cited or frozenset()
         hide_cited = None
-        if cited and len(cited) < len(self.rows):
+        if filters.hide_cited or (cited and len(cited) < len(self.rows)):
             hide_cited = _check(_("Hide records already cited for this person"))
+            hide_cited.set_active(filters.hide_cited)
             browser.pack_start(hide_cited, False, False, 0)
+        pending = _check(_("New or reopened results only"))
+        pending.set_active(filters.pending)
+        pending.set_tooltip_text(
+            _(
+                "Hide deferred, ignored, rejected and unreadable decisions on this page. Citation status is separate."
+            )
+        )
+        if not filters.pending and not (
+            self.review and self.review.history and len(self.rows) > 1
+        ):
+            pending.set_no_show_all(True)
+        browser.pack_start(pending, False, False, 0)
+        clear = _button(_("Clear page filters"), self.cb_clear_page_filters)
+        clear.set_no_show_all(True)
+        browser.pack_start(clear, False, False, 0)
         browser.pack_start(choice, False, False, 0)
         browser.pack_start(controls, False, False, 0)
         labels = []
@@ -2373,7 +2467,9 @@ class RecordSearch(Gtk.Box):
                 name += " · " + _("Already cited")
                 terms.append(_("Already cited"))
             labels.append((f"{number}. {name}", " ".join(terms).casefold()))
-        if not family_matches or len(family_matches) == len(self.rows):
+        if not filters.relatives and (
+            not family_matches or len(family_matches) == len(self.rows)
+        ):
             shared.set_no_show_all(True)
 
         def cb_position(combo: Gtk.ComboBoxText) -> None:
@@ -2394,7 +2490,7 @@ class RecordSearch(Gtk.Box):
                     % {"title": title, "current": index + 1, "total": count}
                 )
 
-        def cb_narrow(widget: Gtk.Widget) -> None:
+        def cb_narrow(widget: Gtk.Widget, preferred: int = 0) -> None:
             """Withdraw old actions before applying a local visibility change."""
             if not choice.is_ancestor(self.results):
                 return
@@ -2402,27 +2498,38 @@ class RecordSearch(Gtk.Box):
             _clear(self.detail)
             selected = self.selection
             self.selection = ""
-            terms = search.get_text().casefold().split()
+            current = _PageFilters(
+                search.get_text(),
+                shared.get_active(),
+                hide_cited is not None and hide_cited.get_active(),
+                pending.get_active(),
+            )
+            self.page_filters = current
+            clear.set_visible(current.active)
+            terms = current.text.casefold().split()
             with choice.handler_block(handler):
                 choice.remove_all()
-                active = 0
+                active = preferred
                 for index, (label, values) in enumerate(labels):
-                    identifier = self.rows[index][0].record.identifier
-                    if shared.get_active() and identifier not in family_matches:
+                    hit, _assessment, state = self.rows[index]
+                    identifier = hit.record.identifier
+                    if current.relatives and identifier not in family_matches:
                         continue
-                    if (
-                        hide_cited is not None
-                        and hide_cited.get_active()
-                        and identifier in cited
+                    if current.hide_cited and (
+                        self.cited is None or identifier in cited
                     ):
+                        continue
+                    if current.pending and state not in ("", "reopened"):
                         continue
                     if all(term in values for term in terms):
                         if identifier == selected:
                             active = len(choice.get_model())
                         choice.append(str(index), label)
-            if len(choice.get_model()):
-                choice.set_active(active)
+            count = len(choice.get_model())
+            if count:
+                choice.set_active(min(active, count - 1))
             else:
+                self.result_position = 0
                 cb_position(choice)
 
         choice.connect("changed", cb_position)
@@ -2431,8 +2538,10 @@ class RecordSearch(Gtk.Box):
         shared.connect("toggled", cb_narrow)
         if hide_cited is not None:
             hide_cited.connect("toggled", cb_narrow)
+        pending.connect("toggled", cb_narrow)
         search.connect("activate", self.cb_step_result, choice, 1)
-        cb_narrow(search)
+        cb_narrow(search, self.result_position)
+        return choice if choice.get_active() >= 0 else clear
 
     def cb_step_result(
         self, widget: Gtk.Widget, choice: Gtk.ComboBoxText, step: int
@@ -2454,6 +2563,7 @@ class RecordSearch(Gtk.Box):
         _clear(self.detail)
         hit, result, state = self.rows[index]
         self.selection = hit.record.identifier
+        self.result_position = combo.get_active()
         self.detail.pack_start(_label(hit.title, True), False, False, 0)
         if hit.transcript:
             self.detail.pack_start(transcription_reader(hit), False, False, 0)
@@ -2905,21 +3015,55 @@ class RecordSearch(Gtk.Box):
 
     def cb_decide(self, button: Gtk.Button, hit: SearchHit, action: str) -> None:
         """Apply only to the visible record, without changing the tree."""
+        review = self.review
         if (
-            self.review
-            and self.selection == hit.record.identifier
-            and button.is_ancestor(self.detail)
-            and self.current()
+            review is None
+            or self.selection != hit.record.identifier
+            or not button.is_ancestor(self.detail)
+            or not self.current()
         ):
+            return
+        try:
+            review.decide(*self.scope(), hit, action)
+        except Exception:
+            if self.review is review:
+                self.invalidate(
+                    _(
+                        "Could not save the local review decision. Review the results again."
+                    )
+                )
+            return
+        if self.review is not review or not self.current():
+            return
+        saved = _("Local decision saved: %s") % _DECISIONS[action]
+        try:
+            self.render()
+        except Exception:
+            if self.review is not review:
+                return
+            self.invalidate(
+                saved
+                + "\n"
+                + _(
+                    "Could not refresh the results. Search again to see the saved decision."
+                )
+            )
+        else:
+            if self.review is not review:
+                return
+            self.status.set_text(saved + "\n" + self.status.get_text())
+        if self.on_decision:
             try:
-                self.review.decide(*self.scope(), hit, action)
-                self.render()
-                self.status.set_text(_("Local decision saved: %s") % _DECISIONS[action])
+                self.on_decision()
             except Exception:
-                self.status.set_text(_("Could not save the local review decision."))
-            else:
-                if self.on_decision:
-                    self.on_decision()
+                if self.review is review:
+                    self.status.set_text(
+                        self.status.get_text()
+                        + "\n"
+                        + _(
+                            "Could not refresh the chart. Reopen it to see the saved decision."
+                        )
+                    )
 
     def cb_cite(
         self, button: Gtk.Button, hit: SearchHit, confirm: Gtk.CheckButton

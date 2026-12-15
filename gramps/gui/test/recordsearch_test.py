@@ -963,12 +963,175 @@ class CatalogueTest(unittest.TestCase):
             self.assertFalse(self.panel.selected)
             self.assertFalse(action(self.panel, "Add private citation").get_sensitive())
             self.assertEqual(self.database.get_number_of_citations(), 1)
-            hide.clicked()
+            action(self.panel, "Defer").clicked()
+            choice = self.result_controls()[1]
+            self.assertEqual(len(choice.get_model()), 3)
+            action(self.panel, "Hide records already cited for this person").clicked()
             self.assertEqual(len(choice.get_model()), 4)
             network.assert_not_called()
         self.database.undo()
         choice = self.comparison_page()
         self.assertEqual(choice.get_active_text(), "1. Archive 1")
+        self.assertFalse(action(self.panel, "Add private citation").get_sensitive())
+
+    def result_controls(self) -> tuple[Gtk.SearchEntry, Gtk.ComboBoxText]:
+        """Read the current local filter and result list after a page redraw."""
+        children = list(descendants(self.panel.results))
+        return (
+            next(child for child in children if isinstance(child, Gtk.SearchEntry)),
+            next(child for child in children if isinstance(child, Gtk.ComboBoxText)),
+        )
+
+    def test_decision_keeps_local_filter_and_keyboard_position(self) -> None:
+        """A new decision must neither broaden the list nor transfer approval."""
+        window = Gtk.OffscreenWindow()
+        self.addCleanup(window.destroy)
+        window.add(self.panel)
+        window.show_all()
+        self.comparison_page()
+        with patch("gramps.gui.recordsearch.search_records") as network:
+            search, choice = self.result_controls()
+            search.set_text("item-3")
+            selected = self.panel.selection
+            action(self.panel, "Select for comparison").clicked()
+            action(self.panel, "I reviewed this source").clicked()
+            old = action(self.panel, "Add private citation")
+            defer = action(self.panel, "Defer")
+            defer.grab_focus()
+            defer.clicked()
+            old.clicked()
+            search, choice = self.result_controls()
+            self.assertEqual(search.get_text(), "item-3")
+            self.assertEqual(len(choice.get_model()), 1)
+            self.assertEqual(self.panel.selection, selected)
+            self.assertFalse(self.panel.selected)
+            self.assertFalse(action(self.panel, "Add private citation").get_sensitive())
+            self.assertEqual(self.database.get_number_of_citations(), 0)
+            focus = window.get_focus()
+            self.assertIsNotNone(focus)
+            assert focus is not None
+            self.assertTrue(focus is choice or focus.is_ancestor(choice))
+            self.assertIn("Local decision saved", self.panel.status.get_text())
+            self.assertIn("Found:", self.panel.status.get_text())
+            action(self.panel, "Clear page filters").clicked()
+            search, choice = self.result_controls()
+            self.assertEqual(search.get_text(), "")
+            self.assertEqual(len(choice.get_model()), 4)
+            self.assertEqual(self.panel.selection, selected)
+            network.assert_not_called()
+
+    def test_new_results_queue_advances_and_can_be_reopened(self) -> None:
+        """Keep the next visible result and expose a keyboard exit at the end."""
+        window = Gtk.OffscreenWindow()
+        self.addCleanup(window.destroy)
+        window.add(self.panel)
+        window.show_all()
+        choice = self.comparison_page()
+        with patch("gramps.gui.recordsearch.search_records") as network:
+            action(self.panel, "New or reopened results only").clicked()
+            choice.set_active(1)
+            for decision, expected in (
+                ("Defer", "3. Archive 3"),
+                ("Reject", "Archive 4"),
+                ("Ignore", "Archive 1"),
+            ):
+                action(self.panel, decision).clicked()
+                self.assertIn(
+                    expected, self.result_controls()[1].get_active_text() or ""
+                )
+            last = action(self.panel, "Defer")
+            last.grab_focus()
+            last.clicked()
+            self.assertFalse(self.panel.selection or self.panel.detail.get_children())
+            clear = action(self.panel, "Clear page filters")
+            self.assertIs(window.get_focus(), clear)
+            clear.clicked()
+            self.assertEqual(len(self.result_controls()[1].get_model()), 2)
+            action(self.panel, "Reopen").clicked()
+            action(self.panel, "New or reopened results only").clicked()
+            self.panel.all_results.set_active(True)
+            self.assertEqual(len(self.result_controls()[1].get_model()), 1)
+            self.panel.consent.set_active(False)
+            self.assertFalse(self.panel.results.get_children())
+            network.assert_not_called()
+        self.assertEqual(len(self.comparison_page().get_model()), 2)
+
+    def test_follow_up_restores_only_the_parent_page_filters(self) -> None:
+        """Do not send a local term to an archive or apply it to participants."""
+        self.comparison_page()
+        people = parse_participants(
+            "zz:item-3",
+            {
+                "Source": {"RecordIdentifier": "item-3"},
+                "Person": {
+                    "@pid": "P1",
+                    "PersonName": {"PersonNameFirstName": "Another Fictionalzz"},
+                },
+            },
+        )
+        with (
+            patch("gramps.gui.recordsearch.search_records") as search,
+            patch(
+                "gramps.gui.recordsearch.load_participants", return_value=people
+            ) as load,
+        ):
+            self.result_controls()[0].set_text("item-3")
+            selected = self.panel.selection
+            action(self.panel, "Load participants").clicked()
+            self.wait()
+            self.assertEqual(self.result_controls()[0].get_text(), "")
+            self.assertEqual(load.call_args.args[0], "zz:item-3")
+            action(self.panel, "Back to listings").clicked()
+            entry, choice = self.result_controls()
+            self.assertEqual(entry.get_text(), "item-3")
+            self.assertEqual(len(choice.get_model()), 1)
+            self.assertEqual(self.panel.selection, selected)
+            load.assert_called_once()
+            search.assert_not_called()
+
+    def test_saved_decision_survives_a_failed_refresh(self) -> None:
+        """A successful write remains a success if refreshing the page fails."""
+        self.comparison_page()
+        review = self.panel.review
+        assert review is not None
+        hit = self.panel.rows[0][0]
+        notify = Mock()
+        self.panel.on_decision = notify
+        with patch.object(self.panel, "render", side_effect=RuntimeError("Fictional")):
+            action(self.panel, "Defer").clicked()
+        notify.assert_called_once_with()
+        self.assertEqual(review.decision(hit), "deferred")
+        self.assertIn("Local decision saved", self.panel.status.get_text())
+        self.assertIn("refresh", self.panel.status.get_text())
+        self.assertNotIn("Fictional", self.panel.status.get_text())
+        self.assertFalse(self.panel.page or self.panel.detail.get_children())
+
+    def test_failed_decision_retires_existing_approval(self) -> None:
+        """An unreadable journal cannot leave a previously approved write active."""
+        self.comparison_page()
+        notify = Mock()
+        self.panel.on_decision = notify
+        action(self.panel, "I reviewed this source").clicked()
+        old = action(self.panel, "Add private citation")
+        with patch.object(
+            self.history, "record_action", side_effect=OSError("Fictional")
+        ):
+            action(self.panel, "Reject").clicked()
+        old.clicked()
+        notify.assert_not_called()
+        self.assertIn("Could not save", self.panel.status.get_text())
+        self.assertNotIn("Fictional", self.panel.status.get_text())
+        self.assertFalse(self.panel.page or self.panel.consent.get_active())
+        self.assertEqual(self.database.get_number_of_citations(), 0)
+
+    def test_chart_notification_cannot_reuse_a_previous_approval(self) -> None:
+        """Retire the old page before notifying other windows about a saved action."""
+        self.comparison_page()
+        action(self.panel, "I reviewed this source").clicked()
+        self.panel.on_decision = action(self.panel, "Add private citation").clicked
+        action(self.panel, "Defer").clicked()
+        self.assertEqual(self.database.get_number_of_citations(), 0)
+        self.assertEqual(self.panel.rows[0][2], "deferred")
         self.assertFalse(action(self.panel, "Add private citation").get_sensitive())
 
     def test_citation_lookup_failure_keeps_comparison_without_save(self) -> None:

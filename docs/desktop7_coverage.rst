@@ -201,6 +201,10 @@ Workflow contracts
     during duplicate and target lookups. ``CatalogueTest`` covers filtering
     already cited results, unreadable references and comparing participants
     without offering duplicate citations for the same document.
+    The page queue checks keyboard focus at exhaustion, returning to a
+    filtered parent, stale controls during a chart notification, journal
+    failure and a successful decision followed by a failed refresh. The
+    SQLite fixture changes the revision during capture and during review.
     They also check separate participant requests, cancellation, return to
     a listing without retransmission, witness roles, duplicate translated
     locators, mismatched records, multiple event places, signed ordering,

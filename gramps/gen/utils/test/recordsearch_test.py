@@ -49,7 +49,7 @@ from gramps.gen.lib import (
     Person,
 )
 from gramps.gen.utils.familyecho import EchoPreview, request_view
-from gramps.gen.types import CitationHandle
+from gramps.gen.types import CitationHandle, PersonHandle
 from gramps.gen.utils import recordsearch
 from gramps.gen.utils.hints import (
     HintFact,
@@ -3183,6 +3183,27 @@ class SearchReviewTest(unittest.TestCase):
             self.database.commit_person(self.person, transaction)
         with self.assertRaises(ValidationError):
             EchoPreview.capture(self.database, self.active)
+
+    def test_review_snapshot_cannot_cross_an_edit_during_lookup(self) -> None:
+        """Reject both mixed snapshots and decisions about an out-of-date lead."""
+        database = self.database
+        read = database.get_person_from_handle
+
+        def cb_read(handle: PersonHandle) -> Person | None:
+            """Edit another record after the database returned the selected person."""
+            found = read(handle)
+            if handle == self.active:
+                self.other.set_privacy(not self.other.get_privacy())
+                with DbTxn("Fictional change during read", database) as transaction:
+                    database.commit_person(self.other, transaction)
+            return found
+
+        with patch.object(database, "get_person_from_handle", side_effect=cb_read):
+            with self.subTest(operation="decide"), self.assertRaises(ValidationError):
+                self.review.decide(database, self.active, self.hit, "rejected")
+            with self.subTest(operation="capture"), self.assertRaises(ValidationError):
+                SearchReview.capture(database, self.active)
+        self.assertFalse(self.review.decision(self.hit))
 
     def test_ephemeral_databases_do_not_share_a_review_journal(self) -> None:
         """The SQLite memory sentinel is not an identity for local feedback."""
