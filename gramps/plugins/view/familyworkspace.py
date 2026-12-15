@@ -53,7 +53,7 @@ from gramps.gui.recordworkspace import (
 )
 from gramps.plugins.view.personworkspace import PersonWorkspaceView, read_record
 from gramps.gui.views.pageview import scroll_position, restore_scroll_position
-from gramps.gui.workspace import workspace_icon
+from gramps.gui.workspace import cb_workspace_pair, workspace_icon
 from gramps.plugins.view.familyinspector import FamilyInspector
 
 _ = glocale.translation.gettext
@@ -398,10 +398,12 @@ class FamilyWorkspaceView(FamilyInspector):
         # the inspected person, never ambiguously to the branch behind them.
         for child in toolbar.get_children():
             child.set_can_focus(False)
-        heading = Gtk.Box(spacing=12)
+        heading = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        heading.connect("size-allocate", cb_workspace_pair, 720)
         heading.set_border_width(10)
         heading.get_style_context().add_class("gramps-branch-heading")
-        heading.pack_start(workspace_icon("view-family-symbolic", 28), False, False, 0)
+        identity = Gtk.Box(spacing=12)
+        identity.pack_start(workspace_icon("view-family-symbolic", 28), False, False, 0)
         titles = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         self.branch_title = Gtk.Label(label=_("Family tree"), xalign=0)
         self.branch_title.set_ellipsize(Pango.EllipsizeMode.END)
@@ -411,31 +413,46 @@ class FamilyWorkspaceView(FamilyInspector):
         self.branch_caption.get_style_context().add_class("gramps-caption")
         titles.pack_start(self.branch_title, False, False, 0)
         titles.pack_start(self.branch_caption, False, False, 0)
-        heading.pack_start(titles, True, True, 0)
+        identity.pack_start(titles, True, True, 0)
+        choose = Gtk.Button(label=_("Choose person…"))
+        choose.get_child().set_ellipsize(Pango.EllipsizeMode.END)
+        choose.set_tooltip_text(_("Choose the starting person"))
+        choose.set_valign(Gtk.Align.CENTER)
+        choose.connect("clicked", self.cb_choose_person)
+        identity.pack_end(choose, False, False, 0)
+        heading.pack_start(identity, True, True, 0)
+        search = Gtk.Box(spacing=6)
         self.find_branch = Gtk.SearchEntry()
-        self.find_branch.set_width_chars(14)
+        self.find_branch.set_width_chars(10)
+        self.find_branch.set_max_width_chars(16)
         self.find_branch.set_placeholder_text(_("Name or ID"))
         self.find_branch.get_accessible().set_name(_("Find a person on this chart"))
         self.find_branch.set_tooltip_text(
-            _("Type a name or ID. Press Enter to move between matches.")
+            _("Type a name or ID. Enter finds the next match. Ctrl+Shift+G goes back.")
         )
         self.find_branch.connect("changed", self.cb_find_branch)
         self.find_branch.connect("activate", self.cb_next_match)
+        self.find_branch.connect("next-match", self.cb_next_match)
+        self.find_branch.connect("previous-match", self.cb_next_match, -1)
         self.find_branch.set_valign(Gtk.Align.CENTER)
-        heading.pack_start(self.find_branch, False, False, 0)
+        search.pack_start(self.find_branch, True, True, 0)
+        self.previous_match = Gtk.Button.new_from_icon_name(
+            "go-previous-symbolic", Gtk.IconSize.MENU
+        )
         self.next_match = Gtk.Button.new_from_icon_name(
             "go-next-symbolic", Gtk.IconSize.MENU
         )
-        self.next_match.set_tooltip_text(_("Next matching person"))
-        self.next_match.get_accessible().set_name(_("Next matching person"))
-        self.next_match.set_valign(Gtk.Align.CENTER)
-        self.next_match.set_sensitive(False)
-        self.next_match.connect("clicked", self.cb_next_match)
-        heading.pack_start(self.next_match, False, False, 0)
-        choose = Gtk.Button(label=_("Choose person…"))
-        choose.set_valign(Gtk.Align.CENTER)
-        choose.connect("clicked", self.cb_choose_person)
-        heading.pack_end(choose, False, False, 0)
+        for button, title, step in (
+            (self.previous_match, _("Previous matching person"), -1),
+            (self.next_match, _("Next matching person"), 1),
+        ):
+            button.set_tooltip_text(title)
+            button.get_accessible().set_name(title)
+            button.set_valign(Gtk.Align.CENTER)
+            button.set_sensitive(False)
+            button.connect("clicked", self.cb_next_match, step)
+            search.pack_start(button, False, False, 0)
+        heading.pack_start(search, False, False, 0)
         self.content.pack_start(heading, False, False, 0)
         self.content.pack_start(toolbar, False, False, 0)
         self.scroll = Gtk.ScrolledWindow()
@@ -478,13 +495,30 @@ class FamilyWorkspaceView(FamilyInspector):
     def cb_find_branch(self, entry: Gtk.SearchEntry) -> None:
         """Search only the visible generation set, without changing the branch."""
         words = entry.get_text().casefold().split()
-        self.matches = [
-            handle
-            for handle, text in self.branch_index.items()
-            if words and all(word in text for word in words)
-        ]
-        self.next_match.set_sensitive(bool(self.matches))
+        self.matches = []
         if words:
+            self.matches = [
+                handle
+                for handle, text in self.branch_index.items()
+                if all(word in text for word in words)
+            ]
+        self.previous_match.set_sensitive(bool(self.matches))
+        self.next_match.set_sensitive(bool(self.matches))
+        self.update_branch_caption()
+
+    def mark_selection(self, previous: PersonHandle | None) -> None:
+        """Keep the search position in sync with card and list selection."""
+        super().mark_selection(previous)
+        self.update_branch_caption()
+
+    def update_branch_caption(self) -> None:
+        """Report the selection relative to this chart, not a provider search."""
+        if self.selected_handle is not None and self.selected_handle in self.matches:
+            caption = _("Match %(number)d of %(total)d on this chart") % {
+                "number": self.matches.index(self.selected_handle) + 1,
+                "total": len(self.matches),
+            }
+        elif self.find_branch.get_text().strip():
             count = len(self.matches)
             caption = (
                 ngettext("%d match on this chart", "%d matches on this chart", count)
@@ -502,17 +536,16 @@ class FamilyWorkspaceView(FamilyInspector):
         else:
             caption = _("Choose a starting person to explore a branch.")
         self.branch_caption.set_text(caption)
+        self.branch_caption.set_tooltip_text(caption)
         self.find_branch.get_accessible().set_description(caption)
 
-    def cb_next_match(self, control: Gtk.Widget) -> None:
-        """Inspect and reveal the next person without replacing the starting person."""
+    def cb_next_match(self, control: Gtk.Widget, step: int = 1) -> None:
+        """Move in either direction without replacing the starting person."""
         if not self.matches or self.chart_database is not self.dbstate.db:
             return
-        index = (
-            self.matches.index(self.selected_handle) + 1
-            if self.selected_handle in self.matches
-            else 0
-        )
+        index = 0 if step > 0 else -1
+        if self.selected_handle is not None and self.selected_handle in self.matches:
+            index = self.matches.index(self.selected_handle) + step
         handle = self.matches[index % len(self.matches)]
         if handle not in self.positions:
             return
@@ -584,6 +617,7 @@ class FamilyWorkspaceView(FamilyInspector):
             if person
             else _("Family tree")
         )
+        self.branch_title.set_tooltip_text(self.branch_title.get_text())
         self.graph = family_graph(database, handle, 0) if handle else FamilyGraph()
         self.available_depth = -min(self.graph.rows, default=0)
         if self.levels and self.levels < self.available_depth:

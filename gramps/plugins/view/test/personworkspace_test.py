@@ -523,6 +523,7 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
         for index in range(5):
             parent = Person()
             parent.handle = PersonHandle(f"father{index}")
+            parent.get_primary_name().set_first_name(f"Fictional parent {index}")
             parent.set_gender(Person.MALE)
             self.records["Person", parent.handle] = parent
             family = Family()
@@ -544,6 +545,18 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
             chart.goto_handle(None)
             self.assertEqual(len(chart.positions), 6)
             self.assertEqual(chart.roles[PersonHandle("father0")], "father")
+            chart.find_branch.set_text("fictional PARENT")
+            self.assertEqual(len(chart.matches), 5)
+            chart.find_branch.emit("previous-match")
+            self.assertEqual(chart.selected_handle, PersonHandle("father4"))
+            self.assertIn(
+                "5 of 5", chart.find_branch.get_accessible().get_description()
+            )
+            chart.find_branch.emit("activate")
+            self.assertEqual(chart.selected_handle, PersonHandle("father0"))
+            chart.previous_match.clicked()
+            self.assertEqual(chart.selected_handle, PersonHandle("father4"))
+            self.assertEqual(chart.anchor, self.person.handle)
             with patch.object(chart, "change_active") as navigate:
                 chart.home()
                 navigate.assert_called_once_with(self.person.handle)
@@ -554,6 +567,11 @@ class PersonWorkspaceWidgetsTest(PersonWorkspaceFixture):
                 self.database.get_default_person.return_value = self.person
             chart.generations.set_active_id("1")
             self.assertEqual(len(chart.positions), 2)
+            self.assertEqual(chart.matches, [PersonHandle("father0")])
+            self.assertIsNone(chart.selected_handle)
+            chart.find_branch.set_text("")
+            self.assertFalse(chart.previous_match.get_sensitive())
+            self.assertFalse(chart.next_match.get_sensitive())
             self.assertTrue(chart.generations.set_active_id("5"))
             self.assertEqual(len(chart.positions), 6)
             for mode in ("left", "down", "vertical", "fan", "list", "horizontal"):

@@ -7,7 +7,8 @@ Desktop edition 7.0.0 — development update, 15 December 2026
   record lists, person profiles and evidence review. Pin native views by ID,
   switch between research and widgets, and jump to a live editor section.
 * feat(charts): Find people within the displayed branch by name or ID.
-  Inspect matches without moving the starting person or contacting a provider.
+  Move through matches in either direction, even at large text sizes,
+  without moving the starting person or contacting a provider.
 * feat(connections): Browse matching services beside their available actions.
   Keep account state separate from file routes and website links.
 * fix(media): Group file actions, surface missing metadata support in Media

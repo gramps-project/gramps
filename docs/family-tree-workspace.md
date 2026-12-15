@@ -7,8 +7,12 @@ children the following generation. Choose ancestors left or right, above or
 below the starting person, open an ancestor fan, or read relationships in a list.
 **All ancestor levels** follows the recorded depth of this branch. The
 starting person and the saved Home Person need not be the same person.
-Search the displayed generations by name or ID. Press Enter again for the
-next match. Zoom in for additional card detail. A local review lead is not
+Search the displayed generations by name or ID. Press Enter for the next
+match, Ctrl+Shift+G for the previous match, or use the arrow buttons.
+The match number follows your selection. Changing the generation limit also
+changes which people can be found. At larger text sizes the search moves
+below the branch title. Zoom in for additional card detail. A local review
+lead is not
 a provider match, and the lack of a badge does not mean no evidence exists.
 The list includes the recorded relationship types. Dashed parent links indicate
 a relationship other than recorded birth, including an unspecified relationship.
