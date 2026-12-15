@@ -103,7 +103,8 @@ jobs:
           GRAMPS_RESOURCES: ${{ runner.temp }}/resources
         run: |
           mkdir -p "$GRAMPSHOME" "$GRAMPS_RESOURCES"
-          ln -s "$GITHUB_WORKSPACE/data" "$GRAMPS_RESOURCES/gramps"
+          cp -R "$GITHUB_WORKSPACE/data" "$GRAMPS_RESOURCES/gramps"
+          cp -R "$GITHUB_WORKSPACE/images/." "$GRAMPS_RESOURCES/gramps/images/"
           dbus-run-session -- xvfb-run -a "$RUNNER_TEMP/desktop/bin/python" - <<'PY'
           import unittest
 
