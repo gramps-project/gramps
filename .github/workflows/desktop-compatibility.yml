@@ -211,6 +211,8 @@ jobs:
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_already_cited_results_are_comparable_but_not_added_twice',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_citation_lookup_failure_keeps_comparison_without_save',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_decision_keeps_local_filter_and_keyboard_position',
+              'gramps.gui.test.recordsearch_test.CatalogueTest.test_keyboard_review_reveals_rebuilt_controls',
+              'gramps.gui.test.recordsearch_test.CatalogueTest.test_review_reveal_respects_a_later_focus_change',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_new_results_queue_advances_and_can_be_reopened',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_follow_up_restores_only_the_parent_page_filters',
               'gramps.gui.test.recordsearch_test.CatalogueTest.test_saved_decision_survives_a_failed_refresh',

@@ -96,7 +96,7 @@ from gramps.gen.utils.services import (
     ServiceTask,
     matching_services,
 )
-from gramps.gui.workspace import cb_workspace_pair
+from gramps.gui.workspace import cb_workspace_pair, reveal_workspace_target
 
 if TYPE_CHECKING:
     from gramps.gui.displaystate import DisplayState
@@ -319,6 +319,31 @@ def _combo(title: str) -> Gtk.ComboBoxText:
         renderer.set_property("ellipsize", Pango.EllipsizeMode.END)
         renderer.set_property("max-width-chars", 36)
     return combo
+
+
+def _focus_result(target: Gtk.Widget) -> None:
+    """Move focus now and reveal the new control after its first layout."""
+    target.grab_focus()
+    first_frame = True
+
+    def cb_reveal(widget: Gtk.Widget, clock: Gdk.FrameClock) -> bool:
+        """Never scroll after a later focus change or a detached result."""
+        nonlocal first_frame
+        window = widget.get_toplevel()
+        focus = window.get_focus() if isinstance(window, Gtk.Window) else None
+        if (
+            not widget.get_mapped()
+            or focus is None
+            or not (focus is widget or focus.is_ancestor(widget))
+        ):
+            return False
+        if first_frame:
+            first_frame = False
+            return True
+        reveal_workspace_target(widget, margin=12)
+        return False
+
+    target.add_tick_callback(cb_reveal)
 
 
 def _selected_filter(combo: Gtk.ComboBox | None) -> str:
@@ -2350,7 +2375,7 @@ class RecordSearch(Gtk.Box):
             self.results.pack_start(pages, False, False, 0)
         self.results.show_all()
         if restore_focus and target.get_mapped():
-            target.grab_focus()
+            _focus_result(target)
 
     def show_gedcom_groups(self, index: GedcomIndex) -> None:
         """Offer whole-file offsets separately from the current page and its decisions."""

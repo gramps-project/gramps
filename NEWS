@@ -1,4 +1,6 @@
 Desktop edition 7.0.0 — development update, 16 December 2026
+* fix(desktop): Bring the focused result or filter reset into view after
+  a decision without interrupting later keyboard navigation.
 * feat(research): Work through new and reopened results on one page. Keep
   the local filters and keyboard position after a decision or a return from
   a related listing. Never send the filter text to a provider.

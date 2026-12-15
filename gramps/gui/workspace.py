@@ -174,6 +174,46 @@ def workspace_status(label: Gtk.Label) -> None:
     cb_status_text(label, None)
 
 
+def reveal_workspace_target(
+    target: Gtk.Widget, boundary: Gtk.Widget | None = None, margin: int = 0
+) -> None:
+    """Expose an allocated control in each viewport, working from the inside out."""
+    parent = target.get_parent()
+    while parent is not None and parent is not boundary:
+        if isinstance(parent, Gtk.ScrolledWindow):
+            viewport = parent.get_child()
+            if isinstance(viewport, Gtk.Viewport):
+                content = viewport.get_child()
+                coordinates = (
+                    target.translate_coordinates(content, 0, 0)
+                    if content is not None
+                    else None
+                )
+                if coordinates is not None:
+                    for start, size, adjustment in (
+                        (
+                            coordinates[0],
+                            target.get_allocated_width(),
+                            parent.get_hadjustment(),
+                        ),
+                        (
+                            coordinates[1],
+                            target.get_allocated_height(),
+                            parent.get_vadjustment(),
+                        ),
+                    ):
+                        extent = adjustment.get_page_size()
+                        padding = min(margin, max(0, (extent - size) / 2))
+                        adjustment.clamp_page(
+                            max(adjustment.get_lower(), start - padding),
+                            min(
+                                adjustment.get_upper(),
+                                start + min(size, extent) + padding,
+                            ),
+                        )
+        parent = parent.get_parent()
+
+
 def workspace_grid(name: str, columns: int) -> Gtk.FlowBox:
     """Align task cards and wrap as their natural text size changes."""
     grid = Gtk.FlowBox()
@@ -1059,34 +1099,7 @@ class SectionSearch(Gtk.Box):
             return False
         if target.is_sensitive():
             target.grab_focus()
-        parent = target.get_parent()
-        while parent is not None and parent is not self.notebook:
-            if isinstance(parent, Gtk.ScrolledWindow):
-                viewport = parent.get_child()
-                if isinstance(viewport, Gtk.Viewport):
-                    content = viewport.get_child()
-                    coordinates = (
-                        target.translate_coordinates(content, 0, 0)
-                        if content is not None
-                        else None
-                    )
-                    if coordinates is not None:
-                        for start, size, adjustment in (
-                            (
-                                coordinates[0],
-                                target.get_allocated_width(),
-                                parent.get_hadjustment(),
-                            ),
-                            (
-                                coordinates[1],
-                                target.get_allocated_height(),
-                                parent.get_vadjustment(),
-                            ),
-                        ):
-                            adjustment.clamp_page(
-                                start, start + min(size, adjustment.get_page_size())
-                            )
-            parent = parent.get_parent()
+        reveal_workspace_target(target, self.notebook)
         return False
 
     def cb_destroy(self, widget: Gtk.Widget) -> None:

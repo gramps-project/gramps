@@ -1020,6 +1020,73 @@ class CatalogueTest(unittest.TestCase):
             self.assertEqual(self.panel.selection, selected)
             network.assert_not_called()
 
+    def scrolled_results(self) -> tuple[Gtk.OffscreenWindow, Gtk.ScrolledWindow]:
+        """Place the result controls below the visible search fields."""
+        window = Gtk.OffscreenWindow()
+        self.addCleanup(window.destroy)
+        window.set_default_size(320, 340)
+        scroll = Gtk.ScrolledWindow()
+        scroll.add(self.panel)
+        window.add(scroll)
+        window.show_all()
+        self.comparison_page()
+        action(self.panel, "New or reopened results only").clicked()
+        self.result_controls()[0].set_text("item-3")
+        window.check_resize()
+        return window, scroll
+
+    def test_keyboard_review_reveals_rebuilt_controls(self) -> None:
+        """The focused result or reset action must be within the viewport."""
+        window, scroll = self.scrolled_results()
+        viewport = scroll.get_child()
+        assert isinstance(viewport, Gtk.Viewport)
+        for decision in ("Defer", "Clear page filters"):
+            button = action(self.panel, decision)
+            button.grab_focus()
+            button.clicked()
+            target: Gtk.Widget = (
+                action(self.panel, "Clear page filters")
+                if decision == "Defer"
+                else self.result_controls()[1]
+            )
+            deadline = monotonic() + 3
+            while monotonic() < deadline:
+                if not GLib.MainContext.default().iteration(False):
+                    sleep(0.001)
+                height = target.get_allocated_height()
+                coordinates = target.translate_coordinates(viewport, 0, 0)
+                if (
+                    height >= 44
+                    and coordinates is not None
+                    and coordinates[1] >= 0
+                    and coordinates[1] + height <= viewport.get_allocated_height()
+                ):
+                    break
+            else:
+                self.fail(f"Focus outside viewport after {decision}")
+            focused = window.get_focus()
+            assert focused is not None
+            self.assertTrue(focused is target or focused.is_ancestor(target))
+
+    def test_review_reveal_respects_a_later_focus_change(self) -> None:
+        """A late layout pass cannot pull the user away from the search form."""
+        window, scroll = self.scrolled_results()
+        button = action(self.panel, "Defer")
+        button.grab_focus()
+        button.clicked()
+        self.panel.method.grab_focus()
+        scroll.get_vadjustment().set_value(0)
+        deadline = monotonic() + 0.25
+        while monotonic() < deadline:
+            if not GLib.MainContext.default().iteration(False):
+                sleep(0.001)
+        focused = window.get_focus()
+        assert focused is not None
+        self.assertTrue(
+            focused is self.panel.method or focused.is_ancestor(self.panel.method)
+        )
+        self.assertEqual(scroll.get_vadjustment().get_value(), 0)
+
     def test_new_results_queue_advances_and_can_be_reopened(self) -> None:
         """Keep the next visible result and expose a keyboard exit at the end."""
         window = Gtk.OffscreenWindow()
