@@ -64,6 +64,7 @@ from gramps.gen.utils.hints import (
     visible_hint,
 )
 from gramps.gen.utils.recordsearch import (
+    ARCHIVE_EVENTS,
     GEDCOM_PAGE_SIZE,
     KEYED_METHODS,
     PAGE_SIZE,
@@ -77,6 +78,8 @@ from gramps.gen.utils.recordsearch import (
     SearchHit,
     SearchPage,
     SearchQuery,
+    TranscriptionBrowse,
+    TranscriptionLevel,
     WikiRelatives,
     gallica_unavailable,
     load_participants,
@@ -98,6 +101,7 @@ _ = glocale.translation.gettext
 _SearchTask = (
     SearchQuery
     | ArchiveDirectory
+    | TranscriptionBrowse
     | WikiRelatives
     | GedcomSearch
     | GedcomIndex
@@ -105,6 +109,34 @@ _SearchTask = (
     | Path
 )
 _SearchReply = SearchPage | ArchiveOptions | FreeBMDIndex | None
+_Directory = ArchiveDirectory | TranscriptionLevel
+_DIRECTORY_LABELS: dict[_Directory, tuple[str, str, str]] = {
+    ArchiveDirectory.ARCHIVES: (
+        _("Load archives"),
+        _("Choose archive"),
+        _("Any archive"),
+    ),
+    ArchiveDirectory.SOURCES: (
+        _("Load source types"),
+        _("Choose source type"),
+        _("Any source type"),
+    ),
+    TranscriptionLevel.ARCHIVES: (
+        _("Load transcription archives"),
+        _("Choose archive"),
+        _("Any archive"),
+    ),
+    TranscriptionLevel.COLLECTIONS: (
+        _("Load collections"),
+        _("Choose collection"),
+        _("Any collection"),
+    ),
+    TranscriptionLevel.INVENTORIES: (
+        _("Load inventories"),
+        _("Choose inventory"),
+        _("Any inventory"),
+    ),
+}
 _WORKERS = BoundedSemaphore(3)
 _LOCAL_METHODS = ("freebmd", "gedcom")
 _SERVICE_TASKS = {
@@ -126,9 +158,13 @@ _SEARCH_ACTIONS = {
     "genealogy_online": _("Compare a publication"),
     "publication_people": _("Search a publication by name"),
     "archives": _("Search names"),
+    "archive_births": _("Find birth records"),
+    "archive_marriages": _("Find marriage records"),
+    "archive_deaths": _("Find death records"),
     "archive_record": _("Look up a record"),
     "match": _("Find matches"),
     "transcriptions": _("Search transcriptions"),
+    "transcription_page": _("Read a transcription by ID"),
     "wiki": _("Search by name"),
     "wiki_id": _("Find profile by ID"),
     "geni": _("Find profile by ID"),
@@ -141,9 +177,13 @@ _SECTION_ACTIONS = {
 }
 _METHODS = {
     "archives": _("Open Archives · name search"),
+    "archive_births": _("Open Archives · birth records"),
+    "archive_marriages": _("Open Archives · marriage records"),
+    "archive_deaths": _("Open Archives · death records"),
     "archive_record": _("Open Archives · participants by record key"),
     "match": _("Open Archives · record matches"),
     "transcriptions": _("Open Archives · transcriptions"),
+    "transcription_page": _("Open Archives · transcription by ID"),
     "wiki": _("WikiTree · public profiles"),
     "wiki_id": _("WikiTree · profile by ID"),
     "geni": _("Geni · public profile by ID"),
@@ -277,6 +317,77 @@ def _selected_filter(combo: Gtk.ComboBox | None) -> str:
     if selected is None:
         raise ValidationError(_("Choose a value for each search filter first."))
     return selected
+
+
+def transcription_reader(hit: SearchHit) -> Gtk.Box:
+    """Read and search one page locally without interpreting markup or links."""
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    heading = _("Page transcription · check against the original")
+    box.pack_start(_label(heading, True), False, False, 0)
+    if hit.project:
+        box.pack_start(
+            _label(_("Transcription project: %s") % hit.project), False, False, 0
+        )
+    view = Gtk.TextView()
+    view.set_editable(False)
+    view.set_accepts_tab(False)
+    view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+    view.get_accessible().set_name(heading)
+    buffer = view.get_buffer()
+    buffer.set_text(hit.transcript)
+    buffer.place_cursor(buffer.get_start_iter())
+    scroll = Gtk.ScrolledWindow()
+    scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    scroll.set_min_content_height(220)
+    scroll.add(view)
+    entry = Gtk.SearchEntry()
+    entry.set_width_chars(12)
+    entry.set_max_length(256)
+    entry.set_size_request(-1, 44)
+    title = _("Find on this page locally")
+    entry.get_accessible().set_name(title)
+    caption = _label(title)
+    caption.set_mnemonic_widget(entry)
+    status = _label("")
+    status.get_accessible().set_role(Atk.Role.STATUSBAR)
+
+    def cb_reset(widget: Gtk.SearchEntry) -> None:
+        """Start each new literal search at the beginning of the page."""
+        buffer.place_cursor(buffer.get_start_iter())
+        status.set_text("")
+
+    def cb_find(widget: Gtk.Widget, backwards: bool) -> None:
+        """Select the next occurrence with one wrap, including from the keyboard."""
+        terms = entry.get_text()
+        if not terms:
+            entry.grab_focus()
+            return
+        bounds = buffer.get_selection_bounds()
+        cursor = (
+            bounds[0 if backwards else 1]
+            if bounds
+            else buffer.get_iter_at_mark(buffer.get_insert())
+        )
+        edge = buffer.get_end_iter() if backwards else buffer.get_start_iter()
+        for position in (cursor, edge):
+            search = position.backward_search if backwards else position.forward_search
+            match = search(terms, Gtk.TextSearchFlags.CASE_INSENSITIVE)
+            if match:
+                start, end = match
+                buffer.select_range(start, end)
+                view.scroll_to_iter(start, 0.1, False, 0.0, 0.0)
+                status.set_text(_("Match on line %d") % (start.get_line() + 1))
+                return
+        status.set_text(_("No match on this page."))
+
+    entry.connect("changed", cb_reset)
+    entry.connect("activate", cb_find, False)
+    actions = _actions()
+    actions.add(_button(_("Previous occurrence"), cb_find, True))
+    actions.add(_button(_("Next occurrence"), cb_find, False))
+    for child in (caption, entry, actions, status, scroll):
+        box.pack_start(child, False, False, 0)
+    return box
 
 
 def comparison_board(local: HintRecord, incoming: HintRecord) -> Gtk.Box:
@@ -417,7 +528,9 @@ def _fetch(
             page = FreeBMDIndex.load(query)
         elif isinstance(query, GedcomIndex):
             page = query.load(offset, token)
-        elif isinstance(query, (ArchiveDirectory, WikiRelatives, GedcomSearch)):
+        elif isinstance(
+            query, (ArchiveDirectory, TranscriptionBrowse, WikiRelatives, GedcomSearch)
+        ):
             page = query.load(token)
         elif isinstance(query, str):
             page = load_participants(query, token)
@@ -745,9 +858,10 @@ class RecordSearch(Gtk.Box):
         self.pack_start(self.fields, False, False, 0)
         self.entries: dict[str, Gtk.Entry] = {}
         self.search_index: Gtk.ComboBoxText | None = None
-        self.archive_filters: dict[ArchiveDirectory, ArchiveFilter] = {}
-        self.directory_buttons: dict[ArchiveDirectory, Gtk.Button] = {}
+        self.archive_filters: dict[_Directory, ArchiveFilter] = {}
+        self.directory_buttons: dict[_Directory, Gtk.Button] = {}
         self.archive_order: Gtk.ComboBoxText | None = None
+        self.exclude_archive: Gtk.CheckButton | None = None
         self.key_field: tuple[str, Gtk.Entry] | None = None
         self.access_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.pack_start(self.access_box, False, False, 0)
@@ -850,6 +964,8 @@ class RecordSearch(Gtk.Box):
                 for entry in self.entries.values():
                     entry.set_text("")
             self.invalidate("")
+        elif self.method.get_active_id() in ("transcriptions", "transcription_page"):
+            self.invalidate("")
         elif self.selected or (
             self.archive_order is not None and self.token is not None
         ):
@@ -930,6 +1046,7 @@ class RecordSearch(Gtk.Box):
         self.archive_filters.clear()
         self.directory_buttons.clear()
         self.archive_order = None
+        self.exclude_archive = None
         _clear(self.access_box)
         self.invalidate("")
         self.search_index = None
@@ -1058,8 +1175,29 @@ class RecordSearch(Gtk.Box):
                     "event_place": _("Event place (optional)"),
                     "birth_place": _("Birthplace (optional)"),
                     "record_role": _("Role, e.g. Bride or Groom (optional)"),
+                    "country_code": _("Country code, e.g. NL or BE (optional)"),
                 }
             )
+        elif method in ARCHIVE_EVENTS:
+            names = {"terms": _("Full name")}
+            if method == "archive_marriages":
+                names = {
+                    "terms": _("First partner's name"),
+                    "second_name": _("Second partner's name"),
+                }
+            names["event_year"] = _("Event year (optional)")
+            names["event_place"] = _("Event place (optional)")
+            if method == "archive_births":
+                names["event_province"] = _("Province of birth (optional)")
+        elif method == "transcriptions":
+            self.show_archive_filters(transcriptions=True)
+            names = {
+                "terms": _("Words or quoted phrase"),
+                "year_start": _("Inventory start year (optional)"),
+                "year_end": _("Inventory end year (optional)"),
+            }
+        elif method == "transcription_page":
+            names = {"terms": _("Open Archives transcription ID or public page link")}
         elif method == "match":
             names["birth"] = _("Birth year")
         elif method == "archive_record":
@@ -1082,12 +1220,18 @@ class RecordSearch(Gtk.Box):
             entry = Gtk.Entry()
             entry.set_width_chars(14)
             entry.set_size_request(-1, 44)
-            entry.set_max_length(360 if method == "archive_record" else 150)
+            entry.set_max_length(
+                360 if method in ("archive_record", "transcription_page") else 150
+            )
             entry.get_accessible().set_name(title)
             if method == "wiki_id":
                 entry.set_placeholder_text(_("Fictionalzz-91"))
             elif method == "archive_record":
                 entry.set_placeholder_text(_("archive:identifier"))
+            elif method == "transcription_page":
+                entry.set_placeholder_text(_("NL-Test_1.23_04"))
+            elif key in ("year_start", "year_end", "event_year"):
+                entry.set_placeholder_text(_("YYYY"))
             elif key in ("birth", "death"):
                 entry.set_placeholder_text(
                     _("YYYY") if method == "match" else _("YYYY-MM-DD")
@@ -1129,6 +1273,10 @@ class RecordSearch(Gtk.Box):
             prompt = _(
                 "Send only the archive and record identifiers to Open Archives to look up participants. The link itself is not opened."
             )
+        elif method == "transcription_page":
+            prompt = _(
+                "Send only the transcription ID to Open Archives to read this page. The link itself is not opened."
+            )
         else:
             prompt = (
                 _("Send these fields to %s when I request a page of results.")
@@ -1137,7 +1285,7 @@ class RecordSearch(Gtk.Box):
         self.consent_text.set_text(prompt)
         self.consent.get_accessible().set_name(prompt)
 
-    def show_archive_filters(self) -> None:
+    def show_archive_filters(self, *, transcriptions: bool = False) -> None:
         """Offer separate, explicit directory requests and a local order selector."""
         self.access_box.pack_start(
             _label(_("Browse public lists · no name or tree details sent"), True),
@@ -1146,37 +1294,69 @@ class RecordSearch(Gtk.Box):
             0,
         )
         controls = _actions()
-        for title, directory in (
-            (_("Load archives"), ArchiveDirectory.ARCHIVES),
-            (_("Load source types"), ArchiveDirectory.SOURCES),
-        ):
-            control = _button(title, self.cb_directory, directory)
+        if transcriptions:
+            self.access_box.pack_start(
+                _label(
+                    _(
+                        "Each list request sends only the selected archive and collection codes. Years refer to the inventory, not to a person's life."
+                    )
+                ),
+                False,
+                False,
+                0,
+            )
+        for directory, labels in _DIRECTORY_LABELS.items():
+            if isinstance(directory, TranscriptionLevel) != transcriptions:
+                continue
+            control = _button(labels[0], self.cb_directory, directory)
+            if isinstance(directory, TranscriptionLevel):
+                control.set_sensitive(directory is TranscriptionLevel.ARCHIVES)
             self.directory_buttons[directory] = control
             controls.add(control)
+        if not transcriptions:
+            controls.add(self.archive_order_selector())
+        self.access_box.pack_start(controls, False, False, 0)
+        self.directory_choices = _actions()
+        self.access_box.pack_start(self.directory_choices, False, False, 0)
+        if not transcriptions:
+            self.exclude_archive = _check(
+                _("Exclude the selected archive instead of searching only there")
+            )
+            self.exclude_archive.set_sensitive(False)
+            self.exclude_archive.connect("toggled", self.cb_edit)
+            self.access_box.pack_start(self.exclude_archive, False, False, 0)
+        self.access_box.show_all()
+
+    def archive_order_selector(self) -> Gtk.ComboBoxText:
+        """Offer record ordering only for the name search endpoint."""
         self.archive_order = _combo(_("Order Open Archives results by"))
         for code, title in (
             ("", _("Default order")),
-            ("1", _("Surname · A to Z")),
-            ("2", _("Surname · Z to A")),
-            ("3", _("Given name · A to Z")),
-            ("4", _("Given name · Z to A")),
-            ("5", _("Event · earliest first")),
-            ("6", _("Event · latest first")),
+            ("1", _("Name · A to Z")),
+            ("-1", _("Name · Z to A")),
+            ("2", _("Role · A to Z")),
+            ("-2", _("Role · Z to A")),
+            ("3", _("Event · A to Z")),
+            ("-3", _("Event · Z to A")),
+            ("4", _("Date · earliest first")),
+            ("-4", _("Date · latest first")),
+            ("5", _("Place · A to Z")),
+            ("-5", _("Place · Z to A")),
+            ("6", _("Source · A to Z")),
+            ("-6", _("Source · Z to A")),
         ):
             self.archive_order.append(code, title)
         self.archive_order.set_active(0)
         self.archive_order.connect("changed", self.cb_edit)
-        controls.add(self.archive_order)
-        self.access_box.pack_start(controls, False, False, 0)
-        self.directory_choices = _actions()
-        self.access_box.pack_start(self.directory_choices, False, False, 0)
-        self.access_box.show_all()
+        return self.archive_order
 
-    def cb_directory(self, button: Gtk.Button, directory: ArchiveDirectory) -> None:
+    def cb_directory(self, button: Gtk.Button, directory: _Directory) -> None:
         """Request public metadata only, without capturing a local person or key."""
         if (
             self.closed
-            or self.method.get_active_id() != "archives"
+            or directory not in self.directory_buttons
+            or self.directory_buttons[directory] is not button
+            or not button.get_sensitive()
             or not button.is_ancestor(self.access_box)
         ):
             return
@@ -1186,6 +1366,20 @@ class RecordSearch(Gtk.Box):
         if self.token is not None:
             self.status.set_text(_("Wait for the current request or cancel it first."))
             return
+        request: ArchiveDirectory | TranscriptionBrowse
+        if isinstance(directory, TranscriptionLevel):
+            try:
+                request = TranscriptionBrowse(
+                    self.archive_value(TranscriptionLevel.ARCHIVES),
+                    self.archive_value(TranscriptionLevel.COLLECTIONS),
+                )
+            except ValidationError as failure:
+                self.status.set_text(str(failure))
+                return
+            if request.level is not directory:
+                return
+        else:
+            request = directory
         if not _WORKERS.acquire(blocking=False):
             self.status.set_text(
                 _("A previous search is still finishing. Try again shortly.")
@@ -1198,7 +1392,7 @@ class RecordSearch(Gtk.Box):
             _WORKERS.release()
             self.status.set_text(_("The selection changed. Reopen the search."))
             return
-        self.start_loading(directory)
+        self.start_loading(request)
 
     def show_directory(self, options: ArchiveOptions) -> None:
         """Add only a validated, non-empty list to the current service."""
@@ -1207,19 +1401,11 @@ class RecordSearch(Gtk.Box):
                 _("Open Archives returned an empty list. Try again later.")
             )
             return
-        title = (
-            _("Any archive")
-            if options.directory is ArchiveDirectory.ARCHIVES
-            else _("Any source type")
-        )
-        control = ArchiveFilter(title, options, self.cb_edit)
+        _load, choose, title = _DIRECTORY_LABELS[options.directory]
+        control = ArchiveFilter(title, options, self.cb_directory_selection)
         self.archive_filters[options.directory] = control
         button = self.directory_buttons[options.directory]
-        button.set_label(
-            _("Choose archive")
-            if options.directory is ArchiveDirectory.ARCHIVES
-            else _("Choose source type")
-        )
+        button.set_label(choose)
         wrap_review_action(button)
         self.directory_choices.add(control)
         self.directory_choices.show_all()
@@ -1228,7 +1414,35 @@ class RecordSearch(Gtk.Box):
         )
         control.choice.grab_focus()
 
-    def archive_value(self, directory: ArchiveDirectory) -> str:
+    def cb_directory_selection(self, widget: Gtk.Widget) -> None:
+        """Withdraw consent and retire every child of a changed catalogue key."""
+        if self.closed or not widget.is_ancestor(self.directory_choices):
+            return
+        self.invalidate("")
+        archive = self.archive_filters.get(ArchiveDirectory.ARCHIVES)
+        if self.exclude_archive and archive is widget:
+            self.exclude_archive.set_active(False)
+            self.exclude_archive.set_sensitive(bool(archive.choice.get_active_id()))
+        for level in TranscriptionLevel:
+            control = self.archive_filters.get(level)
+            if control is not widget:
+                continue
+            for child in TranscriptionLevel:
+                if child.value <= level.value:
+                    continue
+                previous = self.archive_filters.pop(child, None)
+                if previous and (parent := previous.get_parent()):
+                    parent.destroy()
+                button = self.directory_buttons[child]
+                button.set_label(_DIRECTORY_LABELS[child][0])
+                wrap_review_action(button)
+                button.set_sensitive(
+                    child.value == level.value + 1
+                    and bool(control.choice.get_active_id())
+                )
+            break
+
+    def archive_value(self, directory: _Directory) -> str:
         """Only pass the selected provider value, never the local filter text."""
         control = self.archive_filters.get(directory)
         return _selected_filter(control.choice if control else None)
@@ -1533,9 +1747,18 @@ class RecordSearch(Gtk.Box):
                 method_id,
                 cursor=self.cursors.get(offset, ""),
                 index=_selected_filter(self.search_index),
-                archive_code=self.archive_value(ArchiveDirectory.ARCHIVES),
+                archive_code=self.archive_value(
+                    TranscriptionLevel.ARCHIVES
+                    if method_id == "transcriptions"
+                    else ArchiveDirectory.ARCHIVES
+                ),
+                archive_number=self.archive_value(TranscriptionLevel.COLLECTIONS),
+                inventory_number=self.archive_value(TranscriptionLevel.INVENTORIES),
                 source_type=self.archive_value(ArchiveDirectory.SOURCES),
                 archive_sort=_selected_filter(self.archive_order),
+                exclude_archive=bool(
+                    self.exclude_archive and self.exclude_archive.get_active()
+                ),
                 **{
                     key: entry.get_text().strip() for key, entry in self.entries.items()
                 },
@@ -1575,7 +1798,7 @@ class RecordSearch(Gtk.Box):
         self.offset = offset
         self.start_loading(query, access)
 
-    def cb_people(self, button: Gtk.Button, hit: SearchHit, group: str = "") -> None:
+    def cb_follow_up(self, button: Gtk.Button, hit: SearchHit, group: str = "") -> None:
         """Limit each follow-up request to a visible result and one explicit action."""
         if (
             self.token is not None
@@ -1591,19 +1814,27 @@ class RecordSearch(Gtk.Box):
             or not self.current()
         ):
             return
-        request = None
+        request: WikiRelatives | SearchQuery | str
         if group in _RELATIVES and hit.record.provider == "WikiTree":
             request = WikiRelatives(hit.title, hit.record.identifier, group)
-        elif group or not hit.archive_key:
+        elif not group and hit.archive_key:
+            request = hit.archive_key
+        elif not group and hit.transcription_id and not hit.transcript:
+            request = SearchQuery("transcription_page", hit.transcription_id)
+        else:
             return
         if not _WORKERS.acquire(blocking=False):
             self.status.set_text(
                 _("A previous search is still finishing. Try again shortly.")
             )
             return
-        self.listing = self.page, self.selection, request
+        self.listing = (
+            self.page,
+            self.selection,
+            request if isinstance(request, WikiRelatives) else None,
+        )
         self.selection = ""
-        self.start_loading(request or hit.archive_key)
+        self.start_loading(request)
 
     def cb_back(self, button: Gtk.Button) -> None:
         """Return to the original listing and row without repeating the search."""
@@ -1632,8 +1863,10 @@ class RecordSearch(Gtk.Box):
         self.all_results.hide()
         self.search.set_sensitive(False)
         self.cancel.set_sensitive(True)
-        if isinstance(query, ArchiveDirectory):
+        if isinstance(query, (ArchiveDirectory, TranscriptionBrowse)):
             self.status.set_text(_("Loading a public list from Open Archives…"))
+        elif isinstance(query, SearchQuery) and query.method == "transcription_page":
+            self.status.set_text(_("Reading the selected transcription…"))
         elif isinstance(query, (GedcomSearch, GedcomIndex)):
             self.status.set_text(_("Comparing names in the local GEDCOM…"))
         elif isinstance(query, Path):
@@ -1651,7 +1884,13 @@ class RecordSearch(Gtk.Box):
         try:
             Thread(
                 target=_fetch,
-                args=(ref(self), self.token, query, self.offset, access),
+                args=(
+                    ref(self),
+                    self.token,
+                    query,
+                    0 if self.listing else self.offset,
+                    access,
+                ),
                 daemon=True,
             ).start()
         except RuntimeError:
@@ -1717,7 +1956,11 @@ class RecordSearch(Gtk.Box):
             previous[page.next_offset] = page.next_cursor
             self.cursors = previous
         self.render()
-        if page.gedcom and self.get_mapped():
+        if (
+            page.gedcom
+            or self.listing
+            or self.method.get_active_id() == "transcription_page"
+        ) and self.get_mapped():
             window = self.get_toplevel()
             if isinstance(window, Gtk.Window) and window.get_focus() is None:
                 self.results.child_focus(Gtk.DirectionType.TAB_FORWARD)
@@ -1786,6 +2029,14 @@ class RecordSearch(Gtk.Box):
             message += " " + _(
                 "More records may exist. Narrow the search to see other results."
             )
+        if (
+            self.method.get_active_id() in ARCHIVE_EVENTS
+            and page.total
+            and not self.listing
+        ):
+            message += " " + _(
+                "Check the event, place and roles in the original record. Search filters are not evidence about a person."
+            )
         if self.method.get_active_id() == "geni_search" and page.total:
             message += " " + _(
                 "First page only. Narrow the name to refine the search. A shared name does not establish identity."
@@ -1806,7 +2057,13 @@ class RecordSearch(Gtk.Box):
                     _button(_("Back to listings"), self.cb_back), False, False, 0
                 )
             relatives = self.listing[2] if self.listing else None
-            if relatives:
+            if self.method.get_active_id() == "transcriptions":
+                choice_title = _("Transcription page")
+                heading = _("Selected page")
+                guidance = _(
+                    "The page text stays in this view. Return to the listings without sending another search."
+                )
+            elif relatives:
                 choice_title = _("WikiTree relatives")
                 heading = _("%(group)s · WikiTree profile %(key)s") % {
                     "group": _RELATIVES[relatives.group],
@@ -1899,7 +2156,12 @@ class RecordSearch(Gtk.Box):
             name = " · ".join(dict.fromkeys((*hit.record.names, hit.title)))
             if hit.record.provider == "Geni":
                 name = f"{name} · {hit.record.identifier}"
-            terms = [name, hit.locator, *(fact.value for fact in hit.record.facts)]
+            terms = [
+                name,
+                hit.locator,
+                *hit.excerpts,
+                *(fact.value for fact in hit.record.facts),
+            ]
             if hit.gedcom_snapshot:
                 terms.extend(relative for _role, relative in hit.record.relatives)
                 if any(
@@ -1984,7 +2246,9 @@ class RecordSearch(Gtk.Box):
         hit, result, state = self.rows[index]
         self.selection = hit.record.identifier
         self.detail.pack_start(_label(hit.title, True), False, False, 0)
-        if hit.excerpts:
+        if hit.transcript:
+            self.detail.pack_start(transcription_reader(hit), False, False, 0)
+        elif hit.excerpts:
             self.detail.pack_start(
                 _label(_("Transcription excerpts · check against the original"), True),
                 False,
@@ -2017,8 +2281,24 @@ class RecordSearch(Gtk.Box):
             )
             groups = _actions()
             for group, caption in _RELATIVES.items():
-                groups.add(_button(caption, self.cb_people, hit, group))
+                groups.add(_button(caption, self.cb_follow_up, hit, group))
             self.detail.pack_start(groups, False, False, 0)
+        elif can_expand and hit.transcription_id and not hit.transcript:
+            self.detail.pack_start(
+                _label(
+                    _("Reading this page sends only its ID to Open Archives: %s")
+                    % hit.transcription_id
+                ),
+                False,
+                False,
+                0,
+            )
+            self.detail.pack_start(
+                _button(_("Read full transcription"), self.cb_follow_up, hit),
+                False,
+                False,
+                0,
+            )
         elif (
             can_expand
             and hit.archive_key
@@ -2036,7 +2316,7 @@ class RecordSearch(Gtk.Box):
                 0,
             )
             self.detail.pack_start(
-                _button(_("Load participants"), self.cb_people, hit), False, False, 0
+                _button(_("Load participants"), self.cb_follow_up, hit), False, False, 0
             )
         comparison = (
             comparison_board(self.review.local, hit.record)
@@ -2116,6 +2396,10 @@ class RecordSearch(Gtk.Box):
             elif hit.local_index:
                 notice = _(
                     "Check every field. Adding a private citation copies the displayed index row, including any third-party details, but does not change personal facts. Decisions stay local."
+                )
+            elif hit.transcription_id:
+                notice = _(
+                    "Check the original. A private citation saves the page title and link, not the transcription or personal facts. Decisions apply to this version only."
                 )
             elif hit.portal_reference:
                 notice = _(

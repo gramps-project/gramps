@@ -352,10 +352,18 @@ SERVICES = (
         "Open Archives / Open Archieven",
         "www.openarchieven.nl/en/",
         guidance=_(
-            "Browse archives and source types without sending a name. Filter records by place or role, search transcriptions or find matches by name and birth year. Open a record to compare its participants separately."
+            "Find matches, births, marriages or deaths. Compare participants separately. Browse collections and inventories without sending a name, search transcriptions or read a page by ID."
         ),
         search="archives",
-        additional_searches=("match", "archive_record", "transcriptions"),
+        additional_searches=(
+            "match",
+            "archive_births",
+            "archive_marriages",
+            "archive_deaths",
+            "archive_record",
+            "transcriptions",
+            "transcription_page",
+        ),
     ),
     Service(
         "FreeBMD",

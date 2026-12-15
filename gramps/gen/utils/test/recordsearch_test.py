@@ -58,6 +58,8 @@ from gramps.gen.utils.recordsearch import (
     GedcomBranch,
     GedcomSearch,
     SearchQuery,
+    TranscriptionBrowse,
+    TranscriptionLevel,
     WikiRelatives,
     load_participants,
     parse_page,
@@ -65,6 +67,22 @@ from gramps.gen.utils.recordsearch import (
     search_records,
 )
 from gramps.gen.utils.research import SearchReview
+
+
+def transcription_document() -> dict[str, Any]:
+    """Return a fictional page with text, mixed line endings and unrelated URLs."""
+    return {
+        "id": "NL-Test_1.23_04",
+        "uri": "https://www.openarchieven.nl/transcripties/toon/NL-Test_1.23_04",
+        "source_archive": {"archive_code": "zz", "name": "Fictional archive"},
+        "archive_number": {"nr": "1.23", "title": "Imaginary register"},
+        "inventory_number": {"nr": "005", "title": "Imaginary inventory"},
+        "page": "4",
+        "project": "Fictional project",
+        "source_url": "https://example.invalid/scan",
+        "thumb_url": "https://example.invalid/image",
+        "transcript": "Fictionalzz <b>words</b>\r\nSecond line\t& words\nŁódź",
+    }
 
 
 def profile() -> dict[str, Any]:
@@ -1820,6 +1838,144 @@ class RecordContractTest(unittest.TestCase):
         self.assertEqual(page.hits[0].record.facts, ())
         self.assertIn("Nowhere", page.hits[0].title)
 
+    def test_archive_events_use_distinct_names_and_preserve_record_context(
+        self,
+    ) -> None:
+        """Keep different endpoint contracts and do not infer a personal event."""
+        row = {
+            "archive_code": "zz",
+            "identifier": "test-1",
+            "url": "https://www.openarchieven.nl/zz:test-1/en",
+            "personname": "Returned Fictionalzz",
+            "relationtype": "Witness",
+            "eventplace": ["Imaginary", "Second place", "Imaginary"],
+            "eventdate": {"year": 1812, "month": 4, "day": 2},
+        }
+        payload = {
+            "query": {"start": 10},
+            "response": {"number_found": 11, "docs": [row]},
+        }
+        for method, endpoint, options, fields in (
+            (
+                "archive_births",
+                "getBirths",
+                {"event_province": "Province"},
+                {"name": "First", "eventprovince": "Province"},
+            ),
+            (
+                "archive_marriages",
+                "getMarriages",
+                {"second_name": "Second"},
+                {"name1": "First", "name2": "Second"},
+            ),
+            ("archive_deaths", "getDeaths", {}, {"name": "First"}),
+        ):
+            with (
+                self.subTest(method=method),
+                patch.object(
+                    recordsearch, "_request_json", return_value=payload
+                ) as request,
+            ):
+                query = SearchQuery(
+                    method,
+                    "First",
+                    event_year="1812",
+                    event_place="Imaginary",
+                    event_province=options.get("event_province", ""),
+                    second_name=options.get("second_name", ""),
+                )
+                page = search_records(query, 10, Event())
+                self.assertEqual(
+                    request.call_args.args[0],
+                    f"https://api.openarchieven.nl/1.1/records/{endpoint}.json",
+                )
+                self.assertEqual(
+                    dict(request.call_args.args[1]),
+                    {
+                        **fields,
+                        "eventyear": "1812",
+                        "eventplace": "Imaginary",
+                        "number_show": "10",
+                        "start": "10",
+                    },
+                )
+                (hit,) = page.hits
+                self.assertEqual(hit.archive_key, "zz:test-1")
+                self.assertEqual(hit.record.names, ("Returned Fictionalzz",))
+                self.assertFalse(hit.record.facts or hit.record.relatives)
+                self.assertIn("1812-04-02", hit.title)
+                self.assertIn("Imaginary · Second place", hit.title)
+                self.assertEqual(hit.title.count("Imaginary"), 1)
+        with patch.object(recordsearch, "_request_json") as request:
+            for invalid in (
+                SearchQuery("archive_marriages", "First"),
+                SearchQuery("archive_marriages", "First", second_name="  "),
+                SearchQuery("archive_deaths", "First", second_name="Second"),
+                SearchQuery("archive_deaths", "First", event_province="Private"),
+                SearchQuery("archive_births", "First", event_year="181x"),
+                SearchQuery("archive_births", "First", archive_code="zz"),
+                SearchQuery("archives", "First", event_year="1812"),
+                SearchQuery("archives", "First", exclude_archive=True),
+                SearchQuery("archives", "First", country_code="AUS"),
+                SearchQuery("transcriptions", "First", country_code="NL"),
+                SearchQuery("wiki_id", "Fictionalzz-1", event_place="Private"),
+            ):
+                with self.subTest(invalid=invalid), self.assertRaises(ValidationError):
+                    search_records(invalid, 0, Event())
+            request.assert_not_called()
+
+    def test_archive_scope_and_match_place_arrays(self) -> None:
+        """Handle legacy and array places and withhold mixed or conflicting IDs."""
+        match = {
+            "archive_code": "zz",
+            "uri": "https://www.openarchieven.nl/zz:example",
+            "eventplace": ["Two", "Places"],
+        }
+        rows = [
+            match,
+            dict(match, archive_code="other"),
+            dict(match, identifier="other"),
+            dict(match, eventplace=[42]),
+            dict(match, eventplace=["x"] * 33),
+        ]
+        page = parse_page(
+            "match", {"response": {"number_found": len(rows), "docs": rows}}
+        )
+        self.assertEqual(page.omitted, 4)
+        self.assertEqual(page.hits[0].title, "Two · Places")
+        self.assertFalse(page.hits[0].record.facts)
+        payload = {
+            "response": {
+                "number_found": 2,
+                "docs": [
+                    {"url": f"https://www.openarchieven.nl/{code}:example"}
+                    for code in ("zz", "yy")
+                ],
+            }
+        }
+        with patch.object(
+            recordsearch, "_request_json", return_value=payload
+        ) as request:
+            for exclude, expected in ((False, "zz:example"), (True, "yy:example")):
+                query = SearchQuery(
+                    "archives",
+                    "First",
+                    archive_code="zz",
+                    exclude_archive=exclude,
+                    country_code="NL",
+                    archive_sort="-4",
+                )
+                result = search_records(query, 0, Event())
+                self.assertEqual(result.hits[0].archive_key, expected)
+                self.assertEqual(result.omitted, 1)
+                parameters = dict(request.call_args.args[1])
+                self.assertEqual(
+                    parameters.get("not_archive"), "1" if exclude else None
+                )
+                self.assertEqual(
+                    (parameters["country_code"], parameters["sort"]), ("nl", "-4")
+                )
+
     def test_archive_participants_and_empty_results(self) -> None:
         """Retain different roles in one document and tolerate omitted empty docs."""
         self.assertEqual(
@@ -1970,6 +2126,191 @@ class RecordContractTest(unittest.TestCase):
         self.assertFalse(hit.archive_key or hit.record.names or hit.record.facts)
         self.assertNotIn("words", hit.title)
 
+    def test_transcription_directory_requires_consistent_parents(self) -> None:
+        """Follow only selected IDs, never directory links or a guessed level."""
+        for browse, level, row, code in (
+            (
+                TranscriptionBrowse(),
+                TranscriptionLevel.ARCHIVES,
+                {"archive_code": "zz", "name": "Test"},
+                "zz",
+            ),
+            (
+                TranscriptionBrowse("zz"),
+                TranscriptionLevel.COLLECTIONS,
+                {"nr": "1.23", "title": "Example"},
+                "1.23",
+            ),
+            (
+                TranscriptionBrowse("zz", "1.23"),
+                TranscriptionLevel.INVENTORIES,
+                {"nr": "005", "title": "Volume"},
+                "005",
+            ),
+        ):
+            parents = {
+                "archive_code": browse.archive_code or None,
+                "archive_number": browse.archive_number or None,
+            }
+            entry = dict(row, count=5, url="https://example.invalid/")
+            data = {"level": level.value, "docs": [entry]}
+            payload = {"filters": parents, "response": data}
+            with (
+                self.subTest(level=level),
+                patch.object(
+                    recordsearch, "_request_json", return_value=payload
+                ) as send,
+            ):
+                options = browse.load(Event())
+                self.assertEqual(options.directory, level)
+                self.assertEqual(options.choices[0][0], code)
+                self.assertNotIn("example.invalid", options.choices[0][1])
+                self.assertEqual(
+                    send.call_args.args[:2],
+                    (
+                        "https://api.openarchieven.nl/1.1/transcriptions/browse.json",
+                        [(key, value) for key, value in parents.items() if value]
+                        + [("lang", "en")],
+                    ),
+                )
+                for bad in (
+                    dict(payload, filters=dict(parents, archive_code="other")),
+                    dict(payload, response=dict(data, level=True)),
+                    dict(payload, response=dict(data, docs=[entry, entry])),
+                    dict(payload, response=dict(data, docs=[dict(entry, count=-1)])),
+                    dict(payload, response=dict(data, docs=[entry] * 2001)),
+                    dict(payload, error_code=1),
+                    None,
+                ):
+                    send.return_value = bad
+                    with self.assertRaises(ValidationError):
+                        browse.load(Event())
+
+    def test_transcription_scope_preserves_identifiers_and_years(self) -> None:
+        """Do not broaden a scoped search or send filters to another operation."""
+        query = SearchQuery(
+            "transcriptions",
+            "Fictionalzz",
+            archive_code="zz",
+            archive_number="1.23",
+            inventory_number="005",
+            year_start="1750",
+            year_end="1850",
+        )
+        expected = {
+            "q": "Fictionalzz",
+            "start": "10",
+            "number_show": "10",
+            "lang": "en",
+            "archive_code": "zz",
+            "archive_number": "1.23",
+            "inventory_number": "005",
+            "year_start": "1750",
+            "year_end": "1850",
+        }
+        self.assertEqual(query.parameters(10), expected)
+        echo = dict(expected, year_start=1750, year_end=1850, start=10, number_show=10)
+        with patch.object(recordsearch, "_request_json") as send:
+            for invalid in (
+                replace(query, method="archives"),
+                replace(query, method="wiki_id"),
+                replace(query, archive_code=""),
+                replace(query, archive_number=""),
+                replace(query, inventory_number="005\n"),
+                replace(query, archive_number=" 01"),
+                replace(query, year_start="1901"),
+                replace(query, year_end="0000"),
+                replace(query, year_start="188x"),
+                replace(query, birth_place="Not for this operation"),
+                replace(query, archive_sort="1"),
+            ):
+                with self.subTest(invalid=invalid), self.assertRaises(ValidationError):
+                    search_records(invalid, 0, Event())
+            with self.assertRaises(ValidationError):
+                TranscriptionBrowse("", "005").load(Event())
+            send.assert_not_called()
+            send.return_value = {
+                "query": echo,
+                "response": {"number_found": 10, "docs": []},
+            }
+            self.assertFalse(search_records(query, 10, Event()).hits)
+            for changed in (
+                dict(echo, inventory_number="5"),
+                dict(echo, year_end=None),
+                {},
+                None,
+            ):
+                send.return_value["query"] = changed
+                with self.assertRaises(ValidationError):
+                    search_records(query, 10, Event())
+
+    def test_transcription_read_keeps_text_out_of_identity_and_evidence(self) -> None:
+        """Transmit one ID, bind the reply, and retain prose only in memory."""
+        data = transcription_document()
+        with patch.object(recordsearch, "_request_json", return_value=data) as send:
+            for value in (data["id"], data["uri"]):
+                query = SearchQuery("transcription_page", value)
+                page = search_records(query, 0, Event())
+                self.assertEqual(
+                    send.call_args.args[:2],
+                    (
+                        "https://api.openarchieven.nl/1.1/transcriptions/show.json",
+                        [("id", data["id"]), ("lang", "en")],
+                    ),
+                )
+                self.assertIsNone(page.next_offset)
+                (hit,) = page.hits
+                self.assertEqual(
+                    hit.transcript, data["transcript"].replace("\r\n", "\n")
+                )
+                self.assertEqual(hit.transcription_id, data["id"])
+                self.assertFalse(hit.record.names or hit.record.facts or hit.excerpts)
+                self.assertNotIn("Second line", repr(hit))
+                source, citation = SearchReview._evidence(hit)
+                self.assertEqual(citation.get_page(), data["uri"])
+                self.assertNotIn("Second line", source.get_title())
+                self.assertTrue(source.get_privacy() and citation.get_privacy())
+            self.assertEqual(send.call_count, 2)
+            send.return_value = dict(data, transcript="Changed reading")
+            revised = search_records(query, 0, Event()).hits[0]
+            self.assertNotEqual(revised.record.version, hit.record.version)
+            self.assertTrue(hit.cites(revised.locator))
+
+    def test_transcription_read_rejects_untrusted_or_incomplete_pages(self) -> None:
+        """Never follow another host, accept changed keys or display invalid text."""
+        data = transcription_document()
+        query = SearchQuery("transcription_page", data["id"])
+        with patch.object(recordsearch, "_request_json") as send:
+            for value in (
+                data["uri"] + "?private=1",
+                "zz_../fake",
+                "zz_01#id",
+                "https://example.invalid/zz_1",
+                "zz_%2f",
+            ):
+                with self.assertRaises(ValidationError):
+                    search_records(replace(query, terms=value), 0, Event())
+            with self.assertRaises(ValidationError):
+                search_records(query, 10, Event())
+            send.assert_not_called()
+            for invalid in (
+                dict(
+                    data,
+                    id="zz_1",
+                    uri="https://www.openarchieven.nl/transcripties/toon/zz_1",
+                ),
+                dict(data, uri=data["source_url"]),
+                dict(data, error_code=2),
+                [],
+                *(
+                    dict(data, transcript=value)
+                    for value in (False, None, "  ", "\x00", "\u202e", "x" * 131073)
+                ),
+            ):
+                send.return_value = invalid
+                with self.assertRaises(ValidationError):
+                    search_records(query, 0, Event())
+
     def test_library_metadata_is_not_a_name(self) -> None:
         """Retain the catalogue title only for supported item addresses."""
         rows = [
@@ -2016,13 +2357,13 @@ class RecordContractTest(unittest.TestCase):
                 SearchQuery(method, "Fictionalzz", event_place="Private").parameters()
         with self.assertRaises(ValidationError):
             SearchQuery("archives", "Fictionalzz", record_role="Bride\n").parameters()
-        for name, value in (
-            ("archive_sort", "7"),
-            ("archive_code", "zz&sort=1"),
-            ("source_type", "test\ruser"),
+        for invalid in (
+            replace(query, archive_sort="7"),
+            replace(query, archive_code="zz&sort=1"),
+            replace(query, source_type="test\ruser"),
         ):
-            with self.subTest(field=name), self.assertRaises(ValidationError):
-                replace(query, **{name: value}).parameters()
+            with self.subTest(invalid=invalid), self.assertRaises(ValidationError):
+                invalid.parameters()
         for name in ("archive_sort", "archive_code", "source_type"):
             with self.subTest(field=name), self.assertRaises(ValidationError):
                 SearchQuery(

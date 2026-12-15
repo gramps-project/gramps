@@ -27,7 +27,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterator
 import csv
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timezone
 from email.utils import parsedate_to_datetime
 from enum import Enum
@@ -91,7 +91,16 @@ _GENI_ID = re.compile(r"[1-9][0-9]{0,19}")
 _PUBLICATIONS = "https://api.genealogieonline.nl/v1/publications/"
 _PUBLICATION_PATHS = {"genealogy_online": "gedcom", "publication_people": "individuals"}
 _BEARER_METHODS = ("geni", "geni_search", *_PUBLICATION_PATHS)
+ARCHIVE_EVENTS = {
+    "archive_births": "getBirths",
+    "archive_marriages": "getMarriages",
+    "archive_deaths": "getDeaths",
+}
 _ENDPOINTS = {
+    **{
+        method: f"https://api.openarchieven.nl/1.1/records/{operation}.json"
+        for method, operation in ARCHIVE_EVENTS.items()
+    },
     **dict.fromkeys(_PUBLICATION_PATHS, _PUBLICATIONS),
     "geni": "https://www.geni.com/api/profile-",
     "geni_search": "https://www.geni.com/api/profile/search",
@@ -99,6 +108,7 @@ _ENDPOINTS = {
     "archives": "https://api.openarchieven.nl/1.1/records/search.json",
     "archive_record": "https://api.openarchieven.nl/1.1/records/show.json",
     "transcriptions": "https://api.openarchieven.nl/1.1/transcriptions/search.json",
+    "transcription_page": "https://api.openarchieven.nl/1.1/transcriptions/show.json",
     "wiki": _WIKI_API,
     "wiki_id": _WIKI_API,
     "library": "https://www.loc.gov/search/",
@@ -136,7 +146,32 @@ _LOCK = Lock()
 _NEXT: dict[str, float] = {}
 _ARCHIVE_KEY = re.compile(r"([A-Za-z0-9_-]{1,64}):([A-Za-z0-9_-]{1,256})")
 _ARCHIVE_CODE = re.compile(r"[A-Za-z0-9_-]{1,64}")
-_ARCHIVE_SORT = ("", "1", "2", "3", "4", "5", "6")
+_TRANSCRIPTION_BROWSE = "https://api.openarchieven.nl/1.1/transcriptions/browse.json"
+_TRANSCRIPTION_SITE = "https://www.openarchieven.nl/transcripties/toon/"
+_TRANSCRIPTION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,254}[A-Za-z0-9]")
+_ARCHIVE_SORT = frozenset(str(number) for number in range(-6, 7) if number)
+_ARCHIVE_FILTERS = {
+    "archives": {
+        "archive_code",
+        "not_archive",
+        "eventplace",
+        "birthplace",
+        "relationtype",
+        "sourcetype",
+        "country_code",
+        "sort",
+    },
+    "transcriptions": {
+        "archive_code",
+        "archive_number",
+        "inventory_number",
+        "year_start",
+        "year_end",
+    },
+    "archive_births": {"eventyear", "eventplace", "eventprovince"},
+    "archive_marriages": {"eventyear", "eventplace", "name2"},
+    "archive_deaths": {"eventyear", "eventplace"},
+}
 _ARCHIVE_URL = re.compile(
     r"https://www\.openarchieven\.nl/" + _ARCHIVE_KEY.pattern + r"(?:/en)?"
 )
@@ -207,38 +242,88 @@ class SearchQuery:
     archive_code: str = ""
     source_type: str = ""
     archive_sort: str = ""
+    archive_number: str = ""
+    inventory_number: str = ""
+    year_start: str = ""
+    year_end: str = ""
+    second_name: str = ""
+    event_year: str = ""
+    event_province: str = ""
+    country_code: str = ""
+    exclude_archive: bool = False
+
+    def _archive_filters(self) -> dict[str, str]:
+        """Allow each operation only its own fields, with no silent broadening."""
+        fields = {
+            "archive_code": self.archive_code,
+            "not_archive": "1" if self.exclude_archive else "",
+            "name2": self.second_name,
+            "eventplace": self.event_place,
+            "eventyear": self.event_year,
+            "eventprovince": self.event_province,
+            "birthplace": self.birth_place,
+            "relationtype": self.record_role,
+            "sourcetype": self.source_type,
+            "sort": self.archive_sort,
+            "country_code": self.country_code,
+            "archive_number": self.archive_number,
+            "inventory_number": self.inventory_number,
+            "year_start": self.year_start,
+            "year_end": self.year_end,
+        }
+        allowed = _ARCHIVE_FILTERS.get(self.method, set())
+        if (
+            type(self.exclude_archive) is not bool
+            or (self.exclude_archive and not self.archive_code)
+            or (self.archive_code and not _ARCHIVE_CODE.fullmatch(self.archive_code))
+            or (self.archive_sort and self.archive_sort not in _ARCHIVE_SORT)
+            or (
+                self.country_code
+                and not re.fullmatch(r"[A-Za-z]{2}", self.country_code)
+            )
+            or any(
+                value
+                and (
+                    key not in allowed
+                    or not value.strip()
+                    or len(value) > 150
+                    or _CONTROL.search(value)
+                )
+                for key, value in fields.items()
+            )
+        ):
+            raise ValidationError(_("Check the filters for this search method."))
+        if self.method == "archive_marriages" and not self.second_name:
+            raise ValidationError(_("Enter both names to search marriage records."))
+        if self.method == "transcriptions":
+            _check_collection(
+                self.archive_code, self.archive_number, self.inventory_number
+            )
+        if any(
+            value and (not re.fullmatch(r"[0-9]{4}", value) or value == "0000")
+            for value in (self.event_year, self.year_start, self.year_end)
+        ) or (self.year_start and self.year_end and self.year_start > self.year_end):
+            raise ValidationError(
+                _("Use four-digit years, earliest first, or leave them blank.")
+            )
+        fields["country_code"] = self.country_code.lower()
+        return {key: value.strip() for key, value in fields.items() if value}
 
     def parameters(self, offset: int = 0) -> dict[str, str]:
         """Validate the chosen contract and reject hidden or unrelated fields."""
-        archive_filters = {
-            "eventplace": self.event_place,
-            "birthplace": self.birth_place,
-            "relationtype": self.record_role,
-            "archive_code": self.archive_code,
-            "sourcetype": self.source_type,
-            "sort": self.archive_sort,
-        }
         if (
             self.method not in _ENDPOINTS
             or type(offset) is not int
             or not 0 <= offset <= MAX_OFFSET
             or offset % PAGE_SIZE
             or not self.terms.strip()
-            or len(self.terms) > (360 if self.method == "archive_record" else 150)
+            or len(self.terms)
+            > (360 if self.method in ("archive_record", "transcription_page") else 150)
             or _CONTROL.search(self.terms)
             or any(
                 len(value) > 150 or _CONTROL.search(value)
-                for value in (
-                    self.surname,
-                    self.birth,
-                    self.death,
-                    *archive_filters.values(),
-                )
+                for value in (self.surname, self.birth, self.death)
             )
-            or (self.method != "archives" and any(archive_filters.values()))
-            or (self.archive_code and not _ARCHIVE_CODE.fullmatch(self.archive_code))
-            or self.archive_sort not in _ARCHIVE_SORT
-            or (self.source_type and not self.source_type.strip())
             or (self.method not in _PUBLICATION_PATHS and self.publication)
             or (self.method != "wiki" and (self.surname or self.death))
             or (self.method not in ("match", "wiki") and self.birth)
@@ -251,6 +336,18 @@ class SearchQuery:
             )
         ):
             raise ValidationError(_("Check the search terms and page number."))
+        archive_filters = self._archive_filters()
+        if self.method in _ARCHIVE_FILTERS:
+            name_field = {"archive_marriages": "name1", "transcriptions": "q"}.get(
+                self.method, "name"
+            )
+            return {
+                name_field: self.terms,
+                **archive_filters,
+                **({} if self.method in ARCHIVE_EVENTS else {"lang": "en"}),
+                "number_show": str(PAGE_SIZE),
+                "start": str(offset),
+            }
         if self.method in _PUBLICATION_PATHS:
             _publication_path(self.method, self.publication)
             if self.method == "publication_people":
@@ -271,6 +368,15 @@ class SearchQuery:
                     _("Enter one Open Archives record key or its public record link.")
                 )
             return {"archive": record[1], "identifier": record[2], "lang": "en"}
+        if self.method == "transcription_page":
+            identifier = self.terms.removeprefix(_TRANSCRIPTION_SITE)
+            if offset or not _valid_page_id(identifier):
+                raise ValidationError(
+                    _(
+                        "Enter one Open Archives transcription ID or its public page link."
+                    )
+                )
+            return {"id": identifier, "lang": "en"}
         if self.method == "geni":
             if offset or not _GENI_ID.fullmatch(self.terms):
                 raise ValidationError(
@@ -340,18 +446,6 @@ class SearchQuery:
             if offset or not re.fullmatch(r"[1-9][0-9]{3}", self.birth):
                 raise ValidationError(_("Enter a four-digit birth year."))
             return {"name": self.terms, "birthyear": self.birth, "lang": "en"}
-        if self.method in ("archives", "transcriptions"):
-            return {
-                "name" if self.method == "archives" else "q": self.terms,
-                **{
-                    key: value.strip()
-                    for key, value in archive_filters.items()
-                    if value.strip()
-                },
-                "lang": "en",
-                "number_show": str(PAGE_SIZE),
-                "start": str(offset),
-            }
         page = str(1 + offset // PAGE_SIZE)
         if self.method == "riksarkivet":
             return {
@@ -445,6 +539,8 @@ class SearchHit:
     title: str
     retrieved: str
     excerpts: tuple[str, ...] = ()
+    transcript: str = field(default="", repr=False)
+    project: str = ""
 
     @property
     def locator(self) -> str:
@@ -478,6 +574,19 @@ class SearchHit:
         if self.record.provider != "Open Archives" or not match:
             return ""
         return f"{match[1]}:{match[2]}"
+
+    @property
+    def transcription_id(self) -> str:
+        """Bind a page read to the validated listing, not a returned URL."""
+        identifier = self.locator.removeprefix(_TRANSCRIPTION_SITE)
+        if (
+            self.record.provider == "Open Archives"
+            and self.locator == _TRANSCRIPTION_SITE + identifier
+            and self.record.identifier == "transcription/" + identifier
+            and _valid_page_id(identifier)
+        ):
+            return identifier
+        return ""
 
     def cites(self, locator: str) -> bool:
         """Treat translated Open Archives links as the same source document."""
@@ -551,12 +660,117 @@ class ArchiveDirectory(Enum):
         )
 
 
+class TranscriptionLevel(Enum):
+    """Levels returned by the transcription catalogue, in parent-first order."""
+
+    ARCHIVES = 1
+    COLLECTIONS = 2
+    INVENTORIES = 3
+
+
 @dataclass(frozen=True)
 class ArchiveOptions:
     """Keep provider identifiers separate from human-readable directory labels."""
 
-    directory: ArchiveDirectory
+    directory: ArchiveDirectory | TranscriptionLevel
     choices: tuple[tuple[str, str], ...]
+
+
+def _valid_page_id(identifier: str) -> bool:
+    """Accept one plain transcription identifier, never a path or query."""
+    return bool(
+        _TRANSCRIPTION_ID.fullmatch(identifier)
+        and "_" in identifier
+        and ".." not in identifier
+    )
+
+
+def _check_collection(code: str, collection: str, inventory: str = "") -> None:
+    """Require complete parent keys and keep numbers as opaque identifiers."""
+    if (
+        (code and not _ARCHIVE_CODE.fullmatch(code))
+        or (collection and not code)
+        or (inventory and not collection)
+        or any(
+            value
+            and (value != value.strip() or len(value) > 150 or _CONTROL.search(value))
+            for value in (collection, inventory)
+        )
+    ):
+        raise ValidationError(
+            _("Choose an archive before its collection and inventory.")
+        )
+
+
+@dataclass(frozen=True)
+class TranscriptionBrowse:
+    """Read a single public directory level without search terms or a tree."""
+
+    archive_code: str = ""
+    archive_number: str = ""
+
+    @property
+    def level(self) -> TranscriptionLevel:
+        """Identify the next available list from the selected parents."""
+        if self.archive_number:
+            return TranscriptionLevel.INVENTORIES
+        if self.archive_code:
+            return TranscriptionLevel.COLLECTIONS
+        return TranscriptionLevel.ARCHIVES
+
+    def load(self, cancelled: Event) -> ArchiveOptions:
+        """Accept one unambiguous list for exactly the requested hierarchy."""
+        _check_collection(self.archive_code, self.archive_number)
+        parents = {
+            "archive_code": self.archive_code or None,
+            "archive_number": self.archive_number or None,
+        }
+        pairs = [(key, value) for key, value in parents.items() if value]
+        payload = _request_json(
+            _TRANSCRIPTION_BROWSE, pairs + [("lang", "en")], cancelled
+        )
+        choices: dict[str, str] = {}
+        try:
+            if (
+                not isinstance(payload, dict)
+                or "error_code" in payload
+                or payload.get("filters") != parents
+            ):
+                raise ValueError
+            response = payload["response"]
+            rows = response["docs"]
+            if (
+                _number(response["level"]) != self.level.value
+                or not isinstance(rows, list)
+                or len(rows) > 2000
+            ):
+                raise ValueError
+            for row in rows:
+                if not isinstance(row, dict):
+                    raise ValueError
+                archive = self.level is TranscriptionLevel.ARCHIVES
+                key = "archive_code" if archive else "nr"
+                code = _text(row.get(key), 150)
+                label = _text(row.get("name" if archive else "title"), 2048)
+                if (
+                    not code
+                    or code != row[key]
+                    or code in choices
+                    or (archive and (not label or not _ARCHIVE_CODE.fullmatch(code)))
+                ):
+                    raise ValueError
+                count = _number(row["count"])
+                caption = f"{code} · {label}" if label else code
+                choices[code] = _("%(label)s · Pages: %(count)d") % {
+                    "label": caption,
+                    "count": count,
+                }
+        except (KeyError, TypeError, ValueError):
+            raise ValidationError(_INVALID) from None
+        return ArchiveOptions(
+            self.level,
+            tuple(sorted(choices.items(), key=lambda pair: pair[1].casefold())),
+        )
 
 
 def _hit(
@@ -1365,7 +1579,11 @@ def _archive_hit(row: dict[str, Any], match: bool) -> SearchHit:
     """Archive event time and place may describe a relative, not the subject."""
     url = _text(row.get("uri" if match else "url"))
     link = _ARCHIVE_URL.fullmatch(url)
-    if not link:
+    if (
+        not link
+        or ("archive_code" in row and row["archive_code"] != link[1])
+        or ("identifier" in row and row["identifier"] != link[2])
+    ):
         raise ValueError
     key = identifier = f"{link[1]}:{link[2]}"
     details = [_text(row.get(key)) for key in ("archive", "sourcetype", "eventtype")]
@@ -1392,20 +1610,39 @@ def _archive_hit(row: dict[str, Any], match: bool) -> SearchHit:
                     + (f"-{month:02d}" if month else "")
                     + (f"-{day:02d}" if day else "")
                 )
-    details.append(_text(row.get("eventplace")))
+    places = row.get("eventplace")
+    if isinstance(places, list):
+        if len(places) > 32 or not all(isinstance(place, str) for place in places):
+            raise ValueError
+        details.extend(dict.fromkeys(_text(place) for place in places))
+    else:
+        details.append(_text(places))
     title = " · ".join(filter(None, details)) or key
     return _hit("Open Archives", identifier, url, title, (name,) if name else ())
 
 
-def _transcription_hit(row: dict[str, Any]) -> SearchHit:
+def _transcription_text(value: object, maximum: int) -> str:
+    """Preserve line breaks and tabs without rendering other control characters."""
+    if not isinstance(value, str) or len(value) > maximum:
+        raise ValueError
+    text = value.replace("\r\n", "\n").replace("\r", "\n")
+    if _CONTROL.search(text.replace("\n", "").replace("\t", "")):
+        raise ValueError
+    return text
+
+
+def _transcription_hit(row: dict[str, Any], requested: str = "") -> SearchHit:
     """Keep excerpts separate from identity claims and persistent citation titles."""
     identifier = _text(row.get("id"), 256)
     url = _text(row.get("uri"))
     archive = row.get("source_archive")
     snippets = row.get("snippets", [])
     if (
-        not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", identifier)
-        or url != "https://www.openarchieven.nl/transcripties/toon/" + identifier
+        not _valid_page_id(identifier)
+        or row["id"] != identifier
+        or url != _TRANSCRIPTION_SITE + identifier
+        or row["uri"] != url
+        or (requested and requested != identifier)
         or not isinstance(archive, dict)
         or not isinstance(snippets, list)
         or len(snippets) > 5
@@ -1419,17 +1656,60 @@ def _transcription_hit(row: dict[str, Any]) -> SearchHit:
                 raise ValueError
             details.extend((_text(section.get("nr")), _text(section.get("title"))))
     details.append(_text(row.get("page")))
+    title = " · ".join(filter(None, details)) or identifier
+    if requested:
+        project = _text(row.get("project"), 150)
+        text = _transcription_text(row.get("transcript"), 128 * 1024)
+        if not text.strip():
+            raise ValueError
+        return replace(
+            _hit(
+                "Open Archives",
+                "transcription/" + identifier,
+                url,
+                title,
+                version=fingerprint([title, url, project, text]),
+            ),
+            transcript=text,
+            project=project,
+        )
     excerpts = tuple(
-        _text(fragment, 2048).replace("<em>", "").replace("</em>", "")
+        _transcription_text(fragment, 2048)
+        .replace("<em>", "")
+        .replace("</em>", "")
+        .strip()
         for fragment in snippets
     )
     return _hit(
         "Open Archives",
         "transcription/" + identifier,
         url,
-        " · ".join(filter(None, details)) or identifier,
+        title,
         excerpts=tuple(filter(None, excerpts)),
     )
+
+
+def _check_transcription_filters(params: dict[str, str], payload: Any) -> None:
+    """Do not present a broader search as a selected inventory or year range."""
+    for key in (
+        "archive_code",
+        "archive_number",
+        "inventory_number",
+        "year_start",
+        "year_end",
+    ):
+        if key not in params:
+            continue
+        query = payload.get("query") if isinstance(payload, dict) else None
+        value = query.get(key) if isinstance(query, dict) else None
+        if key in ("year_start", "year_end"):
+            matches = type(value) is int and value == int(params[key])
+        else:
+            matches = value == params[key]
+        if not matches:
+            raise ValidationError(
+                _("Open Archives did not confirm the selected transcription filters.")
+            )
 
 
 def _archive_rows(value: object) -> list[dict[str, Any]]:
@@ -2343,7 +2623,11 @@ def parse_page(
             if _number(data["start"]) != offset:
                 raise ValueError
             rows, total = data["matches"], _number(data["total"])
-        elif method in ("archives", "match", "transcriptions"):
+        elif method in ARCHIVE_EVENTS or method in (
+            "archives",
+            "match",
+            "transcriptions",
+        ):
             if "error_code" in payload:
                 raise ValueError
             query = payload.get("query", {})
@@ -2576,6 +2860,20 @@ def search_records(
     if query.method == "gallica":
         return parse_page("gallica", _request_body(endpoint, pairs, cancelled), offset)
     payload = _request_json(endpoint, pairs, cancelled, access=access)
+    if query.method == "transcriptions":
+        _check_transcription_filters(params, payload)
+    if query.method == "transcription_page":
+        try:
+            if not isinstance(payload, dict) or "error_code" in payload:
+                raise ValueError
+            hit = _transcription_hit(payload, params["id"])
+        except (KeyError, TypeError, ValueError):
+            raise ValidationError(
+                _(
+                    "Open Archives did not return a readable transcription for this page ID."
+                )
+            ) from None
+        return SearchPage((hit,), 1, 0, None)
     if query.method == "publication_people":
         return _publication_people(query.publication, payload, offset)
     if query.method == "archive_record":
@@ -2594,7 +2892,18 @@ def search_records(
         return _geni_candidates(payload)
     if query.method == "wiki_id":
         return _wiki_profile(query.terms, payload)
-    return parse_page(query.method, payload, offset, cursor=query.cursor)
+    page = parse_page(query.method, payload, offset, cursor=query.cursor)
+    if query.method == "archives" and query.archive_code:
+        visible = tuple(
+            hit
+            for hit in page.hits
+            if (hit.archive_key.partition(":")[0] == query.archive_code)
+            != query.exclude_archive
+        )
+        return replace(
+            page, hits=visible, omitted=page.omitted + len(page.hits) - len(visible)
+        )
+    return page
 
 
 def _request_json(
@@ -2721,6 +3030,12 @@ def _request_body(
                 raise ValidationError(
                     _(
                         "Genealogy Online could not provide this publication. Check your publication ID, access token and download permissions."
+                    )
+                )
+            if endpoint == _ENDPOINTS["transcription_page"] and response.status == 404:
+                raise ValidationError(
+                    _(
+                        "Open Archives could not find that transcription. Check the page ID."
                     )
                 )
             if access is not None and response.status in (401, 403):

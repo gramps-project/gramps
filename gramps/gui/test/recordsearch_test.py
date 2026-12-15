@@ -63,6 +63,7 @@ from gramps.gen.utils.recordsearch import (
     GedcomSearch,
     SearchPage,
     SearchQuery,
+    TranscriptionLevel,
     parse_page,
     parse_participants,
 )
@@ -71,6 +72,7 @@ from gramps.gen.utils.test.recordsearch_test import (
     archive_document,
     gallica_page,
     portal_page,
+    transcription_document,
 )
 from gramps.gui.recordsearch import (
     BranchFile,
@@ -316,8 +318,100 @@ class CatalogueTest(unittest.TestCase):
             self.panel.entries[field].set_text("Fictionalzz")
             self.assertFalse(self.panel.consent.get_active())
         self.panel.method.set_active_id("transcriptions")
-        self.assertEqual(set(self.panel.entries), {"terms"})
-        self.assertFalse(self.panel.entries["terms"].get_text())
+        self.assertEqual(set(self.panel.entries), {"terms", "year_start", "year_end"})
+        self.assertFalse(any(entry.get_text() for entry in self.panel.entries.values()))
+
+    def test_archive_event_forms_do_not_inherit_a_partner(self) -> None:
+        """Require both marriage names, then retire them before any other search."""
+        directory = ServiceDirectory(
+            self.state, self.ui, self.panel.method.set_active_id
+        )
+        self.addCleanup(directory.destroy)
+        directory.choice.set_active_id("Open Archives / Open Archieven")
+        with patch(
+            "gramps.gui.recordsearch.search_records", return_value=self.page
+        ) as request:
+            action(directory, "Find marriage records").clicked()
+            self.panel.entries["terms"].set_text("Fictional first")
+            self.panel.consent.set_active(True)
+            self.panel.search.clicked()
+            request.assert_not_called()
+            self.panel.entries["second_name"].set_text("Fictional second")
+            self.assertFalse(self.panel.consent.get_active())
+            self.panel.consent.set_active(True)
+            self.panel.search.clicked()
+            self.wait()
+            self.assertEqual(
+                request.call_args.args[0],
+                SearchQuery(
+                    "archive_marriages",
+                    "Fictional first",
+                    second_name="Fictional second",
+                ),
+            )
+            self.assertIsNotNone(action(self.panel, "Load participants"))
+            for label, method in (
+                ("Find birth records", "archive_births"),
+                ("Find death records", "archive_deaths"),
+            ):
+                action(directory, label).clicked()
+                self.assertEqual(self.panel.method.get_active_id(), method)
+                self.assertFalse(self.panel.consent.get_active())
+                self.assertNotIn("second_name", self.panel.entries)
+                self.assertEqual(
+                    "event_province" in self.panel.entries, method == "archive_births"
+                )
+                self.assertFalse(
+                    any(entry.get_text() for entry in self.panel.entries.values())
+                )
+            request.assert_called_once()
+
+    def test_archive_sort_and_exclusion_require_current_selection(self) -> None:
+        """Reset exclusion after a selection change and use signed sort codes."""
+        self.panel.method.set_active_id("archives")
+        order, exclude = self.panel.archive_order, self.panel.exclude_archive
+        if order is None or exclude is None:
+            self.fail("Missing archive controls")
+        self.assertFalse(exclude.get_sensitive())
+        self.assertTrue(order.set_active_id("-4"))
+        self.assertEqual(order.get_active_text(), "Date · latest first")
+        with (
+            patch(
+                "gramps.gen.utils.recordsearch._request_json",
+                return_value=[{"archive_code": "zz", "name": "Test"}],
+            ),
+            patch(
+                "gramps.gui.recordsearch.search_records", return_value=self.page
+            ) as request,
+        ):
+            action(self.panel, "Load archives").clicked()
+            self.wait()
+            choice = self.panel.archive_filters[ArchiveDirectory.ARCHIVES].choice
+            choice.set_active_id("zz")
+            self.assertTrue(exclude.get_sensitive())
+            self.panel.entries["terms"].set_text("Fictionalzz")
+            self.panel.entries["country_code"].set_text("NL")
+            self.panel.consent.set_active(True)
+            exclude.set_active(True)
+            self.assertFalse(self.panel.consent.get_active())
+            self.panel.consent.set_active(True)
+            self.panel.search.clicked()
+            self.wait()
+            self.assertEqual(
+                request.call_args.args[0],
+                SearchQuery(
+                    "archives",
+                    "Fictionalzz",
+                    country_code="NL",
+                    archive_code="zz",
+                    archive_sort="-4",
+                    exclude_archive=True,
+                ),
+            )
+            choice.set_active_id("")
+            self.assertFalse(exclude.get_active() or exclude.get_sensitive())
+            self.assertFalse(self.panel.consent.get_active())
+            self.assertIsNone(self.panel.page)
 
     def test_public_directories_do_not_send_or_inherit_person_fields(self) -> None:
         """Load both lists separately, filter locally and consent to one search."""
@@ -1106,6 +1200,12 @@ class CatalogueTest(unittest.TestCase):
             Gtk.Widget.set_default_direction(direction)
             for method in (
                 "gallica",
+                "archives",
+                "archive_births",
+                "archive_marriages",
+                "archive_deaths",
+                "transcriptions",
+                "transcription_page",
                 "ape_records",
                 "ape_names",
                 "geni",
@@ -1118,8 +1218,15 @@ class CatalogueTest(unittest.TestCase):
                 self.panel.method.set_active_id(method)
                 controls = [self.panel.method]
                 controls.extend(self.panel.entries.values())
+                controls.extend(
+                    button
+                    for button in self.panel.directory_buttons.values()
+                    if button.get_sensitive()
+                )
                 if self.panel.search_index:
                     controls.append(self.panel.search_index)
+                if self.panel.archive_order:
+                    controls.append(self.panel.archive_order)
                 if self.panel.key_field:
                     controls.append(self.panel.key_field[1])
                 controls.extend(
@@ -1556,6 +1663,219 @@ class CatalogueTest(unittest.TestCase):
             self.assertTrue(stale.is_set())
             self.assertIsNone(self.panel.listing)
             self.assertFalse(self.panel.rows)
+            self.assertIsNone(self.panel.page)
+
+    def test_transcription_filters_retire_child_directories_and_consent(self) -> None:
+        """Browse three levels without disclosing typed terms or stale parents."""
+        self.panel.method.set_active_id("transcriptions")
+        self.panel.entries["terms"].set_text("Fictional words")
+        self.panel.entries["year_start"].set_text("1710")
+        self.panel.entries["year_end"].set_text("1810")
+        with patch("gramps.gen.utils.recordsearch._request_json") as request:
+            self.assertFalse(action(self.panel, "Load inventories").get_sensitive())
+            for level, label, code, row, archive, number in (
+                (
+                    TranscriptionLevel.ARCHIVES,
+                    "Load transcription archives",
+                    "zz",
+                    {"archive_code": "zz", "name": "Test"},
+                    None,
+                    None,
+                ),
+                (
+                    TranscriptionLevel.COLLECTIONS,
+                    "Load collections",
+                    "1.23",
+                    {"nr": "1.23", "title": "Collection"},
+                    "zz",
+                    None,
+                ),
+                (
+                    TranscriptionLevel.INVENTORIES,
+                    "Load inventories",
+                    "005",
+                    {"nr": "005", "title": "Inventory"},
+                    "zz",
+                    "1.23",
+                ),
+            ):
+                filters = {"archive_code": archive, "archive_number": number}
+                request.return_value = {
+                    "filters": filters,
+                    "response": {"level": level.value, "docs": [dict(row, count=2)]},
+                }
+                self.panel.consent.set_active(True)
+                action(self.panel, label).clicked()
+                self.wait()
+                self.assertFalse(self.panel.consent.get_active())
+                self.assertEqual(
+                    dict(request.call_args.args[1]),
+                    {
+                        "lang": "en",
+                        **{key: value for key, value in filters.items() if value},
+                    },
+                )
+                self.panel.consent.set_active(True)
+                self.assertTrue(
+                    self.panel.archive_filters[level].choice.set_active_id(code)
+                )
+                self.assertFalse(self.panel.consent.get_active())
+            request.return_value = {
+                "query": {
+                    "archive_code": "zz",
+                    "archive_number": "1.23",
+                    "inventory_number": "005",
+                    "year_start": 1710,
+                    "year_end": 1810,
+                },
+                "response": {"docs": [], "number_found": 0},
+            }
+            self.panel.consent.set_active(True)
+            self.panel.search.clicked()
+            self.wait()
+            self.assertIsNotNone(self.panel.page)
+            self.assertEqual(
+                dict(request.call_args.args[1]),
+                {
+                    "q": "Fictional words",
+                    "lang": "en",
+                    "start": "0",
+                    "number_show": "10",
+                    "archive_code": "zz",
+                    "archive_number": "1.23",
+                    "inventory_number": "005",
+                    "year_start": "1710",
+                    "year_end": "1810",
+                },
+            )
+            self.panel.archive_filters[
+                TranscriptionLevel.ARCHIVES
+            ].choice.set_active_id("")
+            self.assertIsNone(self.panel.page)
+            self.assertFalse(self.panel.consent.get_active())
+            self.assertEqual(
+                list(self.panel.archive_filters), [TranscriptionLevel.ARCHIVES]
+            )
+            self.assertEqual(len(self.panel.directory_choices.get_children()), 1)
+            self.assertFalse(action(self.panel, "Load collections").get_sensitive())
+            self.assertFalse(action(self.panel, "Load inventories").get_sensitive())
+            self.assertEqual(request.call_count, 4)
+
+    def test_transcription_reader_is_local_searchable_and_reversible(self) -> None:
+        """Read only by request, find rendered prose and go back without a fetch."""
+        data = transcription_document()
+        listing = {
+            "query": {"start": 10},
+            "response": {
+                "number_found": 11,
+                "docs": [dict(data, snippets=["<em>words</em>"])],
+            },
+        }
+        self.panel.method.set_active_id("transcriptions")
+        self.panel.entries["terms"].set_text("Fictional words")
+        self.panel.consent.set_active(True)
+        with patch(
+            "gramps.gen.utils.recordsearch._request_json", side_effect=[listing, data]
+        ) as request:
+            self.panel.cb_search(self.panel.search, 10)
+            self.wait()
+            self.assertEqual(request.call_count, 1)
+            previous = self.panel.page
+            self.assertFalse(self.panel.rows[0][0].transcript)
+            action(self.panel, "Read full transcription").clicked()
+            self.wait()
+            self.assertEqual(
+                dict(request.call_args.args[1]), {"id": data["id"], "lang": "en"}
+            )
+            self.assertEqual(self.panel.offset, 10)
+            widgets = list(descendants(self.panel.detail))
+            view = next(child for child in widgets if isinstance(child, Gtk.TextView))
+            entry = next(
+                child for child in widgets if isinstance(child, Gtk.SearchEntry)
+            )
+            self.assertFalse(view.get_editable() or view.get_accepts_tab())
+            self.assertTrue(
+                entry.get_accessible().get_name() and view.get_accessible().get_name()
+            )
+            buffer = view.get_buffer()
+            self.assertEqual(
+                buffer.get_text(*buffer.get_bounds(), True),
+                data["transcript"].replace("\r\n", "\n"),
+            )
+            entry.set_text("WORDS")
+            entry.emit("activate")
+            self.assertEqual(buffer.get_selection_bounds()[0].get_line(), 0)
+            action(self.panel, "Next occurrence").clicked()
+            self.assertEqual(buffer.get_selection_bounds()[0].get_line(), 1)
+            action(self.panel, "Previous occurrence").clicked()
+            self.assertEqual(buffer.get_selection_bounds()[0].get_line(), 0)
+            entry.set_text("missing")
+            entry.emit("activate")
+            self.assertFalse(buffer.get_selection_bounds())
+            self.assertLessEqual(self.panel.get_preferred_width()[0], 360)
+            action(self.panel, "Back to listings").clicked()
+            self.assertIs(self.panel.page, previous)
+            self.assertEqual(self.panel.selection, "transcription/" + data["id"])
+            self.assertEqual(request.call_count, 2)
+            self.assertFalse(self.database.get_number_of_citations())
+
+    def test_transcription_direct_lookup_and_private_citation(self) -> None:
+        """Use the service card without a hidden fetch or saving the page body."""
+        directory = ServiceDirectory(
+            self.state, self.ui, self.panel.method.set_active_id
+        )
+        self.addCleanup(directory.destroy)
+        directory.choice.set_active_id("Open Archives / Open Archieven")
+        action(directory, "Read a transcription by ID").clicked()
+        data = transcription_document()
+        self.panel.entries["terms"].set_text(data["uri"])
+        with patch(
+            "gramps.gen.utils.recordsearch._request_json", return_value=data
+        ) as request:
+            self.panel.search.clicked()
+            request.assert_not_called()
+            self.panel.consent.set_active(True)
+            self.panel.search.clicked()
+            self.wait()
+            self.assertIsNone(self.panel.listing)
+            action(self.panel, "I reviewed this source").clicked()
+            action(self.panel, "Add private citation").clicked()
+            request.assert_called_once()
+        (source,) = self.database.iter_sources()
+        (citation,) = self.database.iter_citations()
+        self.assertTrue(source.get_privacy() and citation.get_privacy())
+        self.assertEqual(citation.get_page(), data["uri"])
+        self.assertNotIn(
+            "Second line", str(source.serialize()) + str(citation.serialize())
+        )
+        self.database.undo()
+        self.assertEqual(self.database.get_number_of_citations(), 0)
+        self.assertEqual(self.database.get_number_of_sources(), 0)
+
+    def test_transcription_read_cancel_and_late_delivery(self) -> None:
+        """Do not display a late reply after a parent, query or panel change."""
+        self.panel.method.set_active_id("transcriptions")
+        with (
+            patch("gramps.gui.recordsearch.Thread"),
+            patch("gramps.gui.recordsearch._WORKERS"),
+        ):
+            action(self.panel, "Load transcription archives").clicked()
+            token = self.panel.token
+            if token is None:
+                self.fail("Missing transcription directory request")
+            self.panel.entries["year_start"].set_text("1800")
+            self.assertTrue(token.is_set())
+            self.panel.method.set_active_id("transcription_page")
+            self.panel.entries["terms"].set_text("NL-Test_1.23_04")
+            self.panel.consent.set_active(True)
+            self.panel.search.clicked()
+            pending = self.panel.token
+            if pending is None:
+                self.fail("Missing transcription page request")
+            self.panel.cb_unmap(self.panel)
+            self.panel.finish(pending, self.page, "")
+            self.assertTrue(pending.is_set())
+            self.assertFalse(self.panel.consent.get_active())
             self.assertIsNone(self.panel.page)
 
     def test_transcription_excerpts_are_selectable_plain_text(self) -> None:

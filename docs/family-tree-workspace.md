@@ -123,9 +123,30 @@ choose an option. Narrowing the list does not remove an existing selection.
 Check the full name above each list. If a filter has no selection, choose a
 value before sending the search; Gramps will not assume you want all records.
 Choose **Any archive** or **Any source type** to remove that restriction. The
-order menu sorts results by surname, given name or event date at the provider.
+order menu sorts results by name, role, event, date, place or source in either
+direction. Select the exclusion checkbox to omit the chosen archive instead.
+Changing archives clears that checkbox.
 Check the selected fields before permitting the search. A list failure does
 not mean that the archive holds no records.
+
+For a birth, marriage or death, use the corresponding **Open Archives**
+search. Enter both names for a marriage. Check the selected person and the
+record's participants; neither the search terms nor the event date prove a
+relationship.
+
+For **Open Archives · transcriptions**, search for words or a quoted phrase.
+Choose **Load transcription archives**, then select an archive to enable
+**Load collections**. Choosing a collection enables **Load inventories**.
+Each button requests one list using the selected parent codes, not your
+search words. A new parent removes its previous child lists. Optional start
+and end years describe the inventory. Check the fields and approve the search.
+
+Use **Read full transcription** to request one page. The page reader displays
+plain text and does not fetch a scan. **Find on this page locally** searches
+without sending anything. Press Enter again to find the next occurrence, or
+Tab to the previous and next buttons. **Back to listings** restores the
+selected result. The full page and the excerpt are different versions for
+local review, but the same page link cannot be cited twice for one person.
 
 On a page with several results, type words from a name, place, date, listing,
 reference or review decision in **Filter this page locally**. **Previous result**

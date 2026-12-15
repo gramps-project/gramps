@@ -1,4 +1,11 @@
 Desktop edition 7.0.0 — development update, 15 December 2026
+* feat(research): Search Open Archives births, marriages and deaths.
+  Browse transcription archives, collections and inventories. Read a page
+  by ID or from a result and find words locally without copying the page
+  into a citation. No scan or thumbnail is downloaded.
+* fix(research): Show records with multiple event places. Correct the
+  Open Archives sort choices and support country and archive exclusions.
+  Clear dependent filters and consent when the selection changes.
 * feat(research): Optionally scan the entire visible tree for uncited
   claims. Rank the eight lowest shares without rounding gaps away. Report
   unreadable records and distinguish a limited scan from a complete one.

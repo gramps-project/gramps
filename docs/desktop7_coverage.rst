@@ -182,7 +182,11 @@ Workflow contracts
     browsing, scoped review and SQLite citation rollback, undo and redo.
     They also check separate participant requests, cancellation, return to
     a listing without retransmission, witness roles, duplicate translated
-    locators, mismatched records and untrusted transcription fragments.
+    locators, mismatched records, multiple event places, signed ordering,
+    archive exclusion, separate birth, marriage and death forms, and
+    untrusted transcription fragments. Transcription fixtures check all
+    three directory levels, parent changes, filter echoes, page identity,
+    local text search, return from a later page, cancellation and citation undo.
     WikiTree fixtures cover exact profile IDs, consent, privacy and living
     flags, single groups, bounded ancestor and descendant searches,
     cancellation, mismatched anchors, inaccessible paths and private citation
@@ -491,6 +495,13 @@ not test real result parsing. Library of Congress and Finna returned 403.
 Genealogy Online returned a verification challenge (429). Without a token,
 Geni returned 401 for a profile and 400 for a fictional name search. These
 are refusals, not live results. No personal data or account credentials were used.
+
+An anonymous Open Archives run also read 24 transcription archives, ten
+collections in one archive and 16 inventories in one collection. Fictional
+birth, marriage, death, excluded-archive and filtered transcription searches
+returned zero results. The fictional missing page returned a not-found error.
+These checks do not establish filter accuracy or positive live record reads.
+Positive records and page text were tested with fictional responses only.
 
 The post-repair run passed 256 overlapping search, Connections, chart,
 Research Desk and hint tests. It includes matching profile IDs and URLs,

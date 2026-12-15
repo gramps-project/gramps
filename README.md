@@ -367,12 +367,21 @@ not establish identity. You can add a private citation after reviewing a result.
 Switching searches clears the token and consent. Successful responses have
 been simulated with fictional data; live authenticated access is unverified.
 
-For **Open Archives**, narrow a name search by event place, birthplace or
-role. Changing a field withdraws consent. These filters are not carried to
+For **Open Archives**, narrow a name search by event place, birthplace,
+role or two-letter country code. Select an archive to search just there,
+or tick **Exclude the selected archive** to search elsewhere. Sort by name,
+role, event, date, place or source in either direction. Changing a field
+withdraws consent. These filters are not carried to
 transcriptions, matches or another service. Already have a record? Choose
 **Look up a record**, enter `archive:identifier` or its public Open Archives
 record link and confirm. Gramps sends the two identifiers to the API, not the
 link or a person from your tree. Links with query strings are not accepted.
+
+For births, marriages and deaths, use the separate record searches. Enter
+both partners' names for a marriage. You can narrow all three by year and
+place, and births by province. A place or date on the listing describes
+the event, not necessarily the participant. Check the original before
+attaching a citation.
 
 For **WikiTree**, search by name or choose **Find profile by ID** and enter
 the ID, not the full web address. Gramps shows only public or open profiles
@@ -414,8 +423,13 @@ participants** sends the displayed archive and record identifiers, not the
 selected person. Choose a participant before comparing names, occupations
 or places. A witness to a birth is not the child. **Back to listings**
 restores your original result without another request. **Search
-transcriptions** finds text fragments instead of people. Check the original
-page before relying on a fragment; excerpts are not copied into citations.
+transcriptions** finds text fragments instead of people. Optionally select
+an archive, collection and inventory or enter inventory years. **Read full
+transcription** sends the displayed page ID in a separate request. If you
+already have the ID or public page link, use **Read a transcription by ID**.
+Find words on the page locally with Enter, **Previous occurrence** or
+**Next occurrence**. Check the original before relying on a transcription.
+Private citations save the page title and link, not the excerpts or text.
 
 Use **Include hidden and rejected results** to reconsider a decision. After
 inspecting the listing, **Add private citation** creates a private source and

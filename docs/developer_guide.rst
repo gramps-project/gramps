@@ -561,12 +561,27 @@ queries. Never send restricted or private records to a public catalogue.
   than 2,000 rows, ambiguous codes and duplicate JSON fields. An empty list
   is not a negative record search. Keep options in the panel only. For an
   authorised name search, send ``archive_code`` and the original ``sourcetype``
-  rather than a translated label. Optional ``sort`` values 1–6 are provider
-  ordering, not match scores. A filter or sort selection withdraws consent;
+  rather than a translated label. Optional ``sort`` values 1–6 select name,
+  role, event, date, place and source, respectively. A negative value reverses
+  the order. ``country_code`` is a two-letter code. ``exclude_archive``
+  sends ``not_archive=1`` only with a selected archive. Check included and
+  excluded codes locally against canonical record links. Conflicting record
+  keys and invalid items count as omitted. Keep a scalar place or up to 32
+  distinct place entries as record context, never as personal claims.
+  A filter or sort selection withdraws consent;
   narrowing the list locally preserves its selected code. Do not retry
   automatically. Ignore cancelled replies and retire the list on service change.
   Retain participant roles. ``match`` uses `name and birth year <https://www.openarchieven.nl/api/docs/records/match.php>`__
   without pagination; the provider's query echo is not an independent claim.
+* ``archive_births``, ``archive_marriages`` and ``archive_deaths`` use the
+  `Open Archives API specification <https://www.openarchieven.nl/api/openapi.json>`__
+  operations ``records/getBirths``, ``records/getMarriages`` and
+  ``records/getDeaths``. Send ``name`` or both ``name1`` and ``name2`` from
+  manually entered ``terms`` and ``second_name``. Optional ``event_year``
+  and ``event_place`` apply to all three, ``event_province`` to births only.
+  Request ten results at a time. Do not request a language override. These
+  are searches, not claims that the service applied every filter. Retain
+  returned names and roles; never infer a spouse or a personal date.
 * ``archive_record``: the `record detail endpoint <https://www.openarchieven.nl/api/docs/records/show.php>`__
   takes only the archive code, identifier and fixed language. The direct
   form accepts a key or a canonical HTTPS record link with optional ``/en``.
@@ -582,8 +597,23 @@ queries. Never send restricted or private records to a public catalogue.
   Use ``q`` rather than ``name``. Show up to five excerpts per listing as
   selectable plain text, without treating highlights as GTK markup, names
   or events. The listing link must match the returned page identifier.
-  Positive responses for both new operations use fictional fixtures. Empty
-  transcription and invalid archive responses were exercised anonymously.
+  ``TranscriptionBrowse`` uses one `browse request
+  <https://www.openarchieven.nl/api/docs/transcriptions/browse.php>`__ per
+  user action. No filters, ``archive_code``, or ``archive_code`` plus
+  ``archive_number`` select levels 1, 2 and 3 respectively. Require the
+  requested level and exact parent echo. Never follow directory links.
+  Keep inventory numbers as text. When searching, require confirmation of
+  each requested parent, ``inventory_number``, ``year_start`` and ``year_end``.
+* ``transcription_page`` uses `show
+  <https://www.openarchieven.nl/api/docs/transcriptions/show.php>`__ with
+  one validated page ID and fixed language, never the pasted link, search
+  words or local record. Use offset zero even from later listing pages.
+  Require the same ID and canonical page URI. Limit text to 131,072 characters
+  within the one MiB response, normalise line endings, reject unsafe controls
+  and use a read-only, wrapping text buffer. Ignore scan and thumbnail URLs.
+  Local find does not repeat the request. The text affects the version hash
+  but is not a fact, history field or citation. A changed page needs new
+  review. Reject a duplicate citation to the same page across both operations.
 * ``wiki``: `WikiTree searchPerson <https://github.com/wikitree/wikitree-api/blob/main/searchPerson.md>`__.
   Given name and surname are required; optional dates use YYYY-MM-DD.
   ``wiki_id``: `getProfile <https://github.com/wikitree/wikitree-api/blob/main/getProfile.md>`__
