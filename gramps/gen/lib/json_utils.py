@@ -26,6 +26,7 @@
 
 from __future__ import annotations
 import json
+from functools import partial
 
 # ------------------------------------------------------------------------
 #
@@ -36,6 +37,7 @@ import json
 import gramps.gen.lib as lib
 
 NoneType = type(None)
+_dumps = partial(json.dumps, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
 
 
 class DataDict(dict):
@@ -162,7 +164,7 @@ def dict_to_string(dict: dict) -> str:
     """
     Convert a dict into its JSON string representation.
     """
-    return json.dumps(dict)
+    return _dumps(dict)
 
 
 def object_to_dict(obj):
@@ -219,14 +221,14 @@ def object_to_string(obj: object) -> str:
     """
     Convert any Gramps object into a JSON string/bytes.
     """
-    return json.dumps(obj, default=convert_object_to_state)
+    return _dumps(obj, default=convert_object_to_state)
 
 
 def data_to_string(data: DataDict) -> str:
     """
     Convert a DataDict into a string.
     """
-    return json.dumps(remove_object(data))
+    return _dumps(remove_object(data))
 
 
 def string_to_object(string: str | bytes):
