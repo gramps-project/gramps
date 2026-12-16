@@ -50,7 +50,7 @@ from ..relationship_path import (
     find_connections,
     label_path,
 )
-from ..types import PersonHandle
+from ..types import FamilyHandle, PersonHandle
 
 M, F = Person.MALE, Person.FEMALE
 
@@ -457,6 +457,83 @@ class RelationshipPathTest(unittest.TestCase):
             find_connections(
                 self.graph, people["me"], people["cousin"], blood_only=True
             )
+        )
+
+    def test_blood_links_by_birth(self) -> None:
+        """
+        Blood relationships only follow links by birth, not adoptive or
+        step links.
+        """
+        people = self.people
+        graph = self.graph
+        self.assertEqual(
+            set(graph.parents(people["adopted"])), {people["father"], people["mother"]}
+        )
+        self.assertEqual(graph.parents(people["adopted"], birth_only=True), [])
+        self.assertNotIn(people["adopted"], graph.children(people["father"], True))
+        self.assertIn(people["me"], graph.children(people["father"], True))
+        self.assertEqual(graph.siblings(people["me"], True), [people["sister"]])
+        self.assertEqual(graph.siblings(people["adopted"], True), [])
+        for name in ("father", "gf", "me", "aunt", "cousin", "half", "son"):
+            self.assertEqual(
+                find_connections(
+                    graph, people["adopted"], people[name], blood_only=True
+                ),
+                [],
+            )
+            self.assertEqual(
+                find_connections(
+                    graph, people[name], people["adopted"], blood_only=True
+                ),
+                [],
+            )
+        self.assertEqual(
+            self._names(self._first("me", "half", blood_only=True)),
+            [("me", None), ("father", P), ("half", LinkType.CHILD)],
+        )
+
+    def test_blood_sibling_of_adopted_parent(self) -> None:
+        """
+        A birth child of a parent and an adopted child are not blood
+        siblings, even when the birth child is a birth child of only one
+        parent.
+        """
+        graph = FamilyLinkGraph()
+        for name in ("father", "mother", "own", "adopted", "half", "grandchild"):
+            graph.add_person(PersonHandle(name), M)
+        graph.add_family(
+            FamilyHandle("f1"),
+            PersonHandle("father"),
+            PersonHandle("mother"),
+            [
+                (PersonHandle("own"), True, True),
+                (PersonHandle("adopted"), False, False),
+                (PersonHandle("half"), True, False),
+            ],
+        )
+        graph.add_family(
+            FamilyHandle("f2"),
+            PersonHandle("adopted"),
+            None,
+            [(PersonHandle("grandchild"), True, True)],
+        )
+        self.assertEqual(
+            graph.siblings(PersonHandle("own"), True), [PersonHandle("half")]
+        )
+        self.assertEqual(
+            graph.siblings(PersonHandle("half"), True), [PersonHandle("own")]
+        )
+        self.assertEqual(
+            find_connections(
+                graph,
+                PersonHandle("own"),
+                PersonHandle("grandchild"),
+                blood_only=True,
+            ),
+            [],
+        )
+        self.assertTrue(
+            find_connections(graph, PersonHandle("own"), PersonHandle("grandchild"))
         )
 
     def test_one_way_links(self) -> None:

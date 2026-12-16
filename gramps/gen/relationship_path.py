@@ -286,27 +286,60 @@ class FamilyLinkGraph:
         self._read_people([handle])
         return self._gender.get(handle, Person.UNKNOWN)
 
-    def parents(self, handle: PersonHandle) -> list[PersonHandle]:
+    def _birth_flags(
+        self, child: PersonHandle, family: FamilyHandle
+    ) -> tuple[bool, bool]:
+        """
+        Return whether a child is a birth child of the mother and of the
+        father of one of their parent families.
+        """
+        for parent_family, mother_birth, father_birth in self._parent_families.get(
+            child, []
+        ):
+            if parent_family == family:
+                return mother_birth, father_birth
+        return False, False
+
+    def parents(
+        self, handle: PersonHandle, birth_only: bool = False
+    ) -> list[PersonHandle]:
         """
         Return the parents of a person, in all their parent families, by handle.
+
+        :param birth_only: Only return the parents the person is a birth
+                           child of.
         """
         self.read([handle])
         result: list[PersonHandle] = []
-        for family, _, _ in self._parent_families.get(handle, []):
+        for family, mother_birth, father_birth in self._parent_families.get(handle, []):
             father, mother, _ = self._families[family]
-            for parent in (father, mother):
+            for parent, birth in ((father, father_birth), (mother, mother_birth)):
+                if birth_only and not birth:
+                    continue
                 if parent and parent not in result:
                     result.append(parent)
         return sorted(result)
 
-    def children(self, handle: PersonHandle) -> list[PersonHandle]:
+    def children(
+        self, handle: PersonHandle, birth_only: bool = False
+    ) -> list[PersonHandle]:
         """
         Return the children of a person, in all their families, by handle.
+
+        :param birth_only: Only return the person's birth children.
         """
         self.read([handle])
         result: list[PersonHandle] = []
         for family in self._spouse_families.get(handle, []):
-            for child in self._families[family][2]:
+            father, mother, children = self._families[family]
+            for child in children:
+                if birth_only:
+                    mother_birth, father_birth = self._birth_flags(child, family)
+                    if not (
+                        (handle == father and father_birth)
+                        or (handle == mother and mother_birth)
+                    ):
+                        continue
                 if child not in result:
                     result.append(child)
         return sorted(result)
@@ -324,20 +357,40 @@ class FamilyLinkGraph:
                 result.append(partner)
         return sorted(result)
 
-    def siblings(self, handle: PersonHandle) -> list[PersonHandle]:
+    def siblings(
+        self, handle: PersonHandle, birth_only: bool = False
+    ) -> list[PersonHandle]:
         """
         Return the other children of all parent families of a person, by handle.
+
+        :param birth_only: Only return the children who share a birth
+                           parent with the person in that family.
         """
         self.read([handle])
         result: list[PersonHandle] = []
-        for family, _, _ in self._parent_families.get(handle, []):
+        for family, mother_birth, father_birth in self._parent_families.get(handle, []):
+            if birth_only and not (mother_birth or father_birth):
+                continue
             for child in self._families[family][2]:
-                if child != handle and child not in result:
-                    result.append(child)
+                if child == handle or child in result:
+                    continue
+                if birth_only:
+                    other_mother, other_father = self._birth_flags(child, family)
+                    # siblings by birth of a parent missing from the
+                    # graph still share that parent
+                    if not (
+                        (mother_birth and other_mother)
+                        or (father_birth and other_father)
+                    ):
+                        continue
+                result.append(child)
         return sorted(result)
 
     def neighbors(
-        self, handle: PersonHandle, links: Iterable[LinkType] = ALL_LINKS
+        self,
+        handle: PersonHandle,
+        links: Iterable[LinkType] = ALL_LINKS,
+        birth_only: bool = False,
     ) -> Iterator[tuple[PersonHandle, LinkType]]:
         """
         Yield the people linked to a person, blood relatives first.
@@ -345,16 +398,19 @@ class FamilyLinkGraph:
         Within each kind of link, people come in handle order, so that
         searches give the same results whatever order the database
         returns families in.
+
+        :param birth_only: Only follow parent, child and sibling links by
+                           birth.
         """
         links = frozenset(links)
         if LinkType.PARENT in links:
-            for other in self.parents(handle):
+            for other in self.parents(handle, birth_only):
                 yield other, LinkType.PARENT
         if LinkType.CHILD in links:
-            for other in self.children(handle):
+            for other in self.children(handle, birth_only):
                 yield other, LinkType.CHILD
         if LinkType.SIBLING in links:
-            for other in self.siblings(handle):
+            for other in self.siblings(handle, birth_only):
                 yield other, LinkType.SIBLING
         if LinkType.SPOUSE in links:
             for other in self.spouses(handle):
@@ -407,10 +463,14 @@ class FamilyLinkGraph:
         handle: PersonHandle,
         max_depth: int,
         links: Iterable[LinkType] = ALL_LINKS,
+        birth_only: bool = False,
     ) -> dict[PersonHandle, int]:
         """
         Return the number of links from each person within ``max_depth``
         links of the given person.
+
+        :param birth_only: Only follow parent, child and sibling links by
+                           birth.
         """
         result = {handle: 0}
         layer = [handle]
@@ -418,7 +478,7 @@ class FamilyLinkGraph:
             self.read(layer)
             next_layer = []
             for current in layer:
-                for other, _ in self.neighbors(current, links):
+                for other, _ in self.neighbors(current, links, birth_only):
                     if other not in result:
                         result[other] = depth
                         next_layer.append(other)
@@ -485,13 +545,16 @@ class _DistanceToEnd:
         end: PersonHandle,
         max_depth: int,
         links: frozenset[LinkType],
+        birth_only: bool = False,
     ) -> None:
         self._graph = graph
         self._links = links
+        self._birth_only = birth_only
         self._radius = max_depth // 2
-        # following the links backwards gives the distance to the end
+        # following the links backwards gives the distance to the end; a
+        # link by birth is by birth in both directions
         self._near = graph.distances(
-            end, self._radius, {link.reverse() for link in links}
+            end, self._radius, {link.reverse() for link in links}, birth_only
         )
         # people further than the radius -> their distance to the end
         self._far: dict[PersonHandle, int] = {}
@@ -537,7 +600,9 @@ class _DistanceToEnd:
         """
         next_layer = []
         for current in layer:
-            for other, _ in self._graph.neighbors(current, self._links):
+            for other, _ in self._graph.neighbors(
+                current, self._links, self._birth_only
+            ):
                 if other in seen:
                     continue
                 if other in self._near:
@@ -594,7 +659,8 @@ def find_connections(
     :param links: The kinds of links a path may follow.
     :param blood_only: Only find paths that go up to a common ancestor and
                        down again: parent links, at most one sibling link,
-                       then child links.
+                       then child links, all of them by birth, so that the
+                       two people share ancestry along the path.
     """
     if max_depth > MAX_DEPTH:
         raise ValueError(f"max_depth is more than {MAX_DEPTH}")
@@ -607,7 +673,7 @@ def find_connections(
         links -= {LinkType.SPOUSE}
     # The distance to the end, so that people who cannot reach it within
     # max_depth are never visited.
-    to_end = _DistanceToEnd(graph, end, max_depth, links)
+    to_end = _DistanceToEnd(graph, end, max_depth, links, blood_only)
     if to_end.within(start, max_depth) is None:
         return []
 
@@ -630,7 +696,7 @@ def find_connections(
         steps = [
             (node, other, link)
             for node, going_down in to_expand
-            for other, link in graph.neighbors(node[0], links)
+            for other, link in graph.neighbors(node[0], links, blood_only)
             if not going_down or link == LinkType.CHILD
         ]
         to_end.prepare((other for _, other, _ in steps), max_depth - depth - 1)
