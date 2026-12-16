@@ -229,6 +229,24 @@ if [ "$smoke_fail" -ne 0 ]; then
     exit 1
 fi
 
+# Smoke test spell checking in the frozen build. gramps.exe goes through the
+# AIO launcher, so this checks the bundled enchant providers and dictionaries
+# the way an installed copy finds them. "gramps -v" lists the languages that
+# gspell finds after its version, e.g. "Gspell     : 1 (en_GB, en_US)".
+echo "Smoke-testing spell checking..."
+smoke_out=$("./${msys_dir}/gramps.exe" -v 2>&1) || true
+gspell_line=$(echo "$smoke_out" | grep -E '^ Gspell +:' || true)
+echo "$gspell_line"
+if ! echo "$gspell_line" | grep -qE '\([a-z]{2,3}'; then
+    echo "$smoke_out"
+    echo "ERROR: spell checking smoke test failed; aborting build before NSIS."
+    echo "  gspell found no dictionaries in the frozen build. Check that"
+    echo "  enchant loads its providers from lib/enchant-2 (see the"
+    echo "  enchant_set_prefix_dir() call in the grampsaio*.py launchers)"
+    echo "  and that the dictionaries are in share/hunspell."
+    exit 1
+fi
+
 # build installer
 cd ucrt64/src
 makensis grampsaio64.nsi
