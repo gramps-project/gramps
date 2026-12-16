@@ -407,7 +407,7 @@ jobs:
               Gtk.main()
           '''
 
-          def snapshot(child):
+          def snapshot(child, field):
               pending = [desktop.get_child_at_index(index) for index in range(desktop.get_child_count())]
               observed = {}
               while pending:
@@ -415,7 +415,9 @@ jobs:
                   try:
                       if node is None or node.get_process_id() != child.pid:
                           continue
-                      observed[node.get_name()] = node
+                      name = node.get_name()
+                      if name != field or node.get_state_set().contains(Atspi.StateType.EDITABLE):
+                          observed[name] = node
                       pending.extend(node.get_child_at_index(index) for index in range(node.get_child_count()))
                   except GLib.Error:
                       continue
@@ -430,7 +432,7 @@ jobs:
                   while time.monotonic() < deadline and child.poll() is None:
                       while GLib.MainContext.default().iteration(False):
                           pass
-                      nodes = snapshot(child)
+                      nodes = snapshot(child, field)
                       if not edited and field in nodes and initial <= nodes.keys():
                           entry = nodes[field]
                           if not entry.get_description() or not Atspi.EditableText.set_text_contents(entry, query):
