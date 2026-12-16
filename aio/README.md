@@ -76,13 +76,20 @@ You don't need to build the installer to run or debug Gramps. These steps instal
         mingw-w64-ucrt-x86_64-python-pillow
     ```
 
-3. Create the python virtual environment and install `orjson`
+3. Create the python virtual environment and install the pip packages
 
     ```bash
     python -m venv /tmp/grampspythonenv --system-site-packages
     source /tmp/grampspythonenv/bin/activate
-    python -m pip install orjson
+    python -m pip install orjson certifi requests
     ```
+    All three are required, and are listed as dependencies in `pyproject.toml`:
+
+    - `orjson` is used for fast JSON serialization of the database objects.
+    - `requests` is used for HTTP communication with FamilySearch (`gramps/gen/fs`).
+    - `certifi` provides the CA certificate bundle used to verify those HTTPS connections.
+
+    Gramps imports the FamilySearch code at startup, so it will not start if `certifi` or `requests` is missing.
 
 4. Build the resources (translations, icons and so on) into `build/share`. From the root of the Gramps source tree:
 
