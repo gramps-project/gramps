@@ -426,7 +426,10 @@ def show_settings():
         gi.require_version("Gspell", "1")
         from gi.repository import Gspell
 
-        gspell_ver = str(Gspell._version)
+        gspell_langs = sorted(
+            lang.get_code() for lang in Gspell.language_get_available()
+        )
+        gspell_ver = "%s (%s)" % (Gspell._version, ", ".join(gspell_langs))
     except Exception:
         gspell_ver = _("not found")
 
