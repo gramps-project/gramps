@@ -205,6 +205,7 @@ class FSToGrampsImporter(CoreFSToGrampsImporter):
             )
             self.fs_TreeImp.add_spouses(set(todo), progress_callback=progress.step)
 
+        failed_downloads: set[str] = set()
         if self.include_notes or self.include_sources:
             progress.set_pass(
                 _("Downloading notes… (7/11)"),
@@ -212,18 +213,30 @@ class FSToGrampsImporter(CoreFSToGrampsImporter):
             )
             print(_("Downloading notes and sources…"))
 
-            def _fetch_raw(url_path: str) -> Any:
+            def _fetch_raw(url_path: str) -> dict[str, Any] | None:
+                """Fetch an auxiliary resource while retaining HTTP failures.
+
+                :param url_path: The requested notes, sources or memories endpoint.
+                :returns: The JSON object, an empty successful response, or None.
+                """
                 sess = getattr(tree, "_fs_session", None)
                 if sess is None:
                     return None
 
-                fn = getattr(sess, "get_jsonurl", None) or getattr(
-                    sess, "get_json", None
-                )
-                if not callable(fn):
+                response = sess.get_url(url_path)
+                if response is None:
                     return None
-
-                return fn(url_path)
+                if not 200 <= response.status_code < 300:
+                    LOG.warning(
+                        "FamilySearch %s download failed (HTTP %s)",
+                        url_path.rsplit("/", 1)[-1],
+                        response.status_code,
+                    )
+                    return None
+                if response.status_code == 204 or not response.content:
+                    return {}
+                payload = response.json()
+                return payload if isinstance(payload, dict) else None
 
             fs_persons = list(self.fs_TreeImp.persons or [])
             fs_families = list(self.fs_TreeImp.relationships or [])
@@ -262,10 +275,17 @@ class FSToGrampsImporter(CoreFSToGrampsImporter):
                     for future in as_completed(futures):
                         url = futures[future]
                         try:
-                            raw_payloads[url] = future.result()
+                            payload = future.result()
+                            if payload is not None:
+                                raw_payloads[url] = payload
                         except Exception as exc:
-                            print(f"WARNING: failed to fetch {url}: {exc}")
+                            LOG.warning(
+                                "FamilySearch auxiliary download failed (%s)",
+                                type(exc).__name__,
+                            )
                         _pump_gtk_events()
+
+            failed_downloads.update(set(all_urls).difference(raw_payloads))
 
             # Deserializing mutates shared tree state, so do it sequentially
             # in the main thread even though the fetches above ran
@@ -457,6 +477,23 @@ class FSToGrampsImporter(CoreFSToGrampsImporter):
             LOG.warning("Comparison refresh loop aborted early", exc_info=True)
         finally:
             caller.dbstate.db.enable_signals()
+
+        if failed_downloads:
+            WarningDialog(
+                _("FamilySearch import incomplete"),
+                ngettext(
+                    "%(count)d requested download failed.",
+                    "%(count)d requested downloads failed.",
+                    len(failed_downloads),
+                )
+                % {"count": len(failed_downloads)}
+                + "\n\n"
+                + _(
+                    "Available data was imported, but some notes, sources or memories "
+                    "may be missing. Try the import again."
+                ),
+                parent=caller.uistate.window,
+            )
 
         print(
             _(
