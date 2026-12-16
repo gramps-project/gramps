@@ -1,4 +1,8 @@
 Desktop edition 7.0.0 — development update, 16 December 2026
+* feat(gedbas): Review a public branch in Services, load your online files
+  with a temporary key and publish once. Replacing a file requires its
+  exact number, the same account and a second check of the online revision.
+  Whole-file downloads start off. The local file assistants remain separate.
 * fix(charts): Stop redrawing an unchanged family tree viewport. Keep
   the overview and distant relatives reachable while GTK is busy.
 * fix(familysearch): Keep private data and excluded relatives out of upload

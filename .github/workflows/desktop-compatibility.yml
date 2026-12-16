@@ -318,7 +318,7 @@ jobs:
               if missing or 'msgctxt "Given names"' not in text or 'Family relationship loops' not in text:
                   raise SystemExit(f'Missing message sources or context: {missing}')
           PY
-      - name: Exercise commands, services and GEDCOM paging over the accessibility bus
+      - name: Exercise commands, services, branch review and paging over the accessibility bus
         env:
           GRAMPSHOME: ${{ runner.temp }}/command-profile
           GRAMPS_RESOURCES: ${{ runner.temp }}/resources
@@ -363,6 +363,21 @@ jobs:
           from gramps.gui.recordsearch import ServiceDirectory
           window = Gtk.Window()
           window.add(ServiceDirectory(DbState(), Mock(), Mock()))
+          window.show_all()
+          GLib.timeout_add_seconds(30, Gtk.main_quit)
+          Gtk.main()
+          '''
+          publication = '''
+          from gramps.gui.test.recordsearch_test import CatalogueTest, GLib, Gtk, ServiceDirectory
+          case = CatalogueTest()
+          case.setUp()
+          panel = case.gedbas_panel()
+          panel.description.set_text('Fictional description')
+          window = Gtk.Window()
+          window.set_default_size(640, 560)
+          scroll = Gtk.ScrolledWindow()
+          scroll.add(panel.get_ancestor(ServiceDirectory))
+          window.add(scroll)
           window.show_all()
           GLib.timeout_add_seconds(30, Gtk.main_quit)
           Gtk.main()
@@ -440,6 +455,10 @@ jobs:
                        {'Service task', '60 matching services'},
                        {'1 matching service', 'Clear filters', 'Search records'})
               print('AT-SPI filtered the directory to one service and read its actions.')
+              exercise(publication, 'Public title', 'Fictional branch',
+                       {'Preview publication', 'Public description'},
+                       {'Exact GEDCOM for GEDBAS', 'Publish new file'}, activate='Preview publication')
+              print('AT-SPI opened the local GEDBAS preview without credentials or publication.')
               exercise(paging, 'GEDCOM page number', '3',
                        {'Page 1 of 3', 'Go to page'},
                        {'Page 3 of 3', 'Previous page'}, activate='Go to page')

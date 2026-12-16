@@ -2091,7 +2091,7 @@ class Date(BaseObject):
         retval.convert_calendar(cal)
         return retval
 
-    def get_slash(self):
+    def get_slash(self) -> bool:
         """
         Return true if the date is a slash-date (dual dated).
         """

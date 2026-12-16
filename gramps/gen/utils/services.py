@@ -66,6 +66,7 @@ class ServiceTask(Enum):
     INDEX = "index"
     GEDCOM = "gedcom"
     XML = "xml"
+    PUBLISH = "publish"
     CONDITIONAL = "conditional"
 
 
@@ -84,6 +85,7 @@ class Service:
     conditional: bool = False
     xml: bool = False
     local_index: bool = False
+    publish: bool = False
     additional_searches: tuple[str, ...] = ()
     sections: tuple[ServiceTask, ...] = ()
 
@@ -113,6 +115,8 @@ class Service:
             tasks.add(ServiceTask.EXCHANGE)
         if self.local_index:
             tasks.add(ServiceTask.INDEX)
+        if self.publish:
+            tasks.add(ServiceTask.PUBLISH)
         if Transfer.EXPORT in self.files:
             tasks.add(ServiceTask.GEDCOM)
             if self.xml:
@@ -274,7 +278,10 @@ SERVICES = (
         "GEDBAS",
         "gedbas.genealogy.net",
         _BOTH,
-        _("Check publication and download permissions before exchanging a tree."),
+        _(
+            "Publish a reviewed branch with your GEDBAS API key, or use the separate local file assistants. Publishing is not synchronisation."
+        ),
+        publish=True,
     ),
     Service(
         "MyRootsMagic",

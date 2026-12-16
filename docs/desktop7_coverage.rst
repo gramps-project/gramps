@@ -310,6 +310,13 @@ Workflow contracts
     screen-reader compatibility or successful writes to a live account.
     Family Echo cases inspect a fictional GEDCOM projection, one-shot consent,
     rejected links and stale selection using an intercepted transport only.
+    GEDBAS tests exercise a key-only multipart file list, publication of a
+    screened branch, database and account changes during review, missing or
+    changed revisions, exact file-number confirmation and a truncated reply.
+    The GTK fixture checks forward and backward focus using synthetic focus
+    events, clears keys on hiding the panel and rejects late replies. The
+    accessibility-bus fixture edits a title and opens only the local preview.
+    These tests do not publish to a provider or establish account eligibility.
 20. **Add-ons.** ``registration_test``, ``plugincatalogue_test``, ``windows_test``,
     ``requirements_test`` and ``pypi_test`` cover local review without execution,
     catalogue validation, linked requirements, update rollback, shared module

@@ -57,6 +57,7 @@ from gramps.gen.lib import (
     Url,
 )
 from gramps.gen.utils.hints import HintFact, HintHistory, HintRecord
+from gramps.gen.utils.gedbas import GedbasFile, account_id
 from gramps.gen.utils.recordsearch import (
     ArchiveDirectory,
     FreeBMDIndex,
@@ -72,10 +73,13 @@ from gramps.gen.utils.services import SERVICES, ServiceTask, Transfer, matching_
 from gramps.gen.utils.test.recordsearch_test import (
     archive_document,
     gallica_page,
+    gedbas_key,
+    gedbas_record,
     gedcom_clue_file,
     portal_page,
     transcription_document,
 )
+from gramps.gui.gedbas import GedbasPanel
 from gramps.gui.recordsearch import (
     BranchFile,
     EchoPanel,
@@ -3334,6 +3338,211 @@ class CatalogueTest(unittest.TestCase):
             launch.assert_not_called()
             request.assert_called_once()
 
+    def gedbas_panel(self) -> GedbasPanel:
+        """Open the directory route against saved, fictional public and private facts."""
+        with DbTxn("Fictional life", self.database) as transaction:
+            for kind, year in ((EventType.BIRTH, 1810), (EventType.DEATH, 1844)):
+                event = LifeEvent()
+                event.set_type(EventType(kind))
+                recorded = Date()
+                recorded.set_yr_mon_day(year, 3, 6)
+                event.set_date_object(recorded)
+                self.database.add_event(event, transaction)
+                link = EventRef()
+                link.set_reference_handle(event.handle)
+                if kind == EventType.DEATH:
+                    self.person.set_death_ref(link)
+                else:
+                    self.person.set_birth_ref(link)
+            self.database.commit_person(self.person, transaction)
+        directory = ServiceDirectory(self.state, self.ui, Mock())
+        self.addCleanup(directory.destroy)
+        directory.show_all()
+        self.assertTrue(directory.task.set_active_id("publish"))
+        self.assertEqual(directory.choice.get_active_id(), "GEDBAS")
+        return next(
+            child for child in descendants(directory) if isinstance(child, GedbasPanel)
+        )
+
+    def wait_publication(self, panel: GedbasPanel) -> None:
+        """Pump the GTK context through the listing and any authorised continuation."""
+        deadline = monotonic() + 5
+        while panel.pending and monotonic() < deadline:
+            GLib.MainContext.default().iteration(False)
+            sleep(0.002)
+        self.assertIsNone(panel.pending)
+
+    def test_gedbas_publish_new_requires_fresh_review(self) -> None:
+        """Only the explicitly confirmed branch leaves the UI; no API key is retained."""
+        with (
+            patch("gramps.gui.gedbas.gedbas_files") as listing,
+            patch("gramps.gui.gedbas.publish_gedbas", return_value=73) as publish,
+        ):
+            panel = self.gedbas_panel()
+            self.assertFalse(panel.key.get_visibility())
+            self.assertFalse(panel.download.get_active())
+            self.assertEqual(panel.destination.get_active_id(), "new")
+            panel.prepare.clicked()
+            self.assertIsNone(panel.preview)
+            panel.title.set_text("Fictional title")
+            panel.description.set_text("Fictional description")
+            panel.prepare.clicked()
+            assert panel.preview is not None
+            self.assertIn("2 DATE 1810", panel.preview.upload.text)
+            self.assertIn("2 DATE 1844", panel.preview.upload.text)
+            panel.consent.set_active(True)
+            self.assertFalse(panel.send.get_sensitive())
+            panel.key.set_text(gedbas_key())
+            self.assertFalse(panel.consent.get_active())
+            panel.consent.set_active(True)
+            self.assertTrue(panel.send.get_sensitive())
+            previous = panel.preview
+            previous_button = panel.send
+            panel.download.set_active(True)
+            self.assertIsNone(panel.preview)
+            panel.cb_send(previous_button, previous)
+            publish.assert_not_called()
+            with DbTxn("Privacy change", self.database) as transaction:
+                birth = self.person.get_birth_ref()
+                assert birth is not None
+                birth.set_privacy(True)
+                self.database.commit_person(self.person, transaction)
+            panel.prepare.clicked()
+            assert panel.preview is not None
+            self.assertNotIn("1810", panel.preview.upload.text)
+            approved = panel.preview
+            button = panel.send
+            self.assertFalse(panel.consent.get_active())
+            panel.consent.set_active(True)
+            button.clicked()
+            panel.cb_send(button, approved)
+            self.wait_publication(panel)
+            listing.assert_not_called()
+            publish.assert_called_once()
+            self.assertEqual(publish.call_args.args[1], approved.upload)
+            self.assertEqual(panel.key.get_text(), "")
+            self.assertIsNone(panel.preview)
+            self.assertFalse(panel.download.get_active())
+            self.assertIn("73", panel.status.get_text())
+
+    def test_gedbas_replaces_only_the_same_online_revision(self) -> None:
+        """Verify typed ID, account, website revision and local edits during preflight."""
+        panel = self.gedbas_panel()
+        key = gedbas_key()
+        file = GedbasFile.parse(gedbas_record(), account_id(key))
+        changed = GedbasFile.parse(
+            dict(gedbas_record(), number_of_families=9), account_id(key)
+        )
+        with (
+            patch("gramps.gui.gedbas.gedbas_files", return_value=(file,)) as listing,
+            patch("gramps.gui.gedbas.publish_gedbas", return_value=42) as publish,
+        ):
+            for mode in ("remote", "selection", "unchanged"):
+                listing.return_value = (file,)
+                panel.key.set_text(key)
+                action(panel, "Load my files").clicked()
+                self.wait_publication(panel)
+                self.assertEqual(panel.key.get_text(), "")
+                self.assertEqual(panel.destination.get_active_id(), "new")
+                self.assertTrue(panel.destination.set_active_id("42"))
+                panel.key.set_text(gedbas_key("1"))
+                panel.prepare.clicked()
+                assert panel.confirmation is not None
+                panel.confirmation.set_text("42")
+                panel.consent.set_active(True)
+                self.assertFalse(panel.send.get_sensitive())
+                panel.key.set_text(key)
+                panel.confirmation.set_text("042")
+                panel.consent.set_active(True)
+                self.assertFalse(panel.send.get_sensitive())
+                panel.confirmation.set_text("42")
+                self.assertTrue(panel.send.get_sensitive())
+                if mode == "remote":
+                    listing.return_value = (changed,)
+                panel.send.clicked()
+                if mode == "selection":
+                    self.ui.get_active.return_value = None
+                self.wait_publication(panel)
+                self.ui.get_active.return_value = self.person.handle
+                if mode != "unchanged":
+                    publish.assert_not_called()
+                    self.assertIn("Nothing was published", panel.status.get_text())
+            self.assertEqual(listing.call_count, 6)
+            publish.assert_called_once()
+            self.assertEqual(publish.call_args.args[1].target, file)
+            self.assertFalse(panel.files)
+
+    def test_gedbas_retired_card_discards_pending_listing(self) -> None:
+        """Closing a card while the worker runs must never revive the selection."""
+        panel = self.gedbas_panel()
+        started = Event()
+        finished = Event()
+
+        def listing(key: str, cancelled: Event) -> tuple[GedbasFile, ...]:
+            """Keep the listing in flight until the user closes the card."""
+            started.set()
+            cancelled.wait(5)
+            finished.set()
+            return ()
+
+        with patch("gramps.gui.gedbas.gedbas_files", side_effect=listing):
+            panel.key.set_text(gedbas_key())
+            action(panel, "Load my files").clicked()
+            self.assertTrue(started.wait(5))
+            token = panel.pending
+            assert token is not None
+            panel.destroy()
+            self.assertTrue(token.is_set())
+            self.assertIsNone(panel.pending)
+            self.assertFalse(panel.files)
+            self.assertTrue(panel.closed)
+            self.assertTrue(finished.wait(5))
+
+    def test_gedbas_keyboard_review_and_hidden_credentials(self) -> None:
+        """Reach the review by keyboard and clear masked credentials on leaving it."""
+        panel = self.gedbas_panel()
+        directory = panel.get_ancestor(ServiceDirectory)
+        assert isinstance(directory, ServiceDirectory)
+        window = Gtk.OffscreenWindow()
+        self.addCleanup(window.destroy)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.add(directory)
+        window.add(scroll)
+        window.set_default_size(320, 480)
+        window.show_all()
+        panel.key.set_text(gedbas_key())
+        panel.title.set_text("Fictional title")
+        panel.description.set_text("Fictional description")
+        panel.prepare.clicked()
+        panel.consent.set_active(True)
+        view = next(
+            widget for widget in descendants(panel) if isinstance(widget, Gtk.TextView)
+        )
+        self.assertFalse(view.get_accepts_tab())
+        self.assertIs(window.get_focus(), view)
+        event = Gdk.Event.new(Gdk.EventType.FOCUS_CHANGE)
+        surface = window.get_window()
+        assert surface is not None
+        event.focus_change.window = surface
+        for direction, expected in (
+            (Gtk.DirectionType.TAB_FORWARD, panel.consent),
+            (Gtk.DirectionType.TAB_FORWARD, panel.send),
+            (Gtk.DirectionType.TAB_BACKWARD, panel.consent),
+        ):
+            previous = window.get_focus()
+            assert previous is not None
+            event.focus_change.in_ = True
+            previous.send_focus_change(event)
+            self.assertTrue(window.child_focus(direction))
+            event.focus_change.in_ = False
+            previous.send_focus_change(event)
+            self.assertIs(window.get_focus(), expected)
+        self.assertLessEqual(panel.get_preferred_width()[0], 320)
+        directory.hide()
+        self.assertFalse(panel.key.get_text())
+        self.assertIsNone(panel.preview)
+
     def test_zoomed_actions_keep_labels_and_keyboard_targets(self) -> None:
         """Fit import and attribution actions without shrinking the text or hit area."""
         screen = Gdk.Screen.get_default()
@@ -3439,6 +3648,7 @@ class CatalogueTest(unittest.TestCase):
                     {item.name for item in SERVICES if Transfer.EXPORT in item.files},
                 ),
                 (ServiceTask.XML, {"Betty", "Gramps Web"}),
+                (ServiceTask.PUBLISH, {"GEDBAS"}),
                 (
                     ServiceTask.CONDITIONAL,
                     {"TribalPages", "OneGreatFamily", "Treelines"},

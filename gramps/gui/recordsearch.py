@@ -27,7 +27,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from threading import BoundedSemaphore, Event, Thread
+from threading import Event, Thread
 from time import monotonic
 from typing import TYPE_CHECKING, Any
 from weakref import ReferenceType, ref
@@ -99,7 +99,20 @@ from gramps.gen.utils.services import (
     ServiceTask,
     matching_services,
 )
-from gramps.gui.workspace import cb_workspace_pair, reveal_workspace_target
+from gramps.gui.gedbas import GedbasPanel
+from gramps.gui.recordcontrols import (
+    _WORKERS,
+    _actions,
+    _button,
+    _check,
+    _clear,
+    _combo,
+    _focus_result,
+    _label,
+    _link,
+    wrap_review_action as wrap_review_action,
+)
+from gramps.gui.workspace import cb_workspace_pair
 
 if TYPE_CHECKING:
     from gramps.gui.displaystate import DisplayState
@@ -147,7 +160,6 @@ _DIRECTORY_LABELS: dict[_Directory, tuple[str, str, str]] = {
         _("Any inventory"),
     ),
 }
-_WORKERS = BoundedSemaphore(3)
 _LOCAL_METHODS = ("freebmd", "gedcom")
 _GEDCOM_GROUPS = {
     GedcomGroup.NAMES: _("All name matches"),
@@ -169,6 +181,7 @@ _SERVICE_TASKS = {
     ServiceTask.INDEX: _("Review a CSV or TSV index"),
     ServiceTask.GEDCOM: _("Prepare a GEDCOM"),
     ServiceTask.XML: _("Prepare Gramps XML"),
+    ServiceTask.PUBLISH: _("Publish a branch online"),
     ServiceTask.CONDITIONAL: _("Unconfirmed services"),
 }
 _SEARCH_ACTIONS = {
@@ -249,106 +262,6 @@ _DECISIONS = {
     "reopened": _("Reopened"),
     "": _("Not reviewed"),
 }
-
-
-def _label(value: str, heading: bool = False) -> Gtk.Label:
-    """Wrap plain text without interpreting provider-supplied markup."""
-    label = Gtk.Label(label=value, xalign=0)
-    label.set_line_wrap(True)
-    label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
-    label.set_max_width_chars(50)
-    if heading:
-        label.get_style_context().add_class("gramps-person-section")
-    return label
-
-
-def cb_action_added(flow: Gtk.FlowBox, widget: Gtk.Widget) -> None:
-    """Keep non-selectable layout wrappers out of the keyboard focus order."""
-    row = widget if isinstance(widget, Gtk.FlowBoxChild) else widget.get_parent()
-    if isinstance(row, Gtk.FlowBoxChild) and row.get_parent() is flow:
-        row.set_can_focus(False)
-
-
-def _actions() -> Gtk.FlowBox:
-    """Allow action rows and comparison columns to stack when space is tight."""
-    flow = Gtk.FlowBox()
-    flow.set_selection_mode(Gtk.SelectionMode.NONE)
-    flow.connect_after("add", cb_action_added)
-    flow.set_min_children_per_line(1)
-    flow.set_max_children_per_line(3)
-    flow.set_row_spacing(6)
-    flow.set_column_spacing(10)
-    return flow
-
-
-def wrap_review_action(button: Gtk.Button) -> None:
-    """Keep a full text label and usable target at narrow widths and high zoom."""
-    button.set_size_request(-1, 44)
-    caption = button.get_child()
-    if isinstance(caption, Gtk.Label):
-        caption.set_line_wrap(True)
-        caption.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
-        caption.set_justify(Gtk.Justification.CENTER)
-        caption.show()
-
-
-def _button(title: str, callback: Callable[..., None], *args: Any) -> Gtk.Button:
-    """Provide a full-size keyboard action."""
-    button = Gtk.Button(label=title)
-    wrap_review_action(button)
-    button.connect("clicked", callback, *args)
-    return button
-
-
-def _check(title: str) -> Gtk.CheckButton:
-    """Keep review choices keyboard accessible and legible at high zoom."""
-    button = Gtk.CheckButton(label=title)
-    button.get_accessible().set_name(title)
-    wrap_review_action(button)
-    return button
-
-
-def _link(url: str, title: str) -> Gtk.LinkButton:
-    """Share action sizing without changing native link behaviour."""
-    link = Gtk.LinkButton.new_with_label(url, title)
-    wrap_review_action(link)
-    return link
-
-
-def _combo(title: str) -> Gtk.ComboBoxText:
-    """Avoid widening the page to fit the longest provider or result title."""
-    combo = Gtk.ComboBoxText()
-    combo.get_accessible().set_name(title)
-    combo.set_size_request(-1, 44)
-    for renderer in combo.get_cells():
-        renderer.set_property("ellipsize", Pango.EllipsizeMode.END)
-        renderer.set_property("max-width-chars", 36)
-    return combo
-
-
-def _focus_result(target: Gtk.Widget) -> None:
-    """Move focus now and reveal the new control after its first layout."""
-    target.grab_focus()
-    first_frame = True
-
-    def cb_reveal(widget: Gtk.Widget, clock: Gdk.FrameClock) -> bool:
-        """Never scroll after a later focus change or a detached result."""
-        nonlocal first_frame
-        window = widget.get_toplevel()
-        focus = window.get_focus() if isinstance(window, Gtk.Window) else None
-        if (
-            not widget.get_mapped()
-            or focus is None
-            or not (focus is widget or focus.is_ancestor(widget))
-        ):
-            return False
-        if first_frame:
-            first_frame = False
-            return True
-        reveal_workspace_target(widget, margin=12)
-        return False
-
-    target.add_tick_callback(cb_reveal)
 
 
 def _selected_filter(combo: Gtk.ComboBox | None) -> str:
@@ -560,12 +473,6 @@ def comparison_board(local: HintRecord, incoming: HintRecord) -> Gtk.Box:
 
     filter_button.connect("toggled", cb_filter)
     return board
-
-
-def _clear(container: Gtk.Container) -> None:
-    """Retire callbacks and all data shown for the previous selection."""
-    for child in container.get_children():
-        child.destroy()
 
 
 def _file_dialog(parent: Gtk.Widget, gedcom: bool) -> Gtk.FileChooserDialog:
@@ -3419,6 +3326,7 @@ class EchoPanel(Gtk.Box):
         view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
         view.get_buffer().set_text(preview.text)
         view.get_accessible().set_name(_("Exact GEDCOM for Family Echo"))
+        view.set_accepts_tab(False)
         scrolling = Gtk.ScrolledWindow()
         scrolling.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scrolling.set_min_content_height(180)
@@ -3763,6 +3671,10 @@ class ServiceDirectory(Gtk.Box):
             actions.add(addons)
         actions.add(_link("https://" + service.site, _("Open website")))
         self.details.pack_start(actions, False, False, 0)
+        if ServiceTask.PUBLISH in tasks:
+            self.details.pack_start(
+                GedbasPanel(self.dbstate, self.uistate), False, False, 0
+            )
         if service.name == "Family Echo":
             self.details.pack_start(
                 EchoPanel(self.dbstate, self.uistate), False, False, 0

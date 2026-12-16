@@ -49,6 +49,14 @@ from gramps.gen.lib import (
     Person,
 )
 from gramps.gen.utils.familyecho import EchoPreview, request_view
+from gramps.gen.utils.gedbas import (
+    GedbasFile,
+    GedbasPreview,
+    GedbasUpload,
+    account_id,
+    gedbas_files,
+    publish_gedbas,
+)
 from gramps.gen.types import CitationHandle, PersonHandle
 from gramps.gen.utils import recordsearch
 from gramps.gen.utils.hints import (
@@ -74,6 +82,25 @@ from gramps.gen.utils.recordsearch import (
     search_records,
 )
 from gramps.gen.utils.research import SearchReview
+
+
+def gedbas_record() -> dict[str, Any]:
+    """Return a fictional owned publication with a complete revision."""
+    return {
+        "id": 42,
+        "title": "Fictional names",
+        "description": "Fictional branch",
+        "last_updated": "2025-03-14T10:20:30+10:30",
+        "number_of_persons": 3,
+        "number_of_families": 1,
+        "views": 500,
+        "status": "ONLINE",
+    }
+
+
+def gedbas_key(digit: str = "0") -> str:
+    """Use a synthetic UUID with no account or external authority."""
+    return "-".join(digit * length for length in (8, 4, 4, 4, 12))
 
 
 def gedcom_clue_file() -> str:
@@ -2939,6 +2966,150 @@ class RecordContractTest(unittest.TestCase):
             parse_page("wiki", wiki(dict(profile(), BirthDate="1818-00-12"))).omitted, 1
         )
 
+    def test_gedbas_listing_is_key_only_and_rejects_ambiguous_files(self) -> None:
+        """Require the complete ownership envelope before offering any replacement."""
+        key = gedbas_key()
+        row = gedbas_record()
+        with patch("gramps.gen.utils.gedbas.build_opener") as builder:
+            transport = builder.return_value.open
+            reply = transport.return_value.__enter__.return_value
+            reply.status = 200
+            reply.getheader.side_effect = lambda name, default: default
+            reply.read1.side_effect = [json.dumps([row]).encode(), b""]
+            files = gedbas_files(key, Event())
+            self.assertEqual(len(files), 1)
+            self.assertEqual(files[0].number, 42)
+            self.assertNotIn(key, repr(files))
+            self.assertNotIn(row["title"], repr(files))
+            request = transport.call_args.args[0]
+            self.assertEqual(
+                request.full_url, "https://gedbas.genealogy.net/database/myFiles"
+            )
+            self.assertEqual(request.get_method(), "POST")
+            self.assertEqual(request.data.count(b"Content-Disposition"), 1)
+            self.assertIn(b'name="apiKey"', request.data)
+            self.assertNotIn(key, str(request.header_items()))
+            self.assertIsInstance(builder.call_args.args[0], recordsearch._NoRedirects)
+            for invalid in (
+                [row, row],
+                [dict(row, id=True)],
+                [dict(row, last_updated="2025-03-14")],
+                [dict(row, status="PRIVATE")],
+                [dict(row, title=key)],
+                [dict(row, number_of_persons=-1)],
+                [dict(row, description="bad\nheader")],
+                [row] * 1001,
+                {"error": key},
+            ):
+                reply.read1.side_effect = [json.dumps(invalid).encode(), b""]
+                with self.assertRaises(ValidationError) as caught:
+                    gedbas_files(key, Event())
+                self.assertNotIn(key, str(caught.exception))
+            for invalid_body in (
+                b'{"rows":[],"rows":[]}',
+                b"[",
+                b"x" * (512 * 1024 + 1),
+            ):
+                reply.read1.side_effect = [invalid_body, b""]
+                with self.assertRaises(ValidationError):
+                    gedbas_files(key, Event())
+            transport.reset_mock()
+            cancelled = Event()
+            cancelled.set()
+            with self.assertRaises(ValidationError):
+                gedbas_files(key, cancelled)
+            with self.assertRaises(ValidationError):
+                gedbas_files("not a key", Event())
+            transport.assert_not_called()
+
+    def test_gedbas_multipart_creation_and_replacement_receipts(self) -> None:
+        """Never expose a local path, redirect, send a stale ID or retry a write."""
+        key = gedbas_key()
+        target = GedbasFile.parse(gedbas_record(), account_id(key))
+        text = "0 HEAD\n0 @I1@ INDI\n1 NAME Fictional /Fíle/\n0 TRLR\n"
+        new = GedbasUpload("Fictional", "Fictional branch", False, None, text)
+        update = replace(new, target=target, downloadable=True)
+        self.assertNotIn(text, repr(new))
+        with patch("gramps.gen.utils.gedbas.build_opener") as builder:
+            transport = builder.return_value.open
+            reply = transport.return_value.__enter__.return_value
+            reply.getheader.side_effect = lambda name, default: default
+            for upload, status, body, number in (
+                (new, 204, b"", None),
+                (new, 200, b"73\n", 73),
+                (update, 200, b"42", 42),
+                (update, 200, b"", 42),
+            ):
+                transport.reset_mock()
+                reply.status = status
+                reply.read1.side_effect = [body, b""]
+                self.assertEqual(publish_gedbas(key, upload, Event()), number)
+                transport.assert_called_once()
+                request = transport.call_args.args[0]
+                self.assertEqual(
+                    request.full_url,
+                    "https://gedbas.genealogy.net/database/saveWithApiKey",
+                )
+                self.assertEqual(request.get_method(), "POST")
+                self.assertEqual(transport.call_args.kwargs["timeout"], 15)
+                self.assertIsInstance(
+                    builder.call_args.args[0], recordsearch._NoRedirects
+                )
+                self.assertNotIn(key, str(request.header_items()))
+                boundary = request.get_header("Content-type").split("boundary=")[1]
+                self.assertTrue(request.data.endswith(f"--{boundary}--\r\n".encode()))
+                self.assertIn(b'name="file"; filename="branch.ged"', request.data)
+                self.assertIn(text.encode("utf-8") + b"\r\n--", request.data)
+                self.assertEqual(request.data.count(key.encode()), 1)
+                self.assertEqual(
+                    b'name="id"\r\n\r\n42\r\n' in request.data, bool(upload.target)
+                )
+                self.assertIn(
+                    b'name="downloadAllowed"\r\n\r\n'
+                    + (b"true" if upload.downloadable else b"false"),
+                    request.data,
+                )
+            for status, body in (
+                (200, b"99"),
+                (200, b"true"),
+                (200, b"1" * 65),
+                (200, b"<html>login</html>"),
+                (204, b""),
+                (307, b""),
+                (400, b""),
+                (401, b""),
+                (403, b""),
+                (500, key.encode()),
+            ):
+                transport.reset_mock()
+                reply.status = status
+                reply.read1.side_effect = [body, b""]
+                with self.assertRaises(ValidationError) as caught:
+                    publish_gedbas(key, update, Event())
+                transport.assert_called_once()
+                self.assertNotIn(key, str(caught.exception))
+            transport.reset_mock()
+            with self.assertRaises(ValidationError):
+                publish_gedbas(gedbas_key("1"), update, Event())
+            cancelled = Event()
+            cancelled.set()
+            with self.assertRaises(ValidationError):
+                publish_gedbas(key, new, cancelled)
+            transport.assert_not_called()
+            reply.status = 200
+            reply.getheader.side_effect = lambda name, default: (
+                "2" if name == "Content-Length" else default
+            )
+            reply.read1.side_effect = [b""]
+            with self.assertRaisesRegex(ValidationError, "may have received"):
+                publish_gedbas(key, update, Event())
+            transport.reset_mock()
+            transport.side_effect = TimeoutError(key)
+            with self.assertRaisesRegex(ValidationError, "may have received") as caught:
+                publish_gedbas(key, new, Event())
+            self.assertNotIn(key, str(caught.exception))
+            transport.assert_called_once()
+
     def test_temporary_view_is_one_post_with_no_redirect_or_credentials(self) -> None:
         """Check only fictional payloads; never call the service from tests."""
         text = "0 HEAD\n0 @I1@ INDI\n1 NAME Ánne /Fictional/\n0 TRLR\n"
@@ -3336,6 +3507,42 @@ class SearchReviewTest(unittest.TestCase):
             self.person.add_parent_family_handle(family.handle)
             self.database.commit_person(self.person, transaction)
         preview = EchoPreview.capture(self.database, self.active)
+        key = gedbas_key()
+        target = GedbasFile.parse(gedbas_record(), account_id(key))
+
+        def capture(depth: int = 2) -> GedbasPreview:
+            """Build the matching permanent publication using the same fictional branch."""
+            return GedbasPreview.capture(
+                self.database, self.active, depth, "Test", "Test only", False, target
+            )
+
+        with self.assertRaises(ValidationError):
+            capture(7)
+        publication = capture()
+        self.assertIn("1 NAME Parent", publication.upload.text)
+        self.assertEqual(publication.upload.text.count("2 DATE 1897"), 2)
+        self.assertNotIn("Parent", capture(0).upload.text)
+        for excluded in (
+            "Adoptive",
+            "Never send this",
+            self.active,
+            family.handle,
+            key,
+        ):
+            self.assertNotIn(excluded, publication.upload.text)
+        self.assertEqual(
+            publication.approve(capture(), key, "42", (target,)), publication.upload
+        )
+        for current, supplied, number, files in (
+            (capture(1), key, "42", (target,)),
+            (capture(), gedbas_key("2"), "42", (target,)),
+            (capture(), key, "042", (target,)),
+            (capture(), key, "42", ()),
+            (capture(), key, "42", (replace(target, people=9),)),
+            (capture(), key, "42", (replace(target, updated="2025-04-15T00:00:00Z"),)),
+        ):
+            with self.assertRaises(ValidationError):
+                publication.approve(current, supplied, number, files)
         self.assertIn("1 NAME Parent", preview.text)
         self.assertIn("1 CHIL @I1@", preview.text)
         self.assertEqual(preview.text.count(" INDI"), 2)
@@ -3355,6 +3562,9 @@ class SearchReviewTest(unittest.TestCase):
         with self.assertRaises(ValidationError):
             preview.reviewed_text(self.database, self.active)
         self.assertNotIn("Parent", EchoPreview.capture(self.database, self.active).text)
+        self.assertNotIn("Parent", capture().upload.text)
+        with self.assertRaises(ValidationError):
+            publication.approve(capture(), key, "42", (target,))
         with DbTxn("Private event", self.database) as transaction:
             reference = self.person.get_death_ref()
             if reference is None:

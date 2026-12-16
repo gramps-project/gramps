@@ -351,6 +351,39 @@ The [provider](https://www.familyecho.com/?page=api) describes a 24-hour
 viewer and retention for up to seven days. Clearing the panel is not a
 request for remote deletion.
 
+**Connections → Services → Publish a branch online → GEDBAS** is separate
+from the local file assistants. This is public publication, not a backup or
+two-way synchronisation. Use only a branch you have permission to publish.
+
+1. Select a saved person. Leave **New publication** selected to create a
+   separate file. Enter a public title and description. Set the number of
+   generations of parents from zero to six (at most 127 people including the
+   selected person). **Preview publication** works without a key or network.
+2. Review the entire GEDCOM. It uses public primary names and public,
+   unqualified Gregorian death years before this year, plus eligible public
+   birth years. Only recorded birth parents in main families are followed.
+   A private or ineligible link ends that path. Repeated ancestors stop the
+   preview. Local identifiers, contact details, notes, places, sources and
+   media are not copied. Do not put sensitive details in the public fields.
+3. For an existing file, **Load my files** sends only the GEDBAS key.
+   Select the file by number, check its title, revision and record counts,
+   then prepare a new preview. **Replacement overwrites the whole online
+   file**, including records outside this branch. Back it up first. If you
+   are unsure, create a new publication instead.
+4. Enter your key in the masked field, not in an environment file. Use the
+   same key that loaded an existing file and type the exact file number for
+   replacement. Review the download setting: off still means public records.
+   Confirm permission and choose **Publish new file** or **Replace file**.
+   Gramps rechecks the saved branch and, for replacements, the online listing.
+   It cannot lock the remote file against simultaneous edits.
+5. Check the result on GEDBAS. Clearing the panel cannot undo a request
+   already sent. If a reply is missing, check your files before retrying.
+   Gramps does not automatically retry publication or save the key.
+
+The [GEDBAS upload interface](https://discourse.genealogy.net/t/upload-vom-einem-programm-aus/831048)
+was exercised with intercepted requests and fictional responses, not a live
+account. Your provider must issue a key and allow publication.
+
 For an offline comparison choose **Services → FreeBMD → Review CSV or TSV**.
 Choose one UTF-8 results file with column headings and up to 50 rows. Select
 the full name or surname column and, if separate, the given names. Choose
@@ -579,6 +612,11 @@ flowchart TD
     end
     subgraph Catalogue review
         Services[Filter local services by task] --> Route{Which action?}
+        Route -->|GEDBAS| PublicBranch[Screen saved branch and show exact GEDCOM]
+        PublicBranch -->|Confirmed new file| RecheckBranch[Recheck selection and branch]
+        PublicBranch -->|Confirmed replacement| OwnedFile[Verify key, file number and online revision]
+        OwnedFile --> RecheckBranch
+        RecheckBranch -->|Unchanged| SendOnce[Publish once and inspect the receipt]
         Route -->|FamilySearch| Native[Account or linked hint review]
         Route -->|Catalogue, match or profile| Terms
         Card[Chart card → Records] -->|Local comparison target| Current
