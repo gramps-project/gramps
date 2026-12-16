@@ -18,6 +18,17 @@ if getattr(sys, "frozen", False):
     environ["G_PARAM_DEPRECATED"] = "0"
     environ["GRAMPS_RESOURCES"] = join(aio, "share")
     environ["PATH"] = aio + ";" + aio + "\\lib;" + environ["PATH"]
+    # Enchant 2.8 finds its spelling providers relative to its own DLL only
+    # when that DLL is in a "bin" folder. Ours is in "lib", so tell it where
+    # it is installed, or no dictionaries are found.
+    try:
+        import ctypes
+
+        ctypes.CDLL(join(aio, "lib", "libenchant-2-2.dll")).enchant_set_prefix_dir(
+            aio.encode("utf-8")
+        )
+    except (OSError, AttributeError):
+        pass
 
 import gramps.grampsapp as app
 
