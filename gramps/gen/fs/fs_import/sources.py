@@ -30,6 +30,9 @@ import re
 from typing import Any, Callable, Iterable, Iterator
 from urllib.parse import urljoin, urlparse, urlunparse
 
+from gramps.gen.db import DbTxn
+from gramps.gen.db.base import DbWriteBase
+from gramps.gen.types import CitationHandle
 from gramps.gen.lib import (
     Citation,
     Note,
@@ -44,6 +47,8 @@ from gramps.gen.lib import (
     SrcAttribute,
     Url,
     UrlType,
+    Person,
+    Family,
 )
 
 from gramps.gen.fs import tree
@@ -872,13 +877,82 @@ class IntermediateSource:
         return citation
 
 
-def add_source(db, txn, sd_id, obj, existing_citation_handles):
-    """Create/attach the Gramps citation chain for one FS source description id."""
+def attach_citation_to_events(
+    db: DbWriteBase,
+    txn: DbTxn,
+    obj: Person | Family,
+    sd_id: str,
+    citation: Citation,
+) -> None:
+    """Attach a citation to imported events explicitly supported by its source.
+
+    :param db: The destination database.
+    :param txn: The active import transaction.
+    :param obj: The person or family whose events are considered.
+    :param sd_id: The FamilySearch source description ID.
+    :param citation: The existing citation to attach.
+    """
+    fs_id = fs_utilities.get_fsftid(obj)
+    fs_obj: deserialize.Person | deserialize.Relationship | None
+    if isinstance(obj, Person):
+        fs_obj = deserialize.Person.index.get(fs_id)
+    else:
+        fs_obj = deserialize.Relationship._index.get(fs_id)
+    if fs_obj is None:
+        return
+
+    facts = list(fs_obj.facts)
+    cited_ids = {
+        fact.id
+        for fact in facts
+        if fact.id and any(ref.descriptionId == sd_id for ref in fact.sources)
+    }
+    for ref in fs_obj.sources:
+        if ref.descriptionId != sd_id:
+            continue
+        for tag in ref.tags:
+            if tag.conclusionId:
+                conclusion_id = tag.conclusionId.removeprefix("#")
+                if conclusion_id:
+                    cited_ids.add(conclusion_id)
+            elif tag.resource:
+                matches = [fact for fact in facts if fact.type == tag.resource]
+                if len(matches) == 1 and matches[0].id:
+                    cited_ids.add(matches[0].id)
+
+    for event_ref in obj.get_event_ref_list():
+        event = db.get_event_from_handle(event_ref.ref)
+        if (
+            event is not None
+            and fs_utilities.get_fsftid(event) in cited_ids
+            and citation.handle not in event.get_citation_list()
+        ):
+            event.add_citation(citation.handle)
+            db.commit_event(event, txn)
+
+
+def add_source(
+    db: DbWriteBase,
+    txn: DbTxn,
+    sd_id: str,
+    obj: Person | Family,
+    existing_citation_handles: Iterable[CitationHandle],
+) -> Citation | None:
+    """Create a citation and attach it to its owner and supported events.
+
+    :param db: The destination database.
+    :param txn: The active import transaction.
+    :param sd_id: The FamilySearch source description ID.
+    :param obj: The person or family receiving the citation.
+    :param existing_citation_handles: The owner's current citation handles.
+    :returns: The imported citation, or ``None`` without a source description.
+    """
     # `existing_citation_handles` is passed in by callers
     fs_sd = deserialize.SourceDescription._index.get(sd_id)
     if not fs_sd:
-        return
+        return None
     isrc = IntermediateSource()
     isrc.from_fs(fs_sd, None)
     citation = isrc.to_gramps(db, txn, obj)
+    attach_citation_to_events(db, txn, obj, sd_id, citation)
     return citation
