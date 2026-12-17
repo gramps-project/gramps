@@ -31,6 +31,9 @@ from gramps.gen.lib import (
     Attribute,
 )
 from gramps.gen.errors import HandleError
+from gramps.gen.db import DbTxn
+from gramps.gen.db.base import DbWriteBase
+from gramps.gen.types import PersonHandle
 
 from gramps.gen.fs import utils as fs_utilities
 from gramps.gen.fs.actions import FS_ATTR_CANON
@@ -53,6 +56,7 @@ class FSToGrampsImporter:
 
     fs_TreeImp = None
     active_handle = None
+    import_person_ids: set[str] | None = None
 
     def __init__(self):
         self.noreimport = False
@@ -105,9 +109,12 @@ class FSToGrampsImporter:
                 )
         return Person.UNKNOWN
 
-    def _ensure_imported_person_handle(self, fsid: str):
+    def _ensure_imported_person_handle(self, fsid: str) -> PersonHandle | None:
         """
-        Return a local handle for a FamilySearch person, importing if possible.
+        Resolve a local person, importing only within the selected bulk scope.
+
+        :param fsid: The FamilySearch person ID to resolve.
+        :returns: The local handle, or ``None`` if it cannot be resolved.
         """
         fsid = (fsid or "").strip()
         if not fsid:
@@ -117,7 +124,7 @@ class FSToGrampsImporter:
         if handle:
             try:
                 self.dbstate.db.get_person_from_handle(handle)
-                return handle
+                return PersonHandle(handle)
             except HandleError:
                 fs_utilities.FS_INDEX_PEOPLE.pop(fsid, None)
             except Exception:
@@ -127,12 +134,16 @@ class FSToGrampsImporter:
                     exc_info=True,
                 )
 
+        if self.import_person_ids is not None and fsid not in self.import_person_ids:
+            return None
+
         fs_person = deserialize.Person.index.get(fsid)
         if fs_person is None:
             return None
 
         self.add_person(self.dbstate.db, self.txn, fs_person)
-        return fs_utilities.FS_INDEX_PEOPLE.get(fsid)
+        handle = fs_utilities.FS_INDEX_PEOPLE.get(fsid)
+        return PersonHandle(handle) if handle else None
 
     def _parent_handles_from_refs(self, parent1_ref, parent2_ref):
         """
@@ -283,8 +294,18 @@ class FSToGrampsImporter:
 
     # ---- core import steps ------------------------------------------------
 
-    def add_person(self, db, txn, fs_person):
+    def add_person(
+        self, db: DbWriteBase, txn: DbTxn, fs_person: deserialize.Person
+    ) -> None:
+        """Import a downloaded person within the selected bulk scope.
+
+        :param db: The destination database.
+        :param txn: The active import transaction.
+        :param fs_person: The downloaded FamilySearch person.
+        """
         fsid = fs_person.id
+        if self.import_person_ids is not None and fsid not in self.import_person_ids:
+            return
 
         gr_person = None
         gr_handle = fs_utilities.FS_INDEX_PEOPLE.get(fsid)
