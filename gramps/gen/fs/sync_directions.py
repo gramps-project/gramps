@@ -35,8 +35,9 @@ import requests  # type: ignore
 
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.db import DbTxn
-from gramps.gen.display.place import displayer as place_displayer
+from gramps.gen.db.base import DbReadBase
 from gramps.gen.lib import Attribute, AttributeType, Family, Person
+from gramps.gen.types import EventHandle
 from gramps.gen.utils.db import get_birth_or_fallback
 from gramps.gen.utils.db import get_death_or_fallback
 
@@ -867,7 +868,10 @@ def _load_fs_person_notes(session: Any, fsid: str) -> List[Any]:
 
 
 def _build_person_payload(
-    fsid: str, chosen: List[Dict[str, Any]], change_message: str
+    fsid: str,
+    chosen: List[Dict[str, Any]],
+    change_message: str,
+    db: DbReadBase | None = None,
 ) -> Dict[str, Any]:
     """Build the person update payload from the chosen sync items."""
     message = (change_message or "").strip() or _("Updated from Gramps")
@@ -878,6 +882,12 @@ def _build_person_payload(
 
     for item in chosen:
         kind = item.get("kind")
+        if kind == "fact" and db is not None and item.get("event_handle"):
+            event = db.get_event_from_handle(EventHandle(item["event_handle"]))
+            if event is None:
+                continue
+            place_text = fs_utilities.get_event_place_text(db, event)
+            item = dict(item, gr_val=place_text, gr_place=place_text)
 
         # name updates are built as preferred names
         if kind == "primary_name":
@@ -1180,8 +1190,7 @@ def _event_to_fact(db: Any, event: Any, fact_type_uri: str) -> Optional[Dict[str
     place_text = ""
     if getattr(event, "place", None):
         try:
-            place = db.get_place_from_handle(event.place)
-            place_text = (place_displayer.display(db, place) or "").strip()
+            place_text = fs_utilities.get_event_place_text(db, event).strip()
         except Exception:
             place_text = ""
 

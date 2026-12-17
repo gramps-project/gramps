@@ -29,7 +29,6 @@ from gramps.gen.fs import tree as fs_tree_mod
 from gramps.gen.fs.constants import GEDCOMX_TO_GRAMPS_FACTS
 
 from gramps.gen.lib import EventRoleType, EventType, Person
-from gramps.gen.display.place import displayer as _pd
 from gramps.gen.display.name import displayer as name_displayer
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
@@ -367,11 +366,7 @@ def compare_fact(
     if gr_fact is not None:
         gr_handle = gr_fact.handle
         gr_date = fs_utilities.gramps_date_to_formal(gr_fact.date)
-        if gr_fact.place:
-            place = db.get_place_from_handle(gr_fact.place)
-            gr_place = _pd.display(db, place)
-        else:
-            gr_place = ""
+        gr_place = fs_utilities.get_event_place_text(db, gr_fact)
     else:
         gr_date = ""
         gr_place = ""
@@ -849,11 +844,7 @@ def compare_spouses(db, gr_person: Person, fs_person) -> List[Tuple]:
                 title = str(EventType(event.type))
                 gr_desc = event.description or ""
                 gr_date = fs_utilities.gramps_date_to_formal(event.date)
-                if event.place:
-                    place = db.get_place_from_handle(event.place)
-                    gr_place = _pd.display(db, place)
-                else:
-                    gr_place = ""
+                gr_place = fs_utilities.get_event_place_text(db, event)
                 gr_value = (
                     gr_desc
                     if gr_place == ""
@@ -1238,11 +1229,7 @@ def compare_other_facts(db, person: Person, fs_person) -> List[Tuple]:
         gr_desc = event.description or ""
         gr_date = fs_utilities.gramps_date_to_formal(event.date)
         gr_id = fs_utilities.get_fsftid(event)
-        if event.place:
-            place = db.get_place_from_handle(event.place)
-            gr_place = _pd.display(db, place)
-        else:
-            gr_place = ""
+        gr_place = fs_utilities.get_event_place_text(db, event)
 
         gr_value = (
             gr_desc if gr_place == "" else " @ ".join(filter(None, [gr_desc, gr_place]))
