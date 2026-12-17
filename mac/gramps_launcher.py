@@ -44,7 +44,21 @@ environ["GRAMPSDIR"] = join(bundle_lib, PYVER, "site-packages", "gramps")
 environ["GRAMPSI18N"] = join(bundle_data, "locale")
 environ["GRAMPS_RESOURCES"] = bundle_data
 environ["USERPROFILE"] = environ["HOME"]
-environ["PATH"] = join(bundle_contents, "MacOS") + ":" + environ["PATH"]
+home = environ["HOME"]
+bundle_path = join(bundle_contents, "MacOS")
+homebrew_intel_path = join("/usr", "local", "bin")
+homebrew_arm_path = join("/opt", "homebrew", "bin")
+macports_path = join("/opt", "local", "bin")
+environ["PATH"] = ":".join(
+    (
+        bundle_path,
+        bundle_bin,
+        homebrew_intel_path,
+        homebrew_arm_path,
+        macports_path,
+        environ["PATH"],
+    )
+)
 
 if __name__ == "__main__":
     __file__ = "gramps_launcher.py"
