@@ -88,10 +88,12 @@ def create_place(
     u1 = Url()
     u1.path = f"https://api.familysearch.org/platform/places/description/{fs_place.id}"
     u1.type = UrlType("FamilySearch")
+    u1.set_privacy(True)
 
     u2 = Url()
     u2.path = fs_place.links["place"].href.removesuffix("?flag=fsh")
     u2.type = UrlType("FamilySearch")
+    u2.set_privacy(True)
 
     tmp = Place()
     tmp.add_url(u1)
@@ -310,15 +312,19 @@ def add_place(
             f"https://api.familysearch.org/platform/places/description/{fs_place.id}"
         )
         u1.type = UrlType("FamilySearch")
+        u1.set_privacy(True)
 
         u2 = Url()
         u2.path = fs_desc.links["place"].href.removesuffix("?flag=fsh")
         u2.type = UrlType("FamilySearch")
+        u2.set_privacy(True)
 
-        tmp = Place()
-        tmp.add_url(u1)
-        tmp.add_url(u2)
-        existing._merge_url_list(tmp)
+        for url in (u1, u2):
+            if not any(
+                current.get_path() == url.get_path()
+                for current in existing.get_url_list()
+            ):
+                existing.add_url(url)
 
         if fs_utilities.FS_INDEX_PLACES is not None:
             fs_utilities.FS_INDEX_PLACES[u1.path] = existing.handle

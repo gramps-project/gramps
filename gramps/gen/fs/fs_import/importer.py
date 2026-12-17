@@ -539,6 +539,7 @@ class FSToGrampsImporter:
             attr = Attribute()
             attr.set_type(FS_ATTR_CANON)
             attr.set_value(fs_fam.id)
+            attr.set_privacy(True)
             family.add_attribute(attr)
 
             self.dbstate.db.add_family(family, self.txn)

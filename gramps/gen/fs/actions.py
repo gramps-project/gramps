@@ -81,6 +81,14 @@ def _set_fs_id(person, fsid: str) -> None:
     fsid = (fsid or "").strip()
 
     attrs = person.get_attribute_list() or []
+    private = next(
+        (
+            attr.get_privacy()
+            for attr in attrs
+            if str(attr.get_type()) in (FS_ATTR_CANON, FS_ATTR_OLD, FS_ATTR_HUMAN)
+        ),
+        True,
+    )
     attrs[:] = [
         attr
         for attr in attrs
@@ -91,6 +99,7 @@ def _set_fs_id(person, fsid: str) -> None:
         attr = Attribute()
         attr.set_type(AttributeType(FS_ATTR_CANON))
         attr.set_value(fsid)
+        attr.set_privacy(private)
         attrs.append(attr)
 
     person.set_attribute_list(attrs)

@@ -63,6 +63,7 @@ def link_gramps_fs_id(db: Any, gr_object: Any, fsid: str) -> None:
             attr = Attribute()
         attr.set_type("_FSFTID")
         attr.set_value(fsid)
+        attr.set_privacy(True)
         gr_object.add_attribute(attr)
 
     if isinstance(gr_object, Person):
