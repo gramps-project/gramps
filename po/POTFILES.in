@@ -896,6 +896,10 @@ gramps/plugins/tool/eventnames.py
 gramps/plugins/tool/finddupes.glade
 gramps/plugins/tool/finddupes.py
 gramps/plugins/tool/findloop.py
+gramps/plugins/tool/gwizard_filemerge_citescan.py
+gramps/plugins/tool/gwizard_filemerge_scan.py
+gramps/plugins/tool/gwizard_filemerge_toolutil.py
+gramps/plugins/tool/gwizardmerge.py
 gramps/plugins/tool/mediamanager.py
 gramps/plugins/tool/mergecitations.glade
 gramps/plugins/tool/mergecitations.py
