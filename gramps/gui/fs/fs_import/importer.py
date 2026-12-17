@@ -346,6 +346,7 @@ class FSToGrampsImporter(CoreFSToGrampsImporter):
                 json.dump(res, handle, indent=2)
 
         print(_("Importing…"))
+        self.import_person_ids = set(self.fs_TreeImp._persons)
         self.added_person = False
 
         existing_txn = caller.dbstate.db.transaction
