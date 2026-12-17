@@ -21,6 +21,8 @@ from __future__ import annotations
 
 import logging
 
+from gramps.gen.db.base import DbReadBase
+from gramps.gen.sort import Sort
 from gramps.gen.lib import (
     Person,
     Family,
@@ -42,6 +44,30 @@ from gramps.gen.fs.fs_import.notes import add_note
 from gramps.gen.fs.fs_import.sources import add_source
 
 LOG = logging.getLogger(__name__)
+
+
+def _sort_new_event_refs(db: DbReadBase, obj: Person | Family, first_new: int) -> None:
+    """
+    Sort newly appended events without changing existing reference order.
+
+    :param db: The database containing the referenced events.
+    :param obj: The person or family receiving imported events.
+    :param first_new: The number of references present before this import.
+    :returns: None.
+    """
+    refs = obj.get_event_ref_list()
+    if len(refs) - first_new < 2:
+        return
+    birth_ref = obj.get_birth_ref() if isinstance(obj, Person) else None
+    death_ref = obj.get_death_ref() if isinstance(obj, Person) else None
+    sort = Sort(db)
+    refs[first_new:] = sorted(
+        refs[first_new:], key=lambda ref: sort.by_date_key(ref.ref)
+    )
+    obj.set_event_ref_list(refs)
+    if isinstance(obj, Person):
+        obj.set_birth_ref(birth_ref)
+        obj.set_death_ref(death_ref)
 
 
 class FSToGrampsImporter:
@@ -334,6 +360,7 @@ class FSToGrampsImporter:
         elif self.noreimport:
             return
 
+        first_new_event = len(gr_person.get_event_ref_list())
         for fs_fact in list(getattr(fs_person, "facts", []) or []):
             event = add_event(db, txn, fs_fact, gr_person)
 
@@ -359,6 +386,8 @@ class FSToGrampsImporter:
                 gr_person.set_death_ref(link_ref)
 
             db.commit_person(gr_person, txn)
+
+        _sort_new_event_refs(db, gr_person, first_new_event)
 
         for fs_note in list(getattr(fs_person, "notes", []) or []):
             note = add_note(db, txn, fs_note, gr_person.note_list)
@@ -527,6 +556,7 @@ class FSToGrampsImporter:
                 mother.add_family_handle(family.get_handle())
                 self.dbstate.db.commit_person(mother, self.txn)
 
+        first_new_event = len(family.get_event_ref_list())
         for fs_fact in list(getattr(fs_fam, "facts", []) or []):
             event = add_event(self.dbstate.db, self.txn, fs_fact, family)
             if not any(
@@ -540,6 +570,8 @@ class FSToGrampsImporter:
                 family.add_event_ref(event_ref)
 
         self.dbstate.db.commit_family(family, self.txn)
+
+        _sort_new_event_refs(self.dbstate.db, family, first_new_event)
 
         for fs_note in list(getattr(fs_fam, "notes", []) or []):
             note = add_note(self.dbstate.db, self.txn, fs_note, family.note_list)
