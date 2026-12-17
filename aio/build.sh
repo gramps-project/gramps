@@ -61,6 +61,7 @@ pacman -S --needed --noconfirm \
     mingw-w64-ucrt-x86_64-python-setuptools \
     mingw-w64-ucrt-x86_64-python-wheel \
     mingw-w64-ucrt-x86_64-rust \
+    mingw-w64-ucrt-x86_64-swig \
     mingw-w64-ucrt-x86_64-toolchain \
     perl-XML-Parser \
     subversion \
@@ -79,7 +80,8 @@ source $pythonvenv/bin/activate
 
 ## prerequisites in pip packages
 python -m pip install --upgrade pip
-pip install --upgrade orjson pydot pydotplus pygraphviz requests selenium
+pip install --no-build-isolation pygraphviz
+pip install --upgrade orjson==3.11.7 pydot pydotplus requests selenium
 
 ## download dictionaries
 # enchant 2.8 looks for these in share/hunspell, not share/enchant/hunspell
