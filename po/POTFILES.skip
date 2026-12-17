@@ -772,3 +772,7 @@ gramps/gui/gwizard/test/gwizard_relative_pairing_test.py
 gramps/gui/gwizard/test/gwizard_styling_test.py
 gramps/plugins/tool/check.glade
 gramps/plugins/tool/removespaces.glade
+gramps/plugins/tool/test/__init__.py
+gramps/plugins/tool/test/gwizard_filemerge_scan_test.py
+gramps/plugins/tool/test/gwizard_filemerge_toolutil_test.py
+gramps/plugins/tool/test/gwizardmerge_test.py
