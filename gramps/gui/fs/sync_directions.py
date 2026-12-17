@@ -533,6 +533,7 @@ def _collect_overview_push_items(model: Any) -> List[Dict[str, Any]]:
             items.append(
                 {
                     "kind": "fact",
+                    "event_handle": raw.get_value(row_iter, COL_XGR_ID),
                     "label": label,
                     "fs_id": xfs_id,
                     "gr_date": gr_date,
@@ -1192,7 +1193,7 @@ def sync_to_familysearch(
 
         if chosen_overview:
             payload = fs_sync_core._build_person_payload(
-                fsid, chosen_overview, change_message
+                fsid, chosen_overview, change_message, dbstate.db
             )
             person_payload = (
                 (payload.get("persons") or [])[0] if payload.get("persons") else {}
@@ -1214,7 +1215,7 @@ def sync_to_familysearch(
             if fsid_head and fsid_head != fsid:
                 fsid = fsid_head
                 payload = fs_sync_core._build_person_payload(
-                    fsid, chosen_overview, change_message
+                    fsid, chosen_overview, change_message, dbstate.db
                 )
 
             # use concurrency headers when we have them
