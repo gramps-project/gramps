@@ -755,5 +755,20 @@ gramps/test/test/test_util_test.py
 #   Glade files
 #
 gramps/gui/glade/gramps.glade
+gramps/gui/gwizard/__init__.py
+gramps/gui/gwizard/test/__init__.py
+gramps/gui/gwizard/test/gwizard_compare_detail_test.py
+gramps/gui/gwizard/test/gwizard_compare_performance_test.py
+gramps/gui/gwizard/test/gwizard_data_loss_test.py
+gramps/gui/gwizard/test/gwizard_dialog_test.py
+gramps/gui/gwizard/test/gwizard_diff_order_test.py
+gramps/gui/gwizard/test/gwizard_filemerge_citationscan_images_test.py
+gramps/gui/gwizard/test/gwizard_filemerge_citationscandialog_test.py
+gramps/gui/gwizard/test/gwizard_filemerge_compare_test.py
+gramps/gui/gwizard/test/gwizard_filemerge_recordscandialog_test.py
+gramps/gui/gwizard/test/gwizard_merge_choice_test.py
+gramps/gui/gwizard/test/gwizard_merge_fields_test.py
+gramps/gui/gwizard/test/gwizard_relative_pairing_test.py
+gramps/gui/gwizard/test/gwizard_styling_test.py
 gramps/plugins/tool/check.glade
 gramps/plugins/tool/removespaces.glade
