@@ -1162,6 +1162,7 @@ def sync_to_familysearch(
             dbstate.db,
             model=compare_model,
             dupdoc=True,
+            format_dates=False,
         )
         _debug_dump_compare_model(compare_model)
         overview_items = _collect_overview_push_items(compare_model)
