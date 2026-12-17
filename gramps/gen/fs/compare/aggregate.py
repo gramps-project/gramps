@@ -27,6 +27,7 @@ import time
 from typing import Any, Callable, Optional, Tuple
 
 from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.db.base import DbReadBase
 from gramps.gen.lib import EventType, Person
 
 from gramps.gen.fs import db_familysearch
@@ -41,6 +42,7 @@ from .comparators import (
     compare_parents,
     compare_spouses,
 )
+from .formatters import gramps_event_date
 
 logger = logging.getLogger(__name__)
 
@@ -62,12 +64,20 @@ def _ui_color(semantic: str) -> str:
     return _UI.get((semantic or "").strip(), semantic or "")
 
 
-def _ui_row(row: Any) -> Any:
-    # convert semantic color token in row[0] into a display tint (hex).
+def _ui_row(row: Any, db: DbReadBase | None = None) -> Any:
+    """
+    Format a comparison row for display without changing comparison values.
+
+    :param row: The comparison row or section header.
+    :param db: The database used to display local event dates.
+    :returns: A display row with a color tint and formatted local date.
+    """
     if not row:
         return row
     r = list(row)
     r[0] = _ui_color(r[0])
+    if db is not None and r[8] in ("fact", "spouse_fact"):
+        r[2] = gramps_event_date(db, r[9], r[2])
     return r
 
 
@@ -319,7 +329,7 @@ def compare_fs_to_gramps(
         sec_id = sec_id_opt
 
         for line in children:
-            model.add(_ui_row(line), node=sec_id)
+            model.add(_ui_row(line, db), node=sec_id)
 
     if model and rows:
         sec_color = "white" if not connected else ("red" if FS_Essentials else "green")
