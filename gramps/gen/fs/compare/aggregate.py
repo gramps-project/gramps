@@ -20,7 +20,7 @@
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 import email.utils
 import logging
 import time
@@ -117,6 +117,7 @@ def backfill_last_modified(
     pairs: list[tuple[Any, Person]],
     progress_callback: Callable[[], None] | None = None,
     max_workers: int = 8,
+    wait_callback: Callable[[], None] | None = None,
 ) -> int:
     """
     Concurrently resolve Last-Modified/Etag for FamilySearch persons that
@@ -133,6 +134,8 @@ def backfill_last_modified(
         fs_person already has a Last-Modified are skipped.
     :param progress_callback: optional callable invoked after each
         concurrent resolution completes.
+    :param wait_callback: Optional callback invoked while timestamp reads are
+        pending, without advancing completed-read progress.
     :returns: the number of persons successfully resolved.
     """
     fs_session = getattr(tree, "_fs_session", None)
@@ -158,7 +161,7 @@ def backfill_last_modified(
             )
             for fs_person, gr_person in to_resolve
         }
-        for future in as_completed(futures):
+        for future in fs_utilities.iter_completed(futures, wait_callback):
             fs_person, gr_person = futures[future]
             try:
                 redirects, last_modified, etag = future.result()
@@ -194,12 +197,15 @@ def compare_fs_to_gramps(
     db: Any,
     model: Any = None,
     dupdoc: bool = False,
+    wait_callback: Callable[[], None] | None = None,
     txn: Any = None,
 ):
     """
     stores comparison timestamps/flags on the Person
     via db_familysearch.FSStatusDB (JSON attribute blob).
 
+    :param wait_callback: Optional event callback used while reads are pending.
+        Comparison and database updates remain on the calling thread.
     :param txn: optional shared DbTxn to commit the status update into,
         instead of opening a new one. Pass this when calling in a loop
         over many people, to avoid one commit (and GUI signal) per person.
@@ -331,14 +337,15 @@ def compare_fs_to_gramps(
         add_section(_("Other names"), sec_color, "OtherNamesKey", name_rows)
 
     # parents
-    parent_rows = compare_parents(db, gr_person, fs_person)
+    callbacks = {} if wait_callback is None else {"wait_callback": wait_callback}
+    parent_rows = compare_parents(db, gr_person, fs_person, **callbacks)
     FS_Parents = any(line[0] != "green" for line in parent_rows)
     if model and parent_rows:
         sec_color = "white" if not connected else ("red" if FS_Parents else "green")
         add_section(_("Parents"), sec_color, "ParentsKey", parent_rows)
 
     # families (spouses/children/events)
-    fam_rows = compare_spouses(db, gr_person, fs_person)
+    fam_rows = compare_spouses(db, gr_person, fs_person, **callbacks)
     FS_Family = any(line[0] != "green" for line in fam_rows)
     if model and fam_rows:
         sec_color = "white" if not connected else ("red" if FS_Family else "green")
@@ -360,7 +367,7 @@ def compare_fs_to_gramps(
         or not getattr(fs_person, "_last_modified", 0)
     ):
         path = "/platform/tree/persons/" + fs_person.id
-        r = fs_session.head_url(path)
+        r = fs_utilities.call_with_events(fs_session.head_url, wait_callback, path)
 
         while (
             r is not None
@@ -372,7 +379,7 @@ def compare_fs_to_gramps(
             fs_utilities.link_gramps_fs_id(db, gr_person, fsid)
             fs_person.id = fsid
             path = "/platform/tree/persons/" + fs_person.id
-            r = fs_session.head_url(path)
+            r = fs_utilities.call_with_events(fs_session.head_url, wait_callback, path)
 
         if r is not None and hasattr(r, "headers"):
             if "Last-Modified" in r.headers:
@@ -390,7 +397,12 @@ def compare_fs_to_gramps(
     # optionally query for potential duplicates/documents
     if getattr(fs_person, "id", None) and dupdoc and fs_session is not None:
         path = "/platform/tree/persons/" + fs_person.id + "/matches"
-        r = fs_session.head_url(path, {"Accept": "application/x-gedcomx-atom+json"})
+        r = fs_utilities.call_with_events(
+            fs_session.head_url,
+            wait_callback,
+            path,
+            {"Accept": "application/x-gedcomx-atom+json"},
+        )
         if r and getattr(r, "status_code", 0) == 200:
             FS_Dup = True
         if r and getattr(r, "status_code", 0) != 200:
@@ -400,7 +412,9 @@ def compare_fs_to_gramps(
             "https://www.familysearch.org/service/tree/tree-data/record-matches/"
             + fs_person.id
         )
-        r = fs_session.get_url(path, {"Accept": "application/json"})
+        r = fs_utilities.call_with_events(
+            fs_session.get_url, wait_callback, path, {"Accept": "application/json"}
+        )
         if r and getattr(r, "status_code", 0) == 200:
             try:
                 js = r.json()

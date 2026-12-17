@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import logging
 from urllib.parse import unquote
-from typing import Any, Iterable, List, NamedTuple, Optional, Tuple
+from typing import Any, Callable, Iterable, List, NamedTuple, Optional, Tuple
 
 from gramps.gen.fs.fs_import import deserializer as deserialize
 from gramps.gen.fs import utils as fs_utilities
@@ -68,7 +68,15 @@ class CompareRow(NamedTuple):
     fs_extra: Any = None
 
 
-def _ensure_fs_people(person_ids: set[str]) -> None:
+def _ensure_fs_people(
+    person_ids: set[str], wait_callback: Callable[[], None] | None = None
+) -> None:
+    """
+    Load missing relatives on the calling thread after concurrent reads.
+
+    :param person_ids: The FamilySearch people needed for comparison.
+    :param wait_callback: Optional event callback used while reads are pending.
+    """
     wanted = {pid for pid in (person_ids or set()) if pid}
     if not wanted:
         return
@@ -83,7 +91,10 @@ def _ensure_fs_people(person_ids: set[str]) -> None:
     try:
         helper_tree = fs_tree_mod.Tree()
         helper_tree._getsources = False
-        helper_tree.add_persons(missing)
+        if wait_callback is None:
+            helper_tree.add_persons(missing)
+        else:
+            helper_tree.add_persons(missing, wait_callback=wait_callback)
     except Exception:
         logger.debug(
             "Failed to load related FS people: %s",
@@ -92,15 +103,38 @@ def _ensure_fs_people(person_ids: set[str]) -> None:
         )
 
 
-def _fs_person_opt(fsid: str):
+def _fs_person_opt(
+    fsid: str, wait_callback: Callable[[], None] | None = None
+) -> deserialize.Person | None:
+    """
+    Return a related person, downloading it when necessary.
+
+    :param fsid: The FamilySearch person ID.
+    :param wait_callback: Optional event callback used during the download.
+    :returns: The related person, or ``None`` when unavailable.
+    """
     if not fsid:
         return None
-    _ensure_fs_people({fsid})
+    if wait_callback is None:
+        _ensure_fs_people({fsid})
+    else:
+        _ensure_fs_people({fsid}, wait_callback=wait_callback)
     return deserialize.Person.index.get(fsid)
 
 
-def _fs_person_or_blank(fsid: str):
-    return _fs_person_opt(fsid) or deserialize.Person()
+def _fs_person_or_blank(
+    fsid: str, wait_callback: Callable[[], None] | None = None
+) -> deserialize.Person:
+    """
+    Return a related person or an empty comparison placeholder.
+
+    :param fsid: The FamilySearch person ID.
+    :param wait_callback: Optional event callback used during the download.
+    :returns: The downloaded person or an empty person.
+    """
+    if wait_callback is None:
+        return _fs_person_opt(fsid) or deserialize.Person()
+    return _fs_person_opt(fsid, wait_callback=wait_callback) or deserialize.Person()
 
 
 def _parent_ids_from_fs_person(fs_person) -> set[str]:
@@ -489,7 +523,21 @@ def compare_names(gr_person: Person, fs_person) -> List[Tuple]:
     return res
 
 
-def compare_parents(db, gr_person: Person, fs_person) -> List[Tuple]:
+def compare_parents(
+    db: Any,
+    gr_person: Person,
+    fs_person: Any,
+    wait_callback: Callable[[], None] | None = None,
+) -> list[tuple[Any, ...]]:
+    """
+    Build parent comparisons without blocking during related-person reads.
+
+    :param db: The local family tree.
+    :param gr_person: The local person being compared.
+    :param fs_person: The corresponding FamilySearch person.
+    :param wait_callback: Optional event callback used during downloads.
+    :returns: The comparison rows.
+    """
     # add parent comparisons to result list
     family_handle = gr_person.get_main_parents_family_handle()
     father = None
@@ -513,7 +561,10 @@ def compare_parents(db, gr_person: Person, fs_person) -> List[Tuple]:
 
     parent_ids = _parent_ids_from_fs_person(fs_person)
     if parent_ids:
-        _ensure_fs_people(parent_ids)
+        if wait_callback is None:
+            _ensure_fs_people(parent_ids)
+        else:
+            _ensure_fs_people(parent_ids, wait_callback=wait_callback)
 
         fs_father_id = ""
         fs_father = None
@@ -714,7 +765,22 @@ def compare_spouse_notes(db, gr_person: Person, fs_person) -> List[Tuple]:
     return res
 
 
-def compare_spouses(db, gr_person: Person, fs_person) -> List[Tuple]:
+def compare_spouses(
+    db: Any,
+    gr_person: Person,
+    fs_person: Any,
+    wait_callback: Callable[[], None] | None = None,
+) -> list[tuple[Any, ...]]:
+    """
+    Build family comparisons without blocking during related-person reads.
+
+    :param db: The local family tree.
+    :param gr_person: The local person being compared.
+    :param fs_person: The corresponding FamilySearch person.
+    :param wait_callback: Optional event callback used during downloads.
+    :returns: The comparison rows.
+    """
+    callbacks = {} if wait_callback is None else {"wait_callback": wait_callback}
     # add spouse &family event comparisons to result list
     res: List[Tuple] = []
     fs_spouses = fs_person._spouses.copy()
@@ -796,7 +862,7 @@ def compare_spouses(db, gr_person: Person, fs_person) -> List[Tuple]:
             elif spouse_fsid and not fs_spouse_id:
                 color = "yellow"
 
-            fs_spouse = _fs_person_or_blank(fs_spouse_id)
+            fs_spouse = _fs_person_or_blank(fs_spouse_id, **callbacks)
 
             fs_name = fs_spouse.preferred_name()
             res.append(
@@ -968,7 +1034,7 @@ def compare_spouses(db, gr_person: Person, fs_person) -> List[Tuple]:
                     if fs_child_other_parent_id != fs_spouse_id:
                         color = "orange"
 
-                fs_child = _fs_person_or_blank(fs_child_id)
+                fs_child = _fs_person_or_blank(fs_child_id, **callbacks)
 
                 fs_name = fs_child.preferred_name()
                 res.append(
@@ -1005,7 +1071,7 @@ def compare_spouses(db, gr_person: Person, fs_person) -> List[Tuple]:
                     fs_child_id = _child_id_for_rel(triple)
                     color = "yellow3"
 
-                    fs_child_opt = _fs_person_opt(fs_child_id)
+                    fs_child_opt = _fs_person_opt(fs_child_id, **callbacks)
 
                     # mypy-proof
                     fs_child_for_name = (
@@ -1050,7 +1116,7 @@ def compare_spouses(db, gr_person: Person, fs_person) -> List[Tuple]:
             continue
         fs_spouse_ids.discard(fs_spouse_id)
 
-        fs_spouse_opt = _fs_person_opt(fs_spouse_id)
+        fs_spouse_opt = _fs_person_opt(fs_spouse_id, **callbacks)
 
         # mypy-proof
         fs_spouse_for_name = (
@@ -1084,7 +1150,7 @@ def compare_spouses(db, gr_person: Person, fs_person) -> List[Tuple]:
             ):
                 fs_child_id = _child_id_for_rel(triple)
 
-                fs_child_opt = _fs_person_opt(fs_child_id)
+                fs_child_opt = _fs_person_opt(fs_child_id, **callbacks)
 
                 # mypy-proof
                 fs_child_for_name = (
@@ -1116,7 +1182,7 @@ def compare_spouses(db, gr_person: Person, fs_person) -> List[Tuple]:
 
     color = "yellow3"
     for fs_spouse_id in sorted(fs_spouse_ids):
-        fs_spouse_opt = _fs_person_opt(fs_spouse_id)
+        fs_spouse_opt = _fs_person_opt(fs_spouse_id, **callbacks)
         fs_spouse_for_name = (
             fs_spouse_opt if fs_spouse_opt is not None else deserialize.Person()
         )
@@ -1146,7 +1212,7 @@ def compare_spouses(db, gr_person: Person, fs_person) -> List[Tuple]:
                 _other_parent_id_for_child_rel(fsid, triple) == fs_spouse_id
             ):
                 fs_child_id = _child_id_for_rel(triple)
-                fs_child_opt = _fs_person_opt(fs_child_id)
+                fs_child_opt = _fs_person_opt(fs_child_id, **callbacks)
                 fs_child_for_name = (
                     fs_child_opt if fs_child_opt is not None else deserialize.Person()
                 )
@@ -1176,7 +1242,7 @@ def compare_spouses(db, gr_person: Person, fs_person) -> List[Tuple]:
     for triple in fs_children:
         fs_child_id = _child_id_for_rel(triple)
 
-        fs_child_opt = _fs_person_opt(fs_child_id)
+        fs_child_opt = _fs_person_opt(fs_child_id, **callbacks)
 
         # mypy-proof
         fs_child_for_name = (
