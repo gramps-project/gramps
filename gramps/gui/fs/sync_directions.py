@@ -46,9 +46,13 @@ from gi.repository import Gdk, Gtk
 
 from gramps.gen.const import DATA_DIR, GRAMPS_LOCALE as glocale
 from gramps.gen.db import DbTxn
+from gramps.gen.db.base import DbReadBase
 from gramps.gen.display.name import displayer as name_displayer
+from gramps.gen.display.place import displayer as place_displayer
 from gramps.gen.fs import tree as fs_tree_mod
+from gramps.gen.fs.constants import GRAMPS_TO_GEDCOMX_FACTS
 from gramps.gen.lib import Attribute, AttributeType, Person
+from gramps.gen.types import EventHandle
 from gramps.gui.dialog import WarningDialog
 from gramps.gui.listmodel import COLOR, NOSORT, TOGGLE, ListModel
 
@@ -372,7 +376,14 @@ def _walk(model: Any) -> Iterable[Any]:
     except Exception:
         return
 
-    stack = [current] if current else []
+    stack = []
+    while current:
+        stack.append(current)
+        try:
+            current = raw.iter_next(current)
+        except Exception:
+            current = None
+    stack.reverse()
     while stack:
         current = stack.pop()
         yield current
@@ -468,8 +479,16 @@ def _make_overview_model() -> ListModel:
     return ListModel(treeview, titles, list_mode="tree")
 
 
-def _collect_overview_push_items(model: Any) -> List[Dict[str, Any]]:
-    """Turn the compare model rows into pushable name/fact items."""
+def _collect_overview_push_items(
+    model: Any, db: DbReadBase | None = None
+) -> list[dict[str, Any]]:
+    """
+    Build sync items, keeping native fact values separate from place text.
+
+    :param model: The comparison model containing selected-person differences.
+    :param db: The database used to read the original local event fields.
+    :returns: The name and fact differences available for synchronization.
+    """
     raw = _unwrap_tree_model(model)
     if raw is None:
         return []
@@ -497,10 +516,14 @@ def _collect_overview_push_items(model: Any) -> List[Dict[str, Any]]:
 
         is_name_row = x_type in (
             "primary_name",
-            "name",
             "preferred_name",
             "primary name",
         ) or label_norm in ("name", "preferred name", "primary name")
+
+        if x_type in ("father", "mother", "spouse", "spouse_fact", "child") or (
+            x_type == "name" and not is_name_row
+        ):
+            continue
 
         fact_type = fs_sync_core._fact_type_from_label(label)
         is_fact_row = x_type in ("fact", "event", "events") or bool(fact_type)
@@ -527,6 +550,21 @@ def _collect_overview_push_items(model: Any) -> List[Dict[str, Any]]:
             continue
 
         if is_fact_row:
+            event_fields: dict[str, str] = {}
+            event_handle = raw.get_value(row_iter, COL_XGR_ID)
+            if db is not None and event_handle:
+                event = db.get_event_from_handle(EventHandle(event_handle))
+                if event is None:
+                    continue
+                fact_type = fact_type or GRAMPS_TO_GEDCOMX_FACTS.get(
+                    int(event.type), ""
+                )
+                gr_date = fs_utilities.gramps_date_to_formal(event.date)
+                place = db.get_place_from_handle(event.place) if event.place else None
+                event_fields = {
+                    "gr_description": event.description or "",
+                    "gr_place": place_displayer.display(db, place) if place else "",
+                }
             if not (gr_date.strip() or gr_val.strip()):
                 continue
             if gr_date.strip() == fs_date.strip() and gr_val.strip() == fs_val.strip():
@@ -543,6 +581,7 @@ def _collect_overview_push_items(model: Any) -> List[Dict[str, Any]]:
                     "fs_val": fs_val,
                     "fact_type": fact_type,
                     "create": not bool(xfs_id),
+                    **event_fields,
                 }
             )
 
@@ -1165,7 +1204,7 @@ def sync_to_familysearch(
             format_dates=False,
         )
         _debug_dump_compare_model(compare_model)
-        overview_items = _collect_overview_push_items(compare_model)
+        overview_items = _collect_overview_push_items(compare_model, dbstate.db)
 
         if fs_sync_core._debug_enabled():
             print(f"[FS SYNC] overview_items={overview_items!r}")
