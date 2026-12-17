@@ -24,6 +24,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Callable, Iterable, Set
 import calendar
 import email.utils
+from contextvars import ContextVar
 import logging
 import time
 import re
@@ -48,6 +49,10 @@ LOG = logging.getLogger(__name__)
 _ = glocale.translation.gettext
 
 _fs_session = None
+# Share helper-tree failures within the current import's comparison pass.
+person_download_failures: ContextVar[set[str] | None] = ContextVar(
+    "familysearch_person_download_failures", default=None
+)
 
 
 class Tree(deserialize.Gedcomx):
@@ -59,6 +64,7 @@ class Tree(deserialize.Gedcomx):
         self._getsources = True
         self._sources = dict()
         self._notes = []
+        self.failed_person_ids: set[str] = set()
 
     def _fetch_raw(self, fsid: str):
         """
@@ -74,6 +80,14 @@ class Tree(deserialize.Gedcomx):
             return fsid, None, None
         try:
             data = r.json()
+            payload = data.get("person", data) if isinstance(data, dict) else None
+            people = payload.get("persons") if isinstance(payload, dict) else None
+            if not isinstance(people, list) or not any(
+                isinstance(person, dict) and person.get("id") == fsid
+                for person in people
+            ):
+                LOG.warning("FamilySearch did not return person %s", fsid)
+                data = None
         except Exception as exc:
             LOG.warning("Corrupted response from %s: %s", url, exc)
             data = None
@@ -198,6 +212,10 @@ class Tree(deserialize.Gedcomx):
         to_fetch = [fid for fid in requested_fids if fid not in self._persons]
 
         if to_fetch:
+            self.failed_person_ids.update(to_fetch)
+            failed_ids = person_download_failures.get()
+            if failed_ids is not None:
+                failed_ids.update(to_fetch)
             raw_results: dict[str, tuple] = {}
             max_workers = min(8, len(to_fetch))
             with ThreadPoolExecutor(max_workers=max_workers) as executor:
@@ -239,6 +257,9 @@ class Tree(deserialize.Gedcomx):
                             fs_person._last_modified = calendar.timegm(parsed)
                     except Exception:
                         pass
+                self.failed_person_ids.discard(fid)
+                if failed_ids is not None:
+                    failed_ids.discard(fid)
                 if "Etag" in r.headers:
                     fs_person._etag = r.headers["Etag"]
                 self._persons[fid] = fs_person
