@@ -9,7 +9,7 @@ msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-09-13 00:06+0100\n"
-"PO-Revision-Date: 2026-12-15 22:51+0000\n"
+"PO-Revision-Date: 2026-12-17 11:51+0000\n"
 "Last-Translator: \"Batsaihan P.\" "
 "<batsaihanp@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Mongolian <https://hosted.weblate.org/projects/gramps-project/"
@@ -9758,7 +9758,7 @@ msgstr "Эх сурвалж нэгтгэх"
 #: ../gramps/gen/plug/_gramplet.py:351
 #, python-format
 msgid "Gramplet %s caused an error"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Грамплет %s алдаа үүсгэсэн"
 
 #: ../gramps/gen/plug/_manager.py:63
 msgid "No description was provided"
@@ -10870,7 +10870,7 @@ msgstr "'%s'-ийг нээж чадсангүй"
 #: ../gramps/gen/plug/utils.py:362
 #, python-format
 msgid "Error in reading '%s'"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "'%s'-ийг уншихад алдаа гарсан"
 
 #: ../gramps/gen/plug/utils.py:377
 #, python-format
@@ -11110,11 +11110,11 @@ msgstr ""
 
 #: ../gramps/gen/utils/alive.py:367
 msgid "mother's death"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "эхийн нас баралт"
 
 #: ../gramps/gen/utils/alive.py:372
 msgid "father's death"
-msgstr "Гэр бүлээс эцгийг хасах"
+msgstr "эцгийн нас баралт"
 
 #: ../gramps/gen/utils/alive.py:376
 msgid "person's death"
@@ -12144,11 +12144,11 @@ msgstr ""
 
 #: ../gramps/gui/configure.py:93
 msgid "Father's surname"
-msgstr "Гэр бүлээс эцгийг хасах"
+msgstr "Эцгийн овгийн нэр"
 
 #: ../gramps/gui/configure.py:95
 msgid "Combination of mother's and father's surname"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Эх, эцгийн удам дамжсан нэрийн хослол"
 
 #: ../gramps/gui/configure.py:96
 msgid "Icelandic style"
@@ -12400,7 +12400,7 @@ msgstr ""
 
 #: ../gramps/gui/configure.py:951
 msgid "Colors for Family nodes"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Гэр бүлийн дүрсийн өнгө"
 
 #: ../gramps/gui/configure.py:952
 msgid "Other colors"
@@ -12469,7 +12469,7 @@ msgstr ""
 
 #: ../gramps/gui/configure.py:1045
 msgid "Warnings and Error dialogs"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Анхааруулга ба алдааны цонхнууд"
 
 #: ../gramps/gui/configure.py:1057
 msgid "Suppress warning when adding parents to a child"
@@ -13348,7 +13348,7 @@ msgstr ""
 #: ../gramps/gui/dbloader.py:488 ../gramps/gui/dbloader.py:496
 #: ../gramps/plugins/webreport/download.py:182
 msgid "Cannot open file"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Файлыг нээх боломжгүй"
 
 #: ../gramps/gui/dbloader.py:489
 msgid "The selected file is a directory, not a file.\n"
@@ -13360,7 +13360,7 @@ msgstr ""
 
 #: ../gramps/gui/dbloader.py:508
 msgid "Cannot create file"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Файл үүсгэх боломжгүй"
 
 #: ../gramps/gui/dbloader.py:537
 #, python-format
@@ -13641,7 +13641,7 @@ msgstr ""
 
 #: ../gramps/gui/dbman.py:1022
 msgid "Error restoring backup data"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Нөөц өгөгдлийг сэргээхэд алдаа гарсан"
 
 #: ../gramps/gui/dbman.py:1061
 msgid "Could not create Family Tree"
@@ -13824,12 +13824,12 @@ msgstr ""
 
 #: ../gramps/gui/editors/addmedia.py:160
 msgid "The filename supplied could not be found."
-msgstr "Алдаа: Импорт хийх файл “%s” олдсонгүй."
+msgstr "Заасан нэртэй файл олдсонгүй."
 
 #: ../gramps/gui/editors/addmedia.py:170
 #, python-format
 msgid "Cannot import %s"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "%s-ийг импортлох боломжгүй"
 
 #: ../gramps/gui/editors/addmedia.py:172
 #, python-format
@@ -13841,7 +13841,7 @@ msgstr ""
 #: ../gramps/gui/editors/addmedia.py:236
 #, python-format
 msgid "Cannot display %s"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "%s-ийг харуулах боломжгүй"
 
 #: ../gramps/gui/editors/addmedia.py:238
 msgid ""
@@ -13855,7 +13855,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/displaytabs/addrembedlist.py:63
 msgid "Remove the existing address"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Одоо байгаа хаягийг хасах"
 
 #: ../gramps/gui/editors/displaytabs/addrembedlist.py:64
 msgid "Edit the selected address"
@@ -13885,7 +13885,7 @@ msgstr ""
 #: ../gramps/gui/editors/displaytabs/attrembedlist.py:53
 #: ../gramps/gui/editors/displaytabs/srcattrembedlist.py:53
 msgid "Remove the existing attribute"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Одоо байгаа шинж чанарыг хасах"
 
 #: ../gramps/gui/editors/displaytabs/attrembedlist.py:54
 #: ../gramps/gui/editors/displaytabs/srcattrembedlist.py:54
@@ -14030,7 +14030,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/displaytabs/citationembedlist.py:71
 msgid "Remove the existing citation"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Одоо байгаа сурвалжийн заалтыг хасах"
 
 #: ../gramps/gui/editors/displaytabs/citationembedlist.py:72
 #: ../gramps/plugins/view/citationlistview.py:144
@@ -14073,7 +14073,7 @@ msgstr "Ишлэлийн тоо"
 #: ../gramps/plugins/view/citationtreeview.py:621
 #: ../gramps/plugins/view/citationtreeview.py:645
 msgid "Cannot share this reference"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Энэ лавлагааг хуваалцах боломжгүй"
 
 #: ../gramps/gui/editors/displaytabs/citationembedlist.py:216
 #: ../gramps/plugins/view/citationtreeview.py:655
@@ -14097,7 +14097,7 @@ msgstr "Гэр бүлд хүүхэд нэмэх"
 
 #: ../gramps/gui/editors/displaytabs/eventembedlist.py:65
 msgid "Remove the selected family event"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Сонгосон гэр бүлийн үйл явдлыг хасах"
 
 #: ../gramps/gui/editors/displaytabs/eventembedlist.py:66
 msgid "Edit the selected family event or edit person"
@@ -14142,11 +14142,11 @@ msgstr ""
 #: ../gramps/plugins/drawreport/ancestortree.py:1163
 #: ../gramps/plugins/drawreport/descendtree.py:1857
 msgid "Cannot edit this reference"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Энэ лавлагааг засах боломжгүй"
 
 #: ../gramps/gui/editors/displaytabs/eventembedlist.py:385
 msgid "Cannot change Person"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Хүнийг өөрчлөх боломжгүй"
 
 #: ../gramps/gui/editors/displaytabs/eventembedlist.py:386
 msgid "You cannot change Person events in the Family Editor"
@@ -14164,7 +14164,7 @@ msgstr "Медиагийн тоо"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:90
 msgid "Remove the selected Media record"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Сонгосон медиа бүртгэлийг хасах"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:91
 msgid "Edit the selected Media record"
@@ -14176,11 +14176,11 @@ msgstr "GeneWeb сурвалж файл"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:93
 msgid "Move the selected record Left"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Сонгосон бүртгэлийг зүүн тийш шилжүүлэх"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:94
 msgid "Move the selected record right"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Сонгосон бүртгэлийг баруун тийш шилжүүлэх"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:104
 msgid "_Gallery"
@@ -14227,7 +14227,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/displaytabs/ldsembedlist.py:52
 msgid "Remove the existing LDS ordinance"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Одоо байгаа LDS ёслолыг хасах"
 
 #: ../gramps/gui/editors/displaytabs/ldsembedlist.py:53
 msgid "Edit the selected LDS ordinance"
@@ -14255,7 +14255,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/displaytabs/nameembedlist.py:64
 msgid "Remove the existing name"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Одоогийн нэрийг хасах"
 
 #: ../gramps/gui/editors/displaytabs/nameembedlist.py:65
 msgid "Edit the selected name"
@@ -14314,7 +14314,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/displaytabs/notetab.py:75
 msgid "Remove the existing note"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Одоогийн тэмдэглэлийг хасах"
 
 #: ../gramps/gui/editors/displaytabs/notetab.py:76
 #: ../gramps/plugins/view/noteview.py:97
@@ -14364,7 +14364,7 @@ msgstr "Гэр бүлд хүүхэд нэмэх"
 
 #: ../gramps/gui/editors/displaytabs/personeventembedlist.py:57
 msgid "Remove the selected personal event"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Сонгосон хувийн үйл явдлыг хасах"
 
 #: ../gramps/gui/editors/displaytabs/personeventembedlist.py:58
 msgid "Edit the selected personal event or edit family"
@@ -14380,7 +14380,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/displaytabs/personeventembedlist.py:144
 msgid "Cannot change Family"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Гэр бүлийг өөрчлөх боломжгүй"
 
 #: ../gramps/gui/editors/displaytabs/personeventembedlist.py:145
 msgid "You cannot change Family events in the Person Editor"
@@ -14392,7 +14392,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/displaytabs/personrefembedlist.py:56
 msgid "Remove the existing association"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Одоогийн холбоог хасах"
 
 #: ../gramps/gui/editors/displaytabs/personrefembedlist.py:57
 msgid "Edit the selected association"
@@ -14421,7 +14421,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/displaytabs/placenameembedlist.py:54
 msgid "Remove the existing place name"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Одоогийн байршлын нэрийг хасах"
 
 #: ../gramps/gui/editors/displaytabs/placenameembedlist.py:55
 msgid "Edit the selected place name"
@@ -14461,7 +14461,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/displaytabs/repoembedlist.py:56
 msgid "Remove the existing repository"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Одоогийн сурвалжийн байршлыг хасах"
 
 #: ../gramps/gui/editors/displaytabs/repoembedlist.py:57
 #: ../gramps/plugins/view/repoview.py:139
@@ -14499,7 +14499,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/displaytabs/surnametab.py:69
 msgid "Remove the selected surname"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Сонгосон уламжлалт нэрийг хасах"
 
 #: ../gramps/gui/editors/displaytabs/surnametab.py:70
 msgid "Edit the selected surname"
@@ -14537,7 +14537,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/displaytabs/webembedlist.py:55
 msgid "Remove the existing web address"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Одоогийн вэб хаягийг хасах"
 
 #: ../gramps/gui/editors/displaytabs/webembedlist.py:56
 msgid "Edit the selected web address"
@@ -14592,7 +14592,7 @@ msgstr "Шинэ Зеланд"
 
 #: ../gramps/gui/editors/editattribute.py:153
 msgid "Cannot save attribute"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Шинж чанарыг хадгалах боломжгүй"
 
 #: ../gramps/gui/editors/editattribute.py:154
 msgid "The attribute type cannot be empty"
@@ -14750,7 +14750,7 @@ msgstr "Үйл явдал засах"
 #: ../gramps/gui/editors/editevent.py:285
 #: ../gramps/gui/editors/editevent.py:313
 msgid "Cannot save event"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Үйл явдлыг хадгалах боломжгүй"
 
 #: ../gramps/gui/editors/editevent.py:287
 msgid "No data exists for this event. Please enter data or cancel the edit."
@@ -14955,7 +14955,7 @@ msgstr "Гэр бүл засах"
 
 #: ../gramps/gui/editors/editfamily.py:645
 msgid "Select a person as the mother"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Эхээр хүн сонгох"
 
 #: ../gramps/gui/editors/editfamily.py:646
 msgid "Add a new person as the mother"
@@ -14963,11 +14963,11 @@ msgstr ""
 
 #: ../gramps/gui/editors/editfamily.py:647
 msgid "Remove the person as the mother"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Эхээр сонгосон хүнийг хасах"
 
 #: ../gramps/gui/editors/editfamily.py:660
 msgid "Select a person as the father"
-msgstr "Гэр бүлээс эцгийг хасах"
+msgstr "Эцгээр хүн сонгох"
 
 #: ../gramps/gui/editors/editfamily.py:661
 msgid "Add a new person as the father"
@@ -14975,7 +14975,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/editfamily.py:662
 msgid "Remove the person as the father"
-msgstr "Гэр бүлээс эцгийг хасах"
+msgstr "Эцгээр сонгосон хүнийг хасах"
 
 #: ../gramps/gui/editors/editfamily.py:1000
 #: ../gramps/gui/selectors/selectperson.py:72
@@ -15023,7 +15023,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/editfamily.py:1261
 msgid "Cannot save family"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Гэр бүлийг хадгалах боломжгүй"
 
 #: ../gramps/gui/editors/editfamily.py:1263
 msgid "No data exists for this family. Please enter data or cancel the edit."
@@ -15109,7 +15109,7 @@ msgstr "Медиа объект засах"
 
 #: ../gramps/gui/editors/editmedia.py:325
 msgid "Cannot save media object"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Медиа объектыг хадгалах боломжгүй"
 
 #: ../gramps/gui/editors/editmedia.py:327
 msgid ""
@@ -15257,7 +15257,7 @@ msgstr "Тэмдэглэл засах"
 
 #: ../gramps/gui/editors/editnote.py:348
 msgid "Cannot save note"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Тэмдэглэлийг хадгалах боломжгүй"
 
 #: ../gramps/gui/editors/editnote.py:350
 msgid "No data exists for this note. Please enter data or cancel the edit."
@@ -15319,7 +15319,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/editperson.py:921
 msgid "Cannot save person"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Хүнийг хадгалах боломжгүй"
 
 #: ../gramps/gui/editors/editperson.py:923
 msgid "No data exists for this person. Please enter data or cancel the edit."
@@ -15476,7 +15476,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/editplacename.py:140
 msgid "Cannot save place name"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Байршлын нэрийг хадгалах боломжгүй"
 
 #: ../gramps/gui/editors/editplacename.py:141
 msgid "The place name cannot be empty"
@@ -15549,7 +15549,7 @@ msgstr "Сан хөмрөг засах"
 
 #: ../gramps/gui/editors/editrepository.py:205
 msgid "Cannot save repository"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Сурвалжийн байршлыг хадгалах боломжгүй"
 
 #: ../gramps/gui/editors/editrepository.py:207
 msgid ""
@@ -16345,7 +16345,7 @@ msgstr ""
 
 #: ../gramps/gui/fs/actions.py:937
 msgid "No FamilySearch people found."
-msgstr "Алдаа: Импорт хийх файл “%s” олдсонгүй."
+msgstr "FamilySearch-ээс хүн олдсонгүй."
 
 #: ../gramps/gui/fs/actions.py:961
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1138
@@ -16364,7 +16364,7 @@ msgstr ""
 
 #: ../gramps/gui/fs/actions.py:1038
 msgid "Choose Starting Person"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Эхлэх хүнийг сонгох"
 
 #: ../gramps/gui/fs/actions.py:1039
 msgid "Not now"
@@ -17417,7 +17417,7 @@ msgstr ""
 
 #: ../gramps/gui/fs/sync_directions.py:839
 msgid "Choose FamilySearch updates"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "FamilySearch-ийн шинэчлэлтүүдийг сонгох"
 
 #: ../gramps/gui/fs/sync_directions.py:846
 msgid ""
@@ -18472,7 +18472,7 @@ msgstr ""
 
 #: ../gramps/gui/glade/editfamily.glade:698
 msgid "A unique ID for the family"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Гэр бүлийн давхардалгүй ID"
 
 #: ../gramps/gui/glade/editfamily.glade:713
 #: ../gramps/gui/glade/editname.glade:99 ../gramps/gui/glade/editnote.glade:131
@@ -20114,7 +20114,7 @@ msgstr ""
 
 #: ../gramps/gui/grampsgui.py:635
 msgid "Error parsing arguments"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Аргументыг задлахад алдаа гарсан"
 
 #: ../gramps/gui/grampsgui.py:655
 msgid "Gramps terminated because of no DISPLAY"
@@ -20161,7 +20161,7 @@ msgstr ""
 #: ../gramps/gui/logger/_errorreportassistant.py:374
 #: ../gramps/gui/logger/_errorreportassistant.py:406
 msgid "Error Details"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Алдааны дэлгэрэнгүй"
 
 #: ../gramps/gui/logger/_errorreportassistant.py:381
 msgid ""
@@ -20283,7 +20283,7 @@ msgstr ""
 #: ../gramps/gui/logger/_errorview.py:164
 #: ../gramps/gui/logger/_errorview.py:180
 msgid "Error Detail"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Алдааны дэлгэрэнгүй"
 
 #: ../gramps/gui/makefilter.py:46
 #, python-format
@@ -20322,13 +20322,13 @@ msgstr "Merge_Families"
 
 #: ../gramps/gui/merge/mergefamily.py:71
 msgid "Merge Families"
-msgstr "Гэр бүлийн тоо"
+msgstr "Гэр бүлүүдийг нэгтгэх"
 
 #: ../gramps/gui/merge/mergefamily.py:225
 #: ../gramps/gui/merge/mergeperson.py:385
 #: ../gramps/plugins/lib/libpersonview.py:523
 msgid "Cannot merge people"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Хүмүүсийг нэгтгэх боломжгүй"
 
 #: ../gramps/gui/merge/mergemedia.py:44
 #, fuzzy
