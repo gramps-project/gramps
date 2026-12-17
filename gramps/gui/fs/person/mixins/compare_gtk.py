@@ -32,6 +32,7 @@ from gi.repository import Gtk, Gdk, GdkPixbuf, GLib
 
 from gramps.gen.const import DATA_DIR, GRAMPS_LOCALE as glocale
 from gramps.gen.db import DbTxn
+from gramps.gen.types import EventHandle
 from gramps.gen.utils.file import media_path_full
 from gramps.gui.dialog import OkDialog, QuestionDialog2, WarningDialog
 from gramps.gui.listmodel import ListModel, NOSORT, COLOR, TOGGLE
@@ -49,7 +50,7 @@ from gramps.gen.fs.compare.comparators import (
     compare_parents,
     compare_spouses,
 )
-from gramps.gen.fs.compare.formatters import person_dates_str
+from gramps.gen.fs.compare.formatters import gramps_event_date, person_dates_str
 import gramps.gen.fs.fs_import as fs_import
 from gramps.gui.fs import tags as fs_tags
 from gramps.gen.fs.fs_import import deserializer as deserialize
@@ -544,6 +545,22 @@ class CompareGtkMixin:
                 parts.append(text)
         return "\n".join(parts)
 
+    def _gramps_merge_value_text(self, row: _FSMergeRow) -> str:
+        """
+        Display a merge row using the local event's original date format.
+
+        :param row: The merge row containing the unchanged comparison values.
+        :returns: The formatted local date and value.
+        """
+        date = row.gramps_date
+        if row.kind in ("fact", "spouse_fact"):
+            date = gramps_event_date(
+                self.dbstate.db,
+                EventHandle(row.gr_handle) if row.gr_handle else None,
+                date,
+            )
+        return self._merge_value_text(date, row.gramps_value)
+
     def _merge_row_selectable(self, status: str, kind: str, fs_text: str) -> bool:
         """
         Return whether a compare row can be copied from FamilySearch to Gramps.
@@ -764,7 +781,7 @@ class CompareGtkMixin:
         """
         Append one merge row under a section header.
         """
-        gramps_text = self._merge_value_text(row.gramps_date, row.gramps_value)
+        gramps_text = self._gramps_merge_value_text(row)
         fs_text = self._merge_value_text(row.fs_date, row.fs_value)
         final_text = fs_text if row.selected else gramps_text
         detail = (
@@ -883,7 +900,7 @@ class CompareGtkMixin:
         """
         Return the current result preview text for a merge row.
         """
-        gramps_text = self._merge_value_text(row.gramps_date, row.gramps_value)
+        gramps_text = self._gramps_merge_value_text(row)
         fs_text = self._merge_value_text(row.fs_date, row.fs_value)
         return fs_text if row.selected and fs_text else gramps_text
 
@@ -950,7 +967,7 @@ class CompareGtkMixin:
         box.pack_start(header, False, False, 0)
 
         if side == "gramps":
-            text = self._merge_value_text(row.gramps_date, row.gramps_value)
+            text = self._gramps_merge_value_text(row)
         elif side == "fs":
             text = self._merge_value_text(row.fs_date, row.fs_value)
         else:

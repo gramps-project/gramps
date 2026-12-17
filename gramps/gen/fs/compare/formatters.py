@@ -21,11 +21,35 @@ from __future__ import annotations
 
 from typing import Optional
 
+from gramps.gen.datehandler import displayer as date_displayer
+from gramps.gen.db.base import DbReadBase
+from gramps.gen.errors import HandleError
+from gramps.gen.types import EventHandle
 from gramps.gen.fs import utils as fs_utilities
 from gramps.gen.lib import Date, EventType
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
+
+
+def gramps_event_date(
+    db: DbReadBase, event_handle: EventHandle | None, fallback: str
+) -> str:
+    """
+    Format a local event date without converting its calendar or precision.
+
+    :param db: The database containing the event.
+    :param event_handle: The local event handle, if available.
+    :param fallback: The existing date text if the event cannot be found.
+    :returns: The date formatted with the user's Gramps date preferences.
+    """
+    if not event_handle:
+        return fallback
+    try:
+        event = db.get_event_from_handle(event_handle)
+    except HandleError:
+        return fallback
+    return date_displayer.display(event.date) if event else fallback
 
 
 def person_dates_str(db, gr_person) -> str:
