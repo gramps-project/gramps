@@ -804,6 +804,7 @@ class IntermediateSource:
             attr = SrcAttribute()
             attr.set_type("_FSFTID")
             attr.set_value(self.id)
+            attr.set_privacy(True)
             citation.add_attribute(attr)
             db.add_citation(citation, txn)
 

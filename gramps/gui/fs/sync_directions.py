@@ -1445,6 +1445,17 @@ def sync_to_familysearch(
                         fs_attr = Attribute()
                         fs_attr.set_type(AttributeType("_FSFTID"))
                         fs_attr.set_value(mem_id)
+                        fs_attr.set_privacy(
+                            next(
+                                (
+                                    attr.get_privacy()
+                                    for attr in attrs
+                                    if str(attr.get_type())
+                                    in ("_FSFTID", "_FSTID", "FamilySearch ID")
+                                ),
+                                True,
+                            )
+                        )
                         kept.append(fs_attr)
 
                         media_obj.set_attribute_list(kept)
