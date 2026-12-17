@@ -205,6 +205,7 @@ def compare_fs_to_gramps(
     model: Any = None,
     dupdoc: bool = False,
     txn: Any = None,
+    format_dates: bool = True,
 ):
     """
     stores comparison timestamps/flags on the Person
@@ -213,6 +214,8 @@ def compare_fs_to_gramps(
     :param txn: optional shared DbTxn to commit the status update into,
         instead of opening a new one. Pass this when calling in a loop
         over many people, to avoid one commit (and GUI signal) per person.
+    :param format_dates: Format local dates for display. Set to ``False``
+        when the model is used to construct FamilySearch update payloads.
     """
     db_state = db_familysearch.FSStatusDB(db, gr_person.handle)
     db_state.get()
@@ -329,7 +332,7 @@ def compare_fs_to_gramps(
         sec_id = sec_id_opt
 
         for line in children:
-            model.add(_ui_row(line, db), node=sec_id)
+            model.add(_ui_row(line, db if format_dates else None), node=sec_id)
 
     if model and rows:
         sec_color = "white" if not connected else ("red" if FS_Essentials else "green")
