@@ -587,7 +587,13 @@ class IntermediateSource:
         if len(fs_sd.citations):
             fs_citation_value = next(iter(fs_sd.citations)).value
 
-        if fs_sd.resourceType not in ("FSREADONLY", "LEGACY", "DEFAULT", "IGI"):
+        if fs_sd.resourceType not in (
+            "FSREADONLY",
+            "LEGACY",
+            "DEFAULT",
+            "IGI",
+            "USER_UPLOADED",
+        ):
             LOG.warning(
                 "Unknown FS SourceDescription resourceType: %s", str(fs_sd.resourceType)
             )
