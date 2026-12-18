@@ -685,7 +685,6 @@ gramps/gui/plug/tool.py
 gramps/gui/selectors/selectdnamatch.py
 gramps/gui/selectors/selectdnatest.py
 gramps/gui/selectors/selectcitation.py
-gramps/gui/selectors/selectdnatest.py
 gramps/gui/selectors/selectevent.py
 gramps/gui/selectors/selectfamily.py
 gramps/gui/selectors/selectnote.py
