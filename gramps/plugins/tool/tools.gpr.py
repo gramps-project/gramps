@@ -528,7 +528,7 @@ register(
     toolclass="GWizardMediaFix",
     optionclass="GWizardMediaFixOptions",
     tool_modes=[TOOL_MODE_GUI],
-    help_url=TOOLS_HELP,
+    help_url="https://gramps-project.org/wiki/index.php/Addon:GWizardMediaFix_Tool",
 )
 
 # ------------------------------------------------------------------------
