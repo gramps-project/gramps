@@ -79,15 +79,6 @@
             repo="pymodules"/>
   </pip>
 
-  <pip id="orjson">
-    <branch module="9d/1b/2024d06792d0779f9dbc51531b61c24f76c75b9f4ce05e6f3377a1814cea/orjson-3.11.8.tar.gz"
-            hash="sha256:96163d9cdc5a202703e9ad1b9ae757d5f0ca62f4fa0cc93d1f27b0e180cc404e"
-            version="3.11.8"
-            repo="pymodules" >
-        <patch file="orjson-3.11.8-illegal-features.patch"/>
-    </branch>
-  </pip>
-
   <pip id="chardet">
     <branch module="19/b6/9df434a8eeba2e6628c465a1dfa31034228ef79b26f76f46278f4ef7e49d/chardet-7.4.3.tar.gz"
             version="7.4.3"
@@ -249,7 +240,6 @@
       <dep package="meta-gtk-osx-gtk3"/>
       <dep package="certifi"/>
       <dep package="idna"/>
-      <dep package="orjson"/>
       <dep package='requests'/>
       <dep package="osmgpsmap"/>
       <dep package="goocanvas2"/>
