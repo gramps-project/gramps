@@ -507,6 +507,59 @@ register(
 
 # ------------------------------------------------------------------------
 #
+# GWizard Media Fix
+#
+# ------------------------------------------------------------------------
+
+register(
+    TOOL,
+    id="gwizardmediafix",
+    name=_("GWizard Media Fix"),
+    description=_(
+        "Find missing media files, consolidate media locations, and apply filename standards."
+    ),
+    version="1.0",
+    gramps_target_version=MODULE_VERSION,
+    status=STABLE,
+    fname="gwizardmediafix.py",
+    authors=["Kevin White"],
+    authors_email=["gocaveman@gmail.com"],
+    category=TOOL_DBPROC,
+    toolclass="GWizardMediaFix",
+    optionclass="GWizardMediaFixOptions",
+    tool_modes=[TOOL_MODE_GUI],
+    help_url="https://gramps-project.org/wiki/index.php/Addon:GWizardMediaFix_Tool",
+)
+
+# ------------------------------------------------------------------------
+#
+# GWizard Citation Fix
+#
+# ------------------------------------------------------------------------
+
+register(
+    TOOL,
+    id="gwizardcitationfix",
+    name=_("GWizard Citation Fix"),
+    description=_(
+        "Wizard-style cleanup of repositories, sources, citations and notes "
+        "in the open Family Tree."
+    ),
+    version="1.0.0",
+    gramps_target_version=MODULE_VERSION,
+    status=STABLE,
+    fname="gwizardcitationfix.py",
+    authors=["Kevin White"],
+    authors_email=["gocaveman@gmail.com"],
+    category=TOOL_DBPROC,
+    toolclass="GWizardCitationFix",
+    optionclass="GWizardCitationFixOptions",
+    tool_modes=[TOOL_MODE_GUI],
+    help_url="https://gramps-project.org/wiki/index.php/Addon:GWizardCitationFix_Tool",
+)
+
+# ------------------------------------------------------------------------
+#
 # Find database Loop
 #
 # ------------------------------------------------------------------------
