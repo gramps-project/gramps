@@ -913,7 +913,7 @@ def _build_person_payload(
             names.append(name_obj)
             continue
 
-        # fact updates can carry date, place, or both
+        # Fact values, dates and places are independent GEDCOM X fields.
         if kind == "fact":
             fact_id = str(item.get("fs_id") or "").strip()
             fact_type = ""
@@ -943,14 +943,17 @@ def _build_person_payload(
                 fact["id"] = fact_id
 
             gr_date = str(item.get("gr_date") or "").strip()
-            gr_place = str(item.get("gr_val") or "").strip()
+            gr_place = str(item.get("gr_place", item.get("gr_val")) or "").strip()
+            gr_description = str(item.get("gr_description") or "").strip()
 
             if gr_date:
                 fact["date"] = {"formal": gr_date, "original": gr_date}
             if gr_place:
                 fact["place"] = {"original": gr_place}
+            if gr_description:
+                fact["value"] = gr_description
 
-            if "date" not in fact and "place" not in fact:
+            if not any(key in fact for key in ("date", "place", "value")):
                 continue
 
             facts.append(fact)

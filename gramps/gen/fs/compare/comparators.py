@@ -1261,6 +1261,11 @@ def compare_other_facts(db, person: Person, fs_person) -> List[Tuple]:
                 gr_tag = int(event.type) or event.type
                 if ged_tag != gr_tag:
                     continue
+                if gr_tag == EventType.OCCUPATION and (
+                    _fs_fact_value(fs_fact) != gr_desc
+                    or _fs_fact_place(fs_fact) != gr_place
+                ):
+                    continue
                 if getattr(fs_fact, "date", None):
                     fs_date = str(fs_fact.date)
                 if fs_date != gr_date:
@@ -1277,7 +1282,10 @@ def compare_other_facts(db, person: Person, fs_person) -> List[Tuple]:
             if getattr(fs_fact, "place", None):
                 fs_place = fs_fact.place.original or ""
             fs_desc = getattr(fs_fact, "value", "") or ""
-            if gr_date != fs_date:
+            if gr_date != fs_date or (
+                event.type == EventType.OCCUPATION
+                and (gr_desc != fs_desc or gr_place != fs_place)
+            ):
                 color = "orange"
 
         fs_value = (
