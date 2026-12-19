@@ -114,6 +114,7 @@ def add_event(db, txn, fs_fact, obj):
         a = Attribute()
         a.set_type("_FSFTID")
         a.set_value(fs_fact.id)
+        a.set_privacy(True)
         event.add_attribute(a)
 
     # notes on the event

@@ -1132,6 +1132,16 @@ def _get_or_set_person_fsid(db: Any, txn: Any, gr_person: Person, fsid: str) -> 
     fs_attr = Attribute()
     fs_attr.set_type(AttributeType("_FSFTID"))
     fs_attr.set_value(fsid)
+    fs_attr.set_privacy(
+        next(
+            (
+                attr.get_privacy()
+                for attr in attrs
+                if str(attr.get_type()) in ("_FSFTID", "_FSTID", "FamilySearch ID")
+            ),
+            True,
+        )
+    )
     kept.append(fs_attr)
 
     gr_person.set_attribute_list(kept)
