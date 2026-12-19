@@ -5,13 +5,14 @@
 # mircea s <mircea.salajan@gmail.com>, 2025.
 # Stefan Zaharia <stefanzah2011@gmail.com>, 2025.
 # Ștefan Zaharia <sz475@users.noreply.hosted.weblate.org>, 2026.
+# yo8aiv <yo8aiv@users.noreply.hosted.weblate.org>, 2026.
 msgid ""
 msgstr ""
 "Project-Id-Version: GRAMPS VERSION\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-09-13 00:06+0100\n"
-"PO-Revision-Date: 2026-06-15 20:46+0000\n"
-"Last-Translator: Ștefan Zaharia <sz475@users.noreply.hosted.weblate.org>\n"
+"PO-Revision-Date: 2026-12-14 04:16+0000\n"
+"Last-Translator: yo8aiv <yo8aiv@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Romanian <https://hosted.weblate.org/projects/gramps-project/"
 "gramps/ro/>\n"
 "Language: ro\n"
@@ -20,7 +21,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=n==1 ? 0 : (n==0 || (n%100 > 0 && n%100 < "
 "20)) ? 1 : 2;\n"
-"X-Generator: Weblate 2026.7.dev0\n"
+"X-Generator: Weblate 2027.1.0.dev0\n"
 "Generated-By: pygettext.py 1.4\n"
 
 #: ../data/holidays.xml:3
@@ -357,7 +358,7 @@ msgstr "Persoană"
 
 #: ../data/org.gramps_project.Gramps.xml.in:6
 msgid "Gramps database"
-msgstr "Dată de baze Gramps"
+msgstr "Bază de date Gramps"
 
 #: ../data/org.gramps_project.Gramps.xml.in:10
 msgid "Gramps package"
@@ -369,7 +370,7 @@ msgstr "Bază de date XML Gramps"
 
 #: ../data/org.gramps_project.Gramps.xml.in:22
 msgid "GeneWeb source file"
-msgstr ""
+msgstr "Fisier sursa GeneWeb"
 
 #: ../data/tips.xml:9
 msgid ""
@@ -378,6 +379,10 @@ msgid ""
 "the level of confidence in a date and even choose between seven different "
 "calendars. Try the button next to the date field in the Events Editor."
 msgstr ""
+"<b>Lucrul cu date</b><br/>Un interval de date poate fi specificat folosind "
+"formatul „între 4 ianuarie 2000 și 20 martie 2003”. Puteți indica și nivelul "
+"de încredere într-o dată și chiar alegeți între șapte calendare diferite. "
+"Încercați butonul de lângă câmpul de dată din Editorul de evenimente."
 
 #: ../data/tips.xml:11
 msgid ""
@@ -386,6 +391,11 @@ msgid ""
 "Note that the result can be dependent on context. For example, in the Family "
 "View clicking on a parent or child will bring up the Relationship Editor."
 msgstr ""
+"<b>Editarea obiectelor</b><br/>În majoritatea cazurilor, dublul clic pe un "
+"nume, o sursă, un loc sau o intrare de media va deschide o fereastră care vă "
+"permite să editați obiectul. Rețineți că rezultatul poate depinde de "
+"context. De exemplu, în Vista Familiei, clicul pe un părinte sau un copil va "
+"deschide Editorul de relații."
 
 #: ../data/tips.xml:13
 msgid ""
@@ -394,6 +404,10 @@ msgid ""
 "Actually you can add any type of file like this, useful for scans of "
 "documents and other digital sources."
 msgstr ""
+"<b>Adăugarea de imagini</b><br/>O imagine poate fi adăugată în orice galerie "
+"sau în Media View prin tragere și eliberare dintr-un manager de fișiere sau "
+"dintr-un browser web. De fapt, puteți adăuga orice tip de fișier în acest "
+"mod, util pentru scanări de documente și alte surse digitale."
 
 #: ../data/tips.xml:15
 msgid ""
@@ -401,6 +415,9 @@ msgid ""
 "family can be set by using drag and drop. This order is preserved even when "
 "they do not have birth dates."
 msgstr ""
+"<b>Ordonarea copiilor într-o familie</b><br/>Ordinea nașterii copiilor într-"
+"o familie poate fi stabilită prin tragere și eliberare. Această ordine este "
+"păstrată chiar și atunci când aceștia nu au date de naștere."
 
 #: ../data/tips.xml:17
 msgid ""
@@ -411,6 +428,12 @@ msgid ""
 "you will get to hear some great stories. Don't forget to record the "
 "conversations!"
 msgstr ""
+"<b>Vorbiți cu rudele înainte să fie prea târziu</b><br/>Rudele dumneavoastră "
+"mai în vârstă pot fi sursa dumneavoastră cea mai importantă de informații. "
+"De obicei, știu lucruri despre familie care nu au fost scrise nicăieri. "
+"Poate vă vor povesti detalii despre oameni care într-o zi pot duce la o nouă "
+"direcție de cercetare. Cel puțin, veți avea ocazia să auziți câteva povești "
+"minunate. Nu uitați să înregistrați convorbirile!"
 
 #: ../data/tips.xml:19
 msgid ""
@@ -423,6 +446,16 @@ msgid ""
 "the Filter field on Sidebar, then click Find button. If the Sidebar is not "
 "visible, select View > Sidebar."
 msgstr ""
+"<b>Filtrarea persoanelor</b><br/>În Vederea Persoanelor, puteți „filtra\" "
+"indivizii pe baza multor criterii. Pentru a defini un filtru nou, mergeți la "
+"„Editare > Editor de filtre pentru persoane\". Acolo vă puteți numi filtrul "
+"și puteți adăuga și combina reguli folosind multe reguli presetate. De "
+"exemplu, puteți defini un filtru pentru a găsi toți oamenii adoptați din "
+"arborele genealogic. Persoanele fără o dată de naștere menționată pot, de "
+"asemenea, fi filtrate. Pentru a obține rezultatele, salvați filtrul. Apoi "
+"selectați acest filtru în câmpul Filtru din Panoul lateral și faceți clic pe "
+"butonul Caută. Dacă Panoul lateral nu este vizibil, selectați Vedere > Panou "
+"lateral."
 
 #: ../data/tips.xml:21
 msgid ""
@@ -441,12 +474,21 @@ msgid ""
 "typing. The view will jump to the first Family Name matching the letters you "
 "enter."
 msgstr ""
+"<b>Localizarea persoanelor</b><br/>În Vederea Persoanelor Grupate, fiecare "
+"nume de familie este listat o singură dată. Făcând clic pe săgeata din "
+"stânga unui nume, lista se va expanda pentru a afișa toți indivizii cu acel "
+"nume de familie. Pentru a localiza un anumit Nume de familie dintr-o listă "
+"lungă, selectați un Nume de familie (nu o persoană) și începeți să tastați. "
+"Vederea va sări la primul Nume de familie care se potrivește cu literele "
+"introduse."
 
 #: ../data/tips.xml:25
 msgid ""
 "<b>The Family View</b><br/>The Family View is used to display a typical "
 "family unit as two parents and their children."
 msgstr ""
+"<b>Vizualizarea Familiei</b><br/>Vizualizarea Familiei este folosită pentru "
+"a afișa o unitate familială tipică, formată din doi părinți și copiii lor."
 
 #: ../data/tips.xml:27
 msgid ""

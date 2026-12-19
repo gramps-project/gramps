@@ -9,7 +9,7 @@ msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-09-13 00:06+0100\n"
-"PO-Revision-Date: 2026-12-10 03:11+0000\n"
+"PO-Revision-Date: 2026-12-17 11:51+0000\n"
 "Last-Translator: \"Batsaihan P.\" "
 "<batsaihanp@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Mongolian <https://hosted.weblate.org/projects/gramps-project/"
@@ -19,7 +19,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
-"X-Generator: Weblate 2026.12.2.dev0\n"
+"X-Generator: Weblate 2027.1.0.dev0\n"
 
 #: ../data/holidays.xml:3
 msgid "Bulgaria"
@@ -4550,7 +4550,7 @@ msgstr "Хүний ID:"
 
 #: ../gramps/gen/filters/rules/family/_childhasidof.py:54
 msgid "Families having child with Id containing <text>"
-msgstr "<text> орсон ID дугаартай хүүхэд бүхий гэр бүлүүд"
+msgstr "<text> орсон ID-тай хүүхэдтэй гэр бүлүүд"
 
 #: ../gramps/gen/filters/rules/family/_childhasidof.py:55
 msgid "Matches families where child has a specified Gramps ID"
@@ -4582,7 +4582,7 @@ msgstr "Хувийн гэж тэмдэглэсэн гэр бүлүүдийг ш�
 
 #: ../gramps/gen/filters/rules/family/_fatherhasidof.py:54
 msgid "Families having father with Id containing <text>"
-msgstr "<text> орсон ID дугаартай эцэг бүхий гэр бүлүүд"
+msgstr "<text> орсон ID-тай эцэгтэй гэр бүлүүд"
 
 #: ../gramps/gen/filters/rules/family/_fatherhasidof.py:55
 msgid "Matches families whose father has a specified Gramps ID"
@@ -4763,7 +4763,7 @@ msgstr "Заасан шошготой гэр бүлүүд"
 
 #: ../gramps/gen/filters/rules/family/_hastwins.py:55
 msgid "Families with twins"
-msgstr "Ихэр хүүхэдтэй гэр бүлүүд"
+msgstr "Ихэртэй гэр бүлүүд"
 
 #: ../gramps/gen/filters/rules/family/_hastwins.py:56
 msgid "Matches families with twins"
@@ -4869,7 +4869,7 @@ msgstr ""
 
 #: ../gramps/gen/filters/rules/family/_regexpidof.py:48
 msgid "Families with Id containing <text>"
-msgstr "<text> орсон ID дугаартай гэр бүлүүд"
+msgstr "<text> агуулсан ID-тай гэр бүлүүд"
 
 #: ../gramps/gen/filters/rules/family/_regexpidof.py:50
 msgid "Matches families whose Gramps ID matches the regular expression"
@@ -4935,7 +4935,7 @@ msgstr ""
 
 #: ../gramps/gen/filters/rules/media/_hascitation.py:50
 msgid "Media with the <citation>"
-msgstr "Медиагийн тоо"
+msgstr "<citation> сурвалжийн заалттай медиа"
 
 #: ../gramps/gen/filters/rules/media/_hascitation.py:51
 msgid "Matches media with a citation of a particular value"
@@ -4943,7 +4943,7 @@ msgstr ""
 
 #: ../gramps/gen/filters/rules/media/_hasidof.py:46
 msgid "Media object with <Id>"
-msgstr "Медиагийн тоо"
+msgstr "<Id>-тай медиа объект"
 
 #: ../gramps/gen/filters/rules/media/_hasidof.py:47
 msgid "Matches a media object with a specified Gramps ID"
@@ -5030,7 +5030,7 @@ msgstr ""
 
 #: ../gramps/gen/filters/rules/media/_hassourceof.py:47
 msgid "Media with the <source>"
-msgstr "GeneWeb сурвалж файл"
+msgstr "<source> эх сурвалжтай медиа"
 
 #: ../gramps/gen/filters/rules/media/_hassourceof.py:49
 msgid "Matches media who have a particular source"
@@ -5229,7 +5229,7 @@ msgstr ""
 
 #: ../gramps/gen/filters/rules/person/_familywithincompleteevent.py:51
 msgid "Families with incomplete events"
-msgstr "Гэр бүлийн тоо"
+msgstr "Дутуу үйл явдалтай гэр бүлүүд"
 
 #: ../gramps/gen/filters/rules/person/_familywithincompleteevent.py:53
 msgid "Matches people with missing date or place in an event of the family"
@@ -5371,7 +5371,7 @@ msgstr ""
 
 #: ../gramps/gen/filters/rules/person/_hasgallery.py:43
 msgid "People with <count> media"
-msgstr "Медиагийн тоо"
+msgstr "<count> медиатай хүмүүс"
 
 #: ../gramps/gen/filters/rules/person/_hasgallery.py:44
 msgid "Matches people with a certain number of items in the gallery"
@@ -5562,7 +5562,7 @@ msgstr ""
 #: ../gramps/gen/filters/rules/person/_multiplemarriages.py:53
 #: ../gramps/gen/filters/rules/person/_nevermarried.py:53
 msgid "Family filters"
-msgstr "Гэр бүлийг хасах"
+msgstr "Гэр бүлийн шүүлтүүрүүд"
 
 #: ../gramps/gen/filters/rules/person/_hassoundexname.py:56
 #: ../gramps/plugins/gramplet/soundgen.py:67
@@ -5589,7 +5589,7 @@ msgstr ""
 
 #: ../gramps/gen/filters/rules/person/_hassourceof.py:47
 msgid "People with the <source>"
-msgstr "GeneWeb сурвалж файл"
+msgstr "<source> эх сурвалжтай хүмүүс"
 
 #: ../gramps/gen/filters/rules/person/_hassourceof.py:49
 msgid "Matches people who have a particular source"
@@ -6094,7 +6094,7 @@ msgstr ""
 
 #: ../gramps/gen/filters/rules/place/_hasgallery.py:46
 msgid "Places with <count> media"
-msgstr "Медиагийн тоо"
+msgstr "<count> медиатай байршлууд"
 
 #: ../gramps/gen/filters/rules/place/_hasgallery.py:47
 msgid "Matches places with a certain number of items in the gallery"
@@ -6212,7 +6212,7 @@ msgstr ""
 
 #: ../gramps/gen/filters/rules/place/_hassourceof.py:47
 msgid "Places with the <source>"
-msgstr "GeneWeb сурвалж файл"
+msgstr "<source> эх сурвалжтай байршлууд"
 
 #: ../gramps/gen/filters/rules/place/_hassourceof.py:49
 msgid "Matches places who have a particular source"
@@ -6487,7 +6487,7 @@ msgstr ""
 
 #: ../gramps/gen/filters/rules/source/_allsources.py:45
 msgid "Every source"
-msgstr "GeneWeb сурвалж файл"
+msgstr "Эх сурвалж бүр"
 
 #: ../gramps/gen/filters/rules/source/_allsources.py:46
 msgid "Matches every source in the database"
@@ -6525,7 +6525,7 @@ msgstr ""
 
 #: ../gramps/gen/filters/rules/source/_hasidof.py:46
 msgid "Source with <Id>"
-msgstr "GeneWeb сурвалж файл"
+msgstr "<Id>-тай эх сурвалж"
 
 #: ../gramps/gen/filters/rules/source/_hasidof.py:47
 msgid "Matches a source with a specified Gramps ID"
@@ -7473,7 +7473,7 @@ msgstr ""
 
 #: ../gramps/gen/lib/childref.py:105 ../gramps/gui/editors/editchildref.py:201
 msgid "Child Reference"
-msgstr "Гэр бүлд хүүхэд нэмэх"
+msgstr "Хүүхдийн лавлагаа"
 
 #: ../gramps/gen/lib/childref.py:122 ../gramps/gen/lib/citation.py:112
 #: ../gramps/gen/lib/event.py:181 ../gramps/gen/lib/family.py:163
@@ -7659,7 +7659,7 @@ msgstr "Медиа"
 #: ../gramps/gen/lib/citation.py:141 ../gramps/gen/lib/src.py:131
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:789
 msgid "Source Attributes"
-msgstr "GeneWeb сурвалж файл"
+msgstr "Эх сурвалжийн шинж чанарууд"
 
 #: ../gramps/gen/lib/citation.py:143 ../gramps/gen/lib/event.py:212
 #: ../gramps/gen/lib/family.py:211 ../gramps/gen/lib/media.py:170
@@ -7889,7 +7889,7 @@ msgstr ""
 
 #: ../gramps/gen/lib/date.py:798
 msgid "New year begins"
-msgstr "Шинэ Зеланд"
+msgstr "Шинэ жил эхэлнэ"
 
 #: ../gramps/gen/lib/date.py:2037
 msgctxt "date-quality"
@@ -8902,7 +8902,7 @@ msgstr ""
 
 #: ../gramps/gen/lib/mediaref.py:95 ../gramps/gui/clipboard.py:666
 msgid "Media ref"
-msgstr "Медиагийн тоо"
+msgstr "Медиа лавлагаа"
 
 #: ../gramps/gen/lib/mediaref.py:129 ../gramps/gen/lib/placetype.py:82
 #: ../gramps/plugins/view/geoplaces.py:619
@@ -9121,7 +9121,7 @@ msgstr ""
 
 #: ../gramps/gen/lib/notetype.py:89
 msgid "Source text"
-msgstr "GeneWeb сурвалж файл"
+msgstr "Эх сурвалжийн бичвэр"
 
 #: ../gramps/gen/lib/notetype.py:91 ../gramps/gen/plug/_pluginreg.py:118
 #: ../gramps/gui/logger/_errorview.py:188
@@ -9185,7 +9185,7 @@ msgstr ""
 
 #: ../gramps/gen/lib/notetype.py:108
 msgid "Source Reference Note"
-msgstr "GeneWeb сурвалж файл"
+msgstr "Эх сурвалжийн лавлагааны тэмдэглэл"
 
 #: ../gramps/gen/lib/notetype.py:109
 msgid "Place Note"
@@ -9201,15 +9201,15 @@ msgstr ""
 
 #: ../gramps/gen/lib/notetype.py:112
 msgid "Media Note"
-msgstr "Медиагийн тоо"
+msgstr "Медиагийн тэмдэглэл"
 
 #: ../gramps/gen/lib/notetype.py:113
 msgid "Media Reference Note"
-msgstr "Медиагийн тоо"
+msgstr "Медиа лавлагааны тэмдэглэл"
 
 #: ../gramps/gen/lib/notetype.py:114
 msgid "Child Reference Note"
-msgstr "Гэр бүлд хүүхэд нэмэх"
+msgstr "Хүүхдийн лавлагааны тэмдэглэл"
 
 #: ../gramps/gen/lib/person.py:201 ../gramps/gui/editors/editfamily.py:140
 #: ../gramps/gui/filters/sidebar/_personsidebarfilter.py:161
@@ -9243,7 +9243,7 @@ msgstr ""
 
 #: ../gramps/gen/lib/person.py:230
 msgid "Parent families"
-msgstr "Гэр бүлийн тоо"
+msgstr "Эцэг эхийн гэр бүлүүд"
 
 #: ../gramps/gen/lib/person.py:240 ../gramps/gen/lib/repo.py:113
 #: ../gramps/gui/merge/mergeperson.py:291
@@ -9401,7 +9401,7 @@ msgstr ""
 #: ../gramps/gen/lib/reporef.py:111
 #: ../gramps/gui/editors/displaytabs/repoembedlist.py:68
 msgid "Call Number"
-msgstr "Медиагийн тоо"
+msgstr "Хадгалалтын дугаар"
 
 #: ../gramps/gen/lib/repotype.py:63
 msgid "Library"
@@ -9725,7 +9725,7 @@ msgstr "Гэр бүл нэгтгэх"
 #: ../gramps/gen/merge/mergemediaquery.py:61
 #: ../gramps/gui/merge/mergemedia.py:69
 msgid "Merge Media Objects"
-msgstr "Медиагийн тоо"
+msgstr "Медиа объектуудыг нэгтгэх"
 
 #: ../gramps/gen/merge/mergenotequery.py:69 ../gramps/gui/merge/mergenote.py:67
 msgid "Merge Notes"
@@ -9753,12 +9753,12 @@ msgstr "Сан хөмрөгүүд нэгтгэх"
 
 #: ../gramps/gen/merge/mergesourcequery.py:63
 msgid "Merge Source"
-msgstr "GeneWeb сурвалж файл"
+msgstr "Эх сурвалж нэгтгэх"
 
 #: ../gramps/gen/plug/_gramplet.py:351
 #, python-format
 msgid "Gramplet %s caused an error"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Грамплет %s алдаа үүсгэсэн"
 
 #: ../gramps/gen/plug/_manager.py:63
 msgid "No description was provided"
@@ -9902,7 +9902,7 @@ msgstr ""
 
 #: ../gramps/gen/plug/docbackend/docbackend.py:140
 msgid "Close file first"
-msgstr "GeneWeb сурвалж файл"
+msgstr "Эхлээд файлыг хаах"
 
 #: ../gramps/gen/plug/docbackend/docbackend.py:150
 msgid "No filename given"
@@ -10208,7 +10208,7 @@ msgstr ""
 
 #: ../gramps/gen/plug/docgen/graphdoc.py:324
 msgid "Note to add to the graph"
-msgstr "Гэр бүлд хүүхэд нэмэх"
+msgstr "Зураглалд нэмэх тэмдэглэл"
 
 #: ../gramps/gen/plug/docgen/graphdoc.py:325
 msgid "This text will be added to the graph."
@@ -10268,7 +10268,7 @@ msgstr ""
 
 #: ../gramps/gen/plug/docgen/graphdoc.py:1269
 msgid "Graphviz File"
-msgstr "GeneWeb сурвалж файл"
+msgstr "Graphviz файл"
 
 #: ../gramps/gen/plug/docgen/paperstyle.py:81
 msgctxt "paper size"
@@ -10870,7 +10870,7 @@ msgstr "'%s'-ийг нээж чадсангүй"
 #: ../gramps/gen/plug/utils.py:362
 #, python-format
 msgid "Error in reading '%s'"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "'%s'-ийг уншихад алдаа гарсан"
 
 #: ../gramps/gen/plug/utils.py:377
 #, python-format
@@ -11110,11 +11110,11 @@ msgstr ""
 
 #: ../gramps/gen/utils/alive.py:367
 msgid "mother's death"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "эхийн нас баралт"
 
 #: ../gramps/gen/utils/alive.py:372
 msgid "father's death"
-msgstr "Гэр бүлээс эцгийг хасах"
+msgstr "эцгийн нас баралт"
 
 #: ../gramps/gen/utils/alive.py:376
 msgid "person's death"
@@ -12144,11 +12144,11 @@ msgstr ""
 
 #: ../gramps/gui/configure.py:93
 msgid "Father's surname"
-msgstr "Гэр бүлээс эцгийг хасах"
+msgstr "Эцгийн овгийн нэр"
 
 #: ../gramps/gui/configure.py:95
 msgid "Combination of mother's and father's surname"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Эх, эцгийн удам дамжсан нэрийн хослол"
 
 #: ../gramps/gui/configure.py:96
 msgid "Icelandic style"
@@ -12400,7 +12400,7 @@ msgstr ""
 
 #: ../gramps/gui/configure.py:951
 msgid "Colors for Family nodes"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Гэр бүлийн дүрсийн өнгө"
 
 #: ../gramps/gui/configure.py:952
 msgid "Other colors"
@@ -12469,7 +12469,7 @@ msgstr ""
 
 #: ../gramps/gui/configure.py:1045
 msgid "Warnings and Error dialogs"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Анхааруулга ба алдааны цонхнууд"
 
 #: ../gramps/gui/configure.py:1057
 msgid "Suppress warning when adding parents to a child"
@@ -13348,7 +13348,7 @@ msgstr ""
 #: ../gramps/gui/dbloader.py:488 ../gramps/gui/dbloader.py:496
 #: ../gramps/plugins/webreport/download.py:182
 msgid "Cannot open file"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Файлыг нээх боломжгүй"
 
 #: ../gramps/gui/dbloader.py:489
 msgid "The selected file is a directory, not a file.\n"
@@ -13360,7 +13360,7 @@ msgstr ""
 
 #: ../gramps/gui/dbloader.py:508
 msgid "Cannot create file"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Файл үүсгэх боломжгүй"
 
 #: ../gramps/gui/dbloader.py:537
 #, python-format
@@ -13641,7 +13641,7 @@ msgstr ""
 
 #: ../gramps/gui/dbman.py:1022
 msgid "Error restoring backup data"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Нөөц өгөгдлийг сэргээхэд алдаа гарсан"
 
 #: ../gramps/gui/dbman.py:1061
 msgid "Could not create Family Tree"
@@ -13824,12 +13824,12 @@ msgstr ""
 
 #: ../gramps/gui/editors/addmedia.py:160
 msgid "The filename supplied could not be found."
-msgstr "Алдаа: Импорт хийх файл “%s” олдсонгүй."
+msgstr "Заасан нэртэй файл олдсонгүй."
 
 #: ../gramps/gui/editors/addmedia.py:170
 #, python-format
 msgid "Cannot import %s"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "%s-ийг импортлох боломжгүй"
 
 #: ../gramps/gui/editors/addmedia.py:172
 #, python-format
@@ -13841,7 +13841,7 @@ msgstr ""
 #: ../gramps/gui/editors/addmedia.py:236
 #, python-format
 msgid "Cannot display %s"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "%s-ийг харуулах боломжгүй"
 
 #: ../gramps/gui/editors/addmedia.py:238
 msgid ""
@@ -13855,7 +13855,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/displaytabs/addrembedlist.py:63
 msgid "Remove the existing address"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Одоо байгаа хаягийг хасах"
 
 #: ../gramps/gui/editors/displaytabs/addrembedlist.py:64
 msgid "Edit the selected address"
@@ -13885,7 +13885,7 @@ msgstr ""
 #: ../gramps/gui/editors/displaytabs/attrembedlist.py:53
 #: ../gramps/gui/editors/displaytabs/srcattrembedlist.py:53
 msgid "Remove the existing attribute"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Одоо байгаа шинж чанарыг хасах"
 
 #: ../gramps/gui/editors/displaytabs/attrembedlist.py:54
 #: ../gramps/gui/editors/displaytabs/srcattrembedlist.py:54
@@ -14030,7 +14030,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/displaytabs/citationembedlist.py:71
 msgid "Remove the existing citation"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Одоо байгаа сурвалжийн заалтыг хасах"
 
 #: ../gramps/gui/editors/displaytabs/citationembedlist.py:72
 #: ../gramps/plugins/view/citationlistview.py:144
@@ -14073,7 +14073,7 @@ msgstr "Ишлэлийн тоо"
 #: ../gramps/plugins/view/citationtreeview.py:621
 #: ../gramps/plugins/view/citationtreeview.py:645
 msgid "Cannot share this reference"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Энэ лавлагааг хуваалцах боломжгүй"
 
 #: ../gramps/gui/editors/displaytabs/citationembedlist.py:216
 #: ../gramps/plugins/view/citationtreeview.py:655
@@ -14097,7 +14097,7 @@ msgstr "Гэр бүлд хүүхэд нэмэх"
 
 #: ../gramps/gui/editors/displaytabs/eventembedlist.py:65
 msgid "Remove the selected family event"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Сонгосон гэр бүлийн үйл явдлыг хасах"
 
 #: ../gramps/gui/editors/displaytabs/eventembedlist.py:66
 msgid "Edit the selected family event or edit person"
@@ -14142,11 +14142,11 @@ msgstr ""
 #: ../gramps/plugins/drawreport/ancestortree.py:1163
 #: ../gramps/plugins/drawreport/descendtree.py:1857
 msgid "Cannot edit this reference"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Энэ лавлагааг засах боломжгүй"
 
 #: ../gramps/gui/editors/displaytabs/eventembedlist.py:385
 msgid "Cannot change Person"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Хүнийг өөрчлөх боломжгүй"
 
 #: ../gramps/gui/editors/displaytabs/eventembedlist.py:386
 msgid "You cannot change Person events in the Family Editor"
@@ -14164,7 +14164,7 @@ msgstr "Медиагийн тоо"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:90
 msgid "Remove the selected Media record"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Сонгосон медиа бүртгэлийг хасах"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:91
 msgid "Edit the selected Media record"
@@ -14176,11 +14176,11 @@ msgstr "GeneWeb сурвалж файл"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:93
 msgid "Move the selected record Left"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Сонгосон бүртгэлийг зүүн тийш шилжүүлэх"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:94
 msgid "Move the selected record right"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Сонгосон бүртгэлийг баруун тийш шилжүүлэх"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:104
 msgid "_Gallery"
@@ -14227,7 +14227,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/displaytabs/ldsembedlist.py:52
 msgid "Remove the existing LDS ordinance"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Одоо байгаа LDS ёслолыг хасах"
 
 #: ../gramps/gui/editors/displaytabs/ldsembedlist.py:53
 msgid "Edit the selected LDS ordinance"
@@ -14255,7 +14255,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/displaytabs/nameembedlist.py:64
 msgid "Remove the existing name"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Одоогийн нэрийг хасах"
 
 #: ../gramps/gui/editors/displaytabs/nameembedlist.py:65
 msgid "Edit the selected name"
@@ -14314,7 +14314,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/displaytabs/notetab.py:75
 msgid "Remove the existing note"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Одоогийн тэмдэглэлийг хасах"
 
 #: ../gramps/gui/editors/displaytabs/notetab.py:76
 #: ../gramps/plugins/view/noteview.py:97
@@ -14364,7 +14364,7 @@ msgstr "Гэр бүлд хүүхэд нэмэх"
 
 #: ../gramps/gui/editors/displaytabs/personeventembedlist.py:57
 msgid "Remove the selected personal event"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Сонгосон хувийн үйл явдлыг хасах"
 
 #: ../gramps/gui/editors/displaytabs/personeventembedlist.py:58
 msgid "Edit the selected personal event or edit family"
@@ -14380,7 +14380,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/displaytabs/personeventembedlist.py:144
 msgid "Cannot change Family"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Гэр бүлийг өөрчлөх боломжгүй"
 
 #: ../gramps/gui/editors/displaytabs/personeventembedlist.py:145
 msgid "You cannot change Family events in the Person Editor"
@@ -14392,7 +14392,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/displaytabs/personrefembedlist.py:56
 msgid "Remove the existing association"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Одоогийн холбоог хасах"
 
 #: ../gramps/gui/editors/displaytabs/personrefembedlist.py:57
 msgid "Edit the selected association"
@@ -14421,7 +14421,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/displaytabs/placenameembedlist.py:54
 msgid "Remove the existing place name"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Одоогийн байршлын нэрийг хасах"
 
 #: ../gramps/gui/editors/displaytabs/placenameembedlist.py:55
 msgid "Edit the selected place name"
@@ -14461,7 +14461,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/displaytabs/repoembedlist.py:56
 msgid "Remove the existing repository"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Одоогийн сурвалжийн байршлыг хасах"
 
 #: ../gramps/gui/editors/displaytabs/repoembedlist.py:57
 #: ../gramps/plugins/view/repoview.py:139
@@ -14499,7 +14499,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/displaytabs/surnametab.py:69
 msgid "Remove the selected surname"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Сонгосон уламжлалт нэрийг хасах"
 
 #: ../gramps/gui/editors/displaytabs/surnametab.py:70
 msgid "Edit the selected surname"
@@ -14537,7 +14537,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/displaytabs/webembedlist.py:55
 msgid "Remove the existing web address"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Одоогийн вэб хаягийг хасах"
 
 #: ../gramps/gui/editors/displaytabs/webembedlist.py:56
 msgid "Edit the selected web address"
@@ -14592,7 +14592,7 @@ msgstr "Шинэ Зеланд"
 
 #: ../gramps/gui/editors/editattribute.py:153
 msgid "Cannot save attribute"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Шинж чанарыг хадгалах боломжгүй"
 
 #: ../gramps/gui/editors/editattribute.py:154
 msgid "The attribute type cannot be empty"
@@ -14750,7 +14750,7 @@ msgstr "Үйл явдал засах"
 #: ../gramps/gui/editors/editevent.py:285
 #: ../gramps/gui/editors/editevent.py:313
 msgid "Cannot save event"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Үйл явдлыг хадгалах боломжгүй"
 
 #: ../gramps/gui/editors/editevent.py:287
 msgid "No data exists for this event. Please enter data or cancel the edit."
@@ -14955,7 +14955,7 @@ msgstr "Гэр бүл засах"
 
 #: ../gramps/gui/editors/editfamily.py:645
 msgid "Select a person as the mother"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Эхээр хүн сонгох"
 
 #: ../gramps/gui/editors/editfamily.py:646
 msgid "Add a new person as the mother"
@@ -14963,11 +14963,11 @@ msgstr ""
 
 #: ../gramps/gui/editors/editfamily.py:647
 msgid "Remove the person as the mother"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Эхээр сонгосон хүнийг хасах"
 
 #: ../gramps/gui/editors/editfamily.py:660
 msgid "Select a person as the father"
-msgstr "Гэр бүлээс эцгийг хасах"
+msgstr "Эцгээр хүн сонгох"
 
 #: ../gramps/gui/editors/editfamily.py:661
 msgid "Add a new person as the father"
@@ -14975,7 +14975,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/editfamily.py:662
 msgid "Remove the person as the father"
-msgstr "Гэр бүлээс эцгийг хасах"
+msgstr "Эцгээр сонгосон хүнийг хасах"
 
 #: ../gramps/gui/editors/editfamily.py:1000
 #: ../gramps/gui/selectors/selectperson.py:72
@@ -15023,7 +15023,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/editfamily.py:1261
 msgid "Cannot save family"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Гэр бүлийг хадгалах боломжгүй"
 
 #: ../gramps/gui/editors/editfamily.py:1263
 msgid "No data exists for this family. Please enter data or cancel the edit."
@@ -15109,7 +15109,7 @@ msgstr "Медиа объект засах"
 
 #: ../gramps/gui/editors/editmedia.py:325
 msgid "Cannot save media object"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Медиа объектыг хадгалах боломжгүй"
 
 #: ../gramps/gui/editors/editmedia.py:327
 msgid ""
@@ -15257,7 +15257,7 @@ msgstr "Тэмдэглэл засах"
 
 #: ../gramps/gui/editors/editnote.py:348
 msgid "Cannot save note"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Тэмдэглэлийг хадгалах боломжгүй"
 
 #: ../gramps/gui/editors/editnote.py:350
 msgid "No data exists for this note. Please enter data or cancel the edit."
@@ -15319,7 +15319,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/editperson.py:921
 msgid "Cannot save person"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Хүнийг хадгалах боломжгүй"
 
 #: ../gramps/gui/editors/editperson.py:923
 msgid "No data exists for this person. Please enter data or cancel the edit."
@@ -15476,7 +15476,7 @@ msgstr ""
 
 #: ../gramps/gui/editors/editplacename.py:140
 msgid "Cannot save place name"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Байршлын нэрийг хадгалах боломжгүй"
 
 #: ../gramps/gui/editors/editplacename.py:141
 msgid "The place name cannot be empty"
@@ -15549,7 +15549,7 @@ msgstr "Сан хөмрөг засах"
 
 #: ../gramps/gui/editors/editrepository.py:205
 msgid "Cannot save repository"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Сурвалжийн байршлыг хадгалах боломжгүй"
 
 #: ../gramps/gui/editors/editrepository.py:207
 msgid ""
@@ -16345,7 +16345,7 @@ msgstr ""
 
 #: ../gramps/gui/fs/actions.py:937
 msgid "No FamilySearch people found."
-msgstr "Алдаа: Импорт хийх файл “%s” олдсонгүй."
+msgstr "FamilySearch-ээс хүн олдсонгүй."
 
 #: ../gramps/gui/fs/actions.py:961
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1138
@@ -16364,7 +16364,7 @@ msgstr ""
 
 #: ../gramps/gui/fs/actions.py:1038
 msgid "Choose Starting Person"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Эхлэх хүнийг сонгох"
 
 #: ../gramps/gui/fs/actions.py:1039
 msgid "Not now"
@@ -17417,7 +17417,7 @@ msgstr ""
 
 #: ../gramps/gui/fs/sync_directions.py:839
 msgid "Choose FamilySearch updates"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "FamilySearch-ийн шинэчлэлтүүдийг сонгох"
 
 #: ../gramps/gui/fs/sync_directions.py:846
 msgid ""
@@ -18472,7 +18472,7 @@ msgstr ""
 
 #: ../gramps/gui/glade/editfamily.glade:698
 msgid "A unique ID for the family"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Гэр бүлийн давхардалгүй ID"
 
 #: ../gramps/gui/glade/editfamily.glade:713
 #: ../gramps/gui/glade/editname.glade:99 ../gramps/gui/glade/editnote.glade:131
@@ -20114,7 +20114,7 @@ msgstr ""
 
 #: ../gramps/gui/grampsgui.py:635
 msgid "Error parsing arguments"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Аргументыг задлахад алдаа гарсан"
 
 #: ../gramps/gui/grampsgui.py:655
 msgid "Gramps terminated because of no DISPLAY"
@@ -20161,7 +20161,7 @@ msgstr ""
 #: ../gramps/gui/logger/_errorreportassistant.py:374
 #: ../gramps/gui/logger/_errorreportassistant.py:406
 msgid "Error Details"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Алдааны дэлгэрэнгүй"
 
 #: ../gramps/gui/logger/_errorreportassistant.py:381
 msgid ""
@@ -20283,7 +20283,7 @@ msgstr ""
 #: ../gramps/gui/logger/_errorview.py:164
 #: ../gramps/gui/logger/_errorview.py:180
 msgid "Error Detail"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Алдааны дэлгэрэнгүй"
 
 #: ../gramps/gui/makefilter.py:46
 #, python-format
@@ -20322,13 +20322,13 @@ msgstr "Merge_Families"
 
 #: ../gramps/gui/merge/mergefamily.py:71
 msgid "Merge Families"
-msgstr "Гэр бүлийн тоо"
+msgstr "Гэр бүлүүдийг нэгтгэх"
 
 #: ../gramps/gui/merge/mergefamily.py:225
 #: ../gramps/gui/merge/mergeperson.py:385
 #: ../gramps/plugins/lib/libpersonview.py:523
 msgid "Cannot merge people"
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Хүмүүсийг нэгтгэх боломжгүй"
 
 #: ../gramps/gui/merge/mergemedia.py:44
 #, fuzzy
@@ -26743,11 +26743,11 @@ msgstr "Сонирхсон хүний тоо:"
 
 #: ../gramps/plugins/graph/gvfamilylines.py:563
 msgid "Number of families in database:"
-msgstr ""
+msgstr "Өгөгдлийн сан дахь гэр бүлийн тоо:"
 
 #: ../gramps/plugins/graph/gvfamilylines.py:568
 msgid "Number of families of interest:"
-msgstr "Гэр бүлийн тоо"
+msgstr "Сонирхож буй гэр бүлийн тоо:"
 
 #: ../gramps/plugins/graph/gvfamilylines.py:572
 msgid "Additional people removed:"
@@ -26755,7 +26755,7 @@ msgstr "Нэмэлтээр хассан хүмүүс:"
 
 #: ../gramps/plugins/graph/gvfamilylines.py:576
 msgid "Additional families removed:"
-msgstr "Гэр бүлийн тоо"
+msgstr "Нэмж хассан гэр бүлийн тоо:"
 
 #: ../gramps/plugins/graph/gvfamilylines.py:578
 msgid "Initial list of people of interest:"
@@ -26765,8 +26765,8 @@ msgstr ""
 #, python-brace-format
 msgid "{number_of} child"
 msgid_plural "{number_of} children"
-msgstr[0] "Гэр бүлд хүүхэд нэмэх"
-msgstr[1] "Ишлэлийн тоо"
+msgstr[0] "{number_of} хүүхэд"
+msgstr[1] "{number_of} хүүхэд"
 
 #: ../gramps/plugins/graph/gvfamilylines.py:1158
 #, python-format
@@ -27103,9 +27103,7 @@ msgstr ""
 #: ../gramps/plugins/importer/importvcard.py:86
 #, python-format
 msgid "%s could not be opened\n"
-msgstr ""
-"АЛДАА: %(title)s\n"
-"       %(message)s\n"
+msgstr "%s-ийг нээж чадсангүй\n"
 
 #: ../gramps/plugins/importer/importcsv.py:160
 #: ../gramps/plugins/importer/importgedcom.py:169
@@ -27422,8 +27420,8 @@ msgstr ""
 #, python-brace-format
 msgid "Import Complete: {number_of} second"
 msgid_plural "Import Complete: {number_of} seconds"
-msgstr[0] "Алдаа: Импорт хийх файл “%s” олдсонгүй."
-msgstr[1] "Алдаа: Импорт хийх файл “%s” олдсонгүй."
+msgstr[0] "Импорт дууслаа: {number_of} секунд"
+msgstr[1] "Импорт дууслаа: {number_of} секунд"
 
 #: ../gramps/plugins/importer/importcsv.py:572
 msgid "The following IDs were referenced but not found:\n"
@@ -27476,7 +27474,7 @@ msgstr "%s-ийг импортолж чадсангүй"
 
 #: ../gramps/plugins/importer/importgedcom.py:165
 msgid "Error reading GEDCOM file"
-msgstr "Алдаа: Импорт хийх файл “%s” олдсонгүй."
+msgstr "GEDCOM файлыг уншихад алдаа гарлаа"
 
 #: ../gramps/plugins/importer/importgeneweb.py:101
 msgid "Accomplishment"
@@ -27653,7 +27651,9 @@ msgstr ""
 msgid ""
 "Source reference\n"
 "(out of Settings)"
-msgstr "%s-ээс авсан Gramps тохиргооны утгууд:"
+msgstr ""
+"Эх сурвалжийн лавлагаа\n"
+"(Тохиргооноос гадуур)"
 
 #: ../gramps/plugins/importer/importprogen.glade:181
 msgid ""
@@ -27758,19 +27758,25 @@ msgstr ""
 msgid ""
 "Enable/Disable\n"
 "Person import."
-msgstr "Алдаа: Импорт хийх файл “%s” олдсонгүй."
+msgstr ""
+"Хүн импортлохыг\n"
+"идэвхжүүлэх/идэвхгүй болгох."
 
 #: ../gramps/plugins/importer/importprogen.glade:1196
 msgid ""
 "Enable/Disable\n"
 "Family import."
-msgstr "Алдаа: Импорт хийх файл “%s” олдсонгүй."
+msgstr ""
+"Гэр бүл импортлохыг\n"
+"идэвхжүүлэх/идэвхгүй болгох."
 
 #: ../gramps/plugins/importer/importprogen.glade:1213
 msgid ""
 "Enable/Disable\n"
 "Child import."
-msgstr "Гэр бүлээс хүүхэд хасах"
+msgstr ""
+"Хүүхэд импортлохыг\n"
+"идэвхжүүлэх/идэвхгүй болгох."
 
 #: ../gramps/plugins/importer/importprogen.glade:1281
 msgid ""
@@ -27865,7 +27871,7 @@ msgstr ""
 #: ../gramps/plugins/importer/importprogen.py:136
 #, python-format
 msgid "Import from Pro-Gen (%s)"
-msgstr "Алдаа: Импорт хийх файл “%s” олдсонгүй."
+msgstr "Pro-Gen-ээс импортлох (%s)"
 
 #: ../gramps/plugins/importer/importprogen.py:207
 #: ../gramps/plugins/lib/libprogen.py:565
@@ -27974,7 +27980,7 @@ msgstr ""
 
 #: ../gramps/plugins/importer/importxml.py:360
 msgid "Number of new objects imported:"
-msgstr "Ишлэлийн тоо"
+msgstr "Импортолсон шинэ объектын тоо:"
 
 #: ../gramps/plugins/importer/importxml.py:375
 #, python-format
@@ -28041,7 +28047,7 @@ msgstr ""
 
 #: ../gramps/plugins/importer/importxml.py:1157
 msgid "Import file misses Gramps version"
-msgstr "Алдаа: Импорт хийх файл “%s” олдсонгүй."
+msgstr "Импортын файлд Gramps-ийн хувилбар заагаагүй байна"
 
 #: ../gramps/plugins/importer/importxml.py:1160
 #, python-format
@@ -28066,7 +28072,7 @@ msgstr ""
 
 #: ../gramps/plugins/importer/importxml.py:1181
 msgid "The file will not be imported"
-msgstr "Алдаа: Импорт хийх файл “%s” олдсонгүй."
+msgstr "Файлыг импортлохгүй"
 
 #: ../gramps/plugins/importer/importxml.py:1184
 #, python-format
@@ -28084,7 +28090,7 @@ msgstr ""
 
 #: ../gramps/plugins/importer/importxml.py:1198
 msgid "Old xml file"
-msgstr "Gramps XML датабааз"
+msgstr "Хуучин XML файл"
 
 #: ../gramps/plugins/importer/importxml.py:1356
 #: ../gramps/plugins/importer/importxml.py:2935
@@ -28235,7 +28241,7 @@ msgstr ""
 #: ../gramps/plugins/lib/libgedcom.py:2266
 #, python-format
 msgid "Import from GEDCOM (%s)"
-msgstr "Алдаа: Импорт хийх файл “%s” олдсонгүй."
+msgstr "GEDCOM-оос импортлох (%s)"
 
 #: ../gramps/plugins/lib/libgedcom.py:3117
 #: ../gramps/plugins/lib/libgedcom.py:3630
@@ -28351,7 +28357,7 @@ msgstr ""
 #: ../gramps/plugins/lib/libgedcom.py:5545
 #, python-format
 msgid "FAM (family) Gramps ID %s"
-msgstr "Gramps Ургийн бичиг:"
+msgstr "FAM (гэр бүл) Gramps ID %s"
 
 #: ../gramps/plugins/lib/libgedcom.py:5916
 #: ../gramps/plugins/lib/libgedcom.py:7287
@@ -28362,7 +28368,7 @@ msgstr ""
 #: ../gramps/plugins/lib/libgedcom.py:7342
 #, python-format
 msgid "Could not import %s"
-msgstr "Алдаа: Импорт хийх файл “%s” олдсонгүй."
+msgstr "%s-ийг импортолж чадсангүй"
 
 #: ../gramps/plugins/lib/libgedcom.py:6017
 #: ../gramps/plugins/lib/libgedcom.py:7427
@@ -28407,7 +28413,7 @@ msgstr ""
 #: ../gramps/plugins/lib/libgedcom.py:7043
 #, python-format
 msgid "SOUR (source) Gramps ID %s"
-msgstr "%s-ээс авсан Gramps тохиргооны утгууд:"
+msgstr "SOUR (эх сурвалж) Gramps ID %s"
 
 #: ../gramps/plugins/lib/libgedcom.py:7305
 #, python-format
@@ -28529,7 +28535,7 @@ msgstr ""
 #: ../gramps/plugins/lib/libgedcom.py:8219
 #, python-format
 msgid "NOTE Gramps ID %s"
-msgstr "%s-ээс авсан Gramps тохиргооны утгууд:"
+msgstr "NOTE Gramps ID %s"
 
 #: ../gramps/plugins/lib/libgedcom.py:8274
 msgid "Submission: Submitter"
@@ -30330,7 +30336,7 @@ msgstr ""
 #: ../gramps/plugins/lib/libnarrate.py:987
 #, python-format
 msgid "He was christened%(endnotes)s."
-msgstr "АЛДАА: %(title)s\\n       %(message)s"
+msgstr "Тэрээр загалмайлуулсан%(endnotes)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:990
 #, python-format
@@ -30340,7 +30346,7 @@ msgstr "%(female_name)s ариун ёслолоор нэр өгсөн%(endnotes)
 #: ../gramps/plugins/lib/libnarrate.py:991
 #, python-format
 msgid "She was christened%(endnotes)s."
-msgstr "АЛДАА: %(title)s\\n       %(message)s"
+msgstr "Тэрээр загалмайлуулсан%(endnotes)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:994
 #, python-format
@@ -30350,7 +30356,7 @@ msgstr ""
 #: ../gramps/plugins/lib/libnarrate.py:995
 #, python-format
 msgid "This person was christened%(endnotes)s."
-msgstr "АЛДАА: %(title)s\\n       %(message)s"
+msgstr "Энэ хүн загалмайлуулсан%(endnotes)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:997
 #, python-format
@@ -30380,7 +30386,7 @@ msgstr ""
 #: ../gramps/plugins/lib/libnarrate.py:1015
 #, python-format
 msgid "Child of %(father)s and %(mother)s."
-msgstr "АЛДАА: %(title)s\\n       %(message)s"
+msgstr "%(father)s болон %(mother)s нарын хүүхэд."
 
 #: ../gramps/plugins/lib/libnarrate.py:1019
 #, python-format
@@ -30405,7 +30411,7 @@ msgstr ""
 #: ../gramps/plugins/lib/libnarrate.py:1026
 #, python-format
 msgid "Son of %(father)s and %(mother)s."
-msgstr "АЛДАА: %(title)s\\n       %(message)s"
+msgstr "%(father)s болон %(mother)s нарын хүү."
 
 #: ../gramps/plugins/lib/libnarrate.py:1030
 #, python-format
@@ -30430,7 +30436,7 @@ msgstr ""
 #: ../gramps/plugins/lib/libnarrate.py:1037
 #, python-format
 msgid "Daughter of %(father)s and %(mother)s."
-msgstr "АЛДАА: %(title)s\\n       %(message)s"
+msgstr "%(father)s болон %(mother)s нарын охин."
 
 #: ../gramps/plugins/lib/libnarrate.py:1044
 #, python-format
@@ -30445,17 +30451,17 @@ msgstr ""
 #: ../gramps/plugins/lib/libnarrate.py:1048
 #, python-format
 msgid "This person is the child of %(father)s."
-msgstr "Гэр бүлээс эцгийг хасах"
+msgstr "Энэ хүн %(father)s-ийн хүүхэд."
 
 #: ../gramps/plugins/lib/libnarrate.py:1049
 #, python-format
 msgid "This person was the child of %(father)s."
-msgstr "Гэр бүлээс эцгийг хасах"
+msgstr "Энэ хүн %(father)s-ийн хүүхэд байсан."
 
 #: ../gramps/plugins/lib/libnarrate.py:1051
 #, python-format
 msgid "Child of %(father)s."
-msgstr "Гэр бүлээс эцгийг хасах"
+msgstr "%(father)s-ийн хүүхэд."
 
 #: ../gramps/plugins/lib/libnarrate.py:1055
 #, python-format
@@ -30470,17 +30476,17 @@ msgstr ""
 #: ../gramps/plugins/lib/libnarrate.py:1059
 #, python-format
 msgid "He is the son of %(father)s."
-msgstr "Гэр бүлээс эцгийг хасах"
+msgstr "Тэрээр %(father)s-ийн хүү."
 
 #: ../gramps/plugins/lib/libnarrate.py:1060
 #, python-format
 msgid "He was the son of %(father)s."
-msgstr "Гэр бүлээс эцгийг хасах"
+msgstr "Тэрээр %(father)s-ийн хүү байсан."
 
 #: ../gramps/plugins/lib/libnarrate.py:1062
 #, python-format
 msgid "Son of %(father)s."
-msgstr "Гэр бүлээс эцгийг хасах"
+msgstr "%(father)s-ийн хүү."
 
 #: ../gramps/plugins/lib/libnarrate.py:1066
 #, python-format
@@ -30495,17 +30501,17 @@ msgstr "%(father)s-ийн охин нь %(female_name)s байсан."
 #: ../gramps/plugins/lib/libnarrate.py:1070
 #, python-format
 msgid "She is the daughter of %(father)s."
-msgstr "Гэр бүлээс эцгийг хасах"
+msgstr "Тэрээр %(father)s-ийн охин."
 
 #: ../gramps/plugins/lib/libnarrate.py:1071
 #, python-format
 msgid "She was the daughter of %(father)s."
-msgstr "Гэр бүлээс эцгийг хасах"
+msgstr "Тэрээр %(father)s-ийн охин байсан."
 
 #: ../gramps/plugins/lib/libnarrate.py:1073
 #, python-format
 msgid "Daughter of %(father)s."
-msgstr "Гэр бүлээс эцгийг хасах"
+msgstr "%(father)s-ийн охин."
 
 #: ../gramps/plugins/lib/libnarrate.py:1080
 #, python-format
@@ -30520,17 +30526,17 @@ msgstr ""
 #: ../gramps/plugins/lib/libnarrate.py:1084
 #, python-format
 msgid "This person is the child of %(mother)s."
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Энэ хүн %(mother)s-ийн хүүхэд."
 
 #: ../gramps/plugins/lib/libnarrate.py:1085
 #, python-format
 msgid "This person was the child of %(mother)s."
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Энэ хүн %(mother)s-ийн хүүхэд байсан."
 
 #: ../gramps/plugins/lib/libnarrate.py:1087
 #, python-format
 msgid "Child of %(mother)s."
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "%(mother)s-ийн хүүхэд."
 
 #: ../gramps/plugins/lib/libnarrate.py:1091
 #, python-format
@@ -30545,17 +30551,17 @@ msgstr ""
 #: ../gramps/plugins/lib/libnarrate.py:1095
 #, python-format
 msgid "He is the son of %(mother)s."
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Тэрээр %(mother)s-ийн хүү."
 
 #: ../gramps/plugins/lib/libnarrate.py:1096
 #, python-format
 msgid "He was the son of %(mother)s."
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Тэрээр %(mother)s-ийн хүү байсан."
 
 #: ../gramps/plugins/lib/libnarrate.py:1098
 #, python-format
 msgid "Son of %(mother)s."
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "%(mother)s-ийн хүү."
 
 #: ../gramps/plugins/lib/libnarrate.py:1102
 #, python-format
@@ -30570,17 +30576,17 @@ msgstr "%(female_name)s нь %(mother)s-ийн охин байв."
 #: ../gramps/plugins/lib/libnarrate.py:1106
 #, python-format
 msgid "She is the daughter of %(mother)s."
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Тэрээр %(mother)s-ийн охин."
 
 #: ../gramps/plugins/lib/libnarrate.py:1107
 #, python-format
 msgid "She was the daughter of %(mother)s."
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "Тэрээр %(mother)s-ийн охин байсан."
 
 #: ../gramps/plugins/lib/libnarrate.py:1109
 #, python-format
 msgid "Daughter of %(mother)s."
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "%(mother)s-ийн охин."
 
 #: ../gramps/plugins/lib/libnarrate.py:1121
 #, python-format
@@ -30891,7 +30897,7 @@ msgstr ""
 #: ../gramps/plugins/lib/libnarrate.py:1236
 #, python-format
 msgid "Married %(spouse)s%(endnotes)s."
-msgstr "АЛДАА: %(title)s\\n       %(message)s"
+msgstr "%(spouse)s-тэй гэрлэсэн%(endnotes)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:1240
 #, python-format
@@ -31660,7 +31666,7 @@ msgstr ""
 #: ../gramps/plugins/lib/libnarrate.py:1657
 #, python-format
 msgid "Relationship with %(spouse)s%(endnotes)s."
-msgstr "АЛДАА: %(title)s\\n       %(message)s"
+msgstr "%(spouse)s-тэй хосын харилцаатай%(endnotes)s."
 
 #: ../gramps/plugins/lib/libnarrate.py:1662
 #, python-format
@@ -31979,9 +31985,7 @@ msgstr "Сонгосон газруудийг нэгтгэх"
 
 #: ../gramps/plugins/lib/libplaceview.py:255
 msgid "No map service is available."
-msgstr ""
-"%s\\n"
-"Боломжтой нэрс:"
+msgstr "Газрын зургийн үйлчилгээ байхгүй."
 
 #: ../gramps/plugins/lib/libplaceview.py:256
 msgid "Check your installation."
@@ -32017,7 +32021,7 @@ msgstr ""
 
 #: ../gramps/plugins/lib/libplaceview.py:540
 msgid "Cannot delete place."
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Байршлыг устгах боломжгүй."
 
 #: ../gramps/plugins/lib/libplaceview.py:542
 msgid ""
@@ -32028,7 +32032,7 @@ msgstr ""
 #: ../gramps/plugins/lib/libplaceview.py:565
 #: ../gramps/plugins/lib/libplaceview.py:576
 msgid "Cannot merge places."
-msgstr "Алдаа: '%s' нээгдэхгүй байна"
+msgstr "Байршлуудыг нэгтгэх боломжгүй."
 
 #: ../gramps/plugins/lib/libplaceview.py:567
 msgid ""
@@ -32109,12 +32113,12 @@ msgstr ""
 #: ../gramps/plugins/lib/libprogen.py:441
 #, python-format
 msgid "Field '%(fldname)s' not found"
-msgstr "Алдаа: Импорт хийх файл “%s” олдсонгүй."
+msgstr "'%(fldname)s' талбар олдсонгүй"
 
 #: ../gramps/plugins/lib/libprogen.py:564
 #, python-format
 msgid "Not a (right) DEF file: %(dname)s"
-msgstr "Алдаа: Импорт хийх файл “%s” олдсонгүй."
+msgstr "Зөв DEF файл биш: %(dname)s"
 
 #: ../gramps/plugins/lib/libprogen.py:572
 #: ../gramps/plugins/lib/libprogen.py:795
@@ -32169,7 +32173,7 @@ msgstr ""
 
 #: ../gramps/plugins/lib/libprogen.py:1733
 msgid "Importing families."
-msgstr "Гэр бүлийн тоо"
+msgstr "Гэр бүлүүдийг импортолж байна."
 
 #: ../gramps/plugins/lib/libprogen.py:1855
 msgid "Civil union"
@@ -32291,7 +32295,7 @@ msgstr ""
 #: ../gramps/plugins/lib/librecords.py:655
 #, python-format
 msgid "\"%(callname)s\" (%(firstname)s)"
-msgstr "АЛДАА: %(title)s\\n       %(message)s"
+msgstr "\"%(callname)s\" (%(firstname)s)"
 
 #: ../gramps/plugins/lib/libtreebase.py:777
 msgid "Top Left"
@@ -32465,7 +32469,7 @@ msgstr ""
 
 #: ../gramps/plugins/lib/maps/geography.py:1485
 msgid "Personal map: "
-msgstr "Хүний ID: "
+msgstr "Хувийн газрын зураг: "
 
 #: ../gramps/plugins/lib/maps/geography.py:1494
 msgid "The map"
@@ -32572,9 +32576,7 @@ msgstr ""
 #: ../gramps/plugins/mapservices/eniroswedenmap.py:196
 #: ../gramps/plugins/mapservices/eniroswedenmap.py:204
 msgid "Eniro map not available"
-msgstr ""
-"%s\\n"
-"Боломжтой нэрс:"
+msgstr "Eniro газрын зураг ашиглах боломжгүй"
 
 #: ../gramps/plugins/mapservices/eniroswedenmap.py:197
 msgid "Coordinates needed in Denmark"
@@ -32863,9 +32865,7 @@ msgstr ""
 #: ../gramps/plugins/quickview/filterbyname.py:63
 msgctxt "Filtering_on"
 msgid "incomplete names"
-msgstr ""
-"%s\\n"
-"Боломжтой нэрс:"
+msgstr "дутуу нэрс"
 
 #: ../gramps/plugins/quickview/filterbyname.py:65
 msgctxt "Filtering_on"
@@ -32988,13 +32988,13 @@ msgstr ""
 #, python-brace-format
 msgid "Filter matched {number_of} record."
 msgid_plural "Filter matched {number_of} records."
-msgstr[0] "Ишлэлийн тоо"
-msgstr[1] "Ишлэлийн тоо"
+msgstr[0] "Шүүлтүүрт {number_of} бүртгэл тохирлоо."
+msgstr[1] "Шүүлтүүрт {number_of} бүртгэл тохирлоо."
 
 #: ../gramps/plugins/quickview/lineage.py:52
 #, python-format
 msgid "Father lineage for %s"
-msgstr "Гэр бүлээс эцгийг хасах"
+msgstr "%s-ийн эцгийн талын удам"
 
 #: ../gramps/plugins/quickview/lineage.py:56
 msgid ""
@@ -33019,7 +33019,7 @@ msgstr ""
 #: ../gramps/plugins/quickview/lineage.py:86
 #, python-format
 msgid "Mother lineage for %s"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "%s-ийн эхийн талын удам"
 
 #: ../gramps/plugins/quickview/lineage.py:90
 msgid ""
@@ -33211,9 +33211,7 @@ msgstr ""
 
 #: ../gramps/plugins/quickview/quickview.gpr.py:316
 msgid "Same Given Names"
-msgstr ""
-"%s\\n"
-"Боломжтой нэрс:"
+msgstr "Ижил өөрийн нэрс"
 
 #: ../gramps/plugins/quickview/quickview.gpr.py:317
 #: ../gramps/plugins/quickview/quickview.gpr.py:333
@@ -33273,9 +33271,7 @@ msgstr ""
 
 #: ../gramps/plugins/quickview/samesurnames.py:99
 msgid "People with incomplete given names"
-msgstr ""
-"%s\\n"
-"Боломжтой нэрс:"
+msgstr "Өөрийн нэр нь дутуу хүмүүс"
 
 #: ../gramps/plugins/quickview/samesurnames.py:100
 msgid "Matches people with firstname missing"

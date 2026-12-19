@@ -171,6 +171,7 @@ MISSING_LIBS = [
     "lib/girepository-1.0",
     "share/enchant",
     "share/glib-2.0/schemas",
+    "share/hunspell",
     "share/xml/iso-codes",
     "etc/gtk-3.0",
     "etc/ssl/certs",
