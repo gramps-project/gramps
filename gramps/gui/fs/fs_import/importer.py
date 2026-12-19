@@ -19,7 +19,7 @@
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 import json
 import logging
 import time
@@ -120,7 +120,9 @@ class FSToGrampsImporter(CoreFSToGrampsImporter):
         print(_("Downloading person…"))
         if self.FS_ID:
             self.fs_TreeImp.add_persons(
-                [self.FS_ID], progress_callback=_pump_gtk_events
+                [self.FS_ID],
+                progress_callback=_pump_gtk_events,
+                wait_callback=_pump_gtk_events,
             )
         else:
             if signals_disabled:
@@ -160,7 +162,11 @@ class FSToGrampsImporter(CoreFSToGrampsImporter):
                 % {"gen": i + 1, "total": self.asc}
             )
             todo = (
-                self.fs_TreeImp.add_parents(set(todo), progress_callback=progress.step)
+                self.fs_TreeImp.add_parents(
+                    set(todo),
+                    progress_callback=progress.step,
+                    wait_callback=_pump_gtk_events,
+                )
                 - done
             )
 
@@ -186,7 +192,11 @@ class FSToGrampsImporter(CoreFSToGrampsImporter):
                 % {"gen": i + 1, "total": self.desc}
             )
             todo = (
-                self.fs_TreeImp.add_children(set(todo), progress_callback=progress.step)
+                self.fs_TreeImp.add_children(
+                    set(todo),
+                    progress_callback=progress.step,
+                    wait_callback=_pump_gtk_events,
+                )
                 - done
             )
 
@@ -203,7 +213,11 @@ class FSToGrampsImporter(CoreFSToGrampsImporter):
                 )
                 % len(todo)
             )
-            self.fs_TreeImp.add_spouses(set(todo), progress_callback=progress.step)
+            self.fs_TreeImp.add_spouses(
+                set(todo),
+                progress_callback=progress.step,
+                wait_callback=_pump_gtk_events,
+            )
 
         if self.include_notes or self.include_sources:
             progress.set_pass(
@@ -259,7 +273,9 @@ class FSToGrampsImporter(CoreFSToGrampsImporter):
                     futures = {
                         executor.submit(_fetch_raw, url): url for url in all_urls
                     }
-                    for future in as_completed(futures):
+                    for future in fs_utilities.iter_completed(
+                        futures, _pump_gtk_events
+                    ):
                         url = futures[future]
                         try:
                             raw_payloads[url] = future.result()
@@ -390,7 +406,10 @@ class FSToGrampsImporter(CoreFSToGrampsImporter):
         )
         backfill_start = time.monotonic()
         backfilled = backfill_last_modified(
-            caller.dbstate.db, compare_pairs, progress_callback=progress.step
+            caller.dbstate.db,
+            compare_pairs,
+            progress_callback=progress.step,
+            wait_callback=_pump_gtk_events,
         )
         print(
             ngettext(
@@ -432,6 +451,7 @@ class FSToGrampsImporter(CoreFSToGrampsImporter):
                             caller.dbstate.db,
                             None,
                             txn=compare_txn,
+                            wait_callback=_pump_gtk_events,
                         )
                         compared += 1
                     except Exception:

@@ -38,6 +38,7 @@ from gramps.gen.fs.fs_import.deserializer import (
 )
 
 from .constants import MAX_PERSONS
+from .utils import iter_completed
 
 LOG = logging.getLogger(__name__)
 
@@ -104,6 +105,7 @@ class Tree(deserialize.Gedcomx):
         self,
         fids: Iterable[str],
         progress_callback: Callable[[], None] | None = None,
+        wait_callback: Callable[[], None] | None = None,
     ) -> None:
         """
         Add multiple FamilySearch persons, fetching HTTP responses concurrently
@@ -113,6 +115,8 @@ class Tree(deserialize.Gedcomx):
             concurrent fetch completes, so a caller (e.g. the GUI layer) can
             report progress and keep the interface responsive during what
             may be a long-running batch of network requests.
+        :param wait_callback: Optional callback invoked while downloads are
+            pending, without advancing completed-download progress.
         """
         requested_fids = list(fids)
         to_fetch = [fid for fid in requested_fids if fid not in self._persons]
@@ -124,7 +128,12 @@ class Tree(deserialize.Gedcomx):
                 futures = {
                     executor.submit(self._fetch_raw, fid): fid for fid in to_fetch
                 }
-                for future in as_completed(futures):
+                completed = (
+                    iter_completed(futures, wait_callback)
+                    if wait_callback is not None
+                    else as_completed(futures)
+                )
+                for future in completed:
                     try:
                         fsid, r, data = future.result()
                         if r is not None and data is not None:
@@ -139,6 +148,8 @@ class Tree(deserialize.Gedcomx):
                         progress_callback()
 
             for fid in to_fetch:
+                if wait_callback is not None:
+                    wait_callback()
                 if fid not in raw_results:
                     continue
                 r, data = raw_results[fid]
@@ -166,6 +177,7 @@ class Tree(deserialize.Gedcomx):
         self,
         fids: Set[str],
         progress_callback: Callable[[], None] | None = None,
+        wait_callback: Callable[[], None] | None = None,
     ) -> Set[str]:
         rels: Set[str] = set()
         for fid in fids & set(self._persons.keys()):
@@ -182,13 +194,15 @@ class Tree(deserialize.Gedcomx):
                     rels.add(cp.parent2.resourceId)
 
         rels.difference_update(fids)
-        self.add_persons(rels, progress_callback=progress_callback)
+        callbacks = {} if wait_callback is None else {"wait_callback": wait_callback}
+        self.add_persons(rels, progress_callback=progress_callback, **callbacks)
         return set(filter(None, rels))
 
     def add_spouses(
         self,
         fids: Set[str],
         progress_callback: Callable[[], None] | None = None,
+        wait_callback: Callable[[], None] | None = None,
     ) -> Set[str]:
         rels: Set[str] = set()
         for fid in fids & set(self._persons.keys()):
@@ -207,13 +221,15 @@ class Tree(deserialize.Gedcomx):
                     rels.add(family.parent2.resourceId)
 
         rels.difference_update(fids)
-        self.add_persons(rels, progress_callback=progress_callback)
+        callbacks = {} if wait_callback is None else {"wait_callback": wait_callback}
+        self.add_persons(rels, progress_callback=progress_callback, **callbacks)
         return set(filter(None, rels))
 
     def add_children(
         self,
         fids: Set[str],
         progress_callback: Callable[[], None] | None = None,
+        wait_callback: Callable[[], None] | None = None,
     ) -> Set[str]:
         rels: Set[str] = set()
         for fid in fids & set(self._persons.keys()):
@@ -238,7 +254,8 @@ class Tree(deserialize.Gedcomx):
                         rels.add(child.resourceId)
 
         rels.difference_update(fids)
-        self.add_persons(rels, progress_callback=progress_callback)
+        callbacks = {} if wait_callback is None else {"wait_callback": wait_callback}
+        self.add_persons(rels, progress_callback=progress_callback, **callbacks)
         return set(filter(None, rels))
 
 
