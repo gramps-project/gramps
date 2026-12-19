@@ -417,6 +417,8 @@ class FSToGrampsImporter(CoreFSToGrampsImporter):
         compared = 0
         failed = 0
         caller.dbstate.db.disable_signals()
+        comparison_failures: set[str] = set()
+        failure_token = tree.person_download_failures.set(comparison_failures)
         try:
             with DbTxn(
                 "FamilySearch: refresh comparison status", caller.dbstate.db
@@ -453,9 +455,32 @@ class FSToGrampsImporter(CoreFSToGrampsImporter):
                             _("  …comparison status: %(done)d/%(total)d")
                             % {"done": done, "total": len(compare_pairs)}
                         )
+            failed_persons: set[str] = (
+                getattr(self.fs_TreeImp, "failed_person_ids", set())
+                | comparison_failures
+            )
+            self.failed_person_ids = failed_persons
+            if failed_persons:
+                WarningDialog(
+                    _("FamilySearch import incomplete"),
+                    ngettext(
+                        "%(count)d person could not be downloaded during import or comparison.",
+                        "%(count)d people could not be downloaded during import or comparison.",
+                        len(failed_persons),
+                    )
+                    % {"count": len(failed_persons)}
+                    + "\n\n"
+                    + _(
+                        "Available data was imported. Some people or comparison details "
+                        "may be missing. Try the import again."
+                    ),
+                    parent=caller.uistate.window,
+                )
+
         except Exception:
             LOG.warning("Comparison refresh loop aborted early", exc_info=True)
         finally:
+            tree.person_download_failures.reset(failure_token)
             caller.dbstate.db.enable_signals()
 
         print(
