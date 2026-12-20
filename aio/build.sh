@@ -101,7 +101,7 @@ source $pythonvenv/bin/activate
 ## prerequisites in pip packages
 python -m pip install --upgrade pip
 pip install --no-build-isolation pygraphviz
-pip install --upgrade orjson==3.11.7 pydot pydotplus requests selenium
+pip install --upgrade pydot pydotplus requests selenium
 
 ## download dictionaries
 # enchant 2.8 looks for these in share/hunspell, not share/enchant/hunspell

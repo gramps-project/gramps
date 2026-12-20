@@ -218,17 +218,6 @@ if not sys.version_info >= MIN_PYTHON_VERSION:
     )
     sys.exit(1)
 
-try:
-    import orjson
-except ImportError:
-    logging.warning(
-        _(
-            "The orjson package is needed to start Gramps.\n\n"
-            "Gramps will terminate now."
-        )
-    )
-    sys.exit(1)
-
 # -------------------------------------------------------------------------
 #
 # Gramps libraries
@@ -322,17 +311,6 @@ def show_settings():
         pangocairo_str = PangoCairo._version
     except ImportError:
         pangocairo_str = _("not found")
-
-    try:
-        import orjson
-
-        try:
-            orjson_str = orjson.__version__
-        except:  # any failure to 'get' the version
-            orjson_str = "unknown version"
-
-    except ImportError:
-        orjson_str = "not found"
 
     try:
         from gi import Repository
@@ -557,7 +535,6 @@ def show_settings():
     print(" pycairo   : %s" % pycairover_str)
     print(" Pango     : %s" % pangover_str)
     print(" PangoCairo: %s" % pangocairo_str)
-    print(" orjson    : %s" % orjson_str)
     print("")
     print("Recommended:")
     print("------------")
