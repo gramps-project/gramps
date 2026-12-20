@@ -24,11 +24,22 @@
 !define APPNAMEANDVERSION "${APPNAME} ${APPVERSION}"
 !define APP_PUBLISHER "The Gramps project"
 !define APP_WEB_SITE "https://gramps-project.org"
+; created a sanitized OutFile by replacing any characters which are not valid in a filename with "_"
+!define OUTFILE "GrampsAIO-${APPVERSION}-${APPBUILD}_win64.exe"
+!searchreplace OUTFILE ${OutFile} "<" "_"
+!searchreplace OUTFILE ${OutFile} ">" "_"
+!searchreplace OUTFILE ${OutFile} ":" "_"
+!searchreplace OUTFILE ${OutFile} "$\"" "_"
+!searchreplace OUTFILE ${OutFile} "/" "_"
+!searchreplace OUTFILE ${OutFile} "\" "_"
+!searchreplace OUTFILE ${OutFile} "|" "_"
+!searchreplace OUTFILE ${OutFile} "?" "_"
+!searchreplace OUTFILE ${OutFile} "*" "_"
 BrandingText "Version ${APPVERSION}-${APPBUILD}"
 
 ; Main Install settings
 Name "${APPNAME}-${APPVERSION}-${APPBUILD}"
-OutFile "GrampsAIO-${APPVERSION}-${APPBUILD}_win64.exe"
+OutFile ${OUTFILE}
 
 CRCCheck on
 SetCompressor /SOLID /FINAL LZMA
@@ -126,7 +137,7 @@ XPStyle on
 ;--------- Reserve Files ------------------------------------------------------
 !insertmacro MUI_RESERVEFILE_LANGDLL
 ;ReserveFile "${NSISDIR}\Plugins\x86-ansi\*.dll"
-ReserveFile "${NSISDIR}\Plugins\unicode\*.dll"
+ReserveFile "${NSISDIR}\Plugins\amd64-unicode\*.dll"
 
 ShowInstDetails show
 
@@ -190,137 +201,137 @@ SectionEnd
 
 SectionGroup "Dictionaries" sec_d
 Section /o "bg" d_bg
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\bg_BG.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\bg_BG.*"
 SectionEnd
 Section /o "ca" d_ca
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\ca_ES.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\ca_ES.*"
 SectionEnd
 Section /o "cs" d_cs
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\cs_CZ.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\cs_CZ.*"
 SectionEnd
 Section /o "da" d_da
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\da_DK.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\da_DK.*"
 SectionEnd
 Section /o "de" d_de
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\de_DE.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\de_DE.*"
 SectionEnd
 Section /o "el" d_el
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\el_GR.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\el_GR.*"
 SectionEnd
 Section /o "en_AU" d_enau
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\en_AU.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\en_AU.*"
 SectionEnd
 Section "en_GB" d_engb
 	SectionIn RO
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\en_GB.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\en_GB.*"
 SectionEnd
 Section /o "en_US" d_enus
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\en_US.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\en_US.*"
 SectionEnd
 Section /o "eo" d_eo
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\eo.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\eo.*"
 SectionEnd
 Section /o "es_ES" d_es
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\es_ES.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\es_ES.*"
 SectionEnd
 Section /o "fi_FI" d_fi
 	SetOutPath "$LocalAppdata\voikko\"
 		File /r "..\share\enchant\voikko"
 SectionEnd
 Section /o "fr_FR" d_fr
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\fr_FR.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\fr_FR.*"
 SectionEnd
 Section /o "he_IL" d_he
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\he_IL.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\he_IL.*"
 SectionEnd
 Section /o "hr_HR" d_hr
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\hr_HR.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\hr_HR.*"
 SectionEnd
 Section /o "hu_HU" d_hu
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\hu_HU.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\hu_HU.*"
 SectionEnd
 Section /o "is_IS" d_is
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\is_IS.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\is_IS.*"
 SectionEnd
 Section /o "it_IT" d_it
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\it_IT.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\it_IT.*"
 SectionEnd
 Section /o "lt_LT" d_lt
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\lt_LT.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\lt_LT.*"
 SectionEnd
 Section /o "nb_NO" d_nb
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\nb_no.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\nb_no.*"
 SectionEnd
 Section /o "nl_NL" d_nl
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\nl_NL.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\nl_NL.*"
 SectionEnd
 Section /o "nn_NO" d_nn
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\nn_NO.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\nn_NO.*"
 SectionEnd
 Section /o "pl_PL" d_pl
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\pl_PL.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\pl_PL.*"
 SectionEnd
 Section /o "pt_BR" d_ptbr
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\pt_BR.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\pt_BR.*"
 SectionEnd
 Section /o "pt_PT" d_ptpt
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\pt_PT.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\pt_PT.*"
 SectionEnd
 Section /o "ru_RU" d_ru
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\ru_RU.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\ru_RU.*"
 SectionEnd
 Section /o "sk_SK" d_sk
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\sk_SK.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\sk_SK.*"
 SectionEnd
 Section /o "sl_SI" d_sl
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\sl_SI.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\sl_SI.*"
 SectionEnd
 Section /o "sr_RS" d_sr
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\sr_RS.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\sr_RS.*"
 SectionEnd
 Section /o "sv_SE" d_sv
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\sv_SE.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\sv_SE.*"
 SectionEnd
 Section /o "tr_TR" d_tr
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\tr_TR.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\tr_TR.*"
 SectionEnd
 Section /o "uk_UA" d_uk
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\uk_UA.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\uk_UA.*"
 SectionEnd
 Section /o "vi_VN" d_vi
-	SetOutPath "$INSTDIR\share\enchant\hunspell\"
-		File "..\share\enchant\hunspell\vi_VN.*"
+	SetOutPath "$INSTDIR\share\hunspell\"
+		File "..\share\hunspell\vi_VN.*"
 SectionEnd
 SectionGroupEnd
 
@@ -718,8 +729,8 @@ Function .onInit
     Quit
   ${EndIf}
 
-  ${If} ${AtMostWin8}
-    MessageBox MB_OK "Windows 8.1 and above required"
+  ${IfNot} ${AtLeastWin10}
+    MessageBox MB_OK "Windows 10 or above required"
     Quit
   ${EndIf}
   ;StrCpy $LANGUAGE ${LANG_FRENCH}
