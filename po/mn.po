@@ -9,7 +9,7 @@ msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-09-13 00:06+0100\n"
-"PO-Revision-Date: 2026-12-17 11:51+0000\n"
+"PO-Revision-Date: 2026-12-21 20:07+0000\n"
 "Last-Translator: \"Batsaihan P.\" "
 "<batsaihanp@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Mongolian <https://hosted.weblate.org/projects/gramps-project/"
@@ -33280,7 +33280,7 @@ msgstr ""
 #: ../gramps/plugins/quickview/samesurnames.py:126
 #, python-format
 msgid "People sharing the surname '%s'"
-msgstr "АЛДАА: %(title)s\\n       %(message)s"
+msgstr "Ижил '%s' эцэг, эхийн нэртэй хүмүүс"
 
 #: ../gramps/plugins/quickview/samesurnames.py:151
 #: ../gramps/plugins/quickview/samesurnames.py:201
@@ -33568,7 +33568,7 @@ msgstr ""
 #: ../gramps/plugins/textreport/birthdayreport.py:371
 #, python-format
 msgid "* %(person)s, birth %(relation)s"
-msgstr "АЛДАА: %(title)s\\n       %(message)s"
+msgstr "* %(person)s, төрсөн %(relation)s"
 
 #: ../gramps/plugins/textreport/birthdayreport.py:378
 #, python-brace-format
@@ -33583,8 +33583,8 @@ msgid ""
 "⚭ %(spouse)s and\n"
 " %(person)s, wedding"
 msgstr ""
-"АЛДАА: %(title)s\n"
-"       %(message)s"
+"⚭ %(spouse)s болон\n"
+" %(person)s, хурим"
 
 #: ../gramps/plugins/textreport/birthdayreport.py:469
 #, python-brace-format
@@ -33738,7 +33738,7 @@ msgstr ""
 #: ../gramps/plugins/textreport/descendreport.py:428
 #, python-format
 msgid "%s sp."
-msgstr "%s-г Давтах"
+msgstr "%s, хань"
 
 #: ../gramps/plugins/textreport/descendreport.py:578
 #: ../gramps/plugins/textreport/detdescendantreport.py:1059
@@ -33813,7 +33813,7 @@ msgstr ""
 
 #: ../gramps/plugins/textreport/descendreport.py:618
 msgid "Show duplicate trees"
-msgstr "Gramps Ургийн бичиг:"
+msgstr "Давхардсан моднуудыг харуулах"
 
 #: ../gramps/plugins/textreport/descendreport.py:619
 msgid "Whether to show duplicate Family Trees in the report."
@@ -34101,16 +34101,12 @@ msgstr ""
 #: ../gramps/plugins/textreport/detancestralreport.py:986
 #: ../gramps/plugins/textreport/detdescendantreport.py:1196
 msgid "Include alternative names"
-msgstr ""
-"%s\\n"
-"Боломжтой нэрс:"
+msgstr "Бусад нэрсийг багтаах"
 
 #: ../gramps/plugins/textreport/detancestralreport.py:987
 #: ../gramps/plugins/textreport/detdescendantreport.py:1197
 msgid "Whether to include other names."
-msgstr ""
-"%s\\n"
-"Боломжтой нэрс:"
+msgstr "Бусад нэрсийг багтаах эсэх."
 
 #: ../gramps/plugins/textreport/detancestralreport.py:993
 #: ../gramps/plugins/textreport/detdescendantreport.py:1224
@@ -34177,7 +34173,7 @@ msgstr ""
 #: ../gramps/plugins/textreport/detdescendantreport.py:671
 #, python-format
 msgid "Ref: %(number)s. %(name)s"
-msgstr "АЛДАА: %(title)s\\n       %(message)s"
+msgstr "Лавлагаа: %(number)s. %(name)s"
 
 #: ../gramps/plugins/textreport/detdescendantreport.py:803
 #, python-format
@@ -34345,9 +34341,7 @@ msgstr ""
 
 #: ../gramps/plugins/textreport/familygroup.py:782
 msgid "Alternate Parent Names"
-msgstr ""
-"%s\\n"
-"Боломжтой нэрс:"
+msgstr "Эцэг эхийн бусад нэрс"
 
 #: ../gramps/plugins/textreport/familygroup.py:783
 msgid "Whether to include alternate names for parents."
@@ -34433,7 +34427,7 @@ msgstr ""
 
 #: ../gramps/plugins/textreport/indivcomplete.py:1120
 msgid "Use name of person as title"
-msgstr "АЛДАА: %(title)s\\n       %(message)s"
+msgstr "Хүний нэрийг гарчиг болгох"
 
 #: ../gramps/plugins/textreport/indivcomplete.py:1123
 msgid ""
