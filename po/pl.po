@@ -24,14 +24,15 @@
 # Kazimierz Koziarz <rsakakr@gmail.com>, 2026.
 # Adam Karpiński <kogut0000@users.noreply.hosted.weblate.org>, 2026.
 # "Piotr P. Pieniążek" <piotr.p.pieniazek@users.noreply.hosted.weblate.org>, 2026.
+# Krystian Safjan <izikeros@users.noreply.hosted.weblate.org>, 2026.
 msgid ""
 msgstr ""
 "Project-Id-Version: GRAMPS 4.0\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-09-13 00:06+0100\n"
-"PO-Revision-Date: 2026-12-18 22:27+0000\n"
-"Last-Translator: \"Piotr P. Pieniążek\" "
-"<piotr.p.pieniazek@users.noreply.hosted.weblate.org>\n"
+"PO-Revision-Date: 2026-12-18 22:28+0000\n"
+"Last-Translator: Krystian Safjan <izikeros@users.noreply.hosted.weblate.org>"
+"\n"
 "Language-Team: Polish <https://hosted.weblate.org/projects/gramps-project/"
 "gramps/pl/>\n"
 "Language: pl\n"
@@ -3942,7 +3943,7 @@ msgstr "Nazwa filtra cytowań:"
 #: ../gramps/gen/filters/rules/person/_isspouseoffiltermatch.py:55
 #: ../gramps/gui/editors/filtereditor.py:560
 msgid "Filter name:"
-msgstr "Nazwa filtru:"
+msgstr "Nazwa do filtrowania:"
 
 #: ../gramps/gen/filters/rules/_matchesfilterbase.py:81
 #: ../gramps/gen/filters/rules/_matchesfilterbase.py:86
