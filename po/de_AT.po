@@ -32,7 +32,7 @@ msgstr ""
 "Project-Id-Version: de\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-09-13 00:06+0100\n"
-"PO-Revision-Date: 2026-12-15 22:51+0000\n"
+"PO-Revision-Date: 2026-12-19 23:22+0000\n"
 "Last-Translator: Christoph Eder <cedecode@users.noreply.hosted.weblate.org>\n"
 "Language-Team: German (Austria) <https://hosted.weblate.org/projects/gramps-"
 "project/gramps/de_AT/>\n"
@@ -39431,7 +39431,7 @@ msgstr "Quelle hinzufügen…"
 #: ../gramps/plugins/view/persontreeview.py:98
 #: ../gramps/plugins/view/placetreeview.py:85
 msgid "Collapse all Nodes"
-msgstr "Alle Knoten schließen"
+msgstr "Alle Knoten ausklappen"
 
 #: ../gramps/plugins/view/citationtreeview.py:502
 #: ../gramps/plugins/view/persontreeview.py:98
