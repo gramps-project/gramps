@@ -46,7 +46,7 @@ msgstr ""
 "Project-Id-Version: gramps 3.3.x\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-09-13 00:06+0100\n"
-"PO-Revision-Date: 2026-11-05 07:51+0000\n"
+"PO-Revision-Date: 2026-12-19 11:16+0000\n"
 "Last-Translator: Milan <milan@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Czech <https://hosted.weblate.org/projects/gramps-project/"
 "gramps/cs/>\n"
@@ -55,7 +55,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=((n==1) ? 0 : (n>=2 && n<=4) ? 1 : 2);\n"
-"X-Generator: Weblate 2026.11.1.dev0\n"
+"X-Generator: Weblate 2027.1.0.dev0\n"
 "X-Poedit-Bookmarks: 2035,-1,-1,-1,-1,-1,-1,-1,-1,-1\n"
 "X-Poedit-SourceCharset: utf-8\n"
 
@@ -7528,7 +7528,7 @@ msgstr "Přezdívka"
 
 #: ../gramps/gen/lib/attrtype.py:82
 msgid "Cause"
-msgstr "Důvod"
+msgstr "Příčina"
 
 #: ../gramps/gen/lib/attrtype.py:83
 msgid "Agency"
@@ -21289,7 +21289,7 @@ msgstr "Zahrnout také %s?"
 #: ../gramps/gui/plug/_guioptions.py:1268
 #: ../gramps/gui/selectors/selectperson.py:98
 msgid "Select Person"
-msgstr "Vybrat osobu"
+msgstr "Výběr osoby"
 
 #: ../gramps/gui/plug/_guioptions.py:1594
 #, python-format
@@ -28455,7 +28455,7 @@ msgstr "typ atributu"
 
 #: ../gramps/plugins/importer/importcsv.py:346
 msgid "attributetype"
-msgstr "Typ atributu"
+msgstr "typatributu"
 
 #: ../gramps/plugins/importer/importcsv.py:349
 msgid "attributevalue"
