@@ -30,13 +30,14 @@
 # Cobol <cobol1970@protonmail.com>, 2026.
 # Libre <6n0n1m0s@proton.me>, 2026.
 # fserrador <fserrador@users.noreply.hosted.weblate.org>, 2026.
+# Mario Ruiz <marioneta@users.noreply.hosted.weblate.org>, 2026.
 msgid ""
 msgstr ""
 "Project-Id-Version: Gramps 5.1.3\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-09-13 00:06+0100\n"
-"PO-Revision-Date: 2026-11-27 19:37+0000\n"
-"Last-Translator: fserrador <fserrador@users.noreply.hosted.weblate.org>\n"
+"PO-Revision-Date: 2026-12-21 21:53+0000\n"
+"Last-Translator: Mario Ruiz <marioneta@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Spanish <https://hosted.weblate.org/projects/gramps-project/"
 "gramps/es/>\n"
 "Language: es\n"
@@ -44,7 +45,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
-"X-Generator: Weblate 2026.12.dev0\n"
+"X-Generator: Weblate 2027.1.0.dev0\n"
 
 #: ../data/holidays.xml:3
 msgid "Bulgaria"
@@ -878,7 +879,7 @@ msgid ""
 "types. You can add your own event types by typing in the text field, they "
 "will be added to the available events, but not translated."
 msgstr ""
-"<b>Alistar eventos</b><br/>Los eventos se agregan usando el editor que se "
+"<b>Listar Eventos</b><br/>Los eventos se agregan usando el editor que se "
 "abre mediante \"Miembro > Editar miembro > Eventos\". Hay una larga lista de "
 "tipos de eventos predefinidos. Puede agregar sus propios tipos de evento "
 "tecleando en el campo de texto, se agregarán a la lista de eventos "
