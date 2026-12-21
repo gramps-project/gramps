@@ -35,13 +35,14 @@
 # Dubrovsky <techxplorer@atomicmail.io>, 2026.
 # mr-GreyWolf <mr-greywolf@users.noreply.hosted.weblate.org>, 2026.
 # Stern <stern@users.noreply.hosted.weblate.org>, 2026.
+# Stanislav <pushkk@users.noreply.hosted.weblate.org>, 2026.
 msgid ""
 msgstr ""
 "Project-Id-Version: gramps51\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-09-13 00:06+0100\n"
-"PO-Revision-Date: 2026-11-19 05:12+0000\n"
-"Last-Translator: Stern <stern@users.noreply.hosted.weblate.org>\n"
+"PO-Revision-Date: 2026-12-19 23:21+0000\n"
+"Last-Translator: Stanislav <pushkk@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Russian <https://hosted.weblate.org/projects/gramps-project/"
 "gramps/ru/>\n"
 "Language: ru\n"
@@ -50,7 +51,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
 "n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
-"X-Generator: Weblate 2026.12.dev0\n"
+"X-Generator: Weblate 2027.1.0.dev0\n"
 
 #: ../data/holidays.xml:3
 msgid "Bulgaria"
@@ -11804,12 +11805,12 @@ msgstr ""
 #: ../gramps/gen/utils/pypi.py:470
 #, python-format
 msgid "Cannot reach PyPI for package '%s': %s"
-msgstr ""
+msgstr "Невозможно найти PyPI для пакета '%s': %s"
 
 #: ../gramps/gen/utils/pypi.py:561
 #, python-format
 msgid "No compatible wheel found for '%s==%s' on this platform."
-msgstr ""
+msgstr "Не найдено совместимого пакета wheel для '%s==%s этой платформы."
 
 #: ../gramps/gen/utils/pypi.py:591
 #, python-format
@@ -11908,7 +11909,7 @@ msgstr "Мужской"
 
 #: ../gramps/gen/utils/symbols.py:85
 msgid "Asexuality, sexless, genderless"
-msgstr "Асексуальность, фригидность"
+msgstr "Асексуальность, бесполость"
 
 #: ../gramps/gen/utils/symbols.py:86
 msgid "Transgender, hermaphrodite (in entomology)"
