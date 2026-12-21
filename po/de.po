@@ -25,7 +25,7 @@ msgstr ""
 "Project-Id-Version: de\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-09-13 00:06+0100\n"
-"PO-Revision-Date: 2026-11-21 03:06+0000\n"
+"PO-Revision-Date: 2026-12-21 22:30+0000\n"
 "Last-Translator: Mirko Leonhäuser "
 "<leonhaeuser@users.noreply.hosted.weblate.org>\n"
 "Language-Team: German <https://hosted.weblate.org/projects/gramps-project/"
@@ -35,7 +35,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
-"X-Generator: Weblate 2026.12.dev0\n"
+"X-Generator: Weblate 2027.1.0.dev0\n"
 
 #: ../data/holidays.xml:3
 msgid "Bulgaria"
@@ -42365,7 +42365,7 @@ msgstr ""
 
 #: ../gramps/plugins/webreport/narrativeweb.py:3223
 msgid "HeatMap Options"
-msgstr "HeatMap-Optionen"
+msgstr "Heatmapoptionen"
 
 #: ../gramps/plugins/webreport/narrativeweb.py:3226
 msgid "Include heatmap pages"
