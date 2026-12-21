@@ -25,14 +25,14 @@
 # Adam Karpiński <kogut0000@users.noreply.hosted.weblate.org>, 2026.
 # "Piotr P. Pieniążek" <piotr.p.pieniazek@users.noreply.hosted.weblate.org>, 2026.
 # Krystian Safjan <izikeros@users.noreply.hosted.weblate.org>, 2026.
+# Michał Stojek <stojex@users.noreply.hosted.weblate.org>, 2026.
 msgid ""
 msgstr ""
 "Project-Id-Version: GRAMPS 4.0\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-09-13 00:06+0100\n"
-"PO-Revision-Date: 2026-12-18 22:28+0000\n"
-"Last-Translator: Krystian Safjan <izikeros@users.noreply.hosted.weblate.org>"
-"\n"
+"PO-Revision-Date: 2026-12-20 23:52+0000\n"
+"Last-Translator: Michał Stojek <stojex@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Polish <https://hosted.weblate.org/projects/gramps-project/"
 "gramps/pl/>\n"
 "Language: pl\n"
@@ -7054,9 +7054,8 @@ msgstr "Nazwa"
 #: ../gramps/plugins/view/familyview.py:82
 #: ../gramps/plugins/view/relview.py:1105
 #: ../gramps/plugins/webreport/person.py:2119
-#, fuzzy
 msgid "Father"
-msgstr "Father"
+msgstr "Ojciec"
 
 #: ../gramps/gen/fs/compare/comparators.py:585
 #: ../gramps/gen/lib/eventroletype.py:83 ../gramps/gen/lib/family.py:173
@@ -16841,10 +16840,9 @@ msgid "Tip: uncheck anything you don't want to import."
 msgstr ""
 
 #: ../gramps/gui/fs/actions.py:515
-#, fuzzy, python-format
-#| msgid " (%(birth_date)s - %(death_date)s)"
+#, python-format
 msgid "%(birth)s - %(death)s"
-msgstr " (%(birth_date)s - %(death_date)s)"
+msgstr "%(birth)s - %(death)s"
 
 #: ../gramps/gui/fs/actions.py:568
 #, python-format
@@ -18089,10 +18087,8 @@ msgid "Import as"
 msgstr "Import"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:295
-#, fuzzy
-#| msgid " Date"
 msgid "FS Date"
-msgstr " Data"
+msgstr "Data FS"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:314
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:520
@@ -18152,10 +18148,8 @@ msgid "Rename files"
 msgstr "Zmiana nazwy nie powiodła się"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:397
-#, fuzzy
-#| msgid "Remove selected items?"
 msgid "Rename selected files on disk"
-msgstr "Usunąć zaznaczone elementy?"
+msgstr "Zmień nazwy wybranych plików na dysku"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:436
 #, fuzzy
