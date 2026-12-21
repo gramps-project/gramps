@@ -36,13 +36,14 @@
 # Nick Hall <nick-h@gramps-project.org>, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024.
 # Andi Chandler <andi@gowling.com>, 2023, 2024, 2025, 2026.
 # FarmYard Gaming <farmyardgaming@gmail.com>, 2026.
+# ags816710 <ags@users.noreply.hosted.weblate.org>, 2026.
 msgid ""
 msgstr ""
 "Project-Id-Version: gramps 3.5.0\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-09-13 00:06+0100\n"
-"PO-Revision-Date: 2026-07-14 05:30+0000\n"
-"Last-Translator: Andi Chandler <andi@gowling.com>\n"
+"PO-Revision-Date: 2026-12-21 20:07+0000\n"
+"Last-Translator: ags816710 <ags@users.noreply.hosted.weblate.org>\n"
 "Language-Team: English (United Kingdom) <https://hosted.weblate.org/projects/"
 "gramps-project/gramps/en_GB/>\n"
 "Language: en_GB\n"
@@ -50,7 +51,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
-"X-Generator: Weblate 2026.8.dev0\n"
+"X-Generator: Weblate 2027.1.0.dev0\n"
 
 #: ../data/holidays.xml:3
 msgid "Bulgaria"
@@ -8874,19 +8875,19 @@ msgstr "Status bar"
 
 #: ../gramps/gen/lib/fs/familysearchsync.py:84
 msgid "Confirmed timestamp"
-msgstr ""
+msgstr "Confirmed timestamp"
 
 #: ../gramps/gen/lib/fs/familysearchsync.py:88
 msgid "Gramps modified timestamp"
-msgstr ""
+msgstr "Gramps modified timestamp"
 
 #: ../gramps/gen/lib/fs/familysearchsync.py:92
 msgid "FamilySearch modified timestamp"
-msgstr ""
+msgstr "FamilySearch modified timestamp"
 
 #: ../gramps/gen/lib/fs/familysearchsync.py:96
 msgid "Essential conflict"
-msgstr ""
+msgstr "Essential conflict"
 
 #: ../gramps/gen/lib/fs/familysearchsync.py:98
 #, fuzzy
@@ -11761,6 +11762,7 @@ msgid "Output format for the Swedish coordinate system RT90"
 msgstr "Output format for the Swedish coordinate system RT90"
 
 #: ../gramps/gen/utils/pypi.py:226
+#, fuzzy
 msgid ""
 "\n"
 "\n"
@@ -11773,8 +11775,19 @@ msgid ""
 "       export SSL_CERT_FILE=/etc/ssl/cert.pem\n"
 "  3. Install the certifi package:  pip install certifi"
 msgstr ""
+"\n"
+"\n"
+"On macOS, Python may not have access to the system SSL certificates.  Try "
+"one of the following:\n"
+"  1. python.org installer: run 'Install Certificates.command' in your Python "
+"installation folder (e.g. /Applications/Python 3.z/).\n"
+"  2. pyenv / Homebrew / non-system Python: set the SSL_CERT_FILE environment "
+"variable before starting Gramps:\n"
+"       export SSL_CERT_FILE=/etc/ssl/cert.pem\n"
+"  3. Install the certifi package:  pip install certifi"
 
 #: ../gramps/gen/utils/pypi.py:237
+#, fuzzy
 msgid ""
 "\n"
 "\n"
@@ -11788,31 +11801,42 @@ msgid ""
 "Ubuntu)\n"
 "       export SSL_CERT_FILE=/etc/pki/tls/certs/ca-bundle.crt    (RHEL/Fedora)"
 msgstr ""
+"\n"
+"\n"
+"SSL certificate verification failed.  This is common with non-system Python "
+"installations (pyenv, conda) whose bundled OpenSSL does not know where "
+"system certificates are stored.  Try one of the following:\n"
+"  1. Install the certifi package:  pip install certifi\n"
+"  2. Set SSL_CERT_FILE to your system CA bundle before starting Gramps, "
+"e.g.:\n"
+"       export SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt  (Debian/"
+"Ubuntu)\n"
+"       export SSL_CERT_FILE=/etc/pki/tls/certs/ca-bundle.crt    (RHEL/Fedora)"
 
 #: ../gramps/gen/utils/pypi.py:470
 #, python-format
 msgid "Cannot reach PyPI for package '%s': %s"
-msgstr ""
+msgstr "Cannot reach PyPI for package '%s': %s"
 
 #: ../gramps/gen/utils/pypi.py:561
 #, python-format
 msgid "No compatible wheel found for '%s==%s' on this platform."
-msgstr ""
+msgstr "No compatible wheel found for '%s==%s' on this platform."
 
 #: ../gramps/gen/utils/pypi.py:591
 #, python-format
 msgid "No compatible wheel found for '%s' on this platform."
-msgstr ""
+msgstr "No compatible wheel found for '%s' on this platform."
 
 #: ../gramps/gen/utils/pypi.py:613
 #, python-format
 msgid "SHA-256 mismatch for '%s': expected %s, got %s"
-msgstr ""
+msgstr "SHA-256 mismatch for '%s': expected %s, got %s"
 
 #: ../gramps/gen/utils/pypi.py:1214
 #, python-format
 msgid "No version of '%s' satisfies all constraints: %s"
-msgstr ""
+msgstr "No version of '%s' satisfies all constraints: %s"
 
 #: ../gramps/gen/utils/pypi.py:1285
 #, fuzzy, python-format
@@ -12817,15 +12841,15 @@ msgstr "Warnings"
 
 #: ../gramps/gui/configure.py:1113
 msgid "Live"
-msgstr ""
+msgstr "Live"
 
 #: ../gramps/gui/configure.py:1121
 msgid "Server"
-msgstr ""
+msgstr "Server"
 
 #: ../gramps/gui/configure.py:1130
 msgid "Foundation middleware"
-msgstr ""
+msgstr "Foundation middleware"
 
 #: ../gramps/gui/configure.py:1132
 #, fuzzy
@@ -12841,19 +12865,19 @@ msgstr "Author"
 
 #: ../gramps/gui/configure.py:1156
 msgid "App key (direct mode only)"
-msgstr ""
+msgstr "App key (direct mode only)"
 
 #: ../gramps/gui/configure.py:1177
 msgid "Redirect URL (direct mode only)"
-msgstr ""
+msgstr "Redirect URL (direct mode only)"
 
 #: ../gramps/gui/configure.py:1186
 msgid "Middleware base URL"
-msgstr ""
+msgstr "Middleware base URL"
 
 #: ../gramps/gui/configure.py:1195
 msgid "Middleware access code (issued secret)"
-msgstr ""
+msgstr "Middleware access code (issued secret)"
 
 #: ../gramps/gui/configure.py:1204
 #, fuzzy
@@ -13138,6 +13162,8 @@ msgid ""
 "Limits ancestor/descendant estimation depth. Increase if estimates are "
 "missing when dates are only in distant generations."
 msgstr ""
+"Limits ancestor/descendant estimation depth. Increase if estimates are "
+"missing when dates are only in distant generations."
 
 #: ../gramps/gui/configure.py:2107
 msgid "Maximum sibling age difference"
@@ -16706,7 +16732,7 @@ msgstr "Created by Filter gramplet on {today}"
 
 #: ../gramps/gui/fs/actions.py:156
 msgid "Please save/commit this person to the database first, then try again."
-msgstr ""
+msgstr "Please save/commit this person to the database first, then try again."
 
 #: ../gramps/gui/fs/actions.py:172 ../gramps/gui/fs/actions.py:173
 #: ../gramps/gui/fs/tools_window.py:357 ../gramps/gui/fs/tools_window.py:809
@@ -16722,13 +16748,15 @@ msgstr "OK"
 
 #: ../gramps/gui/fs/actions.py:181
 msgid "Enter FamilySearch Person ID (e.g. GSVF-SGV):"
-msgstr ""
+msgstr "Enter FamilySearch Person ID (e.g. GSVF-SGV):"
 
 #: ../gramps/gui/fs/actions.py:225 ../gramps/gui/fs/actions.py:266
 msgid ""
 "No FamilySearch ID linked.\n"
 "Click 'Link FamilySearch ID' first."
 msgstr ""
+"No FamilySearch ID linked.\n"
+"Click 'Link FamilySearch ID' first."
 
 #: ../gramps/gui/fs/actions.py:290
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:194
@@ -16740,7 +16768,7 @@ msgstr "Import failed"
 #: ../gramps/gui/fs/actions.py:314
 #, python-brace-format
 msgid "{total} found - {new} new - {existing} already in tree"
-msgstr ""
+msgstr "{total} found - {new} new - {existing} already in tree"
 
 #: ../gramps/gui/fs/actions.py:321 ../gramps/gui/fs/sync_directions.py:875
 #: ../gramps/gui/fs/sync_directions.py:1592
@@ -16763,11 +16791,11 @@ msgstr "Already dead"
 
 #: ../gramps/gui/fs/actions.py:369
 msgid "New (will import)"
-msgstr ""
+msgstr "New (will import)"
 
 #: ../gramps/gui/fs/actions.py:370
 msgid "Tip: uncheck anything you don't want to import."
-msgstr ""
+msgstr "Tip: uncheck anything you don't want to import."
 
 #: ../gramps/gui/fs/actions.py:515
 #, fuzzy, python-format
@@ -16778,11 +16806,11 @@ msgstr "%(abbr)s %(date)s"
 #: ../gramps/gui/fs/actions.py:568
 #, python-format
 msgid "FamilySearch search failed (HTTP %(status)s)."
-msgstr ""
+msgstr "FamilySearch search failed (HTTP %(status)s)."
 
 #: ../gramps/gui/fs/actions.py:575
 msgid "FamilySearch search returned invalid data."
-msgstr ""
+msgstr "FamilySearch search returned invalid data."
 
 #: ../gramps/gui/fs/actions.py:628
 #, fuzzy
@@ -16828,7 +16856,7 @@ msgstr "Include spouses"
 
 #: ../gramps/gui/fs/actions.py:729
 msgid "When off, import only the direct parent/child bloodline."
-msgstr ""
+msgstr "When off, import only the direct parent/child bloodline."
 
 #: ../gramps/gui/fs/actions.py:732
 #, fuzzy
@@ -16838,7 +16866,7 @@ msgstr "Non existing person"
 
 #: ../gramps/gui/fs/actions.py:735
 msgid "Keep existing linked Gramps people unchanged during the import."
-msgstr ""
+msgstr "Keep existing linked Gramps people unchanged during the import."
 
 #: ../gramps/gui/fs/actions.py:738 ../gramps/gui/fs/fs_import/options.py:60
 #: ../gramps/plugins/textreport/detancestralreport.py:965
@@ -16870,6 +16898,7 @@ msgstr "Looking for broken parent relationships"
 msgid ""
 "Create or reuse families so imported parents and children are connected."
 msgstr ""
+"Create or reuse families so imported parents and children are connected."
 
 #: ../gramps/gui/fs/actions.py:783 ../gramps/gui/fs/actions.py:785
 #, fuzzy
@@ -16882,6 +16911,8 @@ msgid ""
 "Choose the FamilySearch person to use as the starting point for this new "
 "Gramps tree."
 msgstr ""
+"Choose the FamilySearch person to use as the starting point for this new "
+"Gramps tree."
 
 #: ../gramps/gui/fs/actions.py:819
 #, fuzzy
@@ -16909,7 +16940,7 @@ msgstr "Web Search"
 
 #: ../gramps/gui/fs/actions.py:844
 msgid "Life"
-msgstr ""
+msgstr "Life"
 
 #: ../gramps/gui/fs/actions.py:900
 msgid "FamilySearch ID ready."
@@ -16917,7 +16948,7 @@ msgstr "FamilySearch ID ready."
 
 #: ../gramps/gui/fs/actions.py:904
 msgid "Enter a name, date, place, ID, or URL to search."
-msgstr ""
+msgstr "Enter a name, date, place, ID, or URL to search."
 
 #: ../gramps/gui/fs/actions.py:909
 msgid "Searching FamilySearch..."
@@ -16932,7 +16963,7 @@ msgstr "Searching family names"
 #: ../gramps/gui/fs/actions.py:934
 #, python-format
 msgid "Search results: %(count)d"
-msgstr ""
+msgstr "Search results: %(count)d"
 
 #: ../gramps/gui/fs/actions.py:937
 msgid "No FamilySearch people found."
@@ -16950,10 +16981,12 @@ msgid ""
 "No FamilySearch person was imported. Check the selected person ID and try "
 "again."
 msgstr ""
+"No FamilySearch person was imported. Check the selected person ID and try "
+"again."
 
 #: ../gramps/gui/fs/actions.py:1037
 msgid "Your tree is empty! Would you like to bulk import from FamilySearch?"
-msgstr ""
+msgstr "Your tree is empty! Would you like to bulk import from FamilySearch?"
 
 #: ../gramps/gui/fs/actions.py:1038
 #, fuzzy
@@ -16975,7 +17008,7 @@ msgstr "Bulk import complete."
 #: ../gramps/gui/fs/actions.py:1261 ../gramps/gui/fs/actions.py:1428
 #: ../gramps/gui/fs/actions.py:1742 ../gramps/gui/fs/actions.py:1943
 msgid "No FamilySearch ID linked. Click 'Link FamilySearch ID' first."
-msgstr ""
+msgstr "No FamilySearch ID linked. Click 'Link FamilySearch ID' first."
 
 #: ../gramps/gui/fs/actions.py:1148
 #, fuzzy, python-brace-format
@@ -16985,12 +17018,12 @@ msgstr "Sealed to Parents"
 
 #: ../gramps/gui/fs/actions.py:1170
 msgid "No parents found on FamilySearch for this person."
-msgstr ""
+msgstr "No parents found on FamilySearch for this person."
 
 #: ../gramps/gui/fs/actions.py:1179 ../gramps/gui/fs/actions.py:1315
 #: ../gramps/gui/fs/actions.py:1483
 msgid "  - already in tree"
-msgstr ""
+msgstr "  - already in tree"
 
 #: ../gramps/gui/fs/actions.py:1182
 #, fuzzy
@@ -17000,7 +17033,7 @@ msgstr "Import Text"
 
 #: ../gramps/gui/fs/actions.py:1197
 msgid "Parents imported but could not be located in the local database."
-msgstr ""
+msgstr "Parents imported but could not be located in the local database."
 
 #: ../gramps/gui/fs/actions.py:1201
 #, fuzzy
@@ -17010,21 +17043,21 @@ msgstr "Family Links"
 
 #: ../gramps/gui/fs/actions.py:1250
 msgid "Parent(s) imported and linked."
-msgstr ""
+msgstr "Parent(s) imported and linked."
 
 #: ../gramps/gui/fs/actions.py:1276
 #, python-brace-format
 msgid "Failed to fetch children: {e}"
-msgstr ""
+msgstr "Failed to fetch children: {e}"
 
 #: ../gramps/gui/fs/actions.py:1300
 msgid "No children found on FamilySearch for this person."
-msgstr ""
+msgstr "No children found on FamilySearch for this person."
 
 #: ../gramps/gui/fs/actions.py:1312
 #, python-brace-format
 msgid " (other parent: {name})"
-msgstr ""
+msgstr " (other parent: {name})"
 
 #: ../gramps/gui/fs/actions.py:1319
 #, fuzzy
@@ -17034,7 +17067,7 @@ msgstr "Import failed"
 
 #: ../gramps/gui/fs/actions.py:1339
 msgid "Children imported but could not be located in the local database."
-msgstr ""
+msgstr "Children imported but could not be located in the local database."
 
 #: ../gramps/gui/fs/actions.py:1343
 #, fuzzy
@@ -17044,16 +17077,16 @@ msgstr "Family Children"
 
 #: ../gramps/gui/fs/actions.py:1411
 msgid "Child(ren) imported and linked."
-msgstr ""
+msgstr "Child(ren) imported and linked."
 
 #: ../gramps/gui/fs/actions.py:1443
 #, python-brace-format
 msgid "Failed to fetch spouses: {e}"
-msgstr ""
+msgstr "Failed to fetch spouses: {e}"
 
 #: ../gramps/gui/fs/actions.py:1474
 msgid "No spouses found on FamilySearch for this person."
-msgstr ""
+msgstr "No spouses found on FamilySearch for this person."
 
 #: ../gramps/gui/fs/actions.py:1486
 #, fuzzy
@@ -17063,7 +17096,7 @@ msgstr "Import Objects"
 
 #: ../gramps/gui/fs/actions.py:1501
 msgid "Spouses imported but could not be located in the local database."
-msgstr ""
+msgstr "Spouses imported but could not be located in the local database."
 
 #: ../gramps/gui/fs/actions.py:1505
 #, fuzzy
@@ -17073,25 +17106,25 @@ msgstr "Family Links"
 
 #: ../gramps/gui/fs/actions.py:1555
 msgid "Spouse(s) imported and linked."
-msgstr ""
+msgstr "Spouse(s) imported and linked."
 
 #: ../gramps/gui/fs/actions.py:1645
 #, python-brace-format
 msgid "Cleared GEDCOMX in-memory indices: {n}"
-msgstr ""
+msgstr "Cleared GEDCOMX in-memory indices: {n}"
 
 #: ../gramps/gui/fs/actions.py:1646
 msgid "Reset shared FS Tree cache: yes"
-msgstr ""
+msgstr "Reset shared FS Tree cache: yes"
 
 #: ../gramps/gui/fs/actions.py:1648
 #, python-brace-format
 msgid "Cleared on-disk cache: yes ({path})"
-msgstr ""
+msgstr "Cleared on-disk cache: yes ({path})"
 
 #: ../gramps/gui/fs/actions.py:1651
 msgid "Cleared on-disk cache: (not available / not supported by cache helper)"
-msgstr ""
+msgstr "Cleared on-disk cache: (not available / not supported by cache helper)"
 
 #: ../gramps/gui/fs/actions.py:1660 ../gramps/gui/fs/actions.py:1661
 #, fuzzy
@@ -17110,13 +17143,15 @@ msgstr "Close"
 
 #: ../gramps/gui/fs/actions.py:1663
 msgid "Retag all (Linked/NotLinked)"
-msgstr ""
+msgstr "Retag all (Linked/NotLinked)"
 
 #: ../gramps/gui/fs/actions.py:1675
 msgid ""
 "This will scan your whole tree and apply FS_Linked / FS_NotLinked tags.\n"
 "It does NOT change any person data."
 msgstr ""
+"This will scan your whole tree and apply FS_Linked / FS_NotLinked tags.\n"
+"It does NOT change any person data."
 
 #: ../gramps/gui/fs/actions.py:1695
 #, python-brace-format
@@ -17128,6 +17163,12 @@ msgid ""
 "Not linked: {not_linked}\n"
 "Changed: {changed}"
 msgstr ""
+"Retag complete.\n"
+"\n"
+"Total persons: {total}\n"
+"Linked: {linked}\n"
+"Not linked: {not_linked}\n"
+"Changed: {changed}"
 
 #: ../gramps/gui/fs/actions.py:1705
 #, fuzzy, python-brace-format
@@ -17137,17 +17178,18 @@ msgstr "Rename failed"
 
 #: ../gramps/gui/fs/actions.py:1756
 msgid "FamilySearch: Update FSID after redirect"
-msgstr ""
+msgstr "FamilySearch: Update FSID after redirect"
 
 #: ../gramps/gui/fs/actions.py:1800
 msgid ""
 "Could not load this person from FamilySearch (no GEDCOMX person object)."
 msgstr ""
+"Could not load this person from FamilySearch (no GEDCOMX person object)."
 
 #: ../gramps/gui/fs/actions.py:1809
 #, python-brace-format
 msgid "Failed to download from FamilySearch: {e}"
-msgstr ""
+msgstr "Failed to download from FamilySearch: {e}"
 
 #: ../gramps/gui/fs/actions.py:1814
 #, fuzzy
