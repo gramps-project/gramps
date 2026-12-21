@@ -3,13 +3,14 @@
 # This file is distributed under the same license as the PACKAGE package.
 # Nick Hall <nick-h@gramps-project.org>, 2025.
 # Ilsur Irnazarov <temyas@yandex.ru>, 2025, 2026.
+# Ilsur Irnazarov <temyas@users.noreply.hosted.weblate.org>, 2026.
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-09-13 00:06+0100\n"
-"PO-Revision-Date: 2026-09-28 14:40+0000\n"
-"Last-Translator: Ilsur Irnazarov <temyas@yandex.ru>\n"
+"PO-Revision-Date: 2026-12-19 23:22+0000\n"
+"Last-Translator: Ilsur Irnazarov <temyas@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Bashkir <https://hosted.weblate.org/projects/gramps-project/"
 "gramps/ba/>\n"
 "Language: ba\n"
@@ -17,7 +18,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
-"X-Generator: Weblate 2026.10.dev0\n"
+"X-Generator: Weblate 2027.1.0.dev0\n"
 
 #: ../data/holidays.xml:3
 msgid "Bulgaria"
@@ -4731,10 +4732,8 @@ msgid "Families with a note with the <tag>"
 msgstr "<tag> ле атаһы булған ғаиләләр"
 
 #: ../gramps/gen/filters/rules/family/_hasnotetag.py:45
-#, fuzzy
-#| msgid "Matches families with a note of the specified type"
 msgid "Matches families with a note with a specified tag"
-msgstr "Күрһәтелгән типтағы иҫкәрмәһе булған ғаиләләргә тап килә"
+msgstr "Күрһәткән тамғалы иҫкәрмәһе булған ғаиләләрҙе таба"
 
 #: ../gramps/gen/filters/rules/family/_hasnotetype.py:47
 msgid "Families with a note of type <type>"
@@ -5042,22 +5041,16 @@ msgid "Media with a note with the <tag>"
 msgstr "<tag> тибындағы иҫкәрмәһе булған өҙөмтәләр"
 
 #: ../gramps/gen/filters/rules/media/_hasnotetag.py:45
-#, fuzzy
-#| msgid "Matches families with a note of the specified type"
 msgid "Matches media with a note with a specified tag"
-msgstr "Күрһәтелгән типтағы иҫкәрмәһе булған ғаиләләргә тап килә"
+msgstr "Күрһәткән тамғалы иҫкәрмәһе булған медиа объекттарҙы таба"
 
 #: ../gramps/gen/filters/rules/media/_hasnotetype.py:44
-#, fuzzy
-#| msgid "Events with a note of type <type>"
 msgid "Media with a note of type <type>"
-msgstr "<төр> тибындағы иҫкәрмәһе булған ваҡиғалар"
+msgstr "<type> төрөндәге иҫкәрмәһе булған медиа объекттар"
 
 #: ../gramps/gen/filters/rules/media/_hasnotetype.py:45
-#, fuzzy
-#| msgid "Matches families with a note of the specified type"
 msgid "Matches media with a note of a specified type"
-msgstr "Күрһәтелгән типтағы иҫкәрмәһе булған ғаиләләргә тап килә"
+msgstr "Күрһәткән төрҙәге иҫкәрмәһе булған медиа объекттарҙы таба"
 
 #: ../gramps/gen/filters/rules/media/_hasreferencecountof.py:43
 msgid "Media objects with a reference count of <count>"
@@ -5577,16 +5570,12 @@ msgstr ""
 "Иҫкәрмәләрендә регуляр аңлатмаға тап килгән текст булған кешеләргә тап килә"
 
 #: ../gramps/gen/filters/rules/person/_hasnotetag.py:44
-#, fuzzy
-#| msgid "People with a note of type <type>"
 msgid "People with a note with the <tag>"
-msgstr "<төр> тибындағы иҫкәрмәһе булған кешеләр"
+msgstr "<tag> тамғалы иҫкәрмәһе булған кешеләр"
 
 #: ../gramps/gen/filters/rules/person/_hasnotetag.py:45
-#, fuzzy
-#| msgid "Matches people with a note of the specified type"
 msgid "Matches people with a note with a specified tag"
-msgstr "Күрһәтелгән типтағы иҫкәрмәһе булған кешеләргә тап килә"
+msgstr "Күрһәткән тамғалы иҫкәрмәһе булған кешеләрҙе таба"
 
 #: ../gramps/gen/filters/rules/person/_hasnotetype.py:47
 msgid "People with a note of type <type>"
@@ -6247,16 +6236,12 @@ msgid "Matches places whose notes contain text matching a regular expression"
 msgstr "Иҫкәрмәһендә регуляр аңлатмаға тап килгән текст булған урындарҙы таба"
 
 #: ../gramps/gen/filters/rules/place/_hasnotetag.py:44
-#, fuzzy
-#| msgid "Places with a note of type <type>"
 msgid "Places with a note with the <tag>"
-msgstr "<Төр> типлы иҫкәрмәһе булған урындар"
+msgstr "<tag> тамғалы иҫкәрмәһе булған урындар"
 
 #: ../gramps/gen/filters/rules/place/_hasnotetag.py:45
-#, fuzzy
-#| msgid "Matches places with a note of the specified type"
 msgid "Matches places with a note with a specified tag"
-msgstr "Күрһәтелгән төрҙәге иҫкәрмәһе булған урындарҙы таба"
+msgstr "Күрһәткән тамғалы иҫкәрмәһе булған урындарҙы таба"
 
 #: ../gramps/gen/filters/rules/place/_hasnotetype.py:47
 msgid "Places with a note of type <type>"
@@ -6512,28 +6497,20 @@ msgstr ""
 "Иҫкәрмәһендә регуляр аңлатмаға тап килгән текст булған һаҡлағыстарҙы таба"
 
 #: ../gramps/gen/filters/rules/repository/_hasnotetag.py:44
-#, fuzzy
-#| msgid "Repositories with the <tag>"
 msgid "Repositories with a note with the <tag>"
-msgstr "<Билдә>һе булған һаҡлағыстар"
+msgstr "<tag> тамғалы иҫкәрмәһе булған һаҡлағыстар"
 
 #: ../gramps/gen/filters/rules/repository/_hasnotetag.py:45
-#, fuzzy
-#| msgid "Matches sources with a note of the specified type"
 msgid "Matches repositories with a note with a specified tag"
-msgstr "Күрһәтелгән төрҙәге иҫкәрмәһе булған сығанаҡтарҙы таба"
+msgstr "Күрһәткән тамғалы иҫкәрмәһе булған һаҡлағыстарҙы таба"
 
 #: ../gramps/gen/filters/rules/repository/_hasnotetype.py:44
-#, fuzzy
-#| msgid "Sources with a note of type <type>"
 msgid "Repositories with a note of type <type>"
-msgstr "<Төр> типлы иҫкәрмәһе булған сығанаҡтар"
+msgstr "<type> төрөндәге иҫкәрмәһе булған һаҡлағыстар"
 
 #: ../gramps/gen/filters/rules/repository/_hasnotetype.py:45
-#, fuzzy
-#| msgid "Matches sources with a note of the specified type"
 msgid "Matches repositories with a note of a specified type"
-msgstr "Күрһәтелгән төрҙәге иҫкәрмәһе булған сығанаҡтарҙы таба"
+msgstr "Күрһәткән төрҙәге иҫкәрмәһе булған һаҡлағыстарҙы таба"
 
 #: ../gramps/gen/filters/rules/repository/_hasreferencecountof.py:43
 msgid "Repositories with a reference count of <count>"
@@ -6681,16 +6658,12 @@ msgstr ""
 "Иҫкәрмәһендә регуляр аңлатмаға тап килгән текст булған сығанаҡтарҙы таба"
 
 #: ../gramps/gen/filters/rules/source/_hasnotetag.py:44
-#, fuzzy
-#| msgid "Sources with a note of type <type>"
 msgid "Sources with a note with the <tag>"
-msgstr "<Төр> типлы иҫкәрмәһе булған сығанаҡтар"
+msgstr "<tag> тамғалы иҫкәрмәһе булған сығанаҡтар"
 
 #: ../gramps/gen/filters/rules/source/_hasnotetag.py:45
-#, fuzzy
-#| msgid "Matches sources with a note of the specified type"
 msgid "Matches sources with a note with a specified tag"
-msgstr "Күрһәтелгән төрҙәге иҫкәрмәһе булған сығанаҡтарҙы таба"
+msgstr "Күрһәткән тамғалы иҫкәрмәһе булған сығанаҡтарҙы таба"
 
 #: ../gramps/gen/filters/rules/source/_hasnotetype.py:47
 msgid "Sources with a note of type <type>"
@@ -6810,10 +6783,8 @@ msgstr "Шәхси тип билдәләнгән сығанаҡтарҙы таб
 #: ../gramps/gui/fs/sync_directions.py:955 ../gramps/gui/viewmanager.py:414
 #: ../gramps/gui/viewmanager.py:625 ../gramps/gui/viewmanager.py:638
 #: ../gramps/gui/viewmanager.py:646
-#, fuzzy
-#| msgid "Family"
 msgid "FamilySearch"
-msgstr "Ғаилә"
+msgstr "FamilySearch"
 
 #: ../gramps/gen/fs/compare/aggregate.py:287
 #: ../gramps/gui/fs/compare/window.py:232
@@ -6825,17 +6796,13 @@ msgstr "FamilySearch-ҡа тоташмаған"
 
 #: ../gramps/gen/fs/compare/aggregate.py:326
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:623
-#, fuzzy
-#| msgid "initials"
 msgid "Essentials"
-msgstr "баш хәрефтәр"
+msgstr "Төп мәғлүмәт"
 
 #: ../gramps/gen/fs/compare/aggregate.py:331
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:627
-#, fuzzy
-#| msgid "Filter name:"
 msgid "Other names"
-msgstr "Фильтр исеме"
+msgstr "Башҡа исемдәр"
 
 #: ../gramps/gen/fs/compare/aggregate.py:338
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:632
@@ -7062,39 +7029,29 @@ msgid "LifeSketch"
 msgstr "Тормош һүрәтләмәһе"
 
 #: ../gramps/gen/fs/constants.py:81 ../gramps/gen/fs/constants.py:82
-#, fuzzy
-#| msgid "the citation"
 msgid "Birth Registration"
-msgstr "цитата"
+msgstr "Тыуыуҙы теркәү"
 
 #: ../gramps/gen/fs/constants.py:83 ../gramps/gen/fs/constants.py:84
-#, fuzzy
-#| msgid "the citation"
 msgid "Death Registration"
-msgstr "цитата"
+msgstr "Вафат булыуҙы теркәү"
 
 #: ../gramps/gen/fs/constants.py:85
-#, fuzzy
-#| msgctxt "localized lexeme inflections"
-#| msgid "February"
 msgid "Obituary"
-msgstr "Февраль"
+msgstr "Мәрхүм тураһында хәбәр"
 
 #: ../gramps/gen/fs/constants.py:86
-#, fuzzy
-#| msgid "Relationship"
 msgid "Citizenship"
-msgstr "Бәйләнеш"
+msgstr "Гражданлыҡ"
 
 #: ../gramps/gen/fs/fs_import/places.py:143
 msgid "Building FSID list for places"
 msgstr "Урындар өсөн FSID исемлеге төҙөлә"
 
 #: ../gramps/gen/fs/fs_import/sources.py:406
-#, fuzzy, python-format
-#| msgid "No FamilySearch sources found to import."
+#, python-format
 msgid "Loading FamilySearch source %(current)d/%(total)d"
-msgstr "Импортлау өсөн FamilySearch сығанаҡтары табылманы."
+msgstr "FamilySearch сығанағы йөкләнә: %(current)d/%(total)d"
 
 #: ../gramps/gen/fs/fs_import/sources.py:611
 #: ../gramps/gen/fs/fs_import/sources.py:614
@@ -7167,22 +7124,17 @@ msgid "Internet Address"
 msgstr "Интернет-адрес"
 
 #: ../gramps/gen/fs/person/mixins/cache.py:434
-#, fuzzy, python-format
-#| msgid "%(current)d of %(total)d"
+#, python-format
 msgid "%(header)s (%(current)d/%(total)d)"
-msgstr "%(current)d / %(total)d"
+msgstr "%(header)s (%(current)d/%(total)d)"
 
 #: ../gramps/gen/fs/person/mixins/cache.py:443
-#, fuzzy
-#| msgid "Import Family Tree"
 msgid "Loading FamilySearch person sources"
-msgstr "Шәжәрә ағасын импортлау"
+msgstr "FamilySearch-тағы кеше сығанаҡтары йөкләнә"
 
 #: ../gramps/gen/fs/person/mixins/cache.py:451
-#, fuzzy
-#| msgid "Family relationships"
 msgid "Loading FamilySearch relationship sources"
-msgstr "Ғаилә мөнәсәбәттәре"
+msgstr "FamilySearch-тағы туғанлыҡ бәйләнештәре сығанаҡтары йөкләнә"
 
 #: ../gramps/gen/fs/sync_directions.py:493
 #, python-brace-format
@@ -7268,25 +7220,19 @@ msgid "Sources ? row %(row)d not green (%(color)s)"
 msgstr "Сығанаҡтар ? %(row)d юлы йәшел түгел (%(color)s)"
 
 #: ../gramps/gen/fs/tags.py:363
-#, fuzzy
-#| msgid ""
-#| "FamilySearch status tag colors can be customized in Gramps via Edit Tags. "
-#| "This add-on only sets default colors when the tags are first created and "
-#| "will not override your custom choices."
 msgid ""
 "FamilySearch status tag colors can be customized in Gramps via Edit > Tag > "
 "Organize Tags. This integration only sets default colors when the tags are "
 "first created and will not override your custom choices."
 msgstr ""
-"FamilySearch статус тамғаларының төҫтәрен Gramps-та Тамғаларҙы мөхәррирләү "
-"аша көйләп була. Был өҫтәлмә тамғалар тәүге тапҡыр булдырылғанда ғына "
-"килешелгән төҫтәрҙе ҡуя һәм һеҙҙең үҙегеҙ һайлаған төҫтәрҙе алмаштырмай."
+"FamilySearch статус тамғаларының төҫтәрен Gramps-та «Мөхәррирләү > Тамға > "
+"Тамғаларҙы тәртипкә килтереү» аша көйләргә була. Интеграция тамғаларҙы тәүге "
+"тапҡыр булдырғанда ғына ғәҙәти төҫтәрҙе ҡуя һәм һеҙ һайлаған төҫтәрҙе "
+"алмаштырмай."
 
 #: ../gramps/gen/fs/utils/linking.py:48
-#, fuzzy
-#| msgid "Family has changed"
 msgid "FamilySearch tags"
-msgstr "Ғаилә үҙгәргән"
+msgstr "FamilySearch тамғалары"
 
 #: ../gramps/gen/lib/address.py:105 ../gramps/gui/clipboard.py:316
 #: ../gramps/gui/configure.py:749 ../gramps/gui/editors/editaddress.py:199
@@ -8843,10 +8789,8 @@ msgid "Is root"
 msgstr "Тамыр булып тора"
 
 #: ../gramps/gen/lib/fs/familysearchsync.py:80
-#, fuzzy
-#| msgid "Status bar"
 msgid "Status timestamp"
-msgstr "Статус юлы"
+msgstr "Статус ваҡыты"
 
 #: ../gramps/gen/lib/fs/familysearchsync.py:84
 msgid "Confirmed timestamp"
@@ -8865,10 +8809,8 @@ msgid "Essential conflict"
 msgstr "Мөһим конфликт"
 
 #: ../gramps/gen/lib/fs/familysearchsync.py:98
-#, fuzzy
-#| msgid "Confidence"
 msgid "Conflict"
-msgstr "Ышаныслылыҡ"
+msgstr "Ҡаршылыҡ"
 
 #: ../gramps/gen/lib/grampstype.py:267 ../gramps/gen/lib/ldsord.py:201
 #: ../gramps/gui/clipboard.py:910
@@ -11807,10 +11749,9 @@ msgid "No version of '%s' satisfies all constraints: %s"
 msgstr "'%s' пакетының бер версияһы ла бөтә сикләүҙәргә тап килмәй: %s"
 
 #: ../gramps/gen/utils/pypi.py:1285
-#, fuzzy, python-format
-#| msgid "No file to download"
+#, python-format
 msgid "Failed to download '%s': %s"
-msgstr "Күсереп алыу өсөн файл юҡ"
+msgstr "'%s' файлын күсереп алып булманы: %s"
 
 #: ../gramps/gen/utils/requirements.py:172
 msgid "Python modules"
@@ -12817,16 +12758,12 @@ msgid "Foundation middleware"
 msgstr "Foundation аралаш ҡатламы"
 
 #: ../gramps/gui/configure.py:1132
-#, fuzzy
-#| msgid "Duplicate Family"
 msgid "Direct FamilySearch"
-msgstr "Ғаилә дубликаты"
+msgstr "FamilySearch-ҡа туранан-тура"
 
 #: ../gramps/gui/configure.py:1147
-#, fuzzy
-#| msgid "Author"
 msgid "Auth provider"
-msgstr "Автор"
+msgstr "Инеү хеҙмәте"
 
 #: ../gramps/gui/configure.py:1156
 msgid "App key (direct mode only)"
@@ -12845,16 +12782,12 @@ msgid "Middleware access code (issued secret)"
 msgstr "Аралаш ҡатламға инеү коды (бирелгән сер)"
 
 #: ../gramps/gui/configure.py:1204
-#, fuzzy
-#| msgid "Family has changed"
 msgid "Enable FamilySearch integration"
-msgstr "Ғаилә үҙгәргән"
+msgstr "FamilySearch интеграцияһын ҡабыҙыу"
 
 #: ../gramps/gui/configure.py:1212
-#, fuzzy
-#| msgid "Immigration"
 msgid "Integrations"
-msgstr "Иммиграция"
+msgstr "Интеграциялар"
 
 #: ../gramps/gui/configure.py:1279 ../gramps/plugins/export/exportcsv.py:421
 #: ../gramps/plugins/importer/importcsv.py:214
@@ -13117,10 +13050,8 @@ msgid "Maximum age probably alive"
 msgstr "Ихтимал иҫән булыуҙың максималь йәше"
 
 #: ../gramps/gui/configure.py:2095
-#, fuzzy
-#| msgid "Max generations for relationships"
 msgid "Maximum generations to estimate age"
-msgstr "Туғанлыҡ өсөн максималь быуындар"
+msgstr "Йәште баһалау өсөн иң күп быуын һаны"
 
 #: ../gramps/gui/configure.py:2100
 msgid ""
@@ -13315,10 +13246,8 @@ msgstr ""
 "үлсәмен билдәләй."
 
 #: ../gramps/gui/configure.py:2379
-#, fuzzy
-#| msgid "Notes Preview"
 msgid "Note preview length"
-msgstr "Иҫкәрмәләрҙе алдан ҡарау"
+msgstr "Иҫкәрмәне алдан ҡарау тексының оҙонлоғо"
 
 #: ../gramps/gui/configure.py:2438
 msgid "Database Setting"
@@ -14433,10 +14362,8 @@ msgid "Remove"
 msgstr "Юйырға"
 
 #: ../gramps/gui/editors/displaytabs/buttontab.py:73
-#, fuzzy
-#| msgid "Select an existing note"
 msgid "Select Existing"
-msgstr "Бар иҫкәрмәне һайларға"
+msgstr "Булғанын һайларға"
 
 #: ../gramps/gui/editors/displaytabs/buttontab.py:74
 msgid "Jump To"
@@ -14472,10 +14399,8 @@ msgid "Edit the selected citation"
 msgstr "Һайланған цитатаны үҙгәртергә"
 
 #: ../gramps/gui/editors/displaytabs/citationembedlist.py:73
-#, fuzzy
-#| msgid "Add an existing citation or source"
 msgid "Select an existing citation or source"
-msgstr "Булған цитатаны йәки сығанаҡты өҫтәргә"
+msgstr "Булған һылтанманы йәки сығанаҡты һайларға"
 
 #: ../gramps/gui/editors/displaytabs/citationembedlist.py:74
 msgid "Move the selected citation upwards"
@@ -14545,10 +14470,8 @@ msgstr "Һайланған ғаилә ваҡиғаһын йәки кешене �
 
 #: ../gramps/gui/editors/displaytabs/eventembedlist.py:67
 #: ../gramps/gui/editors/displaytabs/personeventembedlist.py:59
-#, fuzzy
-#| msgid "Select an existing note"
 msgid "Select an existing event"
-msgstr "Бар иҫкәрмәне һайларға"
+msgstr "Булған ваҡиғаны һайларға"
 
 #: ../gramps/gui/editors/displaytabs/eventembedlist.py:68
 msgid "Move the selected event upwards"
@@ -14605,40 +14528,28 @@ msgid "%(groupname)s - %(groupnumber)d"
 msgstr "%(groupname)s - %(groupnumber)d"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:89
-#, fuzzy
-#| msgid "Add a new media object"
 msgid "Add a new Media record"
-msgstr "Яңы медиа объект өҫтәргә"
+msgstr "Яңы медиа яҙмаһы өҫтәргә"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:90
-#, fuzzy
-#| msgid "Remove the selected project"
 msgid "Remove the selected Media record"
-msgstr "Һайланған проектты алып ташлау"
+msgstr "Һайланған медиа яҙмаһын алып ташларға"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:91
-#, fuzzy
-#| msgid "Edit the selected media object"
 msgid "Edit the selected Media record"
-msgstr "Һайланған медиа объектты мөхәррирләү"
+msgstr "Һайланған медиа яҙмаһын мөхәррирләргә"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:92
-#, fuzzy
-#| msgid "Select an existing media object"
 msgid "Select an existing Media record"
-msgstr "Бар медиа объектын һайларға"
+msgstr "Булған медиа яҙмаһын һайларға"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:93
-#, fuzzy
-#| msgid "Remove the selected project"
 msgid "Move the selected record Left"
-msgstr "Һайланған проектты алып ташлау"
+msgstr "Һайланған яҙманы һулға күсерергә"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:94
-#, fuzzy
-#| msgid "Remove the selected project"
 msgid "Move the selected record right"
-msgstr "Һайланған проектты алып ташлау"
+msgstr "Һайланған яҙманы уңға күсерергә"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:104
 msgid "_Gallery"
@@ -14932,10 +14843,8 @@ msgid "Edit the selected repository"
 msgstr "Һайланған репозиторийҙы үҙгәртергә"
 
 #: ../gramps/gui/editors/displaytabs/repoembedlist.py:58
-#, fuzzy
-#| msgid "Add an existing repository"
 msgid "Select an existing repository"
-msgstr "Булған репозиторийҙы өҫтәргә"
+msgstr "Булған һаҡлағысты һайларға"
 
 #: ../gramps/gui/editors/displaytabs/repoembedlist.py:59
 msgid "Move the selected repository upwards"
@@ -14984,8 +14893,6 @@ msgid "Move the selected surname downwards"
 msgstr "Һайланған фамилияны аҫҡа күсерергә"
 
 #: ../gramps/gui/editors/displaytabs/surnametab.py:79
-#, fuzzy
-#| msgid "Surname"
 msgctxt "Multiple surnames"
 msgid "Surname"
 msgstr "Фамилия"
@@ -15300,10 +15207,8 @@ msgid "Edit the child reference"
 msgstr "Бала һылтанмаһын үҙгәртергә"
 
 #: ../gramps/gui/editors/editfamily.py:130
-#, fuzzy
-#| msgid "Add an existing person as a child of the family"
 msgid "Select an existing person to add as child of the family"
-msgstr "Бар кешене ғаиләнең балаһы итеп өҫтәргә"
+msgstr "Булған кешене ғаиләгә бала итеп өҫтәр өсөн һайларға"
 
 #: ../gramps/gui/editors/editfamily.py:131
 msgid "Move the child up in the children list"
@@ -15379,10 +15284,8 @@ msgid "Edit child"
 msgstr "Баланы үҙгәртергә"
 
 #: ../gramps/gui/editors/editfamily.py:224
-#, fuzzy
-#| msgid "Select an existing person"
 msgid "Select an existing person to add as child"
-msgstr "Бар кешене һайларға"
+msgstr "Булған кешене бала итеп өҫтәр өсөн һайларға"
 
 #: ../gramps/gui/editors/editfamily.py:227
 msgid "Edit relationship"
@@ -16721,10 +16624,8 @@ msgstr ""
 
 #: ../gramps/gui/fs/actions.py:290
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:194
-#, fuzzy
-#| msgid "Import failed"
 msgid "Import selected"
-msgstr "Импорт уңышһыҙ булды"
+msgstr "Һайланғандарҙы импортларға"
 
 #: ../gramps/gui/fs/actions.py:314
 #, python-brace-format
@@ -16733,16 +16634,12 @@ msgstr "{total} табылды - {new} яңы - {existing} инде ағаста
 
 #: ../gramps/gui/fs/actions.py:321 ../gramps/gui/fs/sync_directions.py:875
 #: ../gramps/gui/fs/sync_directions.py:1592
-#, fuzzy
-#| msgid "Select Mother"
 msgid "Select none"
-msgstr "Әсәне һайлау"
+msgstr "Һайлауҙы алып ташларға"
 
 #: ../gramps/gui/fs/actions.py:322
-#, fuzzy
-#| msgid "_Select File"
 msgid "Select all new"
-msgstr "Файлды _һайларға"
+msgstr "Бөтә яңы яҙмаларҙы һайларға"
 
 #: ../gramps/gui/fs/actions.py:369
 msgid "Already in tree"
@@ -16757,64 +16654,47 @@ msgid "Tip: uncheck anything you don't want to import."
 msgstr "Кәңәш: импортларға теләмәгәндәрҙең тамғаһын алып ҡуйығыҙ."
 
 #: ../gramps/gui/fs/actions.py:515
-#, fuzzy, python-format
-#| msgid "%(abbr)s %(date)s"
+#, python-format
 msgid "%(birth)s - %(death)s"
-msgstr "%(abbr)s %(date)s"
+msgstr "%(birth)s - %(death)s"
 
 #: ../gramps/gui/fs/actions.py:568
-#, fuzzy, python-format
-#| msgid "FamilySearch update failed (sources)."
+#, python-format
 msgid "FamilySearch search failed (HTTP %(status)s)."
-msgstr "FamilySearch яңыртыуы уңышһыҙ булды (сығанаҡтар)."
+msgstr "FamilySearch-та эҙләп булманы (HTTP %(status)s)."
 
 #: ../gramps/gui/fs/actions.py:575
-#, fuzzy
-#| msgid "FamilySearch source creation failed for: {t}"
 msgid "FamilySearch search returned invalid data."
-msgstr "FamilySearch сығанағын булдырыу уңышһыҙ булды: {t}"
+msgstr "FamilySearch эҙләүе яраҡһыҙ мәғлүмәт ҡайтарҙы."
 
 #: ../gramps/gui/fs/actions.py:628
-#, fuzzy
-#| msgid "Select Person"
 msgid "selected person"
-msgstr "Кеше һайлау"
+msgstr "һайланған кеше"
 
 #: ../gramps/gui/fs/actions.py:674 ../gramps/gui/fs/actions.py:676
-#, fuzzy
-#| msgid "Import failed"
 msgid "Bulk import relatives"
-msgstr "Импорт уңышһыҙ булды"
+msgstr "Туғандарҙы күпләп импортлау"
 
 #: ../gramps/gui/fs/actions.py:690
-#, fuzzy, python-format
-#| msgid "Person: %(name)s"
+#, python-format
 msgid "Starting person: %(name)s [%(fsid)s]"
-msgstr "Кеше: %(name)s"
+msgstr "Башланғыс кеше: %(name)s [%(fsid)s]"
 
 #: ../gramps/gui/fs/actions.py:712 ../gramps/gui/fs/fs_import/options.py:42
-#, fuzzy
-#| msgid "Number of generations:"
 msgid "Ancestor generations"
-msgstr "Быуындар һаны:"
+msgstr "Ата-баба быуындары"
 
 #: ../gramps/gui/fs/actions.py:714
-#, fuzzy
-#| msgid "Number of generations:"
 msgid "Number of generations to import upward from the starting person."
-msgstr "Быуындар һаны:"
+msgstr "Башланғыс кешенән ата-бабалар яғына импортланасаҡ быуындар һаны."
 
 #: ../gramps/gui/fs/actions.py:719 ../gramps/gui/fs/fs_import/options.py:46
-#, fuzzy
-#| msgid "Descendant Fan"
 msgid "Descendant generations"
-msgstr "Тоҡомо"
+msgstr "Тоҡом быуындары"
 
 #: ../gramps/gui/fs/actions.py:721
-#, fuzzy
-#| msgid "Number of generations:"
 msgid "Number of generations to import downward from the starting person."
-msgstr "Быуындар һаны:"
+msgstr "Башланғыс кешенән тоҡомдар яғына импортланасаҡ быуындар һаны."
 
 #: ../gramps/gui/fs/actions.py:727 ../gramps/gui/fs/fs_import/options.py:56
 #: ../gramps/plugins/textreport/detdescendantreport.py:1149
@@ -16827,10 +16707,8 @@ msgid "When off, import only the direct parent/child bloodline."
 msgstr "Һүндерелгәндә, тик тура ҡан нәҫеле ата-әсә/бала ғына импорт ителә."
 
 #: ../gramps/gui/fs/actions.py:732
-#, fuzzy
-#| msgid "Select an existing person"
 msgid "Do not re-import existing people"
-msgstr "Бар кешене һайларға"
+msgstr "Булған кешеләрҙе ҡабат импортламаҫҡа"
 
 #: ../gramps/gui/fs/actions.py:735
 msgid "Keep existing linked Gramps people unchanged during the import."
@@ -16843,10 +16721,8 @@ msgid "Include sources"
 msgstr "Сығанаҡтарҙы индереү"
 
 #: ../gramps/gui/fs/actions.py:739
-#, fuzzy
-#| msgid "Import Family Tree"
 msgid "Fetch and import FamilySearch sources."
-msgstr "Шәжәрә ағасын импортлау"
+msgstr "FamilySearch сығанаҡтарын алырға һәм импортларға."
 
 #: ../gramps/gui/fs/actions.py:741 ../gramps/gui/fs/fs_import/options.py:64
 #: ../gramps/plugins/textreport/detancestralreport.py:961
@@ -16855,16 +16731,12 @@ msgid "Include notes"
 msgstr "Иҫкәрмәләрҙе индереү"
 
 #: ../gramps/gui/fs/actions.py:742
-#, fuzzy
-#| msgid "Import Family Tree"
 msgid "Fetch and import FamilySearch notes."
-msgstr "Шәжәрә ағасын импортлау"
+msgstr "FamilySearch иҫкәрмәләрен алырға һәм импортларға."
 
 #: ../gramps/gui/fs/actions.py:744
-#, fuzzy
-#| msgid "Looking for broken parent relationships"
 msgid "Link imported parent/child relationships"
-msgstr "Өҙөлгән ата-әсә бәйләнештәрен эҙләү"
+msgstr "Импортланған ата-әсә һәм бала бәйләнештәрен тоташтырырға"
 
 #: ../gramps/gui/fs/actions.py:747
 msgid ""
@@ -16874,68 +16746,52 @@ msgstr ""
 "булғандарын ҡулланыу."
 
 #: ../gramps/gui/fs/actions.py:783 ../gramps/gui/fs/actions.py:785
-#, fuzzy
-#| msgid "Family Note"
 msgid "Start FamilySearch import"
-msgstr "Ғаилә иҫкәрмәһе"
+msgstr "FamilySearch-тан импортлауҙы башларға"
 
 #: ../gramps/gui/fs/actions.py:802
-#, fuzzy
-#| msgid "No FamilySearch Person ID is set for this person."
 msgid ""
 "Choose the FamilySearch person to use as the starting point for this new "
 "Gramps tree."
-msgstr "Был кеше өсөн FamilySearch Person ID ҡуйылмаған."
+msgstr ""
+"Яңы Gramps шәжәрәһенә башланғыс нөктә итеп FamilySearch-тағы кешене һайлағыҙ."
 
 #: ../gramps/gui/fs/actions.py:819
-#, fuzzy
-#| msgid "FamilySearch Import Options"
 msgid "FamilySearch ID or person URL"
-msgstr "FamilySearch импортлау параметрҙары"
+msgstr "FamilySearch ID йәки кешенең URL адресы"
 
 #: ../gramps/gui/fs/actions.py:820
-#, fuzzy
-#| msgid "FamilySearch ID"
 msgid "FamilySearch ID or URL"
-msgstr "FamilySearch ID"
+msgstr "FamilySearch ID йәки URL адресы"
 
 #: ../gramps/gui/fs/actions.py:825
-#, fuzzy
-#| msgid "(deleted on FamilySearch)"
 msgid "Name, date, place, or FamilySearch ID"
-msgstr "(FamilySearch-та юйылған)"
+msgstr "Исем, дата, урын йәки FamilySearch ID"
 
 #: ../gramps/gui/fs/actions.py:826
-#, fuzzy
-#| msgid "Web Search"
 msgid "Search"
-msgstr "Веб-эҙләү"
+msgstr "Эҙләү"
 
 #: ../gramps/gui/fs/actions.py:844
 msgid "Life"
 msgstr "Тормош"
 
 #: ../gramps/gui/fs/actions.py:900
-#, fuzzy
-#| msgid "FamilySearch ID"
 msgid "FamilySearch ID ready."
-msgstr "FamilySearch ID"
+msgstr "FamilySearch ID әҙер."
 
 #: ../gramps/gui/fs/actions.py:904
 msgid "Enter a name, date, place, ID, or URL to search."
 msgstr "Эҙләү өсөн исем, дата, урын, ID йәки URL индерегеҙ."
 
 #: ../gramps/gui/fs/actions.py:909
-#, fuzzy
-#| msgid "Sync to FamilySearch..."
 msgid "Searching FamilySearch..."
-msgstr "FamilySearch менән синхронлау..."
+msgstr "FamilySearch-та эҙләү бара..."
 
 #: ../gramps/gui/fs/actions.py:924
-#, fuzzy, python-format
-#| msgid "Searching family names"
+#, python-format
 msgid "Search failed: %(error)s"
-msgstr "Фамилияларҙы эҙләү"
+msgstr "Эҙләү уңышһыҙ булды: %(error)s"
 
 #: ../gramps/gui/fs/actions.py:934
 #, python-format
@@ -16943,17 +16799,13 @@ msgid "Search results: %(count)d"
 msgstr "Эҙләү һөҙөмтәләре: %(count)d"
 
 #: ../gramps/gui/fs/actions.py:937
-#, fuzzy
-#| msgid "No FamilySearch sources found to import."
 msgid "No FamilySearch people found."
-msgstr "Импортлау өсөн FamilySearch сығанаҡтары табылманы."
+msgstr "FamilySearch-та бер кем дә табылманы."
 
 #: ../gramps/gui/fs/actions.py:961
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1138
-#, fuzzy
-#| msgid "FamilySearch sync"
 msgid "FamilySearch person"
-msgstr "FamilySearch синхронлауы"
+msgstr "FamilySearch-тағы кеше"
 
 #: ../gramps/gui/fs/actions.py:1008
 msgid ""
@@ -16969,22 +16821,16 @@ msgstr ""
 "Һеҙҙең шәжәрә ағасығыҙ буш! FamilySearch-тан күпләп импортларға теләйһегеҙме?"
 
 #: ../gramps/gui/fs/actions.py:1038
-#, fuzzy
-#| msgid "Center Person"
 msgid "Choose Starting Person"
-msgstr "Үҙәк кеше"
+msgstr "Башланғыс кешене һайлау"
 
 #: ../gramps/gui/fs/actions.py:1039
-#, fuzzy
-#| msgid "Not shown"
 msgid "Not now"
-msgstr "Күрһәтелмәй"
+msgstr "Әле түгел"
 
 #: ../gramps/gui/fs/actions.py:1056 ../gramps/gui/fs/actions.py:1117
-#, fuzzy
-#| msgid "family not complete"
 msgid "Bulk import complete."
-msgstr "ғаилә тулы түгел"
+msgstr "Күпләп импортлау тамамланды."
 
 #: ../gramps/gui/fs/actions.py:1095 ../gramps/gui/fs/actions.py:1133
 #: ../gramps/gui/fs/actions.py:1261 ../gramps/gui/fs/actions.py:1428
@@ -16995,10 +16841,9 @@ msgstr ""
 "баҫығыҙ."
 
 #: ../gramps/gui/fs/actions.py:1148
-#, fuzzy, python-brace-format
-#| msgid "Sealed to Parents"
+#, python-brace-format
 msgid "Failed to fetch parents: {e}"
-msgstr "Ата-әсәгә бәйләнгән"
+msgstr "Ата-әсәһе тураһында мәғлүмәт алып булманы: {e}"
 
 #: ../gramps/gui/fs/actions.py:1170
 msgid "No parents found on FamilySearch for this person."
@@ -17010,10 +16855,8 @@ msgid "  - already in tree"
 msgstr "  - инде ағаста бар"
 
 #: ../gramps/gui/fs/actions.py:1182
-#, fuzzy
-#| msgid "Import failed"
 msgid "Import parents"
-msgstr "Импорт уңышһыҙ булды"
+msgstr "Ата-әсәне импортларға"
 
 #: ../gramps/gui/fs/actions.py:1197
 msgid "Parents imported but could not be located in the local database."
@@ -17042,10 +16885,8 @@ msgid " (other parent: {name})"
 msgstr " (икенсе ата-әсә: {name})"
 
 #: ../gramps/gui/fs/actions.py:1319
-#, fuzzy
-#| msgid "Import failed"
 msgid "Import children"
-msgstr "Импорт уңышһыҙ булды"
+msgstr "Балаларҙы импортларға"
 
 #: ../gramps/gui/fs/actions.py:1339
 msgid "Children imported but could not be located in the local database."
@@ -17105,10 +16946,8 @@ msgstr ""
 "Дисктағы кэш таҙартылды: (мөмкин түгел / кэш ярҙамсыһы тарафынан хупланмай)"
 
 #: ../gramps/gui/fs/actions.py:1660 ../gramps/gui/fs/actions.py:1661
-#, fuzzy
-#| msgid "Family has changed"
 msgid "FamilySearch Tags"
-msgstr "Ғаилә үҙгәргән"
+msgstr "FamilySearch тамғалары"
 
 #: ../gramps/gui/fs/actions.py:1662
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1768
@@ -17150,10 +16989,9 @@ msgstr ""
 "Үҙгәртелгән: {changed}"
 
 #: ../gramps/gui/fs/actions.py:1705
-#, fuzzy, python-brace-format
-#| msgid "Rename failed"
+#, python-brace-format
 msgid "Retag failed: {e}"
-msgstr "Исемен үҙгәртеү барып сыҡманы"
+msgstr "Тамғаларҙы үҙгәртеп булманы: {e}"
 
 #: ../gramps/gui/fs/actions.py:1756
 msgid "FamilySearch: Update FSID after redirect"
@@ -17268,16 +17106,13 @@ msgid "Processing list (2/2)"
 msgstr "Исемлек эшкәртелә (2/2)"
 
 #: ../gramps/gui/fs/compare/window.py:328
-#, fuzzy, python-format
-#| msgid "not found"
+#, python-format
 msgid "FS ID %s not found"
-msgstr "табылманы"
+msgstr "FS ID %s табылманы"
 
 #: ../gramps/gui/fs/fs_import/importer.py:87
-#, fuzzy
-#| msgid "Family Note"
 msgid "FamilySearch Import"
-msgstr "Ғаилә иҫкәрмәһе"
+msgstr "FamilySearch-тан импортлау"
 
 #: ../gramps/gui/fs/fs_import/importer.py:118
 msgid "Downloading persons… (3/11)"
@@ -17292,25 +17127,17 @@ msgid "Downloading ancestors… (4/11)"
 msgstr "Ата-бабалар йөкләнә… (4/11)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:152
-#, fuzzy, python-format
-#| msgid ""
-#| "Total ancestors in generations %(second_generation)d to "
-#| "%(last_generation)d is %(count)d. %(percent)s"
+#, python-format
 msgid "Downloading ancestor generation %(gen)d/%(total)d… (%(count)d person)"
 msgid_plural ""
 "Downloading ancestor generation %(gen)d/%(total)d… (%(count)d people)"
-msgstr[0] ""
-"%(second_generation)d быуындан %(last_generation)d быуынға тиклемге бөтә ата-"
-"бабалар һаны %(count)d. %(percent)s"
-msgstr[1] ""
-"%(second_generation)d быуындан %(last_generation)d быуынға тиклемге бөтә ата-"
-"бабалар һаны %(count)d. %(percent)s"
+msgstr[0] "Ата-бабаларҙың %(gen)d/%(total)d быуыны күсереп алына… (%(count)d кеше)"
+msgstr[1] "Ата-бабаларҙың %(gen)d/%(total)d быуыны күсереп алына… (%(count)d кеше)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:159
-#, fuzzy, python-format
-#| msgid "Downloading ancestors… (4/11)"
+#, python-format
 msgid "Downloading ancestors… (4/11) — generation %(gen)d/%(total)d"
-msgstr "Ата-бабалар йөкләнә… (4/11)"
+msgstr "Ата-бабалар йөкләнә… (4/11) — %(gen)d/%(total)d быуын"
 
 #: ../gramps/gui/fs/fs_import/importer.py:168
 msgid "Downloading descendants… (5/11)"
@@ -17327,22 +17154,20 @@ msgstr[1] ""
 "Нәҫел дауамсыларының %(gen)d/%(total)d быуыны күсереп алына… (%(count)d кеше)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:185
-#, fuzzy, python-format
-#| msgid "Downloading descendants… (5/11)"
+#, python-format
 msgid "Downloading descendants… (5/11) — generation %(gen)d/%(total)d"
-msgstr "Тоҡомдар йөкләнә… (5/11)"
+msgstr "Тоҡомдар йөкләнә… (5/11) — %(gen)d/%(total)d быуын"
 
 #: ../gramps/gui/fs/fs_import/importer.py:195
 msgid "Downloading spouses… (6/11)"
 msgstr "Тормош иптәштәре йөкләнә… (6/11)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:200
-#, fuzzy, python-format
-#| msgid "Downloading spouses…"
+#, python-format
 msgid "Downloading spouses for %d person…"
 msgid_plural "Downloading spouses for %d people…"
-msgstr[0] "Тормош иптәштәре йөкләнә…"
-msgstr[1] "Тормош иптәштәре йөкләнә…"
+msgstr[0] "%d кешенең тормош иптәштәре йөкләнә…"
+msgstr[1] "%d кешенең тормош иптәштәре йөкләнә…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:210
 msgid "Downloading notes… (7/11)"
@@ -17358,20 +17183,16 @@ msgid "  …notes/sources: %(done)d/%(total)d"
 msgstr "  …иҫкәрмәләр/сығанаҡтар: %(done)d/%(total)d"
 
 #: ../gramps/gui/fs/fs_import/importer.py:296
-#, fuzzy
-#| msgid "Import"
 msgid "Importing…"
-msgstr "Импорт"
+msgstr "Импортлана…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:308
 msgid "Importing places… (8/11)"
 msgstr "Урындар импортлана… (8/11)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:309
-#, fuzzy
-#| msgid "Importing archive..."
 msgid "Importing places…"
-msgstr "Архив импортлана..."
+msgstr "Урындар импортлана…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:314
 msgid "Importing persons… (9/11)"
@@ -17386,10 +17207,8 @@ msgid "Importing families… (10/11)"
 msgstr "Ғаиләләр импортлана… (10/11)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:323
-#, fuzzy
-#| msgid "Import failed"
 msgid "Importing families…"
-msgstr "Импорт уңышһыҙ булды"
+msgstr "Ғаиләләр импортлана…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:331
 #: ../gramps/gui/fs/fs_import/importer.py:343
@@ -17397,24 +17216,19 @@ msgid "Importing children… (11/11)"
 msgstr "Балалар импортлана… (11/11)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:334
-#, fuzzy
-#| msgid "Importing archive..."
 msgid "Importing children…"
-msgstr "Архив импортлана..."
+msgstr "Балалар импортлана…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:381
-#, fuzzy
-#| msgid "FamilySearch modified timestamp"
 msgid "Resolving FamilySearch timestamps…"
-msgstr "FamilySearch үҙгәрткән ваҡыт тамғаһы"
+msgstr "FamilySearch ваҡыт билдәләре асыҡлана…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:385
-#, fuzzy, python-format
-#| msgid "No FamilySearch Person ID is set for this person."
+#, python-format
 msgid "Resolving FamilySearch timestamps for %d person…"
 msgid_plural "Resolving FamilySearch timestamps for %d people…"
-msgstr[0] "Был кеше өсөн FamilySearch Person ID ҡуйылмаған."
-msgstr[1] "Был кеше өсөн FamilySearch Person ID ҡуйылмаған."
+msgstr[0] "%d кеше өсөн FamilySearch ваҡыт билдәләре асыҡлана…"
+msgstr[1] "%d кеше өсөн FamilySearch ваҡыт билдәләре асыҡлана…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:397
 #, python-format
@@ -17424,10 +17238,8 @@ msgstr[0] "%(count)d FamilySearch ваҡыт билдәһе %(elapsed).1f с э�
 msgstr[1] "%(count)d FamilySearch ваҡыт билдәһе %(elapsed).1f с эсендә асыҡланды"
 
 #: ../gramps/gui/fs/fs_import/importer.py:405
-#, fuzzy
-#| msgid "Refreshing Addon List"
 msgid "Refreshing comparison status…"
-msgstr "Өҫтәмәләр исемлеге яңыртыла"
+msgstr "Сағыштырыу статусы яңыртыла…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:410
 #, python-format
@@ -17465,22 +17277,16 @@ msgid "identifier to be copied from the FamilySearch website"
 msgstr "FamilySearch веб-сайтынан күсереп алынасаҡ идентификатор"
 
 #: ../gramps/gui/fs/fs_import/options.py:43
-#, fuzzy
-#| msgid "Number of generations:"
 msgid "Number of generations to fetch upwards"
-msgstr "Быуындар һаны:"
+msgstr "Ата-бабалар яғына алынасаҡ быуындар һаны"
 
 #: ../gramps/gui/fs/fs_import/options.py:47
-#, fuzzy
-#| msgid "Number of generations:"
 msgid "Number of generations to fetch downwards"
-msgstr "Быуындар һаны:"
+msgstr "Тоҡомдар яғына алынасаҡ быуындар һаны"
 
 #: ../gramps/gui/fs/fs_import/options.py:51
-#, fuzzy
-#| msgid "Select an existing person"
 msgid "Do not re-import existing persons"
-msgstr "Бар кешене һайларға"
+msgstr "Булған кешеләрҙе ҡабат импортламаҫҡа"
 
 #: ../gramps/gui/fs/fs_import/options.py:53
 msgid "Only import persons not already present"
@@ -17491,22 +17297,16 @@ msgid "Include spouse information"
 msgstr "Тормош иптәше тураһында мәғлүмәтте индереү"
 
 #: ../gramps/gui/fs/fs_import/options.py:61
-#, fuzzy
-#| msgid "the source"
 msgid "Import sources"
-msgstr "сығанаҡ"
+msgstr "Сығанаҡтарҙы импортларға"
 
 #: ../gramps/gui/fs/fs_import/options.py:65
-#, fuzzy
-#| msgid "Importer"
 msgid "Import notes"
-msgstr "Импортлаусы"
+msgstr "Иҫкәрмәләрҙе импортларға"
 
 #: ../gramps/gui/fs/fs_import/options.py:68
-#, fuzzy
-#| msgid "Repository"
 msgid "Verbosity"
-msgstr "Репозиторий"
+msgstr "Хәбәрҙәрҙең ентеклелеге"
 
 #: ../gramps/gui/fs/fs_import/options.py:70
 msgid "Verbosity level from 0 (min) to 3 (very verbose)"
@@ -17532,18 +17332,14 @@ msgstr "Айырмалы"
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:519
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:866
 #: ../gramps/gui/fs/sync_directions.py:889
-#, fuzzy
-#| msgid "Only on leap years"
 msgid "Only in Gramps"
-msgstr "Тик кәбисә йылдарҙа"
+msgstr "Gramps-та ғына"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:520
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:868
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:649
-#, fuzzy
-#| msgid "Only on leap years"
 msgid "Only in FamilySearch"
-msgstr "Тик кәбисә йылдарҙа"
+msgstr "FamilySearch-та ғына"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:521
 msgid "Critical mismatch"
@@ -17569,10 +17365,8 @@ msgstr "Ялан"
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:686
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:831
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1205
-#, fuzzy
-#| msgid "Current Name"
 msgid "Current Gramps"
-msgstr "Ағымдағы исем"
+msgstr "Gramps-тағы хәҙерге ҡиммәт"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:688
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:833
@@ -17580,45 +17374,33 @@ msgid "Final Gramps result"
 msgstr "Gramps-тың һуңғы һөҙөмтәһе"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:712
-#, fuzzy
-#| msgid "Only on leap years"
 msgid "Kept in Gramps"
-msgstr "Тик кәбисә йылдарҙа"
+msgstr "Gramps-та һаҡлана"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:712
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:771
-#, fuzzy
-#| msgid "Sync from FamilySearch"
 msgid "Will copy from FamilySearch"
-msgstr "FamilySearch-тан синхронлау"
+msgstr "FamilySearch-тан күсереләсәк"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:774
-#, fuzzy
-#| msgid "Run selected tool"
 msgid "Review and select to copy"
-msgstr "Һайланған ҡоралды ебәреү"
+msgstr "Ҡарап сығығыҙ һәм күсереләсәктәрҙе һайлағыҙ"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:776
 msgid "Not mergeable in this row"
 msgstr "Был юлда берләштереү мөмкин түгел"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:862
-#, fuzzy
-#| msgid "Critical mismatch"
 msgid "Critical"
-msgstr "Критик тап килмәү"
+msgstr "Етди"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:869
-#, fuzzy
-#| msgid "Select Child"
 msgid "Selectable"
-msgstr "Баланы һайлау"
+msgstr "Һайлап була"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:930
-#, fuzzy
-#| msgid "Family has changed"
 msgid "Copy this FamilySearch value into Gramps"
-msgstr "Ғаилә үҙгәргән"
+msgstr "FamilySearch-тағы был ҡиммәтте Gramps-ҡа күсерергә"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:932
 msgid "This row cannot be merged directly"
@@ -17633,32 +17415,24 @@ msgid "The dates are different."
 msgstr "Даталар тап килмәй."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:982
-#, fuzzy
-#| msgid "Select a different person"
 msgid "The values are different."
-msgstr "Башҡа кешене һайлау"
+msgstr "Ҡиммәттәр төрлө."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:984
 msgid "Review this difference before merging."
 msgstr "Берләштергәнсе был айырманы тикшерегеҙ."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1120
-#, fuzzy
-#| msgid "Gramps package"
 msgid "Gramps person"
-msgstr "Gramps пакеты"
+msgstr "Gramps-тағы кеше"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1237
-#, fuzzy
-#| msgid "Only on leap years"
 msgid "Result in Gramps"
-msgstr "Тик кәбисә йылдарҙа"
+msgstr "Gramps-тағы һөҙөмтә"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1603
-#, fuzzy
-#| msgid "You must either select a person or Cancel the edit"
 msgid "Could not resolve the selected person."
-msgstr "Һеҙ кешене һайларға йәки мөхәррирләүҙе кире алырға тейеш."
+msgstr "Һайланған кешене асыҡлап булманы."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1612
 msgid "Select at least one FamilySearch row to merge."
@@ -17670,31 +17444,23 @@ msgstr "Берләштереү өсөн кәмендә бер FamilySearch юл�
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1687
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1733
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1741
-#, fuzzy
-#| msgid "FamilySearch Compare"
 msgid "FamilySearch Compare/Merge"
-msgstr "FamilySearch сағыштырыуы"
+msgstr "FamilySearch: сағыштырыу һәм берләштереү"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1620
-#, fuzzy, python-brace-format
-#| msgid ""
-#| "Overwrite selected FamilySearch fields with Gramps values (no deletes)."
+#, python-brace-format
 msgid "Copy {count} selected FamilySearch item(s) into the Gramps person?"
 msgstr ""
-"Һайланған FamilySearch яландарының өҫтөнән Gramps ҡиммәттәрен яҙырға "
-"(юйыуһыҙ)."
+"FamilySearch-та һайланған {count} элементты Gramps-тағы кеше яҙмаһына "
+"күсерергәме?"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1623
-#, fuzzy
-#| msgid "_Merge..."
 msgid "_Merge"
-msgstr "_Берләштереү..."
+msgstr "_Берләштереү"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1634
-#, fuzzy
-#| msgid "FamilySearch: Refresh merged ID"
 msgid "FamilySearch: Merge selected rows"
-msgstr "FamilySearch: берләштерелгән ID-ны яңыртыу"
+msgstr "FamilySearch: һайланған юлдарҙы берләштереү"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1674
 #, python-brace-format
@@ -17712,20 +17478,16 @@ msgid "No selected rows could be copied into Gramps."
 msgstr "Һайланған юлдарҙың береһен дә Gramps-ҡа күсереп булманы."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1696
-#, fuzzy
-#| msgid "Select a person as the mother"
 msgid "Select a person first."
-msgstr "Кешене әсә итеп һайларға"
+msgstr "Тәүҙә кешене һайлағыҙ."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1700
 msgid "You must login first."
 msgstr "Башта системаға инергә кәрәк."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1716
-#, fuzzy
-#| msgid "You must either select a person or Cancel the edit"
 msgid "Could not resolve the selected person in the database."
-msgstr "Һеҙ кешене һайларға йәки мөхәррирләүҙе кире алырға тейеш."
+msgstr "Һайланған кешене мәғлүмәт базаһында асыҡлап булманы."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1723
 msgid ""
@@ -17735,17 +17497,13 @@ msgstr ""
 "ҡулланығыҙ."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1752
-#, fuzzy
-#| msgid "Remove child from family"
 msgid "Refresh from FamilySearch"
-msgstr "Ғаиләлән баланы алырға"
+msgstr "FamilySearch-тан яңыртырға"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1759
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1840
-#, fuzzy
-#| msgid "Importing archive..."
 msgid "Import sources..."
-msgstr "Архив импортлана..."
+msgstr "Сығанаҡтарҙы импортларға..."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1781
 msgid ""
@@ -17757,16 +17515,12 @@ msgstr ""
 "FamilySearch-тан Gramps-ҡа ғына күсерелә."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1800
-#, fuzzy
-#| msgid "_Merge..."
 msgid "Merge"
-msgstr "_Берләштереү..."
+msgstr "Берләштереү"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1809
-#, fuzzy
-#| msgid "Details"
 msgid "Audit Details"
-msgstr "Ентекләмәләр"
+msgstr "Тикшереү мәғлүмәте"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1829
 #: ../gramps/plugins/importer/importxml.py:351
@@ -17791,10 +17545,8 @@ msgid "Sources"
 msgstr "Сығанаҡтар"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1838
-#, fuzzy
-#| msgid "Merge the selected notes"
 msgid "Merge selected"
-msgstr "Һайланған иҫкәрмәләрҙе берләштереү"
+msgstr "Һайланғандарҙы берләштерергә"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1839
 #: ../gramps/gui/plug/_windows.py:435 ../gramps/plugins/gramplet/leak.py:114
@@ -17802,57 +17554,41 @@ msgid "Refresh"
 msgstr "Яңыртыу"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1968
-#, fuzzy
-#| msgid "Import Family Tree"
 msgid "Preparing FamilySearch sources"
-msgstr "Шәжәрә ағасын импортлау"
+msgstr "FamilySearch сығанаҡтары әҙерләнә"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1974
-#, fuzzy
-#| msgid "Building ordered list (1/2)"
 msgid "Loading source links (1/2)"
-msgstr "Тәртипкә килтерелгән исемлек төҙөлә (1/2)"
+msgstr "Сығанаҡ һылтанмалары йөкләнә (1/2)"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1996
-#, fuzzy
-#| msgid "Processing list (2/2)"
 msgid "Parsing source details (2/2)"
-msgstr "Исемлек эшкәртелә (2/2)"
+msgstr "Сығанаҡтарҙың ентекле мәғлүмәте эшкәртелә (2/2)"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2017
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2051
 #: ../gramps/gui/fs/sync_directions.py:454
-#, fuzzy
-#| msgid "Gramps database"
 msgid "Gramps date"
-msgstr "Gramps мәғлүмәт базаһы"
+msgstr "Gramps-тағы дата"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2018
 #: ../gramps/gui/fs/sync_directions.py:455
-#, fuzzy
-#| msgid "Gramplet"
 msgid "Gramps value"
-msgstr "Gramplet"
+msgstr "Gramps-тағы ҡиммәт"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2019
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2054
 #: ../gramps/gui/fs/sync_directions.py:456
-#, fuzzy
-#| msgid "date"
 msgid "FS date"
-msgstr "дата"
+msgstr "FS-тағы дата"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2020
 #: ../gramps/gui/fs/sync_directions.py:457
-#, fuzzy
-#| msgid "Family has changed"
 msgid "FamilySearch value"
-msgstr "Ғаилә үҙгәргән"
+msgstr "FamilySearch-тағы ҡиммәт"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2023
 #: ../gramps/gui/fs/sync_directions.py:460
-#, fuzzy
-#| msgid "Type"
 msgid "xType"
 msgstr "Төр"
 
@@ -17881,33 +17617,24 @@ msgid "Scope"
 msgstr "Ҡамтыу"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2040
-#, fuzzy
-#| msgid "Title"
 msgid "FS Title"
-msgstr "Титул"
+msgstr "FS-тағы башлыҡ"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2050
 msgid "Kind"
 msgstr "Төр"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2052
-#, fuzzy
-#| msgid "Gramplet"
 msgid "Gramps title"
-msgstr "Gramplet"
+msgstr "Gramps-тағы башлыҡ"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2053
-#, fuzzy
-#| msgid "Gramps"
 msgid "Gramps URL"
-msgstr "Gramps"
+msgstr "Gramps-тағы URL адресы"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2055
-#, fuzzy
-#| msgctxt "Person"
-#| msgid "title"
 msgid "FS title"
-msgstr "титул"
+msgstr "FS-тағы башлыҡ"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2056
 msgid "FS URL"
@@ -17915,40 +17642,31 @@ msgstr "FS URL"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2058
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:313
-#, fuzzy
-#| msgid "Contributions by"
 msgid "Contributor"
-msgstr "Өлөш индереүселәр"
+msgstr "Өлөш индереүсе"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2059
-#, fuzzy
-#| msgid "Modifier"
 msgid "Modified"
-msgstr "Үҙгәрткес"
+msgstr "Үҙгәртелгән"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2060
 msgid "FS ID"
 msgstr "FS ID"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2074
-#, fuzzy, python-brace-format
-#| msgid "Import failed"
+#, python-brace-format
 msgid "Compare failed: {e}"
-msgstr "Импорт уңышһыҙ булды"
+msgstr "Сағыштырып булманы: {e}"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2166
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2257
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2272
-#, fuzzy
-#| msgid "Missing Given Name"
 msgid "(missing in Gramps)"
-msgstr "Бирелгән исем юҡ"
+msgstr "(Gramps-та юҡ)"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2436
-#, fuzzy
-#| msgid "Cremation"
 msgid "Mention"
-msgstr "Кремация"
+msgstr "Телгә алыу"
 
 #: ../gramps/gui/fs/person/mixins/helpers.py:69
 msgid "FamilySearch is not configured (missing app key / redirect)."
@@ -17963,10 +17681,8 @@ msgid "Logged in to FamilySearch."
 msgstr "FamilySearch-ҡа инеү башҡарылды."
 
 #: ../gramps/gui/fs/person/mixins/helpers.py:90
-#, fuzzy
-#| msgid "Deletion failed"
 msgid "Login failed."
-msgstr "Юйыу барып сыҡманы"
+msgstr "Инеп булманы."
 
 #: ../gramps/gui/fs/person/mixins/helpers.py:93
 #, python-brace-format
@@ -17980,10 +17696,8 @@ msgstr ""
 #: ../gramps/gui/fs/person/mixins/source_import.py:338
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:186
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:191
-#, fuzzy
-#| msgid "Import Family Tree"
 msgid "Import FamilySearch sources"
-msgstr "Шәжәрә ағасын импортлау"
+msgstr "FamilySearch сығанаҡтарын импортларға"
 
 #: ../gramps/gui/fs/person/mixins/source_import.py:468
 #, python-brace-format
@@ -17999,22 +17713,16 @@ msgid "No FamilySearch sources found to import."
 msgstr "Импортлау өсөн FamilySearch сығанаҡтары табылманы."
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:266
-#, fuzzy
-#| msgid "Elected"
 msgid "Detected"
-msgstr "Һайланған"
+msgstr "Табылды"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:284
-#, fuzzy
-#| msgid "Import"
 msgid "Import as"
-msgstr "Импорт"
+msgstr "Импортлау төрө"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:295
-#, fuzzy
-#| msgid "Date"
 msgid "FS Date"
-msgstr "Дата"
+msgstr "FS-тағы дата"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:314
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:520
@@ -18023,16 +17731,12 @@ msgid "Images"
 msgstr "Рәсемдәр"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:322
-#, fuzzy
-#| msgid "Person Filters"
 msgid "To Person gallery"
-msgstr "Кеше фильтрҙары"
+msgstr "Кешенең галереяһына"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:339
-#, fuzzy
-#| msgid "_Associations"
 msgid "Actions"
-msgstr "_Бәйләнештәр"
+msgstr "Ғәмәлдәр"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:342
 msgid "Manage Images…"
@@ -18040,42 +17744,32 @@ msgstr "Рәсемдәр менән идара итеү…"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:382
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:384
-#, fuzzy
-#| msgid "Marriage License"
 msgid "Manage images"
-msgstr "Никахҡа лицензия"
+msgstr "Рәсемдәр менән идара итеү"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:390
-#, fuzzy
-#| msgid "Add a new source"
 msgid "Add from source…"
-msgstr "Яңы сығанаҡ өҫтәргә"
+msgstr "Сығанаҡтан өҫтәргә…"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:391
 msgid "Open the source page and download images"
 msgstr "Сығанаҡ битен асып, рәсемдәрҙе йөкләп алыу"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:393
-#, fuzzy
-#| msgid "Choose your dialect"
 msgid "Choose file…"
-msgstr "Диалектығыҙҙы һайлағыҙ"
+msgstr "Файл һайларға…"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:394
 msgid "Pick existing files from disk"
 msgstr "Дисктағы булған файлдарҙы һайлау"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:396
-#, fuzzy
-#| msgid "Rename failed"
 msgid "Rename files"
-msgstr "Исемен үҙгәртеү барып сыҡманы"
+msgstr "Файл исемдәрен үҙгәртергә"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:397
-#, fuzzy
-#| msgid "Remove the selected family event"
 msgid "Rename selected files on disk"
-msgstr "Һайланған ғаилә ваҡиғаһын юйырға"
+msgstr "Дисктағы һайланған файлдарҙың исемдәрен үҙгәртергә"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:436
 msgid "Filename (without extension)"
@@ -18102,24 +17796,22 @@ msgid "Image picker module is not available."
 msgstr "Рәсем һайлау модуле мөмкин түгел."
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:481
-#, fuzzy
-#| msgid "Add Source (%s)"
 msgid "Add Source Image"
-msgstr "Сығанаҡ өҫтәргә (%s)"
+msgstr "Сығанаҡ рәсемен өҫтәргә"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:485
-#, fuzzy, python-brace-format
-#| msgid "Could not open file: %s"
+#, python-brace-format
 msgid ""
 "Could not open image picker:\n"
 "{e}"
-msgstr "Файлды асып булманы: %s"
+msgstr ""
+"Рәсем һайлау тәҙрәһен асып булманы:\n"
+"\n"
+"{e}"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:503
-#, fuzzy
-#| msgid "Close file first"
 msgid "Choose image file(s)"
-msgstr "Тәүҙә файлды ябығыҙ"
+msgstr "Рәсем файлдарын һайларға"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:509
 #: ../gramps/gui/glade/mergedata.glade:170
@@ -18130,21 +17822,25 @@ msgid "Select"
 msgstr "Һайлау"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:598
-#, fuzzy, python-brace-format
-#| msgid "Rename failed"
+#, python-brace-format
 msgid ""
 "Rename failed for:\n"
 "{p}\n"
 "\n"
 "{err}"
-msgstr "Исемен үҙгәртеү барып сыҡманы"
+msgstr ""
+"Исемен үҙгәртеп булманы:\n"
+"\n"
+"{p}\n"
+"\n"
+"\n"
+"\n"
+"{err}"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:631
 #: ../gramps/gui/fs/sync_directions.py:874
-#, fuzzy
-#| msgid "Select Child"
 msgid "Select all"
-msgstr "Баланы һайлау"
+msgstr "Барыһын һайларға"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:652
 msgid ""
@@ -18171,25 +17867,19 @@ msgid "Apply from Gramps"
 msgstr "Gramps-тан ҡулланыу"
 
 #: ../gramps/gui/fs/sync_directions.py:516
-#, fuzzy
-#| msgid "Primary"
 msgid "Primary Name"
-msgstr "Төп"
+msgstr "Төп исем"
 
 #: ../gramps/gui/fs/sync_directions.py:596
 #: ../gramps/gui/fs/sync_directions.py:622
-#, fuzzy, python-brace-format
-#| msgid "Note filters"
+#, python-brace-format
 msgid "Note: {title}"
-msgstr "Иҫкәрмә фильтрҙары"
+msgstr "Иҫкәрмә: {title}"
 
 #: ../gramps/gui/fs/sync_directions.py:597
 #: ../gramps/gui/fs/sync_directions.py:623
-#, fuzzy
-#| msgctxt "Person"
-#| msgid "title"
 msgid "(untitled)"
-msgstr "титул"
+msgstr "(исемһеҙ)"
 
 #: ../gramps/gui/fs/sync_directions.py:601
 #: ../gramps/gui/fs/sync_directions.py:626
@@ -18200,10 +17890,8 @@ msgstr "(буш)"
 
 #: ../gramps/gui/fs/sync_directions.py:761
 #: ../gramps/gui/fs/sync_directions.py:1289
-#, fuzzy
-#| msgid "Source filter name:"
 msgid "Source from Gramps"
-msgstr "Сығанаҡ фильтрының исеме:"
+msgstr "Gramps-тағы сығанаҡ"
 
 #: ../gramps/gui/fs/sync_directions.py:772
 msgid "(deleted on FamilySearch)"
@@ -18218,10 +17906,9 @@ msgid "(not attached to this person on FamilySearch)"
 msgstr "(FamilySearch-та был кешегә бәйләнмәгән)"
 
 #: ../gramps/gui/fs/sync_directions.py:783
-#, fuzzy, python-brace-format
-#| msgid "Source text"
+#, python-brace-format
 msgid "Source: {title}"
-msgstr "Сығанаҡ тексы"
+msgstr "Сығанаҡ: {title}"
 
 #: ../gramps/gui/fs/sync_directions.py:806
 #: ../gramps/gui/fs/sync_directions.py:814
@@ -18229,48 +17916,32 @@ msgid "Sync to FamilySearch"
 msgstr "FamilySearch менән синхронлау"
 
 #: ../gramps/gui/fs/sync_directions.py:815
-#, fuzzy
-#| msgid "Sync to FamilySearch"
 msgid "Gramps to FamilySearch"
-msgstr "FamilySearch менән синхронлау"
+msgstr "Gramps-тан FamilySearch-ҡа"
 
 #: ../gramps/gui/fs/sync_directions.py:821
-#, fuzzy
-#| msgid "No rule selected"
 msgid "Apply Selected"
-msgstr "Ҡағиҙә һайланмаған"
+msgstr "Һайланғандарҙы ҡулланырға"
 
 #: ../gramps/gui/fs/sync_directions.py:839
-#, fuzzy
-#| msgid "Family has changed"
 msgid "Choose FamilySearch updates"
-msgstr "Ғаилә үҙгәргән"
+msgstr "FamilySearch өсөн яңыртыуҙарҙы һайларға"
 
 #: ../gramps/gui/fs/sync_directions.py:846
-#, fuzzy
-#| msgid ""
-#| "<b>Choose what to change on FamilySearch</b>\n"
-#| "Default is to keep FamilySearch.\n"
-#| "<i>No deletions are performed.</i>"
 msgid ""
 "Review each Gramps value before pushing it to FamilySearch. The default "
 "action keeps FamilySearch unchanged and no deletions are performed."
 msgstr ""
-"<b>FamilySearch-та нимәне үҙгәртергә икәнен һайлағыҙ</b>\n"
-"Килешелгәнсә FamilySearch һаҡлана.\n"
-"<i>Бер ниндәй ҙә юйыу башҡарылмай.</i>"
+"Gramps-тағы һәр ҡиммәтте FamilySearch-ҡа ебәрер алдынан тикшерегеҙ. Ғәҙәти "
+"ғәмәл FamilySearch-тағы мәғлүмәтте үҙгәртмәй һәм бер нәмә лә юйылмай."
 
 #: ../gramps/gui/fs/sync_directions.py:865
-#, fuzzy
-#| msgid "Changed after:"
 msgid "Change message:"
-msgstr "Үҙгәртелгән ваҡыттан һуң:"
+msgstr "Үҙгәреш тураһында хәбәр:"
 
 #: ../gramps/gui/fs/sync_directions.py:891
-#, fuzzy
-#| msgid "No mention"
 msgid "Needs attention"
-msgstr "Телгә алынмай"
+msgstr "Иғтибар талап итә"
 
 #: ../gramps/gui/fs/sync_directions.py:893
 msgid "Use the Action column to choose what FamilySearch receives."
@@ -18283,10 +17954,8 @@ msgid "Action"
 msgstr "Ғәмәл"
 
 #: ../gramps/gui/fs/sync_directions.py:995
-#, fuzzy
-#| msgid "Merge Family"
 msgid "Keep FamilySearch"
-msgstr "Ғаиләне берләштереү"
+msgstr "FamilySearch-тағы ҡиммәтте һаҡларға"
 
 #: ../gramps/gui/fs/sync_directions.py:999
 msgid "Choose whether to keep FamilySearch or push this Gramps value."
@@ -18295,10 +17964,9 @@ msgstr ""
 "ебәрергәме — һайлағыҙ."
 
 #: ../gramps/gui/fs/sync_directions.py:1021
-#, fuzzy, python-format
-#| msgid "%(current)d of %(total)d"
+#, python-format
 msgid "%(selected)d of %(total)d selected"
-msgstr "%(current)d / %(total)d"
+msgstr "Һайланғаны: %(selected)d (бөтәһе %(total)d)"
 
 #: ../gramps/gui/fs/sync_directions.py:1076
 #: ../gramps/gui/fs/sync_directions.py:1651
@@ -18403,10 +18071,8 @@ msgid "Export to FamilySearch (basic)"
 msgstr "FamilySearch-ҡа экспортлау (төп)"
 
 #: ../gramps/gui/fs/sync_directions.py:1495
-#, fuzzy
-#| msgid "Exporter"
 msgid "Export"
-msgstr "Экспортлаусы"
+msgstr "Экспортлау"
 
 #: ../gramps/gui/fs/sync_directions.py:1507
 msgid ""
@@ -18420,10 +18086,8 @@ msgstr ""
 "<i>Юйыу юҡ. Инде булған әүҙем бәйләнгән кешеләр бында өҫтөнән яҙылмай.</i>"
 
 #: ../gramps/gui/fs/sync_directions.py:1514
-#, fuzzy
-#| msgid "Include Family events:"
 msgid "Include parents"
-msgstr "Ғаилә ваҡиғаларын индерергә:"
+msgstr "Ата-әсәне индерергә"
 
 #: ../gramps/gui/fs/sync_directions.py:1515
 msgid "Include spouse(s)"
@@ -18437,26 +18101,20 @@ msgid "Include children"
 msgstr "Балаларҙы индереү"
 
 #: ../gramps/gui/fs/sync_directions.py:1538
-#, fuzzy
-#| msgid "Person"
 msgid "(person)"
-msgstr "Кеше"
+msgstr "(кеше)"
 
 #: ../gramps/gui/fs/sync_directions.py:1557
-#, fuzzy
-#| msgid "the person"
 msgid "This person: "
-msgstr "кеше"
+msgstr "Был кеше: "
 
 #: ../gramps/gui/fs/sync_directions.py:1585
 msgid "Create"
 msgstr "Булдырыу"
 
 #: ../gramps/gui/fs/sync_directions.py:1591
-#, fuzzy
-#| msgid "Select an existing note"
 msgid "Select all missing"
-msgstr "Бар иҫкәрмәне һайларға"
+msgstr "Етешмәгәндәрҙең барыһын һайларға"
 
 #: ../gramps/gui/fs/sync_directions.py:1658
 msgid "Please save this person first."
@@ -18500,58 +18158,40 @@ msgid "FamilySearch export failed: {e}"
 msgstr "FamilySearch-ҡа экспортлау уңышһыҙ булды: {e}"
 
 #: ../gramps/gui/fs/tools_window.py:332
-#, fuzzy
-#| msgid "Family Trees"
 msgid "FamilySearch Tools"
-msgstr "Шәжәрә ағастары"
+msgstr "FamilySearch ҡоралдары"
 
 #: ../gramps/gui/fs/tools_window.py:351 ../gramps/gui/fs/tools_window.py:761
-#, fuzzy
-#| msgid "Edit Person (%s)"
 msgid "Editor person: (none)"
-msgstr "Кешене үҙгәртергә (%s)"
+msgstr "Мөхәррирҙәге кеше: (юҡ)"
 
 #: ../gramps/gui/fs/tools_window.py:358
-#, fuzzy
-#| msgid "Only on leap years"
 msgid "Open Person in FamilySearch"
-msgstr "Тик кәбисә йылдарҙа"
+msgstr "Кешене FamilySearch-та асырға"
 
 #: ../gramps/gui/fs/tools_window.py:381
-#, fuzzy
-#| msgid "Performing action: %s."
 msgid "Single Person Actions"
-msgstr "Ғәмәл башҡарыла: %s."
+msgstr "Бер кеше өсөн ғәмәлдәр"
 
 #: ../gramps/gui/fs/tools_window.py:385
-#, fuzzy
-#| msgid "_Associations"
 msgid "Bulk Actions"
-msgstr "_Бәйләнештәр"
+msgstr "Күпләп башҡарыла торған ғәмәлдәр"
 
 #: ../gramps/gui/fs/tools_window.py:391
-#, fuzzy
-#| msgid "Import failed"
 msgid "Import relatives"
-msgstr "Импорт уңышһыҙ булды"
+msgstr "Туғандарҙы импортларға"
 
 #: ../gramps/gui/fs/tools_window.py:395
-#, fuzzy
-#| msgid "Import failed"
 msgid "Import Parents"
-msgstr "Импорт уңышһыҙ булды"
+msgstr "Ата-әсәне импортларға"
 
 #: ../gramps/gui/fs/tools_window.py:396
-#, fuzzy
-#| msgid "Importer"
 msgid "Import Spouse"
-msgstr "Импортлаусы"
+msgstr "Тормош иптәшен импортларға"
 
 #: ../gramps/gui/fs/tools_window.py:397
-#, fuzzy
-#| msgid "Import failed"
 msgid "Import Children"
-msgstr "Импорт уңышһыҙ булды"
+msgstr "Балаларҙы импортларға"
 
 #: ../gramps/gui/fs/tools_window.py:402 ../gramps/gui/fs/tools_window.py:422
 #: ../gramps/gui/plug/tool.py:71
@@ -18559,46 +18199,33 @@ msgid "Utilities"
 msgstr "Утилиталар"
 
 #: ../gramps/gui/fs/tools_window.py:405
-#, fuzzy
-#| msgid "Cleared"
 msgid "Clear Cache"
-msgstr "Рөхсәт ителгән"
+msgstr "Кэш таҙартырға"
 
 #: ../gramps/gui/fs/tools_window.py:411
-#, fuzzy
-#| msgid "All generations"
 msgid "Import multiple generations"
-msgstr "Бөтә быуындар"
+msgstr "Бер нисә быуынды импортларға"
 
 #: ../gramps/gui/fs/tools_window.py:415
-#, fuzzy
-#| msgid "Import failed"
 msgid "Bulk Import Relatives"
-msgstr "Импорт уңышһыҙ булды"
+msgstr "Туғандарҙы күпләп импортлау"
 
 #: ../gramps/gui/fs/tools_window.py:417
-#, fuzzy
-#| msgid "Matches all descendants for the specified person"
 msgid "Import ancestors and descendants from the selected FamilySearch person."
-msgstr "Күрһәтелгән кешенең бөтә нәҫелдәренә тап килә"
+msgstr ""
+"FamilySearch-та һайланған кешенең ата-бабаларын һәм тоҡомдарын импортларға."
 
 #: ../gramps/gui/fs/tools_window.py:425
-#, fuzzy
-#| msgid "Tags"
 msgid "Tags..."
-msgstr "Билдәләр"
+msgstr "Тамғалар..."
 
 #: ../gramps/gui/fs/tools_window.py:538
-#, fuzzy
-#| msgid "Performing action: %s."
 msgid "Person actions"
-msgstr "Ғәмәл башҡарыла: %s."
+msgstr "Кеше өсөн ғәмәлдәр"
 
 #: ../gramps/gui/fs/tools_window.py:548
-#, fuzzy
-#| msgid "Complete"
 msgid "Compare"
-msgstr "Тулы"
+msgstr "Сағыштырырға"
 
 #: ../gramps/gui/fs/tools_window.py:553
 msgid "Sync from FamilySearch"
@@ -18615,10 +18242,8 @@ msgstr ""
 "(юйыуһыҙ)."
 
 #: ../gramps/gui/fs/tools_window.py:563
-#, fuzzy
-#| msgid "Export to FamilySearch (basic)"
 msgid "Export to FamilySearch"
-msgstr "FamilySearch-ҡа экспортлау (төп)"
+msgstr "FamilySearch-ҡа экспортларға"
 
 #: ../gramps/gui/fs/tools_window.py:566
 msgid ""
@@ -18629,34 +18254,26 @@ msgstr ""
 "тыуыу/үлем)."
 
 #: ../gramps/gui/fs/tools_window.py:635
-#, fuzzy
-#| msgid "Merge Family"
 msgid "Open FamilySearch.org"
-msgstr "Ғаиләне берләштереү"
+msgstr "FamilySearch.org сайтын асырға"
 
 #: ../gramps/gui/fs/tools_window.py:774
-#, fuzzy, python-format
-#| msgid "Person: %(name)s"
+#, python-format
 msgid "Editor person: %(name)s  [%(gid)s]"
-msgstr "Кеше: %(name)s"
+msgstr "Мөхәррирҙәге кеше: %(name)s  [%(gid)s]"
 
 #: ../gramps/gui/fs/tools_window.py:782
-#, fuzzy, python-format
-#| msgid "Person: %(name)s"
+#, python-format
 msgid "Editor person: %(name)s"
-msgstr "Кеше: %(name)s"
+msgstr "Мөхәррирҙәге кеше: %(name)s"
 
 #: ../gramps/gui/fs/tools_window.py:801
-#, fuzzy
-#| msgid "FamilySearch ID"
 msgid "Add FamilySearch ID"
-msgstr "FamilySearch ID"
+msgstr "FamilySearch ID өҫтәргә"
 
 #: ../gramps/gui/fs/tools_window.py:807
-#, fuzzy
-#| msgid "FamilySearch ID"
 msgid "Edit FamilySearch ID"
-msgstr "FamilySearch ID"
+msgstr "FamilySearch ID мөхәррирләргә"
 
 #: ../gramps/gui/fs/utils/index.py:47
 #, python-format
@@ -18669,22 +18286,16 @@ msgid "FamilySearch duplicate ID: %s "
 msgstr "FamilySearch-та ҡабатланған ID: %s "
 
 #: ../gramps/gui/fs/utils/index.py:60
-#, fuzzy
-#| msgid "Duplicate Family"
 msgid "Duplicate FSFTID"
-msgstr "Ғаилә дубликаты"
+msgstr "Ҡабатланған FSFTID"
 
 #: ../gramps/gui/fs/utils/index.py:62
-#, fuzzy
-#| msgid "Continue"
 msgid "_Continue warning"
-msgstr "Дауам итергә"
+msgstr "_Киҫәтеүҙе дауам итергә"
 
 #: ../gramps/gui/fs/utils/index.py:63
-#, fuzzy
-#| msgid "Undo history warning"
 msgid "_Stop warning"
-msgstr "Кире ҡайтарыу тарихы тураһында иҫкәртеү"
+msgstr "_Киҫәтеүҙе туҡтатырға"
 
 #: ../gramps/gui/fs/utils/index.py:73
 #, python-format
@@ -21099,10 +20710,8 @@ msgid "_Family Trees"
 msgstr "_Ғаилә ағастары"
 
 #: ../gramps/gui/grampsgui.py:57
-#, fuzzy
-#| msgid "Searching..."
 msgid "_FamilySearch Sign in..."
-msgstr "Эҙләү..."
+msgstr "_FamilySearch-ҡа инергә..."
 
 #: ../gramps/gui/grampsgui.py:57
 msgid "_Go"
@@ -21750,16 +21359,13 @@ msgid "Gramps was unable to install the required modules"
 msgstr "Gramps кәрәкле модулдәрҙе ҡуя алманы"
 
 #: ../gramps/gui/plug/_windows.py:370
-#, fuzzy
-#| msgid "Module installation failed"
 msgid "Addon installation failed"
-msgstr "Модулде ҡуйыу уңышһыҙ"
+msgstr "Өҫтәмәне ҡуйып булманы"
 
 #: ../gramps/gui/plug/_windows.py:371
-#, fuzzy, python-format
-#| msgid "Gramps was unable to install the required modules"
+#, python-format
 msgid "Gramps was unable to install '%s'."
-msgstr "Gramps кәрәкле модулдәрҙе ҡуя алманы"
+msgstr "Gramps '%s' ҡуя алманы."
 
 #: ../gramps/gui/plug/_windows.py:391
 msgid "Requirements"
@@ -23105,10 +22711,8 @@ msgid "User consent declined"
 msgstr "Ҡулланыусы ризалығы кире ҡағылды"
 
 #: ../gramps/gui/viewmanager.py:647
-#, fuzzy
-#| msgid "Configuration error:"
 msgid "Authorization error"
-msgstr "Конфигурация хатаһы:"
+msgstr "Инеү хоҡуғын тикшереүҙә хата"
 
 #: ../gramps/gui/viewmanager.py:839
 msgid "Registering plugins..."
@@ -26388,10 +25992,8 @@ msgstr ""
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:98
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:105
-#, fuzzy
-#| msgid "Person with <Id>"
 msgid "Person's birth Calendar"
-msgstr "<Идентификатор>лы кеше"
+msgstr "Кешенең тыуған көнө календары"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:99
 msgid "Gramplet showing the birth for a person on the calendar"
@@ -26399,10 +26001,8 @@ msgstr "Календарҙа кешенең тыуыуын күрһәткән Gr
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:113
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:120
-#, fuzzy
-#| msgid "person's death"
 msgid "Person's death Calendar"
-msgstr "кешенең үлеме"
+msgstr "Кешенең вафат булған көнө календары"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:114
 msgid "Gramplet showing the death for a person on the calendar"
@@ -26410,10 +26010,8 @@ msgstr "Календарҙа кешенең үлемен күрһәткән Gram
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:128
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:135
-#, fuzzy
-#| msgid "Calendar"
 msgid "Family Calendar"
-msgstr "Календарь"
+msgstr "Ғаилә календары"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:129
 msgid "Gramplet showing the marriage for a family on the calendar"
@@ -26421,10 +26019,8 @@ msgstr "Календарҙа ғаиләнең никахын күрһәткән 
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:143
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:150
-#, fuzzy
-#| msgid "Calendar"
 msgid "Event Calendar"
-msgstr "Календарь"
+msgstr "Ваҡиғалар календары"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:144
 msgid "Gramplet showing the date for an event on the calendar"
@@ -33990,7 +33586,7 @@ msgstr "Кеше фильтры мөхәррире"
 #: ../gramps/plugins/lib/libpersonview.py:381
 #: ../gramps/plugins/view/pedigreeview.py:1781
 msgid "Set _Home Person"
-msgstr "_Төп кешеһен ҡуйырға"
+msgstr "_Төп кешене билдәләргә"
 
 #: ../gramps/plugins/lib/libpersonview.py:286
 #: ../gramps/plugins/view/fanchartview.py:184
@@ -34622,10 +34218,8 @@ msgstr ""
 "http://tile.xn--pnvkarte-m4a.de/tilegen/#Z/#X/#Y.png\n"
 
 #: ../gramps/plugins/lib/maps/geography.py:1485
-#, fuzzy
-#| msgid "Personal"
 msgid "Personal map: "
-msgstr "Шәхси"
+msgstr "Шәхси карта: "
 
 #: ../gramps/plugins/lib/maps/geography.py:1494
 msgid "The map"
@@ -35628,10 +35222,8 @@ msgstr "Күренеш һайлау өсөн сиртегеҙ"
 #: ../gramps/plugins/sidebar/favoritessidebar.py:79
 #: ../gramps/plugins/sidebar/favoritessidebar.py:81
 #: ../gramps/plugins/sidebar/favoritessidebar.py:219
-#, fuzzy
-#| msgid "Choose your dialect"
 msgid "Choose your favorite views"
-msgstr "Диалектығыҙҙы һайлағыҙ"
+msgstr "Оҡшаған күренештәрегеҙҙе һайлағыҙ"
 
 #: ../gramps/plugins/sidebar/favoritessidebar.py:85
 #: ../gramps/plugins/tool/mediamanager.py:94
@@ -35640,16 +35232,12 @@ msgid "Help"
 msgstr "Ярҙам"
 
 #: ../gramps/plugins/sidebar/favoritessidebar.py:86
-#, fuzzy
-#| msgid "Select Child"
 msgid "Select All"
-msgstr "Баланы һайлау"
+msgstr "Барыһын һайларға"
 
 #: ../gramps/plugins/sidebar/favoritessidebar.py:87
-#, fuzzy
-#| msgid "Clear _All"
 msgid "Clear All"
-msgstr "_Барыһын таҙартырға"
+msgstr "Барыһын таҙартырға"
 
 #: ../gramps/plugins/sidebar/favoritessidebar.py:136
 msgid "Switching_Navigator_modes"
@@ -35696,10 +35284,8 @@ msgid "Favorites Sidebar"
 msgstr "Яратҡан күренештәрҙең ян панели"
 
 #: ../gramps/plugins/sidebar/sidebar.gpr.py:83
-#, fuzzy
-#| msgid "Select %s from a list"
 msgid "Selection of views from a views selector"
-msgstr "Исемлектән %s һайлау"
+msgstr "Күренештәрҙе һайлау тәҙрәһенән һайлау"
 
 #: ../gramps/plugins/sidebar/sidebar.gpr.py:91
 msgid "Favorites"
@@ -36673,10 +36259,8 @@ msgid "Include Attributes"
 msgstr "Атрибуттарҙы индерергә"
 
 #: ../gramps/plugins/textreport/indivcomplete.py:1190
-#, fuzzy
-#| msgid "Addresses"
 msgid "Include Addresses"
-msgstr "Адрестер"
+msgstr "Адрестарҙы индерергә"
 
 #: ../gramps/plugins/textreport/indivcomplete.py:1194
 msgid "Include Census Events"
@@ -40529,10 +40113,8 @@ msgstr "Ғаиләгә яңы бала өҫтәргә"
 
 #: ../gramps/plugins/view/relview.py:1172
 #: ../gramps/plugins/view/relview.py:1704
-#, fuzzy
-#| msgid "Add an existing person as a child of the family"
 msgid "Select an existing person as a child of the family"
-msgstr "Бар кешене ғаиләнең балаһы итеп өҫтәргә"
+msgstr "Ғаиләнең балаһы итеп булған кешене һайларға"
 
 #: ../gramps/plugins/view/relview.py:1467
 #, python-format
