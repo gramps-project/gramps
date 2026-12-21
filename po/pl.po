@@ -23,14 +23,15 @@
 # Maciej Stefańczyk <maciek.slon@gmail.com>, 2026.
 # Kazimierz Koziarz <rsakakr@gmail.com>, 2026.
 # Adam Karpiński <kogut0000@users.noreply.hosted.weblate.org>, 2026.
+# "Piotr P. Pieniążek" <piotr.p.pieniazek@users.noreply.hosted.weblate.org>, 2026.
 msgid ""
 msgstr ""
 "Project-Id-Version: GRAMPS 4.0\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-09-13 00:06+0100\n"
-"PO-Revision-Date: 2026-11-25 12:51+0000\n"
-"Last-Translator: Adam Karpiński <kogut0000@users.noreply.hosted.weblate.org>"
-"\n"
+"PO-Revision-Date: 2026-12-18 22:27+0000\n"
+"Last-Translator: \"Piotr P. Pieniążek\" "
+"<piotr.p.pieniazek@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Polish <https://hosted.weblate.org/projects/gramps-project/"
 "gramps/pl/>\n"
 "Language: pl\n"
@@ -39,7 +40,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 "
 "|| n%100>=20) ? 1 : 2);\n"
-"X-Generator: Weblate 2026.12.dev0\n"
+"X-Generator: Weblate 2027.1.0.dev0\n"
 "X-Poedit-Basepath: .\n"
 "X-Poedit-SearchPath-0: ~/.poedit/a\n"
 
@@ -7052,8 +7053,9 @@ msgstr "Nazwa"
 #: ../gramps/plugins/view/familyview.py:82
 #: ../gramps/plugins/view/relview.py:1105
 #: ../gramps/plugins/webreport/person.py:2119
+#, fuzzy
 msgid "Father"
-msgstr "Ojciec"
+msgstr "Father"
 
 #: ../gramps/gen/fs/compare/comparators.py:585
 #: ../gramps/gen/lib/eventroletype.py:83 ../gramps/gen/lib/family.py:173
@@ -9216,7 +9218,7 @@ msgstr "%(first)s %(surname)s, %(suffix)s"
 #: ../gramps/gen/lib/nameorigintype.py:79
 msgctxt "Surname"
 msgid "Unknown"
-msgstr "Nieznany"
+msgstr "Nieznane"
 
 #: ../gramps/gen/lib/nameorigintype.py:82
 msgctxt "Surname"
@@ -9279,7 +9281,7 @@ msgstr "Nazwisko rodowe"
 
 #: ../gramps/gen/lib/nametype.py:59
 msgid "Married Name"
-msgstr "Nazwisko po małżeństwie"
+msgstr "Nazwisko z małżeństwa"
 
 #: ../gramps/gen/lib/note.py:115 ../gramps/gui/configure.py:1425
 #: ../gramps/gui/editors/editplaceformat.py:73
@@ -20017,7 +20019,7 @@ msgid ""
 "occasions. Events can be shared between people, each indicating their role "
 "in the event."
 msgstr ""
-"Opis skojarzenia, np. dziadek, przyjaciel, ...\n"
+"Opis skojarzenia, np. chrzestny, przyjaciel, ...\n"
 "\n"
 "Uwaga: Użyj zdarzeń dla relacji skojarzonych z określonym wydarzeniem lub "
 "okresem czasu. Zdarzenia mogą być dzielone między różne osoby, wskazując ich "
