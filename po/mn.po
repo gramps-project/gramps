@@ -9,7 +9,7 @@ msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-09-13 00:06+0100\n"
-"PO-Revision-Date: 2026-12-21 20:07+0000\n"
+"PO-Revision-Date: 2026-12-22 17:24+0000\n"
 "Last-Translator: \"Batsaihan P.\" "
 "<batsaihanp@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Mongolian <https://hosted.weblate.org/projects/gramps-project/"
@@ -12044,7 +12044,7 @@ msgstr ""
 #: ../gramps/gui/aboutdialog.py:179
 #, python-format
 msgid "OS: %s"
-msgstr "%s-г Давтах"
+msgstr "ҮС: %s"
 
 #: ../gramps/gui/clipboard.py:72
 msgctxt "manual"
@@ -14727,7 +14727,7 @@ msgstr "New_Event_dialog"
 #: ../gramps/gui/editors/editeventref.py:314
 #, python-format
 msgid "Event: %s"
-msgstr "%s-г Давтах"
+msgstr "Үйл явдал: %s"
 
 #: ../gramps/gui/editors/editevent.py:116
 #: ../gramps/gui/editors/editeventref.py:316
@@ -15001,7 +15001,7 @@ msgstr ""
 #: ../gramps/gui/editors/editfamily.py:1135
 #, python-format
 msgid "Edit %s"
-msgstr "%s-г Давтах"
+msgstr "%s-ийг засах"
 
 #: ../gramps/gui/editors/editfamily.py:1242
 msgid "A father cannot be his own child"
@@ -15235,7 +15235,7 @@ msgstr ""
 #: ../gramps/plugins/webreport/basepage.py:2859
 #, python-format
 msgid "Note: %s"
-msgstr "%s-г Давтах"
+msgstr "Тэмдэглэл: %s"
 
 #: ../gramps/gui/editors/editnote.py:182
 #, python-format
@@ -15400,7 +15400,7 @@ msgstr ""
 #: ../gramps/gui/editors/editplaceref.py:113
 #, python-format
 msgid "Place: %s"
-msgstr "%s-г Давтах"
+msgstr "Байршил: %s"
 
 #: ../gramps/gui/editors/editplace.py:112
 #: ../gramps/gui/editors/editplaceref.py:115
@@ -15993,17 +15993,17 @@ msgstr ""
 #: ../gramps/gui/filters/_searchbar.py:113
 #, python-format
 msgid "%s is"
-msgstr "%s-г Давтах"
+msgstr "%s нь"
 
 #: ../gramps/gui/filters/_searchbar.py:115
 #, python-format
 msgid "%s contains"
-msgstr "%s-г Давтах"
+msgstr "%s агуулсан"
 
 #: ../gramps/gui/filters/_searchbar.py:119
 #, python-format
 msgid "%s is not"
-msgstr "%s-г Давтах"
+msgstr "%s нь биш"
 
 #: ../gramps/gui/filters/_searchbar.py:121
 #, python-format
@@ -21754,7 +21754,7 @@ msgstr "%s-г Буцаах"
 
 #: ../gramps/gui/undohistory.py:85 ../gramps/gui/viewmanager.py:1448
 msgid "_Redo"
-msgstr "%s-г Давтах"
+msgstr "_Давтах"
 
 #: ../gramps/gui/undohistory.py:112
 msgid "Original time"
@@ -22239,7 +22239,7 @@ msgstr ""
 #: ../gramps/gui/views/tags.py:634
 #, python-format
 msgid "Tag: %s"
-msgstr "%s-г Давтах"
+msgstr "Шошго: %s"
 
 #: ../gramps/gui/views/tags.py:636
 msgid "New Tag"
@@ -22485,7 +22485,7 @@ msgstr ""
 
 #: ../gramps/gui/widgets/styledtexteditor.py:83
 msgid "Redo"
-msgstr "%s-г Давтах"
+msgstr "Давтах"
 
 #: ../gramps/gui/widgets/styledtexteditor.py:83
 msgid "Undo"
@@ -24086,7 +24086,7 @@ msgstr ""
 #: ../gramps/plugins/drawreport/statisticschart.py:901
 #, python-format
 msgid "%s born"
-msgstr "%s-г Давтах"
+msgstr "%s төрсөн"
 
 #: ../gramps/plugins/drawreport/statisticschart.py:903
 msgid "Persons born"
@@ -24247,7 +24247,7 @@ msgstr ""
 #: ../gramps/plugins/drawreport/timeline.py:286
 #, python-format
 msgid "Sorted by %s"
-msgstr "%s-г Давтах"
+msgstr "%s-ээр эрэмбэлсэн"
 
 #: ../gramps/plugins/drawreport/timeline.py:323
 #: ../gramps/plugins/lib/libgedcom.py:8448
@@ -25817,12 +25817,12 @@ msgstr ""
 #: ../gramps/plugins/gramplet/pedigreegramplet.py:232
 #, python-format
 msgid "(b. %s)"
-msgstr "%s-г Давтах"
+msgstr "(тө. %s)"
 
 #: ../gramps/plugins/gramplet/pedigreegramplet.py:234
 #, python-format
 msgid "(d. %s)"
-msgstr "%s-г Давтах"
+msgstr "(н.б. %s)"
 
 #: ../gramps/plugins/gramplet/pedigreegramplet.py:258
 msgid ""
@@ -32153,7 +32153,7 @@ msgstr ""
 #: ../gramps/plugins/lib/libprogen.py:1254
 #, python-format
 msgid "Time: %s"
-msgstr "%s-г Давтах"
+msgstr "Цаг: %s"
 
 #: ../gramps/plugins/lib/libprogen.py:1312
 msgid "Importing persons."
@@ -32627,13 +32627,13 @@ msgstr ""
 #: ../gramps/plugins/quickview/ageondate.py:67
 #, python-format
 msgid "Alive: %s"
-msgstr "%s-г Давтах"
+msgstr "Амьд: %s"
 
 #: ../gramps/plugins/quickview/ageondate.py:73
 #: ../gramps/plugins/quickview/ageondate.py:76
 #, python-format
 msgid "Deceased: %s"
-msgstr "%s-г Давтах"
+msgstr "Нас барсан: %s"
 
 #: ../gramps/plugins/quickview/ageondate.py:82
 #, python-format
@@ -32988,8 +32988,8 @@ msgstr ""
 #, python-brace-format
 msgid "Filter matched {number_of} record."
 msgid_plural "Filter matched {number_of} records."
-msgstr[0] "Шүүлтүүрт {number_of} бүртгэл тохирлоо."
-msgstr[1] "Шүүлтүүрт {number_of} бүртгэл тохирлоо."
+msgstr[0] "Шүүлтүүрт {number_of} бүртгэл тохирсон."
+msgstr[1] "Шүүлтүүрт {number_of} бүртгэл тохирсон."
 
 #: ../gramps/plugins/quickview/lineage.py:52
 #, python-format
@@ -33852,7 +33852,7 @@ msgstr ""
 #: ../gramps/plugins/textreport/detdescendantreport.py:920
 #, python-format
 msgid "Notes for %s"
-msgstr "%s-г Давтах"
+msgstr "%s-ийн тэмдэглэлүүд"
 
 #. Translators: needed for French, ignore otherwise
 #: ../gramps/plugins/textreport/detancestralreport.py:404
@@ -33908,7 +33908,7 @@ msgstr ""
 #: ../gramps/plugins/textreport/detdescendantreport.py:653
 #, python-format
 msgid "Spouse: %s"
-msgstr "%s-г Давтах"
+msgstr "Хань: %s"
 
 #: ../gramps/plugins/textreport/detancestralreport.py:784
 #: ../gramps/plugins/textreport/detdescendantreport.py:655
@@ -34449,7 +34449,7 @@ msgstr "GeneWeb сурвалж файл"
 
 #: ../gramps/plugins/textreport/indivcomplete.py:1157
 msgid "Whether to cite sources."
-msgstr "Эх сурвалжийн тоо"
+msgstr "Сурвалжийг заах эсэх."
 
 #: ../gramps/plugins/textreport/indivcomplete.py:1182
 msgid "Include Tags"
@@ -34571,7 +34571,7 @@ msgstr "Амжилтгүй"
 #: ../gramps/plugins/textreport/numberofancestorsreport.py:111
 #, python-format
 msgid "Number of Ancestors for %s"
-msgstr "Ишлэлийн тоо"
+msgstr "%s-ийн дээд үеийн хүний тоо"
 
 #: ../gramps/plugins/textreport/numberofancestorsreport.py:133
 #, python-brace-format
@@ -34607,9 +34607,7 @@ msgstr ""
 #, python-format
 msgctxt "places"
 msgid "All Names: %s"
-msgstr ""
-"%s\\n"
-"Боломжтой нэрс:"
+msgstr "Бүх нэрс: %s"
 
 #: ../gramps/plugins/textreport/placereport.py:235
 msgid "Events that happened at this place"
@@ -34623,7 +34621,7 @@ msgstr ""
 #: ../gramps/plugins/textreport/placereport.py:289
 #, python-format
 msgid "%(persons)s and %(name)s (%(id)s)"
-msgstr "АЛДАА: %(title)s\\n       %(message)s"
+msgstr "%(persons)s болон %(name)s (%(id)s)"
 
 #: ../gramps/plugins/textreport/placereport.py:321
 msgid "People associated with this place"
@@ -34699,7 +34697,7 @@ msgstr ""
 
 #: ../gramps/plugins/textreport/simplebooktitle.py:145
 msgid "Title string for the book."
-msgstr "АЛДАА: %(title)s\\n       %(message)s"
+msgstr "Номын гарчгийн бичвэр."
 
 #: ../gramps/plugins/textreport/simplebooktitle.py:148
 msgid "Subtitle"
@@ -34748,7 +34746,7 @@ msgstr ""
 #: ../gramps/plugins/textreport/summary.py:186
 #, python-format
 msgid "Number of individuals: %d"
-msgstr "Ишлэлийн тоо"
+msgstr "Хүний тоо: %d"
 
 #: ../gramps/plugins/textreport/summary.py:190
 #, python-format
@@ -34798,7 +34796,7 @@ msgstr ""
 #: ../gramps/plugins/textreport/summary.py:237
 #, python-format
 msgid "Number of families: %d"
-msgstr "Гэр бүлийн тоо"
+msgstr "Гэр бүлийн тоо: %d"
 
 #: ../gramps/plugins/textreport/summary.py:246
 msgid "Event Information"
@@ -34825,7 +34823,7 @@ msgstr "GeneWeb сурвалж файл"
 #: ../gramps/plugins/textreport/summary.py:279
 #, python-format
 msgid "Number of sources: %d"
-msgstr "Эх сурвалжийн тоо"
+msgstr "Эх сурвалжийн тоо: %d"
 
 #: ../gramps/plugins/textreport/summary.py:288
 msgid "Citation Information"
@@ -34834,7 +34832,7 @@ msgstr ""
 #: ../gramps/plugins/textreport/summary.py:293
 #, python-format
 msgid "Number of citations: %d"
-msgstr "Ишлэлийн тоо"
+msgstr "Сурвалжийн заалтын тоо: %d"
 
 #: ../gramps/plugins/textreport/summary.py:302
 msgid "Repository Information"
@@ -34843,7 +34841,7 @@ msgstr ""
 #: ../gramps/plugins/textreport/summary.py:307
 #, python-format
 msgid "Number of repositories: %d"
-msgstr "Ишлэлийн тоо"
+msgstr "Сурвалжийн байршлын тоо: %d"
 
 #: ../gramps/plugins/textreport/summary.py:341
 #, python-format
@@ -34862,7 +34860,7 @@ msgstr ""
 #: ../gramps/plugins/textreport/summary.py:368
 #, python-format
 msgid "Number of notes: %d"
-msgstr "Ишлэлийн тоо"
+msgstr "Тэмдэглэлийн тоо: %d"
 
 #: ../gramps/plugins/textreport/summary.py:398
 msgid "Whether to count private data"
@@ -35046,9 +35044,7 @@ msgstr ""
 #: ../gramps/plugins/tool/changenames.py:87
 msgctxt "manual"
 msgid "Fix_Capitalization_of_Family_Names"
-msgstr ""
-"%s\\n"
-"Боломжтой нэрс:"
+msgstr "Fix_Capitalization_of_Family_Names"
 
 #: ../gramps/plugins/tool/changenames.py:98
 #: ../gramps/plugins/tool/changenames.py:265
@@ -35057,15 +35053,11 @@ msgstr ""
 
 #: ../gramps/plugins/tool/changenames.py:109
 msgid "Checking Family Names"
-msgstr ""
-"%s\\n"
-"Боломжтой нэрс:"
+msgstr "Эцэг, эхийн нэрийг шалгаж байна"
 
 #: ../gramps/plugins/tool/changenames.py:112
 msgid "Searching family names"
-msgstr ""
-"%s\\n"
-"Боломжтой нэрс:"
+msgstr "Эцэг, эхийн нэрийг хайж байна"
 
 #: ../gramps/plugins/tool/changenames.py:170
 #: ../gramps/plugins/tool/eventnames.py:127
@@ -35103,7 +35095,7 @@ msgstr ""
 
 #: ../gramps/plugins/tool/changetypes.glade:122
 msgid "New event type:"
-msgstr "Шинэ Зеланд"
+msgstr "Үйл явдлын шинэ төрөл:"
 
 #: ../gramps/plugins/tool/changetypes.py:65
 msgid "Change Event Types"
@@ -35197,7 +35189,7 @@ msgstr "GeneWeb сурвалж файл"
 
 #: ../gramps/plugins/tool/check.py:871
 msgid "Media object could not be found"
-msgstr "Алдаа: Импорт хийх файл “%s” олдсонгүй."
+msgstr "Медиа объект олдсонгүй"
 
 #: ../gramps/plugins/tool/check.py:873
 #, python-format
@@ -35325,7 +35317,7 @@ msgstr ""
 
 #: ../gramps/plugins/tool/check.py:2787
 msgid "No errors were found"
-msgstr "Алдаа: Импорт хийх файл “%s” олдсонгүй."
+msgstr "Алдаа илрээгүй"
 
 #: ../gramps/plugins/tool/check.py:2788
 msgid "The database has passed internal checks"
