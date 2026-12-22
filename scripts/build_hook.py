@@ -1,9 +1,9 @@
 #
 # Gramps - a GTK+/GNOME based genealogy program
 #
-# Copyright (C) 2012,2020,2025  Nick Hall
-# Copyright (C) 2012            Rob G. Healey
-# Copyright (C) 2012            Benny Malengier
+# Copyright (C) 2012,2020,2025,2026  Nick Hall
+# Copyright (C) 2012                 Rob G. Healey
+# Copyright (C) 2012                 Benny Malengier
 #
 # This program is free software; you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -78,6 +78,15 @@ class GrampsBuildHook(BuildHookInterface):
 
             mo_dir = os.path.dirname(mo_file)
             os.makedirs(mo_dir, exist_ok=True)
+
+            if lang == "sr@latin":
+                sr_po_file = os.path.join(self.root, "po", "sr.po")
+                cmd = ["msgfilter", "-i", sr_po_file, "-o", po_file, "recode-sr-latin"]
+                if subprocess.call(cmd) != 0:
+                    self.app.display_info(
+                        "ERROR: Serbian latin transliteration failed."
+                    )
+                    continue
 
             if newer(po_file, mo_file):
                 self.app.display_info(f"  - {lang}")
