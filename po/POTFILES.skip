@@ -352,6 +352,7 @@ gramps/gui/listmodel.py
 gramps/gui/managedwindow.py
 gramps/gui/navigator.py
 gramps/gui/pluginmanager.py
+gramps/gui/savecascade.py
 gramps/gui/uimanager.py
 gramps/gui/user.py
 gramps/gui/utilscairo.py
@@ -399,6 +400,7 @@ gramps/gui/editors/displaytabs/test/gallerytab_test.py
 #
 # gui.editors.test package
 #
+gramps/gui/editors/test/dependentsave_test.py
 gramps/gui/editors/test/editreference_test.py
 #
 # gui.filters package
@@ -467,6 +469,7 @@ gramps/gui/selectors/selectorfactory.py
 # gui.test package
 #
 gramps/gui/test/display_test.py
+gramps/gui/test/savecascade_test.py
 gramps/gui/test/user_test.py
 gramps/gui/test/viewmanager_fs_test.py
 #
