@@ -40,7 +40,7 @@ import unittest
 
 from gramps.gen.errors import ReportError
 from gramps.gen.plug.docgen import graphdoc
-from gramps.gen.plug.docgen.graphdoc import _check_rc
+from gramps.gen.plug.docgen.graphdoc import _check_rc, esc
 
 
 class CheckRcTest(unittest.TestCase):
@@ -121,6 +121,85 @@ class GraphdocStaticAssertions(unittest.TestCase):
             f"{len(checks)} `_check_rc(rc, ...)` checks -- bug 6556 "
             "guard slipped",
         )
+
+
+class EscTest(unittest.TestCase):
+    """``esc`` quotes a string for inclusion in a DOT double-quoted id.
+
+    DOT uses C-style escaping, so the backslash must be doubled
+    *before* the double quote is escaped; otherwise a trailing
+    backslash in the input would escape the closing quote that the
+    caller appends and let following text be parsed as DOT syntax.
+    """
+
+    def test_ordinary_text_is_unchanged(self):
+        # Text with no metacharacters must pass through verbatim.
+        self.assertEqual(esc("John Smith"), "John Smith")
+
+    def test_quote_is_escaped(self):
+        self.assertEqual(esc('a"b'), 'a\\"b')
+
+    def test_backslash_is_escaped(self):
+        self.assertEqual(esc("a\\b"), "a\\\\b")
+
+    def test_trailing_backslash_cannot_escape_the_closing_quote(self):
+        # The lone trailing backslash must become two, so that when the
+        # result is wrapped in quotes the final quote still terminates
+        # the string.
+        self.assertEqual(esc("x\\"), "x\\\\")
+
+    def test_backslash_before_quote_keeps_both_escaped(self):
+        # Ordering matters: backslash first (-> two), then the quote
+        # (-> backslash-quote), giving three backslashes then a quote.
+        self.assertEqual(esc('\\"'), '\\\\\\"')
+
+
+class _FakeGVDoc:
+    """Minimal stand-in exposing just the attributes ``GVDocBase.close``
+    touches, so the note-label branch can be exercised without a real
+    docgen backend or graphviz binary."""
+
+    def __init__(self, note):
+        self.note = note
+        self.noteloc = "t"
+        self.notesize = 14
+        self._out = []
+
+    def write(self, text):
+        self._out.append(text)
+
+    @property
+    def output(self):
+        return "".join(self._out)
+
+
+class NoteLabelTest(unittest.TestCase):
+    """The free-text report note is rendered into the graph ``label``
+    by ``GVDocBase.close``; its escaping must match ``esc``'s so note
+    content cannot break out of the quoted label."""
+
+    def _label_for(self, note):
+        doc = _FakeGVDoc(note)
+        # Call the unbound method so no backend ``__init__`` is needed.
+        graphdoc.GVDocBase.close(doc)
+        return doc.output
+
+    def test_multiline_note_uses_single_dot_newline_escapes(self):
+        # Lines are joined with a literal ``\n`` (two characters), which
+        # DOT reads as a newline inside the label. Doubling the escaping
+        # here would print a literal backslash instead.
+        self.assertIn('label="aaa\\nbbb"', self._label_for(["aaa", "bbb"]))
+
+    def test_trailing_backslash_in_note_is_doubled(self):
+        # Without doubling, this trailing backslash would escape the
+        # closing quote of the label.
+        self.assertIn('label="x\\\\"', self._label_for(["x\\"]))
+
+    def test_injection_payload_stays_inside_the_label(self):
+        # A backslash-quote payload must remain quoted text, not become
+        # the start of new DOT statements.
+        label = self._label_for(['x\\"; ZZ [shape=box]; //'])
+        self.assertIn('label="x\\\\\\"; ZZ [shape=box]; //"', label)
 
 
 if __name__ == "__main__":
