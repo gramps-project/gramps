@@ -119,37 +119,41 @@ class GeneWebWriter:
         if family:
             self.update()
             father_handle = family.get_father_handle()
+            mother_handle = family.get_mother_handle()
+            if not (father_handle or mother_handle or family.get_child_ref_list()):
+                return
+            father = None
             if father_handle:
                 father = self.db.get_person_from_handle(father_handle)
-                mother_handle = family.get_mother_handle()
-                if mother_handle:
-                    mother = self.db.get_person_from_handle(mother_handle)
-                    self.writeln(
-                        "fam %s %s+%s %s %s"
-                        % (
-                            self.get_ref_name(father),
-                            self.get_full_person_info_fam(father),
-                            self.get_wedding_data(family),
-                            self.get_ref_name(mother),
-                            self.get_full_person_info_fam(mother),
-                        )
-                    )
-                    self.write_witness(family)
-                    self.write_sources(family.get_citation_list())
-                    self.write_children(family, father)
-                    self.write_notes(family, father, mother)
-                    if True:  # FIXME: not (self.restrict and self.exclnotes):
-                        notelist = family.get_note_list()
-                        note = ""
-                        for notehandle in notelist:
-                            noteobj = self.db.get_note_from_handle(notehandle)
-                            note += noteobj.get() + " "
-                        if note and note != "":
-                            note = note.replace("\n\r", " ")
-                            note = note.replace("\r\n", " ")
-                            note = note.replace("\n", " ")
-                            note = note.replace("\r", " ")
-                            self.writeln("comm %s" % note)
+            mother = None
+            if mother_handle:
+                mother = self.db.get_person_from_handle(mother_handle)
+            self.writeln(
+                "fam %s %s+%s %s %s"
+                % (
+                    self.get_ref_name(father),
+                    self.get_full_person_info_fam(father),
+                    self.get_wedding_data(family),
+                    self.get_ref_name(mother),
+                    self.get_full_person_info_fam(mother),
+                )
+            )
+            self.write_witness(family)
+            self.write_sources(family.get_citation_list())
+            self.write_children(family, father)
+            self.write_notes(family, father, mother)
+            if True:  # FIXME: not (self.restrict and self.exclnotes):
+                notelist = family.get_note_list()
+                note = ""
+                for notehandle in notelist:
+                    noteobj = self.db.get_note_from_handle(notehandle)
+                    note += noteobj.get() + " "
+                if note and note != "":
+                    note = note.replace("\n\r", " ")
+                    note = note.replace("\r\n", " ")
+                    note = note.replace("\n", " ")
+                    note = note.replace("\r", " ")
+                    self.writeln("comm %s" % note)
 
     def write_witness(self, family):
         # FIXME: witnesses are not in events anymore
@@ -195,7 +199,9 @@ class GeneWebWriter:
                     self.writeln("src %s" % (self.rem_spaces(source.get_title())))
 
     def write_children(self, family, father):
-        father_lastname = father.get_primary_name().get_surname()
+        father_lastname = "?"
+        if father:
+            father_lastname = father.get_primary_name().get_surname()
         child_ref_list = family.get_child_ref_list()
         if child_ref_list:
             self.writeln("beg")
@@ -222,8 +228,10 @@ class GeneWebWriter:
         # if self.restrict and self.exclnotes:
         #    return
 
-        self.write_note_of_person(father)
-        self.write_note_of_person(mother)
+        if father:
+            self.write_note_of_person(father)
+        if mother:
+            self.write_note_of_person(mother)
         child_ref_list = family.get_child_ref_list()
         if child_ref_list:
             for child_ref in child_ref_list:
@@ -308,6 +316,8 @@ class GeneWebWriter:
         This is only done if the person is not listed as a child.
 
         """
+        if person is None:
+            return ""
         retval = ""
         if self.persons_details_done.count(person.get_handle()) == 0:
             is_child = 0
@@ -333,6 +343,8 @@ class GeneWebWriter:
         return str.replace(" ", "_")
 
     def get_ref_name(self, person):
+        if person is None:
+            return "? ?"  # GeneWeb's notation for an unknown person
         # missing_surname = config.get("preferences.no-surname-text")
         surname = self.rem_spaces(person.get_primary_name().get_surname())
         # firstname = config.get('preferences.private-given-text')
