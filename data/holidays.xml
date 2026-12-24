@@ -566,7 +566,8 @@
     <date name="ML Kings's Birthday" value="*/3/mon/jan" type="secular" />
     <date name="Groundhog Day" value="*/2/2" type="secular" />
     <date name="Lincoln's Birthday" value="*/2/12" type="secular" />
-    <date name="Super Bowl" value="*/1/sun/feb" type="secular" />
+    <date name="Super Bowl" value="*/1/sun/feb" type="secular" if="y &lt; 2022" />
+    <date name="Super Bowl" value="*/2/sun/feb" type="secular" if="y >= 2022" />
     <date name="Valentine's Day" value="*/2/14" type="secular" />
     <date name="Presidents' Day" value="*/3/mon/feb" type="secular" />
     <date name="Washington's Birthday" value="*/3/mon/feb" type="secular" />
