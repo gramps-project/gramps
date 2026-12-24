@@ -563,7 +563,7 @@
   <country name="United States of America">
     <date name="New Year's Eve" value="*/12/31" type="national" />
     <date name="New Year's Day" value="*/1/1" type="national" />
-    <date name="ML Kings's Birthday" value="*/3/mon/jan" type="secular" />
+    <date name="Martin Luther King Jr. Day" value="*/3/mon/jan" type="secular" />
     <date name="Groundhog Day" value="*/2/2" type="secular" />
     <date name="Lincoln's Birthday" value="*/2/12" type="secular" />
     <date name="Super Bowl" value="*/1/sun/feb" type="secular" if="y &lt; 2022" />
@@ -592,6 +592,7 @@
     <date name="Memorial Day" value="*/-1/mon/may" type="secular" />
     <date name="Flag Day" value="*/6/14" type="secular" />
     <date name="Fathers' Day" value="*/3/sun/jun" type="secular" />
+    <date name="Juneteenth" value="*/6/19" type="national" if="y >= 2021" />
     <date name="Independence Day" value="*/7/4" type="national" />
     <date name="Parents' Day" value="*/4/sun/jul" type="secular" />
     <date name="Labor Day" value="*/1/mon/sep" type="national" />
