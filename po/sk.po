@@ -19,7 +19,7 @@ msgstr ""
 "Project-Id-Version: 4.0-beta\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-23 00:26+0000\n"
-"PO-Revision-Date: 2026-12-24 04:36+0000\n"
+"PO-Revision-Date: 2026-12-24 17:55+0000\n"
 "Last-Translator: Milan <milan@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Slovak <https://hosted.weblate.org/projects/gramps-project/"
 "gramps/sk/>\n"
@@ -7253,9 +7253,8 @@ msgid "This FamilySearch person changed while loading. Try again."
 msgstr "Táto osoba FamilySearch sa zmenila počas načítavania. Skúste to znova."
 
 #: ../gramps/gen/fs/search.py:112
-#, fuzzy
 msgid "Search page size must be between 1 and 100."
-msgstr "Rozsah strany vyhľadávania musí byť medzi 1 a 100."
+msgstr "Veľkosť strany vyhľadávania musí byť medzi 1 a 100."
 
 #: ../gramps/gen/fs/search.py:146
 msgid "Enter a valid nonzero year."
@@ -7303,7 +7302,7 @@ msgid ""
 "A browser challenge is blocking the middleware. Contact the middleware "
 "administrator to allow Gramps API requests."
 msgstr ""
-"Výzva prehliadača blokuje middleware. Kontaktujte administrátora middleware, "
+"Výzva prehliadača blokuje middleware. Kontaktujte administrátora middlewaru, "
 "aby povolil požiadavky API Gramps."
 
 #: ../gramps/gen/fs/session.py:829
@@ -7325,33 +7324,40 @@ msgid ""
 "FamilySearch access was declined. Sign in again and allow Gramps to access "
 "your account."
 msgstr ""
+"Prístup k FamilySearch bol odmietnutý. Prihláste sa znova a povoľte Gramps "
+"prístup k vášmu účtu."
 
 #: ../gramps/gen/fs/session.py:840
 msgid ""
 "The secure connection could not be verified. Check your system clock and the "
 "certificate files supplied with Gramps."
 msgstr ""
+"Zabezpečené pripojenie sa nepodarilo overiť. Skontrolujte vaše systémové "
+"hodiny a súbory certifikátov dodané s Gramps."
 
 #: ../gramps/gen/fs/session.py:844
 msgid ""
 "FamilySearch sign-in timed out. Check your connection and complete the "
 "browser sign-in before trying again."
 msgstr ""
+"Čas prihlásenia do FamilySearch vypršal. Skontrolujte vaše pripojenie a "
+"ukončite prihlásenie v prehliadači pred ďalším pokusom."
 
 #: ../gramps/gen/fs/session.py:848
 msgid ""
 "The sign-in service could not be reached. Check your network connection and "
 "middleware address in Preferences."
 msgstr ""
+"Službu prihlásenia nebola dostupná. Skontrolujte sieťové pripojenie a adresu "
+"middlewaru v Predvoľbách."
 
 #: ../gramps/gen/fs/session.py:852
-#, fuzzy
-#| msgid "FamilySearch is not configured (missing app key / redirect)."
 msgid ""
 "FamilySearch sign-in is not configured. Check the integration settings in "
 "Preferences."
 msgstr ""
-"FamilySearch nie je nakonfigurovaný (chýba kľúč aplikácie / presmerovanie)."
+"Prihlásenie do FamilySearch nie je nakonfigurované. Skontrolujte nastavenia "
+"integrácie v Predvoľbách."
 
 #: ../gramps/gen/fs/session.py:859
 #, python-format
@@ -7367,12 +7373,16 @@ msgid ""
 "The sign-in service rejected the credentials (HTTP 401). Check your "
 "middleware access code and selected server in Preferences."
 msgstr ""
+"Služba prihlásenia odmietla poverenia (HTTP 401). Skontrolujte prístupový "
+"kód vášho middlewaru a vybraný server v Predvoľbách."
 
 #: ../gramps/gen/fs/session.py:874
 msgid ""
 "The sign-in service refused the request (HTTP 403). Check your access "
 "approval or contact the middleware administrator."
 msgstr ""
+"Služba prihlásenia odmietla požiadavku (HTTP 403). Skontrolujte schválenie "
+"vášho prístupu alebo kontaktujte administrátora middlewaru."
 
 #: ../gramps/gen/fs/session.py:882
 #, python-format
@@ -7380,83 +7390,67 @@ msgid ""
 "The sign-in service returned HTTP %s. Try again later; if the problem "
 "continues, contact the middleware administrator."
 msgstr ""
+"Služba prihlásenia vrátila HTTP %s. Skúste to neskôr; ak problém pretrváva, "
+"kontaktujte administrátora middlewaru."
 
 #: ../gramps/gen/fs/session.py:888
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid ""
 "FamilySearch sign-in failed. Check the integration settings in Preferences "
 "and try again."
 msgstr ""
-"Nebola importovaná žiadna osoba z FamilySearch. Skontrolujte ID vybranej "
-"osoby a skúste to znova."
+"Prihlásenie do FamilySearch zlyhalo. Skontrolujte nastavenia integrácie v "
+"Predvoľbách a skúste to znova."
 
 #: ../gramps/gen/fs/session.py:914
 msgid "The middleware requires a browser challenge."
-msgstr ""
+msgstr "Middleware vyžaduje výzvu prehliadača."
 
 #: ../gramps/gen/fs/session.py:915 ../gramps/gen/fs/session.py:2001
 msgid "Middleware returned an unexpected response."
-msgstr ""
+msgstr "Middleware vrátil neočakávanú odpoveď."
 
 #: ../gramps/gen/fs/session.py:920
 msgid "Middleware sign-in request failed."
-msgstr ""
+msgstr "Požiadavka na prihlásenie cez middleware zlyhala."
 
 #: ../gramps/gen/fs/session.py:1092
-#, fuzzy
-#| msgid "Logged in to FamilySearch."
 msgid "Sign in to FamilySearch again."
-msgstr "Prihlásení do FamilySearch."
+msgstr "Prihláste sa znova do FamilySearch."
 
 #: ../gramps/gen/fs/session.py:1127 ../gramps/gen/fs/session.py:1474
-#, fuzzy
-#| msgid ""
-#| "The addon repository appears to be unavailable. Please try again later."
 msgid "FamilySearch is temporarily unavailable. Try again later."
-msgstr ""
-"Zdá sa, že repozitár doplnkov nie je dostupný. Skúste to prosím neskôr."
+msgstr "FamilySearch je dočasne nedostupný. Skúste to neskôr znova."
 
 #: ../gramps/gen/fs/session.py:1133
-#, fuzzy
-#| msgid "FamilySearch update failed (notes)."
 msgid "FamilySearch access was not permitted."
-msgstr "Aktualizácia FamilySearch zlyhala (poznámky)."
+msgstr "Prístup k FamilySearch nebol povolený."
 
 #: ../gramps/gen/fs/session.py:1140
-#, fuzzy
-#| msgid "Connecting lines"
 msgid "Connection restored."
-msgstr "Spojovacie čiary"
+msgstr "Spojenie bolo obnovené."
 
 #: ../gramps/gen/fs/session.py:1310 ../gramps/gen/fs/session.py:1328
 #: ../gramps/gen/fs/session.py:1347 ../gramps/gen/fs/session.py:1364
 #: ../gramps/gen/fs/session.py:1424 ../gramps/gen/fs/session.py:1452
 #: ../gramps/gen/fs/session.py:1464
 msgid "The FamilySearch session changed. Try again."
-msgstr ""
+msgstr "Relácia FamilySearch sa zmenila. Skúste to znova."
 
 #: ../gramps/gen/fs/session.py:1673
-#, fuzzy
-#| msgid "FamilySearch export failed: {e}"
 msgid "FamilySearch authorization failed."
-msgstr "Export FamilySearch zlyhal: {e}"
+msgstr "Autorizácia FamilySearch zlyhala."
 
 #: ../gramps/gen/fs/session.py:1926
 msgid "Could not check middleware sign-in status."
-msgstr ""
+msgstr "Nepodarilo sa skontrolovať stav prihlásenia cez middleware."
 
 #: ../gramps/gen/fs/session.py:1943
-#, fuzzy
-#| msgid "Module installation failed"
 msgid "Middleware sign-in failed."
-msgstr "Inštalácia modulu zlyhala"
+msgstr "Prihlásenie cez middleware zlyhalo."
 
 #: ../gramps/gen/fs/session.py:1983
 msgid "Middleware sign-in could not start."
-msgstr ""
+msgstr "Prihlásenie cez middleware sa nepodarilo spustiť."
 
 #: ../gramps/gen/fs/sync_directions.py:494
 #, python-brace-format
@@ -7552,27 +7546,19 @@ msgstr ""
 "farby len pri prvom vytvorení štítkov a neprepíše vaše vlastné voľby."
 
 #: ../gramps/gen/fs/tree.py:106
-#, fuzzy
-#| msgid "Not connected to FamilySearch."
 msgid "Not connected to FamilySearch. Sign in and try again."
-msgstr "Nie je pripojené k FamilySearch."
+msgstr "Nie ste pripojení k FamilySearch. Prihláste sa a skúste to znova."
 
 #: ../gramps/gen/fs/tree.py:118
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid ""
 "FamilySearch person download failed. Check your connection and sign in again."
 msgstr ""
-"Nebola importovaná žiadna osoba z FamilySearch. Skontrolujte ID vybranej "
-"osoby a skúste to znova."
+"Sťahovanie osoby z FamilySearch zlyhalo. Skontrolujte vaše pripojenie a "
+"znova sa prihláste."
 
 #: ../gramps/gen/fs/tree.py:123
-#, fuzzy
-#| msgid "No FamilySearch Person ID is set for this person."
 msgid "FamilySearch returned no response for this person."
-msgstr "Pre túto osobu nie je nastavené žiadne ID osoby FamilySearch."
+msgstr "Pre túto osobu nevrátil FamilySearch žiadnu odpoveď."
 
 #: ../gramps/gen/fs/tree.py:136
 #, python-format
@@ -7580,18 +7566,20 @@ msgid ""
 "FamilySearch person download failed (HTTP %s). Sign in again or check the "
 "linked person ID."
 msgstr ""
+"Sťahovanie osoby z FamilySearch zlyhalo (HTTP %s). Prihláste sa znova alebo "
+"skontrolujte prepojené ID osoby."
 
 #: ../gramps/gen/fs/tree.py:154
 msgid ""
 "FamilySearch did not return the linked person. Check the person ID and "
 "selected server."
 msgstr ""
+"FamilySearch nevrátil prepojenú osobu. Skontrolujte ID osoby a vybraný "
+"server."
 
 #: ../gramps/gen/fs/tree.py:164
-#, fuzzy
-#| msgid "FamilySearch update failed (notes)."
 msgid "FamilySearch person data could not be read."
-msgstr "Aktualizácia FamilySearch zlyhala (poznámky)."
+msgstr "Údaje osoby z FamilySearch sa nepodarilo prečítať."
 
 #: ../gramps/gen/fs/utils/linking.py:48
 msgid "FamilySearch tags"
@@ -13366,10 +13354,8 @@ msgid "Calculation limits"
 msgstr "Limity výpočtu"
 
 #: ../gramps/gui/configure.py:1955
-#, fuzzy
-#| msgid "Date 'about' year range: (date ± #)"
 msgid "Date 'about' year range: (date Â± #)"
-msgstr "Rozsah dátumu \"okolo\" roku: (dátum ± #)"
+msgstr "Rozsah dátumu \"okolo\" roku: (date Â± #)"
 
 #: ../gramps/gui/configure.py:1963
 msgid "Date 'after' year range:  (date + #)"
@@ -17658,19 +17644,16 @@ msgstr "Nástroj na import FamilySearch"
 
 #: ../gramps/gui/fs/integration_panel.py:92
 msgid "Enter a valid middleware address."
-msgstr ""
+msgstr "Zadajte platnú adresu middlewaru."
 
 #: ../gramps/gui/fs/integration_panel.py:96
 #, python-format
 msgid "Middleware responded (HTTP %d)."
-msgstr ""
+msgstr "Middleware odpovedal (HTTP %d)."
 
 #: ../gramps/gui/fs/integration_panel.py:98
-#, fuzzy
-#| msgid "FamilySearch create failed for a person. Check name and connection."
 msgid "Could not reach the middleware. Check the address and connection."
-msgstr ""
-"Vytvorenie vo FamilySearch pre osobu zlyhalo. Skontrolujte meno a pripojenie."
+msgstr "Middleware nie je dostupný. Skontrolujte adresu a pripojenie."
 
 #: ../gramps/gui/fs/integration_panel.py:133
 #, fuzzy
@@ -17701,16 +17684,12 @@ msgstr "Server"
 
 #: ../gramps/gui/fs/integration_panel.py:201
 #: ../gramps/gui/fs/integration_panel.py:203
-#, fuzzy
-#| msgid "Gramps View Categories"
 msgid "Gramps Middleware Access"
-msgstr "Kategórie pohľadov Gramps"
+msgstr "Prístup middlewaru Gramps"
 
 #: ../gramps/gui/fs/integration_panel.py:211
-#, fuzzy
-#| msgid "Internet Address:"
 msgid "_Middleware Address:"
-msgstr "Internetová adresa:"
+msgstr "_Adresa middlewaru:"
 
 #: ../gramps/gui/fs/integration_panel.py:213
 #, fuzzy
@@ -17789,7 +17768,7 @@ msgstr "Pripojenie na web"
 
 #: ../gramps/gui/fs/integration_panel.py:401
 msgid "Testing the middleware connection…"
-msgstr ""
+msgstr "Testovanie pripojenia middlewaru…"
 
 #: ../gramps/gui/fs/integration_panel.py:430
 msgid "Beta requires a separate FamilySearch beta account."

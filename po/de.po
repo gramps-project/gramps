@@ -25,7 +25,7 @@ msgstr ""
 "Project-Id-Version: de\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-23 00:26+0000\n"
-"PO-Revision-Date: 2026-12-24 04:36+0000\n"
+"PO-Revision-Date: 2026-12-24 17:55+0000\n"
 "Last-Translator: Mirko Leonhäuser "
 "<leonhaeuser@users.noreply.hosted.weblate.org>\n"
 "Language-Team: German <https://hosted.weblate.org/projects/gramps-project/"
@@ -7584,69 +7584,56 @@ msgstr ""
 
 #: ../gramps/gen/fs/session.py:914
 msgid "The middleware requires a browser challenge."
-msgstr ""
+msgstr "Die Middleware erfordert eine Browserauthentifizierung."
 
 #: ../gramps/gen/fs/session.py:915 ../gramps/gen/fs/session.py:2001
 msgid "Middleware returned an unexpected response."
-msgstr ""
+msgstr "Die Middleware hat eine unerwartete Antwort zurückgegeben."
 
 #: ../gramps/gen/fs/session.py:920
 msgid "Middleware sign-in request failed."
-msgstr ""
+msgstr "Die Anmeldeanfrage bei der Middleware ist fehlgeschlagen."
 
 #: ../gramps/gen/fs/session.py:1092
-#, fuzzy
-#| msgid "Logged in to FamilySearch."
 msgid "Sign in to FamilySearch again."
-msgstr "Bei FamilySearch angemeldet."
+msgstr "Melde dich erneut bei FamilySearch an."
 
 #: ../gramps/gen/fs/session.py:1127 ../gramps/gen/fs/session.py:1474
-#, fuzzy
-#| msgid ""
-#| "The addon repository appears to be unavailable. Please try again later."
 msgid "FamilySearch is temporarily unavailable. Try again later."
 msgstr ""
-"Der Aufbewahrungsort für Erweiterung scheint nicht verfügbar zu sein. Bitte "
-"versuche es später noch einmal."
+"FamilySearch ist vorübergehend nicht verfügbar. Bitte versuche es später "
+"erneut."
 
 #: ../gramps/gen/fs/session.py:1133
-#, fuzzy
-#| msgid "FamilySearch update failed (notes)."
 msgid "FamilySearch access was not permitted."
-msgstr "Die Aktualisierung von FamilySearch ist fehlgeschlagen (Notizen)."
+msgstr "Der Zugriff auf FamilySearch war nicht gestattet."
 
 #: ../gramps/gen/fs/session.py:1140
-#, fuzzy
-#| msgid "Connecting lines"
 msgid "Connection restored."
-msgstr "Verbindungslinien"
+msgstr "Verbindung wiederhergestellt."
 
 #: ../gramps/gen/fs/session.py:1310 ../gramps/gen/fs/session.py:1328
 #: ../gramps/gen/fs/session.py:1347 ../gramps/gen/fs/session.py:1364
 #: ../gramps/gen/fs/session.py:1424 ../gramps/gen/fs/session.py:1452
 #: ../gramps/gen/fs/session.py:1464
 msgid "The FamilySearch session changed. Try again."
-msgstr ""
+msgstr "Die FamilySearch-Sitzung hat sich geändert. Bitte versuche es erneut."
 
 #: ../gramps/gen/fs/session.py:1673
-#, fuzzy
-#| msgid "FamilySearch export failed: {e}"
 msgid "FamilySearch authorization failed."
-msgstr "FamilySearch-Export fehlgeschlagen: {e}"
+msgstr "Die Autorisierung bei FamilySearch ist fehlgeschlagen."
 
 #: ../gramps/gen/fs/session.py:1926
 msgid "Could not check middleware sign-in status."
-msgstr ""
+msgstr "Der Anmeldestatus der Middleware konnte nicht überprüft werden."
 
 #: ../gramps/gen/fs/session.py:1943
-#, fuzzy
-#| msgid "Module installation failed"
 msgid "Middleware sign-in failed."
-msgstr "Modulinstallation fehlgeschlagen"
+msgstr "Die Anmeldung bei der Middleware ist fehlgeschlagen."
 
 #: ../gramps/gen/fs/session.py:1983
 msgid "Middleware sign-in could not start."
-msgstr ""
+msgstr "Die Anmeldung bei der Middleware konnte nicht gestartet werden."
 
 #: ../gramps/gen/fs/sync_directions.py:494
 #, python-brace-format
@@ -7744,27 +7731,20 @@ msgstr ""
 "nicht."
 
 #: ../gramps/gen/fs/tree.py:106
-#, fuzzy
-#| msgid "Not connected to FamilySearch."
 msgid "Not connected to FamilySearch. Sign in and try again."
-msgstr "Keine Verbindung zu FamilySearch."
+msgstr ""
+"Keine Verbindung zu FamilySearch. Bitte melde dich an und versuche es erneut."
 
 #: ../gramps/gen/fs/tree.py:118
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid ""
 "FamilySearch person download failed. Check your connection and sign in again."
 msgstr ""
-"Es wurde keine Person aus FamilySearch importiert. Überprüfe die ausgewählte "
-"Personen-ID und versuche es erneut."
+"Der Download der Person aus FamilySearch ist fehlgeschlagen. Bitte überprüfe "
+"deine Internetverbindung und melde dich erneut an."
 
 #: ../gramps/gen/fs/tree.py:123
-#, fuzzy
-#| msgid "No FamilySearch Person ID is set for this person."
 msgid "FamilySearch returned no response for this person."
-msgstr "Für diese Person ist keine FamilySearch-Person-ID vergeben."
+msgstr "FamilySearch hat keine Ergebnisse zu dieser Person geliefert."
 
 #: ../gramps/gen/fs/tree.py:136
 #, python-format
@@ -7772,18 +7752,20 @@ msgid ""
 "FamilySearch person download failed (HTTP %s). Sign in again or check the "
 "linked person ID."
 msgstr ""
+"Der Download der Person aus FamilySearch ist fehlgeschlagen (HTTP %s). Melde "
+"dich erneut an oder überprüfe die verknüpfte Personen-ID."
 
 #: ../gramps/gen/fs/tree.py:154
 msgid ""
 "FamilySearch did not return the linked person. Check the person ID and "
 "selected server."
 msgstr ""
+"FamilySearch hat die verknüpfte Person nicht zurückgegeben. Überprüfe die "
+"Personen-ID und den ausgewählten Server."
 
 #: ../gramps/gen/fs/tree.py:164
-#, fuzzy
-#| msgid "FamilySearch update failed (notes)."
 msgid "FamilySearch person data could not be read."
-msgstr "Die Aktualisierung von FamilySearch ist fehlgeschlagen (Notizen)."
+msgstr "Die Personendaten von FamilySearch konnten nicht gelesen werden."
 
 #: ../gramps/gen/fs/utils/linking.py:48
 msgid "FamilySearch tags"
@@ -13584,10 +13566,8 @@ msgid "Calculation limits"
 msgstr "Berechnungsgrenzen"
 
 #: ../gramps/gui/configure.py:1955
-#, fuzzy
-#| msgid "Date 'about' year range: (date ± #)"
 msgid "Date 'about' year range: (date Â± #)"
-msgstr "Datum „um“ Jahresbereich: (Datum ± #)"
+msgstr "Datumsbereich „um“: (Datum ± #)"
 
 #: ../gramps/gui/configure.py:1963
 msgid "Date 'after' year range:  (date + #)"
@@ -17381,6 +17361,8 @@ msgstr ""
 #: ../gramps/gui/fs/actions.py:715
 msgid "Select the shared FamilySearch tree before importing a starting person."
 msgstr ""
+"Wähle den freigegebenen FamilySearch-Stammbaum aus, bevor du eine "
+"Startperson importierst."
 
 #: ../gramps/gui/fs/actions.py:740
 msgid "Your tree is empty! Would you like to bulk import from FamilySearch?"
@@ -17399,6 +17381,8 @@ msgstr "Nicht jetzt"
 #: ../gramps/gui/fs/actions.py:755 ../gramps/gui/fs/actions.py:766
 msgid "The tree or FamilySearch context changed. Restart the import."
 msgstr ""
+"Der Stammbaum oder der FamilySearch-Kontext hat sich geändert. Starte den "
+"Import neu."
 
 #: ../gramps/gui/fs/actions.py:773 ../gramps/gui/fs/actions.py:834
 msgid "Bulk import complete."
@@ -17690,12 +17674,10 @@ msgid "FamilySearch Import"
 msgstr "FamilySearch-Import"
 
 #: ../gramps/gui/fs/fs_import/importer.py:106
-#, fuzzy
-#| msgid "Children imported but could not be located in the local database."
 msgid "FamilySearch import could not be completed. See the log for details."
 msgstr ""
-"Kinder wurden importiert, konnten jedoch in der lokalen Datenbank nicht "
-"gefunden werden."
+"Der Import aus FamilySearch konnte nicht abgeschlossen werden. Einzelheiten "
+"findest du im Protokoll."
 
 #: ../gramps/gui/fs/fs_import/importer.py:146
 msgid "Downloading persons… (3/11)"
@@ -17777,8 +17759,6 @@ msgid "Importing…"
 msgstr "Importiere…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:374
-#, fuzzy
-#| msgid "FamilySearch Import"
 msgid "FamilySearch import"
 msgstr "FamilySearch-Import"
 
@@ -17856,10 +17836,8 @@ msgstr "  …Vergleichsstatus: %(done)d/%(total)d"
 
 #: ../gramps/gui/fs/fs_import/importer.py:544
 #: ../gramps/gui/fs/fs_import/importer.py:567
-#, fuzzy
-#| msgid "FamilySearch Import Tool"
 msgid "FamilySearch import incomplete"
-msgstr "FamilySearch-Importwerkzeug"
+msgstr "FamilySearch-Import unvollständig"
 
 #: ../gramps/gui/fs/fs_import/importer.py:546
 #, python-format
@@ -17867,26 +17845,34 @@ msgid "%(count)d person could not be downloaded during import or comparison."
 msgid_plural ""
 "%(count)d people could not be downloaded during import or comparison."
 msgstr[0] ""
+"%(count)d Person konnten beim Import oder Vergleich nicht heruntergeladen "
+"werden."
 msgstr[1] ""
+"%(count)d Personen konnten beim Import oder Vergleich nicht heruntergeladen "
+"werden."
 
 #: ../gramps/gui/fs/fs_import/importer.py:553
 msgid ""
 "Available data was imported. Some people or comparison details may be "
 "missing. Try the import again."
 msgstr ""
+"Die verfügbaren Daten wurden importiert. Möglicherweise fehlen einige "
+"Personen oder Vergleichsangaben. Versuche den Import erneut."
 
 #: ../gramps/gui/fs/fs_import/importer.py:569
 #, python-format
 msgid "%(count)d requested download failed."
 msgid_plural "%(count)d requested downloads failed."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%(count)d angeforderter Download ist fehlgeschlagen."
+msgstr[1] "%(count)d angeforderte Downloads sind fehlgeschlagen."
 
 #: ../gramps/gui/fs/fs_import/importer.py:576
 msgid ""
 "Available data was imported, but some notes, sources or memories may be "
 "missing. Try the import again."
 msgstr ""
+"Die verfügbaren Daten wurden importiert, allerdings fehlen möglicherweise "
+"einige Notizen, Quellen oder Erinnerungen. Versuche den Import erneut."
 
 #: ../gramps/gui/fs/fs_import/importer.py:584
 #, python-format
@@ -17947,49 +17933,40 @@ msgid "FamilySearch Import Tool"
 msgstr "FamilySearch-Importwerkzeug"
 
 #: ../gramps/gui/fs/integration_panel.py:92
-#, fuzzy
 msgid "Enter a valid middleware address."
-msgstr "Internetadresse"
+msgstr "Gib eine gültige Middleware-Adresse ein."
 
 #: ../gramps/gui/fs/integration_panel.py:96
 #, python-format
 msgid "Middleware responded (HTTP %d)."
-msgstr ""
+msgstr "Die Middleware antwortete (HTTP %d)."
 
 #: ../gramps/gui/fs/integration_panel.py:98
-#, fuzzy
-#| msgid "FamilySearch create failed for a person. Check name and connection."
 msgid "Could not reach the middleware. Check the address and connection."
 msgstr ""
-"Die Erstellung eines FamilySearch-Eintrags für eine Person ist "
-"fehlgeschlagen. Bitte überprüfe den Namen und die Verbindung."
+"Die Middleware konnte nicht erreicht werden. Überprüfe die Adresse und die "
+"Verbindung."
 
 #: ../gramps/gui/fs/integration_panel.py:133
-#, fuzzy
-#| msgid "Enable FamilySearch integration"
 msgid "_Enable FamilySearch integration"
-msgstr "FamilySearch-Integration aktivieren"
+msgstr "FamilySearch-Integration _aktivieren"
 
 #: ../gramps/gui/fs/integration_panel.py:181
 #: ../gramps/gui/fs/integration_panel.py:275
 msgid "Show Access Key"
-msgstr ""
+msgstr "Zugangsschlüssel anzeigen"
 
 #: ../gramps/gui/fs/integration_panel.py:193
 msgid "Beta (testing)"
-msgstr ""
+msgstr "Beta (Testphase)"
 
 #: ../gramps/gui/fs/integration_panel.py:193
-#, fuzzy
-#| msgid "Introduction"
 msgid "Production"
-msgstr "Einleitung"
+msgstr "Produktion"
 
 #: ../gramps/gui/fs/integration_panel.py:197
-#, fuzzy
-#| msgid "Server"
 msgid "_Server:"
-msgstr "Server"
+msgstr "_Server:"
 
 #: ../gramps/gui/fs/integration_panel.py:201
 #: ../gramps/gui/fs/integration_panel.py:203

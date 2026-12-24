@@ -15,7 +15,7 @@ msgstr ""
 "Project-Id-Version: GRAMPS 5.0\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-23 00:26+0000\n"
-"PO-Revision-Date: 2026-12-24 04:36+0000\n"
+"PO-Revision-Date: 2026-12-24 17:55+0000\n"
 "Last-Translator: Pedro Albuquerque "
 "<pedroalbuquerque@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Portuguese (Portugal) <https://hosted.weblate.org/projects/"
@@ -3460,7 +3460,7 @@ msgstr "título"
 #: ../gramps/gen/display/name.py:640 ../gramps/gen/display/name.py:771
 #: ../gramps/plugins/importer/importcsv.py:204
 msgid "given"
-msgstr "nome próprio"
+msgstr "nome"
 
 #: ../gramps/gen/display/name.py:644 ../gramps/gen/display/name.py:772
 #: ../gramps/plugins/importer/importcsv.py:196
@@ -18437,7 +18437,7 @@ msgstr "An_o de óbito a:"
 
 #: ../gramps/gui/fs/search_dialog.py:210
 msgid "Father gi_ven name:"
-msgstr "No_me próprio do pai_"
+msgstr "No_me próprio do pai:"
 
 #: ../gramps/gui/fs/search_dialog.py:211
 msgid "Father s_urname:"
@@ -18449,7 +18449,7 @@ msgstr "Nome próprio da _mãe:"
 
 #: ../gramps/gui/fs/search_dialog.py:213
 msgid "Mother su_rname:"
-msgstr "Apelido da mã_e"
+msgstr "Apelido da mã_e:"
 
 #: ../gramps/gui/fs/search_dialog.py:214
 msgid "Spouse given _name:"
@@ -18557,59 +18557,58 @@ msgid "Save the person and reopen this search before linking an ID."
 msgstr "Grave o indivíduo e reabra esta pesquisa antes de ligar uma ID."
 
 #: ../gramps/gui/fs/search_dialog.py:589
-#, fuzzy
-#| msgid "Tree View: first column \"%s\" cannot be changed"
 msgid "This tree is read-only; the ID cannot be changed."
-msgstr "Separador Árvore: impossível alterar a primeira coluna \"%s\""
+msgstr "Esta árvore é só de leitura; a ID não pode ser alterada."
 
 #: ../gramps/gui/fs/search_dialog.py:608
 msgid ""
 "The person or family changed. Review the new comparison before choosing."
 msgstr ""
+"O indivíduo ou a família mudaram. Reveja a nova comparação antes de escolher."
 
 #: ../gramps/gui/fs/search_dialog.py:620
-#, fuzzy
-#| msgid "The translation to be used for the report."
 msgid "The selection could not be used. Recheck the current tree."
-msgstr "A tradução a usar pelo relatório."
+msgstr "Impossível utilizar a selecção. Reverifique a árvore actual."
 
 #: ../gramps/gui/fs/search_dialog.py:640
 msgid "The canonical person changed. Review it before linking."
-msgstr ""
+msgstr "O indivíduo canónico mudou. Reveja antes de ligar."
 
 #: ../gramps/gui/fs/search_dialog.py:649
 msgid ""
 "This person's details changed. Review the updated comparison before linking."
 msgstr ""
+"Os dados individuais foram alterados. Reveja a comparação actualizada antes "
+"de ligar."
 
 #: ../gramps/gui/fs/search_dialog.py:656
 msgid "The person or tree changed. Reopen this search."
-msgstr ""
+msgstr "O indivíduo ou a árvore mudaram. Reabra esta pesquisa."
 
 #: ../gramps/gui/fs/search_dialog.py:662 ../gramps/gui/fs/search_dialog.py:690
 msgid "The editor's FamilySearch link changed. Review it again."
-msgstr ""
+msgstr "A ligação do FamilySearch do editor mudou. Reveja-o."
 
 #: ../gramps/gui/fs/search_dialog.py:667
 msgid "The saved FamilySearch link changed. Review it again."
-msgstr ""
+msgstr "A ligação gravada do FamilySearch mudou. Reveja-a."
 
 #: ../gramps/gui/fs/search_dialog.py:674
 #, python-format
 msgid "Link this local person to %s?"
-msgstr ""
+msgstr "Ligar este indivíduo local a %s?"
 
 #: ../gramps/gui/fs/search_dialog.py:678
 msgid ""
 "Only the local FamilySearch ID changes. Existing facts and relationships are "
 "preserved."
 msgstr ""
+"Só a ID local do FamilySearch é alterada. Os factos e as relações existentes "
+"são mantidos."
 
 #: ../gramps/gui/fs/search_dialog.py:709
-#, fuzzy
-#| msgid "FamilySearch ID ready."
 msgid "FamilySearch ID saved locally."
-msgstr "ID do FamilySearch pronta."
+msgstr "ID do FamilySearch gravada localmente."
 
 #: ../gramps/gui/fs/sync_directions.py:212
 msgid "Overwrite with Gramps"
@@ -19034,14 +19033,12 @@ msgid "Edit FamilySearch ID"
 msgstr "Editar identificador do FamilySearch"
 
 #: ../gramps/gui/fs/tools_window.py:872
-#, fuzzy
-#| msgid "Searching FamilySearch..."
 msgid "Check / Change FamilySearch link"
-msgstr "A procurar no FamilySearch..."
+msgstr "Rever/Alterar ligação do FamilySearch"
 
 #: ../gramps/gui/fs/tools_window.py:1032
 msgid "Open an Edit Person window before searching."
-msgstr ""
+msgstr "Abra a janela Editar indivíduo antes de procurar."
 
 #: ../gramps/gui/fs/utils/index.py:47
 #, python-format
@@ -23505,7 +23502,7 @@ msgstr "Não tem sessão iniciada no FamilySearch. Deseja iniciar sessão agora?
 
 #: ../gramps/gui/viewmanager.py:419
 msgid "Sign in"
-msgstr "Ligar"
+msgstr "Iniciar sessão"
 
 #: ../gramps/gui/viewmanager.py:841
 msgid "Registering plugins..."
@@ -34903,6 +34900,10 @@ msgid ""
 "Use #Z, #X, #Y as placeholders for zoom, x and y.\n"
 "i.e:\n"
 msgstr ""
+"Para utilizar um fornecedor de mosaicos personalizado, cole o URL do mosaico "
+"abaixo.\n"
+"Utilize #Z, #X, #Y como espaços reservados para ampliar, x e y.\n"
+"Por exemplo:\n"
 
 #: ../gramps/plugins/lib/maps/geography.py:1487
 msgid "Personal map: "
@@ -38503,24 +38504,17 @@ msgid "Convert paths from absolute to r_elative"
 msgstr "Conv_erte caminhos de absolutos para relativos"
 
 #: ../gramps/plugins/tool/mediamanager.py:638
-#, fuzzy
-#| msgid ""
-#| "This tool allows converting absolute media paths to a relative path. The "
-#| "relative path is relative viz-a-viz the base path as given in the "
-#| "Preferences, or if that is not set, user's directory. A relative path "
-#| "allows to tie the file location to a base path that can change to your "
-#| "needs."
 msgid ""
 "This tool allows converting absolute media paths to a relative path. The "
 "relative path is relative vis-à-vis the base path as given in the "
 "Preferences, or if that is not set, user's directory. A relative path allows "
 "to tie the file location to a base path that can change to your needs."
 msgstr ""
-"Esta ferramenta permite converter caminhos de multimédia absolutos em "
-"relativos. O caminho é relativo ao caminho base especificado nas "
-"preferências ou, se não foi especificado, à pasta do utilizador. Um caminho "
-"relativo permite ligar o ficheiro a um caminho base, que pode alterar "
-"conforme necessário."
+"Esta ferramenta permite converter caminhos absolutos de multimédia em "
+"caminhos relativos, definidos em relação ao caminho base indicado nas "
+"preferências ou, caso este não esteja definido, em relação à pasta do "
+"utilizador. Um caminho relativo permite associar a localização do ficheiro a "
+"um caminho base que pode alterar de acordo com as suas necessidades."
 
 #: ../gramps/plugins/tool/mediamanager.py:675
 msgid "Add images not included in database"
