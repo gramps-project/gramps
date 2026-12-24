@@ -33,7 +33,7 @@ from typing import Any
 
 # -------------------------------------------------------------------------
 #
-# GTK modules
+# GTK/Gnome modules
 #
 # -------------------------------------------------------------------------
 from gi.repository import Gtk
@@ -94,7 +94,6 @@ def _file_unreadable(path: str) -> bool:
 def build_media_path_index(db: DbReadBase) -> dict[str, list[str]]:
     """Map each media file on disk to the Gramps IDs of the records using it.
 
-    :param db: The database.
     :returns: ``path_key(full path) -> [media Gramps IDs]``.
     """
     index: dict[str, list[str]] = {}
@@ -118,8 +117,6 @@ def media_fix_problems(
     The filename template is not a rule, because Media Fix lets the user keep
     the original names.
 
-    :param db: The database.
-    :param media: The media record.
     :param path_index: Result of :func:`build_media_path_index` (built on
         demand when omitted).
     :returns: One short description per broken rule; empty when it passes.
@@ -181,7 +178,6 @@ def build_link_citation_media_rows(
     reported instead, with the rules it breaks.  A candidate whose citation
     already has the media is left out.
 
-    :param db: The database.
     :param stats: Optional dict that receives ``media_problems``: one entry
         per media record left out, as a dict with ``gramps_id``, ``desc``,
         ``path`` and ``problems`` (list of strings), sorted by Gramps ID.

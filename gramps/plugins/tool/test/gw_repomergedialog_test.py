@@ -62,6 +62,7 @@ from gramps.gen.db.base import DbWriteBase
 from gramps.gen.db.txn import DbTxn
 from gramps.gen.db.utils import make_database
 from gramps.gen.lib import Repository, Source, RepoRef
+from gramps.gen.types import RepositoryHandle, SourceHandle
 from gramps.plugins.tool.gw_repomergedialog import (
     RepoMergeDialog,
     apply_repo_merges,
@@ -197,17 +198,19 @@ class RepoFixSharedRowsTest(unittest.TestCase):
         """Close the databases."""
         self.db.close()
 
-    def _repo(self, name: str, trans: DbTxn) -> str:
+    def _repo(self, name: str, trans: DbTxn) -> RepositoryHandle:
         """Add a repository with this name and return its handle."""
         repo = Repository()
         repo.set_name(name)
         return self.db.add_repository(repo, trans)
 
-    def _source(self, title: str, repo_handle: str, trans: DbTxn) -> str:
+    def _source(
+        self, title: str, repo_handle: RepositoryHandle | None, trans: DbTxn
+    ) -> SourceHandle:
         """Add a source, optionally in a repository, and return its handle."""
         source = Source()
         source.set_title(title)
-        if repo_handle:
+        if repo_handle is not None:
             ref = RepoRef()
             ref.set_reference_handle(repo_handle)
             source.add_repo_reference(ref)
@@ -238,7 +241,7 @@ class RepoFixSharedRowsTest(unittest.TestCase):
         with DbTxn("Setup", self.db) as trans:
             misnamed_h = self._repo("familysearch.org", trans)
             self._source("1900 US Census", misnamed_h, trans)
-            self._source("Smith family letters", "", trans)
+            self._source("Smith family letters", None, trans)
             self._repo("ancestry", trans)  # no sources; plainly Ancestry.com
 
         rows = build_repo_fix_rows(self.db)

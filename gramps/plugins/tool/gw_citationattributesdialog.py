@@ -32,7 +32,7 @@ from typing import Any
 
 # -------------------------------------------------------------------------
 #
-# GTK modules
+# GTK/Gnome modules
 #
 # -------------------------------------------------------------------------
 from gi.repository import Gtk
@@ -53,6 +53,7 @@ from gramps.plugins.tool.gwizard_mediafix_common import (
 from gramps.gen.db import DbReadBase, DbTxn, DbWriteBase
 from gramps.gen.errors import HandleError
 from gramps.gen.lib import SrcAttribute
+from gramps.gen.types import CitationHandle
 from gramps.gui.plug import tool
 from gramps.plugins.tool.gwizardcitationshared import note_text
 
@@ -240,7 +241,7 @@ def current_conf_text(row: dict[str, Any]) -> str:
 
 
 def build_citation_attribute_rows(
-    db: DbReadBase, citation_handles: set[str] | None = None
+    db: DbReadBase, citation_handles: set[CitationHandle] | None = None
 ) -> list[dict[str, Any]]:
     """Build citation rows for GPS attribute review and assignment.
 
@@ -660,7 +661,7 @@ class CitationAttributesDialog(Gtk.Dialog):
                 if apply_citation_attributes(
                     self.dbstate.db,
                     trans,
-                    str(item.get("citation_handle") or ""),
+                    CitationHandle(str(item.get("citation_handle") or "")),
                     src_type=target["st_entry"].get_text(),
                     info_type=target["it_entry"].get_text(),
                     ev_type=target["et_entry"].get_text(),
@@ -718,7 +719,10 @@ class CitationAttributesDialog(Gtk.Dialog):
         """
         if not targets:
             return
-        handles = {str(t["entry"].get("citation_handle") or "") for t in targets}
+        handles = {
+            CitationHandle(str(t["entry"].get("citation_handle") or ""))
+            for t in targets
+        }
         fresh = {
             row["citation_handle"]: row
             for row in build_citation_attribute_rows(self.dbstate.db, handles)
@@ -812,7 +816,7 @@ _ATTRIBUTE_NAMES = (
 def apply_citation_attributes(
     db: DbWriteBase,
     trans: Any,
-    citation_handle: str,
+    citation_handle: CitationHandle,
     src_type: str = "",
     info_type: str = "",
     ev_type: str = "",
@@ -872,7 +876,7 @@ def auto_citation_attributes(db: DbWriteBase) -> int:
             if apply_citation_attributes(
                 db,
                 trans,
-                str(item.get("citation_handle") or ""),
+                CitationHandle(str(item.get("citation_handle") or "")),
                 src_type=item.get("suggested_src_type", ""),
                 info_type=item.get("suggested_info_type", ""),
                 ev_type=item.get("suggested_ev_type", ""),

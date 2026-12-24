@@ -33,7 +33,7 @@ from typing import Any
 
 # -------------------------------------------------------------------------
 #
-# GTK modules
+# GTK/Gnome modules
 #
 # -------------------------------------------------------------------------
 from gi.repository import Gdk, Gtk, Pango
@@ -511,9 +511,9 @@ def build_source_fix_rows(
 ) -> list[dict[str, Any]]:
     """Build per-source fix rows from collected database stats."""
     rows: list[dict[str, Any]] = []
-    handled_handles: set[str] = set()
+    handled_handles: set[SourceHandle] = set()
 
-    repo_name_by_handle: dict[str, str] = {}
+    repo_name_by_handle: dict[SourceHandle, str] = {}
     clean_sources_by_title: dict[str, dict[str, Any]] = {}
     if db:
         try:
@@ -606,7 +606,7 @@ def build_source_fix_rows(
 
     # 2) Fuzzy title & heuristic similarity matching
     if db:
-        all_handles: list[str] = []
+        all_handles: list[SourceHandle] = []
         if hasattr(db, "iter_source_handles"):
             try:
                 all_handles = list(db.iter_source_handles())
@@ -623,7 +623,7 @@ def build_source_fix_rows(
             if r.get("handle")
         }
 
-        keeper_rows_by_handle: dict[str, dict[str, Any]] = {
+        keeper_rows_by_handle: dict[SourceHandle, dict[str, Any]] = {
             r["handle"]: r for r in rows if r.get("is_keeper")
         }
 

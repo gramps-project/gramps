@@ -48,7 +48,10 @@ from gramps.gen.lib import (
     Url,
     UrlType,
 )
-from gramps.gen.types import RepositoryHandle
+from gramps.gen.types import (
+    RepositoryHandle,
+    SourceHandle,
+)
 from gramps.plugins.tool.gw_goldstandardrepos import GoldStandardRepositories
 from gramps.plugins.tool.gwizardcitationshared import (
     clean_source_title,
@@ -301,7 +304,7 @@ class GWizardCitationRepairEngine:
             self.last_abbreviations_updated = 0
             with DbTxn(_("Unpack Conflated Source"), db) as new_trans:
                 return self.apply_unpack_entries(db, entries, new_trans)
-        repo_map: dict[str, str] = {}
+        repo_map: dict[str, RepositoryHandle] = {}
         for repo in db.iter_repositories():
             key = normalize_repo_name(str(repo.get_name() or ""))
             if key:
@@ -383,8 +386,8 @@ class GWizardCitationRepairEngine:
     def merge_repositories(
         self,
         db: DbWriteBase,
-        keeper_handle: str,
-        discard_handle: str,
+        keeper_handle: RepositoryHandle,
+        discard_handle: RepositoryHandle,
         trans: Any = None,
     ) -> bool:
         """Merge one repository into another, re-pointing sources and note links."""
@@ -477,7 +480,7 @@ class GWizardCitationRepairEngine:
         if trans is None:
             with DbTxn(_("Change Source Repositories"), db) as new_trans:
                 return self.reassign_source_repositories(db, changes, new_trans)
-        repo_map: dict[str, str] = {}
+        repo_map: dict[str, RepositoryHandle] = {}
         for repo in db.iter_repositories():
             key = normalize_repo_name(str(repo.get_name() or ""))
             if key:
@@ -485,7 +488,7 @@ class GWizardCitationRepairEngine:
 
         changed = 0
         created = 0
-        moved_to: dict[str, set[str]] = defaultdict(set)
+        moved_to: dict[RepositoryHandle, set[RepositoryHandle]] = defaultdict(set)
         self.last_repositories_folded = 0
         for change in changes:
             target = str(change.get("target_name") or "").strip()
@@ -500,7 +503,7 @@ class GWizardCitationRepairEngine:
                 new_handle = self._create_repository(db, target, trans)
                 repo_map[key] = new_handle
                 created += 1
-            old_handle = str(change.get("old_repo_handle") or "")
+            old_handle = RepositoryHandle(str(change.get("old_repo_handle") or ""))
             if old_handle == new_handle:
                 continue
             current = [ref.get_reference_handle() for ref in source.get_reporef_list()]
@@ -521,7 +524,10 @@ class GWizardCitationRepairEngine:
         return changed, created
 
     def _fold_emptied_repositories(
-        self, db: DbWriteBase, moved_to: dict[str, set[str]], trans: Any
+        self,
+        db: DbWriteBase,
+        moved_to: dict[RepositoryHandle, set[RepositoryHandle]],
+        trans: Any,
     ) -> int:
         """Merge repositories left empty by a reassignment into their target.
 
@@ -566,8 +572,8 @@ class GWizardCitationRepairEngine:
     def merge_sources(
         self,
         db: DbWriteBase,
-        keeper_handle: str,
-        discard_handle: str,
+        keeper_handle: SourceHandle,
+        discard_handle: SourceHandle,
         trans: Any = None,
     ) -> bool:
         """Merge one source into another, re-pointing citations and note links."""

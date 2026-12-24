@@ -80,6 +80,9 @@ from gramps.plugins.tool.gwizardcitationmediaengine import (
     apply_link_media_to_citation,
 )
 from gramps.plugins.tool.gwizardcitationreport import (
+    _citation_has_expected_detail,
+    _page_is_fragment,
+    _page_looks_like_source_text,
     GWizardCitationReport,
 )
 
@@ -468,6 +471,15 @@ class GWizardCitationReportTest(unittest.TestCase):
         self.assertIn("CITATION DETAIL COMPLETENESS", text)
         self.assertIn("1 of 2 citations from census sources lack", text)
         self.assertIn("C00000: (blank Page/detail)", text)
+
+    def test_page_abbreviations_are_record_detail(self) -> None:
+        """Pages such as "p. 5", "pp. 5-6" and "no. 12" are complete, not fragments."""
+        for page in ("p. 5", "p.5", "pp. 5-6", "no. 12"):
+            with self.subTest(page=page):
+                self.assertFalse(_page_is_fragment(page))
+                self.assertFalse(_page_looks_like_source_text("Index, " + page))
+        self.assertTrue(_citation_has_expected_detail("index", "no. 12"))
+        self.assertTrue(_page_is_fragment("of the parish, 1850"))
 
     def test_internal_events_are_excluded_from_evidence_coverage(self) -> None:
         """Do not count FamilySearch and import metadata as uncited events."""

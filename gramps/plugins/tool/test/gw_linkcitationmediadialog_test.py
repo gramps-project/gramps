@@ -121,7 +121,6 @@ class GWLinkCitationMediaDialogTest(unittest.TestCase):
         """
         Return a new media record with a path relative to the base path.
 
-        :param filename: The file name.
         :param create: Whether to create the file on disk.
         :returns: The (not yet added) media record.
         """
@@ -226,7 +225,6 @@ class GWLinkCitationMediaDialogTest(unittest.TestCase):
         """Add a person gallery scan that matches one of their citations.
 
         :param surname: The person's surname (also used in the file name).
-        :param year: The census year.
         :param file_present: Whether the scan exists in the base media path.
         :param path: Store this path instead (e.g. an absolute one).
         :returns: ``(citation handle, media handle)``.

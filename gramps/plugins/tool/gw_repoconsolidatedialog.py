@@ -33,7 +33,7 @@ from typing import Any
 
 # -------------------------------------------------------------------------
 #
-# GTK modules
+# GTK/Gnome modules
 #
 # -------------------------------------------------------------------------
 from gi.repository import Gdk, Gtk, Pango
@@ -127,7 +127,7 @@ def _find_or_create_golden(
 
 
 def _tidy_keeper_address(
-    db: DbWriteBase, keeper_handle: str, trans: Any = None
+    db: DbWriteBase, keeper_handle: RepositoryHandle, trans: Any = None
 ) -> tuple[int, int]:
     """Clean address lines on the surviving repository.
 
@@ -380,7 +380,7 @@ def build_repo_consolidate_rows(db: DbReadBase) -> list[dict[str, Any]]:
     golden_names = GoldStandardRepositories.get_names()
     golden_set = set(golden_names)
 
-    existing_golden_handles: dict[str, str] = {}
+    existing_golden_handles: dict[str, RepositoryHandle] = {}
     handle_list = (
         list(db.iter_repository_handles())
         if hasattr(db, "iter_repository_handles")
@@ -455,7 +455,7 @@ def build_repo_consolidate_rows(db: DbReadBase) -> list[dict[str, Any]]:
             groups[r["same_key"]].append(r)
 
     merged_groups: list[tuple[list[dict[str, Any]], bool]] = []
-    handled_handles: set[str] = set()
+    handled_handles: set[RepositoryHandle] = set()
 
     for _same_key, members in groups.items():
         if len(members) >= 2:

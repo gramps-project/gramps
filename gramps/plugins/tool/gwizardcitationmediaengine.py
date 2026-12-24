@@ -48,8 +48,11 @@ from gramps.gen.lib import MediaRef
 from gramps.gen.types import (
     CitationGrampsID,
     CitationHandle,
+    EventHandle,
     MediaGrampsID,
     MediaHandle,
+    PersonHandle,
+    SourceHandle,
 )
 
 _ = glocale.translation.sgettext
@@ -214,7 +217,7 @@ class CitationIdentity:
 
     handle: CitationHandle = CitationHandle("")
     gramps_id: CitationGrampsID = CitationGrampsID("")
-    source_handle: str = ""
+    source_handle: SourceHandle = SourceHandle("")
     source_title: str = ""
     source_author: str = ""
     source_pub: str = ""
@@ -230,7 +233,7 @@ class CitationIdentity:
     event_types: list[str] = field(default_factory=list)
     sheet_page: str = ""
     has_media: bool = False
-    media_handles: list[str] = field(default_factory=list)
+    media_handles: list[MediaHandle] = field(default_factory=list)
     raw_tokens: list[str] = field(default_factory=list)
 
 
@@ -408,7 +411,7 @@ def extract_citation_identity(db: DbReadBase, citation: Any) -> CitationIdentity
     gid = CitationGrampsID(str(citation.get_gramps_id() or ""))
     page = str(citation.get_page() or "").strip()
 
-    src_handle = str(citation.get_reference_handle() or "")
+    src_handle = SourceHandle(str(citation.get_reference_handle() or ""))
     src_title = ""
     src_author = ""
     src_pub = ""
@@ -504,10 +507,10 @@ def extract_citation_identity(db: DbReadBase, citation: Any) -> CitationIdentity
         cat = detect_category(" ".join(event_types))
 
     # Existing media links on this citation
-    media_handles: list[str] = []
+    media_handles: list[MediaHandle] = []
     if hasattr(citation, "get_media_list"):
         for mref in citation.get_media_list() or []:
-            ref = str(getattr(mref, "ref", "") or "")
+            ref = MediaHandle(str(getattr(mref, "ref", "") or ""))
             if ref and ref not in media_handles:
                 media_handles.append(ref)
 
@@ -1041,7 +1044,10 @@ def audit_existing_citation_media_links(db: DbReadBase) -> list[dict[str, Any]]:
 #
 # -------------------------------------------------------------------------
 def apply_link_media_to_citation(
-    db: DbWriteBase, trans: Any, citation_handle: str, media_handle: str
+    db: DbWriteBase,
+    trans: Any,
+    citation_handle: CitationHandle,
+    media_handle: MediaHandle,
 ) -> bool:
     """Attach a Media object to a Citation via a MediaRef."""
     if not db or not citation_handle or not media_handle:
@@ -1072,11 +1078,11 @@ def apply_link_media_to_citation(
 def apply_promote_media_to_citation(
     db: DbWriteBase,
     trans: Any,
-    citation_handle: str,
-    media_handle: str,
+    citation_handle: CitationHandle,
+    media_handle: MediaHandle,
     detach_from_owner: bool = False,
     owner_type: str = "",
-    owner_handle: str = "",
+    owner_handle: PersonHandle | EventHandle | None = None,
 ) -> bool:
     """Link media to citation and optionally detach from Person or Event gallery.
 
@@ -1114,9 +1120,9 @@ def apply_promote_media_to_citation(
 def apply_unpack_source_media(
     db: DbWriteBase,
     trans: Any,
-    source_handle: str,
-    citation_handle: str,
-    media_handle: str,
+    source_handle: SourceHandle,
+    citation_handle: CitationHandle,
+    media_handle: MediaHandle,
     detach_from_source: bool = False,
 ) -> bool:
     """Unpack media from a Source down to a Citation."""

@@ -62,6 +62,7 @@ from gramps.gen.db.base import DbWriteBase
 from gramps.gen.db.txn import DbTxn
 from gramps.gen.db.utils import make_database
 from gramps.gen.errors import HandleError
+from gramps.gen.types import SourceHandle
 from gramps.gen.lib import (
     Citation,
     Note,
@@ -681,7 +682,7 @@ class SourceYearRuleTest(unittest.TestCase):
             )
         )
 
-    def _sources(self, repo_name: str, *titles: str) -> list[str]:
+    def _sources(self, repo_name: str, *titles: str) -> list[SourceHandle]:
         """Add sources with these titles in one repository and return their handles."""
         handles = []
         with DbTxn("Setup", self.db) as trans:

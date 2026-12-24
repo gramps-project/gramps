@@ -33,7 +33,7 @@ from typing import Any
 
 # -------------------------------------------------------------------------
 #
-# GTK modules
+# GTK/Gnome modules
 #
 # -------------------------------------------------------------------------
 from gi.repository import Gdk
@@ -47,6 +47,7 @@ from gi.repository import Pango
 # -------------------------------------------------------------------------
 from gramps.gen.db import DbReadBase, DbTxn, DbWriteBase
 from gramps.gen.const import GRAMPS_LOCALE as glocale
+from gramps.gen.types import SourceHandle
 from gramps.gui.dialog import ErrorDialog, OkDialog
 from gramps.plugins.tool.gwizard_mediafix_common import (
     HeaderLabel,
@@ -138,7 +139,7 @@ def collect_source_rows(db: DbReadBase) -> list[dict[str, str]]:
 
 
 def _source_has_multiple_golden_repositories(
-    source_rows: list[dict[str, str]], source_handle: str
+    source_rows: list[dict[str, str]], source_handle: SourceHandle
 ) -> bool:
     """Return whether a source has several distinct recognized providers."""
     names = {
@@ -215,14 +216,14 @@ def build_repo_fix_rows(db: DbReadBase) -> list[dict[str, Any]]:
         current = "" if repo_name == UNATTACHED_REPO_KEY else repo_name
         found = suggest_repository(
             info.get("title", ""),
-            info.get("source_handle", ""),
+            SourceHandle(info.get("source_handle", "")),
             current,
             hint_index,
             golden,
             family_titles,
         )
         alternate_access = _source_has_multiple_golden_repositories(
-            source_rows, info.get("source_handle", "")
+            source_rows, SourceHandle(info.get("source_handle", ""))
         )
         if alternate_access:
             found = None

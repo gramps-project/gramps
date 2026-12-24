@@ -43,6 +43,7 @@ from urllib.parse import urlparse
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.db import DbReadBase, DbWriteBase
 from gramps.gen.lib import Date, Note, NoteType
+from gramps.gen.types import AnyHandle, CitationHandle, NoteHandle, SourceHandle
 from gramps.plugins.tool.gw_goldstandardrepos import GoldStandardRepositories
 
 _ = glocale.translation.sgettext
@@ -329,8 +330,20 @@ _TIMESTAMP_REGEX = re.compile(
     r"\d{1,2}:\d{2}(?::\d{2})?\s+[A-Z]{2,5}\s+(\d{4})\b",
     re.IGNORECASE,
 )
+# "accessed 3 May 2020" or "accessed May 3, 2020", with an "at" or "from" left
+# over when the web address after it was taken out. With no full date after the
+# word ("viewed at the courthouse") there is no access date to take.
 ACCESS_DATE_REGEX = re.compile(
-    r"\b(?:accessed|access\s+date|viewed|retrieved|imported|downloaded)[\s:]+(.+?)(?:[;,\.]|$)",
+    r"\b(?:accessed|access\s+date|viewed|retrieved|imported|downloaded)[\s:]+"
+    r"([^;,.]*?" + _DATE_FULL_REGEX.pattern + r")"
+    r"(?:\s+(?:at|from|via|on)(?=\s*(?:[;,.)]|$)))?",
+    re.IGNORECASE,
+)
+# "(https://url : 3 May 2020)": websites give the date viewed after the address.
+DATED_URL_REGEX = re.compile(
+    r"\(\s*(https?://[^\s()]+?)\s*:\s*("
+    + _DATE_FULL_REGEX.pattern
+    + r"|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\s[^()]*\d{4})\s*\)",
     re.IGNORECASE,
 )
 # '..."Title", Site (https://url : date), Entry for Jane Doe, 1910.'
@@ -348,8 +361,9 @@ def extract_url(text: str) -> str:
 def extract_access_date(text: str, allow_timestamp: bool = False) -> str:
     """Extract an access date, and nothing else, from text.
 
-    Only a date that follows "accessed", "retrieved" and similar words counts
-    (and, for note text, a FamilySearch timestamp). A bare year, or any other
+    Only a date that follows "accessed", "retrieved" and similar words counts,
+    or one given with a web address, "(https://... : 3 May 2020)" (and, for
+    note text, a FamilySearch timestamp). A bare year, or any other
     date in the text, is evidence about the record, not when it was viewed,
     so it is never taken, and years inside a collection name such as
     "Public Records, 1970-2009" are left alone.
@@ -361,8 +375,14 @@ def extract_access_date(text: str, allow_timestamp: bool = False) -> str:
         full = _DATE_FULL_REGEX.search(m_acc.group(1))
         if full:
             return full.group(0).strip()
-    if allow_timestamp:
-        stamp = _TIMESTAMP_REGEX.search(text)
+    dated = DATED_URL_REGEX.search(text)
+    if dated:
+        full = _DATE_FULL_REGEX.fullmatch(dated.group(2))
+        if full:
+            return full.group(0).strip()
+    stamp_text = text if allow_timestamp else dated.group(2) if dated else ""
+    if stamp_text:
+        stamp = _TIMESTAMP_REGEX.search(stamp_text)
         if stamp:
             return "%s %s %s" % (
                 stamp.group(2),
@@ -384,6 +404,18 @@ def extract_note_entry(notes_text: str) -> str:
         if match:
             return match.group(1).strip()
     return ""
+
+
+def extract_pasted_entry(page: str) -> str:
+    """Return the entry detail when a page is a website's whole citation.
+
+    '"Title," database, FamilySearch (https://... : date), Entry for Jane Doe,
+    1910.' gives "Entry for Jane Doe, 1910". Only text that opens with a quoted
+    title counts: in "Sheet 4B (https://...), line 14" the part before the
+    address is record detail too, and has to stay in the page.
+    """
+    text = (page or "").strip()
+    return extract_note_entry(text) if text[:1] in ('"', "\u201c") else ""
 
 
 def is_tree_source_title(title: str) -> bool:
@@ -828,7 +860,7 @@ def closest_golden_name(
 
 def suggest_repository(
     title: str,
-    source_handle: str,
+    source_handle: SourceHandle,
     current_repo: str,
     index: dict[str, list[tuple[str, str]]],
     golden: list[str],
@@ -974,11 +1006,11 @@ def same_collection_titles(
 
 
 def suggest_source_merge_target(
-    selected_handle: str,
-    candidate_handles: list[str],
+    selected_handle: SourceHandle,
+    candidate_handles: list[SourceHandle],
     db: DbReadBase,
     cites_by_source: dict[str, int] | Counter[str] | None = None,
-) -> tuple[str, str] | None:
+) -> tuple[SourceHandle, str] | None:
     """Suggest a merge target source with a reason, using fuzzy & heuristic matching.
 
     Titles whose years differ by more than ``YEAR_TOLERANCE`` are never
@@ -1006,7 +1038,7 @@ def suggest_source_merge_target(
         pass
     src_author = str(source.get_author() or "").strip().lower()
 
-    best_handle: str | None = None
+    best_handle: SourceHandle | None = None
     best_score = 0
     best_reason = ""
 
@@ -1209,7 +1241,7 @@ def reference_list_holders(obj: Any, kind: str) -> list[Any]:
     return holders
 
 
-def _backlink_objects(db: DbReadBase, handle: str) -> list[Any]:
+def _backlink_objects(db: DbReadBase, handle: AnyHandle) -> list[Any]:
     """Return (class name, object) for every object that refers to ``handle``."""
     found: list[Any] = []
     for class_name, ref_handle in list(db.find_backlink_handles(handle)):
@@ -1226,7 +1258,7 @@ def _backlink_objects(db: DbReadBase, handle: str) -> list[Any]:
 
 
 def repeated_reference_holders(
-    db: DbReadBase, handle: str, kind: str
+    db: DbReadBase, handle: AnyHandle, kind: str
 ) -> list[dict[str, Any]]:
     """
     Return the records that list the ``kind`` object ``handle`` more than once.
@@ -1257,7 +1289,7 @@ def repeated_reference_holders(
     return found
 
 
-def dedupe_references(db: DbWriteBase, trans: Any, handle: str, kind: str) -> int:
+def dedupe_references(db: DbWriteBase, trans: Any, handle: AnyHandle, kind: str) -> int:
     """
     Make every record list the ``kind`` object ``handle`` only once.
 
@@ -1288,25 +1320,27 @@ def dedupe_references(db: DbWriteBase, trans: Any, handle: str, kind: str) -> in
     return changed
 
 
-def repeated_note_holders(db: DbReadBase, note_handle: str) -> list[dict[str, Any]]:
+def repeated_note_holders(
+    db: DbReadBase, note_handle: NoteHandle
+) -> list[dict[str, Any]]:
     """Return the records that list ``note_handle`` more than once."""
     return repeated_reference_holders(db, note_handle, "Note")
 
 
-def dedupe_note_references(db: DbWriteBase, trans: Any, note_handle: str) -> int:
+def dedupe_note_references(db: DbWriteBase, trans: Any, note_handle: NoteHandle) -> int:
     """Make every record list ``note_handle`` only once; return records changed."""
     return dedupe_references(db, trans, note_handle, "Note")
 
 
 def repeated_citation_holders(
-    db: DbReadBase, citation_handle: str
+    db: DbReadBase, citation_handle: CitationHandle
 ) -> list[dict[str, Any]]:
     """Return the records that list ``citation_handle`` more than once."""
     return repeated_reference_holders(db, citation_handle, "Citation")
 
 
 def dedupe_citation_references(
-    db: DbWriteBase, trans: Any, citation_handle: str
+    db: DbWriteBase, trans: Any, citation_handle: CitationHandle
 ) -> int:
     """Make every record list ``citation_handle`` only once; return records changed."""
     return dedupe_references(db, trans, citation_handle, "Citation")

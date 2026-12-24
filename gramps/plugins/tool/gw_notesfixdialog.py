@@ -34,7 +34,7 @@ from typing import Any
 
 # -------------------------------------------------------------------------
 #
-# GTK modules
+# GTK/Gnome modules
 #
 # -------------------------------------------------------------------------
 from gi.repository import Gtk
@@ -55,6 +55,7 @@ from gramps.plugins.tool.gwizard_mediafix_common import (
 )
 from gramps.gen.db import DbReadBase, DbTxn, DbWriteBase
 from gramps.gen.errors import HandleError
+from gramps.gen.types import NoteHandle
 from gramps.plugins.tool.gwizardcitationshared import (
     dedupe_note_references,
     is_debris_text,
@@ -89,7 +90,7 @@ def build_note_fix_rows(db: DbReadBase) -> list[dict[str, Any]]:
     """
     rows: list[dict[str, Any]] = []
     for note in db.iter_notes():
-        n_handle = str(note.get_handle() or "")
+        n_handle = NoteHandle(str(note.get_handle() or ""))
         n_gid = str(note.get_gramps_id() or "")
         raw_text = note_text(note)
         n_type = str(note.get_type()) if hasattr(note, "get_type") else "Note"
@@ -397,7 +398,7 @@ class NotesFixDialog(Gtk.Dialog):
                 if apply_note_fix(
                     self.dbstate.db,
                     trans,
-                    str(item.get("note_handle") or ""),
+                    NoteHandle(str(item.get("note_handle") or "")),
                     action=target["action_entry"].get_text(),
                     new_text=target["text_entry"].get_text(),
                     raw_text=item.get("raw_text", ""),
@@ -445,7 +446,7 @@ class NotesFixDialog(Gtk.Dialog):
 def apply_note_fix(
     db: DbWriteBase,
     trans: Any,
-    note_handle: str,
+    note_handle: NoteHandle,
     action: str = "",
     new_text: str = "",
     raw_text: str = "",

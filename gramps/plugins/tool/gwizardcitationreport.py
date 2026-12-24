@@ -140,9 +140,9 @@ _COLLECTION_WORDS = re.compile(
 )
 # Words that suggest real pinpoint detail (citation-level data).
 _PINPOINT_WORDS = re.compile(
-    r"\b(sheet|line|page|pg|pp?\.|enumeration|ed|roll|frame|image|film|folio|"
-    r"book|volume|vol|number|no\.|entry|person id|item|certificate (?:no|number)|"
-    r"plot|section|lot)\b|#",
+    r"\b(sheet|line|page|pg|enumeration|ed|roll|frame|image|film|folio|"
+    r"book|volume|vol|number|entry|person id|item|certificate (?:no|number)|"
+    r"plot|section|lot)\b|\b(?:pp?|no)\.|#",
     re.IGNORECASE,
 )
 
@@ -174,7 +174,7 @@ def _citation_has_expected_detail(category: str, page: str) -> bool:
         "census": r"\b(?:roll|page|sheet|ed|enumeration district|image|film)\b",
         "death_certificate": r"\b(?:certificate|record|file|registration)\s*(?:no\.?|number|#)?\b",
         "familysearch": r"\b(?:familysearch record|entry for|person id)\b",
-        "index": r"\b(?:entry|record|certificate|file|image|page|number|no\.)\b",
+        "index": r"\b(?:entry|record|certificate|file|image|page|number)\b|\bno\.",
     }
     return bool(patterns.get(category) and re.search(patterns[category], text, re.I))
 
@@ -205,8 +205,8 @@ def _page_template(page: str) -> str:
 # Lowercase words that properly start a page: Evidence Explained style
 # "entry for ...", and pinpoint detail such as "page 5" or "roll 12".
 _LEGIT_LOWER_START = re.compile(
-    r"^(?:entry|page|pages|pg|pp?\.|sheet|roll|frame|image|film|folio|vol|"
-    r"volume|book|line|item|plot|section|lot|no\.|number|digital|record)\b",
+    r"^(?:(?:entry|page|pages|pg|sheet|roll|frame|image|film|folio|vol|"
+    r"volume|book|line|item|plot|section|lot|number|digital|record)\b|(?:pp?|no)\.)",
     re.IGNORECASE,
 )
 

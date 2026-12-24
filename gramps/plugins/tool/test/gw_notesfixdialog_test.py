@@ -25,6 +25,7 @@
 # Standard Python modules
 #
 # -------------------------------------------------------------------------
+from __future__ import annotations
 import sys
 from typing import Any
 import unittest
@@ -62,6 +63,7 @@ from gramps.gen.db.generic import DbWriteBase
 from gramps.gen.db import DbTxn
 from gramps.gen.lib import Citation, Event, EventRef, Note, Person, Source
 from gramps.gen.errors import HandleError
+from gramps.gen.types import CitationHandle, EventHandle, NoteHandle, SourceHandle
 from gramps.plugins.tool.gw_notesfixdialog import (
     NotesFixDialog,
     auto_fix_notes,
@@ -305,18 +307,21 @@ class RepeatedNoteReferencesTest(unittest.TestCase):
         """Close the database."""
         self.db.close()
 
-    def _note(self, text: str, trans: Any) -> str:
+    def _note(self, text: str, trans: Any) -> NoteHandle:
         """Add a note with this text and return its handle."""
         note = Note()
         note.set(text)
         return self.db.add_note(note, trans)
 
     def _citation(
-        self, note_handles: list[str], source_handle: str = "", page: str = ""
-    ) -> str:
+        self,
+        note_handles: list[NoteHandle],
+        source_handle: SourceHandle | None = None,
+        page: str = "",
+    ) -> CitationHandle:
         """Add a citation listing these notes, in this order."""
         with DbTxn("Add citation", self.db) as trans:
-            if not source_handle:
+            if source_handle is None:
                 source = Source()
                 source.set_title("Example Grave Index")
                 source_handle = self.db.add_source(source, trans)
@@ -326,14 +331,14 @@ class RepeatedNoteReferencesTest(unittest.TestCase):
             citation.set_note_list(list(note_handles))
             return self.db.add_citation(citation, trans)
 
-    def _source(self) -> str:
+    def _source(self) -> SourceHandle:
         """Add the example source and return its handle."""
         with DbTxn("Add source", self.db) as trans:
             source = Source()
             source.set_title("Example Grave Index")
             return self.db.add_source(source, trans)
 
-    def _cited_by_events(self, citations: list[str]) -> list[str]:
+    def _cited_by_events(self, citations: list[CitationHandle]) -> list[EventHandle]:
         """Add one event citing each citation; return the event handles."""
         handles = []
         with DbTxn("Add events", self.db) as trans:
@@ -343,7 +348,9 @@ class RepeatedNoteReferencesTest(unittest.TestCase):
                 handles.append(self.db.add_event(event, trans))
         return handles
 
-    def _event_citations(self, handles: list[str]) -> list[list[str]]:
+    def _event_citations(
+        self, handles: list[EventHandle]
+    ) -> list[list[CitationHandle]]:
         """Return each event's citation list."""
         return [
             self.db.get_event_from_handle(handle).get_citation_list()

@@ -39,7 +39,7 @@ from typing import Any
 
 # -------------------------------------------------------------------------
 #
-# GTK modules
+# GTK/Gnome modules
 #
 # -------------------------------------------------------------------------
 from gi.repository import Gtk
@@ -809,7 +809,7 @@ class GWizardCitationFixOptions(tool.ToolOptions):
 
 # ------------------------------------------------------------
 #
-# GWizardCitationFix Window Controller
+# GWizardCitationFix
 #
 # ------------------------------------------------------------
 class GWizardCitationFix(tool.Tool, ManagedWindow):
