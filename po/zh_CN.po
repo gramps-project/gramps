@@ -27,8 +27,9 @@ msgstr ""
 "Project-Id-Version: Gramps 4.2.0-dev\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-23 00:26+0000\n"
-"PO-Revision-Date: 2026-12-18 15:14+0000\n"
-"Last-Translator: Nick Hall <nick-hall@users.noreply.hosted.weblate.org>\n"
+"PO-Revision-Date: 2026-12-23 15:58+0000\n"
+"Last-Translator: Tian Shixiong <tiansworld@users.noreply.hosted.weblate.org>"
+"\n"
 "Language-Team: Chinese (Simplified Han script) <https://hosted.weblate.org/"
 "projects/gramps-project/gramps/zh_Hans/>\n"
 "Language: zh_CN\n"
@@ -6972,35 +6973,31 @@ msgstr "互联网地址"
 
 #: ../gramps/gen/fs/linking.py:65
 msgid "The FamilySearch link changed. Review it again."
-msgstr ""
+msgstr "FamilySearch 链接已改变。再次检查。"
 
 #: ../gramps/gen/fs/linking.py:67 ../gramps/gen/fs/linking.py:107
 msgid "A public FamilySearch link must be a plain person ID."
-msgstr ""
+msgstr "公开的 FamilySearch 链接必须是纯文本的人员 ID。"
 
 #: ../gramps/gen/fs/linking.py:110 ../gramps/gen/fs/linking.py:137
 msgid "The local person no longer exists."
-msgstr ""
+msgstr "本地家谱中该人员已不存在。"
 
 #: ../gramps/gen/fs/linking.py:114
 msgid "This person has multiple FamilySearch links. Resolve them first."
-msgstr ""
+msgstr "该人员存在多个 FamilySearch 关联。先解决此问题。"
 
 #: ../gramps/gen/fs/linking.py:131
 msgid "The tree changed or is read-only. Review this link again."
-msgstr ""
+msgstr "家谱已修改或是只读。再次检查此链接。"
 
 #: ../gramps/gen/fs/linking.py:134
-#, fuzzy
-#| msgid "FamilySearch person"
 msgid "Link FamilySearch person"
-msgstr "FamilySearch 人员"
+msgstr "关联 FamilySearch 人员"
 
 #: ../gramps/gen/fs/linking.py:146
-#, fuzzy
-#| msgid "No FamilySearch Person ID is set for this person."
 msgid "This FamilySearch ID is already linked to another local person."
-msgstr "没有为此人员设置 FamilySearch 人员 ID。"
+msgstr "此 FamilySearch ID 已关联到另一位本地家谱中的人员。"
 
 #: ../gramps/gen/fs/person/mixins/cache.py:465
 #, python-format
@@ -7016,52 +7013,37 @@ msgid "Loading FamilySearch relationship sources"
 msgstr "导入 FamilySearch 关系来源"
 
 #: ../gramps/gen/fs/preview.py:105
-#, fuzzy, python-format
-#| msgid "FamilySearch search returned invalid data."
+#, python-format
 msgid "FamilySearch returned invalid %s data."
-msgstr "FamilySearch 搜索返回无效值。"
+msgstr "FamilySearch 返回了无效 %s 数据。"
 
 #: ../gramps/gen/fs/preview.py:116
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned invalid fact data."
-msgstr "FamilySearch 搜索返回无效值。"
+msgstr "FamilySearch 返回了无效事实数据。"
 
 #: ../gramps/gen/fs/preview.py:133
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned an invalid person ID."
-msgstr "FamilySearch 搜索返回无效值。"
+msgstr "FamilySearch 返回了无效人员 ID。"
 
 #: ../gramps/gen/fs/preview.py:143 ../gramps/gen/fs/tree.py:144
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned invalid person data."
-msgstr "FamilySearch 搜索返回无效值。"
+msgstr "FamilySearch 返回了无效人员数据。"
 
 #: ../gramps/gen/fs/preview.py:161
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned invalid relationship data."
-msgstr "FamilySearch 搜索返回无效值。"
+msgstr "FamilySearch 返回了无效关系数据。"
 
 #: ../gramps/gen/fs/preview.py:166
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned an invalid relative ID."
-msgstr "FamilySearch 搜索返回无效值。"
+msgstr "FamilySearch 返回了无效亲属 ID。"
 
 #: ../gramps/gen/fs/preview.py:168
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned inconsistent relative IDs."
-msgstr "FamilySearch 搜索返回无效值。"
+msgstr "FamilySearch 返回了不一致的亲属 ID。"
 
 #: ../gramps/gen/fs/preview.py:185
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned duplicate person data."
-msgstr "FamilySearch 搜索返回无效值。"
+msgstr "FamilySearch 返回了重复的人员数据。"
 
 #: ../gramps/gen/fs/preview.py:189
 msgid "FamilySearch did not return the requested family subject."
@@ -7069,25 +7051,22 @@ msgstr ""
 
 #: ../gramps/gen/fs/preview.py:262
 msgid "FamilySearch preview could not connect. Try again later."
-msgstr ""
+msgstr "FamilySearch 预览无法连接。请稍后重试。"
 
 #: ../gramps/gen/fs/preview.py:273 ../gramps/gen/fs/tree.py:129
 #, fuzzy
 #| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned an invalid merged person ID."
-msgstr "FamilySearch 搜索返回无效值。"
+msgstr "FamilySearch 返回了无效的合并后人员 ID。"
 
 #: ../gramps/gen/fs/preview.py:278
-#, fuzzy, python-format
-#| msgid "FamilySearch search failed (HTTP %(status)s)."
+#, python-format
 msgid "FamilySearch preview failed (HTTP %s)."
-msgstr "FamilySearch 搜索失败（HTTP %(status)s）。"
+msgstr "FamilySearch 预览失败（HTTP %s）。"
 
 #: ../gramps/gen/fs/preview.py:283 ../gramps/gen/fs/preview.py:287
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned invalid preview data."
-msgstr "FamilySearch 搜索返回无效值。"
+msgstr "FamilySearch 返回了无效的预览数据。"
 
 #: ../gramps/gen/fs/preview.py:289 ../gramps/gen/fs/tree.py:167
 #, fuzzy
@@ -7096,52 +7075,41 @@ msgid "FamilySearch returned a circular merged person redirect."
 msgstr "FamilySearch ：重定向后更新FamilySearch  ID"
 
 #: ../gramps/gen/fs/preview.py:300
-#, fuzzy
-#| msgid "No FamilySearch Person ID is set for this person."
 msgid "Enter a FamilySearch person ID or person link."
-msgstr "没有为此人员设置 FamilySearch 人员 ID。"
+msgstr "输入 FamilySearch 人员 ID 或人员链接。"
 
 #: ../gramps/gen/fs/preview.py:312
-#, fuzzy
-#| msgid "FamilySearch: Sync this person"
 msgid "FamilySearch did not return the requested person."
-msgstr "FamilySearch ：同步此人员"
+msgstr "FamilySearch 没有返回请求的人员内容。"
 
 #: ../gramps/gen/fs/preview.py:328
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid "This FamilySearch person changed while loading. Try again."
-msgstr "未导入 FamilySearch 的人员。检查所选人员的 ID 然后重试。"
+msgstr "该 FamilySearch 人员在加载时已变更。请重试。"
 
 #: ../gramps/gen/fs/search.py:112
+#, fuzzy
 msgid "Search page size must be between 1 and 100."
-msgstr ""
+msgstr "搜索页面数量必须在 1 到 100 之间。"
 
 #: ../gramps/gen/fs/search.py:146
 msgid "Enter a valid nonzero year."
-msgstr ""
+msgstr "输入有效的不为零的年份。"
 
 #: ../gramps/gen/fs/search.py:149
 msgid "The beginning of a date range must precede its end."
-msgstr ""
+msgstr "日期范围中起始日期必须早于结束日期。"
 
 #: ../gramps/gen/fs/search.py:157
-#, fuzzy
-#| msgid "Enter a name, date, place, ID, or URL to search."
 msgid "Enter a name, date, place or family detail to search."
-msgstr "键入名称，日期，位置，ID 或 URL 来搜索。"
+msgstr "键入名称，日期，地点，家庭来进行搜索。"
 
 #: ../gramps/gen/fs/search.py:228 ../gramps/gen/fs/search.py:349
 msgid "FamilySearch search returned invalid data."
 msgstr "FamilySearch 搜索返回无效值。"
 
 #: ../gramps/gen/fs/search.py:231
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch search returned an invalid result feed."
-msgstr "FamilySearch 搜索返回无效值。"
+msgstr "FamilySearch 返回了无效结果。"
 
 #: ../gramps/gen/fs/search.py:236
 msgid "An invalid search result was withheld."
@@ -18216,10 +18184,8 @@ msgid "Advanced _query:"
 msgstr "高级选项"
 
 #: ../gramps/gui/fs/search_dialog.py:217
-#, fuzzy
-#| msgid "Person ID:"
 msgid "Person _ID or link:"
-msgstr "人员 ID 编号："
+msgstr "人员 ID 或链接："
 
 #: ../gramps/gui/fs/search_dialog.py:232
 #, fuzzy
