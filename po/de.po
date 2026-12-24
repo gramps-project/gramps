@@ -25,7 +25,7 @@ msgstr ""
 "Project-Id-Version: de\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-23 00:26+0000\n"
-"PO-Revision-Date: 2026-12-21 22:30+0000\n"
+"PO-Revision-Date: 2026-12-24 04:36+0000\n"
 "Last-Translator: Mirko Leonhäuser "
 "<leonhaeuser@users.noreply.hosted.weblate.org>\n"
 "Language-Team: German <https://hosted.weblate.org/projects/gramps-project/"
@@ -7306,34 +7306,37 @@ msgstr "Internetadresse"
 #: ../gramps/gen/fs/linking.py:65
 msgid "The FamilySearch link changed. Review it again."
 msgstr ""
+"Der FamilySearch-Link hat sich geändert. Bitte überprüfe ihn noch einmal."
 
 #: ../gramps/gen/fs/linking.py:67 ../gramps/gen/fs/linking.py:107
 msgid "A public FamilySearch link must be a plain person ID."
 msgstr ""
+"Ein öffentlicher FamilySearch-Link muss eine eindeutige Personen-ID sein."
 
 #: ../gramps/gen/fs/linking.py:110 ../gramps/gen/fs/linking.py:137
 msgid "The local person no longer exists."
-msgstr ""
+msgstr "Die lokale Person existiert nicht mehr."
 
 #: ../gramps/gen/fs/linking.py:114
 msgid "This person has multiple FamilySearch links. Resolve them first."
 msgstr ""
+"Zu dieser Person gibt es mehrere FamilySearch-Verweise. Bitte löse diese "
+"zunächst auf."
 
 #: ../gramps/gen/fs/linking.py:131
 msgid "The tree changed or is read-only. Review this link again."
 msgstr ""
+"Der Baum hat sich geändert oder ist schreibgeschützt. Schau dir diesen Link "
+"noch einmal an."
 
 #: ../gramps/gen/fs/linking.py:134
-#, fuzzy
-#| msgid "FamilySearch person"
 msgid "Link FamilySearch person"
-msgstr "FamilySearch-Person"
+msgstr "FamilySearch-Person verknüpfen"
 
 #: ../gramps/gen/fs/linking.py:146
-#, fuzzy
-#| msgid "No FamilySearch Person ID is set for this person."
 msgid "This FamilySearch ID is already linked to another local person."
-msgstr "Für diese Person ist keine FamilySearch-Person-ID vergeben."
+msgstr ""
+"Diese FamilySearch-ID ist bereits mit einer anderen lokalen Person verknüpft."
 
 #: ../gramps/gen/fs/person/mixins/cache.py:465
 #, python-format
@@ -7349,209 +7352,191 @@ msgid "Loading FamilySearch relationship sources"
 msgstr "Laden der Quellen zu Verwandtschaftsbeziehungen von FamilySearch"
 
 #: ../gramps/gen/fs/preview.py:105
-#, fuzzy, python-format
-#| msgid "FamilySearch search returned invalid data."
+#, python-format
 msgid "FamilySearch returned invalid %s data."
-msgstr "Die Suche bei FamilySearch hat ungültige Daten zurückgegeben."
+msgstr "FamilySearch hat ungültige %s-Daten zurückgegeben."
 
 #: ../gramps/gen/fs/preview.py:116
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned invalid fact data."
-msgstr "Die Suche bei FamilySearch hat ungültige Daten zurückgegeben."
+msgstr "FamilySearch hat ungültige Faktenandaten zurückgegeben."
 
 #: ../gramps/gen/fs/preview.py:133
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned an invalid person ID."
-msgstr "Die Suche bei FamilySearch hat ungültige Daten zurückgegeben."
+msgstr "FamilySearch hat eine ungültige Personen-ID zurückgegeben."
 
 #: ../gramps/gen/fs/preview.py:143 ../gramps/gen/fs/tree.py:144
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned invalid person data."
-msgstr "Die Suche bei FamilySearch hat ungültige Daten zurückgegeben."
+msgstr "FamilySearch hat ungültige Personendaten zurückgegeben."
 
 #: ../gramps/gen/fs/preview.py:161
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned invalid relationship data."
-msgstr "Die Suche bei FamilySearch hat ungültige Daten zurückgegeben."
+msgstr "FamilySearch hat ungültige Beziehungsdaten zurückgegeben."
 
 #: ../gramps/gen/fs/preview.py:166
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned an invalid relative ID."
-msgstr "Die Suche bei FamilySearch hat ungültige Daten zurückgegeben."
+msgstr "FamilySearch hat eine ungültige Beziehungs-ID zurückgegeben."
 
 #: ../gramps/gen/fs/preview.py:168
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned inconsistent relative IDs."
-msgstr "Die Suche bei FamilySearch hat ungültige Daten zurückgegeben."
+msgstr "FamilySearch hat inkonsistente Beziehungs-IDs zurückgegeben."
 
 #: ../gramps/gen/fs/preview.py:185
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned duplicate person data."
-msgstr "Die Suche bei FamilySearch hat ungültige Daten zurückgegeben."
+msgstr "FamilySearch hat doppelte Personendaten zurückgegeben."
 
 #: ../gramps/gen/fs/preview.py:189
 msgid "FamilySearch did not return the requested family subject."
-msgstr ""
+msgstr "FamilySearch hat das gesuchte Familienmitglied nicht gefunden."
 
 #: ../gramps/gen/fs/preview.py:262
 msgid "FamilySearch preview could not connect. Try again later."
 msgstr ""
+"Die FamilySearch-Vorschau konnte keine Verbindung herstellen. Bitte versuche "
+"es später erneut."
 
 #: ../gramps/gen/fs/preview.py:273 ../gramps/gen/fs/tree.py:129
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned an invalid merged person ID."
-msgstr "Die Suche bei FamilySearch hat ungültige Daten zurückgegeben."
+msgstr ""
+"FamilySearch hat eine ungültige zusammengeführte Personen-ID zurückgegeben."
 
 #: ../gramps/gen/fs/preview.py:278
-#, fuzzy, python-format
-#| msgid "FamilySearch search failed (HTTP %(status)s)."
+#, python-format
 msgid "FamilySearch preview failed (HTTP %s)."
-msgstr "Die Suche bei FamilySearch ist fehlgeschlagen (HTTP %(status)s)."
+msgstr "Die FamilySearch-Vorschau ist fehlgeschlagen (HTTP %s)."
 
 #: ../gramps/gen/fs/preview.py:283 ../gramps/gen/fs/preview.py:287
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned invalid preview data."
-msgstr "Die Suche bei FamilySearch hat ungültige Daten zurückgegeben."
+msgstr "FamilySearch hat ungültige Vorschaudaten zurückgegeben."
 
 #: ../gramps/gen/fs/preview.py:289 ../gramps/gen/fs/tree.py:167
-#, fuzzy
-#| msgid "FamilySearch: Update FSID after redirect"
 msgid "FamilySearch returned a circular merged person redirect."
-msgstr "FamilySearch: FSID nach der Weiterleitung aktualisieren"
+msgstr ""
+"FamilySearch hat eine zirkuläre Weiterleitung aufgrund einer "
+"zusammengeführten Person zurückgegeben."
 
 #: ../gramps/gen/fs/preview.py:300
-#, fuzzy
-#| msgid "No FamilySearch Person ID is set for this person."
 msgid "Enter a FamilySearch person ID or person link."
-msgstr "Für diese Person ist keine FamilySearch-Person-ID vergeben."
+msgstr "Gib eine FamilySearch-Person-ID oder einen Personenlink ein."
 
 #: ../gramps/gen/fs/preview.py:312
-#, fuzzy
-#| msgid "FamilySearch: Sync this person"
 msgid "FamilySearch did not return the requested person."
-msgstr "FamilySearch: Diese Person synchronisieren"
+msgstr "FamilySearch hat die angeforderte Person nicht zurückgegeben."
 
 #: ../gramps/gen/fs/preview.py:328
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid "This FamilySearch person changed while loading. Try again."
 msgstr ""
-"Es wurde keine Person aus FamilySearch importiert. Überprüfe die ausgewählte "
-"Personen-ID und versuche es erneut."
+"Diese Person bei FamilySearch hat sich während des Ladens geändert. Bitte "
+"versuche es erneut."
 
 #: ../gramps/gen/fs/search.py:112
 msgid "Search page size must be between 1 and 100."
-msgstr ""
+msgstr "Die Größe der Suchseite muss zwischen 1 und 100 liegen."
 
 #: ../gramps/gen/fs/search.py:146
 msgid "Enter a valid nonzero year."
-msgstr ""
+msgstr "Gib ein gültiges Jahr ein, das nicht Null ist."
 
 #: ../gramps/gen/fs/search.py:149
 msgid "The beginning of a date range must precede its end."
-msgstr ""
+msgstr "Der Beginn eines Datumsbereichs muss vor dessen Ende liegen."
 
 #: ../gramps/gen/fs/search.py:157
-#, fuzzy
-#| msgid "Enter a name, date, place, ID, or URL to search."
 msgid "Enter a name, date, place or family detail to search."
 msgstr ""
-"Gib einen Namen, ein Datum, einen Ort, eine ID oder eine URL ein, um die "
-"Suche zu starten."
+"Gib einen Namen, ein Datum, einen Ort oder eine Angabe zur Familie ein, um "
+"die Suche zu starten."
 
 #: ../gramps/gen/fs/search.py:228 ../gramps/gen/fs/search.py:349
 msgid "FamilySearch search returned invalid data."
 msgstr "Die Suche bei FamilySearch hat ungültige Daten zurückgegeben."
 
 #: ../gramps/gen/fs/search.py:231
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch search returned an invalid result feed."
-msgstr "Die Suche bei FamilySearch hat ungültige Daten zurückgegeben."
+msgstr ""
+"Die Suche bei FamilySearch hat einen ungültigen Ergebnisstrom zurückgegeben."
 
 #: ../gramps/gen/fs/search.py:236
 msgid "An invalid search result was withheld."
-msgstr ""
+msgstr "Ein ungültiges Suchergebnis wurde zurückgehalten."
 
 #: ../gramps/gen/fs/search.py:242
 msgid "A search result without an identifiable subject was withheld."
-msgstr ""
+msgstr "Ein Suchergebnis ohne identifizierbares Subjekt wurde zurückgehalten."
 
 #: ../gramps/gen/fs/search.py:317
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned an unsafe result-page link."
-msgstr "Die Suche bei FamilySearch hat ungültige Daten zurückgegeben."
+msgstr "FamilySearch hat einen unsicheren Link zur Ergebnisseite zurückgegeben."
 
 #: ../gramps/gen/fs/search.py:345
-#, fuzzy, python-format
-#| msgid "FamilySearch search failed (HTTP %(status)s)."
+#, python-format
 msgid "FamilySearch search failed (HTTP %s)."
-msgstr "Die Suche bei FamilySearch ist fehlgeschlagen (HTTP %(status)s)."
+msgstr "Die Suche bei FamilySearch ist fehlgeschlagen (HTTP %s)."
 
 #: ../gramps/gen/fs/search_context.py:75
 msgid "Invalid search year margin."
-msgstr ""
+msgstr "Ungültiger Suchzeitraum."
 
 #: ../gramps/gen/fs/session.py:825
 msgid ""
 "A browser challenge is blocking the middleware. Contact the middleware "
 "administrator to allow Gramps API requests."
 msgstr ""
+"Ein Browserproblem blockiert die Middleware. Wende dich an den Middleware-"
+"Administrator, um Gramps-API-Anfragen zuzulassen."
 
 #: ../gramps/gen/fs/session.py:829
 msgid ""
 "The middleware returned an unexpected response. Check its address in "
 "Preferences."
 msgstr ""
+"Die Middleware hat eine unerwartete Antwort zurückgegeben. Überprüfe deren "
+"Adresse in den Einstellungen."
 
 #: ../gramps/gen/fs/session.py:833
 msgid "FamilySearch sign-in was canceled. Sign in again when ready."
 msgstr ""
+"Die Anmeldung bei FamilySearch wurde abgebrochen. Melde dich wieder an, "
+"sobald du bereit bist."
 
 #: ../gramps/gen/fs/session.py:836
 msgid ""
 "FamilySearch access was declined. Sign in again and allow Gramps to access "
 "your account."
 msgstr ""
+"Der Zugriff auf FamilySearch wurde verweigert. Melde dich erneut an und "
+"erlaube Gramps den Zugriff auf dein Konto."
 
 #: ../gramps/gen/fs/session.py:840
 msgid ""
 "The secure connection could not be verified. Check your system clock and the "
 "certificate files supplied with Gramps."
 msgstr ""
+"Die sichere Verbindung konnte nicht überprüft werden. Überprüfe deine "
+"Systemuhr und die mit Gramps mitgelieferten Zertifikatsdateien."
 
 #: ../gramps/gen/fs/session.py:844
 msgid ""
 "FamilySearch sign-in timed out. Check your connection and complete the "
 "browser sign-in before trying again."
 msgstr ""
+"Die Anmeldung bei FamilySearch ist abgelaufen. Überprüfe deine Verbindung "
+"und schließe die Anmeldung im Browser ab, bevor du es erneut versuchst."
 
 #: ../gramps/gen/fs/session.py:848
 msgid ""
 "The sign-in service could not be reached. Check your network connection and "
 "middleware address in Preferences."
 msgstr ""
+"Der Anmeldedienst konnte nicht erreicht werden. Überprüfe deine "
+"Netzwerkverbindung und die Middleware-Adresse in den Einstellungen."
 
 #: ../gramps/gen/fs/session.py:852
-#, fuzzy
-#| msgid "FamilySearch is not configured (missing app key / redirect)."
 msgid ""
 "FamilySearch sign-in is not configured. Check the integration settings in "
 "Preferences."
 msgstr ""
-"FamilySearch ist nicht konfiguriert (App-Schlüssel fehlt / Weiterleitung)."
+"Die Anmeldung bei FamilySearch ist nicht konfiguriert. Überprüfe die "
+"Integrationseinstellungen unter „Einstellungen“."
 
 #: ../gramps/gen/fs/session.py:859
 #, python-format
@@ -7559,18 +7544,25 @@ msgid ""
 "The middleware returned an unexpected response (HTTP %s). Check its address "
 "in Preferences."
 msgstr ""
+"Die Middleware hat eine unerwartete Antwort zurückgegeben (HTTP %s). "
+"Überprüfe deren Adresse in den Einstellungen."
 
 #: ../gramps/gen/fs/session.py:869
 msgid ""
 "The sign-in service rejected the credentials (HTTP 401). Check your "
 "middleware access code and selected server in Preferences."
 msgstr ""
+"Der Anmeldedienst hat die Anmeldedaten abgelehnt (HTTP 401). Überprüfe "
+"deinen Middleware-Zugangscode und den ausgewählten Server in den "
+"Einstellungen."
 
 #: ../gramps/gen/fs/session.py:874
 msgid ""
 "The sign-in service refused the request (HTTP 403). Check your access "
 "approval or contact the middleware administrator."
 msgstr ""
+"Der Anmeldedienst hat die Anfrage abgelehnt (HTTP 403). Überprüfe deine "
+"Zugriffsberechtigung oder wende dich an den Middleware-Administrator."
 
 #: ../gramps/gen/fs/session.py:882
 #, python-format
@@ -7578,18 +7570,17 @@ msgid ""
 "The sign-in service returned HTTP %s. Try again later; if the problem "
 "continues, contact the middleware administrator."
 msgstr ""
+"Der Anmeldedienst hat den HTTP-Status %s zurückgegeben. Versuche es später "
+"erneut; sollte das Problem weiterhin bestehen, wende dich an den Middleware-"
+"Administrator."
 
 #: ../gramps/gen/fs/session.py:888
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid ""
 "FamilySearch sign-in failed. Check the integration settings in Preferences "
 "and try again."
 msgstr ""
-"Es wurde keine Person aus FamilySearch importiert. Überprüfe die ausgewählte "
-"Personen-ID und versuche es erneut."
+"Die Anmeldung bei FamilySearch ist fehlgeschlagen. Überprüfe die "
+"Integrationseinstellungen unter „Einstellungen“ und versuche es erneut."
 
 #: ../gramps/gen/fs/session.py:914
 msgid "The middleware requires a browser challenge."
@@ -18077,10 +18068,8 @@ msgid "_Request Integration Access"
 msgstr "Integrationen"
 
 #: ../gramps/gui/fs/integration_panel.py:339
-#, fuzzy
-#| msgid "Sign in"
 msgid "Signing in…"
-msgstr "Anmelden"
+msgstr "Anmeldung…"
 
 #: ../gramps/gui/fs/integration_panel.py:386
 #, fuzzy
