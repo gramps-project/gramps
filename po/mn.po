@@ -9,7 +9,7 @@ msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-23 00:26+0000\n"
-"PO-Revision-Date: 2026-12-22 17:24+0000\n"
+"PO-Revision-Date: 2026-12-23 15:58+0000\n"
 "Last-Translator: \"Batsaihan P.\" "
 "<batsaihanp@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Mongolian <https://hosted.weblate.org/projects/gramps-project/"
@@ -7076,22 +7076,16 @@ msgid "FamilySearch returned invalid fact data."
 msgstr ""
 
 #: ../gramps/gen/fs/preview.py:133
-#, fuzzy
-#| msgid "FamilySearch person"
 msgid "FamilySearch returned an invalid person ID."
-msgstr "Гэр бүлийг хасах"
+msgstr "FamilySearch-ээс хүний алдаатай ID ирсэн."
 
 #: ../gramps/gen/fs/preview.py:143 ../gramps/gen/fs/tree.py:144
-#, fuzzy
-#| msgid "FamilySearch person"
 msgid "FamilySearch returned invalid person data."
-msgstr "Гэр бүлийг хасах"
+msgstr "FamilySearch-ээс хүний алдаатай өгөгдөл ирсэн."
 
 #: ../gramps/gen/fs/preview.py:161
-#, fuzzy
-#| msgid "Families with the relationship type"
 msgid "FamilySearch returned invalid relationship data."
-msgstr "Заасан харилцааны төрөлтэй гэр бүлүүд"
+msgstr "FamilySearch-ээс холбооны алдаатай өгөгдөл ирсэн."
 
 #: ../gramps/gen/fs/preview.py:166
 msgid "FamilySearch returned an invalid relative ID."
@@ -7102,10 +7096,8 @@ msgid "FamilySearch returned inconsistent relative IDs."
 msgstr ""
 
 #: ../gramps/gen/fs/preview.py:185
-#, fuzzy
-#| msgid "FamilySearch person"
 msgid "FamilySearch returned duplicate person data."
-msgstr "Гэр бүлийг хасах"
+msgstr "FamilySearch-ээс хүний давхардсан өгөгдөл ирсэн."
 
 #: ../gramps/gen/fs/preview.py:189
 msgid "FamilySearch did not return the requested family subject."
@@ -7133,10 +7125,8 @@ msgid "FamilySearch returned a circular merged person redirect."
 msgstr ""
 
 #: ../gramps/gen/fs/preview.py:300
-#, fuzzy
-#| msgid "Loading FamilySearch person sources"
 msgid "Enter a FamilySearch person ID or person link."
-msgstr "Эх сурвалжийн тоо"
+msgstr "FamilySearch дахь хүний ID эсвэл холбоосыг оруулна уу."
 
 #: ../gramps/gen/fs/preview.py:312
 #, fuzzy
@@ -7309,10 +7299,8 @@ msgid "The FamilySearch session changed. Try again."
 msgstr ""
 
 #: ../gramps/gen/fs/session.py:1673
-#, fuzzy
-#| msgid "FamilySearch person"
 msgid "FamilySearch authorization failed."
-msgstr "Гэр бүлийг хасах"
+msgstr "FamilySearch-ийн эрх баталгаажуулалт амжилтгүй."
 
 #: ../gramps/gen/fs/session.py:1926
 msgid "Could not check middleware sign-in status."
@@ -7443,10 +7431,8 @@ msgid ""
 msgstr ""
 
 #: ../gramps/gen/fs/tree.py:164
-#, fuzzy
-#| msgid "Loading FamilySearch person sources"
 msgid "FamilySearch person data could not be read."
-msgstr "Эх сурвалжийн тоо"
+msgstr "FamilySearch дахь хүний өгөгдлийг уншиж чадсангүй."
 
 #: ../gramps/gen/fs/utils/linking.py:48
 msgid "FamilySearch tags"
@@ -17119,10 +17105,8 @@ msgid "Beta (testing)"
 msgstr ""
 
 #: ../gramps/gui/fs/integration_panel.py:193
-#, fuzzy
-#| msgid "Publication:"
 msgid "Production"
-msgstr "Хэвлэл:"
+msgstr "Үйлдвэрлэл"
 
 #: ../gramps/gui/fs/integration_panel.py:197
 msgid "_Server:"
@@ -17752,10 +17736,9 @@ msgid "Unknown event"
 msgstr "Тодорхойгүй"
 
 #: ../gramps/gui/fs/search_dialog.py:75
-#, fuzzy, python-format
-#| msgid "Merged Gramps ID"
+#, python-format
 msgid "Merged from: %s"
-msgstr "Gramps багц"
+msgstr "Нэгтгэсэн эх: %s"
 
 #: ../gramps/gui/fs/search_dialog.py:123
 msgid "Choose a local person or a person-selection action."
@@ -17774,10 +17757,8 @@ msgid "Local person: %s"
 msgstr ""
 
 #: ../gramps/gui/fs/search_dialog.py:165
-#, fuzzy
-#| msgid "Choose FamilySearch updates"
 msgid "Choose a FamilySearch person."
-msgstr "FamilySearch-ийн шинэчлэлтүүдийг сонгох"
+msgstr "FamilySearch-ээс хүн сонгоно уу."
 
 #: ../gramps/gui/fs/search_dialog.py:182
 #, fuzzy
@@ -17815,16 +17796,12 @@ msgid "Birth year _to:"
 msgstr ""
 
 #: ../gramps/gui/fs/search_dialog.py:206
-#, fuzzy
-#| msgid "Birth source"
 msgid "Birth _place:"
-msgstr "GeneWeb сурвалж файл"
+msgstr "Төрсөн _газар:"
 
 #: ../gramps/gui/fs/search_dialog.py:207
-#, fuzzy
-#| msgid "Death source"
 msgid "Death p_lace:"
-msgstr "GeneWeb сурвалж файл"
+msgstr "Нас барсан г_азар:"
 
 #: ../gramps/gui/fs/search_dialog.py:208
 msgid "_Death year from:"
@@ -17835,28 +17812,20 @@ msgid "Death year t_o:"
 msgstr ""
 
 #: ../gramps/gui/fs/search_dialog.py:210
-#, fuzzy
-#| msgid "Father lineage"
 msgid "Father gi_ven name:"
-msgstr "Гэр бүлээс эцгийг хасах"
+msgstr "Эцгийн өөрийн _нэр:"
 
 #: ../gramps/gui/fs/search_dialog.py:211
-#, fuzzy
-#| msgid "Father's surname"
 msgid "Father s_urname:"
-msgstr "Эцгийн овгийн нэр"
+msgstr "Эцгийн эцэг, _эхийн нэр:"
 
 #: ../gramps/gui/fs/search_dialog.py:212
-#, fuzzy
-#| msgid "Mother lineage"
 msgid "_Mother given name:"
-msgstr "Гэр бүлээс эхийг хасах"
+msgstr "_Эхийн өөрийн нэр:"
 
 #: ../gramps/gui/fs/search_dialog.py:213
-#, fuzzy
-#| msgid "Father's surname"
 msgid "Mother su_rname:"
-msgstr "Эцгийн овгийн нэр"
+msgstr "Эхийн эцэг, эхийн _нэр:"
 
 #: ../gramps/gui/fs/search_dialog.py:214
 #, fuzzy
@@ -17871,10 +17840,8 @@ msgid "Spouse surn_ame:"
 msgstr "Эх сурвалжийн шүүлтүүрийн нэр:"
 
 #: ../gramps/gui/fs/search_dialog.py:216
-#, fuzzy
-#| msgid "Advanced"
 msgid "Advanced _query:"
-msgstr "Нарийвчилсан"
+msgstr "Нарийвчилсан _асуулга:"
 
 #: ../gramps/gui/fs/search_dialog.py:217
 #, fuzzy
@@ -17883,10 +17850,8 @@ msgid "Person _ID or link:"
 msgstr "Хүний ID:"
 
 #: ../gramps/gui/fs/search_dialog.py:232
-#, fuzzy
-#| msgid "FamilySearch person"
 msgid "Person ID or FamilySearch person link"
-msgstr "Гэр бүлийг хасах"
+msgstr "Хүний ID эсвэл FamilySearch дахь хүний холбоос"
 
 #: ../gramps/gui/fs/search_dialog.py:256
 #, python-format
@@ -17914,10 +17879,8 @@ msgid "Lifespan"
 msgstr ""
 
 #: ../gramps/gui/fs/search_dialog.py:297
-#, fuzzy
-#| msgid "Select an existing event"
 msgid "Select a result to review."
-msgstr "GeneWeb сурвалж файл"
+msgstr "Хянах үр дүнгээ сонгоно уу."
 
 #: ../gramps/gui/fs/search_dialog.py:299
 msgid "Save this person before linking a FamilySearch ID."
@@ -17932,20 +17895,16 @@ msgid "_Link this person"
 msgstr ""
 
 #: ../gramps/gui/fs/search_dialog.py:311
-#, fuzzy
-#| msgid "selected person"
 msgid "_Use this person"
-msgstr "Гэр бүлийг хасах"
+msgstr "_Энэ хүнийг ашиглах"
 
 #: ../gramps/gui/fs/search_dialog.py:441
 msgid "The person, tree or session changed. Reopen this search."
 msgstr ""
 
 #: ../gramps/gui/fs/search_dialog.py:447
-#, fuzzy
-#| msgid "Searching FamilySearch..."
 msgid "Contacting FamilySearch…"
-msgstr "FamilySearch-ээс хайж байна..."
+msgstr "FamilySearch-тэй холбогдож байна…"
 
 #: ../gramps/gui/fs/search_dialog.py:457
 msgid "Inputs or context changed; the old response was discarded."
@@ -18027,10 +17986,8 @@ msgid ""
 msgstr ""
 
 #: ../gramps/gui/fs/search_dialog.py:709
-#, fuzzy
-#| msgid "FamilySearch ID or URL"
 msgid "FamilySearch ID saved locally."
-msgstr "Хайлтын URL"
+msgstr "FamilySearch ID дотоодод хадгалагдсан."
 
 #: ../gramps/gui/fs/sync_directions.py:212
 msgid "Overwrite with Gramps"
@@ -18419,10 +18376,8 @@ msgid "Edit FamilySearch ID"
 msgstr ""
 
 #: ../gramps/gui/fs/tools_window.py:872
-#, fuzzy
-#| msgid "Searching FamilySearch..."
 msgid "Check / Change FamilySearch link"
-msgstr "FamilySearch-ээс хайж байна..."
+msgstr "FamilySearch холбоосыг шалгах / өөрчлөх"
 
 #: ../gramps/gui/fs/tools_window.py:1032
 msgid "Open an Edit Person window before searching."
@@ -18639,7 +18594,7 @@ msgstr ""
 
 #: ../gramps/gui/glade/dialog.glade:280
 msgid "_Remove Object"
-msgstr "Гэр бүлийг хасах"
+msgstr "_Объект хасах"
 
 #: ../gramps/gui/glade/dialog.glade:285
 msgid "Remove object and all references to it from the database"
@@ -18655,7 +18610,7 @@ msgstr "Байхгүй файлын холбоосыг хадгалах"
 
 #: ../gramps/gui/glade/dialog.glade:312
 msgid "_Select File"
-msgstr "GeneWeb сурвалж файл"
+msgstr "_Файл сонгох"
 
 #: ../gramps/gui/glade/dialog.glade:319
 msgid "Select replacement for the missing file"
