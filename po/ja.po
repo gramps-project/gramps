@@ -8,13 +8,14 @@
 # Aindriú Mac Giolla Eoin <aindriu80@gmail.com>, 2025.
 # たりこも <tarikomo289@gmail.com>, 2026.
 # coolvitto <coolzdaddy55@gmail.com>, 2026.
+# coolvitto <cool.vitto@users.noreply.hosted.weblate.org>, 2026.
 msgid ""
 msgstr ""
 "Project-Id-Version: Gramps 5.1.2\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-23 00:26+0000\n"
-"PO-Revision-Date: 2026-09-30 14:51+0000\n"
-"Last-Translator: coolvitto <coolzdaddy55@gmail.com>\n"
+"PO-Revision-Date: 2026-12-23 15:57+0000\n"
+"Last-Translator: coolvitto <cool.vitto@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Japanese <https://hosted.weblate.org/projects/gramps-project/"
 "gramps/ja/>\n"
 "Language: ja\n"
@@ -22,7 +23,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Generator: Weblate 2026.10.dev0\n"
+"X-Generator: Weblate 2027.1.0.dev0\n"
 "X-Poedit-SourceCharset: UTF-8\n"
 
 #: ../data/holidays.xml:3
@@ -7033,23 +7034,27 @@ msgstr "インターネットアドレス"
 
 #: ../gramps/gen/fs/linking.py:65
 msgid "The FamilySearch link changed. Review it again."
-msgstr ""
+msgstr "FamilySearch のリンクが変更されました。もう一度確認してください。"
 
 #: ../gramps/gen/fs/linking.py:67 ../gramps/gen/fs/linking.py:107
 msgid "A public FamilySearch link must be a plain person ID."
-msgstr ""
+msgstr "公開する FamilySearch リンクには、人物 ID のみを指定する必要があります。"
 
 #: ../gramps/gen/fs/linking.py:110 ../gramps/gen/fs/linking.py:137
 msgid "The local person no longer exists."
-msgstr ""
+msgstr "ローカルの人物はもう存在しません。"
 
 #: ../gramps/gen/fs/linking.py:114
 msgid "This person has multiple FamilySearch links. Resolve them first."
 msgstr ""
+"この人物には複数の FamilySearch リンクがあります。先にそれらを解決してくださ"
+"い。"
 
 #: ../gramps/gen/fs/linking.py:131
 msgid "The tree changed or is read-only. Review this link again."
 msgstr ""
+"家系図が変更されたか、読み取り専用です。このリンクをもう一度確認してください"
+"。"
 
 #: ../gramps/gen/fs/linking.py:134
 #, fuzzy
@@ -7077,10 +7082,9 @@ msgid "Loading FamilySearch relationship sources"
 msgstr "FamilySearch の関係ソースを読み込み中"
 
 #: ../gramps/gen/fs/preview.py:105
-#, fuzzy, python-format
-#| msgid "FamilySearch search returned invalid data."
+#, python-format
 msgid "FamilySearch returned invalid %s data."
-msgstr "FamilySearch 検索が無効なデータを返しました。"
+msgstr "FamilySearch から無効な %s データが返されました。"
 
 #: ../gramps/gen/fs/preview.py:116
 #, fuzzy
@@ -7126,11 +7130,11 @@ msgstr "FamilySearch 検索が無効なデータを返しました。"
 
 #: ../gramps/gen/fs/preview.py:189
 msgid "FamilySearch did not return the requested family subject."
-msgstr ""
+msgstr "FamilySearch は、要求された家族の対象データを返しませんでした。"
 
 #: ../gramps/gen/fs/preview.py:262
 msgid "FamilySearch preview could not connect. Try again later."
-msgstr ""
+msgstr "FamilySearch のプレビューに接続できませんでした。後でもう一度試してください。"
 
 #: ../gramps/gen/fs/preview.py:273 ../gramps/gen/fs/tree.py:129
 #, fuzzy
@@ -7139,10 +7143,9 @@ msgid "FamilySearch returned an invalid merged person ID."
 msgstr "FamilySearch 検索が無効なデータを返しました。"
 
 #: ../gramps/gen/fs/preview.py:278
-#, fuzzy, python-format
-#| msgid "FamilySearch search failed (HTTP %(status)s)."
+#, python-format
 msgid "FamilySearch preview failed (HTTP %s)."
-msgstr "FamilySearch 検索に失敗しました (HTTP %(status)s)。"
+msgstr "FamilySearch のプレビューに失敗しました (HTTP %s)。"
 
 #: ../gramps/gen/fs/preview.py:283 ../gramps/gen/fs/preview.py:287
 #, fuzzy
@@ -7151,10 +7154,8 @@ msgid "FamilySearch returned invalid preview data."
 msgstr "FamilySearch 検索が無効なデータを返しました。"
 
 #: ../gramps/gen/fs/preview.py:289 ../gramps/gen/fs/tree.py:167
-#, fuzzy
-#| msgid "FamilySearch: Update FSID after redirect"
 msgid "FamilySearch returned a circular merged person redirect."
-msgstr "FamilySearch: リダイレクト後にFSIDを更新"
+msgstr "FamilySearch から、循環する統合人物のリダイレクトが返されました。"
 
 #: ../gramps/gen/fs/preview.py:300
 #, fuzzy
@@ -7169,32 +7170,26 @@ msgid "FamilySearch did not return the requested person."
 msgstr "FamilySearch: この人物を同期"
 
 #: ../gramps/gen/fs/preview.py:328
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid "This FamilySearch person changed while loading. Try again."
 msgstr ""
-"FamilySearch 人物がインポートされませんでした。選択した人物IDを確認してもう一"
-"度試してください。"
+"読み込み中に、この FamilySearch の人物情報が変更されました。もう一度試してく"
+"ださい。"
 
 #: ../gramps/gen/fs/search.py:112
 msgid "Search page size must be between 1 and 100."
-msgstr ""
+msgstr "検索のページサイズは 1 から 100 の間で指定してください。"
 
 #: ../gramps/gen/fs/search.py:146
 msgid "Enter a valid nonzero year."
-msgstr ""
+msgstr "0 以外の有効な年を入力してください。"
 
 #: ../gramps/gen/fs/search.py:149
 msgid "The beginning of a date range must precede its end."
-msgstr ""
+msgstr "日付範囲の開始は終了より前である必要があります。"
 
 #: ../gramps/gen/fs/search.py:157
-#, fuzzy
-#| msgid "Enter a name, date, place, ID, or URL to search."
 msgid "Enter a name, date, place or family detail to search."
-msgstr "検索する名前、日付、場所、ID、またはURLを入力してください。"
+msgstr "名前、日付、場所、または家族の詳細を入力して検索してください。"
 
 #: ../gramps/gen/fs/search.py:228 ../gramps/gen/fs/search.py:349
 msgid "FamilySearch search returned invalid data."
@@ -7208,11 +7203,11 @@ msgstr "FamilySearch 検索が無効なデータを返しました。"
 
 #: ../gramps/gen/fs/search.py:236
 msgid "An invalid search result was withheld."
-msgstr ""
+msgstr "無効な検索結果は表示していません。"
 
 #: ../gramps/gen/fs/search.py:242
 msgid "A search result without an identifiable subject was withheld."
-msgstr ""
+msgstr "対象を特定できない検索結果は表示していません。"
 
 #: ../gramps/gen/fs/search.py:317
 #, fuzzy
@@ -7221,54 +7216,67 @@ msgid "FamilySearch returned an unsafe result-page link."
 msgstr "FamilySearch 検索が無効なデータを返しました。"
 
 #: ../gramps/gen/fs/search.py:345
-#, fuzzy, python-format
-#| msgid "FamilySearch search failed (HTTP %(status)s)."
+#, python-format
 msgid "FamilySearch search failed (HTTP %s)."
-msgstr "FamilySearch 検索に失敗しました (HTTP %(status)s)。"
+msgstr "FamilySearch の検索に失敗しました (HTTP %s)。"
 
 #: ../gramps/gen/fs/search_context.py:75
 msgid "Invalid search year margin."
-msgstr ""
+msgstr "検索する年の許容範囲が無効です。"
 
 #: ../gramps/gen/fs/session.py:825
 msgid ""
 "A browser challenge is blocking the middleware. Contact the middleware "
 "administrator to allow Gramps API requests."
 msgstr ""
+"ブラウザーチャレンジによってミドルウェアがブロックされています。ミドルウェア"
+"管理者に連絡して、Gramps の API リクエストを許可してもらってください。"
 
 #: ../gramps/gen/fs/session.py:829
 msgid ""
 "The middleware returned an unexpected response. Check its address in "
 "Preferences."
 msgstr ""
+"ミドルウェアから予期しない応答が返されました。環境設定でアドレスを確認してく"
+"ださい。"
 
 #: ../gramps/gen/fs/session.py:833
 msgid "FamilySearch sign-in was canceled. Sign in again when ready."
 msgstr ""
+"FamilySearch へのサインインがキャンセルされました。準備ができたら、もう一度"
+"サインインしてください。"
 
 #: ../gramps/gen/fs/session.py:836
 msgid ""
 "FamilySearch access was declined. Sign in again and allow Gramps to access "
 "your account."
 msgstr ""
+"FamilySearch へのアクセスが拒否されました。もう一度サインインし、Gramps に"
+"アカウントへのアクセスを許可してください。"
 
 #: ../gramps/gen/fs/session.py:840
 msgid ""
 "The secure connection could not be verified. Check your system clock and the "
 "certificate files supplied with Gramps."
 msgstr ""
+"安全な接続を検証できませんでした。システム時計と、Gramps に付属する証明書"
+"ファイルを確認してください。"
 
 #: ../gramps/gen/fs/session.py:844
 msgid ""
 "FamilySearch sign-in timed out. Check your connection and complete the "
 "browser sign-in before trying again."
 msgstr ""
+"FamilySearch へのサインインがタイムアウトしました。接続を確認し、ブラウザーで"
+"のサインインを完了してから、もう一度試してください。"
 
 #: ../gramps/gen/fs/session.py:848
 msgid ""
 "The sign-in service could not be reached. Check your network connection and "
 "middleware address in Preferences."
 msgstr ""
+"サインインサービスに接続できませんでした。ネットワーク接続と、環境設定の"
+"ミドルウェアアドレスを確認してください。"
 
 #: ../gramps/gen/fs/session.py:852
 #, fuzzy
@@ -7285,18 +7293,24 @@ msgid ""
 "The middleware returned an unexpected response (HTTP %s). Check its address "
 "in Preferences."
 msgstr ""
+"ミドルウェアから予期しない応答 (HTTP %s) が返されました。環境設定でアドレスを"
+"確認してください。"
 
 #: ../gramps/gen/fs/session.py:869
 msgid ""
 "The sign-in service rejected the credentials (HTTP 401). Check your "
 "middleware access code and selected server in Preferences."
 msgstr ""
+"サインインサービスが認証情報を拒否しました (HTTP 401)。環境設定で、"
+"ミドルウェアアクセスコードと選択しているサーバーを確認してください。"
 
 #: ../gramps/gen/fs/session.py:874
 msgid ""
 "The sign-in service refused the request (HTTP 403). Check your access "
 "approval or contact the middleware administrator."
 msgstr ""
+"サインインサービスがリクエストを拒否しました (HTTP 403)。アクセスが承認されて"
+"いるか確認するか、ミドルウェア管理者に連絡してください。"
 
 #: ../gramps/gen/fs/session.py:882
 #, python-format
@@ -7304,30 +7318,28 @@ msgid ""
 "The sign-in service returned HTTP %s. Try again later; if the problem "
 "continues, contact the middleware administrator."
 msgstr ""
+"サインインサービスが HTTP %s を返しました。後でもう一度お試しください。問題が"
+"解決しない場合は、ミドルウェア管理者に連絡してください。"
 
 #: ../gramps/gen/fs/session.py:888
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid ""
 "FamilySearch sign-in failed. Check the integration settings in Preferences "
 "and try again."
 msgstr ""
-"FamilySearch 人物がインポートされませんでした。選択した人物IDを確認してもう一"
-"度試してください。"
+"FamilySearch へのログインに失敗しました。「環境設定」の連携設定を確認してから"
+"、もう一度試てしください。"
 
 #: ../gramps/gen/fs/session.py:914
 msgid "The middleware requires a browser challenge."
-msgstr ""
+msgstr "ミドルウェアでブラウザーチャレンジが要求されています。"
 
 #: ../gramps/gen/fs/session.py:915 ../gramps/gen/fs/session.py:2001
 msgid "Middleware returned an unexpected response."
-msgstr ""
+msgstr "ミドルウェアから予期しない応答が返されました。"
 
 #: ../gramps/gen/fs/session.py:920
 msgid "Middleware sign-in request failed."
-msgstr ""
+msgstr "ミドルウェアへのサインインリクエストに失敗しました。"
 
 #: ../gramps/gen/fs/session.py:1092
 #, fuzzy
@@ -7359,7 +7371,7 @@ msgstr "接続線"
 #: ../gramps/gen/fs/session.py:1424 ../gramps/gen/fs/session.py:1452
 #: ../gramps/gen/fs/session.py:1464
 msgid "The FamilySearch session changed. Try again."
-msgstr ""
+msgstr "FamilySearch のセッションが変更されました。もう一度試してください。"
 
 #: ../gramps/gen/fs/session.py:1673
 #, fuzzy
@@ -7369,7 +7381,7 @@ msgstr "FamilySearch エクスポートに失敗しました: {e}"
 
 #: ../gramps/gen/fs/session.py:1926
 msgid "Could not check middleware sign-in status."
-msgstr ""
+msgstr "ミドルウェアのサインイン状態を確認できませんでした。"
 
 #: ../gramps/gen/fs/session.py:1943
 #, fuzzy
@@ -7379,7 +7391,7 @@ msgstr "モジュールのインストールに失敗しました"
 
 #: ../gramps/gen/fs/session.py:1983
 msgid "Middleware sign-in could not start."
-msgstr ""
+msgstr "ミドルウェアへのサインインを開始できませんでした。"
 
 #: ../gramps/gen/fs/sync_directions.py:494
 #, python-brace-format
@@ -7481,21 +7493,15 @@ msgid "Not connected to FamilySearch. Sign in and try again."
 msgstr "FamilySearch に接続されていません。"
 
 #: ../gramps/gen/fs/tree.py:118
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid ""
 "FamilySearch person download failed. Check your connection and sign in again."
 msgstr ""
-"FamilySearch 人物がインポートされませんでした。選択した人物IDを確認してもう一"
-"度試してください。"
+"FamilySearch の人物データのダウンロードに失敗しました。インターネット接続を確"
+"認し、再度ログインしてください。"
 
 #: ../gramps/gen/fs/tree.py:123
-#, fuzzy
-#| msgid "No FamilySearch Person ID is set for this person."
 msgid "FamilySearch returned no response for this person."
-msgstr "この人物に FamilySearch 人物 ID が設定されていません。"
+msgstr "FamilySearch では、この人物に関する検索結果は見つかりませんでした。"
 
 #: ../gramps/gen/fs/tree.py:136
 #, python-format
@@ -7503,12 +7509,16 @@ msgid ""
 "FamilySearch person download failed (HTTP %s). Sign in again or check the "
 "linked person ID."
 msgstr ""
+"FamilySearch の人物のダウンロードに失敗しました (HTTP %s)。もう一度サインイン"
+"するか、リンクされた人物 ID を確認してください。"
 
 #: ../gramps/gen/fs/tree.py:154
 msgid ""
 "FamilySearch did not return the linked person. Check the person ID and "
 "selected server."
 msgstr ""
+"FamilySearch は、リンクされた人物を返しませんでした。人物 ID と選択している"
+"サーバーを確認してください。"
 
 #: ../gramps/gen/fs/tree.py:164
 #, fuzzy
@@ -16968,6 +16978,8 @@ msgstr ""
 #: ../gramps/gui/fs/actions.py:715
 msgid "Select the shared FamilySearch tree before importing a starting person."
 msgstr ""
+"開始する人物をインポートする前に、共有の FamilySearch ツリーを選択してくださ"
+"い。"
 
 #: ../gramps/gui/fs/actions.py:740
 msgid "Your tree is empty! Would you like to bulk import from FamilySearch?"
@@ -16984,6 +16996,8 @@ msgstr "今はしない"
 #: ../gramps/gui/fs/actions.py:755 ../gramps/gui/fs/actions.py:766
 msgid "The tree or FamilySearch context changed. Restart the import."
 msgstr ""
+"家系図または FamilySearch のコンテキストが変更されました。インポートをやり直"
+"してください。"
 
 #: ../gramps/gui/fs/actions.py:773 ../gramps/gui/fs/actions.py:834
 msgid "Bulk import complete."
@@ -17432,25 +17446,29 @@ msgstr "FamilySearch インポートツール"
 msgid "%(count)d person could not be downloaded during import or comparison."
 msgid_plural ""
 "%(count)d people could not be downloaded during import or comparison."
-msgstr[0] ""
+msgstr[0] "インポートまたは比較の際に、%(count)d 人をダウンロードできませんでした。"
 
 #: ../gramps/gui/fs/fs_import/importer.py:553
 msgid ""
 "Available data was imported. Some people or comparison details may be "
 "missing. Try the import again."
 msgstr ""
+"利用可能なデータはインポートされました。一部の人物や比較の詳細が欠けている可"
+"能性があります。もう一度インポートを試してください。"
 
 #: ../gramps/gui/fs/fs_import/importer.py:569
 #, python-format
 msgid "%(count)d requested download failed."
 msgid_plural "%(count)d requested downloads failed."
-msgstr[0] ""
+msgstr[0] "要求された %(count)d 件のダウンロードに失敗しました。"
 
 #: ../gramps/gui/fs/fs_import/importer.py:576
 msgid ""
 "Available data was imported, but some notes, sources or memories may be "
 "missing. Try the import again."
 msgstr ""
+"利用可能なデータはインポートされましたが、一部のノート、情報源、メモリーが欠"
+"けている可能性があります。もう一度インポートをお試しください。"
 
 #: ../gramps/gui/fs/fs_import/importer.py:584
 #, python-format
@@ -17512,12 +17530,12 @@ msgstr "FamilySearch インポートツール"
 
 #: ../gramps/gui/fs/integration_panel.py:92
 msgid "Enter a valid middleware address."
-msgstr ""
+msgstr "有効なミドルウェアアドレスを入力してください。"
 
 #: ../gramps/gui/fs/integration_panel.py:96
 #, python-format
 msgid "Middleware responded (HTTP %d)."
-msgstr ""
+msgstr "ミドルウェアが応答しました (HTTP %d)。"
 
 #: ../gramps/gui/fs/integration_panel.py:98
 #, fuzzy
@@ -17534,11 +17552,11 @@ msgstr "FamilySearch 連携を有効にする"
 #: ../gramps/gui/fs/integration_panel.py:181
 #: ../gramps/gui/fs/integration_panel.py:275
 msgid "Show Access Key"
-msgstr ""
+msgstr "アクセスキーを表示"
 
 #: ../gramps/gui/fs/integration_panel.py:193
 msgid "Beta (testing)"
-msgstr ""
+msgstr "ベータ (テスト用)"
 
 #: ../gramps/gui/fs/integration_panel.py:193
 #, fuzzy
@@ -17547,10 +17565,8 @@ msgid "Production"
 msgstr "はじめに"
 
 #: ../gramps/gui/fs/integration_panel.py:197
-#, fuzzy
-#| msgid "Server"
 msgid "_Server:"
-msgstr "サーバー"
+msgstr "サーバー(_S):"
 
 #: ../gramps/gui/fs/integration_panel.py:201
 #: ../gramps/gui/fs/integration_panel.py:203
@@ -17566,14 +17582,12 @@ msgid "_Middleware Address:"
 msgstr "インターネットアドレス:"
 
 #: ../gramps/gui/fs/integration_panel.py:213
-#, fuzzy
-#| msgid "Integrations"
 msgid "Integration Access _Key:"
-msgstr "連携"
+msgstr "統合アクセスキー(_K):"
 
 #: ../gramps/gui/fs/integration_panel.py:216
 msgid "Request integration access from the context menu."
-msgstr ""
+msgstr "コンテキストメニューから統合アクセスを申請してください。"
 
 #: ../gramps/gui/fs/integration_panel.py:219
 #, fuzzy
@@ -17591,7 +17605,7 @@ msgstr "直接 FamilySearch"
 
 #: ../gramps/gui/fs/integration_panel.py:231
 msgid "App key"
-msgstr ""
+msgstr "アプリキー"
 
 #: ../gramps/gui/fs/integration_panel.py:232
 #, fuzzy
@@ -17620,7 +17634,7 @@ msgstr "サインイン"
 
 #: ../gramps/gui/fs/integration_panel.py:275
 msgid "Hide Access Key"
-msgstr ""
+msgstr "アクセスキーを隠す"
 
 #: ../gramps/gui/fs/integration_panel.py:319
 #, fuzzy
@@ -17629,10 +17643,8 @@ msgid "_Request Integration Access"
 msgstr "連携"
 
 #: ../gramps/gui/fs/integration_panel.py:339
-#, fuzzy
-#| msgid "Sign in"
 msgid "Signing in…"
-msgstr "サインイン"
+msgstr "サインイン…"
 
 #: ../gramps/gui/fs/integration_panel.py:386
 #, fuzzy
@@ -17642,15 +17654,15 @@ msgstr "Web接続"
 
 #: ../gramps/gui/fs/integration_panel.py:401
 msgid "Testing the middleware connection…"
-msgstr ""
+msgstr "ミドルウェアへの接続をテストしています…"
 
 #: ../gramps/gui/fs/integration_panel.py:430
 msgid "Beta requires a separate FamilySearch beta account."
-msgstr ""
+msgstr "ベータ版には、専用の FamilySearch ベータアカウントが必要です。"
 
 #: ../gramps/gui/fs/integration_panel.py:432
 msgid "Production requires your regular FamilySearch account."
-msgstr ""
+msgstr "本番環境には、通常の FamilySearch アカウントが必要です。"
 
 #: ../gramps/gui/fs/integration_panel.py:457
 #, fuzzy
@@ -17666,7 +17678,7 @@ msgstr "FamilySearch にログインしました。"
 
 #: ../gramps/gui/fs/integration_panel.py:462
 msgid "Signed in. The last FamilySearch connection check failed."
-msgstr ""
+msgstr "サインイン済みです。前回の FamilySearch 接続確認は失敗しました。"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:518
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:877
@@ -18214,14 +18226,13 @@ msgid "Unknown event"
 msgstr "存命中の性別不明人物"
 
 #: ../gramps/gui/fs/search_dialog.py:75
-#, fuzzy, python-format
-#| msgid "Merged Gramps ID"
+#, python-format
 msgid "Merged from: %s"
-msgstr "統合された Gramps ID"
+msgstr "統合元 : %s"
 
 #: ../gramps/gui/fs/search_dialog.py:123
 msgid "Choose a local person or a person-selection action."
-msgstr ""
+msgstr "ローカルの人物、または人物を選択する操作を選んでください。"
 
 #: ../gramps/gui/fs/search_dialog.py:150 ../gramps/gui/fs/tools_window.py:358
 #: ../gramps/gui/fs/tools_window.py:874
@@ -18256,7 +18267,7 @@ msgstr "段落オプション"
 
 #: ../gramps/gui/fs/search_dialog.py:195
 msgid "Look up a known ID or link"
-msgstr ""
+msgstr "既知の ID またはリンクで照会"
 
 #: ../gramps/gui/fs/search_dialog.py:202
 #, fuzzy
@@ -18270,88 +18281,60 @@ msgid "_Surname:"
 msgstr "姓(_S):"
 
 #: ../gramps/gui/fs/search_dialog.py:204
-#, fuzzy
-#| msgid "Birth year"
 msgid "Birth year _from:"
-msgstr "出生年"
+msgstr "生年 (開始)(_F):"
 
 #: ../gramps/gui/fs/search_dialog.py:205
-#, fuzzy
-#| msgid "Birth year"
 msgid "Birth year _to:"
-msgstr "出生年"
+msgstr "生年 (終了)(_T):"
 
 #: ../gramps/gui/fs/search_dialog.py:206
-#, fuzzy
-#| msgid "Birth place"
 msgid "Birth _place:"
-msgstr "出生地"
+msgstr "出生地(_P):"
 
 #: ../gramps/gui/fs/search_dialog.py:207
-#, fuzzy
-#| msgid "Death place"
 msgid "Death p_lace:"
-msgstr "死亡地"
+msgstr "死亡地(_L):"
 
 #: ../gramps/gui/fs/search_dialog.py:208
-#, fuzzy
-#| msgid "Death year"
 msgid "_Death year from:"
-msgstr "死亡年"
+msgstr "死亡年 (開始)(_D):"
 
 #: ../gramps/gui/fs/search_dialog.py:209
-#, fuzzy
-#| msgid "Death year"
 msgid "Death year t_o:"
-msgstr "死亡年"
+msgstr "死亡年 (終了)(_O):"
 
 #: ../gramps/gui/fs/search_dialog.py:210
-#, fuzzy
-#| msgid "Private given name"
 msgid "Father gi_ven name:"
-msgstr "非公開の名"
+msgstr "父の名(_V):"
 
 #: ../gramps/gui/fs/search_dialog.py:211
-#, fuzzy
-#| msgid "Father's surname"
 msgid "Father s_urname:"
-msgstr "父親の姓"
+msgstr "父の姓(_U):"
 
 #: ../gramps/gui/fs/search_dialog.py:212
-#, fuzzy
-#| msgid "Private given name"
 msgid "_Mother given name:"
-msgstr "非公開の名"
+msgstr "母の名(_M):"
 
 #: ../gramps/gui/fs/search_dialog.py:213
-#, fuzzy
-#| msgid "Father's surname"
 msgid "Mother su_rname:"
-msgstr "父親の姓"
+msgstr "母の姓(_R):"
 
 #: ../gramps/gui/fs/search_dialog.py:214
-#, fuzzy
-#| msgid "given name"
 msgid "Spouse given _name:"
-msgstr "名"
+msgstr "配偶者の名(_N):"
 
 #: ../gramps/gui/fs/search_dialog.py:215
-#, fuzzy
-#| msgid "Compound surname"
 msgid "Spouse surn_ame:"
-msgstr "複合姓"
+msgstr "配偶者の姓(_A):"
 
 #: ../gramps/gui/fs/search_dialog.py:216
-#, fuzzy
-#| msgid "Advanced"
 msgid "Advanced _query:"
-msgstr "詳細設定"
+msgstr "詳細設定(_Q):"
 
 #: ../gramps/gui/fs/search_dialog.py:217
-#, fuzzy
-#| msgid "Person ID:"
 msgid "Person _ID or link:"
-msgstr "人物 ID:"
+msgstr "人物 ID またはリンク(_D):"
 
 #: ../gramps/gui/fs/search_dialog.py:232
 #, fuzzy
@@ -18362,7 +18345,7 @@ msgstr "FamilySearch 人物"
 #: ../gramps/gui/fs/search_dialog.py:256
 #, python-format
 msgid "More search options (%d filled in)"
-msgstr ""
+msgstr "その他の検索オプション (%d 件入力済み)"
 
 #: ../gramps/gui/fs/search_dialog.py:262
 #, fuzzy
@@ -18372,7 +18355,7 @@ msgstr "検索"
 
 #: ../gramps/gui/fs/search_dialog.py:263
 msgid "Look _up ID"
-msgstr ""
+msgstr "ID を照会(_U)"
 
 #: ../gramps/gui/fs/search_dialog.py:268
 #, fuzzy
@@ -18418,54 +18401,50 @@ msgstr "人物"
 #: ../gramps/gui/fs/search_dialog.py:441
 msgid "The person, tree or session changed. Reopen this search."
 msgstr ""
+"人物、家系図、またはセッションが変更されました。この検索を開き直してください"
+"。"
 
 #: ../gramps/gui/fs/search_dialog.py:447
-#, fuzzy
-#| msgid "Searching FamilySearch..."
 msgid "Contacting FamilySearch…"
-msgstr "FamilySearch を検索中..."
+msgstr "FamilySearch への問い合わせ中…"
 
 #: ../gramps/gui/fs/search_dialog.py:457
 msgid "Inputs or context changed; the old response was discarded."
-msgstr ""
+msgstr "入力内容またはコンテキストが変更されたため、以前の応答は破棄されました。"
 
 #: ../gramps/gui/fs/search_dialog.py:476
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid "The request failed. Check the connection and try again."
-msgstr ""
-"FamilySearch 人物がインポートされませんでした。選択した人物IDを確認してもう一"
-"度試してください。"
+msgstr "リクエストが失敗しました。接続を確認して、もう一度試してください。"
 
 #: ../gramps/gui/fs/search_dialog.py:524
 msgid "Select a result to compare its current person and family."
-msgstr ""
+msgstr "結果を選択して、現在の人物と家族を比較してください。"
 
 #: ../gramps/gui/fs/search_dialog.py:527
 msgid "No results for this query. This does not prove that no entry exists."
 msgstr ""
+"この検索条件に一致する結果はありません。ただし、該当する項目が存在しないとは"
+"限りません。"
 
 #: ../gramps/gui/fs/search_dialog.py:562
-#, fuzzy
-#| msgid "Hide LDS tab in person and family editors"
 msgid "Review this person and family before choosing them."
-msgstr "人物および家族エディタで LDS タブを非表示"
+msgstr "この人物とその家族について、選ぶ前によく確認してください。"
 
 #: ../gramps/gui/fs/search_dialog.py:565
 msgid "Compare this person and family with your evidence before linking."
-msgstr ""
+msgstr "リンクする前に、この人物と家族を手元の根拠資料と比較してください。"
 
 #: ../gramps/gui/fs/search_dialog.py:568
 msgid ""
 "Draft search only. Save the person normally, then reopen this search to "
 "review and link the ID."
 msgstr ""
+"これは下書き状態での検索です。通常の手順で人物を保存してから、この検索を開き"
+"直して ID を確認し、リンクしてください。"
 
 #: ../gramps/gui/fs/search_dialog.py:585 ../gramps/gui/fs/search_dialog.py:631
 msgid "Save the person and reopen this search before linking an ID."
-msgstr ""
+msgstr "ID をリンクする前に、人物を保存してこの検索を開き直してください。"
 
 #: ../gramps/gui/fs/search_dialog.py:589
 #, fuzzy
@@ -18477,6 +18456,8 @@ msgstr "ツリービュー: 最初の列 \"%s\" は変更できません"
 msgid ""
 "The person or family changed. Review the new comparison before choosing."
 msgstr ""
+"人物または家族が変更されました。選択する前に、新しい比較内容を確認してくださ"
+"い。"
 
 #: ../gramps/gui/fs/search_dialog.py:620
 #, fuzzy
@@ -18486,35 +18467,41 @@ msgstr "レポートに使用する翻訳。"
 
 #: ../gramps/gui/fs/search_dialog.py:640
 msgid "The canonical person changed. Review it before linking."
-msgstr ""
+msgstr "正規の人物が変更されました。リンクする前に確認してください。"
 
 #: ../gramps/gui/fs/search_dialog.py:649
 msgid ""
 "This person's details changed. Review the updated comparison before linking."
 msgstr ""
+"この人物の詳細が変更されました。リンクする前に、更新された比較内容を確認して"
+"ください。"
 
 #: ../gramps/gui/fs/search_dialog.py:656
 msgid "The person or tree changed. Reopen this search."
-msgstr ""
+msgstr "人物または家系図が変更されました。この検索を開き直してください。"
 
 #: ../gramps/gui/fs/search_dialog.py:662 ../gramps/gui/fs/search_dialog.py:690
 msgid "The editor's FamilySearch link changed. Review it again."
-msgstr ""
+msgstr "エディターの FamilySearch リンクが変更されました。もう一度確認してください。"
 
 #: ../gramps/gui/fs/search_dialog.py:667
 msgid "The saved FamilySearch link changed. Review it again."
 msgstr ""
+"保存されている FamilySearch リンクが変更されました。もう一度確認してください"
+"。"
 
 #: ../gramps/gui/fs/search_dialog.py:674
 #, python-format
 msgid "Link this local person to %s?"
-msgstr ""
+msgstr "このローカルの人物を %s にリンクしますか?"
 
 #: ../gramps/gui/fs/search_dialog.py:678
 msgid ""
 "Only the local FamilySearch ID changes. Existing facts and relationships are "
 "preserved."
 msgstr ""
+"変更されるのはローカルの FamilySearch ID のみです。既存の事実と関係は保持され"
+"ます。"
 
 #: ../gramps/gui/fs/search_dialog.py:709
 #, fuzzy
@@ -18945,7 +18932,7 @@ msgstr "FamilySearch を検索中..."
 
 #: ../gramps/gui/fs/tools_window.py:1032
 msgid "Open an Edit Person window before searching."
-msgstr ""
+msgstr "検索する前に、人物の編集ウィンドウを開いてください。"
 
 #: ../gramps/gui/fs/utils/index.py:47
 #, python-format
@@ -34612,6 +34599,10 @@ msgid ""
 "Use #Z, #X, #Y as placeholders for zoom, x and y.\n"
 "i.e:\n"
 msgstr ""
+"カスタムタイルプロバイダーを使用するには、そのタイル URL を以下に貼り付けます"
+"。\n"
+"ズーム、x、y のプレースホルダーとして #Z、#X、#Y を使用します。\n"
+"例:\n"
 
 #: ../gramps/plugins/lib/maps/geography.py:1487
 msgid "Personal map: "
