@@ -31,7 +31,7 @@ from typing import Any, Callable, Iterable, Iterator
 from urllib.parse import urljoin, urlparse, urlunparse
 
 from gramps.gen.db import DbTxn
-from gramps.gen.db.base import DbWriteBase
+from gramps.gen.db.base import DbReadBase, DbWriteBase
 from gramps.gen.types import CitationHandle
 from gramps.gen.lib import (
     Citation,
@@ -740,8 +740,27 @@ class IntermediateSource:
             n = db.get_note_from_handle(nh)
             self.note_text += n.get()
 
-    def to_gramps(self, db, txn, obj):
-        """Create or update the matching Gramps repo/source/citation chain."""
+    def _find_citation(self, db: DbReadBase) -> Citation | None:
+        """Return the citation already imported from this FamilySearch source.
+
+        :param db: The database to search.
+        :returns: The existing citation, or ``None`` if there is none.
+        """
+        for handle in db.get_citation_handles():
+            citation = db.get_citation_from_handle(handle)
+            for attr in citation.get_attribute_list():
+                if attr.get_type() == "_FSFTID" and attr.get_value() == self.id:
+                    LOG.debug("Citation found for _FSFTID=%s", self.id)
+                    return citation
+        return None
+
+    def _find_or_create_source(self, db: DbWriteBase, txn: DbTxn) -> Source | None:
+        """Return the Gramps source for a citation, creating it when needed.
+
+        :param db: The destination database.
+        :param txn: The active import transaction.
+        :returns: The source, or ``None`` without a source title.
+        """
         repo_handle = None
         if self.repository_name:
             repo_handle = _find_repository_handle_by_name(db, self.repository_name)
@@ -808,20 +827,22 @@ class IntermediateSource:
             except Exception:
                 pass
 
-        found = False
-        citation = None
-        for ch in db.get_citation_handles():
-            c = db.get_citation_from_handle(ch)
-            for attr in c.get_attribute_list():
-                if attr.get_type() == "_FSFTID" and attr.get_value() == self.id:
-                    found = True
-                    citation = c
-                    LOG.debug("Citation found for _FSFTID=%s", self.id)
-                    break
-            if found:
-                break
+        return src
 
-        if not citation:
+    def to_gramps(self, db: DbWriteBase, txn: DbTxn, obj: Person | Family) -> Citation:
+        """Attach the matching citation to an object, creating it when needed.
+
+        A citation that was imported before may have been edited since, so only
+        its empty fields are filled in.
+
+        :param db: The destination database.
+        :param txn: The active import transaction.
+        :param obj: The person or family receiving the citation.
+        :returns: The new or existing citation.
+        """
+        citation = self._find_citation(db)
+        is_new = citation is None
+        if citation is None:
             LOG.debug("Citation not found for _FSFTID=%s; creating", self.id)
             citation = Citation()
             attr = SrcAttribute()
@@ -831,10 +852,11 @@ class IntermediateSource:
             citation.add_attribute(attr)
             db.add_citation(citation, txn)
 
-        if self.page_or_position:
+        if self.page_or_position and not citation.get_page():
             citation.set_page(self.page_or_position)
 
-        if self.confidence_label:
+        # Every citation has a confidence level, so an existing one is never "empty".
+        if is_new and self.confidence_label:
             if self.confidence_label == _("Very High"):
                 citation.set_confidence_level(Citation.CONF_VERY_HIGH)
             elif self.confidence_label == _("High"):
@@ -846,11 +868,13 @@ class IntermediateSource:
             elif self.confidence_label == _("Very Low"):
                 citation.set_confidence_level(Citation.CONF_VERY_LOW)
 
-        if self.date:
+        if self.date and citation.get_date_object().is_empty():
             citation.date = fs_date_to_gramps_date(self.date)
 
-        if src:
-            citation.set_reference_handle(src.get_handle())
+        if not citation.get_reference_handle():
+            src = self._find_or_create_source(db, txn)
+            if src:
+                citation.set_reference_handle(src.get_handle())
 
         if self.url:
             u0 = fs_utilities.get_internet_address(citation)
