@@ -614,6 +614,9 @@ class ConfidenceTest(unittest.TestCase):
         self.assertEqual(kind_of_non_title("1900 United States Census"), "")
         self.assertTrue(page_is_fragment("ty, Ohio, p. 4"))
         self.assertFalse(page_is_fragment("entry for John Smith"))
+        for page in ("p. 5", "p.5", "pp. 5-6", "no. 12"):
+            self.assertFalse(page_is_fragment(page))
+            self.assertFalse(page_looks_like_source_text("Ohio Index, " + page))
         self.assertTrue(page_looks_like_source_text("Ohio Death Records"))
         self.assertFalse(page_looks_like_source_text("Ohio Death Records, page 5"))
         self.assertTrue(is_tree_source_title("Ancestry Member Trees"))

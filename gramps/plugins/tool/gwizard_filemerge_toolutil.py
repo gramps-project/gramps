@@ -136,7 +136,6 @@ def run_flow(
     errors shown to the user.
 
     :param uistate: Gramps UI state (None when run without the GUI).
-    :param dbstate: Gramps database state.
     :param addon_module: Launcher module name inside the addon folder.
     :param core_module: Launcher module's dotted name in the Gramps tree.
     :param func_name: Launcher function, called (uistate, dbstate, parent=).

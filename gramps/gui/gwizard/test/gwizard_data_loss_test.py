@@ -43,16 +43,15 @@ from typing import Any
 #
 # -------------------------------------------------------------------------
 from gramps.gen.lib import Name, Person, Surname
-from gramps.gui.gwizard.gwizardmergedialog import GWizardMergeDialog
+from gramps.gui.gwizard.gwizardmergedialog import (
+    GWizardMergeDialog,
+    known_first_name,
+)
 
 
 def _person(first: str, surname: str) -> Person:
     """
     Build a person with one primary name.
-
-    :param first: The given name (may be empty).
-    :param surname: The surname.
-    :returns: The constructed person.
     """
     name = Name()
     name.first_name = first
@@ -132,6 +131,37 @@ class GWizardDataLossTest(unittest.TestCase):
         """Adding as a new person cannot lose anything in the tree."""
         dlg = _dialog({"given_name": "source"}, _person("", "Smith"), None)
         self.assertEqual(GWizardMergeDialog._check_data_loss(dlg), [])
+
+
+# ------------------------------------------------------------
+#
+# KnownFirstNameTest
+#
+# ------------------------------------------------------------
+class KnownFirstNameTest(unittest.TestCase):
+    """The remark on an incoming first name the tree lists as another name."""
+
+    def setUp(self) -> None:
+        """A Margaret with a nickname, a call name and an alternate name."""
+        self.person = _person("Margaret Ann", "Brown")
+        self.person.get_primary_name().set_nick_name("Peggy, Meg")
+        self.person.get_primary_name().set_call_name("Ann")
+        self.person.add_alternate_name(_person("Greta", "Brown").get_primary_name())
+
+    def test_says_what_the_name_is(self) -> None:
+        """A name the tree has is given with its kind."""
+        for incoming, expected in (
+            ("Peggy", '"Peggy" (nickname)'),
+            ("MEG Louise", '"Meg" (nickname)'),
+            ("Ann", '"Ann" (call name)'),
+            ("Greta", '"Greta" (alternate name)'),
+        ):
+            self.assertEqual(known_first_name(incoming, self.person), expected)
+
+    def test_nothing_for_other_names(self) -> None:
+        """The person's own first name, a strange one and none say nothing."""
+        for incoming in ("Margaret", "Margaret Louise", "Edith", ""):
+            self.assertEqual(known_first_name(incoming, self.person), "")
 
 
 if __name__ == "__main__":

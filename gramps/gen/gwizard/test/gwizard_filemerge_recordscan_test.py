@@ -29,11 +29,13 @@ GWizard Multi-Archive Record Scan engine (gwizard_filemerge_recordscan).
 #
 # -------------------------------------------------------------------------
 from __future__ import annotations
+import datetime
 import os
 import tempfile
 import threading
 import unittest
 from typing import Any
+from unittest.mock import Mock, patch
 
 # -------------------------------------------------------------------------
 #
@@ -81,25 +83,34 @@ from gramps.gen.gwizard.gwizard_filemerge_recordscan import (
     STOP_SCAN_LIMIT,
     STOP_SIGNED_OUT,
     STOP_THROTTLED,
+    STOP_UNAVAILABLE,
     PersonScan,
     RateLimiter,
     RecordScanner,
     RecordSource,
     RecordSourceNoAccess,
+    RecordSourceNoAnswer,
     RecordSourceSignedOut,
     RecordSourceThrottled,
     ScanCache,
     ScanItem,
     SourceMatch,
     build_scan_items,
+    client_failure,
     discover_sources,
     missing_references,
     missing_summary,
     estimated_birth_year,
     matches_for_tier,
     has_surname,
+    is_no_answer,
+    is_surname,
     needs_request,
+    other_given_names,
     query_for_person,
+    saved_results_version,
+    search_failure,
+    split_given_names,
     spouse_names,
     scan_item,
     score_matches,
@@ -376,6 +387,24 @@ class RecordTierTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             score_record_tier(self.QUERY, _candidate(given="T"), "x")
 
+    def test_other_first_name_scores_as_the_same_name(self) -> None:
+        """A record under a nickname the tree has scores in full."""
+        cand = _candidate(given="Peggy", surname="Parsons", birth_years=(1842, 1842))
+        query = RecordQuery(given="Margaret", surnames=["Parsons"], birth_year=1842)
+        self.assertLess(score_record(query, cand).score, 60.0)
+        query.other_givens = ["Peggy"]
+        self.assertEqual(score_record(query, cand).score, 100.0)
+
+    def test_other_first_name_must_really_match(self) -> None:
+        """A loose likeness or an initial of another name earns nothing."""
+        query = RecordQuery(given="Margaret", surnames=["Parsons"], birth_year=1842)
+        for given in ("Patty", "P."):
+            cand = _candidate(given=given, surname="Parsons", birth_years=(1842, 1842))
+            query.other_givens = []
+            before = score_record(query, cand).score
+            query.other_givens = ["Peggy"]
+            self.assertEqual(score_record(query, cand).score, before)
+
 
 # ------------------------------------------------------------
 #
@@ -628,6 +657,67 @@ class QueryForPersonTest(DatabaseTestBase):
         self.assertEqual(query.surnames, ["Kreizer", "Jones", "Smith"])
         self.assertEqual(query.spouses, [("John", "Smith")])
 
+    def test_married_surname_is_not_the_persons_own(self) -> None:
+        """
+        A woman with no surname of her own is skipped by the scans, though
+        her husband's surname is kept for matching.
+        """
+        wife = self.add_person("Mary", "", Person.FEMALE)
+        husband = self.add_person("John", "Smith")
+        family = Family()
+        family.set_father_handle(husband.get_handle())
+        family.set_mother_handle(wife.get_handle())
+        with DbTxn("family", self.db) as trans:
+            self.db.add_family(family, trans)
+            wife.add_family_handle(family.get_handle())
+            self.db.commit_person(wife, trans)
+        query = query_for_person(self.db, wife)
+        self.assertEqual(query.surnames, ["Smith"])
+        self.assertFalse(has_surname(query))
+        self.assertTrue(has_surname(query_for_person(self.db, husband)))
+
+        source = FakeSource()
+        items = build_scan_items(self.db, [wife.get_handle()], sources=[source])
+        statuses: list[str] = []
+        RecordScanner(ScanCache(None)).run(
+            [source], items, lambda _i, scan, _c: statuses.append(scan.status)
+        )
+        self.assertEqual(statuses, [STATUS_SKIPPED])
+        self.assertEqual(source.searches, [])
+
+    def test_placeholder_surname(self) -> None:
+        """
+        "Unknown" and the like count as no surname, and are not added as a
+        married surname; real names that look similar are kept.
+        """
+        for text in (
+            *("", "  ", "?", "???", "___", "--", "[--?--]", "Unknown", "UNKNOWN"),
+            *("(unknown)", "<Unknown>", "Unk.", "N.N.", "NN", "N/A", "LNU", "None"),
+            *("[Missing Surname]", "Surname Unknown", "Unknown?"),
+        ):
+            self.assertFalse(is_surname(text), text)
+        for text in ("Smith", "Smith?", "Na", "Ng", "O", "Unkel", "Nunn", "\u674e"):
+            self.assertTrue(is_surname(text), text)
+
+        wife = self.add_person("Mary", "Jones", Person.FEMALE)
+        husband = self.add_person("John", "Unknown")
+        family = Family()
+        family.set_father_handle(husband.get_handle())
+        family.set_mother_handle(wife.get_handle())
+        with DbTxn("family", self.db) as trans:
+            self.db.add_family(family, trans)
+            wife.add_family_handle(family.get_handle())
+            self.db.commit_person(wife, trans)
+        query = query_for_person(self.db, wife)
+        self.assertEqual(query.surnames, ["Jones"])
+        self.assertTrue(has_surname(query))
+        self.assertFalse(has_surname(query_for_person(self.db, husband)))
+
+        source = FakeSource()
+        items = build_scan_items(self.db, [husband.get_handle()], sources=[source])
+        self.assertEqual(scan_item(source, items[0]).status, STATUS_SKIPPED)
+        self.assertEqual(source.searches, [])
+
     def test_spouse_names_both_ways(self) -> None:
         """Each partner's query names the other; a lone person has none."""
         wife = self.add_person("Mary Ann", "Jones", Person.FEMALE)
@@ -678,6 +768,47 @@ class QueryForPersonTest(DatabaseTestBase):
         self.assertIsNone(query_for_person(self.db, dated).estimated_birth_year)
         alone = self.add_person("William", "Brown")
         self.assertIsNone(query_for_person(self.db, alone).estimated_birth_year)
+
+    def test_other_first_names(self) -> None:
+        """Alternate names, nicknames and the call name are all collected."""
+        person = Person()
+        name = Name()
+        name.set_first_name('Margaret "Meg" Ann')
+        name.set_nick_name("Peggy, Maggie")
+        name.set_call_name("Ann")
+        person.set_primary_name(name)
+        for first in ("Greta Ann", "Margaret", "Unknown", "M."):
+            alternate = Name()
+            alternate.set_first_name(first)
+            person.add_alternate_name(alternate)
+        self.assertEqual(
+            other_given_names(person), ["Greta", "Peggy", "Maggie", "Meg", "Ann"]
+        )
+        query = query_for_person(self.db, person)
+        self.assertEqual((query.given, query.middle), ("Margaret", "Ann"))
+        self.assertEqual(query.other_givens[:2], ["Greta", "Peggy"])
+
+    def test_no_other_first_names(self) -> None:
+        """A person with one plain name has none; no name is no error."""
+        person = Person()
+        self.assertEqual(other_given_names(person), [])
+        name = Name()
+        name.set_first_name("John Q.")
+        person.set_primary_name(name)
+        self.assertEqual(other_given_names(person), [])
+
+    def test_split_given_names(self) -> None:
+        """Quoted and bracketed nicknames come out; apostrophes stay."""
+        self.assertEqual(
+            split_given_names('John Q. "Jack"'), (["John", "Q."], ["Jack"])
+        )
+        self.assertEqual(split_given_names("Mary (Polly)"), (["Mary"], ["Polly"]))
+        self.assertEqual(
+            split_given_names("John 'Jack' Lee"), (["John", "Lee"], ["Jack"])
+        )
+        self.assertEqual(split_given_names("Gio' D'Arcy"), (["Gio'", "D'Arcy"], []))
+        self.assertEqual(split_given_names('"Buddy"'), (["Buddy"], []))
+        self.assertEqual(split_given_names(""), ([], []))
 
 
 # ------------------------------------------------------------
@@ -973,6 +1104,21 @@ class ScanTest(DatabaseTestBase):
             cache = ScanCache(path)
             item = build_scan_items(self.db, sources=[self.source])[0]
             self.assertIsNone(cache.get("fake", item))
+
+    def test_saved_version_follows_other_names(self) -> None:
+        """
+        Saved results are dropped when a person's other names change, only on
+        sources that search them.
+        """
+        source = FakeSource()
+        plain = RecordQuery(given="Margaret", surnames=["Parsons"])
+        named = RecordQuery(
+            given="Margaret", surnames=["Parsons"], other_givens=["Peggy"]
+        )
+        self.assertEqual(saved_results_version(source, named), 0)
+        source.searches_other_names = True
+        self.assertEqual(saved_results_version(source, plain), 0)
+        self.assertNotEqual(saved_results_version(source, named), 0)
 
 
 # ------------------------------------------------------------
@@ -1511,6 +1657,124 @@ class MergedLinksTest(unittest.TestCase):
         self.assertEqual(
             merged_links([merged, current, searched]), [(merged, survivor)]
         )
+
+
+# ------------------------------------------------------------
+#
+# TestNoAnswer
+#
+# ------------------------------------------------------------
+class TestNoAnswer(unittest.TestCase):
+    """A site that gives no answer is asked again, and never saved."""
+
+    def setUp(self) -> None:
+        """Six people, and no real waiting."""
+        self.items = [
+            ScanItem(
+                handle=PersonHandle(f"h{number}"),
+                gramps_id=PersonGrampsID(f"I{number}"),
+                surname="Smith",
+                given="John",
+                birth_year=1850,
+                death_year=None,
+                change=1,
+                query=RecordQuery(given="John", surnames=["Smith"], birth_year=1850),
+            )
+            for number in range(6)
+        ]
+        patcher = patch(
+            "gramps.gen.gwizard.gwizard_filemerge_recordscan.NO_ANSWER_PAUSE", 0.0
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _run(self, answers: list[bool]) -> tuple[RecordScanner, Any, list[str]]:
+        """
+        Scan everyone on a source that answers, or not, as listed (then
+        always answers); return the scanner, source and statuses reported.
+        """
+        source = FakeSource()
+        source.min_interval = 0.0
+        asked: list[bool] = []
+
+        def search(_query: RecordQuery) -> list[SourceMatch]:
+            """Answer as listed."""
+            asked.append(True)
+            if len(asked) <= len(answers) and not answers[len(asked) - 1]:
+                raise RecordSourceNoAnswer("too slow")
+            return []
+
+        source.search = search  # type: ignore[method-assign, assignment]
+        source.asked = asked  # type: ignore[attr-defined]
+        scanner = RecordScanner()
+        statuses: list[str] = []
+        scanner.run([source], self.items, lambda _i, s, _c: statuses.append(s.status))
+        return scanner, source, statuses
+
+    def test_asked_once_more(self) -> None:
+        """One missing answer is asked for again and nobody notices."""
+        scanner, source, statuses = self._run([False])
+        self.assertEqual(statuses, [STATUS_OK] * 6)
+        self.assertEqual(len(source.asked), 7)
+        self.assertEqual(scanner.stopped, {})
+
+    def test_still_no_answer_is_not_saved(self) -> None:
+        """The person is an error, is not saved, and the scan goes on."""
+        scanner, source, statuses = self._run([False, False])
+        self.assertEqual(statuses, [STATUS_ERROR] + [STATUS_OK] * 5)
+        self.assertIsNone(scanner.cached(source, self.items[0]))
+        self.assertIsNotNone(scanner.cached(source, self.items[1]))
+
+    def test_stopped_after_three_in_a_row(self) -> None:
+        """A site that answers nobody is not asked for everybody."""
+        scanner, source, statuses = self._run([False] * 99)
+        self.assertEqual(statuses, [STATUS_ERROR] * 2)
+        self.assertEqual(len(source.asked), 6)
+        self.assertEqual(scanner.stopped, {"fake": STOP_UNAVAILABLE})
+        self.assertEqual(scanner.deferred, {"fake": 4})
+
+    def test_an_answer_starts_the_count_again(self) -> None:
+        """Only people in a row count toward stopping."""
+        scanner, _source, statuses = self._run([False] * 4 + [True] + [False] * 4)
+        self.assertEqual(
+            statuses, [STATUS_ERROR] * 2 + [STATUS_OK] + [STATUS_ERROR] * 2 + ["ok"]
+        )
+        self.assertEqual(scanner.stopped, {})
+
+    def test_search_failure(self) -> None:
+        """Each kind of failure gives the error the scan handles."""
+        until = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(
+            seconds=90
+        )
+        paused = search_failure("Site", 429, until=until)
+        assert isinstance(paused, RecordSourceThrottled)
+        assert paused.retry_after is not None
+        self.assertAlmostEqual(paused.retry_after, 90, delta=5)
+        self.assertIsInstance(search_failure("Site", 429), RecordSourceThrottled)
+        self.assertIsInstance(search_failure("Site", 503), RecordSourceNoAnswer)
+        self.assertIsInstance(
+            search_failure("Site", err=TimeoutError("slow")), RecordSourceNoAnswer
+        )
+        self.assertIs(type(search_failure("Site", 400)), RuntimeError)
+        self.assertEqual(str(search_failure("Site", 400, message="bad")), "bad")
+        self.assertIs(search_failure("Site", err=paused), paused)
+
+    def test_is_no_answer_follows_causes(self) -> None:
+        """An error raised from a timeout counts as no answer."""
+        try:
+            try:
+                raise TimeoutError("slow")
+            except TimeoutError as err:
+                raise RuntimeError("search failed") from err
+        except RuntimeError as err:
+            self.assertTrue(is_no_answer(err))
+        self.assertFalse(is_no_answer(RuntimeError("bad key")))
+
+    def test_client_failure(self) -> None:
+        """A client's own failure is used, else the message given."""
+        failure = RecordSourceNoAnswer("slow")
+        self.assertIs(client_failure(Mock(last_failure=failure), "x"), failure)
+        self.assertEqual(str(client_failure(Mock(), "x")), "x")
 
 
 if __name__ == "__main__":

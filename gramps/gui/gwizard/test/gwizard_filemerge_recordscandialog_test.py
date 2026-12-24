@@ -403,7 +403,7 @@ class RecordScanDialogTest(unittest.TestCase):
         """A tree with three people."""
         self.db = make_database("sqlite")
         self.db.load(":memory:")
-        self.handles: dict[str, str] = {}
+        self.handles: dict[str, PersonHandle] = {}
         with DbTxn("people", self.db) as trans:
             for given, surname in (
                 ("Martin", "Weaver"),
@@ -685,6 +685,11 @@ class RecordScanDialogTest(unittest.TestCase):
 
         links = {self.handles["Weaver"]: "OLD-1"}
 
+        # ------------------------------------------------------------
+        #
+        # LinkingSource
+        #
+        # ------------------------------------------------------------
         class LinkingSource(FakeSource):
             """Links Weaver to a record merged into NEW-1."""
 

@@ -165,10 +165,7 @@ def _person(first: str, surnames: list[tuple[str, str]]) -> Person:
     """
     Build a person with one primary name from (surname, prefix) pairs.
 
-    :param first: The given name.
     :param surnames: Sequence of ``(surname, prefix)`` tuples.
-    :returns: The constructed person.
-    :rtype: Person
     """
     name = Name()
     name.first_name = first

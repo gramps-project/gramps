@@ -230,6 +230,26 @@ class DownloadTest(unittest.TestCase):
                 )
             self.assertEqual(sorted(os.listdir(folder)), ["one.png"])
 
+    def test_download_other_types_and_progress(self) -> None:
+        """
+        An image served without its type is taken when asked for, keeps the
+        address's extension, and reports its progress.
+        """
+        steps: list[tuple[int, int]] = []
+        with tempfile.TemporaryDirectory() as folder:
+            path = download(
+                "https://example.org/page_00001.jpg",
+                folder,
+                "one",
+                opener=lambda req, timeout: _Response(
+                    b"x" * 70000, "application/octet-stream"
+                ),
+                accepted=("application/octet-stream",),
+                progress=lambda done, total: steps.append((done, total)),
+            )
+            self.assertEqual(os.path.basename(path), "one.jpg")
+        self.assertEqual(steps, [(65536, 70000), (70000, 70000)])
+
 
 # ------------------------------------------------------------
 #

@@ -120,7 +120,6 @@ def show_copyable_error(title: str, message: str, parent: Any = None) -> None:
 
     :param title: Bold first line of the dialog.
     :param message: Details; selectable.
-    :param parent: Window the dialog belongs to.
     """
     dialog = Gtk.MessageDialog(
         transient_for=parent,
@@ -164,8 +163,6 @@ def ask_copyable_question(title: str, message: str, parent: Any = None) -> bool:
 
     :param title: Bold first line of the dialog.
     :param message: Details; selectable.
-    :param parent: Window the dialog belongs to.
-    :returns: True if the user chose Yes.
     """
     dialog = Gtk.MessageDialog(
         transient_for=parent,
@@ -310,9 +307,7 @@ def save_tree_as_csv(
     is reported in a dialog whose details can be copied.
 
     :param tree: The table to save.
-    :param title: Title of the save dialog.
     :param default_name: File name the dialog suggests.
-    :param parent: Window the dialogs belong to.
     :returns: A status line saying what was saved, or None if the user
         cancelled or the save failed.
     """
@@ -358,8 +353,6 @@ def results_csv_name(archive: str, db: Any, person_handle: Any) -> str:
 
     :param archive: Short archive name used as the prefix, such as
         "familysearch".
-    :param db: Active Gramps database, or None.
-    :param person_handle: Handle of the target person, or None.
     """
     parts = [archive]
     person = None
@@ -414,12 +407,12 @@ class _MainThreadOnly(logging.Filter):
             return True
         handler = self.handler
 
-        def show() -> bool:
+        def cb_show() -> bool:
             """Handle the record in the main thread."""
             handler.handle(record)
             return False  # run once
 
-        GLib.idle_add(show)
+        GLib.idle_add(cb_show)
         return False
 
 

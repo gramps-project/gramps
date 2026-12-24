@@ -30,8 +30,8 @@ gramps/gen/errors.py
 gramps/gen/git_revision.py
 gramps/gen/gwizard/__init__.py
 gramps/gen/gwizard/gwizard_filemerge_match.py
+gramps/gen/gwizard/gwizard_filemerge_events.py
 gramps/gen/gwizard/gwizard_filemerge_medianaming.py
-gramps/gen/gwizard/gwizard_filemerge_recordscan.py
 gramps/gen/gwizard/test/__init__.py
 gramps/gen/gwizard/test/data/make_sample_media.py
 gramps/gen/gwizard/test/gwizard_citation_reuse_test.py
@@ -41,6 +41,7 @@ gramps/gen/gwizard/test/gwizard_family_compare_test.py
 gramps/gen/gwizard/test/gwizard_filemerge_citationscan_test.py
 gramps/gen/gwizard/test/gwizard_filemerge_citeids_test.py
 gramps/gen/gwizard/test/gwizard_filemerge_citesearch_test.py
+gramps/gen/gwizard/test/gwizard_filemerge_events_test.py
 gramps/gen/gwizard/test/gwizard_filemerge_imagefetch_test.py
 gramps/gen/gwizard/test/gwizard_filemerge_match_test.py
 gramps/gen/gwizard/test/gwizard_filemerge_media_test.py
@@ -763,9 +764,12 @@ gramps/gui/gwizard/test/gwizard_data_loss_test.py
 gramps/gui/gwizard/test/gwizard_dialog_test.py
 gramps/gui/gwizard/test/gwizard_diff_order_test.py
 gramps/gui/gwizard/test/gwizard_filemerge_citationscan_images_test.py
+gramps/gui/gwizard/test/gwizard_filemerge_dialog_events_test.py
+gramps/gui/gwizard/test/gwizard_filemerge_imagepreview_test.py
 gramps/gui/gwizard/test/gwizard_filemerge_citationscandialog_test.py
 gramps/gui/gwizard/test/gwizard_filemerge_compare_test.py
 gramps/gui/gwizard/test/gwizard_filemerge_recordscandialog_test.py
+gramps/gui/gwizard/test/gwizard_filemerge_widgets_test.py
 gramps/gui/gwizard/test/gwizard_merge_choice_test.py
 gramps/gui/gwizard/test/gwizard_merge_fields_test.py
 gramps/gui/gwizard/test/gwizard_relative_pairing_test.py
@@ -773,6 +777,7 @@ gramps/gui/gwizard/test/gwizard_styling_test.py
 gramps/plugins/tool/check.glade
 gramps/plugins/tool/removespaces.glade
 gramps/plugins/tool/test/__init__.py
+gramps/plugins/tool/test/gwizard_filemerge_citescan_test.py
 gramps/plugins/tool/test/gwizard_filemerge_scan_test.py
 gramps/plugins/tool/test/gwizard_filemerge_toolutil_test.py
 gramps/plugins/tool/test/gwizardmerge_test.py

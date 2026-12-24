@@ -47,7 +47,6 @@ from typing import Any
 from gi.repository import Gdk
 from gi.repository import Gtk
 from gi.repository import GLib
-from gi.repository import Pango
 
 # -------------------------------------------------------------------------
 #
@@ -82,6 +81,11 @@ from gramps.gen.gwizard.gwizardgedcom import (
     format_link_summary,
     pair_extra_items,
 )
+from gramps.gen.gwizard.gwizard_filemerge_events import (
+    adds_nothing,
+    event_kind,
+    pair_events,
+)
 from gramps.gen.gwizard.gwizard_filemerge_media import media_handles_of, media_note
 from gramps.gen.gwizard.gwizard_base import (
     is_empty_event,
@@ -97,6 +101,10 @@ from gramps.gen.gwizard.gwizard_base import (
     SourceMatcher,
     compare_date_specificity,
     compare_place_specificity,
+)
+from gramps.gen.gwizard.gwizard_filemerge_recordscan import (
+    other_given_names,
+    split_given_names,
 )
 from gramps.gui.dialog import WarningDialog
 from gramps.gui.gwizard.gwizard_filemerge_launcher import truncate_display_name
@@ -205,7 +213,6 @@ def ensure_diff_styles_installed() -> bool:
 
     :returns: True when the ``diff-line`` style was successfully installed
         for the default screen, False when there is no screen.
-    :rtype: bool
     """
     global _DIFF_CSS_INSTALLED
     if _DIFF_CSS_INSTALLED:
@@ -244,8 +251,6 @@ def create_diff_cell(markup: str, differs: bool, xalign: float) -> Gtk.Label:
     :param differs: True when the two sides of the row differ.
     :param xalign: Horizontal alignment, 0.0 for the incoming side and
         1.0 for the current tree side.
-    :returns: The configured cell label.
-    :rtype: Gtk.Label
     """
     cell = Gtk.Label()
     cell.set_markup(markup)
@@ -268,8 +273,6 @@ def field_values_differ(left_val: Any, right_val: Any) -> bool:
 
     :param left_val: Value from the incoming GEDCOM (source) side.
     :param right_val: Value from the current family tree (target) side.
-    :returns: True if the two values are considered different.
-    :rtype: bool
     """
     left_str = "" if left_val is None else str(left_val)
     right_str = "" if right_val is None else str(right_val)
@@ -387,6 +390,34 @@ def sources_line(db: Any, obj: Any) -> str:
     return _("Sources: %s") % (citation_sources_summary(db, obj) or _("none"))
 
 
+def known_first_name(incoming: str, person: Person) -> str:
+    """
+    Return what the Family Tree already has an incoming first name as, for a
+    person whose own first name is another one: '"Peggy" (nickname)' when
+    "Peggy Ann" comes in for a Margaret nicknamed Peggy. Return "" when the
+    name is the person's own or is not in the tree.
+    """
+    words, _nicknames = split_given_names(incoming)
+    if not words:
+        return ""
+    wanted = words[0].casefold()
+    known = {name.casefold(): name for name in other_given_names(person)}
+    if wanted not in known:
+        return ""
+    alternates = person.get_alternate_names()
+    alternate_firsts = [split_given_names(n.get_first_name())[0] for n in alternates]
+    call_names = [
+        str(n.get_call_name() or "") for n in [person.get_primary_name()] + alternates
+    ]
+    if wanted in {first[0].casefold() for first in alternate_firsts if first}:
+        kind = _("alternate name")
+    elif wanted in {name.strip().casefold() for name in call_names}:
+        kind = _("call name")
+    else:
+        kind = _("nickname")
+    return _('"%(name)s" (%(kind)s)') % {"name": known[wanted], "kind": kind}
+
+
 def pair_relatives(
     source_items: list[Any], target_items: list[Any], resolve: Any
 ) -> list[tuple[Any, Any]]:
@@ -460,7 +491,6 @@ class GWizardAddNewDialog(Gtk.Dialog):
         """
         :param gwizard: A GedGWizard whose connect/load steps already ran.
         :param source_handle: Handle of the incoming person to add.
-        :param parent: Parent window (makes this a modal dialog).
         """
         Gtk.Dialog.__init__(self, transient_for=parent, modal=True)
         self.set_title(_("Add as New Person"))
@@ -580,7 +610,6 @@ class GWizardMergeDialog(Gtk.Dialog):
         :param source_handle: Handle of the person in the GEDCOM (source) DB.
         :param target_handle: Handle of the person in the target DB, or None
             to add the source person as a new one.
-        :param parent: Parent window (translates to a modal dialog).
         :param hidden_sections: Sections to leave out, by key (see
             MERGE_SECTIONS), for callers whose incoming person has no
             family, such as a record attached to an existing person.
@@ -704,7 +733,6 @@ class GWizardMergeDialog(Gtk.Dialog):
         def _strip_trailing_punct(word: str) -> tuple[str, str]:
             """Split an unescaped word into (word_part, trailing_punct).
 
-            :param word: Unescaped word text.
             :returns: Tuple of (cleaned_word, trailing_punctuation).
             """
             idx = len(word)
@@ -883,8 +911,16 @@ class GWizardMergeDialog(Gtk.Dialog):
             show_label: bool = True,
             left_obj: Any = None,
             right_obj: Any = None,
+            in_tree_as: Any = None,
+            right_note: str = "",
         ) -> None:
-            """Add a row comparing one field of the two people."""
+            """
+            Add a row comparing one field of the two people.
+
+            ``in_tree_as`` is the tree event that already holds all of the
+            incoming one: the row then says so and gets no arrow.
+            ``right_note`` is a remark shown under the tree's value.
+            """
             if hiding[0]:
                 return
             ls = "" if left_val is None else str(left_val)
@@ -907,6 +943,23 @@ class GWizardMergeDialog(Gtk.Dialog):
             if right_sources:
                 right_text += "\n<small><i>%s</i></small>" % GLib.markup_escape_text(
                     right_sources
+                )
+
+            if in_tree_as is not None:
+                key = None
+                note = "" if same else _("◀ already in tree")
+                tree_type = str(in_tree_as.get_type())
+                if left_obj is not None and str(left_obj.get_type()) != tree_type:
+                    # Held as another kind of event, such as "Alt. Birth".
+                    note = _("◀ already in tree as %s") % tree_type
+                if note:
+                    right_text += "\n<small><b>%s</b></small>" % (
+                        GLib.markup_escape_text(note)
+                    )
+
+            if right_note:
+                right_text += "\n<small><b>%s</b></small>" % (
+                    GLib.markup_escape_text(right_note)
                 )
 
             supports_alt = (
@@ -1043,11 +1096,14 @@ class GWizardMergeDialog(Gtk.Dialog):
         section(_("Individual Details"), "individual")
         left_name = left.get_primary_name()
         right_name = right.get_primary_name()
+        # "Peggy" for the tree's Margaret is no conflict when the tree lists it.
+        also_known = known_first_name(left_name.first_name, right)
         add_row(
             "given_name",
             _("Given Name"),
             left_name.first_name,
             right_name.first_name,
+            right_note=(_("◀ also in tree as %s") % also_known if also_known else ""),
         )
         left_surname = surname_text(left_name)
         right_surname = surname_text(right_name)
@@ -1087,25 +1143,52 @@ class GWizardMergeDialog(Gtk.Dialog):
             genders.get(left.get_gender(), _("Unknown")),
             genders.get(right.get_gender(), _("Unknown")),
         )
+
+        def known_event(s_event: Any, t_event: Any) -> Any:
+            """Return the tree event if the incoming one adds nothing to it."""
+            if s_event is None or t_event is None:
+                return None
+            return t_event if adds_nothing(td, t_event, sd, s_event) else None
+
+        def known_vital(s_event: Any, t_event: Any) -> Any:
+            """
+            Return the tree's birth or death that already holds all of the
+            incoming one: the primary one, else an alternate.
+            """
+            known = known_event(s_event, t_event)
+            if known is not None or s_event is None:
+                return known
+            for ref in right.get_event_ref_list():
+                other = safe_get_event(td, ref.ref)
+                if other is not None and event_kind(other) == event_kind(s_event):
+                    known = known or known_event(s_event, other)
+            return known
+
         l_b = self._event_for(sd, left, "birth")
         r_b = self._event_for(td, right, "birth")
+        s_birth = safe_get_event(sd, l_b[2]) if l_b[2] else None
+        t_birth = safe_get_event(td, r_b[2]) if r_b[2] else None
         add_row(
             "birth_event",
             _("Birth"),
             self._event_display_from(l_b),
             self._event_display_from(r_b),
-            left_obj=safe_get_event(sd, l_b[2]) if l_b[2] else None,
-            right_obj=safe_get_event(td, r_b[2]) if r_b[2] else None,
+            left_obj=s_birth,
+            right_obj=t_birth,
+            in_tree_as=known_vital(s_birth, t_birth),
         )
         l_d = self._event_for(sd, left, "death")
         r_d = self._event_for(td, right, "death")
+        s_death = safe_get_event(sd, l_d[2]) if l_d[2] else None
+        t_death = safe_get_event(td, r_d[2]) if r_d[2] else None
         add_row(
             "death_event",
             _("Death"),
             self._event_display_from(l_d),
             self._event_display_from(r_d),
-            left_obj=safe_get_event(sd, l_d[2]) if l_d[2] else None,
-            right_obj=safe_get_event(td, r_d[2]) if r_d[2] else None,
+            left_obj=s_death,
+            right_obj=t_death,
+            in_tree_as=known_vital(s_death, t_death),
         )
         add_row(
             "fsid",
@@ -1197,81 +1280,33 @@ class GWizardMergeDialog(Gtk.Dialog):
         source_groups = person_events_by_type(sd, left)
         target_groups = person_events_by_type(td, right)
 
-        def event_match_key(db: Any, handle: EventHandle) -> tuple[Any, ...]:
-            """Return the key used to pair up equal events."""
-            ev = safe_get_event(db, handle)
-            if not ev:
-                return (0, 0, 0, 0, 0, "", "", "")
-            date = ev.get_date_object()
-            place = ""
-            place_handle = ev.get_place_handle()
-            if place_handle:
-                place_obj = safe_get_place(db, place_handle)
-                if place_obj:
-                    place = place_obj.get_name().get_value() or ""
-            # Include actual date components in the identity key. Using only
-            # sort_value can pair a blank date with a year-only date, which is
-            # unsafe for repeated Residence events at the same place.
-            return (
-                date.get_year(),
-                date.get_month(),
-                date.get_day(),
-                date.get_modifier(),
-                " ".join(place.split()).casefold(),
-                " ".join((ev.get_description() or "").split()).casefold(),
+        # Pair on event data, not rendered text: the same event can be written
+        # differently on the two sides. The apply step pairs the same way.
+        for s_handle, t_handle in pair_events(
+            sd,
+            [handle for group in source_groups.values() for handle in group],
+            td,
+            [handle for group in target_groups.values() for handle in group],
+        ):
+            s_event = safe_get_event(sd, s_handle) if s_handle else None
+            t_event = safe_get_event(td, t_handle) if t_handle else None
+            shown = s_event or t_event
+            if shown is None:
+                continue
+            source_event_key: str | None = (
+                primary_source_fields.get(s_handle, "event:" + s_handle)
+                if s_handle
+                else None
             )
-
-        def event_sort_key(db: Any, handle: EventHandle) -> tuple[Any, ...]:
-            """Return the key used to order events."""
-            ev = safe_get_event(db, handle)
-            if not ev:
-                return (0, 0, "", "", "", 0)
-            date = ev.get_date_object()
-            # Older Gramps versions have no Date.get_sort_key.
-            sort_key = getattr(date, "get_sort_key", date.get_sort_value)
-            return (*event_match_key(db, handle), sort_key())
-
-        # Match and order on event data, not rendered text: date quality can
-        # change the display string without changing the underlying event.
-        for etype in sorted(set(source_groups.keys()) | set(target_groups.keys())):
-            source_by_key: dict[tuple[int, int, str, str, str], list[EventHandle]] = {}
-            target_by_key: dict[tuple[int, int, str, str, str], list[EventHandle]] = {}
-            for handle in source_groups.get(etype, []):
-                source_by_key.setdefault(event_match_key(sd, handle), []).append(handle)
-            for handle in target_groups.get(etype, []):
-                target_by_key.setdefault(event_match_key(td, handle), []).append(handle)
-
-            for event_key in sorted(set(source_by_key) | set(target_by_key)):
-                s_event_handles = sorted(
-                    source_by_key.get(event_key, []),
-                    key=lambda h: event_sort_key(sd, h),
-                )
-                t_event_handles = sorted(
-                    target_by_key.get(event_key, []),
-                    key=lambda h: event_sort_key(td, h),
-                )
-                for index in range(max(len(s_event_handles), len(t_event_handles))):
-                    s_handle = (
-                        s_event_handles[index] if index < len(s_event_handles) else None
-                    )
-                    t_handle = (
-                        t_event_handles[index] if index < len(t_event_handles) else None
-                    )
-                    s_event = safe_get_event(sd, s_handle) if s_handle else None
-                    t_event = safe_get_event(td, t_handle) if t_handle else None
-                    source_event_key: str | None = (
-                        primary_source_fields.get(s_handle, "event:" + s_handle)
-                        if s_handle
-                        else None
-                    )
-                    add_row(
-                        source_event_key,
-                        etype,
-                        self._event_line_from(sd, s_event) if s_event else "",
-                        self._event_line_from(td, t_event) if t_event else "",
-                        left_obj=s_event,
-                        right_obj=t_event,
-                    )
+            add_row(
+                source_event_key,
+                str(shown.get_type()),
+                self._event_line_from(sd, s_event) if s_event else "",
+                self._event_line_from(td, t_event) if t_event else "",
+                left_obj=s_event,
+                right_obj=t_event,
+                in_tree_as=known_event(s_event, t_event),
+            )
 
         # ---------- Other Details ----------
         # Alternate names, attributes, addresses and notes are added to the

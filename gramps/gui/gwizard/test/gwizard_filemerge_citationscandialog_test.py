@@ -383,6 +383,29 @@ class CitationScanDialogTest(unittest.TestCase):
         people, skipped = dialog.scan_plan([self.source])
         self.assertEqual(len(people), 2)
 
+    def test_no_surname_is_skipped(self) -> None:
+        """
+        A person without a surname is skipped, takes none of the "new people
+        per scan", and the tooltip says why, not that they were searched.
+        """
+        smith = self.db.get_person_from_handle(self.people["Smith"])
+        smith.get_primary_name().get_surname_list()[0].set_surname("")
+        with DbTxn("no surname", self.db) as trans:
+            self.db.commit_person(smith, trans)
+        dialog = self._dialog()
+        dialog.work_spin.set_value(0)
+        dialog.cache_check.set_active(False)
+        dialog.max_people_spin.set_value(1)
+        people, skipped = dialog.scan_plan([self.source])
+        self.assertEqual([p.surname for p in people], ["", "Jones"])
+        self.assertEqual(skipped, 1)
+        dialog.run_scan([self.source], people, False, FakeMeter)
+        self.assertEqual(self.source.searched, ["Jones"])
+        self.assertEqual(self._cell(dialog, "Smith"), "skip")
+        tip = dialog.tooltip_text(self.cites["Smith"], dialog.columns[0])
+        self.assertIn("no surname", tip)
+        self.assertNotIn("Person searched", tip)
+
     def test_results_shared_through_cache(self) -> None:
         """A second window shows results saved by the first."""
         first = self._dialog()

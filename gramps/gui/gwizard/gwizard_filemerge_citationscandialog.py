@@ -64,7 +64,7 @@ from typing import Any, Callable
 
 # -------------------------------------------------------------------------
 #
-# GTK modules
+# GTK/Gnome modules
 #
 # -------------------------------------------------------------------------
 from gi.repository import Gdk
@@ -92,6 +92,7 @@ from gramps.gen.gwizard.gwizard_filemerge_recordscan import (
     build_scan_items,
     default_cache_path,
     discover_sources,
+    has_surname,
     missing_summary,
 )
 from gramps.gui.gwizard.gwizard_filemerge_widgets import (
@@ -384,7 +385,10 @@ def help_lines() -> list[str]:
             "include it."
         ),
         _("  cited  the citation already names one of this archive's records."),
-        _("  skip  not searched: the person has no surname."),
+        _(
+            "  skip  not searched: the person has no surname, or only a "
+            "placeholder such as Unknown or ?."
+        ),
         _("  no person  the citation is not attached to a person."),
         _(
             "  error  the search failed (not signed in, site not answering). "
@@ -1298,12 +1302,19 @@ class CitationScanDialog(Gtk.Dialog):
         return query
 
     def _load_found(self, item: CitationItem) -> None:
-        """Read a citation's saved searches and fetches, per source."""
+        """
+        Read a citation's saved searches and fetches, per source. Searches
+        saved for a person with no surname are not used.
+        """
+        person = self.people.get(item.person_handle)
+        skip = person is not None and not has_surname(person.query)
         for group in self.columns:
             sid = group.source.source_id
             kept = self.citation_cache.results_for(
                 sid, item.handle, item.record_keys.get(sid, [])
             )
+            if skip:
+                kept = [result for result in kept if result.kind == KIND_FETCH]
             if kept:
                 self.found[(sid, item.handle)] = kept
             else:
@@ -1705,8 +1716,13 @@ class CitationScanDialog(Gtk.Dialog):
             sid = source.source_id
 
             def is_cached(handle: PersonHandle, source: RecordSource = source) -> bool:
-                """Whether the person's saved result can be used."""
+                """
+                Whether the person needs no search: a saved result can be
+                used, or they have no surname and are skipped.
+                """
                 person = self.people.get(handle)
+                if person is not None and not has_surname(person.query):
+                    return True
                 return (
                     use_cache
                     and person is not None
@@ -2357,12 +2373,12 @@ class CitationScanDialog(Gtk.Dialog):
             lines.append(_("Not attached to a person, so nothing can be searched."))
         elif scan is None:
             lines.append(_("%s has not been searched for this person yet.") % title)
+        elif scan.status == STATUS_SKIPPED:
+            lines.append(skip_text(self.people.get(item.person_handle), title))
         elif scan.scanned_at:
             lines.append(_("Person searched %s.") % result_age_text(scan.scanned_at))
         elif scan.status == STATUS_ERROR:
             lines.append(_("The search failed: %s") % scan.error)
-        elif scan.status == STATUS_SKIPPED:
-            lines.append(skip_text(self.people.get(item.person_handle), title))
         else:
             judged = [m for m in self.judged.get((sid, item.handle), []) if not m.cited]
             if not judged:

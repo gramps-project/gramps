@@ -62,11 +62,14 @@ gramps/gui/gwizard/gwizard_filemerge_recordscandialog.py.
 from __future__ import annotations
 import abc
 import dataclasses
+import datetime
 import json
 import logging
 import os
+import re
 import threading
 import time
+import zlib
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable
 
@@ -75,9 +78,16 @@ from typing import Any, Callable, Iterable
 # Gramps modules
 #
 # -------------------------------------------------------------------------
+from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.const import USER_DATA
 from gramps.gen.lib import NameType, Person
-from gramps.gen.types import PersonGrampsID, PersonHandle
+from gramps.gen.types import (
+    AnyHandle,
+    CitationHandle,
+    EventHandle,
+    PersonGrampsID,
+    PersonHandle,
+)
 from gramps.gen.gwizard.gwizard_base import (
     ALL_TIERS,
     RECORD_TIERS,
@@ -89,6 +99,7 @@ from gramps.gen.gwizard.gwizard_base import (
     surname_text,
 )
 
+_ = glocale.translation.sgettext
 LOG = logging.getLogger(__name__)
 
 # The GENERAL plugin category record sources register under.
@@ -130,6 +141,14 @@ STOP_UNAVAILABLE = "unavailable"  # the site is down (e.g. for maintenance)
 THROTTLE_FIRST_WAIT = 60.0
 THROTTLE_MAX_BACKOFF = 15 * 60.0
 THROTTLE_MAX_WAIT = 60 * 60.0
+
+# A site that does not answer (RecordSourceNoAnswer) is asked once more after
+# this many seconds; after no answer for this many people in a row it is not
+# asked again in the scan, so that it does not hold up the other sites.
+NO_ANSWER_PAUSE = 5.0
+MAX_UNANSWERED = 3
+# HTTP answers of a server that is overloaded or down for the moment.
+BUSY_STATUSES = (500, 502, 503, 504)
 
 _CACHE_VERSION = 1
 
@@ -236,6 +255,109 @@ class RecordSourceUnavailable(RecordSourceSignedOut):
 
 # ------------------------------------------------------------
 #
+# RecordSourceNoAnswer
+#
+# ------------------------------------------------------------
+class RecordSourceNoAnswer(RuntimeError):
+    """
+    Raised by a source's ``search`` or ``lookup`` when the site gave no
+    answer this time: it was too slow, could not be reached or was
+    overloaded. The scan asks once more, then shows the person as an error;
+    nothing is cached, so the next scan searches them again. A site that
+    does not answer for MAX_UNANSWERED people in a row is stopped for the
+    rest of the scan, like RecordSourceUnavailable.
+
+    A source must raise this (or another error) when any one of its queries
+    for a person fails, rather than go on to the next: a person is only
+    "nothing found" when every query was answered.
+    """
+
+
+def is_no_answer(err: BaseException | None) -> bool:
+    """
+    Return whether an error means that the site gave no answer: a
+    RecordSourceNoAnswer, or an error that is or was raised from a timeout
+    or a failed connection.
+    """
+    kinds: tuple[type[BaseException], ...] = (
+        RecordSourceNoAnswer,
+        TimeoutError,
+        ConnectionError,
+    )
+    try:
+        import requests
+
+        kinds += (requests.Timeout, requests.ConnectionError)
+    except ImportError:
+        pass
+    seen: set[int] = set()
+    while err is not None and id(err) not in seen:
+        if isinstance(err, kinds):
+            return True
+        seen.add(id(err))
+        err = err.__cause__ or err.__context__
+    return False
+
+
+def search_failure(
+    title: str,
+    status: int = 0,
+    err: BaseException | None = None,
+    until: datetime.datetime | None = None,
+    message: str = "",
+) -> RuntimeError:
+    """
+    Return the error to raise for a request a site did not answer properly,
+    so that every archive's failures are handled alike.
+
+    :param title: The site's name.
+    :param status: The HTTP status it answered with, if it answered; 429
+        also when the site asked for a pause that is still on.
+    :param until: When the pause the site asked for ends, if known.
+    :param message: Text for a failure that is not one of the known kinds.
+    """
+    if isinstance(
+        err, (RecordSourceThrottled, RecordSourceSignedOut, RecordSourceNoAnswer)
+    ):
+        return err
+    if status == 429:
+        wait = None
+        if isinstance(until, datetime.datetime):
+            now = datetime.datetime.now(until.tzinfo)
+            wait = max(1.0, (until - now).total_seconds())
+        return RecordSourceThrottled(
+            _("%s said too many requests.") % title, retry_after=wait
+        )
+    if status in BUSY_STATUSES:
+        return RecordSourceNoAnswer(
+            _("%(site)s is busy or down (HTTP %(status)d).")
+            % {"site": title, "status": status}
+        )
+    if err is not None and is_no_answer(err):
+        return RecordSourceNoAnswer(_("%s did not answer.") % title)
+    if message:
+        return RuntimeError(message)
+    if status:
+        return RuntimeError(
+            _("%(site)s refused the search (HTTP %(status)d).")
+            % {"site": title, "status": status}
+        )
+    return RuntimeError(
+        _("The %(site)s search failed: %(error)s") % {"site": title, "error": err}
+    )
+
+
+def client_failure(client: Any, message: str) -> RuntimeError:
+    """
+    Return why a site client's latest search failed: its ``last_failure``
+    (see search_failure), or a plain error with ``message``.
+    """
+    failure = getattr(client, "last_failure", None)
+    return failure if isinstance(failure, RuntimeError) else RuntimeError(message)
+
+
+# ------------------------------------------------------------
+#
 # RecordSourceNoAccess
 #
 # ------------------------------------------------------------
@@ -290,6 +412,9 @@ class RecordSource(abc.ABC):
     # earlier versions wrong; those are then searched again, while other
     # sources keep theirs.
     results_version: int = 0
+    # Set True by a source whose searches use RecordQuery.other_givens, so a
+    # person's results saved before those names were known are not used.
+    searches_other_names: bool = False
 
     def available(self) -> tuple[bool, str]:
         """Return (whether the source can be used now, why not)."""
@@ -541,16 +666,54 @@ def estimated_birth_year(db: Any, person: Person) -> int | None:
     return None
 
 
+# What people type for a surname they do not know, as is_surname compares it:
+# lower case, with punctuation and brackets read as spaces. "na" is left out,
+# as Na is a real surname ("n/a" is "n a" here).
+PLACEHOLDER_SURNAMES = {
+    "last name unknown",
+    "lnu",
+    "maiden name unknown",
+    "missing surname",
+    "mnu",
+    "n a",
+    "n n",
+    "nn",
+    "no last name",
+    "no surname",
+    "none",
+    "not known",
+    "surname unknown",
+    "unidentified",
+    "unk",
+    "unkn",
+    "unknown",
+    "unknown last name",
+    "unknown maiden name",
+    "unknown surname",
+    "unnamed",
+}
+
+
+def is_surname(text: str) -> bool:
+    """
+    Return whether text is a real surname: not blank, not only punctuation
+    ("?", "___", "[--?--]") and not a placeholder such as "Unknown".
+    """
+    words = re.findall(r"[^\W_]+", str(text or "").casefold())
+    return bool(words) and " ".join(words) not in PLACEHOLDER_SURNAMES
+
+
 def married_surnames(db: Any, person: Person) -> list[str]:
     """
     Return the person's married surnames: those of Married Name alternate
-    names and, for a woman, the surname of each husband.
+    names and, for a woman, the surname of each husband. Placeholders such
+    as "Unknown" are left out.
     """
     found: list[str] = []
     for alt_name in person.get_alternate_names():
         if int(alt_name.get_type()) == NameType.MARRIED:
             married = surname_text(alt_name).strip()
-            if married and married not in found:
+            if is_surname(married) and married not in found:
                 found.append(married)
     if person.get_gender() != Person.FEMALE:
         return found
@@ -565,7 +728,7 @@ def married_surnames(db: Any, person: Person) -> list[str]:
         husband = db.get_person_from_handle(husband_handle)
         if husband:
             married = surname_text(husband.get_primary_name()).strip()
-            if married and married not in found:
+            if is_surname(married) and married not in found:
                 found.append(married)
     return found
 
@@ -659,16 +822,77 @@ def _parent_given_names(db: Any, person: Person) -> tuple[str, str]:
     return names[0], names[1]
 
 
+# A nickname written inside the given name: John "Jack", Mary (Polly) or
+# John 'Jack'. An apostrophe inside or ending a name (D'Arcy, Gio') is not one.
+_EMBEDDED_NICKNAME = re.compile(
+    r"""["\u201c]([^"\u201c\u201d]*)["\u201d]|\(([^)]*)\)|(?<!\S)'([^']+)'(?!\S)"""
+)
+# Given names that stand for "not known", so are never searched.
+PLACEHOLDER_GIVENS = {"baby", "child", "infant", "n/a", "none", "stillborn"}
+
+
+def split_given_names(given: str) -> tuple[list[str], list[str]]:
+    """
+    Return (the given names, the nicknames written among them): 'John Q.
+    "Jack"' gives (["John", "Q."], ["Jack"]). A name that is nothing but a
+    nickname is kept as the given name.
+    """
+    text = str(given or "")
+    nicknames = [
+        next((part for part in match.groups() if part), "").strip()
+        for match in _EMBEDDED_NICKNAME.finditer(text)
+    ]
+    words = _EMBEDDED_NICKNAME.sub(" ", text).split()
+    if not words:
+        return " ".join(nicknames).split(), []
+    return words, [name for name in nicknames if name]
+
+
+def other_given_names(person: Person) -> list[str]:
+    """
+    Return the other first names a person went by, likeliest on a record
+    first: the first name of each alternate name, the nicknames (their field
+    may list several) and the nicknames written in a given name, then the
+    call name. The person's own first name, initials and placeholders such
+    as "Unknown" are left out.
+    """
+    primary = person.get_primary_name()
+    own, embedded = split_given_names(primary.get_first_name())
+    alternates: list[str] = []
+    nicknames = re.split(r"[,;/]", str(primary.get_nick_name() or "")) + embedded
+    call_names = [str(primary.get_call_name() or "")]
+    for name in person.get_alternate_names():
+        words, embedded = split_given_names(name.get_first_name())
+        alternates.extend(words[:1])
+        nicknames += re.split(r"[,;/]", str(name.get_nick_name() or "")) + embedded
+        call_names.append(str(name.get_call_name() or ""))
+    seen = {own[0].casefold()} if own else set()
+    found: list[str] = []
+    for text in alternates + nicknames + call_names:
+        cleaned = " ".join(re.sub(r"[\"\u201c\u201d()?]", " ", text).split()).strip(
+            " .,'"
+        )
+        key = cleaned.casefold()
+        if len(cleaned) < 2 or key in seen or not is_surname(cleaned):
+            continue
+        if key in PLACEHOLDER_GIVENS:
+            continue
+        seen.add(key)
+        found.append(cleaned)
+    return found
+
+
 def query_for_person(db: Any, person: Person) -> RecordQuery:
     """
     Return the details a person is matched on: the first given name, the
-    other given names as middle names, the birth surname followed by any
+    other given names as middle names, the other first names the person went
+    by (see other_given_names), the birth surname followed by any
     married surnames, the birth and death years, the gender, the parents'
     given names (main family), the spouses' names, and the places and event
     types (as tags) from the person's events.
     """
     name = person.get_primary_name()
-    given_names = str(name.get_first_name() or "").split()
+    given_names, _nicknames = split_given_names(name.get_first_name())
     surnames: list[str] = []
     birth_surname = surname_text(name).strip()
     if birth_surname:
@@ -695,6 +919,8 @@ def query_for_person(db: Any, person: Person) -> RecordQuery:
         spouses=spouse_names(db, person),
         places=places,
         tags=tags,
+        surname_missing=not is_surname(birth_surname),
+        other_givens=other_given_names(person),
     )
 
 
@@ -707,8 +933,8 @@ def missing_references(db: Any, person: Person) -> list[str]:
     once.
     """
     missing: list[str] = []
-    citation_handles: list[str] = list(person.get_citation_list())
-    event_handles: list[str] = [ref.ref for ref in person.get_event_ref_list()]
+    citation_handles: list[CitationHandle] = list(person.get_citation_list())
+    event_handles: list[EventHandle] = [ref.ref for ref in person.get_event_ref_list()]
     for family_handle in dict.fromkeys(person.get_family_handle_list()):
         if not db.has_family_handle(family_handle):
             missing.append(str(family_handle))
@@ -750,7 +976,7 @@ def missing_summary(items: Iterable[Any]) -> tuple[int, int]:
     they refer to.
     """
     people = 0
-    handles: set[str] = set()
+    handles: set[AnyHandle] = set()
     for item in items:
         if item.missing:
             people += 1
@@ -851,6 +1077,9 @@ class PersonScan:
     # Set when the site is down (RecordSourceUnavailable; signed_out is set
     # too). Not saved.
     unavailable: bool = False
+    # Set when the site gave no answer (see RecordSourceNoAnswer). Not saved:
+    # such a scan is never cached.
+    no_answer: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serializable form for the cache."""
@@ -927,11 +1156,15 @@ def _wants_search(source: RecordSource, query: RecordQuery) -> bool:
 
 def has_surname(query: RecordQuery) -> bool:
     """
-    Return whether the person has a surname. People without one are
+    Return whether the person has a surname of their own, other than a
+    placeholder such as "Unknown" (see is_surname). People without one are
     skipped by every record source: a given name alone finds too many
-    strangers to be worth a request.
+    strangers to be worth a request, and so does a wife's given name with
+    only her husband's surname.
     """
-    return any(str(surname).strip() for surname in query.surnames)
+    if query.surname_missing:
+        return False
+    return any(is_surname(surname) for surname in query.surnames)
 
 
 def skipped_scan(source_id: str, item: ScanItem) -> PersonScan:
@@ -1054,6 +1287,7 @@ def scan_item(source: RecordSource, item: ScanItem) -> PersonScan:
             item.change,
             error=str(err),
             scanned_at=now,
+            no_answer=is_no_answer(err),
         )
     return PersonScan(
         source.source_id,
@@ -1063,6 +1297,17 @@ def scan_item(source: RecordSource, item: ScanItem) -> PersonScan:
         list(matches),
         scanned_at=now,
     )
+
+
+def pause_before_retry(cancel: threading.Event | None) -> bool:
+    """
+    Wait NO_ANSWER_PAUSE seconds before asking a site that gave no answer
+    once more. Return False when the scan was cancelled meanwhile.
+    """
+    if cancel is None:
+        time.sleep(NO_ANSWER_PAUSE)
+        return True
+    return not cancel.wait(NO_ANSWER_PAUSE)
 
 
 def split_cited(
@@ -1187,6 +1432,18 @@ def matches_for_tier(
 # ScanCache
 #
 # ------------------------------------------------------------
+def saved_results_version(source: RecordSource, query: RecordQuery) -> int:
+    """
+    Return the version a person's results are saved under: the source's
+    ``results_version``, changed for a person with other first names when the
+    source searches them, so results saved without those names are not used.
+    """
+    version = int(getattr(source, "results_version", 0))
+    if query.other_givens and getattr(source, "searches_other_names", False):
+        version += 1 + zlib.crc32("|".join(query.other_givens).encode("utf-8"))
+    return version
+
+
 def default_cache_path(db: Any) -> str:
     """Return the cache file for a Family Tree, in the Gramps user folder."""
     try:
@@ -1318,6 +1575,10 @@ class RecordScanner:
 
     A site that wants the user to sign in again (RecordSourceSignedOut) is
     stopped at once (STOP_SIGNED_OUT), as waiting would not help.
+
+    A site that gives no answer (RecordSourceNoAnswer) is asked once more
+    for the same person; after no answer for MAX_UNANSWERED people in a row
+    it is stopped (STOP_UNAVAILABLE). ``unanswered[source_id]`` counts them.
     """
 
     def __init__(
@@ -1333,6 +1594,7 @@ class RecordScanner:
         self.stopped: dict[str, str] = {}
         self.retry_after: dict[str, float | None] = {}
         self.waits: dict[str, int] = {}
+        self.unanswered: dict[str, int] = {}
 
     def _wait_out(
         self,
@@ -1398,7 +1660,7 @@ class RecordScanner:
             return skipped_scan(source.source_id, item)
         with self._lock:
             return self.cache.get(
-                source.source_id, item, int(getattr(source, "results_version", 0))
+                source.source_id, item, saved_results_version(source, item.query)
             )
 
     def run(
@@ -1428,6 +1690,7 @@ class RecordScanner:
         self.stopped = {}
         self.retry_after = {}
         self.waits = {}
+        self.unanswered = {}
         done = 0
         for item in items:
             if cancel is not None and cancel.is_set():
@@ -1452,9 +1715,19 @@ class RecordScanner:
                             break
                     scan = scan_item(source, item)
                     refusals = 0
-                    while scan.throttled and self.wait_when_throttled:
-                        refusals += 1
-                        if not self._wait_out(source, scan, refusals, cancel, on_wait):
+                    asked_again = False
+                    while True:
+                        if scan.throttled and self.wait_when_throttled:
+                            refusals += 1
+                            if not self._wait_out(
+                                source, scan, refusals, cancel, on_wait
+                            ):
+                                break
+                        elif scan.no_answer and not asked_again:
+                            asked_again = True
+                            if not pause_before_retry(cancel):
+                                break
+                        else:
                             break
                         limiters[sid].wait(cancel)
                         if cancel is not None and cancel.is_set():
@@ -1476,10 +1749,18 @@ class RecordScanner:
                         )
                         self.deferred[sid] = self.deferred.get(sid, 0) + 1
                         continue
+                    if scan.no_answer:
+                        self.unanswered[sid] = self.unanswered.get(sid, 0) + 1
+                        if self.unanswered[sid] >= MAX_UNANSWERED:
+                            self.stopped[sid] = STOP_UNAVAILABLE
+                            self.deferred[sid] = self.deferred.get(sid, 0) + 1
+                            continue
+                    elif scan.status in REQUEST_STATUSES:
+                        self.unanswered[sid] = 0
                     if scan.status in REQUEST_STATUSES:
                         self.searched[sid] += 1
                     with self._lock:
-                        self.cache.put(scan, int(getattr(source, "results_version", 0)))
+                        self.cache.put(scan, saved_results_version(source, item.query))
                 on_result(item, scan, from_cache)
             done += 1
         return done

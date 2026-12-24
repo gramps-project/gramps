@@ -58,6 +58,7 @@ from gramps.gen.gwizard.gwizard_filemerge_citeids import (
     GAP_NONE,
     GAP_THIN,
     ID_ANCESTRY,
+    ID_BILLIONGRAVES,
     ID_DPLA,
     ID_EUROPEANA,
     ID_FINDAGRAVE,
@@ -74,6 +75,7 @@ from gramps.gen.gwizard.gwizard_filemerge_citeids import (
     ROUTE_NO,
     ROUTE_YES,
     TYPE_BOOK,
+    TYPE_CEMETERY,
     TYPE_CENSUS,
     TYPE_LAND,
     TYPE_MILITARY,
@@ -164,7 +166,7 @@ class ExtractIdsTest(unittest.TestCase):
         self.assertEqual(found[0].kind, ID_LOC_PAGE)
 
     def test_other_sites(self) -> None:
-        """IA, DPLA, Europeana, WikiTree, Geni, Find a Grave, Ancestry."""
+        """IA, DPLA, Europeana, WikiTree, Geni, Find a Grave, BillionGraves, Ancestry."""
         kinds = _kinds(
             "https://archive.org/details/historyofsmithfa00smit "
             "https://dp.la/item/0123456789abcdef0123456789abcdef "
@@ -172,6 +174,7 @@ class ExtractIdsTest(unittest.TestCase):
             "https://www.wikitree.com/wiki/Smith-1234 "
             "https://www.geni.com/people/John-Smith/6000000012345678 "
             "https://www.findagrave.com/memorial/12345678/john-smith "
+            "https://billiongraves.com/grave/John-Smith/87654321 "
             "https://search.ancestry.com/cgi-bin/sse.dll?dbid=2442&h=12345"
         )
         self.assertEqual(kinds[ID_IA], "historyofsmithfa00smit")
@@ -180,7 +183,29 @@ class ExtractIdsTest(unittest.TestCase):
         self.assertEqual(kinds[ID_WIKITREE], "Smith-1234")
         self.assertEqual(kinds[ID_GENI], "6000000012345678")
         self.assertEqual(kinds[ID_FINDAGRAVE], "12345678")
+        self.assertEqual(kinds[ID_BILLIONGRAVES], "87654321")
         self.assertEqual(kinds[ID_ANCESTRY], "2442:12345")
+
+    def test_cemetery_sources_and_routing(self) -> None:
+        """Find a Grave and BillionGraves route to FamilySearch and cemetery type."""
+        bg_urls = (
+            "https://billiongraves.com/grave/Jane-Doe/11223344",
+            "https://billiongraves.com/record/556677",
+            "https://billiongraves.com/cemetery-record/9988",
+            "BillionGraves record # 445566",
+        )
+        for text in bg_urls:
+            found = extract_ids(text)
+            self.assertEqual(len(found), 1)
+            self.assertEqual(found[0].kind, ID_BILLIONGRAVES)
+            self.assertEqual(found[0].source_id, "familysearch")
+            self.assertEqual(record_type(text, found), TYPE_CEMETERY)
+
+        fg_found = extract_ids("https://www.findagrave.com/memorial/12345678")
+        self.assertEqual(fg_found[0].source_id, "familysearch")
+        self.assertEqual(record_type("", fg_found), TYPE_CEMETERY)
+        self.assertEqual(route(TYPE_CEMETERY, "familysearch", fg_found), ROUTE_YES)
+        self.assertEqual(route(TYPE_CEMETERY, "familysearch", found), ROUTE_YES)
 
     def test_ancestry_apid(self) -> None:
         """A GEDCOM _APID gives collection and record."""

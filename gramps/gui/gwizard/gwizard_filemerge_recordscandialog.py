@@ -42,7 +42,7 @@ from typing import Any, Callable
 
 # -------------------------------------------------------------------------
 #
-# GTK modules
+# GTK/Gnome modules
 #
 # -------------------------------------------------------------------------
 from gi.repository import Gdk
@@ -268,9 +268,9 @@ def help_text() -> str:
                 "have a score."
             ),
             _(
-                "  skip  not searched at all: the person has no surname, or "
-                "the source has nothing to search with for this person. No "
-                "request was sent."
+                "  skip  not searched at all: the person has no surname (or "
+                "only a placeholder such as Unknown or ?), or the source has "
+                "nothing to search with for this person. No request was sent."
             ),
             _(
                 "  cited  every record found is already cited by the person, or "
@@ -309,7 +309,10 @@ def help_text() -> str:
 def skip_text(item: Any, title: str) -> str:
     """Return the tooltip of a skipped person: why they were not searched."""
     if item is not None and not has_surname(item.query):
-        return _("Skipped: this person has no surname in the tree.")
+        return _(
+            "Skipped: this person has no surname in the tree, or only a "
+            "placeholder such as Unknown."
+        )
     return _("Skipped: %s has nothing to search with for this person.") % title
 
 
@@ -462,8 +465,9 @@ def deferred_text(scanner: RecordScanner, sources: list[RecordSource]) -> str:
             notes.append(
                 _(
                     "%(source)s: stopped with %(left)d left, as the site is "
-                    "down (it answered with a maintenance page). Nothing was "
-                    "saved for them; scan again when %(source)s is back."
+                    "down (it sent a maintenance page, or did not answer). "
+                    "Nothing was saved for them; scan again when %(source)s "
+                    "is back."
                 )
                 % {"source": source.title, "left": left}
             )

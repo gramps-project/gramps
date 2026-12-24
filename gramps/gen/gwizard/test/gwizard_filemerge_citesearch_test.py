@@ -122,10 +122,10 @@ def _match(key: str, label: str, given: str = "John", data: Any = None) -> Sourc
     )
 
 
-def _item(handle: str = "c1", work: int = 50, **kwargs: Any) -> CitationItem:
-    """Return a citation item about John Smith."""
+def _item(citation: str = "c1", work: int = 50, **kwargs: Any) -> CitationItem:
+    """Return an item about John Smith for the citation with this handle."""
     item = CitationItem(
-        CitationHandle(handle), CitationGrampsID(handle.upper()), **kwargs
+        CitationHandle(citation), CitationGrampsID(citation.upper()), **kwargs
     )
     item.people = [(PersonHandle("p1"), "Smith, John")]
     from gramps.gen.gwizard.gwizard_filemerge_citationscan import Issue
@@ -482,6 +482,11 @@ class RoutingTest(unittest.TestCase):
     def test_routed_people(self) -> None:
         """A newspaper citation is not searched on WikiTree."""
 
+        # ------------------------------------------------------------
+        #
+        # _Wiki
+        #
+        # ------------------------------------------------------------
         class _Wiki(GenericCitationSource):
             """A generic WikiTree adapter."""
 
@@ -581,6 +586,46 @@ class CacheAndScannerTest(unittest.TestCase):
         self.assertEqual(adapter.fetches, 1)
         self.assertEqual(adapter.searches, 3)
 
+    def test_no_surname_is_not_searched(self) -> None:
+        """
+        A citation whose person has no surname is not searched for, others
+        without one are left out of the search, and a record the citation
+        names is still fetched.
+        """
+        smith = RecordQuery(given="John", surnames=["Smith"])
+        bare = RecordQuery(given="Mary")
+        wife = RecordQuery(given="Mary", surnames=["Smith"], surname_missing=True)
+        people = {
+            "c1": [bare, smith],
+            "c2": [wife],
+            "c3": [smith, wife, bare],
+            "c4": [],
+        }
+        items = [_item(handle) for handle in people]
+        items[0].record_keys = {"test": ["K1"]}
+
+        def queries(item: CitationItem) -> CitationQuery:
+            """The query with each citation's people."""
+            return CitationQuery(item.handle, people=people[item.handle])
+
+        jobs, skipped = plan_citation_jobs(
+            items,
+            [_Source()],
+            {"test": _Adapter()},
+            queries,
+            CitationCache(None),
+            min_work=0,
+            max_new=0,
+        )
+        self.assertEqual(skipped, 0)
+        self.assertEqual(
+            [(j.kind, j.handle) for j in jobs],
+            [(KIND_FETCH, "c1"), (KIND_SEARCH, "c3"), (KIND_SEARCH, "c4")],
+        )
+        assert jobs[1].query is not None
+        self.assertEqual(jobs[1].query.people, [smith])
+        self.assertEqual(len(people["c3"]), 3)
+
     def test_signed_out_stops_source(self) -> None:
         """A refused sign-in stops the source after one request; nothing cached."""
         source = _Source()
@@ -619,6 +664,11 @@ class CacheAndScannerTest(unittest.TestCase):
             RecordSourceUnavailable,
         )
 
+        # ------------------------------------------------------------
+        #
+        # _Down
+        #
+        # ------------------------------------------------------------
         class _Down(_Adapter):
             """An adapter whose site is down."""
 
@@ -643,6 +693,46 @@ class CacheAndScannerTest(unittest.TestCase):
         self.assertEqual(adapter.searches, 1)
         self.assertEqual(scanner.stopped, {"test": STOP_UNAVAILABLE})
         self.assertEqual(scanner.deferred, {"test": 2})
+
+    def test_no_answer_stops_source(self) -> None:
+        """No answer is asked for again; three in a row stop the source."""
+        from gramps.gen.gwizard import gwizard_filemerge_recordscan as recordscan
+
+        # ------------------------------------------------------------
+        #
+        # _Silent
+        #
+        # ------------------------------------------------------------
+        class _Silent(_Adapter):
+            """An adapter whose site never answers."""
+
+            def search_citation(self, source: RecordSource, query: Any) -> Any:
+                """Time out."""
+                self.searches += 1
+                raise recordscan.RecordSourceNoAnswer("too slow")
+
+        source = _Source()
+        source.min_interval = 0.0
+        adapter = _Silent()
+        jobs, _ = plan_citation_jobs(
+            [_item(f"c{number}", 80 - number) for number in range(5)],
+            [source],
+            {"test": adapter},
+            lambda i: CitationQuery(i.handle, page=i.handle),
+            CitationCache(None),
+            min_work=0,
+            max_new=0,
+        )
+        scanner = CitationScanner(CitationCache(None))
+        saved = recordscan.NO_ANSWER_PAUSE
+        recordscan.NO_ANSWER_PAUSE = 0.0
+        try:
+            self.assertEqual(scanner.run(jobs, lambda *a: None), 2)
+        finally:
+            recordscan.NO_ANSWER_PAUSE = saved
+        self.assertEqual(adapter.searches, 6)
+        self.assertEqual(scanner.stopped, {"test": recordscan.STOP_UNAVAILABLE})
+        self.assertEqual(scanner.deferred, {"test": 3})
 
     def test_cancel(self) -> None:
         """A cancelled run stops before the next job."""

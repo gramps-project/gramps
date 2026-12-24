@@ -52,7 +52,6 @@ from typing import Any
 #
 # -------------------------------------------------------------------------
 from gi.repository import Gtk
-from gi.repository import Pango
 from gi.repository import GLib
 from gi.repository import Gdk
 
@@ -72,7 +71,6 @@ from gramps.gen.gwizard.gwizard_base import (
     safe_get_family,
     safe_get_person,
     safe_get_place,
-    safe_get_source,
     vital_event_ref,
 )
 from gramps.gen.soundex import soundex
@@ -224,11 +222,8 @@ class GWizardCompareWindow(ManagedWindow, Gtk.Window):
         """
         Initialize the comparison window.
 
-        :param uistate: Active Gramps UI state manager.
-        :param dbstate: Active Gramps DB state manager.
         :param gwizard: A GedGWizard instance whose connect and load steps
             have already been run (source_db present in its context).
-        :param parent: Parent window.
         """
         source_db = gwizard.context.get("source_db")
         if source_db is None:
@@ -365,7 +360,6 @@ class GWizardCompareWindow(ManagedWindow, Gtk.Window):
         the real work is deferred to an idle callback.
 
         :returns: ``False`` so the signal handler does not stop propagation.
-        :rtype: bool
         """
         GLib.idle_add(self.cb_fit_window_to_screen)
         return False
@@ -382,10 +376,7 @@ class GWizardCompareWindow(ManagedWindow, Gtk.Window):
         intended size. We only act when the maximize/fullscreen bit is actually
         set, and ignore state changes the user triggers themselves.
 
-        :param _widget: The window (unused).
-        :param event: The ``Gdk.EventWindowState`` describing the state change.
         :returns: ``False`` so the signal handler does not stop propagation.
-        :rtype: bool
         """
         try:
             new_state = event.new_window_state
@@ -435,7 +426,6 @@ class GWizardCompareWindow(ManagedWindow, Gtk.Window):
         fights the window manager.
 
         :returns: ``False`` (this runs as a one-shot idle callback).
-        :rtype: bool
         """
         # If the window is (still) maximized or fullscreen, resizing now would
         # be ignored by the WM; leave the sizing to the state handler which
@@ -991,10 +981,6 @@ class GWizardCompareWindow(ManagedWindow, Gtk.Window):
         Add a person row under its "Group As" surname group row, the same
         way the main Gramps People view groups people.
 
-        :param store: The panel's TreeStore.
-        :param db: Database the person belongs to.
-        :param person: The person object.
-        :param name_str: Display name of the person.
         :param group_cache: Surname group rows already added, by group name.
             Pass the same dict for every person of one store to avoid
             searching all the group rows for each person.
@@ -1129,7 +1115,6 @@ class GWizardCompareWindow(ManagedWindow, Gtk.Window):
         """
         Build one side-by-side comparison panel.
 
-        :param title: Panel heading.
         :returns: Dict with keys 'frame', 'store', 'tree', 'detail' (the
             sectioned detail box) and one label per section:
             'detail_individual', 'detail_family', 'detail_children',
@@ -1954,8 +1939,6 @@ class GWizardCompareWindow(ManagedWindow, Gtk.Window):
         Render a line with italic styling for the entire line, and bold
         styling for individual words that differ from another line.
 
-        :param line: The original unescaped line text.
-        :param escaped_line: The Pango-escaped line text.
         :param other_line: The counterpart line to compare against, or None.
         :returns: Pango markup string with italic and bold spans.
         """
@@ -1978,7 +1961,6 @@ class GWizardCompareWindow(ManagedWindow, Gtk.Window):
         def _strip_trailing_punct(word: str) -> tuple[str, str]:
             """Split an unescaped word into (word_part, trailing_punct).
 
-            :param word: Unescaped word text.
             :returns: Tuple of (cleaned_word, trailing_punctuation).
             """
             idx = len(word)

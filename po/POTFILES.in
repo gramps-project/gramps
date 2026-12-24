@@ -383,6 +383,7 @@ gramps/gen/gwizard/gwizard_filemerge_citationscan.py
 gramps/gen/gwizard/gwizard_filemerge_citeids.py
 gramps/gen/gwizard/gwizard_filemerge_citereport.py
 gramps/gen/gwizard/gwizard_filemerge_citesearch.py
+gramps/gen/gwizard/gwizard_filemerge_recordscan.py
 gramps/gen/gwizard/gwizard_filemerge_imagefetch.py
 gramps/gen/gwizard/gwizard_filemerge_media.py
 gramps/gen/gwizard/gwizardgedcom.py
@@ -661,6 +662,7 @@ gramps/gui/grampsgui.py
 gramps/gui/gwizard/gwizard_filemerge_citationscandialog.py
 gramps/gui/gwizard/gwizard_filemerge_compare.py
 gramps/gui/gwizard/gwizard_filemerge_imagereview.py
+gramps/gui/gwizard/gwizard_filemerge_imagepreview.py
 gramps/gui/gwizard/gwizard_filemerge_launcher.py
 gramps/gui/gwizard/gwizard_filemerge_recordscandialog.py
 gramps/gui/gwizard/gwizard_filemerge_widgets.py

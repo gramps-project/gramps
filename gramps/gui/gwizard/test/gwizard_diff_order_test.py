@@ -38,7 +38,13 @@ from typing import Any
 # Gramps modules
 #
 # -------------------------------------------------------------------------
+from gramps.gen.types import PersonHandle
 from gramps.gui.gwizard.gwizardcompare import GWizardCompareWindow
+
+ADAMS = PersonHandle("a1")
+BAKER_1 = PersonHandle("b1")
+BAKER_2 = PersonHandle("b2")
+WEAVER = PersonHandle("w1")
 
 
 # ------------------------------------------------------------
@@ -49,7 +55,9 @@ from gramps.gui.gwizard.gwizardcompare import GWizardCompareWindow
 class _Node:
     """One row of _Store: a handle and child rows."""
 
-    def __init__(self, handle: str, children: list[_Node] | None = None) -> None:
+    def __init__(
+        self, handle: PersonHandle | str, children: list[_Node] | None = None
+    ) -> None:
         """Remember the handle, the children and the parent."""
         self.handle = handle
         self.children = children or []
@@ -82,21 +90,21 @@ class _Store:
         return siblings[index] if index < len(siblings) else None
 
     @staticmethod
-    def get_value(node: _Node, _column: int) -> str:
+    def get_value(node: _Node, _column: int) -> PersonHandle | str:
         """Return the handle column."""
         return node.handle
 
 
-def _window(diff_handles: list[str], diff_index: int) -> Any:
+def _window(diff_handles: list[PersonHandle], diff_index: int) -> Any:
     """
     Return a stand-in compare window whose left panel lists, by surname
     group, Adams (a1), Baker (b1, b2) and Weaver (w1).
     """
     store = _Store(
         [
-            _Node("", [_Node("a1")]),
-            _Node("", [_Node("b1"), _Node("b2")]),
-            _Node("", [_Node("w1")]),
+            _Node("", [_Node(ADAMS)]),
+            _Node("", [_Node(BAKER_1), _Node(BAKER_2)]),
+            _Node("", [_Node(WEAVER)]),
         ]
     )
     return SimpleNamespace(
@@ -107,7 +115,7 @@ def _window(diff_handles: list[str], diff_index: int) -> Any:
     )
 
 
-def _handles(window: Any) -> list[str]:
+def _handles(window: Any) -> list[PersonHandle]:
     """Return the source handles of the difference list, in order."""
     return [entry["source_handle"] for entry in window.diff_list]
 
@@ -122,34 +130,34 @@ class GWizardDiffOrderTest(unittest.TestCase):
 
     def test_list_follows_panel_order(self) -> None:
         """Differences found in database order are put in panel order."""
-        window = _window(["w1", "b2", "a1", "b1"], -1)
+        window = _window([WEAVER, BAKER_2, ADAMS, BAKER_1], -1)
         GWizardCompareWindow._order_diff_list(window)
-        self.assertEqual(_handles(window), ["a1", "b1", "b2", "w1"])
+        self.assertEqual(_handles(window), [ADAMS, BAKER_1, BAKER_2, WEAVER])
         self.assertEqual(window.diff_index, -1)
 
     def test_current_entry_stays_current(self) -> None:
         """The person being shown is still the current one after ordering."""
-        window = _window(["w1", "b2", "a1", "b1"], 1)  # b2 is current
+        window = _window([WEAVER, BAKER_2, ADAMS, BAKER_1], 1)  # b2 is current
         GWizardCompareWindow._order_diff_list(window)
-        self.assertEqual(window.diff_list[window.diff_index]["source_handle"], "b2")
+        self.assertEqual(window.diff_list[window.diff_index]["source_handle"], BAKER_2)
 
     def test_next_and_previous_step_in_panel_order(self) -> None:
         """Next from Baker b1 goes to Baker b2; Previous goes back to Adams."""
-        window = _window(["w1", "b1", "a1", "b2"], 1)  # b1 is current
+        window = _window([WEAVER, BAKER_1, ADAMS, BAKER_2], 1)  # b1 is current
         window._order_diff_list = lambda: GWizardCompareWindow._order_diff_list(window)
         window._highlight_diff = lambda: None
         GWizardCompareWindow.cb_next(window, None)
-        self.assertEqual(window.diff_list[window.diff_index]["source_handle"], "b2")
+        self.assertEqual(window.diff_list[window.diff_index]["source_handle"], BAKER_2)
         GWizardCompareWindow.cb_previous(window, None)
         GWizardCompareWindow.cb_previous(window, None)
-        self.assertEqual(window.diff_list[window.diff_index]["source_handle"], "a1")
+        self.assertEqual(window.diff_list[window.diff_index]["source_handle"], ADAMS)
 
     def test_other_category_is_left_alone(self) -> None:
         """Outside the People category the list is not reordered."""
-        window = _window(["w1", "a1"], 0)
+        window = _window([WEAVER, ADAMS], 0)
         window.current_category = "family"
         GWizardCompareWindow._order_diff_list(window)
-        self.assertEqual(_handles(window), ["w1", "a1"])
+        self.assertEqual(_handles(window), [WEAVER, ADAMS])
 
 
 if __name__ == "__main__":

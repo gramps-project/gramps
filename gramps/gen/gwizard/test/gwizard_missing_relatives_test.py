@@ -177,7 +177,9 @@ class MissingRelativesTest(_MergeTreeTestCase):
         )
         return gwizard
 
-    def _source_handle(self, gwizard: GedGWizard, first: str, surname: str) -> str:
+    def _source_handle(
+        self, gwizard: GedGWizard, first: str, surname: str
+    ) -> PersonHandle:
         """Return the handle of the incoming person with this name."""
         return self._one(gwizard.context["source_db"], first, surname).handle
 

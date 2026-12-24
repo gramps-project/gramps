@@ -172,15 +172,15 @@ _COLLECTION_WORDS = re.compile(
 )
 # Words that suggest real pinpoint detail (citation-level data).
 _PINPOINT_WORDS = re.compile(
-    r"\b(sheet|line|page|pg|pp?\.|enumeration|ed|roll|frame|image|film|folio|"
-    r"book|volume|vol|number|no\.|entry|person id|item|certificate (?:no|number)|"
-    r"plot|section|lot)\b|#",
+    r"\b(sheet|line|page|pg|enumeration|ed|roll|frame|image|film|folio|"
+    r"book|volume|vol|number|entry|person id|item|certificate (?:no|number)|"
+    r"plot|section|lot)\b|\b(?:pp?|no)\.|#",
     re.IGNORECASE,
 )
 # Lowercase words that properly start a page ("entry for ...", "page 5").
 _LEGIT_LOWER_START = re.compile(
-    r"^(?:entry|page|pages|pg|pp?\.|sheet|roll|frame|image|film|folio|vol|"
-    r"volume|book|line|item|plot|section|lot|no\.|number|digital|record)\b",
+    r"^(?:(?:entry|page|pages|pg|sheet|roll|frame|image|film|folio|vol|"
+    r"volume|book|line|item|plot|section|lot|number|digital|record)\b|(?:pp?|no)\.)",
     re.IGNORECASE,
 )
 

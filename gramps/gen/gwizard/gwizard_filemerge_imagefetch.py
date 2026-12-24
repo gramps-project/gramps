@@ -121,7 +121,7 @@ KIND_LINK = "link"
 
 # ------------------------------------------------------------
 #
-# StagedImage and StagingIndex
+# StagedImage
 #
 # ------------------------------------------------------------
 @dataclass
@@ -274,7 +274,7 @@ class DownloadError(RuntimeError):
 def _extension(url: str, content_type: str) -> str:
     """Return a file extension for a download, with the dot."""
     ext = mimetypes.guess_extension((content_type or "").split(";")[0].strip()) or ""
-    if ext in ("", ".jpe", ".jfif"):
+    if ext in ("", ".bin", ".jpe", ".jfif"):
         url_ext = os.path.splitext(urlparse(url).path)[1].lower()
         ext = url_ext if 1 < len(url_ext) <= 5 else (ext or ".jpg")
     return ".jpg" if ext in (".jpe", ".jfif", ".jpeg") else ext
@@ -288,11 +288,17 @@ def download(
     timeout: float = DOWNLOAD_TIMEOUT,
     max_bytes: int = MAX_DOWNLOAD_BYTES,
     cancel: threading.Event | None = None,
+    accepted: tuple[str, ...] = ACCEPTED_TYPES,
+    progress: Callable[[int, int], None] | None = None,
 ) -> str:
     """
     Download an image (or PDF) to ``folder``/``stem``.<ext> and return the
     file. Raises DownloadError for anything that is not an image or PDF,
     or is too large. Worker thread.
+
+    :param accepted: Starts of the content types taken as an image or PDF.
+    :param progress: Called with the bytes read so far and the file's size
+        (0 when the server does not give it).
     """
     request = urllib.request.Request(
         url, headers={"User-Agent": f"Gramps/{VERSION} (GWizard Citation Scan)"}
@@ -305,7 +311,7 @@ def download(
         raise DownloadError(str(err)) from err
     try:
         content_type = str(response.headers.get("Content-Type") or "")
-        if content_type and not content_type.lower().startswith(ACCEPTED_TYPES):
+        if content_type and not content_type.lower().startswith(accepted):
             raise DownloadError(_("Not an image: %s") % content_type)
         length = response.headers.get("Content-Length")
         if length and int(length) > max_bytes:
@@ -325,6 +331,8 @@ def download(
                 if size > max_bytes:
                     raise DownloadError(_("The file is too large."))
                 handle.write(chunk)
+                if progress is not None:
+                    progress(size, int(length or 0))
         if not size:
             raise DownloadError(_("The download was empty."))
         os.replace(tmp, path)

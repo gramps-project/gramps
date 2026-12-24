@@ -142,6 +142,7 @@ ID_EUROPEANA = "europeana"
 ID_WIKITREE = "wikitree"
 ID_GENI = "geni"
 ID_FINDAGRAVE = "findagrave"
+ID_BILLIONGRAVES = "billiongraves"
 ID_ANCESTRY = "ancestry"
 
 ID_SOURCES: dict[str, str] = {
@@ -156,7 +157,8 @@ ID_SOURCES: dict[str, str] = {
     ID_EUROPEANA: "europeana",
     ID_WIKITREE: "wikitree",
     ID_GENI: "geni",
-    ID_FINDAGRAVE: "",
+    ID_FINDAGRAVE: "familysearch",
+    ID_BILLIONGRAVES: "familysearch",
     ID_ANCESTRY: "",
 }
 
@@ -219,6 +221,7 @@ class RecordId:
             ID_WIKITREE: _("WikiTree profile"),
             ID_GENI: _("Geni profile"),
             ID_FINDAGRAVE: _("Find a Grave memorial"),
+            ID_BILLIONGRAVES: _("BillionGraves record"),
             ID_ANCESTRY: _("Ancestry record"),
         }
         return f"{names.get(self.kind, self.kind)} {self.value}"
@@ -285,6 +288,16 @@ _FINDAGRAVE_RE = (
     ),
     re.compile(
         r"Find\s*a\s*Grave[^\n]{0,60}?(?:memorial|ID)\s*(?:ID|#|no\.?)?\s*[:#]?\s*(\d{3,12})\b",
+        re.I,
+    ),
+)
+_BILLIONGRAVES_RE = (
+    re.compile(
+        r"billiongraves\.com/(?:grave/(?:[^/\s]+/)?|record/(?:[^/\s]+/)?|cemetery-record/)(\d+)",
+        re.I,
+    ),
+    re.compile(
+        r"Billion\s*Graves[^\n]{0,60}?(?:record|grave|memorial|ID)\s*(?:ID|#|no\.?)?\s*[:#]?\s*(\d{3,12})\b",
         re.I,
     ),
 )
@@ -373,6 +386,11 @@ def extract_ids(text: str, where: str = "") -> list[RecordId]:
             ident = match.group(1)
             url = f"https://www.findagrave.com/memorial/{ident}"
             _add(found, RecordId(ID_FINDAGRAVE, ident, ident, url, where))
+    for regex in _BILLIONGRAVES_RE:
+        for match in regex.finditer(text):
+            ident = match.group(1)
+            url = f"https://billiongraves.com/grave/{ident}"
+            _add(found, RecordId(ID_BILLIONGRAVES, ident, ident, url, where))
     for regex in _ANCESTRY_RE:
         for match in regex.finditer(text):
             groups = match.groups()
@@ -677,6 +695,7 @@ _ID_TYPES: dict[str, str] = {
     ID_LOC_PAGE: TYPE_NEWSPAPER,
     ID_LOC_TITLE: TYPE_NEWSPAPER,
     ID_FINDAGRAVE: TYPE_CEMETERY,
+    ID_BILLIONGRAVES: TYPE_CEMETERY,
 }
 
 # Sources whose records are people in an online tree (profiles), not records.

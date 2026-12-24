@@ -377,7 +377,7 @@ class DialogRelativeRowsTest(unittest.TestCase):
         self.dialog = dialog
         return keys, cells
 
-    def _handles(self, db: Any, *names: str) -> list[str]:
+    def _handles(self, db: Any, *names: str) -> list[PersonHandle]:
         """Return the handles of these people."""
         return [self._find(db, name).handle for name in names]
 

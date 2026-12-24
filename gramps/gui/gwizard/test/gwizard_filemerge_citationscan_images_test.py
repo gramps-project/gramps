@@ -195,6 +195,11 @@ class CitationScanImagesTest(unittest.TestCase):
                 self.db.add_person(person, trans)
                 self.cites[surname] = citation.get_handle()
 
+        # ------------------------------------------------------------
+        #
+        # DbState
+        #
+        # ------------------------------------------------------------
         class DbState:
             """Minimal dbstate."""
 

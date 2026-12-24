@@ -55,7 +55,7 @@ import os
 import re
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Mapping
 
 # -------------------------------------------------------------------------
@@ -94,6 +94,7 @@ from gramps.gen.gwizard.gwizard_filemerge_citeids import (
     route,
 )
 from gramps.gen.gwizard.gwizard_filemerge_recordscan import (
+    MAX_UNANSWERED,
     STOP_SIGNED_OUT,
     STOP_UNAVAILABLE,
     STOP_THROTTLED,
@@ -106,8 +107,11 @@ from gramps.gen.gwizard.gwizard_filemerge_recordscan import (
     RecordSource,
     RecordSourceSignedOut,
     RecordSourceUnavailable,
+    is_no_answer,
+    pause_before_retry,
     RecordSourceThrottled,
     SourceMatch,
+    has_surname,
 )
 from gramps.gen.types import CitationHandle, PersonHandle, PlaceHandle
 
@@ -164,6 +168,7 @@ class CitationQuery:
             "events": self.event_types,
             "people": [
                 [p.given, p.middle, list(p.surnames), p.birth_year, p.death_year]
+                + ([list(p.other_givens)] if p.other_givens else [])
                 for p in self.people
             ],
         }
@@ -845,6 +850,8 @@ class CitationSearch:
     signed_out: bool = False
     # The site is down (RecordSourceUnavailable; signed_out is set too).
     unavailable: bool = False
+    # The site gave no answer (see RecordSourceNoAnswer).
+    no_answer: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serializable form."""
@@ -1049,6 +1056,20 @@ def can_fetch_records(source: RecordSource, adapter: CitationSource) -> bool:
     )
 
 
+def searchable_query(query: CitationQuery) -> CitationQuery | None:
+    """
+    Return a citation's query with only the people who have a surname, or
+    None when its main person has none: they are skipped, as in the person
+    scan. A citation with no people is searched by its other details.
+    """
+    if not query.people:
+        return query
+    if not has_surname(query.people[0]):
+        return None
+    people = [person for person in query.people if has_surname(person)]
+    return query if len(people) == len(query.people) else replace(query, people=people)
+
+
 def plan_citation_jobs(
     items: Iterable[CitationItem],
     sources: Iterable[RecordSource],
@@ -1065,7 +1086,8 @@ def plan_citation_jobs(
     Return the citation searches and record fetches to make, worst
     citations first, and how many were left out by ``max_new`` (0: no
     limit). Fetches of named records come before searches. Jobs with a good
-    saved result are included (they cost nothing) and do not count.
+    saved result are included (they cost nothing) and do not count. A
+    citation whose main person has no surname is not searched for.
     """
     ordered = sorted(items, key=CitationItem.sort_key)
     jobs: list[CitationJob] = []
@@ -1115,7 +1137,10 @@ def plan_citation_jobs(
                 and citation_route(item, source.source_id, adapter) == ROUTE_NO
             ):
                 continue
-            add(CitationJob(source, adapter, item.handle, KIND_SEARCH, queries(item)))
+            query = searchable_query(queries(item))
+            if query is None:
+                continue
+            add(CitationJob(source, adapter, item.handle, KIND_SEARCH, query))
     return jobs, skipped
 
 
@@ -1154,6 +1179,7 @@ def ask(job: CitationJob) -> CitationSearch:
     except Exception as err:
         LOG.warning("%s: citation %s failed: %s", job.source.title, job.kind, err)
         result.status = STATUS_ERROR
+        result.no_answer = is_no_answer(err)
         result.error = str(err)
     result.searched_at = time.time()
     return result
@@ -1167,8 +1193,8 @@ def ask(job: CitationJob) -> CitationSearch:
 class CitationScanner:
     """
     Run citation jobs, using and filling the cache, with each source's
-    request limits and the Record Scan's waiting out of "too many requests"
-    (see RecordScanner). After ``run``, ``deferred[source_id]`` counts jobs
+    request limits, and the Record Scan's waiting out of "too many requests"
+    and asking again after no answer (see RecordScanner). After ``run``, ``deferred[source_id]`` counts jobs
     left for the next scan and ``stopped[source_id]`` says why.
     """
 
@@ -1179,6 +1205,7 @@ class CitationScanner:
         self.deferred: dict[str, int] = {}
         self.stopped: dict[str, str] = {}
         self.waits: dict[str, int] = {}
+        self.unanswered: dict[str, int] = {}
         self._clock: Callable[[], float] = time.monotonic
 
     def _wait(
@@ -1231,6 +1258,7 @@ class CitationScanner:
         """
         limiters: dict[str, RateLimiter] = {}
         self.searched, self.deferred, self.stopped, self.waits = {}, {}, {}, {}
+        self.unanswered = {}
         done = 0
         for job in jobs:
             if cancel is not None and cancel.is_set():
@@ -1259,9 +1287,17 @@ class CitationScanner:
                     break
                 result = ask(job)
                 refusals = 0
-                while result.throttled:
-                    refusals += 1
-                    if not self._wait(source, result, refusals, cancel, on_wait):
+                asked_again = False
+                while True:
+                    if result.throttled:
+                        refusals += 1
+                        if not self._wait(source, result, refusals, cancel, on_wait):
+                            break
+                    elif result.no_answer and not asked_again:
+                        asked_again = True
+                        if not pause_before_retry(cancel):
+                            break
+                    else:
                         break
                     limiter.wait(cancel)
                     result = ask(job)
@@ -1276,6 +1312,14 @@ class CitationScanner:
                     )
                     self.deferred[sid] = self.deferred.get(sid, 0) + 1
                     continue
+                if result.no_answer:
+                    self.unanswered[sid] = self.unanswered.get(sid, 0) + 1
+                    if self.unanswered[sid] >= MAX_UNANSWERED:
+                        self.stopped[sid] = STOP_UNAVAILABLE
+                        self.deferred[sid] = self.deferred.get(sid, 0) + 1
+                        continue
+                elif result.status != STATUS_UNSUPPORTED:
+                    self.unanswered[sid] = 0
                 if result.status != STATUS_UNSUPPORTED:
                     self.searched[sid] = self.searched.get(sid, 0) + 1
                 self.cache.put(result)
