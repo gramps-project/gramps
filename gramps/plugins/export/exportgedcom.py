@@ -58,7 +58,7 @@ from gramps.gen.lib import (
 )
 from gramps.version import VERSION
 import gramps.plugins.lib.libgedcom as libgedcom
-from gramps.gen.errors import DatabaseError
+from gramps.gen.errors import DatabaseError, HandleError
 
 # keep the following line even though not obviously used (works on import)
 from gramps.gui.plug.export import WriterOptionBox
@@ -1438,7 +1438,10 @@ class GedcomWriter(UpdateCallback):
         +1 <<NOTE_STRUCTURE>> {0:M}
         """
 
-        citation = self.dbase.get_citation_from_handle(citation_handle)
+        try:
+            citation = self.dbase.get_citation_from_handle(citation_handle)
+        except HandleError:
+            return
         if citation is None:  # removed by proxy
             return
 
