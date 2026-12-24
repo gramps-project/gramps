@@ -22,7 +22,7 @@ msgstr ""
 "Project-Id-Version: Gramps 5.x\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-23 00:26+0000\n"
-"PO-Revision-Date: 2026-10-27 23:04+0000\n"
+"PO-Revision-Date: 2026-12-24 17:55+0000\n"
 "Last-Translator: Stephan Paternotte <stephan-"
 "p@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Dutch <https://hosted.weblate.org/projects/gramps-project/"
@@ -32,7 +32,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
-"X-Generator: Weblate 2026.11.dev0\n"
+"X-Generator: Weblate 2027.1.0.dev0\n"
 
 #: ../data/holidays.xml:3
 msgid "Bulgaria"
@@ -7315,35 +7315,32 @@ msgstr "Internet Adres"
 
 #: ../gramps/gen/fs/linking.py:65
 msgid "The FamilySearch link changed. Review it again."
-msgstr ""
+msgstr "De FamilySearch-koppeling is gewijzigd. Controleer het nogmaals."
 
 #: ../gramps/gen/fs/linking.py:67 ../gramps/gen/fs/linking.py:107
 msgid "A public FamilySearch link must be a plain person ID."
-msgstr ""
+msgstr "Een openbare FamilySearch-koppeling moet een gewoon persoons-ID zijn."
 
 #: ../gramps/gen/fs/linking.py:110 ../gramps/gen/fs/linking.py:137
 msgid "The local person no longer exists."
-msgstr ""
+msgstr "De lokale persoon bestaat niet meer."
 
 #: ../gramps/gen/fs/linking.py:114
 msgid "This person has multiple FamilySearch links. Resolve them first."
-msgstr ""
+msgstr "Deze persoon heeft meerdere FamilySearch-koppelingen. Los ze eerst op."
 
 #: ../gramps/gen/fs/linking.py:131
 msgid "The tree changed or is read-only. Review this link again."
-msgstr ""
+msgstr "De boom is gewijzigd of is alleen-lezen. Controleer deze link nog eens."
 
 #: ../gramps/gen/fs/linking.py:134
-#, fuzzy
-#| msgid "FamilySearch person"
 msgid "Link FamilySearch person"
-msgstr "FamilySearch-persoon"
+msgstr "FamilySearch-persoon koppelen"
 
 #: ../gramps/gen/fs/linking.py:146
-#, fuzzy
-#| msgid "No FamilySearch Person ID is set for this person."
 msgid "This FamilySearch ID is already linked to another local person."
-msgstr "Er is geen FamilySearch Persoons-ID ingesteld voor deze persoon."
+msgstr ""
+"Dit FamilySearch Persoons-ID is al gekoppeld aan een andere lokale persoon."
 
 #: ../gramps/gen/fs/person/mixins/cache.py:465
 #, python-format
@@ -7359,207 +7356,184 @@ msgid "Loading FamilySearch relationship sources"
 msgstr "FamilySearch relatie bronnen laden"
 
 #: ../gramps/gen/fs/preview.py:105
-#, fuzzy, python-format
-#| msgid "FamilySearch search returned invalid data."
+#, python-format
 msgid "FamilySearch returned invalid %s data."
-msgstr "FamilySearch zoekopdracht leverde ongeldige gegevens."
+msgstr "FamilySearch leverde ongeldige %s-gegevens."
 
 #: ../gramps/gen/fs/preview.py:116
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned invalid fact data."
-msgstr "FamilySearch zoekopdracht leverde ongeldige gegevens."
+msgstr "FamilySearch leverde ongeldige feitelijke gegevens."
 
 #: ../gramps/gen/fs/preview.py:133
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned an invalid person ID."
-msgstr "FamilySearch zoekopdracht leverde ongeldige gegevens."
+msgstr "FamilySearch leverde een ongeldig persoons-ID."
 
 #: ../gramps/gen/fs/preview.py:143 ../gramps/gen/fs/tree.py:144
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned invalid person data."
-msgstr "FamilySearch zoekopdracht leverde ongeldige gegevens."
+msgstr "FamilySearch leverde ongeldige persoonsgegevens."
 
 #: ../gramps/gen/fs/preview.py:161
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned invalid relationship data."
-msgstr "FamilySearch zoekopdracht leverde ongeldige gegevens."
+msgstr "FamilySearch leverde ongeldige relatiegegevens."
 
 #: ../gramps/gen/fs/preview.py:166
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned an invalid relative ID."
-msgstr "FamilySearch zoekopdracht leverde ongeldige gegevens."
+msgstr "FamilySearch leverde een ongeldige relatie-ID."
 
 #: ../gramps/gen/fs/preview.py:168
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned inconsistent relative IDs."
-msgstr "FamilySearch zoekopdracht leverde ongeldige gegevens."
+msgstr "FamilySearch leverde inconsistente relatie-ID's."
 
 #: ../gramps/gen/fs/preview.py:185
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned duplicate person data."
-msgstr "FamilySearch zoekopdracht leverde ongeldige gegevens."
+msgstr "FamilySearch leverde dubbele persoonsgegevens."
 
 #: ../gramps/gen/fs/preview.py:189
 msgid "FamilySearch did not return the requested family subject."
-msgstr ""
+msgstr "FamilySearch leverde het gevraagde gezinssubject niet."
 
 #: ../gramps/gen/fs/preview.py:262
 msgid "FamilySearch preview could not connect. Try again later."
 msgstr ""
+"FamilySearch-voorbeeld kon geen verbinding maken. Probeer het later nog eens."
 
 #: ../gramps/gen/fs/preview.py:273 ../gramps/gen/fs/tree.py:129
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned an invalid merged person ID."
-msgstr "FamilySearch zoekopdracht leverde ongeldige gegevens."
+msgstr "FamilySearch leverde een ongeldige samengevoegde persoons-ID."
 
 #: ../gramps/gen/fs/preview.py:278
-#, fuzzy, python-format
-#| msgid "FamilySearch search failed (HTTP %(status)s)."
+#, python-format
 msgid "FamilySearch preview failed (HTTP %s)."
-msgstr "FamilySearch zoekopdracht is mislukt (HTTP %(status)s)."
+msgstr "FamilySearch-voorbeeld is mislukt (HTTP %s)."
 
 #: ../gramps/gen/fs/preview.py:283 ../gramps/gen/fs/preview.py:287
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned invalid preview data."
-msgstr "FamilySearch zoekopdracht leverde ongeldige gegevens."
+msgstr "FamilySearch leverde ongeldige voorbeeldgegevens."
 
 #: ../gramps/gen/fs/preview.py:289 ../gramps/gen/fs/tree.py:167
-#, fuzzy
-#| msgid "FamilySearch: Update FSID after redirect"
 msgid "FamilySearch returned a circular merged person redirect."
-msgstr "FamilySearch: FSID bijwerken na omleiding"
+msgstr "FamilySearch leverde een circulair samengevoegde persoonsomleiding."
 
 #: ../gramps/gen/fs/preview.py:300
-#, fuzzy
-#| msgid "No FamilySearch Person ID is set for this person."
 msgid "Enter a FamilySearch person ID or person link."
-msgstr "Er is geen FamilySearch Persoons-ID ingesteld voor deze persoon."
+msgstr "Voer een FamilySearch persoons-ID of -koppeling in."
 
 #: ../gramps/gen/fs/preview.py:312
-#, fuzzy
-#| msgid "FamilySearch: Sync this person"
 msgid "FamilySearch did not return the requested person."
-msgstr "FamilySearch: Deze persoon synchroniseren"
+msgstr "FamilySearch leverde de opgevraagde persoon niet."
 
 #: ../gramps/gen/fs/preview.py:328
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid "This FamilySearch person changed while loading. Try again."
 msgstr ""
-"Er is geen FamilySearch-persoon geïmporteerd. Controleer de geselecteerde "
-"persoons-ID en probeer het opnieuw."
+"Deze FamilySearch-persoon is tijdens het laden gewijzigd. Probeer het "
+"opnieuw."
 
 #: ../gramps/gen/fs/search.py:112
 msgid "Search page size must be between 1 and 100."
-msgstr ""
+msgstr "De grootte van de zoekpagina moet tussen 1 en 100 liggen."
 
 #: ../gramps/gen/fs/search.py:146
 msgid "Enter a valid nonzero year."
-msgstr ""
+msgstr "Voer een geldig jaar in dat niet nul is."
 
 #: ../gramps/gen/fs/search.py:149
 msgid "The beginning of a date range must precede its end."
-msgstr ""
+msgstr "Het begin van een datumbereik moet vóór het einde zijn."
 
 #: ../gramps/gen/fs/search.py:157
-#, fuzzy
-#| msgid "Enter a name, date, place, ID, or URL to search."
 msgid "Enter a name, date, place or family detail to search."
-msgstr "Voer een naam, datum, plaats, ID of URL in om te zoeken."
+msgstr "Voer een naam, datum, plaats of gezinsdetail in om te zoeken."
 
 #: ../gramps/gen/fs/search.py:228 ../gramps/gen/fs/search.py:349
 msgid "FamilySearch search returned invalid data."
 msgstr "FamilySearch zoekopdracht leverde ongeldige gegevens."
 
 #: ../gramps/gen/fs/search.py:231
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch search returned an invalid result feed."
-msgstr "FamilySearch zoekopdracht leverde ongeldige gegevens."
+msgstr "FamilySearch leverde een ongeldig resultaat."
 
 #: ../gramps/gen/fs/search.py:236
 msgid "An invalid search result was withheld."
-msgstr ""
+msgstr "Een ongeldig zoekresultaat is achtergehouden."
 
 #: ../gramps/gen/fs/search.py:242
 msgid "A search result without an identifiable subject was withheld."
-msgstr ""
+msgstr "Een zoekresultaat zonder identificeerbaar onderwerp is achtergehouden."
 
 #: ../gramps/gen/fs/search.py:317
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned an unsafe result-page link."
-msgstr "FamilySearch zoekopdracht leverde ongeldige gegevens."
+msgstr "FamilySearch leverde een onveilge koppeling naar een resultaatpagina."
 
 #: ../gramps/gen/fs/search.py:345
-#, fuzzy, python-format
-#| msgid "FamilySearch search failed (HTTP %(status)s)."
+#, python-format
 msgid "FamilySearch search failed (HTTP %s)."
-msgstr "FamilySearch zoekopdracht is mislukt (HTTP %(status)s)."
+msgstr "FamilySearch zoekopdracht is mislukt (HTTP %s)."
 
 #: ../gramps/gen/fs/search_context.py:75
 msgid "Invalid search year margin."
-msgstr ""
+msgstr "Ongeldige marge in zoekjaar."
 
 #: ../gramps/gen/fs/session.py:825
 msgid ""
 "A browser challenge is blocking the middleware. Contact the middleware "
 "administrator to allow Gramps API requests."
 msgstr ""
+"Een browserprobleem blokkeert de middleware. Neem contact op met de "
+"middleware-beheerder om Gramps API-verzoeken toe te staan."
 
 #: ../gramps/gen/fs/session.py:829
 msgid ""
 "The middleware returned an unexpected response. Check its address in "
 "Preferences."
 msgstr ""
+"De middleware leverde een onverwachte reactie. Controleer het adres in "
+"Voorkeuren."
 
 #: ../gramps/gen/fs/session.py:833
 msgid "FamilySearch sign-in was canceled. Sign in again when ready."
 msgstr ""
+"Aanmelding bij FamilySearch is geannuleerd. Meld u opnieuw aan als u klaar "
+"bent."
 
 #: ../gramps/gen/fs/session.py:836
 msgid ""
 "FamilySearch access was declined. Sign in again and allow Gramps to access "
 "your account."
 msgstr ""
+"De toegang tot FamilySearch is geweigerd. Meld u opnieuw aan en geef Gramps "
+"toegang tot uw account."
 
 #: ../gramps/gen/fs/session.py:840
 msgid ""
 "The secure connection could not be verified. Check your system clock and the "
 "certificate files supplied with Gramps."
 msgstr ""
+"De beveiligde verbinding kon niet worden geverifieerd. Controleer uw "
+"systeemklok en de certificaatbestanden die bij Gramps worden geleverd."
 
 #: ../gramps/gen/fs/session.py:844
 msgid ""
 "FamilySearch sign-in timed out. Check your connection and complete the "
 "browser sign-in before trying again."
 msgstr ""
+"Aanmelding bij FamilySearch is verlopen. Controleer uw verbinding en voltooi "
+"de browseraanmelding voordat u het opnieuw probeert."
 
 #: ../gramps/gen/fs/session.py:848
 msgid ""
 "The sign-in service could not be reached. Check your network connection and "
 "middleware address in Preferences."
 msgstr ""
+"De aanmeldingsdienst kon niet worden bereikt. Controleer uw "
+"netwerkverbinding en middleware-adres in Voorkeuren."
 
 #: ../gramps/gen/fs/session.py:852
-#, fuzzy
-#| msgid "FamilySearch is not configured (missing app key / redirect)."
 msgid ""
 "FamilySearch sign-in is not configured. Check the integration settings in "
 "Preferences."
 msgstr ""
-"FamilySearch is niet geconfigureerd (ontbrekende app-sleutel / omleiding)."
+"Aanmelding bij FamilySearch is niet geconfigureerd. Controleer de integratie-"
+"instellingen in Voorkeuren."
 
 #: ../gramps/gen/fs/session.py:859
 #, python-format
@@ -7567,18 +7541,24 @@ msgid ""
 "The middleware returned an unexpected response (HTTP %s). Check its address "
 "in Preferences."
 msgstr ""
+"De middleware leverde een onverwachte reactie (HTTP %s). Controleer het "
+"adres in Voorkeuren."
 
 #: ../gramps/gen/fs/session.py:869
 msgid ""
 "The sign-in service rejected the credentials (HTTP 401). Check your "
 "middleware access code and selected server in Preferences."
 msgstr ""
+"De aanmeldingsdienst heeft de inloggegevens afgewezen (HTTP 401). Controleer "
+"uw middleware-toegangscode en geselecteerde server in Voorkeuren."
 
 #: ../gramps/gen/fs/session.py:874
 msgid ""
 "The sign-in service refused the request (HTTP 403). Check your access "
 "approval or contact the middleware administrator."
 msgstr ""
+"De aanmeldingsdienst heeft het verzoek geweigerd (HTTP 403). Controleer uw "
+"toegangsgoedkeuring of neem contact op met de middleware-beheerder."
 
 #: ../gramps/gen/fs/session.py:882
 #, python-format
@@ -7586,84 +7566,67 @@ msgid ""
 "The sign-in service returned HTTP %s. Try again later; if the problem "
 "continues, contact the middleware administrator."
 msgstr ""
+"De aanmeldingsdienst leverde HTTP %s. Probeer het later nog eens; als het "
+"probleem aanhoudt, neem dan contact op met de middleware-beheerder."
 
 #: ../gramps/gen/fs/session.py:888
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid ""
 "FamilySearch sign-in failed. Check the integration settings in Preferences "
 "and try again."
 msgstr ""
-"Er is geen FamilySearch-persoon geïmporteerd. Controleer de geselecteerde "
-"persoons-ID en probeer het opnieuw."
+"Aanmelding bij FamilySearch is mislukt. Controleer de integratie-"
+"instellingen in Voorkeuren en probeer het opnieuw."
 
 #: ../gramps/gen/fs/session.py:914
 msgid "The middleware requires a browser challenge."
-msgstr ""
+msgstr "De middleware vereist een browseruitdaging."
 
 #: ../gramps/gen/fs/session.py:915 ../gramps/gen/fs/session.py:2001
 msgid "Middleware returned an unexpected response."
-msgstr ""
+msgstr "Middleware leverde een onverwachte reactie."
 
 #: ../gramps/gen/fs/session.py:920
 msgid "Middleware sign-in request failed."
-msgstr ""
+msgstr "Aanmeldverzoek voor middleware is mislukt."
 
 #: ../gramps/gen/fs/session.py:1092
-#, fuzzy
-#| msgid "Logged in to FamilySearch."
 msgid "Sign in to FamilySearch again."
-msgstr "Ingelogd op FamilySearch."
+msgstr "Opnieuw aanmelden bij FamilySearch."
 
 #: ../gramps/gen/fs/session.py:1127 ../gramps/gen/fs/session.py:1474
-#, fuzzy
-#| msgid ""
-#| "The addon repository appears to be unavailable. Please try again later."
 msgid "FamilySearch is temporarily unavailable. Try again later."
-msgstr ""
-"De opslagplaats met uitbreidingen lijkt niet beschikbaar te zijn. Probeer "
-"het later opnieuw."
+msgstr "FamilySearch is tijdelijk niet beschikbaar. Probeer het later opnieuw."
 
 #: ../gramps/gen/fs/session.py:1133
-#, fuzzy
-#| msgid "FamilySearch update failed (notes)."
 msgid "FamilySearch access was not permitted."
-msgstr "FamilySearch-bijwerking mislukt (notities)."
+msgstr "Toegang tot FamilySearch is niet toegestaan."
 
 #: ../gramps/gen/fs/session.py:1140
-#, fuzzy
-#| msgid "Connecting lines"
 msgid "Connection restored."
-msgstr "Lijnen verbinden"
+msgstr "Verbinding hersteld."
 
 #: ../gramps/gen/fs/session.py:1310 ../gramps/gen/fs/session.py:1328
 #: ../gramps/gen/fs/session.py:1347 ../gramps/gen/fs/session.py:1364
 #: ../gramps/gen/fs/session.py:1424 ../gramps/gen/fs/session.py:1452
 #: ../gramps/gen/fs/session.py:1464
 msgid "The FamilySearch session changed. Try again."
-msgstr ""
+msgstr "De FamilySearch-sessie is gewijzigd. Probeer het opnieuw."
 
 #: ../gramps/gen/fs/session.py:1673
-#, fuzzy
-#| msgid "FamilySearch export failed: {e}"
 msgid "FamilySearch authorization failed."
-msgstr "FamilySearch export mislukt: {e}"
+msgstr "Autorisatie voor FamilySearch is mislukt."
 
 #: ../gramps/gen/fs/session.py:1926
 msgid "Could not check middleware sign-in status."
-msgstr ""
+msgstr "Kan de aanmeldingsstatus van de middleware niet controleren."
 
 #: ../gramps/gen/fs/session.py:1943
-#, fuzzy
-#| msgid "Module installation failed"
 msgid "Middleware sign-in failed."
-msgstr "Module-installatie is mislukt"
+msgstr "Aanmelden bij middleware is mislukt."
 
 #: ../gramps/gen/fs/session.py:1983
 msgid "Middleware sign-in could not start."
-msgstr ""
+msgstr "Aanmelden bij middleware kon niet worden gestart."
 
 #: ../gramps/gen/fs/sync_directions.py:494
 #, python-brace-format
@@ -7760,27 +7723,19 @@ msgstr ""
 "aangepaste keuzes niet overschrijven."
 
 #: ../gramps/gen/fs/tree.py:106
-#, fuzzy
-#| msgid "Not connected to FamilySearch."
 msgid "Not connected to FamilySearch. Sign in and try again."
-msgstr "Niet verbonden met FamilySearch."
+msgstr "Niet verbonden met FamilySearch. Meld u aan en probeer het opnieuw."
 
 #: ../gramps/gen/fs/tree.py:118
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid ""
 "FamilySearch person download failed. Check your connection and sign in again."
 msgstr ""
-"Er is geen FamilySearch-persoon geïmporteerd. Controleer de geselecteerde "
-"persoons-ID en probeer het opnieuw."
+"Download van FamilySearch-persoon is mislukt. Controleer de verbinding en "
+"meld u opnieuw aan."
 
 #: ../gramps/gen/fs/tree.py:123
-#, fuzzy
-#| msgid "No FamilySearch Person ID is set for this person."
 msgid "FamilySearch returned no response for this person."
-msgstr "Er is geen FamilySearch Persoons-ID ingesteld voor deze persoon."
+msgstr "FamilySearch leverde geen reactie voor deze persoon."
 
 #: ../gramps/gen/fs/tree.py:136
 #, python-format
@@ -7788,18 +7743,20 @@ msgid ""
 "FamilySearch person download failed (HTTP %s). Sign in again or check the "
 "linked person ID."
 msgstr ""
+"Download van FamilySearch-persoon is mislukt (HTTP %s). Meld u opnieuw aan "
+"of controleer de gekoppelde persoons-ID."
 
 #: ../gramps/gen/fs/tree.py:154
 msgid ""
 "FamilySearch did not return the linked person. Check the person ID and "
 "selected server."
 msgstr ""
+"FamilySearch leverde de gekoppelde persoon niet. Controleer de persoons-ID "
+"en geselecteerde server."
 
 #: ../gramps/gen/fs/tree.py:164
-#, fuzzy
-#| msgid "FamilySearch update failed (notes)."
 msgid "FamilySearch person data could not be read."
-msgstr "FamilySearch-bijwerking mislukt (notities)."
+msgstr "FamilySearch-persoonsgegevens kunnen niet worden gelezen."
 
 #: ../gramps/gen/fs/utils/linking.py:48
 msgid "FamilySearch tags"
@@ -13592,10 +13549,8 @@ msgid "Calculation limits"
 msgstr "Berekeningslimieten"
 
 #: ../gramps/gui/configure.py:1955
-#, fuzzy
-#| msgid "Date 'about' year range: (date ± #)"
 msgid "Date 'about' year range: (date Â± #)"
-msgstr "Bereik datum 'ongeveer' jaar: (datum ± #)"
+msgstr "Datum 'ongeveer' jaarbereik: (datum Â± #)"
 
 #: ../gramps/gui/configure.py:1963
 msgid "Date 'after' year range:  (date + #)"
@@ -17216,7 +17171,7 @@ msgstr ""
 #: ../gramps/gui/fs/actions.py:170 ../gramps/gui/fs/actions.py:171
 #: ../gramps/gui/fs/tools_window.py:357 ../gramps/gui/fs/tools_window.py:824
 msgid "Link FamilySearch ID"
-msgstr "Koppeling FamilySearch-ID"
+msgstr "FamilySearch-ID koppelen"
 
 #: ../gramps/gui/fs/actions.py:173 ../gramps/gui/plug/_windows.py:1606
 #: ../gramps/gui/widgets/grampletbar.py:599
@@ -17360,6 +17315,8 @@ msgstr ""
 #: ../gramps/gui/fs/actions.py:715
 msgid "Select the shared FamilySearch tree before importing a starting person."
 msgstr ""
+"Selecteer de gedeelde FamilySearch-boom voordat u een startpersoon "
+"importeert."
 
 #: ../gramps/gui/fs/actions.py:740
 msgid "Your tree is empty! Would you like to bulk import from FamilySearch?"
@@ -17376,6 +17333,7 @@ msgstr "Niet nu"
 #: ../gramps/gui/fs/actions.py:755 ../gramps/gui/fs/actions.py:766
 msgid "The tree or FamilySearch context changed. Restart the import."
 msgstr ""
+"De boom- of FamilySearch-context is gewijzigd. Start de import opnieuw op."
 
 #: ../gramps/gui/fs/actions.py:773 ../gramps/gui/fs/actions.py:834
 msgid "Bulk import complete."
@@ -17654,13 +17612,12 @@ msgstr "FS-ID %s niet gevonden"
 
 #: ../gramps/gui/fs/fs_import/importer.py:90
 msgid "FamilySearch Import"
-msgstr "FamilySearch Importeren"
+msgstr "FamilySearch-import"
 
 #: ../gramps/gui/fs/fs_import/importer.py:106
-#, fuzzy
-#| msgid "Children imported but could not be located in the local database."
 msgid "FamilySearch import could not be completed. See the log for details."
-msgstr "Kinderen geïmporteerd, maar niet gevonden in de lokale database."
+msgstr ""
+"FamilySearch-import kon niet worden voltooid. Zie het logboek voor details."
 
 #: ../gramps/gui/fs/fs_import/importer.py:146
 msgid "Downloading persons… (3/11)"
@@ -17737,10 +17694,8 @@ msgid "Importing…"
 msgstr "Importeren…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:374
-#, fuzzy
-#| msgid "FamilySearch Import"
 msgid "FamilySearch import"
-msgstr "FamilySearch Importeren"
+msgstr "FamilySearch-import"
 
 #: ../gramps/gui/fs/fs_import/importer.py:377
 msgid "Importing places… (8/11)"
@@ -17816,10 +17771,8 @@ msgstr "  …vergelijkingsstatus: %(done)d/%(total)d"
 
 #: ../gramps/gui/fs/fs_import/importer.py:544
 #: ../gramps/gui/fs/fs_import/importer.py:567
-#, fuzzy
-#| msgid "FamilySearch Import Tool"
 msgid "FamilySearch import incomplete"
-msgstr "FamilySearch Import-hulpmiddel"
+msgstr "FamilySearch-import incompleet"
 
 #: ../gramps/gui/fs/fs_import/importer.py:546
 #, python-format
@@ -17860,7 +17813,7 @@ msgstr ""
 #: ../gramps/gui/fs/fs_import/options.py:36
 #: ../gramps/gui/fs/fs_import/tool.py:42
 msgid "FamilySearch Import Options"
-msgstr "FamilySearch Import-opties"
+msgstr "FamilySearch-importopties"
 
 #: ../gramps/gui/fs/fs_import/options.py:39
 msgid "identifier to be copied from the FamilySearch website"
@@ -17905,7 +17858,7 @@ msgstr "Mate van uitvoerigheid van 0 (minimaal) tot 3 (zeer uitvoerig)"
 
 #: ../gramps/gui/fs/fs_import/tool.py:39
 msgid "FamilySearch Import Tool"
-msgstr "FamilySearch Import-hulpmiddel"
+msgstr "FamilySearch-importhulpmiddel"
 
 #: ../gramps/gui/fs/integration_panel.py:92
 msgid "Enter a valid middleware address."
@@ -18752,10 +18705,8 @@ msgid "Person _ID or link:"
 msgstr "Persoons-ID:"
 
 #: ../gramps/gui/fs/search_dialog.py:232
-#, fuzzy
-#| msgid "FamilySearch person"
 msgid "Person ID or FamilySearch person link"
-msgstr "FamilySearch-persoon"
+msgstr "Persoons-ID of FamilySearch-persoonskoppeling"
 
 #: ../gramps/gui/fs/search_dialog.py:256
 #, python-format
@@ -18791,10 +18742,8 @@ msgid "Select a result to review."
 msgstr "Kies een bestaande gebeurtenis"
 
 #: ../gramps/gui/fs/search_dialog.py:299
-#, fuzzy
-#| msgid "(not attached to this person on FamilySearch)"
 msgid "Save this person before linking a FamilySearch ID."
-msgstr "(niet verbonden met deze persoon op FamilySearch)"
+msgstr "Sla deze persoon op voordat u een FamilySearch-ID koppelt."
 
 #: ../gramps/gui/fs/search_dialog.py:309
 #, fuzzy
@@ -19111,7 +19060,7 @@ msgstr "FamilySearch-bijwerking mislukt (bronnen)."
 
 #: ../gramps/gui/fs/sync_directions.py:1454
 msgid "FamilySearch: Link uploaded memories"
-msgstr "FamilySearch: Koppeling heeft herinneringen geüploadet"
+msgstr "FamilySearch: Geüploade herinneringen koppelen"
 
 #: ../gramps/gui/fs/sync_directions.py:1527
 #, python-format
@@ -19342,10 +19291,8 @@ msgid "Edit FamilySearch ID"
 msgstr "FamilySearch-ID bewerken"
 
 #: ../gramps/gui/fs/tools_window.py:872
-#, fuzzy
-#| msgid "Searching FamilySearch..."
 msgid "Check / Change FamilySearch link"
-msgstr "Zoeken in FamilySearch…"
+msgstr "FamilySearch-koppeling controleren/aanpassen"
 
 #: ../gramps/gui/fs/tools_window.py:1032
 msgid "Open an Edit Person window before searching."
