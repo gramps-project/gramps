@@ -45,7 +45,7 @@ from typing import Any
 
 # -------------------------------------------------------------------------
 #
-# GTK modules
+# GTK/Gnome modules
 #
 # -------------------------------------------------------------------------
 from gi.repository import Gtk
@@ -95,10 +95,6 @@ def base_media_path_set(db: Any) -> bool:
 def choose_base_media_path(db: Any, parent: Any = None) -> bool:
     """
     Let the user pick the base media folder and save it to the tree.
-
-    :param db: The database.
-    :param parent: Parent window.
-    :returns: Whether a base media path was saved.
     """
     chooser = Gtk.FileChooserDialog(
         title=str(_("Select the base media folder")),
@@ -129,10 +125,7 @@ def ask_for_base_path(db: Any, parent: Any, message: str) -> bool:
     """
     Explain that no base media path is set and offer to choose one.
 
-    :param db: The database.
-    :param parent: Parent window.
     :param message: Why the folder is needed, and what happens without it.
-    :returns: Whether a base media path was set.
     """
     question = QuestionDialog2(
         str(_("No base media path")),
@@ -154,8 +147,6 @@ def ensure_base_media_path(dbstate: Any, parent: Any, tool_name: str) -> bool:
     Nothing is asked when no tree is open or a base media path is set. The
     caller opens its window whatever the answer.
 
-    :param dbstate: The Gramps database state.
-    :param parent: Parent window for the question.
     :param tool_name: The tool's name, as shown in the menu.
     :returns: Whether the tree has a base media path afterwards.
     """

@@ -48,6 +48,14 @@ fakes.install()
 # Gramps modules
 #
 # -------------------------------------------------------------------------
+from gramps.gen.types import (
+    AnyHandle,
+    CitationHandle,
+    EventHandle,
+    MediaHandle,
+    PersonHandle,
+    SourceHandle,
+)
 from gramps.plugins.tool import gwizardmediafix as m
 
 
@@ -123,12 +131,12 @@ class _Person:
         self, h: str, gid: str, sur: str, giv: str, alt: list[Any] | None = None
     ) -> None:
         """Keep the handle, ID and names."""
-        self.h = h
+        self.h = PersonHandle(h)
         self.gid = gid
         self.n = _Name(sur, giv)
         self.alt = list(alt or [])
 
-    def get_handle(self) -> str:
+    def get_handle(self) -> PersonHandle:
         """Return the handle."""
         return self.h
 
@@ -163,12 +171,12 @@ class _Event:
 
     def __init__(self, h: str, gid: str, typ: str, y: int) -> None:
         """Keep the handle, ID, type and year."""
-        self.h = h
+        self.h = EventHandle(h)
         self.gid = gid
         self.t = typ
         self.d = _Date(y)
 
-    def get_handle(self) -> str:
+    def get_handle(self) -> EventHandle:
         """Return the handle."""
         return self.h
 
@@ -212,10 +220,10 @@ class _Citation:
 
     def __init__(self, h: str, gid: str) -> None:
         """Keep the handle and ID."""
-        self.h = h
+        self.h = CitationHandle(h)
         self.gid = gid
 
-    def get_handle(self) -> str:
+    def get_handle(self) -> CitationHandle:
         """Return the handle."""
         return self.h
 
@@ -223,9 +231,9 @@ class _Citation:
         """Return the gramps id."""
         return self.gid
 
-    def get_reference_handle(self) -> str:
+    def get_reference_handle(self) -> SourceHandle:
         """Return the reference handle."""
-        return "src"
+        return SourceHandle("src")
 
     def get_page(self) -> str:
         """Return the page."""
@@ -249,13 +257,13 @@ class _Media:
         notes: tuple[str, ...] = (),
     ) -> None:
         """Keep the handle, ID, description, path and other fields."""
-        self.h = h
+        self.h = MediaHandle(h)
         self.gid = gid
         self.desc = desc
         self.path = path
         self.notes = list(notes)
 
-    def get_handle(self) -> str:
+    def get_handle(self) -> MediaHandle:
         """Return the handle."""
         return self.h
 
@@ -340,7 +348,7 @@ class _MockDB:
     ) -> None:
         """Keep the media path, media objects, back-references and other objects."""
         self.mp = mp
-        self.medias = {x.h: x for x in medias}
+        self.medias: dict[str, _Media] = {x.h: x for x in medias}
         self.back = back
         self.o = objs
         self.commits = 0
@@ -369,7 +377,7 @@ class _MockDB:
         """Return an iterator over a copy of the media objects."""
         return iter(list(self.medias.values()))
 
-    def get_media_from_handle(self, h: str) -> _Media | None:
+    def get_media_from_handle(self, h: MediaHandle) -> _Media | None:
         """Return the media from handle."""
         return self.medias.get(h)
 
@@ -377,30 +385,30 @@ class _MockDB:
         """Count a commit."""
         self.commits += 1
 
-    def remove_media(self, h: str, _t: Any) -> None:
+    def remove_media(self, h: MediaHandle, _t: Any) -> None:
         """Remove a media object."""
         del self.medias[h]
 
     def find_backlink_handles(
         self, h: str, include_classes: tuple[str, ...] | None = None
-    ) -> list[tuple[str, str]]:
+    ) -> list[tuple[str, AnyHandle]]:
         """Return the references to an object, limited to some classes if asked."""
-        r = list(self.back.get(h, []))
+        r: list[Any] = list(self.back.get(h, []))
         return [b for b in r if not include_classes or b[0] in include_classes]
 
-    def get_person_from_handle(self, h: str) -> Any:
+    def get_person_from_handle(self, h: PersonHandle) -> Any:
         """Return the person from handle."""
         return self.o.get("P", {}).get(h)
 
-    def get_event_from_handle(self, h: str) -> Any:
+    def get_event_from_handle(self, h: EventHandle) -> Any:
         """Return the event from handle."""
         return self.o.get("E", {}).get(h)
 
-    def get_citation_from_handle(self, h: str) -> Any:
+    def get_citation_from_handle(self, h: CitationHandle) -> Any:
         """Return the citation from handle."""
         return self.o.get("C", {}).get(h)
 
-    def get_source_from_handle(self, _h: str) -> Any:
+    def get_source_from_handle(self, _h: SourceHandle) -> Any:
         """Return the source from handle."""
         return _Source()
 

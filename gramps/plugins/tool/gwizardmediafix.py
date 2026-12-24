@@ -29,6 +29,7 @@ from __future__ import annotations
 import difflib
 import logging
 import functools
+import importlib
 import os
 import re
 import sys
@@ -36,7 +37,7 @@ from typing import Any
 
 # -------------------------------------------------------------------------
 #
-# GTK modules
+# GTK/Gnome modules
 #
 # -------------------------------------------------------------------------
 from gi.repository import Gtk, Pango
@@ -83,7 +84,6 @@ try:
         is_absolute_path,
         path_key,
         to_db_path,
-        unique_destination,
         consolidation_destination,
         keeps_numbered_name,
         same_content,
@@ -108,7 +108,6 @@ try:
         media_checksum,
         IMPORT_NOTE_PREFIX,
         gramps_id_key,
-        remove_media_with_import_notes,
     )
 except (ImportError, ValueError):
     from gwizard_mediafix_common import (  # type: ignore[import-not-found,no-redef]
@@ -120,7 +119,6 @@ except (ImportError, ValueError):
         is_absolute_path,
         path_key,
         to_db_path,
-        unique_destination,
         consolidation_destination,
         keeps_numbered_name,
         same_content,
@@ -145,7 +143,6 @@ except (ImportError, ValueError):
         media_checksum,
         IMPORT_NOTE_PREFIX,
         gramps_id_key,
-        remove_media_with_import_notes,
     )
 
 try:
@@ -164,7 +161,6 @@ try:
         merge_into_keeper,
         find_duplicate_media_groups,
         find_name_fix_groups,
-        fill_merged_checksum,
     )
 except (ImportError, ValueError):
     from gw_fixmediareferencesdialog import (  # type: ignore[import-not-found,no-redef]
@@ -174,7 +170,6 @@ except (ImportError, ValueError):
         merge_into_keeper,
         find_duplicate_media_groups,
         find_name_fix_groups,
-        fill_merged_checksum,
     )
 
 # Addon translations (the package's locale/ folder) fall back to Gramps' own;
@@ -384,9 +379,6 @@ def get_media_base_path(db: DbReadBase | None) -> str:
     See :func:`expand_base_path`.  (This used to fall back to the home folder
     while Gramps falls back to Pictures, so the tool could store a relative
     path that Gramps could not open.)
-
-    :param db: The database (or ``None``).
-    :returns: The base media directory.
     """
     mpath: str | None = None
     if db is not None and hasattr(db, "get_mediapath"):
@@ -510,7 +502,6 @@ def is_media_file(name: str) -> bool:
     their MIME type.
 
     :param name: A file name or path.
-    :returns: True for a media file.
     """
     ext = os.path.splitext(name)[1].lower()
     if not ext:
@@ -546,8 +537,6 @@ def find_unreferenced_default_path_files(
     """
     Scan base_dir for media files that no media record points at.
 
-    :param db: The database.
-    :param base_dir: The base media directory.
     :param max_scan_files: Most media files to read before stopping
         (0 = no limit; ``None`` = the saved setting, see :func:`scan_limit`).
     :param stats: Filled with ``scanned`` (media files read), ``limit``
@@ -725,7 +714,6 @@ def files_in_use(db: DbReadBase) -> set[str]:
     for it may be for a different file of the same name, and the two records
     would then be merged as duplicates.
 
-    :param db: The database.
     :returns: The :func:`path_key` of each existing file a record points at.
     """
     used: set[str] = set()
@@ -801,7 +789,6 @@ def suggest_missing_matches(
       be given to several different records.
 
     :param rows: ``(handle, stored path, checksum)`` of each missing record.
-    :param base_dir: The base media directory.
     :param name_index: Result of :func:`media_dir_index` (``None``: top level
         of *base_dir* only).
     :param content_index: Result of :func:`missing_content_index`, or
@@ -908,8 +895,6 @@ def match_missing_media(
     Shared by the Accept-all preview and the Accept-all run, so the preview
     cannot promise a match the run will not make.
 
-    :param db: The database.
-    :param base_dir: The base media directory.
     :param parent: Parent window for the progress meter.
     :returns: ``(media, stored path, match)`` for each record whose file is
         missing; *match* is the :func:`suggest_missing_matches` result.
@@ -961,7 +946,6 @@ def store_media_checksums(
     one it has, because that is what lets 'Find missing media' recognize the
     file after it has been renamed or moved.
 
-    :param db: The database.
     :param only_missing: Only fill in empty checksums; otherwise also update
         checksums whose file content has changed.
     :param parent: Parent window for the progress meter.
@@ -1004,10 +988,7 @@ def repoint_media(db: DbWriteBase, media: Any, new_path: str, trans: Any) -> boo
     checked against the base media path only.  The record may now point at
     another file, so its checksum is stored again.
 
-    :param db: The database.
-    :param media: The record.
     :param new_path: The path to store (relative to the base path, or absolute).
-    :param trans: The open transaction.
     :returns: Whether the record was repointed.
     """
     new_full = full_media_path(db, new_path)
@@ -1037,13 +1018,11 @@ def relocate_media_records(
     records are repointed only once the file is safely in place, and every
     change is logged so 'Undo last file moves' can reverse it.
 
-    :param db: The database.
     :param records: The media records that use the file.
     :param src_full: The file's current full path.
     :param dest_full: Where it goes (already made unique by the caller).
     :param base_dir: The base media directory (paths are stored relative to it).
     :param move_log: The run's move log.
-    :param trans: The open transaction.
     :param copy: Copy the file instead of moving it.
     :returns: ``(ok, error)``; nothing is changed when *ok* is ``False``.
         When *dest_full* already holds a file with the same content, that
@@ -1093,7 +1072,6 @@ def set_base_media_path(db: DbWriteBase, path: str) -> int:
     changing it would silently re-root every relative record; those whose
     file exists now are repointed so they still find it.
 
-    :param db: The database.
     :param path: The new setting ("" clears it).
     :returns: Number of records repointed.
     """
@@ -1112,7 +1090,6 @@ def fill_missing_checksums(db: DbWriteBase, parent: Any = None) -> int:
     difference is how an edited or replaced file is noticed (the report lists
     those and offers to update them).
 
-    :param db: The database.
     :param parent: Parent window for the progress meter (shown while hashing).
     :returns: Number of records given a checksum.
     """
@@ -1147,7 +1124,6 @@ def update_changed_checksums(
     """
     Store the current checksum for records whose file content has changed.
 
-    :param db: The database.
     :param handles: Media handles, as listed by the report's content check.
     :param parent: Parent window for the progress meter.
     :returns: Number of checksums updated.
@@ -1356,9 +1332,6 @@ def parse_name_from_text(text: str) -> tuple[str, str, str]:
 def _norm_name(text: Any) -> str:
     """
     Normalise a name for comparison: letters and digits only, case-folded.
-
-    :param text: Any name text.
-    :returns: The comparison key.
     """
     return re.sub(r"\W+", "", str(text or "")).casefold()
 
@@ -1367,9 +1340,7 @@ def _db_get(db: DbReadBase, cname: str, handle: AnyHandle) -> Any:
     """
     Fetch a primary object by class name and handle, or ``None``.
 
-    :param db: The database.
     :param cname: Class name as used in backlinks, e.g. ``"Person"``.
-    :param handle: The object's handle.
     :returns: The object, or ``None`` if it cannot be fetched.
     """
     getter = getattr(db, "get_%s_from_handle" % cname.lower(), None)
@@ -1393,8 +1364,6 @@ def _place_person_handles(
     """
     Return the people with an event at a place, without repeats.
 
-    :param db: The database.
-    :param place_handle: The place's handle.
     :returns: Person handles in the order found (possibly empty).
     """
     try:
@@ -1420,8 +1389,6 @@ def _named_in_text(db: DbReadBase, person: Any, text: str) -> bool:
     Whether a description names a person ("Gilbert White 1950 Census"),
     by their own or another of their names.
 
-    :param db: The database.
-    :param person: The person.
     :param text: The media description (or original file name).
     :returns: True when the name is at the start or end of the text.
     """
@@ -1447,10 +1414,7 @@ def _place_person(db: DbReadBase, place_handle: AnyHandle, text: str) -> Any:
     "Given Surname" at its start or end), or when only one person has an
     event there.
 
-    :param db: The database.
-    :param place_handle: The place's handle.
     :param text: The media description (or original file name).
-    :returns: The person, or None.
     """
     handles = _place_person_handles(db, place_handle)
     people = [p for p in (_db_get(db, "Person", h) for h in handles) if p is not None]
@@ -1510,7 +1474,6 @@ def _person_names(person: Any) -> list[Any]:
     An alternate name is how a record such as a census spelled the person
     ("Smyth" for "Smith"), so it counts as a match too.
 
-    :param person: The person.
     :returns: Name objects, primary first (empty names left out).
     """
     names = [person.get_primary_name()]
@@ -1527,10 +1490,7 @@ def _name_matches(name: Any, surname: str, given: str) -> bool:
 
     Given names match when one starts with the other ("Walter" / "Walter James").
 
-    :param name: A Gramps Name.
-    :param surname: Surname to match.
     :param given: Given name to match (may be empty).
-    :returns: Whether the names match.
     """
     if _norm_name(name.get_surname()) != _norm_name(surname):
         return False
@@ -1544,10 +1504,7 @@ def _person_matches(person: Any, surname: str, given: str) -> bool:
 
     The primary name and every alternate name are checked.
 
-    :param person: The person.
-    :param surname: Surname to match.
     :param given: Given name to match (may be empty).
-    :returns: Whether the names match.
     """
     if not surname:
         return False
@@ -1558,7 +1515,6 @@ def _gid_of(obj: Any) -> AnyGrampsID:
     """
     Return an object's Gramps ID, for stable sorting.
 
-    :param obj: Any Gramps primary object.
     :returns: The Gramps ID, or ``""``.
     """
     gramps_id: AnyGrampsID = obj.get_gramps_id() or MediaGrampsID("")
@@ -1572,11 +1528,6 @@ def _name_score(person: Any, surname: str, given: str) -> float:
     An exact (normalised) match scores 2.0; a close surname spelling variant
     ("Carsen" for "Carson") with a compatible given name scores the surname
     similarity (0.75 - 1.0); anything else scores 0.0.
-
-    :param person: The candidate person.
-    :param surname: Surname parsed from the description.
-    :param given: Given name parsed from the description.
-    :returns: The match score.
     """
     if _person_matches(person, surname, given):
         return 2.0
@@ -1604,8 +1555,6 @@ def _best_person(db: DbReadBase, handles: list[PersonHandle], text: str) -> Any:
     the closest spelling variant; otherwise the lowest Gramps ID, so the
     choice is the same on every run.
 
-    :param db: The database.
-    :param handles: Candidate person handles.
     :param text: The media description (or original file name).
     :returns: The chosen person, or ``None`` if no handle resolves.
     """
@@ -1628,8 +1577,6 @@ def _event_person_handles(
     """
     Return the handles of people who reference an event.
 
-    :param db: The database.
-    :param event_handle: The event's handle.
     :returns: Person handles (possibly empty).
     """
     try:
@@ -1671,9 +1618,6 @@ def replace_name_in_text(text: str, surname: str, given: str) -> str:
     The rest of the text, including its separator ("Smyth, Anna -
     1900Census" or "Smyth, Anna_1900Census"), is kept as it is.
 
-    :param text: The description.
-    :param surname: The new surname.
-    :param given: The new given name.
     :returns: The new description (unchanged when it names nobody).
     """
     m = re.match(
@@ -2246,10 +2190,6 @@ class _Progress:
     def __init__(self, title: str, total: int, parent: Any = None) -> None:
         """
         Open a Gramps progress meter, if one can be created.
-
-        :param title: Title and pass label.
-        :param total: Number of steps.
-        :param parent: Parent window.
         """
         self.meter: Any = None
         try:
@@ -2333,7 +2273,6 @@ def remove_import_notes(db: DbWriteBase, items: list[StaleNote]) -> int:
     record it was merged into, so the note is removed from there; a deleted
     record took its import notes with it, so there is nothing left to do.
 
-    :param db: The database.
     :param items: Result of :func:`find_stale_import_notes`.
     :returns: Number of notes removed from media.
         A note still used elsewhere is detached but not deleted; it is
@@ -2399,7 +2338,6 @@ def snapshot_resolved_paths(db: DbReadBase) -> dict[MediaHandle, str]:
     exists are included: a record that is missing under the old base path may
     well be found under the new one, so it is left to resolve normally.
 
-    :param db: The database.
     :returns: Mapping of media handle to the file's current full path.
     """
     snapshot: dict[MediaHandle, str] = {}
@@ -2435,7 +2373,6 @@ def keep_records_pointing_at_files(
     :param db: The database (base path already changed).
     :param snapshot: Result of :func:`snapshot_resolved_paths` taken before
         the change.
-    :param trans: The open transaction.
     :param skip: Handles already repointed in this batch.
     :returns: Number of records repointed.
     """
@@ -2537,8 +2474,6 @@ def namer_rank(db: DbReadBase, media: Any) -> tuple[int, tuple[str, int, str]]:
     The record with the most references comes first, then the lowest Gramps
     ID (by number, so M7 comes before M17), so the choice is stable.
 
-    :param db: The database.
-    :param media: A media record.
     :returns: A sort key (lower sorts first).
     """
     try:
@@ -2565,7 +2500,6 @@ def plan_consolidation_moves(
     blocks consolidation.  The Accept-all preview and the real run both call this
     function, so the preview cannot promise moves the run will not make.
 
-    :param db: The database.
     :param base_dir: The media base directory files are moved into.
     :param template: Filename template for standard names.
     :param effective: Paths to use instead of the stored ones (handle -> path),
@@ -2647,7 +2581,6 @@ def media_on_folders(db: DbReadBase) -> list[tuple[str, str, str]]:
     """
     List media records that point at a folder instead of a file.
 
-    :param db: The database.
     :returns: ``(gramps_id, description, stored path)`` of each record.
     """
     found: list[tuple[str, str, str]] = []
@@ -2662,9 +2595,7 @@ def moves_failed_message(error: Exception, problems: list[str]) -> str:
     """
     Describe a consolidation that stopped part way and was reversed.
 
-    :param error: What went wrong.
     :param problems: Result of ``MoveLog.roll_back()``.
-    :returns: Text for the user.
     """
     if not problems:
         return str(
@@ -2706,8 +2637,6 @@ def build_accept_all_plan(
     """
     Work out, WITHOUT changing anything, what 'Accept all hints' would do.
 
-    :param db: The database.
-    :param base_dir: The base media directory.
     :param base_set: Whether a base media path is configured.
     :param parent: Parent window for progress meters.
     :returns: The plan (see :func:`format_plan`).
@@ -3044,7 +2973,6 @@ def ask_full_scan(parent: Any, limit: int) -> str:
     """
     Ask whether to scan every file after the report's scan hit its limit.
 
-    :param parent: Parent window.
     :param limit: The limit that was reached.
     :returns: ``"once"`` (scan all files for this report), ``"always"``
         (also from now on) or ``""`` (keep the report as it is).
@@ -3085,12 +3013,6 @@ def confirm_plan(parent: Any, text: str) -> bool:
 def confirm_text(parent: Any, title: str, text: str, accept_label: str) -> bool:
     """
     Show a scrollable preview with Cancel and an accept button.
-
-    :param parent: Parent window.
-    :param title: Window title.
-    :param text: The preview text.
-    :param accept_label: Label of the accept button.
-    :returns: True if accepted.
     """
     dlg = Gtk.Dialog(
         title=title,
@@ -3180,7 +3102,6 @@ def find_in_chosen_folder(
     several different records.
 
     :param rows: ``(handle, stored path, checksum)`` of each missing record.
-    :param folder: The chosen folder.
     :param name_index: :func:`build_basename_index` of *folder*.
     :param content_index: :func:`missing_content_index` of *folder*'s files,
         or ``None``.
@@ -3304,7 +3225,6 @@ def format_folder_search(
     Describe what 'Look in folder' found, grouped by the records' old folders.
 
     :param results: Result of :func:`find_in_chosen_folder`.
-    :param folder: The chosen folder.
     :param labels: handle -> "[O0001] description", for listing records.
     :param limit: Most rows listed per section.
     :returns: ``(text, number of records that will be filled in)``.
@@ -3397,9 +3317,6 @@ class FindMissingMediaDialog(PreviewRowsMixin, Gtk.Dialog):
         """
         Scan for media records whose file is missing and build the review table.
 
-        :param title: Window title (defaults to "Find Missing Media").
-        :param dbstate: The Gramps database state.
-        :param transient_for: Parent window.
         :param uistate: Gramps' UI state (for opening a previewed file).
         """
         dialog_title = title or str(_("Find Missing Media"))
@@ -3681,9 +3598,6 @@ class FindMissingMediaDialog(PreviewRowsMixin, Gtk.Dialog):
     def build_rows(self, entries: list[dict[str, Any]]) -> Gtk.ScrolledWindow:
         """
         Build one table row (media, current path, new path, hint) per record.
-
-        :param entries: The missing-media rows.
-        :returns: A scrolled window holding the table.
         """
         grid = create_table_grid()
 
@@ -3764,7 +3678,6 @@ class FindMissingMediaDialog(PreviewRowsMixin, Gtk.Dialog):
 
         The entered path wins, then the hint's suggestion.
 
-        :param target: The row.
         :returns: ``(full path or "", caption)``.
         """
         entry = target["entry"]
@@ -3801,8 +3714,6 @@ class FindMissingMediaDialog(PreviewRowsMixin, Gtk.Dialog):
     def update_preview(self, target: dict[str, Any]) -> None:
         """
         Show the row's file with the record's reference regions outlined.
-
-        :param target: The row.
         """
         full, caption = self.preview_source(target)
         regions = number_regions(self.regions_for(target["entry"].get("handle", "")))
@@ -3811,8 +3722,6 @@ class FindMissingMediaDialog(PreviewRowsMixin, Gtk.Dialog):
     def cb_accept_hints(self, _button: Gtk.Button) -> None:
         """
         Copy each suggested path into its empty "New Path" entry.
-
-        :param _button: The button that was clicked.
         """
         if self._hints_stale:
             self.refresh_hints()
@@ -3841,9 +3750,6 @@ class FindMissingMediaDialog(PreviewRowsMixin, Gtk.Dialog):
         """
         Choose the file for one record, then fill in the other records that
         are missing a file with the same name.
-
-        :param _button: The row's folder button.
-        :param target: The row the button belongs to.
         """
         entry = target["entry"]
         missing_name = missing_file_name(entry.get("raw_path", ""))
@@ -3898,7 +3804,6 @@ class FindMissingMediaDialog(PreviewRowsMixin, Gtk.Dialog):
         A file inside the media base path is shown relative to it, as Gramps
         stores it.
 
-        :param target: The row to fill.
         :param picked: Full path of the chosen file.
         :param hint: Text for the row's hint column.
         """
@@ -4142,8 +4047,6 @@ class FindMissingMediaDialog(PreviewRowsMixin, Gtk.Dialog):
         A record is never pointed at a file that does not exist. If the base
         media path changed, other relative records are kept pointing at their
         files.
-
-        :param _button: The button that was clicked.
         """
         applied = 0
         skipped: list[str] = []
@@ -4221,6 +4124,19 @@ class FindMissingMediaDialog(PreviewRowsMixin, Gtk.Dialog):
         self.destroy()
 
 
+def naming_settings_opener() -> Any:
+    """
+    Return the function that opens the media file naming settings in
+    Preferences, or ``None`` when this Gramps has no such settings (they are
+    part of Gramps' own Preferences, which an addon cannot extend).
+    """
+    try:
+        module = importlib.import_module("gramps.gui.gwizard.gwizard_mediafix_naming")
+    except ImportError:
+        return None
+    return getattr(module, "open_naming_settings", None)
+
+
 # ------------------------------------------------------------
 #
 # ConsolidateMediaLocationDialog
@@ -4234,13 +4150,12 @@ class ConsolidateMediaLocationDialog(Gtk.Dialog):
         title: str | None = None,
         dbstate: Any = None,
         transient_for: Gtk.Window | None = None,
+        uistate: Any = None,
     ) -> None:
         """
         Build the consolidation table; records sharing a file share one row.
 
-        :param title: Window title (defaults to "Consolidate Media Location").
-        :param dbstate: The Gramps database state.
-        :param transient_for: Parent window.
+        :param uistate: The display state, to open Preferences.
         """
         dialog_title = title or str(_("Consolidate Media Location"))
         super().__init__(
@@ -4297,6 +4212,15 @@ class ConsolidateMediaLocationDialog(Gtk.Dialog):
 
         self.tmpl_combo.connect("changed", self.cb_template_changed)
         tmpl_box.pack_start(self.tmpl_combo, True, True, 0)
+        self.uistate = uistate
+        self.open_settings: Any = naming_settings_opener() if uistate else None
+        if self.open_settings:
+            settings_button = Gtk.Button(label=str(_("Naming settings...")))
+            settings_button.set_tooltip_text(
+                str(_("See what the name parts mean, in Preferences"))
+            )
+            settings_button.connect("clicked", self.cb_naming_settings)
+            tmpl_box.pack_start(settings_button, False, False, 0)
         content.add(tmpl_box)
 
         # Naming style: Use naming standard vs Keep original filename
@@ -4443,9 +4367,6 @@ class ConsolidateMediaLocationDialog(Gtk.Dialog):
     def build_rows(self, entries: list[dict[str, Any]]) -> Gtk.ScrolledWindow:
         """
         Build one table row (media, current path, new path, hint) per file.
-
-        :param entries: The consolidation rows.
-        :returns: A scrolled window holding the table.
         """
         grid = create_table_grid()
 
@@ -4527,8 +4448,6 @@ class ConsolidateMediaLocationDialog(Gtk.Dialog):
     def _get_current_template(self) -> str:
         """
         Return the naming template chosen in the combo box (or the saved one).
-
-        :returns: The filename template.
         """
         if hasattr(self, "tmpl_combo"):
             idx = self.tmpl_combo.get_active()
@@ -4573,8 +4492,6 @@ class ConsolidateMediaLocationDialog(Gtk.Dialog):
     def cb_template_changed(self, combo: Gtk.ComboBoxText) -> None:
         """
         Use a preset or typed template and recompute the hints.
-
-        :param combo: The template combo box.
         """
         idx = combo.get_active()
         if isinstance(idx, int) and 0 <= idx < len(FILENAME_PRESETS):
@@ -4593,8 +4510,6 @@ class ConsolidateMediaLocationDialog(Gtk.Dialog):
     def cb_template_entry_activated(self, entry: Gtk.Entry) -> None:
         """
         Apply a typed template when Enter is pressed.
-
-        :param entry: The combo box's text entry.
         """
         tmpl_str = entry.get_text().strip()
         if tmpl_str:
@@ -4603,17 +4518,41 @@ class ConsolidateMediaLocationDialog(Gtk.Dialog):
     def apply_template(self, tmpl_str: str) -> None:
         """
         Save the template and recompute every row's hint.
-
-        :param tmpl_str: The filename template.
         """
         config.set(CONFIG_TEMPLATE_KEY, tmpl_str)
         self._recompute_hints()
 
+    def cb_naming_settings(self, _button: Gtk.Button) -> None:
+        """Open the naming settings in Preferences."""
+        self.open_settings(
+            self.uistate, self.dbstate, self, self.naming_settings_closed
+        )
+
+    def naming_settings_closed(self) -> None:
+        """
+        Use the template chosen in Preferences.
+
+        The table is built for one base media path, so the dialog closes when
+        that was changed as well.
+        """
+        base_dir = get_media_base_path(self.dbstate.db)
+        if path_key(base_dir) != path_key(self.base_dir):
+            OkDialog(
+                str(_("The base media path was changed")),
+                str(_("Open 'Consolidate media location' again to use it.")),
+                parent=self,
+            )
+            self.response(Gtk.ResponseType.CLOSE)
+            return
+        template = config.get(CONFIG_TEMPLATE_KEY) or DEFAULT_FILENAME_TEMPLATE
+        entry = self.tmpl_combo.get_child()
+        if entry.get_text() != template:
+            entry.set_text(template)
+            self.apply_template(template)
+
     def cb_naming_style_toggled(self, _button: Gtk.RadioButton) -> None:
         """
         Recompute the hints when the naming style changes.
-
-        :param _button: The radio button that was toggled.
         """
         self._recompute_hints()
 
@@ -4639,8 +4578,6 @@ class ConsolidateMediaLocationDialog(Gtk.Dialog):
     def cb_accept_hints(self, _button: Gtk.Button) -> None:
         """
         Copy each row's suggested path into its "Consolidated Path" entry.
-
-        :param _button: The button that was clicked.
         """
         count = 0
         for target in self.row_targets:
@@ -4960,10 +4897,6 @@ class AcceptAllHintsReportDialog(Gtk.Dialog):
     ) -> None:
         """
         Build the result dialog with selectable, copyable text.
-
-        :param report_text: The report to show.
-        :param title: Window title.
-        :param transient_for: Parent window.
         """
         dialog_title = title or str(_("Accept All Hints Complete"))
         super().__init__(
@@ -5018,7 +4951,6 @@ def generate_media_fix_report(
     """
     Check every media record and its file, and return the report text.
 
-    :param db: The database.
     :param progress_parent: Parent window for the progress meter.
     :param scan_limit: Most media files the search for unreferenced files
         reads (0 = no limit; ``None`` = the saved setting).
@@ -5029,7 +4961,6 @@ def generate_media_fix_report(
     :param check_content: Read every file that has a stored checksum and
         list those whose content no longer matches (``None`` = the saved
         setting).
-    :returns: The report.
     """
     base_dir = get_media_base_path(db) if db else get_media_base_path(None)
     curr_tmpl = config.get(CONFIG_TEMPLATE_KEY) or DEFAULT_FILENAME_TEMPLATE
@@ -5046,7 +4977,7 @@ def generate_media_fix_report(
     if check_content is None:
         check_content = bool(config.get(CONFIG_CHECK_CONTENT_KEY))
     changed_list: list[tuple[str, str, str]] = []
-    changed_handles: list[str] = []
+    changed_handles: list[MediaHandle] = []
 
     missing_list: list[tuple[str, str, str]] = []
     missing_evidence: dict[str, list[str]] = {}
@@ -5142,7 +5073,9 @@ def generate_media_fix_report(
                     digest = file_checksum(on_disk)
                     if digest and digest != media_checksum(media):
                         changed_list.append((m_gid, desc, raw_path))
-                        changed_handles.append(str(media.get_handle() or ""))
+                        changed_handles.append(
+                            MediaHandle(str(media.get_handle() or ""))
+                        )
             else:
                 perm_issue, inaccess_dir = check_path_permission(full_path)
                 if not perm_issue and alt_path:
@@ -5597,7 +5530,6 @@ class GWizardMediaFixOptions(tool.ToolOptions):
         """
         Set up the tool options.
 
-        :param name: The tool's name.
         :param person_id: The active person's Gramps ID, if any.
         """
         super().__init__(name, person_id)
@@ -5646,10 +5578,6 @@ class GWizardMediaFix(tool.Tool, ManagedWindow):
         """
         Open the GWizard Media Fix window.
 
-        :param dbstate: The Gramps database state.
-        :param user: The Gramps user object (gives the UI state).
-        :param options_class: The tool's options class.
-        :param name: The tool's name.
         :param callback: Unused; part of the Gramps tool interface.
         """
         uistate = user.uistate
@@ -5670,8 +5598,6 @@ class GWizardMediaFix(tool.Tool, ManagedWindow):
     def _build_window(self, uistate: Any) -> None:
         """
         Build the main window with one button per step.
-
-        :param uistate: The Gramps UI state.
         """
         dialog = Gtk.Dialog(
             title=str(_("GWizard Media Fix")),
@@ -5731,9 +5657,6 @@ class GWizardMediaFix(tool.Tool, ManagedWindow):
 
         GTK also emits a response for the "Accept all hints" button, because
         it sits in the action area; that response must not close the tool.
-
-        :param dialog: The dialog.
-        :param response: The response id.
         """
         if response in (Gtk.ResponseType.CLOSE, Gtk.ResponseType.DELETE_EVENT):
             self.close()
@@ -5900,7 +5823,6 @@ class GWizardMediaFix(tool.Tool, ManagedWindow):
         """
         Run the step behind a main-window button.
 
-        :param button: The button that was clicked.
         :param key: The step's key, e.g. ``"find_missing"``.
         """
         if key == "generate":
@@ -5928,6 +5850,7 @@ class GWizardMediaFix(tool.Tool, ManagedWindow):
                 title=str(_("Consolidate Media Location")),
                 dbstate=self.dbstate,
                 transient_for=self.window,
+                uistate=getattr(self, "uistate", None),
             )
             dlg.show_dialog()
         elif key == "auto_all":
@@ -6173,9 +6096,6 @@ class GWizardMediaFix(tool.Tool, ManagedWindow):
         Without one, Consolidate has no folder to move files into (a fresh
         import starts with none).  Choosing a folder saves it to the tree
         exactly as Find missing media's folder button does.
-
-        :param db: The database.
-        :returns: Whether a base media path was set.
         """
         return bool(
             _basepath_module().ask_for_base_path(

@@ -384,6 +384,62 @@ class ConsolidateListingTest(_DbTestCase):
 
 # ------------------------------------------------------------
 #
+# NamingSettingsButtonTest
+#
+# ------------------------------------------------------------
+class NamingSettingsButtonTest(_DbTestCase):
+    """Consolidate's button for the naming settings in Preferences."""
+
+    def setUp(self) -> None:
+        """Start from the default template."""
+        super().setUp()
+        key = mf.CONFIG_TEMPLATE_KEY
+        self.addCleanup(mf.config.set, key, mf.config.get(key))
+        mf.config.set(key, mf.DEFAULT_FILENAME_TEMPLATE)
+        self.db.set_mediapath(self.base)
+
+    def open_dialog(self, opener: Any) -> Any:
+        """Open the dialog in a Gramps whose Preferences has this opener."""
+        with patch.object(mf, "naming_settings_opener", return_value=opener):
+            return mf.ConsolidateMediaLocationDialog(
+                dbstate=self.dbstate, uistate=MagicMock()
+            )
+
+    def test_without_the_settings(self) -> None:
+        """Where Gramps has no such settings the dialog works without them."""
+        with patch.object(mf.importlib, "import_module", side_effect=ImportError):
+            self.assertIsNone(mf.naming_settings_opener())
+        self.assertIsNone(self.open_dialog(None).open_settings)
+
+    def test_template_changed(self) -> None:
+        """The template chosen in Preferences is used for the hints."""
+        self.add_media(os.path.join(self.tmp, "scan.jpg"), "Scan")
+        opener = MagicMock()
+        dlg = self.open_dialog(opener)
+        dlg.cb_naming_settings(MagicMock())
+        self.assertIs(opener.call_args[0][2], dlg)
+        template = "{orig}_{id}.{ext}"
+        mf.config.set(mf.CONFIG_TEMPLATE_KEY, template)
+        with patch.object(dlg, "_recompute_hints") as recompute:
+            opener.call_args[0][3]()
+        self.assertEqual(dlg.tmpl_combo.get_child().get_text(), template)
+        recompute.assert_called()
+
+    def test_base_path_changed(self) -> None:
+        """The table is for the old base media path, so the dialog closes."""
+        dlg = self.open_dialog(MagicMock())
+        self.db.set_mediapath(self.tmp)
+        with (
+            patch(_MF_DLG) as message,
+            patch.object(dlg, "response", create=True) as response,
+        ):
+            dlg.naming_settings_closed()
+        message.assert_called_once()
+        response.assert_called_once_with(mf.Gtk.ResponseType.CLOSE)
+
+
+# ------------------------------------------------------------
+#
 # Fix 7: duplicate scan survives media_path_full raising
 #
 # ------------------------------------------------------------

@@ -517,6 +517,11 @@ class AcceptAllStepFailsTest(_SafetyTestCase):
         handle = self.add(self.db, "C:/x/a.jpg", "Anna", "Smith")
         closed: list[str] = []
 
+        # ------------------------------------------------------------
+        #
+        # _Meter
+        #
+        # ------------------------------------------------------------
         class _Meter:
             """Records that it was closed."""
 

@@ -724,8 +724,6 @@ def install() -> Any:
 
     Gramps' message dialogs are replaced too, so a test that does not patch
     one of them cannot block on a modal window when the real Gtk is loaded.
-
-    :returns: The ``Gtk`` module.
     """
     module = gtk()
     for name, fake in _FAKES.items():

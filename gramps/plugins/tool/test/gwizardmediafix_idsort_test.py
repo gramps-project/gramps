@@ -59,6 +59,7 @@ Gtk = fakes.install()
 from gramps.gen.db import DbTxn
 from gramps.gen.db.utils import make_database
 from gramps.gen.lib import Media, MediaRef, Name, Note, Person, Surname
+from gramps.gen.types import MediaHandle, PersonHandle
 from gramps.plugins.tool import gwizard_mediafix_common as gc
 from gramps.plugins.tool import gwizardmediafix as mf
 from gramps.plugins.tool.gw_fixmediareferencesdialog import (
@@ -120,7 +121,7 @@ class _DbTestCase(unittest.TestCase):
         self.db.close()
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def add_media(self, gid: str, path: str, desc: str, note: str = "") -> str:
+    def add_media(self, gid: str, path: str, desc: str, note: str = "") -> MediaHandle:
         """Add a media record with a fixed Gramps ID; return its handle."""
         with DbTxn("add media", self.db) as trans:
             media = Media()
@@ -133,7 +134,9 @@ class _DbTestCase(unittest.TestCase):
                 media.add_note(self.db.add_note(obj, trans))
             return self.db.add_media(media, trans)
 
-    def add_person(self, gid: str, surname: str, given: str, media_handle: str) -> str:
+    def add_person(
+        self, gid: str, surname: str, given: str, media_handle: MediaHandle
+    ) -> PersonHandle:
         """Add a person with one media reference; return its handle."""
         with DbTxn("add person", self.db) as trans:
             person = Person()
@@ -149,7 +152,7 @@ class _DbTestCase(unittest.TestCase):
             person.add_media_reference(ref)
             return self.db.add_person(person, trans)
 
-    def add_reunion_pair(self) -> tuple[str, str]:
+    def add_reunion_pair(self) -> tuple[MediaHandle, MediaHandle]:
         """The M7/M17 pair from gwizard_data_base.ged, sharing one file."""
         shared = os.path.join(self.tmp, "old", "family_reunion_1950.jpg")
         os.makedirs(os.path.dirname(shared), exist_ok=True)
