@@ -141,12 +141,25 @@ class Calendar(Report):
 
         self.__setup_symbols()
 
-    def __setup_symbols(self):
+    def __setup_symbols(self) -> None:
+        """
+        Load the symbols, honoring the replacements set in the preferences.
+        """
         symbols = Symbols()
-        self.symb_bth = symbols.get_symbol_for_string(symbols.SYMBOL_BIRTH)
-        self.symb_mrg = symbols.get_symbol_for_string(symbols.SYMBOL_MARRIAGE)
-        death_symbol_idx = config.get("utf8.death-symbol")
-        self.symb_dth = symbols.get_death_symbol_for_char(death_symbol_idx)
+        if config.get("utf8.in-use"):
+            get_symbol = symbols.get_symbol_for_string
+            self.symb_dth = symbols.get_death_symbol_for_char(
+                config.get("utf8.death-symbol")
+            )
+        else:
+            get_symbol = symbols.get_symbol_fallback
+            self.symb_dth = symbols.get_death_symbol_fallback(
+                symbols.DEATH_SYMBOL_LATIN_CROSS
+            )
+        self.symb_bth = get_symbol(symbols.SYMBOL_BIRTH)
+        self.symb_mrg = get_symbol(symbols.SYMBOL_MARRIAGE)
+        # Omit the parentheses when the death symbol is empty
+        self.dead_suffix = " (%s)" % self.symb_dth if self.symb_dth else ""
 
     def get_name(self, person, maiden_name=None):
         """Return person's name, unless maiden_name given,
@@ -424,8 +437,8 @@ class Calendar(Report):
                         "{person}, {age}", "{person}, {age}", nyears
                     ).format(person=short_name, age=nyears)
 
-                dth = " (%s)" % (self.symb_dth) if not alive else ""
-                text = "%s %s%s" % (self.symb_bth, text, dth)
+                dth = self.dead_suffix if not alive else ""
+                text = ("%s %s%s" % (self.symb_bth, text, dth)).lstrip()
 
                 self.add_day_item(
                     text,
@@ -520,8 +533,8 @@ class Calendar(Report):
                         "person": short_name,
                     }
                 else:
-                    p_dead = " (%s)" % (self.symb_dth) if not alive1 else ""
-                    w_dead = " (%s)" % (self.symb_dth) if not alive2 else ""
+                    p_dead = self.dead_suffix if not alive1 else ""
+                    w_dead = self.dead_suffix if not alive2 else ""
 
                     # to see "nearby" comments
                     ngettext = self._locale.translation.ngettext
@@ -537,7 +550,7 @@ class Calendar(Report):
                         nyears=nyears,
                     )
 
-                text = "%s %s" % (self.symb_mrg, text)
+                text = ("%s %s" % (self.symb_mrg, text)).lstrip()
 
                 if (self.alive and alive1 and alive2) or not self.alive:
                     mark = utils.get_person_mark(self.database, person)
@@ -561,7 +574,7 @@ class Calendar(Report):
                 symbol=self.symb_dth,
                 name=self.get_name(person),
                 nyears=self.year - death_date.get_year(),
-            )
+            ).lstrip()
             self.add_day_item(
                 text,
                 death_date.get_month(),
