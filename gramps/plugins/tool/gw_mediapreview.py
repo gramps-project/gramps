@@ -39,7 +39,7 @@ from typing import Any
 
 # -------------------------------------------------------------------------
 #
-# GTK modules
+# GTK/Gnome modules
 #
 # -------------------------------------------------------------------------
 from gi.repository import Gdk, Gtk
@@ -105,7 +105,6 @@ def region_of(rect: Any) -> Region | None:
     No region, an empty one or the full frame all mean the whole image.
 
     :param rect: ``MediaRef.get_rectangle()``.
-    :returns: The region, or ``None``.
     """
     if not rect or len(rect) != 4:
         return None
@@ -124,8 +123,6 @@ def media_reference_regions(
     """
     List every reference to a media record, with its region.
 
-    :param db: The database.
-    :param media_handle: The media record's handle.
     :param record_label: Text put before each label (e.g. the media record's
         Gramps ID, when several records are shown together).
     :returns: One dict per reference: ``label`` (e.g. "[I0001] Smith, John")
@@ -316,8 +313,6 @@ class MediaPreviewPane(Gtk.Box):
     def show_nothing(self, caption: str) -> None:
         """
         Show no image, only a message.
-
-        :param caption: The message.
         """
         self.full_path = ""
         self.shown = {"full_path": "", "caption": caption, "regions": []}
@@ -331,7 +326,6 @@ class MediaPreviewPane(Gtk.Box):
         """
         Show a file with its reference regions outlined.
 
-        :param full_path: The file to show.
         :param caption: The status line (what this file is to the row).
         :param regions: Numbered regions (see :func:`number_regions`).
         """
@@ -372,8 +366,6 @@ class MediaPreviewPane(Gtk.Box):
         """
         Open the shown file in the default viewer on a double-click.
 
-        :param _widget: The image's event box.
-        :param event: The button event.
         :returns: True when the click was handled.
         """
         if (
@@ -423,9 +415,7 @@ class PreviewRowsMixin:
         """
         Show *target*'s preview when any of *widgets* gets the focus.
 
-        :param grid: The table the widgets are attached to.
         :param widgets: The row's widgets (the grid's direct children).
-        :param target: The row.
         """
         if not any(g is grid for g in self._watched_grids):
             self._watched_grids.append(grid)
@@ -437,7 +427,6 @@ class PreviewRowsMixin:
         """
         Follow the focus to another row.
 
-        :param _grid: The table.
         :param child: The table child that now holds the focus (or None).
         """
         target = self._focus_rows.get(child) if child is not None else None
@@ -447,8 +436,6 @@ class PreviewRowsMixin:
     def show_row_preview(self, target: dict[str, Any]) -> None:
         """
         Make *target* the previewed row and show it.
-
-        :param target: The row.
         """
         self.preview_target = target
         try:
@@ -460,8 +447,6 @@ class PreviewRowsMixin:
     def refresh_preview(self, target: dict[str, Any]) -> None:
         """
         Show *target* again if it is the previewed row (its file changed).
-
-        :param target: The row that changed.
         """
         if target is self.preview_target:
             self.show_row_preview(target)
@@ -470,7 +455,6 @@ class PreviewRowsMixin:
         """
         Put the table above the preview, with a handle to resize them.
 
-        :param table: The scrolled table.
         :returns: The container to add to the dialog.
         """
         paned = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL)
@@ -484,7 +468,6 @@ class PreviewRowsMixin:
         """
         Return a media record's references (cached for the dialog's life).
 
-        :param media_handle: The media record.
         :param record_label: Text put before each label.
         :returns: See :func:`media_reference_regions`.
         """
@@ -499,8 +482,6 @@ class PreviewRowsMixin:
     def update_preview(self, target: dict[str, Any]) -> None:
         """
         Show *target*'s file and references in :attr:`preview`.
-
-        :param target: The row.
         """
         raise NotImplementedError
 

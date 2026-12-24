@@ -32,7 +32,7 @@ from typing import Any
 
 # -------------------------------------------------------------------------
 #
-# GTK modules
+# GTK/Gnome modules
 #
 # -------------------------------------------------------------------------
 from gi.repository import Gtk
@@ -112,7 +112,6 @@ def media_base_path(db: DbReadBase) -> str:
     """
     Return the base media folder (where the file-move log is kept).
 
-    :param db: The database.
     :returns: The folder, resolved as Gramps does.
     """
     try:
@@ -131,7 +130,6 @@ def fill_merged_checksum(db: DbWriteBase, keeper: Any, other: Any) -> None:
     The merged records pointed at the same file, so the other record's
     checksum is used, or the file is read when neither had one.
 
-    :param db: The database.
     :param keeper: The record that was kept (already merged and committed).
     :param other: The record merged into it.
     """
@@ -154,7 +152,6 @@ def find_duplicate_media_groups(
 ) -> list[dict[str, Any]]:
     """Scan database for media files referenced by multiple media records.
 
-    :param db: The database.
     :param cache: Reference-context cache shared with other planning steps.
     :param planned: Full paths to use instead of the stored ones (handle ->
         path): where 'Accept all hints' will point records it has found files
@@ -297,7 +294,6 @@ def find_name_fix_groups(db: DbReadBase | None) -> list[dict[str, Any]]:
     Kept apart from :func:`find_duplicate_media_groups`, whose groups 'Accept
     all hints' also uses.
 
-    :param db: The database.
     :returns: Groups of type ``"name_mismatch"``.
     """
     if not db:
@@ -390,8 +386,6 @@ def delete_unreferenced(db: DbWriteBase, handle: MediaHandle) -> bool:
     """
     Delete an unreferenced media record and the import notes only it used.
 
-    :param db: The database.
-    :param handle: The record's handle.
     :returns: Whether it was deleted (``False`` if it was already gone).
     """
     try:
@@ -412,7 +406,6 @@ def apply_name_fix(db: DbWriteBase, group: dict[str, Any]) -> bool:
     two always do the same thing.  A record merged away or deleted earlier in
     the same run, or whose description was edited since the scan, is skipped.
 
-    :param db: The database.
     :param group: A group from :func:`find_name_fix_groups`.
     :returns: Whether the description was changed.
     """
@@ -436,7 +429,6 @@ def find_import_note_groups(db: DbReadBase | None) -> list[dict[str, Any]]:
     import problem that has since been fixed.  (This used to be the separate
     'Clean import notes' step.)
 
-    :param db: The database.
     :returns: Groups of type ``"import_notes"``, one per media record.
     """
     if not db:
@@ -502,9 +494,6 @@ class FixMediaReferencesDialog(PreviewRowsMixin, Gtk.Dialog):
         """
         Scan the tree and build the review table.
 
-        :param title: Window title (defaults to "Fix Media References").
-        :param dbstate: The Gramps database state.
-        :param transient_for: Parent window.
         :param uistate: Gramps' UI state (for opening a previewed file).
         """
         dialog_title = title or str(_("Fix Media References"))
@@ -630,7 +619,6 @@ class FixMediaReferencesDialog(PreviewRowsMixin, Gtk.Dialog):
         Build one table row (description, references, action, hint) per group.
 
         :param groups: Result of :func:`find_duplicate_media_groups`.
-        :returns: A scrolled window holding the table.
         """
         grid = create_table_grid()
         row_index = 0
@@ -868,8 +856,6 @@ class FixMediaReferencesDialog(PreviewRowsMixin, Gtk.Dialog):
         """
         Show the group's file with every record's references outlined, one
         colour per media record, so a merge's result can be seen.
-
-        :param target: The row.
         """
         group = target["group"]
         records = group["records"]
@@ -912,8 +898,6 @@ class FixMediaReferencesDialog(PreviewRowsMixin, Gtk.Dialog):
         Set every row's action to its suggestion.
 
         Unreferenced records are only set to *Delete* when they carry no data.
-
-        :param _button: The button that was clicked.
         """
         count = 0
         for target in self.row_targets:
@@ -939,8 +923,6 @@ class FixMediaReferencesDialog(PreviewRowsMixin, Gtk.Dialog):
         Merge, split or delete according to each row's chosen action.
 
         Failures are listed in the result.
-
-        :param _button: The button that was clicked.
         """
         merged_count = 0
         copied_count = 0

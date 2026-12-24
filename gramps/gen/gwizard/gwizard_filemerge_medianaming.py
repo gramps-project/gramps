@@ -112,8 +112,6 @@ def _person_name_patterns(surname: str, given: str) -> list[str]:
     "I00012_Smith_John-"). A name only matches as whole words ("Weaver" does
     not match "Weaverton", "Rose Wood" does not match "Rosewood").
 
-    :param surname: The person's surname.
-    :param given: The person's given names (may be empty).
     :returns: Regular expressions, applied in order.
     """
     sur = re.escape(surname)
@@ -156,7 +154,6 @@ def person_other_names(db: Any, person: Any) -> list[tuple[str, str]]:
     ("MaryWeaver_portrait" for Mary Ann Jones, wife of Gilbert Weaver).
 
     :param db: The database, for the person's families; may be None.
-    :param person: The person; may be None.
     :returns: (surname, given names) pairs, without the primary name and
         without repeats.
     """

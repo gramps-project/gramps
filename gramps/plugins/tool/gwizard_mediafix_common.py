@@ -39,7 +39,7 @@ from typing import Any, Callable, TypeVar
 
 # -------------------------------------------------------------------------
 #
-# GTK modules
+# GTK/Gnome modules
 #
 # -------------------------------------------------------------------------
 from gi.repository import Gtk
@@ -52,7 +52,13 @@ from gi.repository import Gtk
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 from gramps.gen.db import DbReadBase, DbTxn, DbWriteBase
 from gramps.gen.lib import Tag
-from gramps.gen.types import AnyGrampsID, MediaGrampsID, MediaHandle, NoteHandle
+from gramps.gen.types import (
+    AnyGrampsID,
+    MediaGrampsID,
+    MediaHandle,
+    NoteHandle,
+    TagHandle,
+)
 from gramps.gen.utils.file import create_checksum, media_path_full
 
 # SelectableLabel moved to gwizard_filemerge so the merge window can use it;
@@ -89,7 +95,6 @@ def reports_apply_errors(method: _Method) -> _Method:
     nothing was changed, and logs the details.
 
     :param method: A dialog method; ``self`` is used as the dialog parent.
-    :returns: The wrapped method.
     """
 
     @functools.wraps(method)
@@ -123,7 +128,6 @@ def escape_markup(text: Any) -> str:
     show an empty label.
 
     :param text: Any value; it is converted to ``str`` first.
-    :returns: The escaped text.
     """
     return html.escape(str(text), quote=False)
 
@@ -303,7 +307,6 @@ def import_note_handles(db: DbReadBase | None, media: Any) -> list[NoteHandle]:
     """Return the handles of a media record's GEDCOM-import debris notes.
 
     :param db: The database (``None`` means no notes can be read).
-    :param media: A media record.
     :returns: Handles of notes starting with :data:`IMPORT_NOTE_PREFIX`.
     """
     if db is None:
@@ -322,12 +325,7 @@ def import_note_handles(db: DbReadBase | None, media: Any) -> list[NoteHandle]:
 def remove_media_with_import_notes(
     db: DbWriteBase, handle: MediaHandle, trans: DbTxn
 ) -> None:
-    """Remove a media record and the import-debris notes only it used.
-
-    :param db: The database.
-    :param handle: Handle of the media record to remove.
-    :param trans: The open transaction.
-    """
+    """Remove a media record and the import-debris notes only it used."""
     media = db.get_media_from_handle(handle)
     debris = import_note_handles(db, media) if media is not None else []
     db.remove_media(handle, trans)
@@ -579,7 +577,6 @@ def media_checksum(media: Any) -> str:
     """
     Return a media record's stored checksum (``""`` when it has none).
 
-    :param media: The media record.
     :returns: The stored MD5 hex digest.
     """
     getter = getattr(media, "get_checksum", None)
@@ -590,7 +587,6 @@ def file_checksum(full_path: str, cache: ChecksumCache | None = None) -> str:
     """
     Return the MD5 checksum of a file, as Gramps stores it.
 
-    :param full_path: The file's full path.
     :param cache: Hash cache; the module-wide cache when ``None``.
     :returns: The hex digest, or ``""`` if the file cannot be read.
     """
@@ -626,7 +622,6 @@ def refresh_checksum(
     Nothing changes when the file cannot be read: an existing checksum is
     kept, because it still identifies the file the record is looking for.
 
-    :param media: The media record.
     :param full_path: Full path of the file the record now points at.
     :param only_if_missing: Only fill in an empty checksum.  Use this after a
         move or copy, which cannot change the file's content.
@@ -735,9 +730,7 @@ def create_gwizard_tag(name: str, color: str = "") -> Tag:
     """
     Create a new (unsaved) Tag with the given name and colour.
 
-    :param name: The tag name.
     :param color: Optional colour, e.g. ``"#B22222"``.
-    :returns: The new tag.
     """
     tag = Tag()
     tag.set_name(name)
@@ -758,8 +751,6 @@ def ensure_tag(
     Pass *txn* when a transaction is already open: without it a new
     transaction is started, and Gramps does not allow nested transactions.
 
-    :param db: The database.
-    :param name: The tag name.
     :param color: Colour used when the tag has to be created.
     :param txn: An open transaction, or ``None``.
     :returns: The tag, or ``None`` if it could not be created.
@@ -803,19 +794,15 @@ def ensure_gwizard_tags(db: DbWriteBase, txn: Any = None) -> Tag | None:
     Not needed for normal use (tags are created when first applied); kept for
     callers that want the tag visible up front.
 
-    :param db: The database.
     :param txn: An open transaction, or ``None``.
-    :returns: The ``MediaFixed`` tag.
     """
     return ensure_tag(db, TAG_MEDIA_FIXED, TAG_MEDIA_FIXED_COLOR, txn=txn)
 
 
-def find_tag_handle(db: DbReadBase | None, name: str) -> str | None:
+def find_tag_handle(db: DbReadBase | None, name: str) -> TagHandle | None:
     """
     Return the handle of the tag called *name* without creating it.
 
-    :param db: The database.
-    :param name: The tag name.
     :returns: The tag handle, or ``None`` if there is no such tag.
     """
     if not db or not hasattr(db, "get_tag_from_name"):
@@ -830,11 +817,6 @@ def find_tag_handle(db: DbReadBase | None, name: str) -> str | None:
 def has_tag(db: DbReadBase, obj: Any, name: str) -> bool:
     """
     Return True if *obj* carries the tag called *name*.
-
-    :param db: The database.
-    :param obj: Any tagged Gramps object (or ``None``).
-    :param name: The tag name.
-    :returns: Whether the object has the tag.
     """
     if not obj or not hasattr(obj, "get_tag_list"):
         return False
@@ -849,9 +831,7 @@ def commit_object(db: DbWriteBase, obj: Any, txn: Any) -> None:
     """
     Commit any primary object with the matching ``commit_<type>`` method.
 
-    :param db: The database.
     :param obj: A Media, Citation, Source, Repository, Note, ... object.
-    :param txn: The open transaction.
     :raises TypeError: If the database has no commit method for the type.
     """
     commit = getattr(db, "commit_%s" % type(obj).__name__.lower(), None)
@@ -864,8 +844,6 @@ def _commit_now(db: DbWriteBase, obj: Any, txn: Any, label: str) -> None:
     """
     Commit *obj* in *txn*, or in a transaction of its own when *txn* is None.
 
-    :param db: The database.
-    :param obj: The object to commit.
     :param txn: An open transaction, or ``None``.
     :param label: Undo label for a new transaction.
     """
@@ -887,9 +865,6 @@ def add_tag_to(
     """
     Add the tag called *name* to *obj* (creating the tag if needed).
 
-    :param db: The database.
-    :param obj: Any tagged Gramps object.
-    :param name: The tag name.
     :param color: Colour used if the tag has to be created.
     :param txn: An open transaction, or ``None``.
     :param commit: Also commit *obj* (in *txn*, or a new transaction).
@@ -921,8 +896,6 @@ def add_fixed_tag(
 
     Each tool can pass its own tag name (Media Fix uses ``GWizard: MediaFixed``).
 
-    :param db: The database.
-    :param obj: Any tagged Gramps object.
     :param name: The "fixed" tag name for the calling tool.
     :param color: Colour used if the tag has to be created.
     :param txn: An open transaction, or ``None``.
@@ -1010,7 +983,6 @@ class MoveLog:
         Log one record's change.
 
         :param action: ``"move"``, ``"copy"`` or ``"repoint"``.
-        :param media: The media record.
         :param old_db_path: The stored path before the change.
         :param new_db_path: The stored path after the change.
         :param old_full: The file's full path before the change.
@@ -1074,7 +1046,6 @@ def _append_log_rows(path: str, rows: list[dict[str, str]]) -> str:
     """
     Append rows to the CSV log, writing the header for a new file.
 
-    :param path: The log file.
     :param rows: Rows keyed by :data:`MOVE_LOG_FIELDS`.
     :returns: ``""`` on success, otherwise an error message.
     """
@@ -1096,7 +1067,6 @@ def read_move_log(path: str) -> list[dict[str, str]]:
     """
     Read the CSV move log.
 
-    :param path: The log file.
     :returns: All rows, oldest first (empty if the file is missing).
     """
     if not os.path.exists(path):
@@ -1154,7 +1124,6 @@ def _files_to_move_back(
     stores its new path (or already its old one, after Edit > Undo), and no
     other record uses it where it is now.
 
-    :param db: The database.
     :param run: The run's rows.
     :param problems: Messages are appended here.
     :returns: The :func:`path_key` of each file that may be moved back.
@@ -1194,7 +1163,6 @@ def _move_back(
     """
     Move one logged file back to its old location, never overwriting.
 
-    :param gid: Gramps ID for messages.
     :param new_full: Where the run put the file.
     :param old_full: Where the file was before the run.
     :param problems: Messages are appended here.
@@ -1252,8 +1220,6 @@ def undo_logged_run(db: DbWriteBase, log_path: str) -> tuple[int, int, list[str]
     The run is then marked as undone in the log, so the next call reverses
     the run before it.
 
-    :param db: The database.
-    :param log_path: The move log file.
     :returns: ``(files moved back, records repointed, problems)``.
     """
     run = last_logged_run(read_move_log(log_path), db)
