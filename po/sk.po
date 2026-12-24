@@ -19,7 +19,7 @@ msgstr ""
 "Project-Id-Version: 4.0-beta\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-23 00:26+0000\n"
-"PO-Revision-Date: 2026-12-19 08:08+0000\n"
+"PO-Revision-Date: 2026-12-24 04:36+0000\n"
 "Last-Translator: Milan <milan@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Slovak <https://hosted.weblate.org/projects/gramps-project/"
 "gramps/sk/>\n"
@@ -7142,35 +7142,32 @@ msgstr "Internetová adresa"
 
 #: ../gramps/gen/fs/linking.py:65
 msgid "The FamilySearch link changed. Review it again."
-msgstr ""
+msgstr "Odkaz FamilySearch sa zmenil. Znova ho preverte."
 
 #: ../gramps/gen/fs/linking.py:67 ../gramps/gen/fs/linking.py:107
 msgid "A public FamilySearch link must be a plain person ID."
-msgstr ""
+msgstr "Verejný odkaz FamilySearch musí byť obyčajné ID osoby."
 
 #: ../gramps/gen/fs/linking.py:110 ../gramps/gen/fs/linking.py:137
 msgid "The local person no longer exists."
-msgstr ""
+msgstr "Lokálna osoba už neexistuje."
 
 #: ../gramps/gen/fs/linking.py:114
 msgid "This person has multiple FamilySearch links. Resolve them first."
-msgstr ""
+msgstr "Táto osoba má viacero odkazov vo FamilySearch. Najprv ich vyriešte."
 
 #: ../gramps/gen/fs/linking.py:131
 msgid "The tree changed or is read-only. Review this link again."
 msgstr ""
+"Strom sa zmenil alebo je len na čítanie. Znova skontrolujte tento odkaz."
 
 #: ../gramps/gen/fs/linking.py:134
-#, fuzzy
-#| msgid "FamilySearch person"
 msgid "Link FamilySearch person"
-msgstr "Osoba FamilySearch"
+msgstr "Prepojiť osobu vo FamilySearch"
 
 #: ../gramps/gen/fs/linking.py:146
-#, fuzzy
-#| msgid "No FamilySearch Person ID is set for this person."
 msgid "This FamilySearch ID is already linked to another local person."
-msgstr "Pre túto osobu nie je nastavené žiadne ID osoby FamilySearch."
+msgstr "Toto ID FamilySearch je už prepojené s inou lokálnou osobou."
 
 #: ../gramps/gen/fs/person/mixins/cache.py:465
 #, python-format
@@ -7186,174 +7183,142 @@ msgid "Loading FamilySearch relationship sources"
 msgstr "Načítavanie zdrojov vzťahov z FamilySearch"
 
 #: ../gramps/gen/fs/preview.py:105
-#, fuzzy, python-format
-#| msgid "FamilySearch search returned invalid data."
+#, python-format
 msgid "FamilySearch returned invalid %s data."
-msgstr "Vyhľadávanie vo FamilySearch vrátilo neplatné údaje."
+msgstr "FamilySearch vrátil neplatné údaje %s."
 
 #: ../gramps/gen/fs/preview.py:116
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned invalid fact data."
-msgstr "Vyhľadávanie vo FamilySearch vrátilo neplatné údaje."
+msgstr "FamilySearch vrátil neplatné údaje o faktoch."
 
 #: ../gramps/gen/fs/preview.py:133
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned an invalid person ID."
-msgstr "Vyhľadávanie vo FamilySearch vrátilo neplatné údaje."
+msgstr "FamilySearch vrátil neplatné ID osoby."
 
 #: ../gramps/gen/fs/preview.py:143 ../gramps/gen/fs/tree.py:144
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned invalid person data."
-msgstr "Vyhľadávanie vo FamilySearch vrátilo neplatné údaje."
+msgstr "FamilySearch vrátil neplatné údaje o osobe."
 
 #: ../gramps/gen/fs/preview.py:161
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned invalid relationship data."
-msgstr "Vyhľadávanie vo FamilySearch vrátilo neplatné údaje."
+msgstr "FamilySearch vrátil neplatné údaje o príbuzenskom vzťahu."
 
 #: ../gramps/gen/fs/preview.py:166
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned an invalid relative ID."
-msgstr "Vyhľadávanie vo FamilySearch vrátilo neplatné údaje."
+msgstr "FamilySearch vrátil neplatné ID príbuzného."
 
 #: ../gramps/gen/fs/preview.py:168
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned inconsistent relative IDs."
-msgstr "Vyhľadávanie vo FamilySearch vrátilo neplatné údaje."
+msgstr "FamilySearch vrátil nekonzistentné ID príbuzných."
 
 #: ../gramps/gen/fs/preview.py:185
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned duplicate person data."
-msgstr "Vyhľadávanie vo FamilySearch vrátilo neplatné údaje."
+msgstr "FamilySearch vrátil duplicitné údaje o osobe."
 
 #: ../gramps/gen/fs/preview.py:189
 msgid "FamilySearch did not return the requested family subject."
-msgstr ""
+msgstr "FamilySearch nevrátil požadovanú osobu z rodiny."
 
 #: ../gramps/gen/fs/preview.py:262
 msgid "FamilySearch preview could not connect. Try again later."
-msgstr ""
+msgstr "Náhľad FamilySearch sa nepodarilo pripojiť. Skúste to znova neskôr."
 
 #: ../gramps/gen/fs/preview.py:273 ../gramps/gen/fs/tree.py:129
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned an invalid merged person ID."
-msgstr "Vyhľadávanie vo FamilySearch vrátilo neplatné údaje."
+msgstr "FamilySearch vrátil neplatné ID zlúčenej osoby."
 
 #: ../gramps/gen/fs/preview.py:278
-#, fuzzy, python-format
-#| msgid "FamilySearch search failed (HTTP %(status)s)."
+#, python-format
 msgid "FamilySearch preview failed (HTTP %s)."
-msgstr "Vyhľadávanie vo FamilySearch zlyhalo (HTTP %(status)s)."
+msgstr "Náhľad FamilySearch zlyhal (HTTP %s)."
 
 #: ../gramps/gen/fs/preview.py:283 ../gramps/gen/fs/preview.py:287
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned invalid preview data."
-msgstr "Vyhľadávanie vo FamilySearch vrátilo neplatné údaje."
+msgstr "FamilySearch vrátil neplatné údaje náhľadu."
 
 #: ../gramps/gen/fs/preview.py:289 ../gramps/gen/fs/tree.py:167
-#, fuzzy
-#| msgid "FamilySearch: Update FSID after redirect"
 msgid "FamilySearch returned a circular merged person redirect."
-msgstr "FamilySearch: Aktualizovať FSID po presmerovaní"
+msgstr "FamilySearch vrátil cyklické presmerovanie zlúčenej osoby."
 
 #: ../gramps/gen/fs/preview.py:300
-#, fuzzy
-#| msgid "No FamilySearch Person ID is set for this person."
 msgid "Enter a FamilySearch person ID or person link."
-msgstr "Pre túto osobu nie je nastavené žiadne ID osoby FamilySearch."
+msgstr "Zadajte ID osoby vo FamilySearch alebo odkaz na osobu."
 
 #: ../gramps/gen/fs/preview.py:312
-#, fuzzy
-#| msgid "FamilySearch: Sync this person"
 msgid "FamilySearch did not return the requested person."
-msgstr "FamilySearch: Synchronizovať túto osobu"
+msgstr "FamilySearch nevrátil požadovanú osobu."
 
 #: ../gramps/gen/fs/preview.py:328
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid "This FamilySearch person changed while loading. Try again."
-msgstr ""
-"Nebola importovaná žiadna osoba z FamilySearch. Skontrolujte ID vybranej "
-"osoby a skúste to znova."
+msgstr "Táto osoba FamilySearch sa zmenila počas načítavania. Skúste to znova."
 
 #: ../gramps/gen/fs/search.py:112
+#, fuzzy
 msgid "Search page size must be between 1 and 100."
-msgstr ""
+msgstr "Rozsah strany vyhľadávania musí byť medzi 1 a 100."
 
 #: ../gramps/gen/fs/search.py:146
 msgid "Enter a valid nonzero year."
-msgstr ""
+msgstr "Zadajte platný nenulový rok."
 
 #: ../gramps/gen/fs/search.py:149
 msgid "The beginning of a date range must precede its end."
-msgstr ""
+msgstr "Začiatok rozsahu dátumov musí predchádzať jeho koncu."
 
 #: ../gramps/gen/fs/search.py:157
-#, fuzzy
-#| msgid "Enter a name, date, place, ID, or URL to search."
 msgid "Enter a name, date, place or family detail to search."
-msgstr "Do vyhľadávania zadajte meno, dátum, miesto, ID alebo URL."
+msgstr "Zadajte meno, dátum, miesto alebo údaj o rodine na vyhľadávanie."
 
 #: ../gramps/gen/fs/search.py:228 ../gramps/gen/fs/search.py:349
 msgid "FamilySearch search returned invalid data."
 msgstr "Vyhľadávanie vo FamilySearch vrátilo neplatné údaje."
 
 #: ../gramps/gen/fs/search.py:231
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch search returned an invalid result feed."
-msgstr "Vyhľadávanie vo FamilySearch vrátilo neplatné údaje."
+msgstr "Vyhľadávanie vo FamilySearch vrátilo neplatný zdroj výsledkov."
 
 #: ../gramps/gen/fs/search.py:236
 msgid "An invalid search result was withheld."
-msgstr ""
+msgstr "Neplatný výsledok vyhľadávania bol vynechaný."
 
 #: ../gramps/gen/fs/search.py:242
 msgid "A search result without an identifiable subject was withheld."
-msgstr ""
+msgstr "Výsledok vyhľadávania bez identifikovateľného subjektu bol vynechaný."
 
 #: ../gramps/gen/fs/search.py:317
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned an unsafe result-page link."
-msgstr "Vyhľadávanie vo FamilySearch vrátilo neplatné údaje."
+msgstr "FamilySearch vrátil nebezpečný odkaz na stránku výsledkov."
 
 #: ../gramps/gen/fs/search.py:345
-#, fuzzy, python-format
-#| msgid "FamilySearch search failed (HTTP %(status)s)."
+#, python-format
 msgid "FamilySearch search failed (HTTP %s)."
-msgstr "Vyhľadávanie vo FamilySearch zlyhalo (HTTP %(status)s)."
+msgstr "Vyhľadávanie vo FamilySearch zlyhalo (HTTP %s)."
 
 #: ../gramps/gen/fs/search_context.py:75
 msgid "Invalid search year margin."
-msgstr ""
+msgstr "Neplatné rozpätie rokov vyhľadávania."
 
 #: ../gramps/gen/fs/session.py:825
 msgid ""
 "A browser challenge is blocking the middleware. Contact the middleware "
 "administrator to allow Gramps API requests."
 msgstr ""
+"Výzva prehliadača blokuje middleware. Kontaktujte administrátora middleware, "
+"aby povolil požiadavky API Gramps."
 
 #: ../gramps/gen/fs/session.py:829
 msgid ""
 "The middleware returned an unexpected response. Check its address in "
 "Preferences."
 msgstr ""
+"Middleware vrátil neočakávanú odpoveď. Skontrolujte jeho adresu v "
+"Predvoľbách."
 
 #: ../gramps/gen/fs/session.py:833
 msgid "FamilySearch sign-in was canceled. Sign in again when ready."
 msgstr ""
+"Prihlásenie do FamilySearch bolo zrušené. Keď budete pripravení, znova sa "
+"prihláste."
 
 #: ../gramps/gen/fs/session.py:836
 msgid ""
@@ -7394,6 +7359,8 @@ msgid ""
 "The middleware returned an unexpected response (HTTP %s). Check its address "
 "in Preferences."
 msgstr ""
+"Middleware vrátil neočakávanú odpoveď (HTTP %s). Skontrolujte jeho adresu v "
+"Predvoľbách."
 
 #: ../gramps/gen/fs/session.py:869
 msgid ""
@@ -17763,7 +17730,7 @@ msgstr "Nastavenie papiera"
 
 #: ../gramps/gui/fs/integration_panel.py:223
 msgid "Foundation middleware"
-msgstr "Základná vrstva aplikačného programového vybavenia"
+msgstr "Základná vrstva middleware"
 
 #: ../gramps/gui/fs/integration_panel.py:224
 msgid "Direct FamilySearch"
