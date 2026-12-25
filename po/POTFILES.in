@@ -910,6 +910,7 @@ gramps/plugins/tool/verify.py
 gramps/plugins/view/citationlistview.py
 gramps/plugins/view/citationtreeview.py
 gramps/plugins/view/dashboardview.py
+gramps/plugins/view/descendantview.py
 gramps/plugins/view/dnamatchview.py
 gramps/plugins/view/dnatestview.py
 gramps/plugins/view/eventview.py
