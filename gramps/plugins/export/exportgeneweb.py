@@ -48,7 +48,16 @@ log = logging.getLogger(".WriteGeneWeb")
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.gettext
-from gramps.gen.lib import Date, Event, EventType, FamilyRelType, Person
+from gramps.gen.lib import (
+    ChildRef,
+    Date,
+    Event,
+    EventType,
+    Family,
+    FamilyRelType,
+    Person,
+)
+from gramps.gen.types import PersonHandle
 from gramps.gui.plug.export import WriterOptionBox
 from gramps.gen.utils.alive import probably_alive
 from gramps.gui.glade import Glade
@@ -120,7 +129,8 @@ class GeneWebWriter:
             self.update()
             father_handle = family.get_father_handle()
             mother_handle = family.get_mother_handle()
-            if not (father_handle or mother_handle or family.get_child_ref_list()):
+            child_ref_list = self.get_child_refs(family)
+            if not (father_handle or mother_handle or child_ref_list):
                 return
             father = None
             if father_handle:
@@ -140,8 +150,8 @@ class GeneWebWriter:
             )
             self.write_witness(family)
             self.write_sources(family.get_citation_list())
-            self.write_children(family, father)
-            self.write_notes(family, father, mother)
+            self.write_children(child_ref_list, father)
+            self.write_notes(child_ref_list, father, mother)
             if True:  # FIXME: not (self.restrict and self.exclnotes):
                 notelist = family.get_note_list()
                 note = ""
@@ -198,11 +208,59 @@ class GeneWebWriter:
                 if source:
                     self.writeln("src %s" % (self.rem_spaces(source.get_title())))
 
-    def write_children(self, family, father):
+    def get_child_refs(self, family: Family) -> list[ChildRef]:
+        """
+        Return the references to the children to write with a family.
+
+        GeneWeb refuses a file in which a person is a child of two families.
+        When a parent of this family is unknown, a child who is also written
+        with other parents is therefore left out here.
+
+        :param family: The family to be written.
+        :type family: Family
+        :returns: The references to the children to write.
+        :rtype: list[ChildRef]
+        """
+        if family.get_father_handle() and family.get_mother_handle():
+            return family.get_child_ref_list()
+        return [
+            child_ref
+            for child_ref in family.get_child_ref_list()
+            if not self.has_preferred_parents(child_ref.ref, family)
+        ]
+
+    def has_preferred_parents(self, handle: PersonHandle, family: Family) -> bool:
+        """
+        Check if a child should be written with another family.
+
+        Families with two known parents come first, then the order in the file.
+
+        :param handle: The handle of the child.
+        :type handle: PersonHandle
+        :param family: A family of the child with an unknown parent.
+        :type family: Family
+        :returns: ``True`` if the child is written with another family.
+        :rtype: bool
+        """
+        child = self.db.get_person_from_handle(handle)
+        if not child:
+            return False
+        for other_handle in child.get_parent_family_handle_list():
+            if other_handle == family.get_handle() or other_handle not in self.flist:
+                continue
+            other = self.db.get_family_from_handle(other_handle)
+            if handle not in [ref.ref for ref in other.get_child_ref_list()]:
+                continue
+            if other.get_father_handle() and other.get_mother_handle():
+                return True
+            if other_handle < family.get_handle():
+                return True
+        return False
+
+    def write_children(self, child_ref_list, father):
         father_lastname = "?"
         if father:
             father_lastname = father.get_primary_name().get_surname()
-        child_ref_list = family.get_child_ref_list()
         if child_ref_list:
             self.writeln("beg")
             for child_ref in child_ref_list:
@@ -223,7 +281,7 @@ class GeneWebWriter:
                     )
             self.writeln("end")
 
-    def write_notes(self, family, father, mother):
+    def write_notes(self, child_ref_list, father, mother):
         # FIXME:
         # if self.restrict and self.exclnotes:
         #    return
@@ -232,7 +290,6 @@ class GeneWebWriter:
             self.write_note_of_person(father)
         if mother:
             self.write_note_of_person(mother)
-        child_ref_list = family.get_child_ref_list()
         if child_ref_list:
             for child_ref in child_ref_list:
                 child = self.db.get_person_from_handle(child_ref.ref)

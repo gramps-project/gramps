@@ -188,6 +188,52 @@ class UnknownParentTest(unittest.TestCase):
         self.assertRegex(lines[2], r"^- f Eva\.0 Lopez( |$)")
         self.assertRegex(lines[3], r"^- h Luis\.1 Lopez( |$)")
 
+    def test_child_with_other_parents(self) -> None:
+        """
+        A child of a single mother and of adoptive parents is written once.
+
+        GeneWeb refuses a file in which a person is a child of two families.
+        """
+        rosa = self._add_person("Rosa", "Lopez", Person.FEMALE)
+        karl = self._add_person("Karl", "Berg", Person.MALE)
+        ana = self._add_person("Ana", "Diaz", Person.FEMALE)
+        eva = self._add_person("Eva", "Lopez", Person.FEMALE, "Adopted in 1970")
+        luis = self._add_person("Luis", "Lopez", Person.MALE)
+        self._add_family(None, rosa, [eva, luis])
+        self._add_family(karl, ana, [eva])
+
+        lines = self._export()
+
+        family = ""
+        parents: dict[str, list[str]] = {}
+        for line in lines:
+            if line.startswith("fam "):
+                family = line
+            elif line.startswith("- "):
+                name = line.split()[2].split(".")[0]
+                parents.setdefault(name, []).append(family)
+        self.assertEqual(sorted(parents), ["Eva", "Luis"])
+        self.assertEqual(len(parents["Eva"]), 1)
+        self.assertIn("Berg Karl", parents["Eva"][0])
+        self.assertIn("Lopez Rosa", parents["Luis"][0])
+        self.assertEqual(len([line for line in lines if line.startswith("fam ")]), 2)
+        self.assertEqual(lines.count("Adopted in 1970"), 1)
+
+    def test_child_of_two_single_parents(self) -> None:
+        """
+        A child is written once if each parent has a family of their own.
+        """
+        rosa = self._add_person("Rosa", "Lopez", Person.FEMALE)
+        karl = self._add_person("Karl", "Berg", Person.MALE)
+        eva = self._add_person("Eva", "Lopez", Person.FEMALE)
+        self._add_family(None, rosa, [eva])
+        self._add_family(karl, None, [eva])
+
+        lines = self._export()
+
+        self.assertEqual(len([line for line in lines if line.startswith("fam ")]), 2)
+        self.assertEqual(len([line for line in lines if line.startswith("- ")]), 1)
+
     def test_empty_family(self) -> None:
         """
         A family without any members is not exported.
