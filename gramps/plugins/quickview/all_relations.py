@@ -280,13 +280,16 @@ class AllRelReport:
                     self.person.get_gender(),
                 )
             else:
+                rel_pers, rel_home = self.rel_class.resolve_half_relation(
+                    self.database, pers2, pers1, relation
+                )
                 rel_str = self.rel_class.get_single_relationship_string(
                     distorig,
                     distother,
                     self.home_person.get_gender(),
                     self.person.get_gender(),
-                    relation[4],
-                    relation[2],
+                    rel_home,
+                    rel_pers,
                     only_birth=birth,
                     in_law_a=inlawa,
                     in_law_b=inlawb,
