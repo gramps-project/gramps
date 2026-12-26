@@ -57,10 +57,8 @@ You don't need to build the installer to run or debug Gramps. These steps instal
         mingw-w64-ucrt-x86_64-python-build \
         mingw-w64-ucrt-x86_64-python-cairo \
         mingw-w64-ucrt-x86_64-python-gobject \
-        mingw-w64-ucrt-x86_64-python-pip \
-        mingw-w64-ucrt-x86_64-rust
+        mingw-w64-ucrt-x86_64-python-pip
     ```
-    `rust` is needed because pip may have to build `orjson` from source.
 
     These add optional features (maps, sorting, graphs, image metadata, spell checking):
 
@@ -81,15 +79,21 @@ You don't need to build the installer to run or debug Gramps. These steps instal
     ```bash
     python -m venv /tmp/grampspythonenv --system-site-packages
     source /tmp/grampspythonenv/bin/activate
-    python -m pip install orjson certifi requests
+    python -m pip install certifi requests
     ```
-    All three are required, and are listed as dependencies in `pyproject.toml`:
+    Both are required, and are listed as dependencies in `pyproject.toml`:
 
-    - `orjson` is used for fast JSON serialization of the database objects.
     - `requests` is used for HTTP communication with FamilySearch (`gramps/gen/fs`).
     - `certifi` provides the CA certificate bundle used to verify those HTTPS connections.
 
     Gramps imports the FamilySearch code at startup, so it will not start if `certifi` or `requests` is missing.
+
+    If `pyproject.toml` also lists `orjson`, that version of Gramps needs it to start. Install it too, along with `rust`, because pip may have to build `orjson` from source:
+
+    ```bash
+    pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-rust
+    python -m pip install orjson
+    ```
 
 4. Build the resources (translations, icons and so on) into `build/share`. From the root of the Gramps source tree:
 
