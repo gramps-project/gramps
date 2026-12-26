@@ -279,9 +279,9 @@ class ReferencedBySelectionProxyDb(ProxyDbBase):
         self.process_urls(place)
 
         for placeref in place.get_placeref_list():
-            place = self.db.get_place_from_handle(placeref.ref)
-            if place:
-                self.process_place(place)
+            enclosing_place = self.db.get_place_from_handle(placeref.ref)
+            if enclosing_place:
+                self.process_place(enclosing_place)
 
         self.process_tags(place)
 

@@ -25,13 +25,20 @@ Unittest that tests person-specific filter rules
 import unittest
 import os
 
-from ...db.utils import import_as_dict
+from ...db import DbTxn
+from ...db.utils import import_as_dict, make_database
 from ...const import TEST_DIR
 from ...user import User
+from ...lib import Event, EventRef, Place, PlaceRef, Tag
 from ...lib.person import Person
 from ...lib.json_utils import remove_object
+from ...types import TagHandle
 
-from ...proxy import PrivateProxyDb, LivingProxyDb
+from ...proxy import (
+    LivingProxyDb,
+    PrivateProxyDb,
+    ReferencedBySelectionProxyDb,
+)
 
 EXAMPLE = os.path.join(TEST_DIR, "example.gramps")
 
@@ -228,3 +235,93 @@ class LivingPrivateProxyTest(unittest.TestCase):
         # But they are visible without proxy:
         person = self.db.basedb.get_person_from_handle(handle)
         self.assertIsNot(person, None)
+
+
+# ------------------------------------------------------------
+#
+# ReferencedBySelectionProxyTest
+#
+# ------------------------------------------------------------
+class ReferencedBySelectionProxyTest(unittest.TestCase):
+    """
+    Tests of the records collected from the places people refer to.
+    """
+
+    def setUp(self) -> None:
+        """
+        Create a person with an event in a place enclosed by another place,
+        each place with its own tag.
+        """
+        self.db = make_database("sqlite")
+        self.db.load(":memory:")
+        with DbTxn("Add test data", self.db) as trans:
+            self.inner_tag = self.add_tag("inner", trans)
+            self.outer_tag = self.add_tag("outer", trans)
+            self.add_tag("unused", trans)
+
+            self.outer = Place()
+            self.outer.add_tag(self.outer_tag)
+            self.db.add_place(self.outer, trans)
+
+            placeref = PlaceRef()
+            placeref.ref = self.outer.handle
+            self.inner = Place()
+            self.inner.add_tag(self.inner_tag)
+            self.inner.add_placeref(placeref)
+            self.db.add_place(self.inner, trans)
+
+            event = Event()
+            event.set_place_handle(self.inner.handle)
+            self.db.add_event(event, trans)
+
+            event_ref = EventRef()
+            event_ref.ref = event.handle
+            person = Person()
+            person.add_event_ref(event_ref)
+            self.db.add_person(person, trans)
+
+    def tearDown(self) -> None:
+        """
+        Close the database.
+        """
+        self.db.close()
+
+    def add_tag(self, name: str, trans: DbTxn) -> TagHandle:
+        """
+        Add a tag to the database.
+
+        :param name: The name of the tag.
+        :type name: str
+        :param trans: The transaction to add it in.
+        :type trans: DbTxn
+        :returns: The handle of the new tag.
+        :rtype: TagHandle
+        """
+        tag = Tag()
+        tag.set_name(name)
+        return self.db.add_tag(tag, trans)
+
+    def test_enclosed_place_tags(self) -> None:
+        """
+        An enclosed place keeps its own tags.
+        """
+        proxy = ReferencedBySelectionProxyDb(self.db, all_people=True)
+        self.assertEqual(
+            set(proxy.iter_place_handles()), {self.inner.handle, self.outer.handle}
+        )
+        # The tags of both places:
+        self.assertEqual(
+            set(proxy.iter_tag_handles()), {self.inner_tag, self.outer_tag}
+        )
+
+    def test_private_enclosing_place(self) -> None:
+        """
+        An enclosing place hidden by another proxy is left out.
+        """
+        self.outer.set_privacy(True)
+        with DbTxn("Make place private", self.db) as trans:
+            self.db.commit_place(self.outer, trans)
+        proxy = ReferencedBySelectionProxyDb(PrivateProxyDb(self.db), all_people=True)
+        # Only the place that isn't private, with its tag:
+        self.assertEqual(set(proxy.iter_place_handles()), {self.inner.handle})
+        self.assertEqual(set(proxy.iter_tag_handles()), {self.inner_tag})
