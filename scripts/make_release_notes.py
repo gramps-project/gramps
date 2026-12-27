@@ -7,9 +7,10 @@ usernames for any commits whose author couldn't be matched, then calls an
 LLM via litellm to produce categorised, author-attributed release notes in
 the project's standard Markdown format.
 
-Fetched GitHub data is saved to RELEASE_DATA_<version>.json and reused on
+Fetched GitHub data is saved to RELEASE_DATA_<from>_to_<to>.json and reused on
 subsequent runs, so re-runs with a different model or modified prompt skip
-all GitHub API calls.  Use --no-cache to force a fresh fetch.
+all GitHub API calls.  --from-tag may be omitted on a re-run if only one cache
+file exists for --to-tag.  Use --no-cache to force a fresh fetch.
 
 Optionally appends a section listing open PRs/issues targeted at a milestone
 but not yet merged (--milestone <number>).
@@ -34,6 +35,9 @@ Usage:
 
     # Force re-fetch and overwrite cache
     python3 scripts/make_release_notes.py --to-tag v6.1.0-beta1 --from-tag v6.0.7 --no-cache
+
+    # Write the raw data to a file instead of calling the LLM
+    python3 scripts/make_release_notes.py --to-tag v6.1.0-beta1 --from-tag v6.0.7 --dump-only --output raw.txt
 
     # Notes between any two arbitrary tags
     python3 scripts/make_release_notes.py --from-tag v6.0.5 --to-tag v6.0.6
@@ -72,7 +76,14 @@ def get_commits(from_tag, to_tag, repo):
         " author: .author.login, "
         ' message: (.commit.message | split("\\n")[0])}'
     )
-    output = gh("api", f"repos/{repo}/compare/{from_tag}...{to_tag}", "--jq", jq)
+    # Without pagination, GitHub returns at most 250 commits.
+    output = gh(
+        "api",
+        "--paginate",
+        f"repos/{repo}/compare/{from_tag}...{to_tag}?per_page=100",
+        "--jq",
+        jq,
+    )
     commits = []
     for line in output.splitlines():
         line = line.strip()
@@ -128,6 +139,23 @@ SKIP_PATTERNS = re.compile(
 
 def filter_commits(commits):
     return [c for c in commits if not SKIP_PATTERNS.match(c["message"])]
+
+
+def find_cache_path(from_tag: str | None, to_tag: str) -> Path | None:
+    """
+    Return the cache path for a tag range.
+
+    Without a from_tag, return the only existing cache file for to_tag, or
+    None if there isn't one. Raise ValueError if there are several.
+    """
+    to_version = to_tag.lstrip("v")
+    if from_tag:
+        return Path(f"RELEASE_DATA_{from_tag.lstrip('v')}_to_{to_version}.json")
+    matches = sorted(Path().glob(f"RELEASE_DATA_*_to_{to_version}.json"))
+    if len(matches) > 1:
+        names = ", ".join(str(match) for match in matches)
+        raise ValueError(f"several cache files exist for {to_tag}: {names}")
+    return matches[0] if matches else None
 
 
 def save_cache(
@@ -352,17 +380,25 @@ def resolve_wildcard_tag(pattern, repo):
     return sorted(matches, key=version_key)[-1] if matches else None
 
 
-def dump_raw(release_body, commits, tag, milestone_items=None):
-    print(f"=== Release body for {tag} ===\n")
-    print(release_body)
-    print(f"\n=== {len(commits)} commits (after filtering) ===\n")
+def format_raw(
+    release_body: str,
+    commits: list[dict],
+    tag: str,
+    milestone_items: list[dict] | None = None,
+) -> str:
+    """Return the fetched GitHub data as plain text."""
+    lines = [f"=== Release body for {tag} ===\n", release_body]
+    lines.append(f"\n=== {len(commits)} commits (after filtering) ===\n")
     for c in commits:
-        print(f"  [{c['sha']}] @{c['author'] or '?':20s}  {c['message']}")
+        lines.append(f"  [{c['sha']}] @{c['author'] or '?':20s}  {c['message']}")
     if milestone_items is not None:
-        print(f"\n=== {len(milestone_items)} open milestone items ===\n")
+        lines.append(f"\n=== {len(milestone_items)} open milestone items ===\n")
         for item in milestone_items:
             kind = "PR" if item["is_pr"] else "Issue"
-            print(f"  [{kind} #{item['number']}] @{item['user']:20s}  {item['title']}")
+            lines.append(
+                f"  [{kind} #{item['number']}] @{item['user']:20s}  {item['title']}"
+            )
+    return "\n".join(lines) + "\n"
 
 
 def main():
@@ -391,12 +427,15 @@ def main():
     )
     parser.add_argument(
         "--output",
-        help="Output file (default: RELEASE_NOTES_<version>.md in cwd)",
+        help=(
+            "Output file (default: RELEASE_NOTES_<version>.md in cwd, "
+            "or stdout with --dump-only)"
+        ),
     )
     parser.add_argument(
         "--dump-only",
         action="store_true",
-        help="Print raw data instead of calling the LLM",
+        help="Output raw data instead of calling the LLM",
     )
     parser.add_argument(
         "--release-date",
@@ -449,7 +488,14 @@ def main():
 
     version = to_tag.lstrip("v")
     output_path = Path(args.output or f"RELEASE_NOTES_{version}.md")
-    cache_path = Path(f"RELEASE_DATA_{version}.json")
+    if args.no_cache and not from_tag:
+        parser.error("--from-tag is required with --no-cache")
+    try:
+        cache_path = find_cache_path(from_tag, to_tag)
+    except ValueError as err:
+        parser.error(f"{err}; use --from-tag to choose one")
+    if cache_path is None:
+        parser.error("--from-tag is required when no cache file exists")
 
     use_cache = cache_path.exists() and not args.no_cache
 
@@ -468,11 +514,6 @@ def main():
             file=sys.stderr,
         )
     else:
-        if not from_tag:
-            parser.error(
-                "--from-tag is required when no cache file exists (or with --no-cache)"
-            )
-
         tag = to_tag
         repo = args.repo
 
@@ -522,7 +563,12 @@ def main():
         )
 
     if args.dump_only:
-        dump_raw(release_body, commits, tag, milestone_items)
+        raw_text = format_raw(release_body, commits, tag, milestone_items)
+        if args.output:
+            output_path.write_text(raw_text, encoding="utf-8")
+            print(f"Written to {output_path}", file=sys.stderr)
+        else:
+            print(raw_text, end="")
         return
 
     notes = generate_notes(release_body, commits, tag, repo, release_date, args.model)
