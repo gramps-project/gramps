@@ -155,12 +155,12 @@ class DbFilterList(FilterList):
             )
         ]
         names = {(data["namespace"], data["name"]) for data in stored}
-        stored += [
+        self._unavailable = [
             data
             for data in self._unavailable
             if (data["namespace"], data["name"]) not in names
         ]
-        self.db.set_custom_filters(stored)
+        self.db.set_custom_filters(stored + self._unavailable)
 
     @staticmethod
     def _filter_to_data(namespace: str, filt: GenericFilter) -> dict[str, Any]:

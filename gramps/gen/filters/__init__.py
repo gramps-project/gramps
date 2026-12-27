@@ -33,7 +33,6 @@ from ._genericfilter import (
 from ._paramfilter import ParamFilter
 from ._searchfilter import SearchFilter, ExactSearchFilter
 
-
 # The custom filters of the open family tree. This is rebound whenever they are
 # reloaded, so look it up when needed rather than importing it at module level.
 CustomFilters = FilterList("")

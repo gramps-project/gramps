@@ -936,6 +936,7 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
 
         self.db_is_open = False
         self._directory = None
+        self._session_filters = None
 
     def is_open(self):
         return self.db_is_open

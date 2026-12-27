@@ -269,6 +269,10 @@ class StoreTest(DbFilterListTestCase):
         (stored,) = self.stored()
         self.assertEqual(stored["rules"], [])
 
+        filter_list.get_filters("Person").remove(filt)
+        filter_list.save()
+        self.assertEqual(self.stored(), [])
+
     def test_rule_name_is_not_evaluated(self) -> None:
         """
         Code in place of a rule name is not executed.
@@ -294,7 +298,7 @@ class StoreTest(DbFilterListTestCase):
         db.set_custom_filters([make_data("Session")])
         self.assertEqual(list(self.load(db).get_filters_dict("Person")), ["Session"])
         db.close()
-        db = self.open_db(self.tree_dir)
+        db.load(self.tree_dir)
         self.assertEqual(list(self.load(db).get_filters_dict("Person")), ["Stored"])
 
     def test_proxy(self) -> None:
