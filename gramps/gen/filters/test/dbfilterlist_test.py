@@ -273,6 +273,48 @@ class StoreTest(DbFilterListTestCase):
         filter_list.save()
         self.assertEqual(self.stored(), [])
 
+    def test_dependents_of_unavailable_filter_are_kept(self) -> None:
+        """
+        Filters depending on an unavailable filter are not offered either.
+        """
+        event = make_data("Event", "MatchesPersonFilter", "Direct", "0")
+        event["namespace"] = "Event"
+        same_name = make_data("Same name", "MatchesFilter", "Addon")
+        same_name["namespace"] = "Note"
+        hidden = [
+            event,
+            make_data("Direct", "MatchesFilter", "Addon"),
+            make_data("Ancestors", "IsAncestorOfFilterMatch", "Direct"),
+            make_data("Addon", "AddonRule"),
+        ]
+        shown = [make_data("Missing", "MatchesFilter", "No such filter"), same_name]
+        self.db.set_custom_filters(hidden + shown)
+        with self.assertLogs(_dbfilterlist.LOG, "WARNING"):
+            filter_list = self.load()
+        self.assertEqual(list(filter_list.get_filters_dict("Person")), ["Missing"])
+        self.assertEqual(list(filter_list.get_filters_dict("Note")), ["Same name"])
+        self.assertEqual(filter_list.get_filters("Event"), [])
+        filter_list.save()
+        self.assertCountEqual(self.stored(), hidden + shown)
+
+    def test_circular_dependencies(self) -> None:
+        """
+        Filters depending on each other can be loaded.
+        """
+        circle = [
+            make_data("A", "MatchesFilter", "B"),
+            make_data("B", "MatchesFilter", "A"),
+            make_data("Self", "MatchesFilter", "Self"),
+        ]
+        self.db.set_custom_filters(circle)
+        self.assertEqual(len(self.load().get_filters("Person")), 3)
+
+        circle[0]["rules"] += make_data("", "AddonRule")["rules"]
+        self.db.set_custom_filters(circle)
+        with self.assertLogs(_dbfilterlist.LOG, "WARNING"):
+            filter_list = self.load()
+        self.assertEqual(list(filter_list.get_filters_dict("Person")), ["Self"])
+
     def test_rule_name_is_not_evaluated(self) -> None:
         """
         Code in place of a rule name is not executed.

@@ -42,6 +42,9 @@ from ..db.base import DbReadBase
 from ._filterlist import FilterList
 from ._filterparser import FilterParser, find_rule_class
 from ._genericfilter import GenericFilter
+from .rules import MatchesFilterBase
+
+_ = glocale.translation.gettext
 
 LOG = logging.getLogger(__name__)
 
@@ -85,8 +88,9 @@ class DbFilterList(FilterList):
         super().__init__("")
         self.db = getattr(db, "basedb", None) or db
         # Stored filters using rules which are not available, for example
-        # because an addon is not installed. Loading them without those rules
-        # would change what they match, so they are only kept for saving.
+        # because an addon is not installed, and filters depending on them.
+        # Loading them without those rules would change what they match, so
+        # they are only kept for saving.
         self._unavailable: list[dict[str, Any]] = []
 
     def load(self) -> None:
@@ -95,7 +99,7 @@ class DbFilterList(FilterList):
         """
         if not self.db.is_open():
             return
-        parser = FilterParser(self)
+        available = []
         for data in self.db.get_custom_filters() or []:
             missing = [
                 rule["class"]
@@ -110,7 +114,54 @@ class DbFilterList(FilterList):
                 )
                 self._unavailable.append(data)
             else:
-                self._parse_filter(parser, data)
+                available.append(data)
+
+        # Each pass hides at least one more filter or is the last one, so this
+        # ends even if filters depend on each other.
+        while True:
+            hidden = {(data["namespace"], data["name"]) for data in self._unavailable}
+            dependents = [data for data in available if self._references(data) & hidden]
+            if not dependents:
+                break
+            for data in dependents:
+                LOG.warning(
+                    "Custom filter '%s' is not available, as it depends on "
+                    "another filter which is not",
+                    data["name"],
+                )
+            self._unavailable += dependents
+            available = [data for data in available if data not in dependents]
+
+        parser = FilterParser(self)
+        for data in available:
+            self._parse_filter(parser, data)
+
+    @staticmethod
+    def _references(data: dict[str, Any]) -> set[tuple[str, str]]:
+        """
+        Return the filters that a stored filter depends on.
+
+        :param data: The stored filter. All of its rules must be available.
+        :type data: dict[str, Any]
+        :returns: The namespaces and names of the filters.
+        :rtype: set[tuple[str, str]]
+        """
+        result: set[tuple[str, str]] = set()
+        for rule in data["rules"]:
+            rule_class = find_rule_class(rule["class"], data["namespace"])
+            if rule_class is None:
+                continue
+            if issubclass(rule_class, MatchesFilterBase):
+                # The filter may be of another namespace than the rule
+                namespace = rule_class.namespace or data["namespace"]
+                result.update((namespace, name) for name in rule["args"][:1])
+            else:
+                result.update(
+                    (data["namespace"], arg)
+                    for label, arg in zip(rule_class.labels, rule["args"])
+                    if label == _("Filter name:")
+                )
+        return result
 
     @staticmethod
     def _parse_filter(parser: FilterParser, data: dict[str, Any]) -> None:

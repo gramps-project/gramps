@@ -102,7 +102,6 @@ gramps/gen/display/__init__.py
 # gen.filters package
 #
 gramps/gen/filters/__init__.py
-gramps/gen/filters/_dbfilterlist.py
 gramps/gen/filters/_filterlist.py
 gramps/gen/filters/_paramfilter.py
 gramps/gen/filters/_searchfilter.py

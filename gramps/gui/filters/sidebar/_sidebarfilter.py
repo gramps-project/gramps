@@ -58,6 +58,7 @@ class SidebarFilter(DbGUIElement):
     _FILTER_WIDTH = -1
     _FILTER_ELLIPSIZE = Pango.EllipsizeMode.END
     generic: Gtk.ComboBox  # created by subclasses
+    _applied_filter: str | None = None  # custom filter in use by the view
 
     def __init__(self, dbstate, uistate, namespace):
         self.signal_map = {
@@ -183,6 +184,7 @@ class SidebarFilter(DbGUIElement):
 
         self.uistate.filter_print_func = live_print
         self.uistate.filter_step_func = live_step
+        self._applied_filter = self._get_selected_filter()
         try:
             self.clicked_func()
         finally:
@@ -269,22 +271,34 @@ class SidebarFilter(DbGUIElement):
         """
         pass
 
+    def _get_selected_filter(self) -> str | None:
+        """
+        Return the name of the selected custom filter.
+
+        :returns: The name, or ``None`` if no custom filter is selected.
+        :rtype: str | None
+        """
+        if self.generic.get_active() <= 0:
+            return None
+        node = self.generic.get_active_iter()
+        return self.generic.get_model().get_value(node, 1).get_name()
+
     def _custom_filters_rebuild(self) -> None:
         """
         List the custom filters of the new database.
 
         The selected filter stays selected if the new database has a filter of
-        that name. Otherwise the view is updated to no longer use it.
+        that name. If it has none with the name of the filter in use by the
+        view, which may be a different one, the view is updated.
         """
-        selected = None
-        if self.generic.get_active() > 0:
-            node = self.generic.get_active_iter()
-            selected = self.generic.get_model().get_value(node, 1).get_name()
+        selected = self._get_selected_filter()
         self.on_filters_changed(self.namespace)
         if selected is not None:
             self.set_filters_to_name(selected)
-            if self.generic.get_active() == 0:
-                self.clicked_func()
+        names = [row[1].get_name() for row in list(self.generic.get_model())[1:]]
+        if self._applied_filter is not None and self._applied_filter not in names:
+            self._applied_filter = self._get_selected_filter()
+            self.clicked_func()
 
     def _connect_db_signals(self):
         """
