@@ -84,8 +84,9 @@
   <autotools id="osmgpsmap" skip-autogen="never"
 	     autogenargs="--disable-gtk-doc-html"
 	     supports-non-srcdir-builds="no">
-    <branch version="1.2.0" repo="github-tarball"
-            module="nzjrs/osm-gps-map/releases/download/1.2.0/osm-gps-map-1.2.0.tar.gz"/>
+    <branch version="1.2.3" repo="github-tarball"
+            module="nzjrs/osm-gps-map/releases/download/1.2.3/osm-gps-map-1.2.3.tar.gz"
+            hash="sha256:d153c38fbdc3d6831fd58c43bdca1d0e663885a49899fcdb04f089cca54eb6f6"/>
     <dependencies>
       <dep package="libsoup"/>
       <dep package="gtk+-3.0"/>
