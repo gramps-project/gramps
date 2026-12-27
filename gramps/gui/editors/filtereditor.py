@@ -44,6 +44,7 @@ log = logging.getLogger(".filtereditor")
 # -------------------------------------------------------------------------
 from gi.repository import Gtk
 from gi.repository import Gdk
+from gi.repository import GLib
 from gi.repository import GObject
 
 # -------------------------------------------------------------------------
@@ -54,7 +55,8 @@ from gi.repository import GObject
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.sgettext
-from gramps.gen.filters import GenericFilterFactory, FilterList, reload_custom_filters
+from gramps.gen.db.base import DbReadBase
+from gramps.gen.filters import DbFilterList, GenericFilterFactory, reload_custom_filters
 from gramps.gen.filters.rules._matchesfilterbase import MatchesFilterBase
 from ..listmodel import ListModel
 from ..managedwindow import ManagedWindow
@@ -1281,11 +1283,11 @@ class ShowResults(ManagedWindow):
 #
 # -------------------------------------------------------------------------
 class FilterEditor(ManagedWindow):
-    def __init__(self, namespace, filterdb, dbstate, uistate):
+    def __init__(self, namespace, dbstate, uistate):
         ManagedWindow.__init__(self, uistate, [], FilterEditor)
         self.dbstate = dbstate
         self.db = dbstate.db
-        self.filterdb = FilterList(filterdb)
+        self.filterdb = DbFilterList(self.db)
         self.filterdb.load()
         self.namespace = namespace
 
@@ -1323,6 +1325,9 @@ class FilterEditor(ManagedWindow):
         self.connect_button("filter_list_add", self.add_new_filter)
 
         self.uistate.connect("filter-name-changed", self.clean_after_rename)
+        self.db_changed_key = self.dbstate.connect(
+            "database-changed", self.cb_database_changed
+        )
 
         self.clist = ListModel(
             self.filter_list,
@@ -1358,11 +1363,28 @@ class FilterEditor(ManagedWindow):
             self.test.set_sensitive(False)
 
     def close(self, *obj):
-        self.filterdb.save()
-        reload_custom_filters()
-        # reload_system_filters()
-        self.uistate.emit("filters-changed", (self.namespace,))
+        self.dbstate.disconnect(self.db_changed_key)
         ManagedWindow.close(self, *obj)
+
+    def cb_database_changed(self, _db: DbReadBase) -> None:
+        """
+        Close the editor, as its filters belong to the previous database.
+
+        :param _db: The new database.
+        :type _db: DbReadBase
+        """
+        # Closing disconnects this callback, which must not happen while the
+        # signal is being emitted as the next callback would be skipped.
+        GLib.idle_add(self.close)
+
+    def cb_filters_edited(self) -> None:
+        """
+        Save the filters after one was added, changed or deleted.
+        """
+        self.filterdb.save()
+        reload_custom_filters(self.db)
+        self.uistate.emit("filters-changed", (self.namespace,))
+        self.draw_filters()
 
     def draw_filters(self):
         self.clist.clear()
@@ -1378,7 +1400,7 @@ class FilterEditor(ManagedWindow):
             self.track,
             the_filter,
             self.filterdb,
-            self.draw_filters,
+            self.cb_filters_edited,
         )
 
     def edit_filter(self, obj):
@@ -1392,7 +1414,7 @@ class FilterEditor(ManagedWindow):
                 self.track,
                 gfilter,
                 self.filterdb,
-                self.draw_filters,
+                self.cb_filters_edited,
             )
 
     def clone_filter(self, obj):
@@ -1408,7 +1430,7 @@ class FilterEditor(ManagedWindow):
                 self.track,
                 the_filter,
                 self.filterdb,
-                self.draw_filters,
+                self.cb_filters_edited,
             )
 
     def test_clicked(self, obj):
@@ -1456,7 +1478,7 @@ class FilterEditor(ManagedWindow):
         if node:
             gfilter = self.clist.get_object(node)
             self._do_delete_filter(self.namespace, gfilter)
-            self.draw_filters()
+            self.cb_filters_edited()
 
     def _do_delete_filter(self, space, gfilter):
         # Find everything we need to remove

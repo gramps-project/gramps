@@ -29,11 +29,9 @@ from typing import Any, ClassVar
 import inspect
 from contextlib import contextmanager
 
-from ....filters import reload_custom_filters
-
-reload_custom_filters()
 from ....db.utils import import_as_dict
-from ....filters import GenericFilter, CustomFilters
+from .... import filters as gen_filters
+from ....filters import GenericFilter
 from ....const import TEST_DIR
 from ....user import User
 from ....utils.unittest import localize_date
@@ -197,7 +195,7 @@ class BaseTest(unittest.TestCase):
             filter_.set_logical_op(base_l_op)
             filter_.set_invert(base_invert)
             filter_.set_name(base_name)
-            filters = CustomFilters.get_filters_dict("Person")
+            filters = gen_filters.CustomFilters.get_filters_dict("Person")
             filters[base_name] = filter_
         filter_ = GenericFilter()
         if isinstance(rule, list):
@@ -1674,7 +1672,7 @@ class FilterMatchProxyDbTest(unittest.TestCase):
         else:
             base_filter.add_rule(baserule)
         base_filter.set_name(base_name)
-        CustomFilters.get_filters_dict("Person")[base_name] = base_filter
+        gen_filters.CustomFilters.get_filters_dict("Person")[base_name] = base_filter
 
         outer = GenericFilter()
         outer.add_rule(rule)

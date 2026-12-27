@@ -535,6 +535,17 @@ class DummyDb(DbReadBase, Callback, object, metaclass=M_A_M_B):
             LOG.debug("database is closed")
         return []
 
+    def get_custom_filters(self) -> list[dict[str, Any]] | None:
+        """
+        Return the custom filters stored in the database.
+
+        :returns: Always ``None``.
+        :rtype: list[dict[str, Any]] | None
+        """
+        if not self.db_is_open:
+            LOG.debug("database is closed")
+        return None
+
     def get_mediapath(self):
         """
         Return the default media path of the database.

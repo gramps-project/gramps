@@ -46,7 +46,7 @@ from gramps.gui.filters import build_filter_model
 from gramps.gen.sort import Sort
 from gramps.gui.utils import ProgressMeter
 from gramps.gen.utils.docgen import ODSTab
-from gramps.gen.const import CUSTOM_FILTERS, URL_MANUAL_PAGE
+from gramps.gen.const import URL_MANUAL_PAGE
 from gramps.gen.errors import WindowActiveError
 from gramps.gen.datehandler import get_date
 from gramps.gui.dialog import WarningDialog
@@ -173,7 +173,7 @@ class EventComparison(tool.Tool, ManagedWindow):
 
     def filter_editor_clicked(self, obj):
         try:
-            FilterEditor("Person", CUSTOM_FILTERS, self.dbstate, self.uistate)
+            FilterEditor("Person", self.dbstate, self.uistate)
         except WindowActiveError:
             pass
 

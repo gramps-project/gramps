@@ -31,6 +31,7 @@ from this class.
 #
 # -------------------------------------------------------------------------
 import logging
+from typing import Any
 
 # -------------------------------------------------------------------------
 #
@@ -972,6 +973,17 @@ class DbReadBase:
         """
         raise NotImplementedError
 
+    def get_custom_filters(self) -> list[dict[str, Any]] | None:
+        """
+        Return the custom filters stored in the database.
+
+        See :class:`.DbFilterList` for the format.
+
+        :returns: The stored filters, or ``None`` if none were ever stored.
+        :rtype: list[dict[str, Any]] | None
+        """
+        raise NotImplementedError
+
     def get_mediapath(self):
         """
         Return the default media path of the database.
@@ -1604,6 +1616,16 @@ class DbReadBase:
         The string is expected to be in the form of a simple text string, or
         in a format that contains a C/Python style format string using %d,
         such as S%d or S%05d.
+        """
+        raise NotImplementedError
+
+    def set_custom_filters(self, custom_filters: list[dict[str, Any]]) -> None:
+        """
+        Replace the custom filters stored in the database.
+
+        :param custom_filters: The filters, as described in
+            :class:`.DbFilterList`.
+        :type custom_filters: list[dict[str, Any]]
         """
         raise NotImplementedError
 

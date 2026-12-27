@@ -62,7 +62,7 @@ from gramps.gui.editors import EditPerson, EditFamily
 from gramps.gui.ddtargets import DdTargets
 from gramps.gen.config import config
 from gramps.gui.views.bookmarks import PersonBookmarks
-from gramps.gen.const import CUSTOM_FILTERS, URL_MANUAL_PAGE, URL_WIKISTRING
+from gramps.gen.const import URL_MANUAL_PAGE, URL_WIKISTRING
 from gramps.gui.dialog import RunDatabaseRepair, ErrorDialog
 from gramps.gui.utils import (
     color_graph_box,
@@ -718,7 +718,8 @@ class PedigreeView(NavigationView):
           <attribute name="label" translatable="no">%s...</attribute>
         </item>
       </section>
-""" % _("Organize Bookmarks"),
+"""
+        % _("Organize Bookmarks"),
         """
         <placeholder id='otheredit'>
         <item>
@@ -797,7 +798,7 @@ class PedigreeView(NavigationView):
         Display the person filter editor.
         """
         try:
-            FilterEditor("Person", CUSTOM_FILTERS, self.dbstate, self.uistate)
+            FilterEditor("Person", self.dbstate, self.uistate)
         except WindowActiveError:
             return
 

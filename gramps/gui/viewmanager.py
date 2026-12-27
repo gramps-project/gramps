@@ -137,7 +137,6 @@ from gramps.gui.editors import (
     EditDNAMatch,
 )
 from gramps.gen.db.exceptions import DbWriteFailure
-from gramps.gen.filters import reload_custom_filters
 from .managedwindow import ManagedWindow
 from .fs.manager import get_session, needs_access_code
 from .fs.tools_window import close_tools_window, toggle_tools_window
@@ -242,7 +241,6 @@ class ViewManager(CLIManager):
         self.__connect_signals()
 
         self.do_reg_plugins(self.dbstate, self.uistate)
-        reload_custom_filters()
         # plugins loaded now set relationship class
         self.rel_class = get_relationship_calculator()
         self.uistate.set_relationship_class()

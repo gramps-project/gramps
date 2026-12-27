@@ -61,7 +61,7 @@ from gramps.gen.db.exceptions import (
 from gramps.gen.plug import BasePluginManager
 from gramps.gen.utils.config import get_researcher
 from gramps.gen.recentfiles import recent_files
-from gramps.gen.filters import reload_custom_filters
+from gramps.gen.filters import import_legacy_filters, reload_custom_filters
 
 
 # -------------------------------------------------------------------------
@@ -317,6 +317,9 @@ class CLIManager:
         fmt_default = config.get("preferences.name-format")
         name_displayer.set_default_format(fmt_default)
 
+        import_legacy_filters(self.dbstate.db)
+        reload_custom_filters(self.dbstate.db)
+
         self.dbstate.db.enable_signals()
         self.dbstate.signal_change()
 
@@ -368,7 +371,6 @@ def startcli(errors, argparser):
 
     # load the plugins
     climanager.do_reg_plugins(dbstate, uistate=None)
-    reload_custom_filters()
     # handle the arguments
     from .arghandler import ArgHandler
 

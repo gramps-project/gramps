@@ -693,11 +693,10 @@ class WriterOptionBox:
         filter if called if none is selected.
         """
         from ...editors import EditFilter
-        from gramps.gen.filters import FilterList, GenericFilterFactory
-        from gramps.gen.const import CUSTOM_FILTERS
+        from gramps.gen.filters import DbFilterList, GenericFilterFactory
 
         the_filter = None
-        filterdb = FilterList(CUSTOM_FILTERS)
+        filterdb = DbFilterList(self.dbstate.db)
         filterdb.load()
         if filter_obj.get_active() != 0:
             model = filter_obj.get_model()
@@ -733,11 +732,10 @@ class WriterOptionBox:
         """
         If a filter changed, save them all. Reloads, and also calls callback.
         """
-        from gramps.gen.filters import CustomFilters
         from gramps.gen.filters import reload_custom_filters
 
         filterdb.save()
-        reload_custom_filters()
+        reload_custom_filters(self.dbstate.db)
         if namespace == "Person":
             model = self.build_model("person")
             widget = self.filter_obj

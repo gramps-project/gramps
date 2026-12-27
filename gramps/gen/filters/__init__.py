@@ -21,10 +21,9 @@
 Package providing filtering framework for Gramps.
 """
 
-CustomFilters = None
-
-from ..const import CUSTOM_FILTERS
+from ..db.base import DbReadBase
 from ._filterlist import FilterList
+from ._dbfilterlist import DbFilterList, import_legacy_filters
 from ._genericfilter import (
     GenericFilter,
     GenericFilterFactory,
@@ -35,16 +34,23 @@ from ._paramfilter import ParamFilter
 from ._searchfilter import SearchFilter, ExactSearchFilter
 
 
-def reload_custom_filters():
+# The custom filters of the open family tree. This is rebound whenever they are
+# reloaded, so look it up when needed rather than importing it at module level.
+CustomFilters = FilterList("")
+
+
+def reload_custom_filters(db: DbReadBase) -> None:
+    """
+    Make the custom filters stored in a family tree the current ones.
+
+    :param db: The database to read the custom filters from.
+    :type db: DbReadBase
+    """
     global CustomFilters
-    CustomFilters = FilterList(CUSTOM_FILTERS)
+    CustomFilters = DbFilterList(db)
     CustomFilters.load()
 
 
 def set_custom_filters(filter_list):
     global CustomFilters
     CustomFilters = filter_list
-
-
-# if not CustomFilters:  # moved to viewmanager
-# reload_custom_filters()

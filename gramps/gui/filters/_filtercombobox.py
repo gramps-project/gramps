@@ -34,7 +34,7 @@ from gi.repository import GObject
 # Gramps modules
 #
 # -------------------------------------------------------------------------
-from gramps.gen.filters import CustomFilters
+import gramps.gen.filters
 
 
 # -------------------------------------------------------------------------
@@ -68,7 +68,7 @@ class FilterComboBox(Gtk.ComboBox):
         # active = cnt
         # cnt += 1
 
-        for filt in CustomFilters.get_filters():
+        for filt in gramps.gen.filters.CustomFilters.get_filters():
             self.store.append(row=[filt.get_name()])
             self.map[str(filt.get_name())] = filt
             if default != "" and default == filt.get_name():
@@ -81,7 +81,7 @@ class FilterComboBox(Gtk.ComboBox):
             self.set_active(2)
         # elif len(SystemFilters.get_filters()):
         # self.set_active(4 + len(local_filters))
-        elif len(CustomFilters.get_filters()):
+        elif len(gramps.gen.filters.CustomFilters.get_filters()):
             self.set_active(4 + len(local_filters))
         else:
             self.set_active(0)

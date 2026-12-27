@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import types
 from collections.abc import Callable, Iterator
+from typing import Any
 
 # -------------------------------------------------------------------------
 #
@@ -1110,6 +1111,15 @@ class ProxyDbBase(DbReadBase):
         returns True if the handle exists in the current DNAMatch database.
         """
         return self.get_dnamatch_from_handle(handle) is not None
+
+    def get_custom_filters(self) -> list[dict[str, Any]] | None:
+        """
+        Return the custom filters stored in the underlying database.
+
+        :returns: The stored filters, or ``None`` if none were ever stored.
+        :rtype: list[dict[str, Any]] | None
+        """
+        return self.db.get_custom_filters()
 
     def get_mediapath(self):
         """returns the default media path of the database"""

@@ -85,7 +85,6 @@ from gramps.gui.widgets.reorderfam import Reorder
 from gramps.gui.selectors import SelectorFactory
 from gramps.gen.errors import WindowActiveError
 from gramps.gui.views.bookmarks import PersonBookmarks
-from gramps.gen.const import CUSTOM_FILTERS
 from gramps.gen.utils.db import (
     get_birth_or_fallback,
     get_death_or_fallback,
@@ -449,7 +448,8 @@ class RelationshipView(NavigationView):
           <attribute name="label" translatable="no">%s...</attribute>
         </item>
       </section>
-""" % _("Organize Bookmarks"),  # Following are the Toolbar items
+"""
+        % _("Organize Bookmarks"),  # Following are the Toolbar items
         """
     <placeholder id='CommonNavigation'>
     <child groups='RO'>
@@ -587,7 +587,7 @@ class RelationshipView(NavigationView):
 
     def filter_editor(self, *obj):
         try:
-            FilterEditor("Person", CUSTOM_FILTERS, self.dbstate, self.uistate)
+            FilterEditor("Person", self.dbstate, self.uistate)
         except WindowActiveError:
             return
 

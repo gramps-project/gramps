@@ -36,6 +36,29 @@ from ._genericfilter import GenericFilterFactory
 from . import rules
 
 
+def find_rule_class(name: str, namespace: str) -> type[rules.Rule] | None:
+    """
+    Return the rule class for a stored rule name.
+
+    The name may come from a shared family tree, so it is only ever looked up,
+    never evaluated.
+
+    :param name: The class name, or the descriptive name used by old versions.
+    :type name: str
+    :param namespace: The filter namespace, e.g. ``Person``.
+    :type namespace: str
+    :returns: The rule class, or ``None`` if there is no such rule.
+    :rtype: type[Rule] | None
+    """
+    if name in old_names_2_class:
+        return old_names_2_class[name]
+    module = getattr(rules, namespace.lower(), None)
+    rule_class = getattr(module, name.split(".")[-1], None)
+    if isinstance(rule_class, type) and issubclass(rule_class, rules.Rule):
+        return rule_class
+    return None
+
+
 # -------------------------------------------------------------------------
 #
 # FilterParser
@@ -96,27 +119,13 @@ class FilterParser(handler.ContentHandler):
             else:
                 self.use_case = False
             save_name = attrs["class"]
-            if save_name in old_names_2_class:
-                self.r = old_names_2_class[save_name]
-            else:
-                try:
-                    # First try to use fully qualified name
-                    exec("self.r = %s" % save_name)
-                except (ImportError, NameError, AttributeError):
-                    # Now try to use name from rules.namespace
-                    mc_match = save_name.split(".")
-                    last_name = mc_match[-1]
-                    try:
-                        exec(
-                            "self.r = rules.%s.%s" % (self.namespace.lower(), last_name)
-                        )
-                    except (ImportError, NameError, AttributeError):
-                        print(
-                            "ERROR: Filter rule '%s' in "
-                            "filter '%s' not found!" % (save_name, self.f.get_name())
-                        )
-                        self.r = None
-                        return
+            self.r = find_rule_class(save_name, self.namespace)
+            if self.r is None:
+                print(
+                    "ERROR: Filter rule '%s' in "
+                    "filter '%s' not found!" % (save_name, self.f.get_name())
+                )
+                return
             self.a = []
         elif tag == "arg":
             self.a.append(attrs["value"])
