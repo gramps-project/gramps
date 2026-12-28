@@ -32,7 +32,7 @@ msgstr ""
 "Project-Id-Version: sv\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-27 17:18+0000\n"
-"PO-Revision-Date: 2026-12-27 17:17+0000\n"
+"PO-Revision-Date: 2026-12-28 17:18+0000\n"
 "Last-Translator: Pär Ekholm <pehlm@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Swedish <https://hosted.weblate.org/projects/gramps-project/"
 "gramps/sv/>\n"
@@ -7398,56 +7398,43 @@ msgid "Middleware sign-in request failed."
 msgstr "Inloggningsförfrågan till mellanprogramvaran misslyckades."
 
 #: ../gramps/gen/fs/session.py:1092
-#, fuzzy
-#| msgid "Logged in to FamilySearch."
 msgid "Sign in to FamilySearch again."
-msgstr "Inloggad på FamilySearch."
+msgstr "Logga in på FamilySearch igen."
 
 #: ../gramps/gen/fs/session.py:1127 ../gramps/gen/fs/session.py:1474
-#, fuzzy
-#| msgid ""
-#| "The addon repository appears to be unavailable. Please try again later."
 msgid "FamilySearch is temporarily unavailable. Try again later."
-msgstr "Arkivplatsen med tillägg verkar vara otillgänglig. Försök senare."
+msgstr "FamilySearch är tillfälligt otillgängligt. Försök igen senare."
 
 #: ../gramps/gen/fs/session.py:1133
-#, fuzzy
-#| msgid "FamilySearch update failed (notes)."
 msgid "FamilySearch access was not permitted."
-msgstr "FamilySearch-uppdateringen misslyckades (notiser)."
+msgstr "Tillgång till FamilySearch var inte tillåten."
 
 #: ../gramps/gen/fs/session.py:1140
-#, fuzzy
-#| msgid "Connecting lines"
 msgid "Connection restored."
-msgstr "Förbinder linjer"
+msgstr "Anslutningen återställd."
 
 #: ../gramps/gen/fs/session.py:1310 ../gramps/gen/fs/session.py:1328
 #: ../gramps/gen/fs/session.py:1347 ../gramps/gen/fs/session.py:1364
 #: ../gramps/gen/fs/session.py:1424 ../gramps/gen/fs/session.py:1452
 #: ../gramps/gen/fs/session.py:1464
 msgid "The FamilySearch session changed. Try again."
-msgstr ""
+msgstr "FamilySearch-sessionen har ändrats. Försök igen."
 
 #: ../gramps/gen/fs/session.py:1673
-#, fuzzy
-#| msgid "FamilySearch export failed: {e}"
 msgid "FamilySearch authorization failed."
-msgstr "FamilySearch-exporten misslyckades: {e}"
+msgstr "Auktoriseringen för FamilySearch misslyckades."
 
 #: ../gramps/gen/fs/session.py:1926
 msgid "Could not check middleware sign-in status."
-msgstr ""
+msgstr "Det gick inte att kontrollera inloggningsstatusen i mellanprogramvaran."
 
 #: ../gramps/gen/fs/session.py:1943
-#, fuzzy
-#| msgid "Module installation failed"
 msgid "Middleware sign-in failed."
-msgstr "Modulinstallationen misslyckades"
+msgstr "Inloggning via mellanprogram misslyckades."
 
 #: ../gramps/gen/fs/session.py:1983
 msgid "Middleware sign-in could not start."
-msgstr ""
+msgstr "Inloggning via mellanprogramvara kunde inte starta."
 
 #: ../gramps/gen/fs/sync_directions.py:494
 #, python-brace-format
@@ -7544,27 +7531,19 @@ msgstr ""
 "val."
 
 #: ../gramps/gen/fs/tree.py:106
-#, fuzzy
-#| msgid "Not connected to FamilySearch."
 msgid "Not connected to FamilySearch. Sign in and try again."
-msgstr "Inte ansluten till FamilySearch."
+msgstr "Inte ansluten till FamilySearch. Logga in och försök igen."
 
 #: ../gramps/gen/fs/tree.py:118
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid ""
 "FamilySearch person download failed. Check your connection and sign in again."
 msgstr ""
-"Ingen FamilySearch-person importerades. Kontrollera det valda person-ID:t "
-"och försök igen."
+"Nedladdningen av personen från FamilySearch misslyckades. Kontrollera din "
+"anslutning och logga in igen."
 
 #: ../gramps/gen/fs/tree.py:123
-#, fuzzy
-#| msgid "No FamilySearch Person ID is set for this person."
 msgid "FamilySearch returned no response for this person."
-msgstr "Inget FamilySearch Person-ID är inställt för den här personen."
+msgstr "FamilySearch gav inget svar för den här personen."
 
 #: ../gramps/gen/fs/tree.py:136
 #, python-format
@@ -7572,18 +7551,20 @@ msgid ""
 "FamilySearch person download failed (HTTP %s). Sign in again or check the "
 "linked person ID."
 msgstr ""
+"Nedladdningen av personen från FamilySearch misslyckades (HTTP %s). Logga in "
+"igen eller kontrollera det länkade person-ID:t."
 
 #: ../gramps/gen/fs/tree.py:154
 msgid ""
 "FamilySearch did not return the linked person. Check the person ID and "
 "selected server."
 msgstr ""
+"FamilySearch returnerade inte den länkade personen. Kontrollera person-ID "
+"och vald server."
 
 #: ../gramps/gen/fs/tree.py:164
-#, fuzzy
-#| msgid "FamilySearch update failed (notes)."
 msgid "FamilySearch person data could not be read."
-msgstr "FamilySearch-uppdateringen misslyckades (notiser)."
+msgstr "Personuppgifter från FamilySearch kunde inte läsas."
 
 #: ../gramps/gen/fs/utils/linking.py:48
 msgid "FamilySearch tags"
@@ -12094,17 +12075,17 @@ msgstr ""
 "       export SSL_CERT_FILE=/etc/pki/tls/certs/ca-bundle.crt    (RHEL/Fedora)"
 
 #: ../gramps/gen/utils/pypi.py:470
-#, fuzzy, python-format
-#| msgid "Cannot reach PyPI for package '%s': %s"
+#, python-format
 msgid "Cannot reach PyPI for package '%(package)s': %(exc)s"
-msgstr "Det går inte att nå PyPI för paketet ”%s”: %s"
+msgstr "Kan inte nå PyPI för paketet '%(package)s': %(exc)s"
 
 #: ../gramps/gen/utils/pypi.py:563
-#, fuzzy, python-format
-#| msgid "No compatible wheel found for '%s==%s' on this platform."
+#, python-format
 msgid ""
 "No compatible wheel found for '%(package)s==%(version)s' on this platform."
-msgstr "Ingen kompatibel wheel hittades för '%s==%s' på denna plattform."
+msgstr ""
+"Inget kompatibelt hjul hittades för '%(package)s==%(version)s' på denna "
+"plattform."
 
 #: ../gramps/gen/utils/pypi.py:594
 #, python-format
@@ -12112,24 +12093,24 @@ msgid "No compatible wheel found for '%s' on this platform."
 msgstr "Ingen kompatibel wheel hittades för '%s' på denna plattform."
 
 #: ../gramps/gen/utils/pypi.py:617
-#, fuzzy, python-format
-#| msgid "SHA-256 mismatch for '%s': expected %s, got %s"
+#, python-format
 msgid ""
 "SHA-256 mismatch for '%(filename)s': expected %(expected)s, got %(actual)s"
-msgstr "SHA-256-felmatchning för '%s': förväntade %s, fick %s"
+msgstr ""
+"SHA-256-felmatchning för '%(filename)s': förväntade %(expected)s, fick %"
+"(actual)s"
 
 #: ../gramps/gen/utils/pypi.py:1220
-#, fuzzy, python-format
-#| msgid "No version of '%s' satisfies all constraints: %s"
+#, python-format
 msgid ""
 "No version of '%(pkg_canonical)s' satisfies all constraints: %(combined)s"
-msgstr "Ingen version av '%s' uppfyller alla villkor: %s"
+msgstr ""
+"Ingen version av '%(pkg_canonical)s' uppfyller alla villkor: %(combined)s"
 
 #: ../gramps/gen/utils/pypi.py:1292
-#, fuzzy, python-format
-#| msgid "Failed to download '%s': %s"
+#, python-format
 msgid "Failed to download '%(filename)s': %(exc)s"
-msgstr "Kunde inte hämta '%s': %s"
+msgstr "Kunde inte ladda ner '%(filename)s': %(exc)s"
 
 #: ../gramps/gen/utils/requirements.py:172
 msgid "Python modules"
@@ -13364,10 +13345,8 @@ msgid "Calculation limits"
 msgstr "Beräkningsgränser"
 
 #: ../gramps/gui/configure.py:1955
-#, fuzzy
-#| msgid "Date 'about' year range: (date ± #)"
 msgid "Date 'about' year range: (date Â± #)"
-msgstr "Ungefärligt datum årsintervall: (datum ± #)"
+msgstr "Datum 'ungefärligt' årsintervall: (datum Â± #)"
 
 #: ../gramps/gui/configure.py:1963
 msgid "Date 'after' year range:  (date + #)"
@@ -17085,6 +17064,7 @@ msgstr ""
 #: ../gramps/gui/fs/actions.py:715
 msgid "Select the shared FamilySearch tree before importing a starting person."
 msgstr ""
+"Välj det delade FamilySearch-trädet innan du importerar en utgångsperson."
 
 #: ../gramps/gui/fs/actions.py:740
 msgid "Your tree is empty! Would you like to bulk import from FamilySearch?"
@@ -17101,6 +17081,7 @@ msgstr "Inte nu"
 #: ../gramps/gui/fs/actions.py:755 ../gramps/gui/fs/actions.py:766
 msgid "The tree or FamilySearch context changed. Restart the import."
 msgstr ""
+"Släktträdet eller FamilySearch-kontexten har ändrats. Starta om importen."
 
 #: ../gramps/gui/fs/actions.py:773 ../gramps/gui/fs/actions.py:834
 msgid "Bulk import complete."
@@ -17381,10 +17362,10 @@ msgid "FamilySearch Import"
 msgstr "FamilySearch importera"
 
 #: ../gramps/gui/fs/fs_import/importer.py:106
-#, fuzzy
-#| msgid "Children imported but could not be located in the local database."
 msgid "FamilySearch import could not be completed. See the log for details."
-msgstr "Barn importerades men kunde inte hittas i den lokala databasen."
+msgstr ""
+"Importen från FamilySearch kunde inte slutföras. Se loggen för mer "
+"information."
 
 #: ../gramps/gui/fs/fs_import/importer.py:146
 msgid "Downloading persons… (3/11)"
@@ -17458,10 +17439,8 @@ msgid "Importing…"
 msgstr "Importerar…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:374
-#, fuzzy
-#| msgid "FamilySearch Import"
 msgid "FamilySearch import"
-msgstr "FamilySearch importera"
+msgstr "Import från FamilySearch"
 
 #: ../gramps/gui/fs/fs_import/importer.py:377
 msgid "Importing places… (8/11)"
@@ -17537,37 +17516,39 @@ msgstr "  …jämförelsestatus: %(done)d/%(total)d"
 
 #: ../gramps/gui/fs/fs_import/importer.py:544
 #: ../gramps/gui/fs/fs_import/importer.py:567
-#, fuzzy
-#| msgid "FamilySearch Import Tool"
 msgid "FamilySearch import incomplete"
-msgstr "FamilySearch importverktyg"
+msgstr "Import från FamilySearch ofullständig"
 
 #: ../gramps/gui/fs/fs_import/importer.py:546
 #, python-format
 msgid "%(count)d person could not be downloaded during import or comparison."
 msgid_plural ""
 "%(count)d people could not be downloaded during import or comparison."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%(count)d person kunde inte hämtas under import eller jämförelse."
+msgstr[1] "%(count)d personer kunde inte hämtas under import eller jämförelse."
 
 #: ../gramps/gui/fs/fs_import/importer.py:553
 msgid ""
 "Available data was imported. Some people or comparison details may be "
 "missing. Try the import again."
 msgstr ""
+"Tillgängliga data importerades. Vissa personer eller jämförelseuppgifter kan "
+"saknas. Försök med importen igen."
 
 #: ../gramps/gui/fs/fs_import/importer.py:569
 #, python-format
 msgid "%(count)d requested download failed."
 msgid_plural "%(count)d requested downloads failed."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Nedladdning av %(count)d begärda objekt misslyckades."
+msgstr[1] "%(count)d begärda nedladdningar misslyckades."
 
 #: ../gramps/gui/fs/fs_import/importer.py:576
 msgid ""
 "Available data was imported, but some notes, sources or memories may be "
 "missing. Try the import again."
 msgstr ""
+"Tillgängliga data importerades, men vissa anteckningar, källor eller minnen "
+"kan saknas. Försök att importera igen."
 
 #: ../gramps/gui/fs/fs_import/importer.py:584
 #, python-format
@@ -17629,76 +17610,59 @@ msgstr "FamilySearch importverktyg"
 
 #: ../gramps/gui/fs/integration_panel.py:92
 msgid "Enter a valid middleware address."
-msgstr ""
+msgstr "Ange en giltig mellanprogramvaru-adress."
 
 #: ../gramps/gui/fs/integration_panel.py:96
 #, python-format
 msgid "Middleware responded (HTTP %d)."
-msgstr ""
+msgstr "Mellanprogramvaran svarade (HTTP %d)."
 
 #: ../gramps/gui/fs/integration_panel.py:98
-#, fuzzy
-#| msgid "FamilySearch create failed for a person. Check name and connection."
 msgid "Could not reach the middleware. Check the address and connection."
 msgstr ""
-"FamilySearch-skapandet misslyckades för en person. Kontrollera namn och "
-"anslutning."
+"Kunde inte nå mellanprogramvaran. Kontrollera adressen och anslutningen."
 
 #: ../gramps/gui/fs/integration_panel.py:133
-#, fuzzy
-#| msgid "Enable FamilySearch integration"
 msgid "_Enable FamilySearch integration"
-msgstr "Aktivera FamilySearch-integration"
+msgstr "_Aktivera FamilySearch-integrering"
 
 #: ../gramps/gui/fs/integration_panel.py:181
 #: ../gramps/gui/fs/integration_panel.py:275
 msgid "Show Access Key"
-msgstr ""
+msgstr "Visa åtkomstnyckel"
 
 #: ../gramps/gui/fs/integration_panel.py:193
 msgid "Beta (testing)"
-msgstr ""
+msgstr "Beta (testning)"
 
 #: ../gramps/gui/fs/integration_panel.py:193
-#, fuzzy
-#| msgid "Introduction"
 msgid "Production"
-msgstr "Introduktion"
+msgstr "Produktion"
 
 #: ../gramps/gui/fs/integration_panel.py:197
-#, fuzzy
-#| msgid "Server"
 msgid "_Server:"
-msgstr "Server"
+msgstr "_Server:"
 
 #: ../gramps/gui/fs/integration_panel.py:201
 #: ../gramps/gui/fs/integration_panel.py:203
-#, fuzzy
-#| msgid "Gramps View Categories"
 msgid "Gramps Middleware Access"
-msgstr "Grampsvy kategorier"
+msgstr "Åtkomst till Gramps-mellanprogramvara"
 
 #: ../gramps/gui/fs/integration_panel.py:211
-#, fuzzy
-#| msgid "Internet Address:"
 msgid "_Middleware Address:"
-msgstr "Internetadress:"
+msgstr "_Mellanprogramvaru-adress:"
 
 #: ../gramps/gui/fs/integration_panel.py:213
-#, fuzzy
-#| msgid "Integrations"
 msgid "Integration Access _Key:"
-msgstr "Integreringar"
+msgstr "Integrationsåtkomst – Nyckel:"
 
 #: ../gramps/gui/fs/integration_panel.py:216
 msgid "Request integration access from the context menu."
-msgstr ""
+msgstr "Begär åtkomst till integrationen via snabbmenyn."
 
 #: ../gramps/gui/fs/integration_panel.py:219
-#, fuzzy
-#| msgid "Paper Settings"
 msgid "_Developer Settings"
-msgstr "Pappersalternativ"
+msgstr "_Utvecklarinställningar"
 
 #: ../gramps/gui/fs/integration_panel.py:223
 msgid "Foundation middleware"
@@ -17710,82 +17674,66 @@ msgstr "Direkt FamilySearch"
 
 #: ../gramps/gui/fs/integration_panel.py:231
 msgid "App key"
-msgstr ""
+msgstr "Appnyckel"
 
 #: ../gramps/gui/fs/integration_panel.py:232
-#, fuzzy
-#| msgid "Search URL"
 msgid "Redirect URL"
-msgstr "Sök-URL"
+msgstr "Omdirigerings-URL"
 
 #: ../gramps/gui/fs/integration_panel.py:240
 #: ../gramps/gui/fs/integration_panel.py:242
-#, fuzzy
-#| msgid "FamilySearch person"
 msgid "FamilySearch Account"
-msgstr "FamilySearch-person"
+msgstr "FamilySearch-konto"
 
 #: ../gramps/gui/fs/integration_panel.py:251
-#, fuzzy
-#| msgid "Sync to FamilySearch"
 msgid "Sign _In to FamilySearch"
-msgstr "Synkronisera till FamilySearch"
+msgstr "Logga_in på FamilySearch"
 
 #: ../gramps/gui/fs/integration_panel.py:254
-#, fuzzy
-#| msgid "Sign in"
 msgid "Sign _Out"
-msgstr "Logga in"
+msgstr "Logga_ut"
 
 #: ../gramps/gui/fs/integration_panel.py:275
 msgid "Hide Access Key"
-msgstr ""
+msgstr "Dölj åtkomstnyckel"
 
 #: ../gramps/gui/fs/integration_panel.py:319
-#, fuzzy
-#| msgid "Integrations"
 msgid "_Request Integration Access"
-msgstr "Integreringar"
+msgstr "_Begär åtkomst till integration"
 
 #: ../gramps/gui/fs/integration_panel.py:339
-#, fuzzy
-#| msgid "Sign in"
 msgid "Signing in…"
-msgstr "Logga in"
+msgstr "Loggar in…"
 
 #: ../gramps/gui/fs/integration_panel.py:386
-#, fuzzy
-#| msgid "Web Connection"
 msgid "_Test Connection"
-msgstr "Nätanslutning"
+msgstr "_Testa anslutning"
 
 #: ../gramps/gui/fs/integration_panel.py:401
 msgid "Testing the middleware connection…"
-msgstr ""
+msgstr "Testar anslutningen till mellanprogramvaran…"
 
 #: ../gramps/gui/fs/integration_panel.py:430
 msgid "Beta requires a separate FamilySearch beta account."
-msgstr ""
+msgstr "Betaversionen kräver ett separat FamilySearch-betakonto."
 
 #: ../gramps/gui/fs/integration_panel.py:432
 msgid "Production requires your regular FamilySearch account."
-msgstr ""
+msgstr "Produktionsversionen kräver ditt vanliga FamilySearch-konto."
 
 #: ../gramps/gui/fs/integration_panel.py:457
-#, fuzzy
-#| msgid "Heatmap for %s within the selected filter"
 msgid "Sign out before using the selected server."
-msgstr "Färgdiagram för %s inom det valda filtret"
+msgstr "Logga ut innan du använder den valda servern."
 
 #: ../gramps/gui/fs/integration_panel.py:460
-#, fuzzy
-#| msgid "Logged in to FamilySearch."
 msgid "Signed in to FamilySearch."
 msgstr "Inloggad på FamilySearch."
 
 #: ../gramps/gui/fs/integration_panel.py:462
 msgid "Signed in. The last FamilySearch connection check failed."
 msgstr ""
+"Inloggad. Den senaste kontrollen av anslutningen till FamilySearch "
+"misslyckades."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:518
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:877
@@ -18325,61 +18273,47 @@ msgid "{n} source(s) imported."
 msgstr "{n} källa(or) importerade."
 
 #: ../gramps/gui/fs/search_dialog.py:67
-#, fuzzy
-#| msgid "Unknown Alive"
 msgid "Unknown event"
-msgstr "Levande av okänt kön"
+msgstr "Okänd händelse"
 
 #: ../gramps/gui/fs/search_dialog.py:75
-#, fuzzy, python-format
-#| msgid "Merged Gramps ID"
+#, python-format
 msgid "Merged from: %s"
-msgstr "Sammanslagna Gramps-ID"
+msgstr "Sammanslagen från: %s"
 
 #: ../gramps/gui/fs/search_dialog.py:123
 msgid "Choose a local person or a person-selection action."
-msgstr ""
+msgstr "Välj en lokal person eller en åtgärd för att välja en person."
 
 #: ../gramps/gui/fs/search_dialog.py:150 ../gramps/gui/fs/tools_window.py:358
 #: ../gramps/gui/fs/tools_window.py:874
-#, fuzzy
-#| msgid "(missing on FamilySearch)"
 msgid "Find on FamilySearch"
-msgstr "(saknas på FamilySearch)"
+msgstr "Hitta på FamilySearch"
 
 #: ../gramps/gui/fs/search_dialog.py:163
-#, fuzzy, python-format
-#| msgid "Active person: %s"
+#, python-format
 msgid "Local person: %s"
-msgstr "Aktiv person: %s"
+msgstr "Lokal person: %s"
 
 #: ../gramps/gui/fs/search_dialog.py:165
-#, fuzzy
-#| msgid "Choose FamilySearch updates"
 msgid "Choose a FamilySearch person."
-msgstr "Välj FamilySearch-uppdateringar"
+msgstr "Välj en person på FamilySearch."
 
 #: ../gramps/gui/fs/search_dialog.py:182
-#, fuzzy
-#| msgid "Add a person"
 msgid "Find a person"
-msgstr "Lägg till en person"
+msgstr "Hitta en person"
 
 #: ../gramps/gui/fs/search_dialog.py:189
-#, fuzzy
-#| msgid "Paragraph options"
 msgid "More search options"
-msgstr "Alternativ för stycken"
+msgstr "Fler sökalternativ"
 
 #: ../gramps/gui/fs/search_dialog.py:195
 msgid "Look up a known ID or link"
-msgstr ""
+msgstr "Slå upp ett känt ID eller en känd länk"
 
 #: ../gramps/gui/fs/search_dialog.py:202
-#, fuzzy
-#| msgid "Given name:"
 msgid "_Given name:"
-msgstr "Förnamn:"
+msgstr "_Förnamn:"
 
 #: ../gramps/gui/fs/search_dialog.py:203
 #: ../gramps/gui/glade/editperson.glade:446
@@ -18387,258 +18321,206 @@ msgid "_Surname:"
 msgstr "_Efternamn:"
 
 #: ../gramps/gui/fs/search_dialog.py:204
-#, fuzzy
-#| msgid "Birth year"
 msgid "Birth year _from:"
-msgstr "Födelseår"
+msgstr "Födelseår _från:"
 
 #: ../gramps/gui/fs/search_dialog.py:205
-#, fuzzy
-#| msgid "Birth year"
 msgid "Birth year _to:"
-msgstr "Födelseår"
+msgstr "Födelseår _till:"
 
 #: ../gramps/gui/fs/search_dialog.py:206
-#, fuzzy
-#| msgid "Birth place"
 msgid "Birth _place:"
-msgstr "Födelseort"
+msgstr "Födelseort:"
 
 #: ../gramps/gui/fs/search_dialog.py:207
-#, fuzzy
-#| msgid "Death place"
 msgid "Death p_lace:"
-msgstr "Dödsort"
+msgstr "Dödsort:"
 
 #: ../gramps/gui/fs/search_dialog.py:208
-#, fuzzy
-#| msgid "Death year"
 msgid "_Death year from:"
-msgstr "Dödsår"
+msgstr "_Dödsår från:"
 
 #: ../gramps/gui/fs/search_dialog.py:209
-#, fuzzy
-#| msgid "Death year"
 msgid "Death year t_o:"
-msgstr "Dödsår"
+msgstr "Dödsår till:"
 
 #: ../gramps/gui/fs/search_dialog.py:210
-#, fuzzy
-#| msgid "Private given name"
 msgid "Father gi_ven name:"
-msgstr "Privat förnamn"
+msgstr "Fars förnamn:"
 
 #: ../gramps/gui/fs/search_dialog.py:211
-#, fuzzy
-#| msgid "Father's surname"
 msgid "Father s_urname:"
-msgstr "Faderns efternamn"
+msgstr "Fars efternamn:"
 
 #: ../gramps/gui/fs/search_dialog.py:212
-#, fuzzy
-#| msgid "Private given name"
 msgid "_Mother given name:"
-msgstr "Privat förnamn"
+msgstr "_Mors förnamn:"
 
 #: ../gramps/gui/fs/search_dialog.py:213
-#, fuzzy
-#| msgid "Father's surname"
 msgid "Mother su_rname:"
-msgstr "Faderns efternamn"
+msgstr "Mors efternamn:"
 
 #: ../gramps/gui/fs/search_dialog.py:214
-#, fuzzy
-#| msgid "given name"
 msgid "Spouse given _name:"
-msgstr "förnamn"
+msgstr "Makes förnamn:"
 
 #: ../gramps/gui/fs/search_dialog.py:215
-#, fuzzy
-#| msgid "Compound surname"
 msgid "Spouse surn_ame:"
-msgstr "Sammansatt efternamn"
+msgstr "Makes efternamn:"
 
 #: ../gramps/gui/fs/search_dialog.py:216
-#, fuzzy
-#| msgid "Advanced"
 msgid "Advanced _query:"
-msgstr "Avancerade"
+msgstr "Avancerad sökfråga:"
 
 #: ../gramps/gui/fs/search_dialog.py:217
-#, fuzzy
-#| msgid "Person ID:"
 msgid "Person _ID or link:"
-msgstr "Person-id:"
+msgstr "Person-ID eller länk:"
 
 #: ../gramps/gui/fs/search_dialog.py:232
-#, fuzzy
-#| msgid "FamilySearch person"
 msgid "Person ID or FamilySearch person link"
-msgstr "FamilySearch-person"
+msgstr "Person-ID eller länk till person på FamilySearch"
 
 #: ../gramps/gui/fs/search_dialog.py:256
 #, python-format
 msgid "More search options (%d filled in)"
-msgstr ""
+msgstr "Fler sökalternativ (%d ifyllda)"
 
 #: ../gramps/gui/fs/search_dialog.py:262
-#, fuzzy
-#| msgid "Search"
 msgid "_Search"
-msgstr "Sök"
+msgstr "_Sök"
 
 #: ../gramps/gui/fs/search_dialog.py:263
 msgid "Look _up ID"
-msgstr ""
+msgstr "Slå upp ID"
 
 #: ../gramps/gui/fs/search_dialog.py:268
-#, fuzzy
-#| msgid "Remove father from family"
 msgid "Review the person and family"
-msgstr "Ta bort fader från familj"
+msgstr "Gå igenom personen och familjen"
 
 #: ../gramps/gui/fs/search_dialog.py:278
-#, fuzzy
-#| msgid "span"
 msgid "Lifespan"
-msgstr "tidspann"
+msgstr "Livslängd"
 
 #: ../gramps/gui/fs/search_dialog.py:297
-#, fuzzy
-#| msgid "Select an image to begin..."
 msgid "Select a result to review."
-msgstr "Klicka på en bild för att börja..."
+msgstr "Välj ett resultat att granska."
 
 #: ../gramps/gui/fs/search_dialog.py:299
-#, fuzzy
-#| msgid "(not attached to this person on FamilySearch)"
 msgid "Save this person before linking a FamilySearch ID."
-msgstr "(inte kopplad till denna person på FamilySearch)"
+msgstr "Spara den här personen innan du kopplar ett FamilySearch-ID."
 
 #: ../gramps/gui/fs/search_dialog.py:309
-#, fuzzy
-#| msgid "Next page."
 msgid "_Next page"
-msgstr "Nästa sida."
+msgstr "_Nästa sida"
 
 #: ../gramps/gui/fs/search_dialog.py:311
-#, fuzzy
-#| msgid "Bookmark this person"
 msgid "_Link this person"
-msgstr "Bokmärk denna person"
+msgstr "_Länka den här personen"
 
 #: ../gramps/gui/fs/search_dialog.py:311
-#, fuzzy
-#| msgid "the person"
 msgid "_Use this person"
-msgstr "personen"
+msgstr "_Använd den här personen"
 
 #: ../gramps/gui/fs/search_dialog.py:441
 msgid "The person, tree or session changed. Reopen this search."
-msgstr ""
+msgstr "Personen, trädet eller sessionen har ändrats. Öppna sökningen på nytt."
 
 #: ../gramps/gui/fs/search_dialog.py:447
-#, fuzzy
-#| msgid "Searching FamilySearch..."
 msgid "Contacting FamilySearch…"
-msgstr "Söker i FamilySearch..."
+msgstr "Kontaktar FamilySearch…"
 
 #: ../gramps/gui/fs/search_dialog.py:457
 msgid "Inputs or context changed; the old response was discarded."
-msgstr ""
+msgstr "Indata eller kontext har ändrats; det gamla svaret kasserades."
 
 #: ../gramps/gui/fs/search_dialog.py:476
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid "The request failed. Check the connection and try again."
-msgstr ""
-"Ingen FamilySearch-person importerades. Kontrollera det valda person-ID:t "
-"och försök igen."
+msgstr "Begäran misslyckades. Kontrollera anslutningen och försök igen."
 
 #: ../gramps/gui/fs/search_dialog.py:524
 msgid "Select a result to compare its current person and family."
-msgstr ""
+msgstr "Välj ett resultat för att jämföra dess nuvarande person och familj."
 
 #: ../gramps/gui/fs/search_dialog.py:527
 msgid "No results for this query. This does not prove that no entry exists."
 msgstr ""
+"Inga resultat för denna sökning. Detta bevisar inte att det saknas en post."
 
 #: ../gramps/gui/fs/search_dialog.py:562
-#, fuzzy
-#| msgid "Hide LDS tab in person and family editors"
 msgid "Review this person and family before choosing them."
-msgstr "Dölj SDH-flik i person och familjeredigerare"
+msgstr "Granska denna person och familj innan du väljer dem."
 
 #: ../gramps/gui/fs/search_dialog.py:565
 msgid "Compare this person and family with your evidence before linking."
 msgstr ""
+"Jämför denna person och familj med dina belägg innan du skapar en koppling."
 
 #: ../gramps/gui/fs/search_dialog.py:568
 msgid ""
 "Draft search only. Save the person normally, then reopen this search to "
 "review and link the ID."
 msgstr ""
+"Endast sökning i utkast. Spara personen på vanligt sätt, öppna sedan "
+"sökningen igen för att granska och koppla ihop ID:t."
 
 #: ../gramps/gui/fs/search_dialog.py:585 ../gramps/gui/fs/search_dialog.py:631
 msgid "Save the person and reopen this search before linking an ID."
-msgstr ""
+msgstr "Spara personen och öppna sökningen på nytt innan du kopplar ett ID."
 
 #: ../gramps/gui/fs/search_dialog.py:589
-#, fuzzy
-#| msgid "Tree View: first column \"%s\" cannot be changed"
 msgid "This tree is read-only; the ID cannot be changed."
-msgstr "Trädvy: första kolumnen \"%s\" kan ej ändras"
+msgstr "Detta träd är skrivskyddat; ID:t kan inte ändras."
 
 #: ../gramps/gui/fs/search_dialog.py:608
 msgid ""
 "The person or family changed. Review the new comparison before choosing."
 msgstr ""
+"Personen eller familjen har ändrats. Gå igenom den nya jämförelsen innan du "
+"gör ditt val."
 
 #: ../gramps/gui/fs/search_dialog.py:620
-#, fuzzy
-#| msgid "The translation to be used for the report."
 msgid "The selection could not be used. Recheck the current tree."
-msgstr "Rapportens språk."
+msgstr "Urvalet kunde inte användas. Kontrollera det aktuella trädet på nytt."
 
 #: ../gramps/gui/fs/search_dialog.py:640
 msgid "The canonical person changed. Review it before linking."
-msgstr ""
+msgstr "Den vägledande personen har ändrats. Granska den innan du länkar."
 
 #: ../gramps/gui/fs/search_dialog.py:649
 msgid ""
 "This person's details changed. Review the updated comparison before linking."
 msgstr ""
+"Uppgifterna för den här personen har ändrats. Granska den uppdaterade "
+"jämförelsen innan du skapar en koppling."
 
 #: ../gramps/gui/fs/search_dialog.py:656
 msgid "The person or tree changed. Reopen this search."
-msgstr ""
+msgstr "Personen eller trädet ändrades. Öppna sökningen på nytt."
 
 #: ../gramps/gui/fs/search_dialog.py:662 ../gramps/gui/fs/search_dialog.py:690
 msgid "The editor's FamilySearch link changed. Review it again."
-msgstr ""
+msgstr "Redaktörens FamilySearch-länk har ändrats. Granska den igen."
 
 #: ../gramps/gui/fs/search_dialog.py:667
 msgid "The saved FamilySearch link changed. Review it again."
-msgstr ""
+msgstr "Den sparade FamilySearch-länken har ändrats. Granska den igen."
 
 #: ../gramps/gui/fs/search_dialog.py:674
 #, python-format
 msgid "Link this local person to %s?"
-msgstr ""
+msgstr "Koppla denna lokala person till %s?"
 
 #: ../gramps/gui/fs/search_dialog.py:678
 msgid ""
 "Only the local FamilySearch ID changes. Existing facts and relationships are "
 "preserved."
 msgstr ""
+"Endast det lokala FamilySearch-ID:t ändras. Befintliga uppgifter och "
+"relationer bevaras."
 
 #: ../gramps/gui/fs/search_dialog.py:709
-#, fuzzy
-#| msgid "FamilySearch ID ready."
 msgid "FamilySearch ID saved locally."
-msgstr "FamilySearch-ID är klart."
+msgstr "FamilySearch-ID sparat lokalt."
 
 #: ../gramps/gui/fs/sync_directions.py:212
 msgid "Overwrite with Gramps"
@@ -19055,14 +18937,12 @@ msgid "Edit FamilySearch ID"
 msgstr "Redigera FamilySearch-ID"
 
 #: ../gramps/gui/fs/tools_window.py:872
-#, fuzzy
-#| msgid "Searching FamilySearch..."
 msgid "Check / Change FamilySearch link"
-msgstr "Söker i FamilySearch..."
+msgstr "Kontrollera/ändra FamilySearch-länk"
 
 #: ../gramps/gui/fs/tools_window.py:1032
 msgid "Open an Edit Person window before searching."
-msgstr ""
+msgstr "Öppna ett fönster för redigering av person innan du söker."
 
 #: ../gramps/gui/fs/utils/index.py:47
 #, python-format
@@ -34781,6 +34661,10 @@ msgid ""
 "Use #Z, #X, #Y as placeholders for zoom, x and y.\n"
 "i.e:\n"
 msgstr ""
+"För att använda en anpassad kartleverantör, klistra in dess URL för "
+"kartbrickor nedan.\n"
+"Använd #Z, #X och #Y som platshållare för zoomnivå, x och y.\n"
+"t.ex.:\n"
 
 #: ../gramps/plugins/lib/maps/geography.py:1487
 msgid "Personal map: "
@@ -38371,24 +38255,17 @@ msgid "Convert paths from absolute to r_elative"
 msgstr "Konvertera absoluta sökvägar till _relativa"
 
 #: ../gramps/plugins/tool/mediamanager.py:638
-#, fuzzy
-#| msgid ""
-#| "This tool allows converting absolute media paths to a relative path. The "
-#| "relative path is relative viz-a-viz the base path as given in the "
-#| "Preferences, or if that is not set, user's directory. A relative path "
-#| "allows to tie the file location to a base path that can change to your "
-#| "needs."
 msgid ""
 "This tool allows converting absolute media paths to a relative path. The "
 "relative path is relative vis-à-vis the base path as given in the "
 "Preferences, or if that is not set, user's directory. A relative path allows "
 "to tie the file location to a base path that can change to your needs."
 msgstr ""
-"Det här verktyget omvandlar absoluta mediasökvägar till relativa. Den "
-"relativa sökvägen är relativ visavi den grundläggande sökvägen som anges i "
-"'Inställningar' eller om den inte är bestämd, din hemmapp. En relativ sökväg "
-"tillåter att knyta filplatsen till en grundläggande sökväg, som kan anpassas "
-"för dina behov."
+"Det här verktyget gör det möjligt att omvandla absoluta mediasökvägar till "
+"relativa sökvägar. Den relativa sökvägen är relativ visavi den grundläggande "
+"sökvägen som anges i 'Inställningar' eller om den inte är bestämd, din "
+"hemmapp. En relativ sökväg gör det möjligt att knyta filplatsen till en "
+"grundläggande sökväg, som kan anpassas för dina behov."
 
 #: ../gramps/plugins/tool/mediamanager.py:675
 msgid "Add images not included in database"
@@ -40951,10 +40828,8 @@ msgid "Narrative"
 msgstr "Berättelse"
 
 #: ../gramps/plugins/webreport/basepage.py:587
-#, fuzzy
-#| msgid "Citation:"
 msgid "citation:"
-msgstr "Citering:"
+msgstr "citering:"
 
 #: ../gramps/plugins/webreport/basepage.py:924
 #: ../gramps/plugins/webreport/basepage.py:994
@@ -42701,11 +42576,7 @@ msgid "New and updated objects"
 msgstr "Nya och uppdaterade objekt"
 
 #: ../gramps/plugins/webreport/updates.py:99
-#, fuzzy, python-format
-#| msgctxt "nb"
-#| msgid ""
-#| "This page contains the last updated objects in the database in the last "
-#| "%(days)d days and for a maximum of %(nb)d objects per object type."
+#, python-format
 msgid ""
 "This page contains the last updated objects in the database in the last "
 "%(days)d days and for a maximum of %(nb)d objects per object type."
