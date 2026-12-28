@@ -26,13 +26,14 @@
 # "Piotr P. Pieniążek" <piotr.p.pieniazek@users.noreply.hosted.weblate.org>, 2026.
 # Krystian Safjan <izikeros@users.noreply.hosted.weblate.org>, 2026.
 # Michał Stojek <stojex@users.noreply.hosted.weblate.org>, 2026.
+# WaldiS <waldis@users.noreply.hosted.weblate.org>, 2026.
 msgid ""
 msgstr ""
 "Project-Id-Version: GRAMPS 4.0\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-27 17:18+0000\n"
-"PO-Revision-Date: 2026-12-20 23:52+0000\n"
-"Last-Translator: Michał Stojek <stojex@users.noreply.hosted.weblate.org>\n"
+"PO-Revision-Date: 2026-12-28 17:18+0000\n"
+"Last-Translator: WaldiS <waldis@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Polish <https://hosted.weblate.org/projects/gramps-project/"
 "gramps/pl/>\n"
 "Language: pl\n"
@@ -7238,6 +7239,8 @@ msgstr ""
 #: ../gramps/gen/fs/linking.py:131
 msgid "The tree changed or is read-only. Review this link again."
 msgstr ""
+"Drzewo uległo zmianie lub ma atrybut „tylko do odczytu”. Sprawdź ten link "
+"jeszcze raz."
 
 #: ../gramps/gen/fs/linking.py:134
 #, fuzzy
