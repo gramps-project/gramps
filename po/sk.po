@@ -19,7 +19,7 @@ msgstr ""
 "Project-Id-Version: 4.0-beta\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-23 00:26+0000\n"
-"PO-Revision-Date: 2026-12-24 17:55+0000\n"
+"PO-Revision-Date: 2026-12-27 17:17+0000\n"
 "Last-Translator: Milan <milan@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Slovak <https://hosted.weblate.org/projects/gramps-project/"
 "gramps/sk/>\n"
@@ -17081,6 +17081,7 @@ msgstr ""
 #: ../gramps/gui/fs/actions.py:715
 msgid "Select the shared FamilySearch tree before importing a starting person."
 msgstr ""
+"Pred importovaním počiatočnej osoby vyberte zdieľaný rodostrom FamilySearch."
 
 #: ../gramps/gui/fs/actions.py:740
 msgid "Your tree is empty! Would you like to bulk import from FamilySearch?"
@@ -17096,7 +17097,7 @@ msgstr "Teraz nie"
 
 #: ../gramps/gui/fs/actions.py:755 ../gramps/gui/fs/actions.py:766
 msgid "The tree or FamilySearch context changed. Restart the import."
-msgstr ""
+msgstr "Rodostrom alebo kontext FamilySearch sa zmenil. Reštartujte import."
 
 #: ../gramps/gui/fs/actions.py:773 ../gramps/gui/fs/actions.py:834
 msgid "Bulk import complete."
@@ -17385,11 +17386,10 @@ msgid "FamilySearch Import"
 msgstr "Import FamilySearch"
 
 #: ../gramps/gui/fs/fs_import/importer.py:106
-#, fuzzy
-#| msgid "Children imported but could not be located in the local database."
 msgid "FamilySearch import could not be completed. See the log for details."
 msgstr ""
-"Deti boli importované, ale nepodarilo sa ich nájsť v lokálnej databáze."
+"Import z FamilySearch sa nepodarilo dokončiť. Podrobnosti nájdete v "
+"protokole."
 
 #: ../gramps/gui/fs/fs_import/importer.py:146
 msgid "Downloading persons… (3/11)"
@@ -17550,39 +17550,41 @@ msgstr "  …stav porovnania: %(done)d/%(total)d"
 
 #: ../gramps/gui/fs/fs_import/importer.py:544
 #: ../gramps/gui/fs/fs_import/importer.py:567
-#, fuzzy
-#| msgid "FamilySearch Import Tool"
 msgid "FamilySearch import incomplete"
-msgstr "Nástroj na import FamilySearch"
+msgstr "Import z FamilySearch nie je dokončený"
 
 #: ../gramps/gui/fs/fs_import/importer.py:546
 #, python-format
 msgid "%(count)d person could not be downloaded during import or comparison."
 msgid_plural ""
 "%(count)d people could not be downloaded during import or comparison."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%(count)d osobu sa nepodarilo stiahnuť počas importu alebo porovnania."
+msgstr[1] "%(count)d ľudí sa nepodarilo stiahnuť počas importu alebo porovnania."
+msgstr[2] "%(count)d ľudí sa nepodarilo stiahnuť počas importu alebo porovnania."
 
 #: ../gramps/gui/fs/fs_import/importer.py:553
 msgid ""
 "Available data was imported. Some people or comparison details may be "
 "missing. Try the import again."
 msgstr ""
+"Dostupné údaje boli importované. Niektorí ľudia alebo detaily porovnania "
+"môžu chýbať. Skúste import znova."
 
 #: ../gramps/gui/fs/fs_import/importer.py:569
 #, python-format
 msgid "%(count)d requested download failed."
 msgid_plural "%(count)d requested downloads failed."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%(count)d požadované sťahovanie zlyhalo."
+msgstr[1] "%(count)d požadované sťahovania zlyhali."
+msgstr[2] "%(count)d požadovaných sťahovaní zlyhalo."
 
 #: ../gramps/gui/fs/fs_import/importer.py:576
 msgid ""
 "Available data was imported, but some notes, sources or memories may be "
 "missing. Try the import again."
 msgstr ""
+"Dostupné údaje boli importované, ale niektoré poznámky, zdroje alebo "
+"spomienky môžu chýbať. Skúste import znova."
 
 #: ../gramps/gui/fs/fs_import/importer.py:584
 #, python-format
@@ -17656,31 +17658,25 @@ msgid "Could not reach the middleware. Check the address and connection."
 msgstr "Middleware nie je dostupný. Skontrolujte adresu a pripojenie."
 
 #: ../gramps/gui/fs/integration_panel.py:133
-#, fuzzy
-#| msgid "Enable FamilySearch integration"
 msgid "_Enable FamilySearch integration"
-msgstr "Aktivovať integráciu FamilySearch"
+msgstr "_Aktivovať integráciu s FamilySearch"
 
 #: ../gramps/gui/fs/integration_panel.py:181
 #: ../gramps/gui/fs/integration_panel.py:275
 msgid "Show Access Key"
-msgstr ""
+msgstr "Zobraziť prístupový kľúč"
 
 #: ../gramps/gui/fs/integration_panel.py:193
 msgid "Beta (testing)"
-msgstr ""
+msgstr "Beta verzia (testovanie)"
 
 #: ../gramps/gui/fs/integration_panel.py:193
-#, fuzzy
-#| msgid "Introduction"
 msgid "Production"
-msgstr "Úvod"
+msgstr "Produkčná verzia"
 
 #: ../gramps/gui/fs/integration_panel.py:197
-#, fuzzy
-#| msgid "Server"
 msgid "_Server:"
-msgstr "Server"
+msgstr "_Server:"
 
 #: ../gramps/gui/fs/integration_panel.py:201
 #: ../gramps/gui/fs/integration_panel.py:203
@@ -17692,20 +17688,16 @@ msgid "_Middleware Address:"
 msgstr "_Adresa middlewaru:"
 
 #: ../gramps/gui/fs/integration_panel.py:213
-#, fuzzy
-#| msgid "Integrations"
 msgid "Integration Access _Key:"
-msgstr "Integrácie"
+msgstr "_Kľúč integrovaného prístupu:"
 
 #: ../gramps/gui/fs/integration_panel.py:216
 msgid "Request integration access from the context menu."
-msgstr ""
+msgstr "Požiadajte o integrovaný prístup z kontextového menu."
 
 #: ../gramps/gui/fs/integration_panel.py:219
-#, fuzzy
-#| msgid "Paper Settings"
 msgid "_Developer Settings"
-msgstr "Nastavenie papiera"
+msgstr "_Nastavenia pre vývojárov"
 
 #: ../gramps/gui/fs/integration_panel.py:223
 msgid "Foundation middleware"
@@ -17717,54 +17709,40 @@ msgstr "Priamo na FamilySearch"
 
 #: ../gramps/gui/fs/integration_panel.py:231
 msgid "App key"
-msgstr ""
+msgstr "Kľúč aplikácie"
 
 #: ../gramps/gui/fs/integration_panel.py:232
-#, fuzzy
-#| msgid "Search URL"
 msgid "Redirect URL"
-msgstr "Vyhľadať URL"
+msgstr "Presmerovacia URL adresa"
 
 #: ../gramps/gui/fs/integration_panel.py:240
 #: ../gramps/gui/fs/integration_panel.py:242
-#, fuzzy
-#| msgid "FamilySearch person"
 msgid "FamilySearch Account"
-msgstr "Osoba FamilySearch"
+msgstr "Účet FamilySearch"
 
 #: ../gramps/gui/fs/integration_panel.py:251
-#, fuzzy
-#| msgid "Sync to FamilySearch"
 msgid "Sign _In to FamilySearch"
-msgstr "Synchronizovať s FamilySearch"
+msgstr "_Prihlásenie do FamilySearch"
 
 #: ../gramps/gui/fs/integration_panel.py:254
-#, fuzzy
-#| msgid "Sign in"
 msgid "Sign _Out"
-msgstr "Prihlásiť sa"
+msgstr "_Odhlásenie"
 
 #: ../gramps/gui/fs/integration_panel.py:275
 msgid "Hide Access Key"
-msgstr ""
+msgstr "Skryť prístupový kľúč"
 
 #: ../gramps/gui/fs/integration_panel.py:319
-#, fuzzy
-#| msgid "Integrations"
 msgid "_Request Integration Access"
-msgstr "Integrácie"
+msgstr "_Požiadať o integrovaný prístup"
 
 #: ../gramps/gui/fs/integration_panel.py:339
-#, fuzzy
-#| msgid "Sign in"
 msgid "Signing in…"
-msgstr "Prihlásiť sa"
+msgstr "Prihlasovanie…"
 
 #: ../gramps/gui/fs/integration_panel.py:386
-#, fuzzy
-#| msgid "Web Connection"
 msgid "_Test Connection"
-msgstr "Pripojenie na web"
+msgstr "_Testovať pripojenie"
 
 #: ../gramps/gui/fs/integration_panel.py:401
 msgid "Testing the middleware connection…"
@@ -17772,27 +17750,23 @@ msgstr "Testovanie pripojenia middlewaru…"
 
 #: ../gramps/gui/fs/integration_panel.py:430
 msgid "Beta requires a separate FamilySearch beta account."
-msgstr ""
+msgstr "Beta verzia vyžaduje samostatný beta účet FamilySearch."
 
 #: ../gramps/gui/fs/integration_panel.py:432
 msgid "Production requires your regular FamilySearch account."
-msgstr ""
+msgstr "Produkčná verzia vyžaduje váš bežný účet FamilySearch."
 
 #: ../gramps/gui/fs/integration_panel.py:457
-#, fuzzy
-#| msgid "Heatmap for %s within the selected filter"
 msgid "Sign out before using the selected server."
-msgstr "Teplotná mapa pre %s v rámci vybraného filtra"
+msgstr "Pred použitím vybraného servera sa odhláste."
 
 #: ../gramps/gui/fs/integration_panel.py:460
-#, fuzzy
-#| msgid "Logged in to FamilySearch."
 msgid "Signed in to FamilySearch."
-msgstr "Prihlásení do FamilySearch."
+msgstr "Ste prihlásení do FamilySearch."
 
 #: ../gramps/gui/fs/integration_panel.py:462
 msgid "Signed in. The last FamilySearch connection check failed."
-msgstr ""
+msgstr "Ste prihlásení. Posledná kontrola pripojenia k FamilySearch zlyhala."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:518
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:877
@@ -18334,60 +18308,47 @@ msgid "{n} source(s) imported."
 msgstr "Počet importovaných zdrojov: {n}."
 
 #: ../gramps/gui/fs/search_dialog.py:67
-#, fuzzy
 msgid "Unknown event"
-msgstr "Pohlavie neuvedené, žijúci"
+msgstr "Neznáma udalosť"
 
 #: ../gramps/gui/fs/search_dialog.py:75
-#, fuzzy, python-format
-#| msgid "Merged Gramps ID"
+#, python-format
 msgid "Merged from: %s"
-msgstr "Zlúčené Gramps ID"
+msgstr "Zlúčené z: %s"
 
 #: ../gramps/gui/fs/search_dialog.py:123
 msgid "Choose a local person or a person-selection action."
-msgstr ""
+msgstr "Vyberte lokálnu osobu alebo akciu výberu osoby."
 
 #: ../gramps/gui/fs/search_dialog.py:150 ../gramps/gui/fs/tools_window.py:358
 #: ../gramps/gui/fs/tools_window.py:874
-#, fuzzy
-#| msgid "(missing on FamilySearch)"
 msgid "Find on FamilySearch"
-msgstr "(chýba na FamilySearch)"
+msgstr "Nájsť na FamilySearch"
 
 #: ../gramps/gui/fs/search_dialog.py:163
-#, fuzzy, python-format
-#| msgid "Active person: %s"
+#, python-format
 msgid "Local person: %s"
-msgstr "Aktívna osoba: %s"
+msgstr "Lokálna osoba: %s"
 
 #: ../gramps/gui/fs/search_dialog.py:165
-#, fuzzy
-#| msgid "Choose FamilySearch updates"
 msgid "Choose a FamilySearch person."
-msgstr "Vyberte aktualizácie FamilySearch"
+msgstr "Vyberte osobu z FamilySearch"
 
 #: ../gramps/gui/fs/search_dialog.py:182
-#, fuzzy
-#| msgid "Add a person"
 msgid "Find a person"
-msgstr "Pridať osobu"
+msgstr "Nájsť osobu"
 
 #: ../gramps/gui/fs/search_dialog.py:189
-#, fuzzy
-#| msgid "Paragraph options"
 msgid "More search options"
-msgstr "Voľby odstavca"
+msgstr "Ďalšie možnosti vyhľadávania"
 
 #: ../gramps/gui/fs/search_dialog.py:195
 msgid "Look up a known ID or link"
-msgstr ""
+msgstr "Vyhľadať známe ID alebo odkaz"
 
 #: ../gramps/gui/fs/search_dialog.py:202
-#, fuzzy
-#| msgid "Given name:"
 msgid "_Given name:"
-msgstr "Dané (krstné) meno:"
+msgstr "_Dané (krstné) meno:"
 
 #: ../gramps/gui/fs/search_dialog.py:203
 #: ../gramps/gui/glade/editperson.glade:446
@@ -18395,22 +18356,16 @@ msgid "_Surname:"
 msgstr "_Priezvisko:"
 
 #: ../gramps/gui/fs/search_dialog.py:204
-#, fuzzy
-#| msgid "Birth year"
 msgid "Birth year _from:"
-msgstr "Rok narodenia"
+msgstr "Rok narodenia _od:"
 
 #: ../gramps/gui/fs/search_dialog.py:205
-#, fuzzy
-#| msgid "Birth year"
 msgid "Birth year _to:"
-msgstr "Rok narodenia"
+msgstr "Rok narodenia _do:"
 
 #: ../gramps/gui/fs/search_dialog.py:206
-#, fuzzy
-#| msgid "Birth place"
 msgid "Birth _place:"
-msgstr "Miesto narodenia"
+msgstr "Narodenie _miesto:"
 
 #: ../gramps/gui/fs/search_dialog.py:207
 #, fuzzy
