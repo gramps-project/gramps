@@ -15,7 +15,7 @@ msgstr ""
 "Project-Id-Version: lt\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-27 17:18+0000\n"
-"PO-Revision-Date: 2026-12-17 11:51+0000\n"
+"PO-Revision-Date: 2026-12-28 17:17+0000\n"
 "Last-Translator: Tadas Masiulionis "
 "<tadasmasiulionis@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Lithuanian <https://hosted.weblate.org/projects/gramps-"
@@ -27185,7 +27185,7 @@ msgstr ""
 
 #: ../gramps/plugins/gramplet/faqgramplet.py:71
 msgid "Editing Spouses"
-msgstr "Sutuoktinių taisymas"
+msgstr "Sutuoktinių tvarkymas"
 
 #: ../gramps/plugins/gramplet/faqgramplet.py:76
 #, python-format
