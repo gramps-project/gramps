@@ -19,7 +19,7 @@ msgstr ""
 "Project-Id-Version: 4.0-beta\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-27 17:18+0000\n"
-"PO-Revision-Date: 2026-12-27 17:17+0000\n"
+"PO-Revision-Date: 2026-12-28 17:18+0000\n"
 "Last-Translator: Milan <milan@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Slovak <https://hosted.weblate.org/projects/gramps-project/"
 "gramps/sk/>\n"
@@ -12092,18 +12092,17 @@ msgstr ""
 "       export SSL_CERT_FILE=/etc/pki/tls/certs/ca-bundle.crt    (RHEL/Fedora)"
 
 #: ../gramps/gen/utils/pypi.py:470
-#, fuzzy, python-format
-#| msgid "Cannot reach PyPI for package '%s': %s"
+#, python-format
 msgid "Cannot reach PyPI for package '%(package)s': %(exc)s"
-msgstr "Nie je možné dosiahnuť PyPI pre balíček „%s“: %s"
+msgstr "Nie je možné sa pripojiť k PyPI pre balíček '%(package)s': %(exc)s"
 
 #: ../gramps/gen/utils/pypi.py:563
-#, fuzzy, python-format
-#| msgid "No compatible wheel found for '%s==%s' on this platform."
+#, python-format
 msgid ""
 "No compatible wheel found for '%(package)s==%(version)s' on this platform."
 msgstr ""
-"Na tejto platforme nebol pre „%s==%s“ nájdený kompatibilný súbor wheel."
+"Na tejto platforme nebol pre '%(package)s==%(version)s' nájdený žiadny "
+"kompatibilný súbor wheel."
 
 #: ../gramps/gen/utils/pypi.py:594
 #, python-format
@@ -12111,24 +12110,24 @@ msgid "No compatible wheel found for '%s' on this platform."
 msgstr "Na tejto platforme nebol pre „%s“ nájdený kompatibilný súbor wheel."
 
 #: ../gramps/gen/utils/pypi.py:617
-#, fuzzy, python-format
-#| msgid "SHA-256 mismatch for '%s': expected %s, got %s"
+#, python-format
 msgid ""
 "SHA-256 mismatch for '%(filename)s': expected %(expected)s, got %(actual)s"
-msgstr "Nezhoda SHA-256 pre „%s“: očakávané %s, získané %s"
+msgstr ""
+"Nezhoda SHA-256 pre '%(filename)s': očakávané %(expected)s, získané %(actual)"
+"ss"
 
 #: ../gramps/gen/utils/pypi.py:1220
-#, fuzzy, python-format
-#| msgid "No version of '%s' satisfies all constraints: %s"
+#, python-format
 msgid ""
 "No version of '%(pkg_canonical)s' satisfies all constraints: %(combined)s"
-msgstr "Žiadna verzia „%s“ nespĺňa všetky obmedzenia: %s"
+msgstr ""
+"Žiadna verzia „%(pkg_canonical)s“ nespĺňa všetky obmedzenia: %(combined)s"
 
 #: ../gramps/gen/utils/pypi.py:1292
-#, fuzzy, python-format
-#| msgid "Failed to download '%s': %s"
+#, python-format
 msgid "Failed to download '%(filename)s': %(exc)s"
-msgstr "Nepodarilo sa stiahnuť „%s“: %s"
+msgstr "Nepodarilo sa stiahnuť „%(filename)s“: %(exc)s"
 
 #: ../gramps/gen/utils/requirements.py:172
 msgid "Python modules"
@@ -14739,7 +14738,7 @@ msgstr "Odstrániť existujúcu citáciu"
 #: ../gramps/gui/editors/displaytabs/citationembedlist.py:72
 #: ../gramps/plugins/view/citationlistview.py:144
 msgid "Edit the selected citation"
-msgstr "Upraviť zvolenú citáciu"
+msgstr "Upraviť vybranú citáciu"
 
 #: ../gramps/gui/editors/displaytabs/citationembedlist.py:73
 msgid "Select an existing citation or source"
@@ -16191,7 +16190,7 @@ msgstr ""
 #: ../gramps/plugins/view/geoplaces.py:511
 #: ../gramps/plugins/view/geoplaces.py:534
 msgid "Edit Place"
-msgstr "Upraviť miesto"
+msgstr "Úprava miesta"
 
 #: ../gramps/gui/editors/editplace.py:407
 #: ../gramps/gui/editors/editplaceref.py:383
@@ -17473,8 +17472,6 @@ msgid "Importing…"
 msgstr "Importovanie…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:374
-#, fuzzy
-#| msgid "FamilySearch Import"
 msgid "FamilySearch import"
 msgstr "Import FamilySearch"
 
@@ -18343,7 +18340,7 @@ msgstr "Lokálna osoba: %s"
 
 #: ../gramps/gui/fs/search_dialog.py:165
 msgid "Choose a FamilySearch person."
-msgstr "Vyberte osobu z FamilySearch"
+msgstr "Vyberte osobu z FamilySearch."
 
 #: ../gramps/gui/fs/search_dialog.py:182
 msgid "Find a person"
@@ -18376,243 +18373,196 @@ msgstr "Rok narodenia _do:"
 
 #: ../gramps/gui/fs/search_dialog.py:206
 msgid "Birth _place:"
-msgstr "Narodenie _miesto:"
+msgstr "Miesto _narodenia:"
 
 #: ../gramps/gui/fs/search_dialog.py:207
-#, fuzzy
-#| msgid "Death place"
 msgid "Death p_lace:"
-msgstr "Miesto úmrtia"
+msgstr "Miesto ú_mrtia:"
 
 #: ../gramps/gui/fs/search_dialog.py:208
-#, fuzzy
-#| msgid "Death year"
 msgid "_Death year from:"
-msgstr "Rok úmrtia"
+msgstr "_Rok úmrtia od:"
 
 #: ../gramps/gui/fs/search_dialog.py:209
-#, fuzzy
-#| msgid "Death year"
 msgid "Death year t_o:"
-msgstr "Rok úmrtia"
+msgstr "Rok úmrtia d_o:"
 
 #: ../gramps/gui/fs/search_dialog.py:210
-#, fuzzy
-#| msgid "Private given name"
 msgid "Father gi_ven name:"
-msgstr "Dôverné dané (krstné) meno"
+msgstr "Dané (krstné) meno o_tca:"
 
 #: ../gramps/gui/fs/search_dialog.py:211
-#, fuzzy
-#| msgid "Father's surname"
 msgid "Father s_urname:"
-msgstr "Priezvisko otca"
+msgstr "Priezvisko _otca:"
 
 #: ../gramps/gui/fs/search_dialog.py:212
-#, fuzzy
-#| msgid "Private given name"
 msgid "_Mother given name:"
-msgstr "Dôverné dané (krstné) meno"
+msgstr "_Dané (krstné) meno matky:"
 
 #: ../gramps/gui/fs/search_dialog.py:213
-#, fuzzy
-#| msgid "Father's surname"
 msgid "Mother su_rname:"
-msgstr "Priezvisko otca"
+msgstr "Priezvisko _matky:"
 
 #: ../gramps/gui/fs/search_dialog.py:214
-#, fuzzy
-#| msgid "given name"
 msgid "Spouse given _name:"
-msgstr "dané (krstné) meno"
+msgstr "Dané (krstné) meno ma_nžela:"
 
 #: ../gramps/gui/fs/search_dialog.py:215
-#, fuzzy
-#| msgid "Compound surname"
 msgid "Spouse surn_ame:"
-msgstr "Zložené priezvisko"
+msgstr "Priezvisko manže_la:"
 
 #: ../gramps/gui/fs/search_dialog.py:216
-#, fuzzy
-#| msgid "Advanced"
 msgid "Advanced _query:"
-msgstr "Pokročilé"
+msgstr "Rozší_rený dotaz:"
 
 #: ../gramps/gui/fs/search_dialog.py:217
-#, fuzzy
-#| msgid "Person ID:"
 msgid "Person _ID or link:"
-msgstr "Osoba ID:"
+msgstr "_ID osoby alebo odkaz:"
 
 #: ../gramps/gui/fs/search_dialog.py:232
-#, fuzzy
-#| msgid "FamilySearch person"
 msgid "Person ID or FamilySearch person link"
-msgstr "Osoba FamilySearch"
+msgstr "ID osoby alebo odkaz na osobu vo FamilySearch"
 
 #: ../gramps/gui/fs/search_dialog.py:256
 #, python-format
 msgid "More search options (%d filled in)"
-msgstr ""
+msgstr "Ďalšie možnosti vyhľadávania (%d vyplnených)"
 
 #: ../gramps/gui/fs/search_dialog.py:262
-#, fuzzy
-#| msgid "Search"
 msgid "_Search"
-msgstr "Vyhľadávanie"
+msgstr "_Hľadať"
 
 #: ../gramps/gui/fs/search_dialog.py:263
 msgid "Look _up ID"
-msgstr ""
+msgstr "Vyhľadať _ID"
 
 #: ../gramps/gui/fs/search_dialog.py:268
-#, fuzzy
-#| msgid "Remove father from family"
 msgid "Review the person and family"
-msgstr "Odstrániť otca z rodiny"
+msgstr "Skontrolovať osobu a rodinu"
 
 #: ../gramps/gui/fs/search_dialog.py:278
-#, fuzzy
-#| msgid "span"
 msgid "Lifespan"
-msgstr "obdobie"
+msgstr "Životné obdobie"
 
 #: ../gramps/gui/fs/search_dialog.py:297
-#, fuzzy
-#| msgid "Select an image to begin..."
 msgid "Select a result to review."
-msgstr "Zvoliť obrázok kde začať ..."
+msgstr "Vyberte výsledok na kontrolu."
 
 #: ../gramps/gui/fs/search_dialog.py:299
-#, fuzzy
-#| msgid "(not attached to this person on FamilySearch)"
 msgid "Save this person before linking a FamilySearch ID."
-msgstr "(nie je priradené k tejto osobe na FamilySearch)"
+msgstr "Pred prepojením ID FamilySearch uložte túto osobu."
 
 #: ../gramps/gui/fs/search_dialog.py:309
-#, fuzzy
-#| msgid "_Next"
 msgid "_Next page"
-msgstr "_Ďalšia"
+msgstr "_Nasledujúca strana"
 
 #: ../gramps/gui/fs/search_dialog.py:311
-#, fuzzy
-#| msgid "Bookmark this person"
 msgid "_Link this person"
-msgstr "Pridať záložku pre túto osobu"
+msgstr "_Prepojiť túto osobu"
 
 #: ../gramps/gui/fs/search_dialog.py:311
-#, fuzzy
-#| msgid "the person"
 msgid "_Use this person"
-msgstr "osoba"
+msgstr "Po_užiť túto osobu"
 
 #: ../gramps/gui/fs/search_dialog.py:441
 msgid "The person, tree or session changed. Reopen this search."
-msgstr ""
+msgstr "Osoba, strom alebo relácia sa zmenila. Znovu otvorte toto vyhľadávanie."
 
 #: ../gramps/gui/fs/search_dialog.py:447
-#, fuzzy
-#| msgid "Searching FamilySearch..."
 msgid "Contacting FamilySearch…"
-msgstr "Vyhľadávanie vo FamilySearch..."
+msgstr "Kontaktovanie FamilySearch…"
 
 #: ../gramps/gui/fs/search_dialog.py:457
 msgid "Inputs or context changed; the old response was discarded."
-msgstr ""
+msgstr "Vstupy alebo kontext sa zmenili; stará odpoveď bola zahodená."
 
 #: ../gramps/gui/fs/search_dialog.py:476
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid "The request failed. Check the connection and try again."
-msgstr ""
-"Nebola importovaná žiadna osoba z FamilySearch. Skontrolujte ID vybranej "
-"osoby a skúste to znova."
+msgstr "Požiadavka zlyhala. Skontrolujte pripojenie a skúste to znova."
 
 #: ../gramps/gui/fs/search_dialog.py:524
 msgid "Select a result to compare its current person and family."
-msgstr ""
+msgstr "Vyberte výsledok na porovnanie jeho aktuálnej osoby a rodiny."
 
 #: ../gramps/gui/fs/search_dialog.py:527
 msgid "No results for this query. This does not prove that no entry exists."
 msgstr ""
+"Nie sú žiadne výsledky pre tento dotaz. To neznamená, že záznam neexistuje."
 
 #: ../gramps/gui/fs/search_dialog.py:562
-#, fuzzy
-#| msgid "Hide LDS tab in person and family editors"
 msgid "Review this person and family before choosing them."
-msgstr "Skryť kartu SND v editoroch osôb a rodín"
+msgstr "Pred výberom skontrolujte túto osobu a rodinu."
 
 #: ../gramps/gui/fs/search_dialog.py:565
 msgid "Compare this person and family with your evidence before linking."
-msgstr ""
+msgstr "Pred prepojením porovnajte túto osobu a rodinu so svojimi dôkazmi."
 
 #: ../gramps/gui/fs/search_dialog.py:568
 msgid ""
 "Draft search only. Save the person normally, then reopen this search to "
 "review and link the ID."
 msgstr ""
+"Toto je len predbežné vyhľadávanie. Osobu najprv uložte bežným spôsobom a "
+"potom toto vyhľadávanie znovu otvorte, aby ste si ho skontrolovali a "
+"prepojili ID."
 
 #: ../gramps/gui/fs/search_dialog.py:585 ../gramps/gui/fs/search_dialog.py:631
 msgid "Save the person and reopen this search before linking an ID."
-msgstr ""
+msgstr "Pred prepojením ID uložte osobu a znovu otvorte toto vyhľadávanie."
 
 #: ../gramps/gui/fs/search_dialog.py:589
-#, fuzzy
-#| msgid "Tree View: first column \"%s\" cannot be changed"
 msgid "This tree is read-only; the ID cannot be changed."
-msgstr "Pohľad Strom: prvý stĺpec \"%s\" sa nedá zmeniť"
+msgstr "Tento strom je len na čítanie; ID nie je možné zmeniť."
 
 #: ../gramps/gui/fs/search_dialog.py:608
 msgid ""
 "The person or family changed. Review the new comparison before choosing."
 msgstr ""
+"Osoba alebo rodina sa zmenila. Pred výberom skontrolujte nové porovnanie."
 
 #: ../gramps/gui/fs/search_dialog.py:620
-#, fuzzy
-#| msgid "The translation to be used for the report."
 msgid "The selection could not be used. Recheck the current tree."
-msgstr "Preklad použitý pre túto správu."
+msgstr "Výber nebolo možné použiť. Skontrolujte aktuálny rodostrom."
 
 #: ../gramps/gui/fs/search_dialog.py:640
 msgid "The canonical person changed. Review it before linking."
-msgstr ""
+msgstr "Kanonická osoba sa zmenila. Pred prepojením ju skontrolujte."
 
 #: ../gramps/gui/fs/search_dialog.py:649
 msgid ""
 "This person's details changed. Review the updated comparison before linking."
 msgstr ""
+"Detaily tejto osoby sa zmenili. Pred prepojením skontrolujte aktualizované "
+"porovnanie."
 
 #: ../gramps/gui/fs/search_dialog.py:656
 msgid "The person or tree changed. Reopen this search."
-msgstr ""
+msgstr "Osoba alebo strom sa zmenili. Znovu otvorte toto vyhľadávanie."
 
 #: ../gramps/gui/fs/search_dialog.py:662 ../gramps/gui/fs/search_dialog.py:690
 msgid "The editor's FamilySearch link changed. Review it again."
-msgstr ""
+msgstr "Odkaz FamilySearch v editore sa zmenil. Znova ho skontrolujte."
 
 #: ../gramps/gui/fs/search_dialog.py:667
 msgid "The saved FamilySearch link changed. Review it again."
-msgstr ""
+msgstr "Uložený odkaz FamilySearch sa zmenil. Znova ho skontrolujte."
 
 #: ../gramps/gui/fs/search_dialog.py:674
 #, python-format
 msgid "Link this local person to %s?"
-msgstr ""
+msgstr "Prepojiť túto lokálnu osobu s %s?"
 
 #: ../gramps/gui/fs/search_dialog.py:678
 msgid ""
 "Only the local FamilySearch ID changes. Existing facts and relationships are "
 "preserved."
 msgstr ""
+"Zmení sa iba lokálne ID FamilySearch. Existujúce fakty a vzťahy zostanú "
+"zachované."
 
 #: ../gramps/gui/fs/search_dialog.py:709
-#, fuzzy
-#| msgid "FamilySearch ID ready."
 msgid "FamilySearch ID saved locally."
-msgstr "ID FamilySearch je pripravené."
+msgstr "ID FamilySearch je uložené lokálne."
 
 #: ../gramps/gui/fs/sync_directions.py:212
 msgid "Overwrite with Gramps"
@@ -19030,14 +18980,12 @@ msgid "Edit FamilySearch ID"
 msgstr "Upraviť ID FamilySearch"
 
 #: ../gramps/gui/fs/tools_window.py:872
-#, fuzzy
-#| msgid "Searching FamilySearch..."
 msgid "Check / Change FamilySearch link"
-msgstr "Vyhľadávanie vo FamilySearch..."
+msgstr "Skontrolovať / Zmeniť odkaz FamilySearch"
 
 #: ../gramps/gui/fs/tools_window.py:1032
 msgid "Open an Edit Person window before searching."
-msgstr ""
+msgstr "Pred vyhľadávaním otvorte okno Úprava osoby."
 
 #: ../gramps/gui/fs/utils/index.py:47
 #, python-format
@@ -34758,6 +34706,10 @@ msgid ""
 "Use #Z, #X, #Y as placeholders for zoom, x and y.\n"
 "i.e:\n"
 msgstr ""
+"Ak chcete použiť vlastného poskytovateľa dlaždíc, vložte nižšie jeho URL "
+"adresu.\n"
+"Použite #Z, #X, #Y ako zástupné symboly pre priblíženie, os x a os y.\n"
+"Napr.:\n"
 
 #: ../gramps/plugins/lib/maps/geography.py:1487
 msgid "Personal map: "
@@ -38386,13 +38338,6 @@ msgid "Convert paths from absolute to r_elative"
 msgstr "Previesť cesty z absolútnych na _relatívne"
 
 #: ../gramps/plugins/tool/mediamanager.py:638
-#, fuzzy
-#| msgid ""
-#| "This tool allows converting absolute media paths to a relative path. The "
-#| "relative path is relative viz-a-viz the base path as given in the "
-#| "Preferences, or if that is not set, user's directory. A relative path "
-#| "allows to tie the file location to a base path that can change to your "
-#| "needs."
 msgid ""
 "This tool allows converting absolute media paths to a relative path. The "
 "relative path is relative vis-à-vis the base path as given in the "
@@ -40977,10 +40922,8 @@ msgid "Narrative"
 msgstr "Príbeh"
 
 #: ../gramps/plugins/webreport/basepage.py:587
-#, fuzzy
-#| msgid "Citation:"
 msgid "citation:"
-msgstr "Citácia:"
+msgstr "citácia:"
 
 #: ../gramps/plugins/webreport/basepage.py:924
 #: ../gramps/plugins/webreport/basepage.py:994
@@ -42729,17 +42672,14 @@ msgid "New and updated objects"
 msgstr "Nové a aktualizované objekty"
 
 #: ../gramps/plugins/webreport/updates.py:99
-#, fuzzy, python-format
-#| msgctxt "nb"
-#| msgid ""
-#| "This page contains the last updated objects in the database in the last "
-#| "%(days)d days and for a maximum of %(nb)d objects per object type."
+#, python-format
 msgid ""
 "This page contains the last updated objects in the database in the last "
 "%(days)d days and for a maximum of %(nb)d objects per object type."
 msgstr ""
-"Táto stránka obsahuje posledné aktualizované objekty v databáze za "
-"posledných %(days)d dní a maximálne %(nb)d objektov pre každý typ objektu."
+"Táto stránka obsahuje objekty v databáze, ktoré boli naposledy aktualizované "
+"za posledných %(days)d dní, a to maximálne %(nb)d objektov na každý typ "
+"objektu."
 
 #. Translators: This is the email subject line in the Web Calendar
 #: ../gramps/plugins/webreport/webcal.py:1667
