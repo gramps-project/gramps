@@ -25,7 +25,7 @@ msgstr ""
 "Project-Id-Version: de\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-27 17:18+0000\n"
-"PO-Revision-Date: 2026-12-24 17:55+0000\n"
+"PO-Revision-Date: 2026-12-28 17:17+0000\n"
 "Last-Translator: Mirko Leonhäuser "
 "<leonhaeuser@users.noreply.hosted.weblate.org>\n"
 "Language-Team: German <https://hosted.weblate.org/projects/gramps-project/"
@@ -12292,19 +12292,17 @@ msgstr ""
 "       export SSL_CERT_FILE=/etc/pki/tls/certs/ca-bundle.crt    (RHEL/Fedora)"
 
 #: ../gramps/gen/utils/pypi.py:470
-#, fuzzy, python-format
-#| msgid "Cannot reach PyPI for package '%s': %s"
+#, python-format
 msgid "Cannot reach PyPI for package '%(package)s': %(exc)s"
-msgstr "PyPI für das Paket „%s“ kann nicht erreicht werden: %s"
+msgstr "PyPI für das Paket „%(package)s“ kann nicht erreicht werden: %(exc)s"
 
 #: ../gramps/gen/utils/pypi.py:563
-#, fuzzy, python-format
-#| msgid "No compatible wheel found for '%s==%s' on this platform."
+#, python-format
 msgid ""
 "No compatible wheel found for '%(package)s==%(version)s' on this platform."
 msgstr ""
-"Auf dieser Plattform wurde kein kompatibles Steuerelement für „%s==%s“ "
-"gefunden."
+"Auf dieser Plattform wurde kein kompatibles Steuerelement für „%(package)s==%"
+"(version)s“ gefunden."
 
 #: ../gramps/gen/utils/pypi.py:594
 #, python-format
@@ -12313,24 +12311,25 @@ msgstr ""
 "Auf dieser Plattform wurde kein kompatibles Steuerelement für „%s“ gefunden."
 
 #: ../gramps/gen/utils/pypi.py:617
-#, fuzzy, python-format
-#| msgid "SHA-256 mismatch for '%s': expected %s, got %s"
+#, python-format
 msgid ""
 "SHA-256 mismatch for '%(filename)s': expected %(expected)s, got %(actual)s"
-msgstr "SHA-256-Abweichung bei „%s“: erwartet wurde %s, gefunden wurde %s"
+msgstr ""
+"SHA-256-Abweichung bei „%(filename)s'“: erwartet wurde %(expected)s, "
+"gefunden wurde %(actual)s"
 
 #: ../gramps/gen/utils/pypi.py:1220
-#, fuzzy, python-format
-#| msgid "No version of '%s' satisfies all constraints: %s"
+#, python-format
 msgid ""
 "No version of '%(pkg_canonical)s' satisfies all constraints: %(combined)s"
-msgstr "Keine Version von „%s“ erfüllt alle Anforderungen: %s"
+msgstr ""
+"Keine Version von „%(pkg_canonical)s“ erfüllt alle Anforderungen: %(combined)"
+"s"
 
 #: ../gramps/gen/utils/pypi.py:1292
-#, fuzzy, python-format
-#| msgid "Failed to download '%s': %s"
+#, python-format
 msgid "Failed to download '%(filename)s': %(exc)s"
-msgstr "Das Herunterladen von „%s“ ist fehlgeschlagen: %s"
+msgstr "Das Herunterladen von „%(filename)s“ ist fehlgeschlagen: %(exc)s"
 
 #: ../gramps/gen/utils/requirements.py:172
 msgid "Python modules"
@@ -17979,32 +17978,24 @@ msgstr "_Server:"
 
 #: ../gramps/gui/fs/integration_panel.py:201
 #: ../gramps/gui/fs/integration_panel.py:203
-#, fuzzy
-#| msgid "Gramps View Categories"
 msgid "Gramps Middleware Access"
-msgstr "Gramps Ansicht Kategorien"
+msgstr "Zugriff auf die Gramps-Middleware"
 
 #: ../gramps/gui/fs/integration_panel.py:211
-#, fuzzy
-#| msgid "Internet Address:"
 msgid "_Middleware Address:"
-msgstr "Internetadresse:"
+msgstr "_Middlewareadresse:"
 
 #: ../gramps/gui/fs/integration_panel.py:213
-#, fuzzy
-#| msgid "Integrations"
 msgid "Integration Access _Key:"
-msgstr "Integrationen"
+msgstr "Integrationszugriffsschlüssel:"
 
 #: ../gramps/gui/fs/integration_panel.py:216
 msgid "Request integration access from the context menu."
-msgstr ""
+msgstr "Fordere über das Kontextmenü den Integrationszugriff an."
 
 #: ../gramps/gui/fs/integration_panel.py:219
-#, fuzzy
-#| msgid "Paper Settings"
 msgid "_Developer Settings"
-msgstr "Papiereinstellungen"
+msgstr "_Entwicklereinstellungen"
 
 #: ../gramps/gui/fs/integration_panel.py:223
 msgid "Foundation middleware"
@@ -18016,80 +18007,66 @@ msgstr "Direkt zu FamilySearch"
 
 #: ../gramps/gui/fs/integration_panel.py:231
 msgid "App key"
-msgstr ""
+msgstr "App-Schlüssel"
 
 #: ../gramps/gui/fs/integration_panel.py:232
-#, fuzzy
-#| msgid "Search URL"
 msgid "Redirect URL"
-msgstr "Such-URL"
+msgstr "Weiterleitungs-URL"
 
 #: ../gramps/gui/fs/integration_panel.py:240
 #: ../gramps/gui/fs/integration_panel.py:242
-#, fuzzy
-#| msgid "FamilySearch person"
 msgid "FamilySearch Account"
-msgstr "FamilySearch-Person"
+msgstr "FamilySearch-Konto"
 
 #: ../gramps/gui/fs/integration_panel.py:251
-#, fuzzy
-#| msgid "Sync to FamilySearch"
 msgid "Sign _In to FamilySearch"
-msgstr "Mit FamilySearch synchronisieren"
+msgstr "Bei FamilySearch an_melden"
 
 #: ../gramps/gui/fs/integration_panel.py:254
-#, fuzzy
-#| msgid "Sign in"
 msgid "Sign _Out"
-msgstr "Anmelden"
+msgstr "_Anmelden"
 
 #: ../gramps/gui/fs/integration_panel.py:275
 msgid "Hide Access Key"
-msgstr ""
+msgstr "Zugangsschlüssel ausblenden"
 
 #: ../gramps/gui/fs/integration_panel.py:319
-#, fuzzy
-#| msgid "Integrations"
 msgid "_Request Integration Access"
-msgstr "Integrationen"
+msgstr "_Zugriff auf die Integration beantragen"
 
 #: ../gramps/gui/fs/integration_panel.py:339
 msgid "Signing in…"
 msgstr "Anmeldung…"
 
 #: ../gramps/gui/fs/integration_panel.py:386
-#, fuzzy
-#| msgid "Web Connection"
 msgid "_Test Connection"
-msgstr "Webverbindung"
+msgstr "Verbindung _testen"
 
 #: ../gramps/gui/fs/integration_panel.py:401
 msgid "Testing the middleware connection…"
-msgstr ""
+msgstr "Teste die Middleware-Verbindung…"
 
 #: ../gramps/gui/fs/integration_panel.py:430
 msgid "Beta requires a separate FamilySearch beta account."
-msgstr ""
+msgstr "Beta erfordert ein separates FamilySearch-Beta-Konto."
 
 #: ../gramps/gui/fs/integration_panel.py:432
 msgid "Production requires your regular FamilySearch account."
-msgstr ""
+msgstr "Produktion erfordert dein reguläres FamilySearch-Konto."
 
 #: ../gramps/gui/fs/integration_panel.py:457
-#, fuzzy
-#| msgid "Heatmap for %s within the selected filter"
 msgid "Sign out before using the selected server."
-msgstr "Heatmap für %s innerhalb des ausgewählten Filters"
+msgstr "Melde dich ab, bevor du den ausgewählten Server nutzt."
 
 #: ../gramps/gui/fs/integration_panel.py:460
-#, fuzzy
-#| msgid "Logged in to FamilySearch."
 msgid "Signed in to FamilySearch."
 msgstr "Bei FamilySearch angemeldet."
 
 #: ../gramps/gui/fs/integration_panel.py:462
 msgid "Signed in. The last FamilySearch connection check failed."
 msgstr ""
+"Angemeldet. Die letzte Überprüfung der FamilySearch-Verbindung ist "
+"fehlgeschlagen."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:518
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:877
@@ -18461,7 +18438,7 @@ msgstr "Bereits bei FamilySearch angemeldet."
 
 #: ../gramps/gui/fs/person/mixins/helpers.py:86
 msgid "Logged in to FamilySearch."
-msgstr "Bei FamilySearch angemeldet."
+msgstr "Bei FamilySearch eingeloggt."
 
 #: ../gramps/gui/fs/person/mixins/helpers.py:90
 msgid "Login failed."
@@ -18635,61 +18612,47 @@ msgid "{n} source(s) imported."
 msgstr "{n} Quelle(n) importiert."
 
 #: ../gramps/gui/fs/search_dialog.py:67
-#, fuzzy
-#| msgid "Unknown Alive"
 msgid "Unknown event"
-msgstr "Unbekannt, lebt"
+msgstr "Unbekanntes Ereignis"
 
 #: ../gramps/gui/fs/search_dialog.py:75
-#, fuzzy, python-format
-#| msgid "Merged Gramps ID"
+#, python-format
 msgid "Merged from: %s"
-msgstr "Zusammengeführte Gramps ID"
+msgstr "Zusammengeführt von: %s"
 
 #: ../gramps/gui/fs/search_dialog.py:123
 msgid "Choose a local person or a person-selection action."
-msgstr ""
+msgstr "Wähle eine lokale Person oder eine Aktion zur Personenauswahl aus."
 
 #: ../gramps/gui/fs/search_dialog.py:150 ../gramps/gui/fs/tools_window.py:358
 #: ../gramps/gui/fs/tools_window.py:874
-#, fuzzy
-#| msgid "(missing on FamilySearch)"
 msgid "Find on FamilySearch"
-msgstr "(fehlt auf FamilySearch)"
+msgstr "Auf FamilySearch suchen"
 
 #: ../gramps/gui/fs/search_dialog.py:163
-#, fuzzy, python-format
-#| msgid "Active person: %s"
+#, python-format
 msgid "Local person: %s"
-msgstr "Aktive Person: %s"
+msgstr "Lokale Person: %s"
 
 #: ../gramps/gui/fs/search_dialog.py:165
-#, fuzzy
-#| msgid "Choose FamilySearch updates"
 msgid "Choose a FamilySearch person."
-msgstr "Aktualisierungen von FamilySearch auswählen"
+msgstr "Wähle eine FamilySearch-Person aus."
 
 #: ../gramps/gui/fs/search_dialog.py:182
-#, fuzzy
-#| msgid "Add a person"
 msgid "Find a person"
-msgstr "Eine Person hinzufügen"
+msgstr "Eine Person suchen"
 
 #: ../gramps/gui/fs/search_dialog.py:189
-#, fuzzy
-#| msgid "Paragraph options"
 msgid "More search options"
-msgstr "Absatzoptionen"
+msgstr "Weitere Suchoptionen"
 
 #: ../gramps/gui/fs/search_dialog.py:195
 msgid "Look up a known ID or link"
-msgstr ""
+msgstr "Eine bekannte ID oder einen Link suchen"
 
 #: ../gramps/gui/fs/search_dialog.py:202
-#, fuzzy
-#| msgid "Given name:"
 msgid "_Given name:"
-msgstr "Vorname:"
+msgstr "_Vorname:"
 
 #: ../gramps/gui/fs/search_dialog.py:203
 #: ../gramps/gui/glade/editperson.glade:446
@@ -18697,151 +18660,105 @@ msgid "_Surname:"
 msgstr "_Nachname:"
 
 #: ../gramps/gui/fs/search_dialog.py:204
-#, fuzzy
-#| msgid "Birth year"
 msgid "Birth year _from:"
-msgstr "Geburtsjahr"
+msgstr "Geburtsjahr _ab:"
 
 #: ../gramps/gui/fs/search_dialog.py:205
-#, fuzzy
-#| msgid "Birth year"
 msgid "Birth year _to:"
-msgstr "Geburtsjahr"
+msgstr "Geburtsjahr _bis:"
 
 #: ../gramps/gui/fs/search_dialog.py:206
-#, fuzzy
-#| msgid "Birth place"
 msgid "Birth _place:"
-msgstr "Geburtsort"
+msgstr "Geburts_ort:"
 
 #: ../gramps/gui/fs/search_dialog.py:207
-#, fuzzy
-#| msgid "Death place"
 msgid "Death p_lace:"
-msgstr "Sterbeort"
+msgstr "Sterbeo_rt:"
 
 #: ../gramps/gui/fs/search_dialog.py:208
-#, fuzzy
-#| msgid "Death year"
 msgid "_Death year from:"
-msgstr "Todesjahr"
+msgstr "_Todesjahr ab:"
 
 #: ../gramps/gui/fs/search_dialog.py:209
-#, fuzzy
-#| msgid "Death year"
 msgid "Death year t_o:"
-msgstr "Todesjahr"
+msgstr "Todesjahr b_is:"
 
 #: ../gramps/gui/fs/search_dialog.py:210
-#, fuzzy
-#| msgid "Private given name"
 msgid "Father gi_ven name:"
-msgstr "Vertraulicher Vorname"
+msgstr "V_orname des Vaters:"
 
 #: ../gramps/gui/fs/search_dialog.py:211
-#, fuzzy
-#| msgid "Father's surname"
 msgid "Father s_urname:"
-msgstr "Nachname des Vaters"
+msgstr "Na_chname des Vaters:"
 
 #: ../gramps/gui/fs/search_dialog.py:212
-#, fuzzy
-#| msgid "Private given name"
 msgid "_Mother given name:"
-msgstr "Vertraulicher Vorname"
+msgstr "Vorname der _Mutter:"
 
 #: ../gramps/gui/fs/search_dialog.py:213
-#, fuzzy
-#| msgid "Father's surname"
 msgid "Mother su_rname:"
-msgstr "Nachname des Vaters"
+msgstr "Nachname der M_utter:"
 
 #: ../gramps/gui/fs/search_dialog.py:214
-#, fuzzy
-#| msgid "given name"
 msgid "Spouse given _name:"
-msgstr "Vorname"
+msgstr "Vor_name des Ehepartners:"
 
 #: ../gramps/gui/fs/search_dialog.py:215
-#, fuzzy
-#| msgid "Compound surname"
 msgid "Spouse surn_ame:"
-msgstr "Zusammengesetzter Nachname"
+msgstr "N_achname des Ehepartners:"
 
 #: ../gramps/gui/fs/search_dialog.py:216
-#, fuzzy
-#| msgid "Advanced"
 msgid "Advanced _query:"
-msgstr "Erweitert"
+msgstr "Erweiterte Ab_frage:"
 
 #: ../gramps/gui/fs/search_dialog.py:217
-#, fuzzy
-#| msgid "Person ID:"
 msgid "Person _ID or link:"
-msgstr "Personen-ID:"
+msgstr "Person-_ID oder Link:"
 
 #: ../gramps/gui/fs/search_dialog.py:232
-#, fuzzy
-#| msgid "FamilySearch person"
 msgid "Person ID or FamilySearch person link"
-msgstr "FamilySearch-Person"
+msgstr "Personen-ID oder FamilySearch-Personenlink"
 
 #: ../gramps/gui/fs/search_dialog.py:256
 #, python-format
 msgid "More search options (%d filled in)"
-msgstr ""
+msgstr "Weitere Suchoptionen (%d bereits ausgefüllt)"
 
 #: ../gramps/gui/fs/search_dialog.py:262
-#, fuzzy
-#| msgid "Search"
 msgid "_Search"
-msgstr "Suche"
+msgstr "_Suche"
 
 #: ../gramps/gui/fs/search_dialog.py:263
 msgid "Look _up ID"
-msgstr ""
+msgstr "I_D nachschlagen"
 
 #: ../gramps/gui/fs/search_dialog.py:268
-#, fuzzy
-#| msgid "Remove father from family"
 msgid "Review the person and family"
-msgstr "Vater aus der Familie entfernen"
+msgstr "Die Person und ihre Familie prüfen"
 
 #: ../gramps/gui/fs/search_dialog.py:278
-#, fuzzy
-#| msgid "span"
 msgid "Lifespan"
-msgstr "Zeitspanne"
+msgstr "Lebensdauer"
 
 #: ../gramps/gui/fs/search_dialog.py:297
-#, fuzzy
-#| msgid "Select an image to begin..."
 msgid "Select a result to review."
-msgstr "Wähle zum Start ein Bild..."
+msgstr "Wähle ein Ergebnis aus, um es zu überprüfen."
 
 #: ../gramps/gui/fs/search_dialog.py:299
-#, fuzzy
-#| msgid "(not attached to this person on FamilySearch)"
 msgid "Save this person before linking a FamilySearch ID."
-msgstr "(auf FamilySearch nicht mit dieser Person verknüpft)"
+msgstr "Speicher diese Person, bevor du eine FamilySearch-ID verknüpfst."
 
 #: ../gramps/gui/fs/search_dialog.py:309
-#, fuzzy
-#| msgid "Next page."
 msgid "_Next page"
-msgstr "Nächste Seite."
+msgstr "_Nächste Seite"
 
 #: ../gramps/gui/fs/search_dialog.py:311
-#, fuzzy
-#| msgid "Bookmark this person"
 msgid "_Link this person"
-msgstr "Diese Person als Lesezeichen setzen"
+msgstr "Diese Person ver_linken"
 
 #: ../gramps/gui/fs/search_dialog.py:311
-#, fuzzy
-#| msgid "the person"
 msgid "_Use this person"
-msgstr "die Person"
+msgstr "Diese Person ver_wenden"
 
 #: ../gramps/gui/fs/search_dialog.py:441
 msgid "The person, tree or session changed. Reopen this search."
