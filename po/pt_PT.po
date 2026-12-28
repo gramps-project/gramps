@@ -15,7 +15,7 @@ msgstr ""
 "Project-Id-Version: GRAMPS 5.0\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-27 17:18+0000\n"
-"PO-Revision-Date: 2026-12-24 17:55+0000\n"
+"PO-Revision-Date: 2026-12-28 17:18+0000\n"
 "Last-Translator: Pedro Albuquerque "
 "<pedroalbuquerque@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Portuguese (Portugal) <https://hosted.weblate.org/projects/"
@@ -12135,18 +12135,17 @@ msgstr ""
 "       export SSL_CERT_FILE=/etc/pki/tls/certs/ca-bundle.crt    (RHEL/Fedora)"
 
 #: ../gramps/gen/utils/pypi.py:470
-#, fuzzy, python-format
-#| msgid "Cannot reach PyPI for package '%s': %s"
+#, python-format
 msgid "Cannot reach PyPI for package '%(package)s': %(exc)s"
-msgstr "Não é possível aceder ao PyPI para o pacote \"%s\": %s"
+msgstr "Impossível aceder ao PyPI para o pacote \"%(package)s\": %(exc)s"
 
 #: ../gramps/gen/utils/pypi.py:563
-#, fuzzy, python-format
-#| msgid "No compatible wheel found for '%s==%s' on this platform."
+#, python-format
 msgid ""
 "No compatible wheel found for '%(package)s==%(version)s' on this platform."
 msgstr ""
-"Não foi encontrada nenhuma roda compatível para «%s==%s» nesta plataforma."
+"Não foi encontrada nenhuma roda compatível para \"%(package)s==%(version)s\" "
+"nesta plataforma."
 
 #: ../gramps/gen/utils/pypi.py:594
 #, python-format
@@ -12155,24 +12154,25 @@ msgstr ""
 "Não foi encontrada nenhuma roda compatível com \"%s\" nesta plataforma."
 
 #: ../gramps/gen/utils/pypi.py:617
-#, fuzzy, python-format
-#| msgid "SHA-256 mismatch for '%s': expected %s, got %s"
+#, python-format
 msgid ""
 "SHA-256 mismatch for '%(filename)s': expected %(expected)s, got %(actual)s"
-msgstr "SHA-256 trocado para \"%s\": esperado %s, obtido %s"
+msgstr ""
+"SHA-256 trocado para \"%(filename)s\": esperado %(expected)s, obtido %"
+"(actual)s"
 
 #: ../gramps/gen/utils/pypi.py:1220
-#, fuzzy, python-format
-#| msgid "No version of '%s' satisfies all constraints: %s"
+#, python-format
 msgid ""
 "No version of '%(pkg_canonical)s' satisfies all constraints: %(combined)s"
-msgstr "Nenhuma versão de \"%s\" satisfaz todas as restrições: %s"
+msgstr ""
+"Nenhuma versão de \"%(pkg_canonical)s\" satisfaz todas as restrições: %"
+"(combined)s"
 
 #: ../gramps/gen/utils/pypi.py:1292
-#, fuzzy, python-format
-#| msgid "Failed to download '%s': %s"
+#, python-format
 msgid "Failed to download '%(filename)s': %(exc)s"
-msgstr "Falha ao transferir \"%s\": %s"
+msgstr "Falha ao transferir \"%(filename)s\": %(exc)s"
 
 #: ../gramps/gen/utils/requirements.py:172
 msgid "Python modules"
@@ -41113,10 +41113,8 @@ msgid "Narrative"
 msgstr "Narrativa"
 
 #: ../gramps/plugins/webreport/basepage.py:587
-#, fuzzy
-#| msgid "Citation:"
 msgid "citation:"
-msgstr "Citação:"
+msgstr "citação:"
 
 #: ../gramps/plugins/webreport/basepage.py:924
 #: ../gramps/plugins/webreport/basepage.py:994
@@ -42872,11 +42870,7 @@ msgid "New and updated objects"
 msgstr "Objectos novos e actualizados"
 
 #: ../gramps/plugins/webreport/updates.py:99
-#, fuzzy, python-format
-#| msgctxt "nb"
-#| msgid ""
-#| "This page contains the last updated objects in the database in the last "
-#| "%(days)d days and for a maximum of %(nb)d objects per object type."
+#, python-format
 msgid ""
 "This page contains the last updated objects in the database in the last "
 "%(days)d days and for a maximum of %(nb)d objects per object type."
