@@ -507,6 +507,35 @@ register(
 
 # ------------------------------------------------------------------------
 #
+# GWizard File Merge
+#
+# ------------------------------------------------------------------------
+
+register(
+    TOOL,
+    id="gwizardmerge",
+    name=_("GWizard File Merge"),
+    description=_(
+        "GWizard File Merge with match settings at the top, every incoming "
+        "person on the left, and only the similar people in the Family Tree "
+        "on the right, closest first."
+    ),
+    version="1.0.0",
+    gramps_target_version=MODULE_VERSION,
+    status=STABLE,
+    audience=EVERYONE,
+    fname="gwizardmerge.py",
+    authors=["Kevin White"],
+    authors_email=["gocaveman@gmail.com"],
+    category=TOOL_DBPROC,
+    toolclass="GWizardFileMerge",
+    optionclass="GWizardFileMergeOptions",
+    tool_modes=[TOOL_MODE_GUI],
+    help_url="https://gramps-project.org/wiki/index.php/Addon:GWizardFileMerge_Tool",
+)
+
+# ------------------------------------------------------------------------
+#
 # Find database Loop
 #
 # ------------------------------------------------------------------------
