@@ -206,6 +206,10 @@ gramps/gen/lib/test/styledtext_test.py
 #
 gramps/gen/merge/__init__.py
 #
+# gen.merge.test package
+#
+gramps/gen/merge/test/diff_test.py
+#
 # gen mime API
 #
 gramps/gen/mime/__init__.py
