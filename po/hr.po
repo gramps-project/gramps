@@ -10,7 +10,7 @@ msgstr ""
 "Project-Id-Version: Gramps 5.1.1\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-27 17:18+0000\n"
-"PO-Revision-Date: 2026-10-26 08:51+0000\n"
+"PO-Revision-Date: 2026-12-28 17:17+0000\n"
 "Last-Translator: Milo Ivir <milotype@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Croatian <https://hosted.weblate.org/projects/gramps-project/"
 "gramps/hr/>\n"
@@ -20,7 +20,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
 "n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
-"X-Generator: Weblate 2026.11.dev0\n"
+"X-Generator: Weblate 2027.1.0.dev0\n"
 "X-Poedit-SourceCharset: UTF-8\n"
 "X-Poedit-Basepath: .\n"
 
@@ -7157,10 +7157,9 @@ msgid "Loading FamilySearch relationship sources"
 msgstr "Učitavanje FamilySearch izvora srodstva"
 
 #: ../gramps/gen/fs/preview.py:105
-#, fuzzy, python-format
-#| msgid "FamilySearch search returned invalid data."
+#, python-format
 msgid "FamilySearch returned invalid %s data."
-msgstr "FamilySearch pretraga je vratila nevažeće podatke."
+msgstr "FamilySearch pretraga je vratila nevažeće %s podatke."
 
 #: ../gramps/gen/fs/preview.py:116
 #, fuzzy
@@ -7219,10 +7218,9 @@ msgid "FamilySearch returned an invalid merged person ID."
 msgstr "FamilySearch pretraga je vratila nevažeće podatke."
 
 #: ../gramps/gen/fs/preview.py:278
-#, fuzzy, python-format
-#| msgid "FamilySearch search failed (HTTP %(status)s)."
+#, python-format
 msgid "FamilySearch preview failed (HTTP %s)."
-msgstr "FamilySearch pretraga nije uspjela (HTTP %(status)s)."
+msgstr "FamilySearch pretraga nije uspjela (HTTP %s)."
 
 #: ../gramps/gen/fs/preview.py:283 ../gramps/gen/fs/preview.py:287
 #, fuzzy
@@ -7231,10 +7229,8 @@ msgid "FamilySearch returned invalid preview data."
 msgstr "FamilySearch pretraga je vratila nevažeće podatke."
 
 #: ../gramps/gen/fs/preview.py:289 ../gramps/gen/fs/tree.py:167
-#, fuzzy
-#| msgid "FamilySearch: Update FSID after redirect"
 msgid "FamilySearch returned a circular merged person redirect."
-msgstr "FamilySearch: Aktualiziraj FSID nakon preusmjeravanja"
+msgstr "FamilySearch je vratio kružno preusmjeravanje spojene osobe."
 
 #: ../gramps/gen/fs/preview.py:300
 #, fuzzy
@@ -7243,20 +7239,13 @@ msgid "Enter a FamilySearch person ID or person link."
 msgstr "Za ovu osobu nije postavljen FamilySearch ID osobe."
 
 #: ../gramps/gen/fs/preview.py:312
-#, fuzzy
-#| msgid "FamilySearch: Sync this person"
 msgid "FamilySearch did not return the requested person."
-msgstr "FamilySearch: Sinkroniziraj ovu osobu"
+msgstr "FamilySearch nije vratio traženu osobu."
 
 #: ../gramps/gen/fs/preview.py:328
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid "This FamilySearch person changed while loading. Try again."
 msgstr ""
-"Nijedna osoba nije uvezena iz FamilySearcha. Provjeri ID odabrane osobe i "
-"pokušaj ponovo."
+"Ova se FamilySearch osoba promijenila tijekom učitavanja. Pokušaj ponovo."
 
 #: ../gramps/gen/fs/search.py:112
 msgid "Search page size must be between 1 and 100."
@@ -7271,10 +7260,8 @@ msgid "The beginning of a date range must precede its end."
 msgstr ""
 
 #: ../gramps/gen/fs/search.py:157
-#, fuzzy
-#| msgid "Enter a name, date, place, ID, or URL to search."
 msgid "Enter a name, date, place or family detail to search."
-msgstr "Upiši ime, datum, mjesto, ID ili URL za pretraživanje."
+msgstr "Upiši ime, datum, mjesto ili detalj obitelji."
 
 #: ../gramps/gen/fs/search.py:228 ../gramps/gen/fs/search.py:349
 msgid "FamilySearch search returned invalid data."
@@ -7301,10 +7288,9 @@ msgid "FamilySearch returned an unsafe result-page link."
 msgstr "FamilySearch pretraga je vratila nevažeće podatke."
 
 #: ../gramps/gen/fs/search.py:345
-#, fuzzy, python-format
-#| msgid "FamilySearch search failed (HTTP %(status)s)."
+#, python-format
 msgid "FamilySearch search failed (HTTP %s)."
-msgstr "FamilySearch pretraga nije uspjela (HTTP %(status)s)."
+msgstr "FamilySearch pretraga nije uspjela (HTTP %s)."
 
 #: ../gramps/gen/fs/search_context.py:75
 msgid "Invalid search year margin."
@@ -7387,16 +7373,12 @@ msgid ""
 msgstr ""
 
 #: ../gramps/gen/fs/session.py:888
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid ""
 "FamilySearch sign-in failed. Check the integration settings in Preferences "
 "and try again."
 msgstr ""
-"Nijedna osoba nije uvezena iz FamilySearcha. Provjeri ID odabrane osobe i "
-"pokušaj ponovo."
+"Prijava na FamilySearch nije uspjela. Provjeri postavke integracije u "
+"postavkama i pokušaj ponovo."
 
 #: ../gramps/gen/fs/session.py:914
 msgid "The middleware requires a browser challenge."
@@ -7430,10 +7412,8 @@ msgid "FamilySearch access was not permitted."
 msgstr "FamilySearch aktualiziranje nije uspjelo (zablilješke)."
 
 #: ../gramps/gen/fs/session.py:1140
-#, fuzzy
-#| msgid "Connecting lines"
 msgid "Connection restored."
-msgstr "Spojne crte"
+msgstr "Veza je obnovljena."
 
 #: ../gramps/gen/fs/session.py:1310 ../gramps/gen/fs/session.py:1328
 #: ../gramps/gen/fs/session.py:1347 ../gramps/gen/fs/session.py:1364
@@ -7443,20 +7423,16 @@ msgid "The FamilySearch session changed. Try again."
 msgstr ""
 
 #: ../gramps/gen/fs/session.py:1673
-#, fuzzy
-#| msgid "FamilySearch export failed: {e}"
 msgid "FamilySearch authorization failed."
-msgstr "FamilySearch izvoz nije uspio: {e}"
+msgstr "Autorizacija na FamilySearchu nije uspjela."
 
 #: ../gramps/gen/fs/session.py:1926
 msgid "Could not check middleware sign-in status."
 msgstr ""
 
 #: ../gramps/gen/fs/session.py:1943
-#, fuzzy
-#| msgid "Module installation failed"
 msgid "Middleware sign-in failed."
-msgstr "Instaliranje modula nije uspjelo"
+msgstr "Prijava na Middleware nije uspjela."
 
 #: ../gramps/gen/fs/session.py:1983
 msgid "Middleware sign-in could not start."
@@ -7563,21 +7539,15 @@ msgid "Not connected to FamilySearch. Sign in and try again."
 msgstr "Ne postoji veza s FamilySearch."
 
 #: ../gramps/gen/fs/tree.py:118
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid ""
 "FamilySearch person download failed. Check your connection and sign in again."
 msgstr ""
-"Nijedna osoba nije uvezena iz FamilySearcha. Provjeri ID odabrane osobe i "
-"pokušaj ponovo."
+"Preuzimanje FamilySearch osobe nije uspjelo. Provjeri vezu i ponovo se "
+"prijavi."
 
 #: ../gramps/gen/fs/tree.py:123
-#, fuzzy
-#| msgid "No FamilySearch Person ID is set for this person."
 msgid "FamilySearch returned no response for this person."
-msgstr "Za ovu osobu nije postavljen FamilySearch ID osobe."
+msgstr "FamilySearch nije vratio rezultat za ovu osobu."
 
 #: ../gramps/gen/fs/tree.py:136
 #, python-format
@@ -12119,17 +12089,17 @@ msgstr ""
 "       export SSL_CERT_FILE=/etc/pki/tls/certs/ca-bundle.crt (RHEL/Fedora)"
 
 #: ../gramps/gen/utils/pypi.py:470
-#, fuzzy, python-format
-#| msgid "Cannot reach PyPI for package '%s': %s"
+#, python-format
 msgid "Cannot reach PyPI for package '%(package)s': %(exc)s"
-msgstr "Nije moguće pristupiti PyPI-ju za paket „%s”: %s"
+msgstr "Nije moguće pristupiti PyPI-ju za paket „%(package)s”: %(exc)s"
 
 #: ../gramps/gen/utils/pypi.py:563
-#, fuzzy, python-format
-#| msgid "No compatible wheel found for '%s==%s' on this platform."
+#, python-format
 msgid ""
 "No compatible wheel found for '%(package)s==%(version)s' on this platform."
-msgstr "Na ovoj platformi nije pronađena kompatibilna kontrola za „%s==%s”."
+msgstr ""
+"Na ovoj platformi nije pronađena kompatibilna kontrola za „%(package)s==%"
+"(version)s”."
 
 #: ../gramps/gen/utils/pypi.py:594
 #, python-format
@@ -12137,24 +12107,25 @@ msgid "No compatible wheel found for '%s' on this platform."
 msgstr "Na ovoj platformi nije pronađena kompatibilna kontrola za „%s”."
 
 #: ../gramps/gen/utils/pypi.py:617
-#, fuzzy, python-format
-#| msgid "SHA-256 mismatch for '%s': expected %s, got %s"
+#, python-format
 msgid ""
 "SHA-256 mismatch for '%(filename)s': expected %(expected)s, got %(actual)s"
-msgstr "SHA-256 nesklad za „%s”: očekivano %s, dobiveno %s"
+msgstr ""
+"SHA-256 nesklad za „%(filename)s”: očekivano %(expected)s, dobiveno %(actual)"
+"s"
 
 #: ../gramps/gen/utils/pypi.py:1220
-#, fuzzy, python-format
-#| msgid "No version of '%s' satisfies all constraints: %s"
+#, python-format
 msgid ""
 "No version of '%(pkg_canonical)s' satisfies all constraints: %(combined)s"
-msgstr "Nijedna „%s” verzija ne zadovoljava sva ograničenja: %s"
+msgstr ""
+"Nijedna „%(pkg_canonical)s” verzija ne zadovoljava sva ograničenja: %"
+"(combined)s"
 
 #: ../gramps/gen/utils/pypi.py:1292
-#, fuzzy, python-format
-#| msgid "Failed to download '%s': %s"
+#, python-format
 msgid "Failed to download '%(filename)s': %(exc)s"
-msgstr "Neuspjelo preuzimanje datoteke „%s”: %s"
+msgstr "Neuspjelo preuzimanje datoteke „%(filename)s”: %(exc)s"
 
 #: ../gramps/gen/utils/requirements.py:172
 msgid "Python modules"
@@ -17715,39 +17686,29 @@ msgid "Production"
 msgstr "Uvod"
 
 #: ../gramps/gui/fs/integration_panel.py:197
-#, fuzzy
-#| msgid "Server"
 msgid "_Server:"
-msgstr "Server"
+msgstr "_Server:"
 
 #: ../gramps/gui/fs/integration_panel.py:201
 #: ../gramps/gui/fs/integration_panel.py:203
-#, fuzzy
-#| msgid "Gramps View Categories"
 msgid "Gramps Middleware Access"
-msgstr "Gramps prikaz kategorija"
+msgstr "Pristup na Gramps Middleware"
 
 #: ../gramps/gui/fs/integration_panel.py:211
-#, fuzzy
-#| msgid "Internet Address:"
 msgid "_Middleware Address:"
-msgstr "Internetska adresa:"
+msgstr "_Middleware adresa:"
 
 #: ../gramps/gui/fs/integration_panel.py:213
-#, fuzzy
-#| msgid "Integrations"
 msgid "Integration Access _Key:"
-msgstr "Integracije"
+msgstr "_Ključ za pristup integraciji:"
 
 #: ../gramps/gui/fs/integration_panel.py:216
 msgid "Request integration access from the context menu."
-msgstr ""
+msgstr "Zatraži pristup integraciji iz kontekstnog izbornika."
 
 #: ../gramps/gui/fs/integration_panel.py:219
-#, fuzzy
-#| msgid "Paper Settings"
 msgid "_Developer Settings"
-msgstr "Postavke stranice"
+msgstr "_Postavke programera"
 
 #: ../gramps/gui/fs/integration_panel.py:223
 msgid "Foundation middleware"
@@ -17759,48 +17720,36 @@ msgstr "Izravni FamilySearch"
 
 #: ../gramps/gui/fs/integration_panel.py:231
 msgid "App key"
-msgstr ""
+msgstr "Ključ aplikacije"
 
 #: ../gramps/gui/fs/integration_panel.py:232
-#, fuzzy
-#| msgid "Search URL"
 msgid "Redirect URL"
-msgstr "Traži URL"
+msgstr "URL preusmjeravanja"
 
 #: ../gramps/gui/fs/integration_panel.py:240
 #: ../gramps/gui/fs/integration_panel.py:242
-#, fuzzy
-#| msgid "FamilySearch person"
 msgid "FamilySearch Account"
-msgstr "FamilySearch osoba"
+msgstr "FamilySearch račun"
 
 #: ../gramps/gui/fs/integration_panel.py:251
-#, fuzzy
-#| msgid "Sync to FamilySearch"
 msgid "Sign _In to FamilySearch"
-msgstr "Sinkroniziraj u FamilySearch"
+msgstr "_Prijava na FamilySearch"
 
 #: ../gramps/gui/fs/integration_panel.py:254
-#, fuzzy
-#| msgid "Sign in"
 msgid "Sign _Out"
-msgstr "Prijavi se"
+msgstr "_Odjava"
 
 #: ../gramps/gui/fs/integration_panel.py:275
 msgid "Hide Access Key"
-msgstr ""
+msgstr "Sakrij pristupni ključ"
 
 #: ../gramps/gui/fs/integration_panel.py:319
-#, fuzzy
-#| msgid "Integrations"
 msgid "_Request Integration Access"
-msgstr "Integracije"
+msgstr "_Zatraži pristup integraciji"
 
 #: ../gramps/gui/fs/integration_panel.py:339
-#, fuzzy
-#| msgid "Sign in"
 msgid "Signing in…"
-msgstr "Prijavi se"
+msgstr "Prijava u tijeku …"
 
 #: ../gramps/gui/fs/integration_panel.py:386
 #, fuzzy
@@ -17821,10 +17770,8 @@ msgid "Production requires your regular FamilySearch account."
 msgstr ""
 
 #: ../gramps/gui/fs/integration_panel.py:457
-#, fuzzy
-#| msgid "Heatmap for %s within the selected filter"
 msgid "Sign out before using the selected server."
-msgstr "Toplinska karta za %s unutar odabrnog filtra"
+msgstr "Odjavi se prije korištenja odabranog servera."
 
 #: ../gramps/gui/fs/integration_panel.py:460
 #, fuzzy
@@ -18374,16 +18321,13 @@ msgid "{n} source(s) imported."
 msgstr "Broj uvezenih izvora: {n}."
 
 #: ../gramps/gui/fs/search_dialog.py:67
-#, fuzzy
-#| msgid "Unknown tag"
 msgid "Unknown event"
-msgstr "Nepoznata oznaka"
+msgstr "Nepoznat događaj"
 
 #: ../gramps/gui/fs/search_dialog.py:75
-#, fuzzy, python-format
-#| msgid "Merged Gramps ID"
+#, python-format
 msgid "Merged from: %s"
-msgstr "Spojena Gramps ID oznaka"
+msgstr "Spojeno od: %s"
 
 #: ../gramps/gui/fs/search_dialog.py:123
 msgid "Choose a local person or a person-selection action."
@@ -18391,44 +18335,33 @@ msgstr ""
 
 #: ../gramps/gui/fs/search_dialog.py:150 ../gramps/gui/fs/tools_window.py:358
 #: ../gramps/gui/fs/tools_window.py:874
-#, fuzzy
-#| msgid "(missing on FamilySearch)"
 msgid "Find on FamilySearch"
-msgstr "(nedostaje u FamilySearchu)"
+msgstr "Pronađi na FamilySearch stranici"
 
 #: ../gramps/gui/fs/search_dialog.py:163
-#, fuzzy, python-format
-#| msgid "Active person: %s"
+#, python-format
 msgid "Local person: %s"
-msgstr "Aktivna osoba: %s"
+msgstr "Lokalna osoba: %s"
 
 #: ../gramps/gui/fs/search_dialog.py:165
-#, fuzzy
-#| msgid "Choose FamilySearch updates"
 msgid "Choose a FamilySearch person."
-msgstr "Odaberi FamilySearch aktualiziranja"
+msgstr "Odaberi jednu FamilySearch osobu."
 
 #: ../gramps/gui/fs/search_dialog.py:182
-#, fuzzy
-#| msgid "Add a person"
 msgid "Find a person"
-msgstr "Dodaj osobu"
+msgstr "Pronađi osobu"
 
 #: ../gramps/gui/fs/search_dialog.py:189
-#, fuzzy
-#| msgid "Paragraph options"
 msgid "More search options"
-msgstr "Opcije za odlomak"
+msgstr "Više opcija za pretragu"
 
 #: ../gramps/gui/fs/search_dialog.py:195
 msgid "Look up a known ID or link"
-msgstr ""
+msgstr "Potraži poznati ID ili poveznicu"
 
 #: ../gramps/gui/fs/search_dialog.py:202
-#, fuzzy
-#| msgid "Given name:"
 msgid "_Given name:"
-msgstr "Ime:"
+msgstr "_Ime:"
 
 #: ../gramps/gui/fs/search_dialog.py:203
 #: ../gramps/gui/glade/editperson.glade:446
@@ -18436,175 +18369,121 @@ msgid "_Surname:"
 msgstr "_Prezime:"
 
 #: ../gramps/gui/fs/search_dialog.py:204
-#, fuzzy
-#| msgid "Birth year"
 msgid "Birth year _from:"
-msgstr "Godina rođenja"
+msgstr "Godina rođenja _od:"
 
 #: ../gramps/gui/fs/search_dialog.py:205
-#, fuzzy
-#| msgid "Birth year"
 msgid "Birth year _to:"
-msgstr "Godina rođenja"
+msgstr "Godina rođenja _do:"
 
 #: ../gramps/gui/fs/search_dialog.py:206
-#, fuzzy
-#| msgid "Birth place"
 msgid "Birth _place:"
-msgstr "Mjesto rođenja"
+msgstr "_Mjesto rođenja:"
 
 #: ../gramps/gui/fs/search_dialog.py:207
-#, fuzzy
-#| msgid "Death place"
 msgid "Death p_lace:"
-msgstr "Mjesto smrti"
+msgstr "Mje_sto smrti:"
 
 #: ../gramps/gui/fs/search_dialog.py:208
-#, fuzzy
-#| msgid "Death year"
 msgid "_Death year from:"
-msgstr "Godina smrti"
+msgstr "_Godina smrti od:"
 
 #: ../gramps/gui/fs/search_dialog.py:209
-#, fuzzy
-#| msgid "Death year"
 msgid "Death year t_o:"
-msgstr "Godina smrti"
+msgstr "G_odina smrti do:"
 
 #: ../gramps/gui/fs/search_dialog.py:210
-#, fuzzy
-#| msgid "Private given name"
 msgid "Father gi_ven name:"
-msgstr "Privatno ime"
+msgstr "_Ime oca:"
 
 #: ../gramps/gui/fs/search_dialog.py:211
-#, fuzzy
-#| msgid "Father's surname"
 msgid "Father s_urname:"
-msgstr "Očevo prezime"
+msgstr "P_rezime oca:"
 
 #: ../gramps/gui/fs/search_dialog.py:212
-#, fuzzy
-#| msgid "Private given name"
 msgid "_Mother given name:"
-msgstr "Privatno ime"
+msgstr "I_me majke:"
 
 #: ../gramps/gui/fs/search_dialog.py:213
-#, fuzzy
-#| msgid "Father's surname"
 msgid "Mother su_rname:"
-msgstr "Očevo prezime"
+msgstr "Prezime maj_ke:"
 
 #: ../gramps/gui/fs/search_dialog.py:214
-#, fuzzy
-#| msgid "given name"
 msgid "Spouse given _name:"
-msgstr "ime"
+msgstr "Ime supruž_nika:"
 
 #: ../gramps/gui/fs/search_dialog.py:215
-#, fuzzy
-#| msgid "Compound surname"
 msgid "Spouse surn_ame:"
-msgstr "Složeno prezime"
+msgstr "Pre_zime supružnika:"
 
 #: ../gramps/gui/fs/search_dialog.py:216
-#, fuzzy
-#| msgid "Advanced"
 msgid "Advanced _query:"
-msgstr "Napredno"
+msgstr "Napredni _upit:"
 
 #: ../gramps/gui/fs/search_dialog.py:217
-#, fuzzy
-#| msgid "Person ID:"
 msgid "Person _ID or link:"
-msgstr "ID osobe:"
+msgstr "I_D osobe ili poveznica:"
 
 #: ../gramps/gui/fs/search_dialog.py:232
-#, fuzzy
-#| msgid "FamilySearch person"
 msgid "Person ID or FamilySearch person link"
-msgstr "FamilySearch osoba"
+msgstr "ID osobe ili poveznica FamilySearch osobe"
 
 #: ../gramps/gui/fs/search_dialog.py:256
 #, python-format
 msgid "More search options (%d filled in)"
-msgstr ""
+msgstr "Više opcija za pretraživanje (%d popunjeno)"
 
 #: ../gramps/gui/fs/search_dialog.py:262
-#, fuzzy
-#| msgid "Search"
 msgid "_Search"
-msgstr "Traži"
+msgstr "_Traži"
 
 #: ../gramps/gui/fs/search_dialog.py:263
 msgid "Look _up ID"
-msgstr ""
+msgstr "Potr_aži ID"
 
 #: ../gramps/gui/fs/search_dialog.py:268
-#, fuzzy
-#| msgid "Remove father from family"
 msgid "Review the person and family"
-msgstr "Ukloni oca iz obitelji"
+msgstr "Pregledaj osobu i obitelj"
 
 #: ../gramps/gui/fs/search_dialog.py:278
-#, fuzzy
-#| msgid "span"
 msgid "Lifespan"
-msgstr "raspon"
+msgstr "Životni vijek"
 
 #: ../gramps/gui/fs/search_dialog.py:297
-#, fuzzy
-#| msgid "Select an existing event"
 msgid "Select a result to review."
-msgstr "Odaberi jedan postojeći događaj"
+msgstr "Odaberi rezultat za pregled."
 
 #: ../gramps/gui/fs/search_dialog.py:299
-#, fuzzy
-#| msgid "(not attached to this person on FamilySearch)"
 msgid "Save this person before linking a FamilySearch ID."
-msgstr "(nije povezano s ovom osobom u FamilySearchu)"
+msgstr "Spremi ovu osobu prije povezivanja FamilySearch ID-a."
 
 #: ../gramps/gui/fs/search_dialog.py:309
-#, fuzzy
-#| msgid "_Next"
 msgid "_Next page"
-msgstr "_Sljedeća"
+msgstr "_Sljedeća stranica"
 
 #: ../gramps/gui/fs/search_dialog.py:311
-#, fuzzy
-#| msgid "Bookmark this person"
 msgid "_Link this person"
-msgstr "Postavi knjižnu oznaku za ovu osobu"
+msgstr "_Poveži ovu osobu"
 
 #: ../gramps/gui/fs/search_dialog.py:311
-#, fuzzy
-#| msgid "the person"
 msgid "_Use this person"
-msgstr "osoba"
+msgstr "_Koristi ovu osobu"
 
 #: ../gramps/gui/fs/search_dialog.py:441
 msgid "The person, tree or session changed. Reopen this search."
-msgstr ""
+msgstr "Osoba, stablo ili sesija su se promijenili. Ponovo otvori ovu pretragu."
 
 #: ../gramps/gui/fs/search_dialog.py:447
-#, fuzzy
-#| msgid "Searching FamilySearch..."
 msgid "Contacting FamilySearch…"
-msgstr "Pretraživanje u FamilySearchu …"
+msgstr "Kontaktiranje FamilySearch stranice …"
 
 #: ../gramps/gui/fs/search_dialog.py:457
 msgid "Inputs or context changed; the old response was discarded."
 msgstr ""
 
 #: ../gramps/gui/fs/search_dialog.py:476
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid "The request failed. Check the connection and try again."
-msgstr ""
-"Nijedna osoba nije uvezena iz FamilySearcha. Provjeri ID odabrane osobe i "
-"pokušaj ponovo."
+msgstr "Zahtjev nije uspio. Provjeri vezu i pokušaj ponovo."
 
 #: ../gramps/gui/fs/search_dialog.py:524
 msgid "Select a result to compare its current person and family."
@@ -18615,10 +18494,8 @@ msgid "No results for this query. This does not prove that no entry exists."
 msgstr ""
 
 #: ../gramps/gui/fs/search_dialog.py:562
-#, fuzzy
-#| msgid "Hide LDS tab in person and family editors"
 msgid "Review this person and family before choosing them."
-msgstr "Sakrij CIK karticu u uređivačima osobe i obitelji"
+msgstr "Pregledaj ovu osobu i obitelj prije nego što ih odabereš."
 
 #: ../gramps/gui/fs/search_dialog.py:565
 msgid "Compare this person and family with your evidence before linking."
@@ -18635,10 +18512,8 @@ msgid "Save the person and reopen this search before linking an ID."
 msgstr ""
 
 #: ../gramps/gui/fs/search_dialog.py:589
-#, fuzzy
-#| msgid "Tree View: first column \"%s\" cannot be changed"
 msgid "This tree is read-only; the ID cannot be changed."
-msgstr "Stablasti prikaz: prvi stupac „%s” se ne može promijeniti"
+msgstr "Ovo je stablo samo-za-čitanje; ID se ne može mijenjati."
 
 #: ../gramps/gui/fs/search_dialog.py:608
 msgid ""
@@ -19102,10 +18977,8 @@ msgid "Edit FamilySearch ID"
 msgstr "Uredi FamilySearch ID"
 
 #: ../gramps/gui/fs/tools_window.py:872
-#, fuzzy
-#| msgid "Searching FamilySearch..."
 msgid "Check / Change FamilySearch link"
-msgstr "Pretraživanje u FamilySearchu …"
+msgstr "Provjeri/Promijeni FamilySearch poveznicu"
 
 #: ../gramps/gui/fs/tools_window.py:1032
 msgid "Open an Edit Person window before searching."
@@ -41034,10 +40907,8 @@ msgid "Narrative"
 msgstr "Narativno"
 
 #: ../gramps/plugins/webreport/basepage.py:587
-#, fuzzy
-#| msgid "Citation:"
 msgid "citation:"
-msgstr "Citat:"
+msgstr "citat:"
 
 #: ../gramps/plugins/webreport/basepage.py:924
 #: ../gramps/plugins/webreport/basepage.py:994
