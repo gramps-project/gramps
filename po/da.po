@@ -49,7 +49,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 00:26+0000\n"
+"POT-Creation-Date: 2026-12-27 17:18+0000\n"
 "PO-Revision-Date: 2026-11-25 12:51+0000\n"
 "Last-Translator: Kaj Arne Mikkelsen "
 "<kmikkels@users.noreply.hosted.weblate.org>\n"
@@ -1746,9 +1746,9 @@ msgstr "Slægtsbog \"%s\":"
 #: ../gramps/plugins/textreport/indivcomplete.py:990
 #: ../gramps/plugins/textreport/indivcomplete.py:1065
 #: ../gramps/plugins/textreport/placereport.py:192
-#: ../gramps/plugins/webreport/basepage.py:1084
-#: ../gramps/plugins/webreport/basepage.py:3061
-#: ../gramps/plugins/webreport/basepage.py:3115
+#: ../gramps/plugins/webreport/basepage.py:1104
+#: ../gramps/plugins/webreport/basepage.py:3081
+#: ../gramps/plugins/webreport/basepage.py:3135
 #, python-format
 msgid "%(str1)s: %(str2)s"
 msgstr "%(str1)s: %(str2)s"
@@ -1886,12 +1886,12 @@ msgstr "Låst af %s"
 #: ../gramps/plugins/view/geoplaces.py:596
 #: ../gramps/plugins/view/relview.py:615 ../gramps/plugins/view/relview.py:1225
 #: ../gramps/plugins/view/relview.py:1282
-#: ../gramps/plugins/webreport/basepage.py:2471
-#: ../gramps/plugins/webreport/basepage.py:2502
-#: ../gramps/plugins/webreport/basepage.py:2507
-#: ../gramps/plugins/webreport/basepage.py:2513
-#: ../gramps/plugins/webreport/basepage.py:3048
-#: ../gramps/plugins/webreport/basepage.py:3239
+#: ../gramps/plugins/webreport/basepage.py:2491
+#: ../gramps/plugins/webreport/basepage.py:2522
+#: ../gramps/plugins/webreport/basepage.py:2527
+#: ../gramps/plugins/webreport/basepage.py:2533
+#: ../gramps/plugins/webreport/basepage.py:3068
+#: ../gramps/plugins/webreport/basepage.py:3259
 msgid "Unknown"
 msgstr "Ukendt"
 
@@ -2211,8 +2211,8 @@ msgstr "ukendt"
 
 #: ../gramps/gen/const.py:302 ../gramps/plugins/gramplet/todo.py:207
 #: ../gramps/plugins/webreport/basepage.py:235
-#: ../gramps/plugins/webreport/basepage.py:3385
-#: ../gramps/plugins/webreport/basepage.py:3406
+#: ../gramps/plugins/webreport/basepage.py:3405
+#: ../gramps/plugins/webreport/basepage.py:3426
 #: ../gramps/plugins/webreport/family.py:519
 #: ../gramps/plugins/webreport/heatmap.py:1026
 #: ../gramps/plugins/webreport/heatmap.py:1028
@@ -6882,9 +6882,9 @@ msgstr "Forældre"
 #: ../gramps/plugins/view/view.gpr.py:54 ../gramps/plugins/view/view.gpr.py:62
 #: ../gramps/plugins/webreport/basepage.py:402
 #: ../gramps/plugins/webreport/basepage.py:462
-#: ../gramps/plugins/webreport/basepage.py:2062
-#: ../gramps/plugins/webreport/basepage.py:2127
-#: ../gramps/plugins/webreport/basepage.py:2257
+#: ../gramps/plugins/webreport/basepage.py:2082
+#: ../gramps/plugins/webreport/basepage.py:2147
+#: ../gramps/plugins/webreport/basepage.py:2277
 #: ../gramps/plugins/webreport/family.py:251
 #: ../gramps/plugins/webreport/updates.py:113
 msgid "Families"
@@ -6924,7 +6924,7 @@ msgstr "kvinde"
 #: ../gramps/gen/utils/db.py:530 ../gramps/gui/merge/mergeperson.py:64
 #: ../gramps/gui/views/treemodels/peoplemodel.py:92
 #: ../gramps/plugins/lib/libgedcom.py:5975
-#: ../gramps/plugins/lib/libgedcom.py:7296
+#: ../gramps/plugins/lib/libgedcom.py:7300
 #: ../gramps/plugins/textreport/indivcomplete.py:695
 #: ../gramps/plugins/tool/dumpgenderstats.py:46
 #: ../gramps/plugins/view/relview.py:813
@@ -7128,14 +7128,14 @@ msgid "Source:"
 msgstr "Kilde:"
 
 #: ../gramps/gen/fs/fs_import/sources.py:713
-#: ../gramps/gen/fs/fs_import/sources.py:838 ../gramps/gen/utils/string.py:61
+#: ../gramps/gen/fs/fs_import/sources.py:860 ../gramps/gen/utils/string.py:61
 #: ../gramps/gui/editors/editcitation.py:242
 #: ../gramps/plugins/importer/importprogen.py:517
 msgid "Very High"
 msgstr "Meget Høj"
 
 #: ../gramps/gen/fs/fs_import/sources.py:715
-#: ../gramps/gen/fs/fs_import/sources.py:840 ../gramps/gen/utils/string.py:62
+#: ../gramps/gen/fs/fs_import/sources.py:862 ../gramps/gen/utils/string.py:62
 #: ../gramps/gui/editors/editcitation.py:241
 #: ../gramps/plugins/importer/importprogen.py:516
 #: ../gramps/plugins/tool/finddupes.py:62
@@ -7143,7 +7143,7 @@ msgid "High"
 msgstr "Høj"
 
 #: ../gramps/gen/fs/fs_import/sources.py:717
-#: ../gramps/gen/fs/fs_import/sources.py:842
+#: ../gramps/gen/fs/fs_import/sources.py:864
 #: ../gramps/gen/plug/docgen/treedoc.py:124 ../gramps/gen/utils/string.py:63
 #: ../gramps/gui/editors/editcitation.py:240
 #: ../gramps/plugins/graph/gvfamilylines.py:346
@@ -7153,7 +7153,7 @@ msgid "Normal"
 msgstr "Normal"
 
 #: ../gramps/gen/fs/fs_import/sources.py:719
-#: ../gramps/gen/fs/fs_import/sources.py:844 ../gramps/gen/utils/string.py:64
+#: ../gramps/gen/fs/fs_import/sources.py:866 ../gramps/gen/utils/string.py:64
 #: ../gramps/gui/editors/editcitation.py:239
 #: ../gramps/plugins/importer/importprogen.py:514
 #: ../gramps/plugins/tool/finddupes.py:60
@@ -7161,14 +7161,14 @@ msgid "Low"
 msgstr "Lav"
 
 #: ../gramps/gen/fs/fs_import/sources.py:721
-#: ../gramps/gen/fs/fs_import/sources.py:846 ../gramps/gen/utils/string.py:65
+#: ../gramps/gen/fs/fs_import/sources.py:868 ../gramps/gen/utils/string.py:65
 #: ../gramps/gui/editors/editcitation.py:238
 #: ../gramps/plugins/importer/importprogen.py:513
 msgid "Very Low"
 msgstr "Meget lav"
 
-#: ../gramps/gen/fs/fs_import/sources.py:791
-#: ../gramps/gen/fs/fs_import/sources.py:859
+#: ../gramps/gen/fs/fs_import/sources.py:810
+#: ../gramps/gen/fs/fs_import/sources.py:883
 #: ../gramps/gen/fs/utils/attributes.py:78 ../gramps/gui/editors/editlink.py:94
 msgid "Internet Address"
 msgstr "Redigering af internetadresser"
@@ -7568,8 +7568,8 @@ msgstr "(mangler)"
 #: ../gramps/plugins/textreport/familygroup.py:377
 #: ../gramps/plugins/textreport/familygroup.py:439
 #: ../gramps/plugins/tool/reorderids.glade:861
-#: ../gramps/plugins/webreport/basepage.py:838
-#: ../gramps/plugins/webreport/basepage.py:2865
+#: ../gramps/plugins/webreport/basepage.py:858
+#: ../gramps/plugins/webreport/basepage.py:2885
 msgid "Note"
 msgstr "Note"
 
@@ -7667,8 +7667,8 @@ msgstr "FamilySearch mærkater"
 #: ../gramps/gui/configure.py:751 ../gramps/gui/editors/editaddress.py:199
 #: ../gramps/gui/filters/sidebar/_reposidebarfilter.py:114
 #: ../gramps/plugins/gramplet/repositorydetails.py:142
-#: ../gramps/plugins/lib/libgedcom.py:6180
-#: ../gramps/plugins/lib/libgedcom.py:6349
+#: ../gramps/plugins/lib/libgedcom.py:6184
+#: ../gramps/plugins/lib/libgedcom.py:6353
 #: ../gramps/plugins/textreport/familygroup.py:359
 #: ../gramps/plugins/webreport/addressbooklist.py:118
 msgid "Address"
@@ -7781,8 +7781,8 @@ msgstr "Kildehenvisninger"
 #: ../gramps/plugins/view/noteview.py:113
 #: ../gramps/plugins/view/view.gpr.py:102
 #: ../gramps/plugins/view/view.gpr.py:110
-#: ../gramps/plugins/webreport/basepage.py:1661
-#: ../gramps/plugins/webreport/basepage.py:2831
+#: ../gramps/plugins/webreport/basepage.py:1681
+#: ../gramps/plugins/webreport/basepage.py:2851
 #: ../gramps/plugins/webreport/person.py:1641
 #: ../gramps/plugins/webreport/updates.py:158
 msgid "Notes"
@@ -7794,9 +7794,9 @@ msgstr "Noter"
 #: ../gramps/gui/editors/displaytabs/locationembedlist.py:54
 #: ../gramps/plugins/view/geoplaces.py:601
 #: ../gramps/plugins/view/repoview.py:89
-#: ../gramps/plugins/webreport/basepage.py:1510
-#: ../gramps/plugins/webreport/basepage.py:3425
-#: ../gramps/plugins/webreport/basepage.py:3503
+#: ../gramps/plugins/webreport/basepage.py:1530
+#: ../gramps/plugins/webreport/basepage.py:3445
+#: ../gramps/plugins/webreport/basepage.py:3523
 msgid "Street"
 msgstr "Gade"
 
@@ -7806,9 +7806,9 @@ msgstr "Gade"
 #: ../gramps/gui/editors/displaytabs/locationembedlist.py:55
 #: ../gramps/plugins/view/geoplaces.py:599
 #: ../gramps/plugins/view/repoview.py:90
-#: ../gramps/plugins/webreport/basepage.py:1511
-#: ../gramps/plugins/webreport/basepage.py:3426
-#: ../gramps/plugins/webreport/basepage.py:3504
+#: ../gramps/plugins/webreport/basepage.py:1531
+#: ../gramps/plugins/webreport/basepage.py:3446
+#: ../gramps/plugins/webreport/basepage.py:3524
 msgid "Locality"
 msgstr "Stedsangivelse"
 
@@ -7818,9 +7818,9 @@ msgstr "Stedsangivelse"
 #: ../gramps/gui/editors/displaytabs/locationembedlist.py:56
 #: ../gramps/plugins/view/geoplaces.py:627
 #: ../gramps/plugins/view/repoview.py:91
-#: ../gramps/plugins/webreport/basepage.py:1512
-#: ../gramps/plugins/webreport/basepage.py:3427
-#: ../gramps/plugins/webreport/basepage.py:3505
+#: ../gramps/plugins/webreport/basepage.py:1532
+#: ../gramps/plugins/webreport/basepage.py:3447
+#: ../gramps/plugins/webreport/basepage.py:3525
 msgid "City"
 msgstr "By"
 
@@ -7830,9 +7830,9 @@ msgstr "By"
 #: ../gramps/gui/views/treemodels/placemodel.py:350
 #: ../gramps/plugins/lib/maps/placeselection.py:161
 #: ../gramps/plugins/view/geoplaces.py:615
-#: ../gramps/plugins/webreport/basepage.py:1514
-#: ../gramps/plugins/webreport/basepage.py:3429
-#: ../gramps/plugins/webreport/basepage.py:3507
+#: ../gramps/plugins/webreport/basepage.py:1534
+#: ../gramps/plugins/webreport/basepage.py:3449
+#: ../gramps/plugins/webreport/basepage.py:3527
 msgid "County"
 msgstr "Amt"
 
@@ -7853,18 +7853,18 @@ msgstr "Stat"
 #: ../gramps/plugins/lib/maps/placeselection.py:159
 #: ../gramps/plugins/view/geoplaces.py:613
 #: ../gramps/plugins/view/repoview.py:93
-#: ../gramps/plugins/webreport/basepage.py:1516
-#: ../gramps/plugins/webreport/basepage.py:3433
-#: ../gramps/plugins/webreport/basepage.py:3510
+#: ../gramps/plugins/webreport/basepage.py:1536
+#: ../gramps/plugins/webreport/basepage.py:3453
+#: ../gramps/plugins/webreport/basepage.py:3530
 #: ../gramps/plugins/webreport/place.py:350
 #: ../gramps/plugins/webreport/place.py:362
 msgid "Country"
 msgstr "Land"
 
 #: ../gramps/gen/lib/address.py:126 ../gramps/gen/lib/location.py:97
-#: ../gramps/plugins/webreport/basepage.py:1515
-#: ../gramps/plugins/webreport/basepage.py:3431
-#: ../gramps/plugins/webreport/basepage.py:3509
+#: ../gramps/plugins/webreport/basepage.py:1535
+#: ../gramps/plugins/webreport/basepage.py:3451
+#: ../gramps/plugins/webreport/basepage.py:3529
 msgid "Postal Code"
 msgstr "Postnummer"
 
@@ -7875,8 +7875,8 @@ msgstr "Postnummer"
 #: ../gramps/plugins/export/exportgedcom.py:1253
 #: ../gramps/plugins/gramplet/repositorydetails.py:130
 #: ../gramps/plugins/lib/libgedcom.py:4644
-#: ../gramps/plugins/lib/libgedcom.py:6446
-#: ../gramps/plugins/webreport/basepage.py:1517
+#: ../gramps/plugins/lib/libgedcom.py:6450
+#: ../gramps/plugins/webreport/basepage.py:1537
 msgid "Phone"
 msgstr "Telefon"
 
@@ -7895,8 +7895,8 @@ msgstr "Attribut"
 #: ../gramps/plugins/gramplet/attributes.py:60
 #: ../gramps/plugins/lib/libmetadata.py:233
 #: ../gramps/plugins/tool/patchnames.py:462
-#: ../gramps/plugins/webreport/basepage.py:1400
-#: ../gramps/plugins/webreport/basepage.py:1660
+#: ../gramps/plugins/webreport/basepage.py:1420
+#: ../gramps/plugins/webreport/basepage.py:1680
 msgid "Value"
 msgstr "Værdi"
 
@@ -7935,10 +7935,10 @@ msgstr "Kaste"
 #: ../gramps/plugins/textreport/placereport.py:328
 #: ../gramps/plugins/tool/sortevents.py:62
 #: ../gramps/plugins/view/eventview.py:80
-#: ../gramps/plugins/webreport/basepage.py:863
-#: ../gramps/plugins/webreport/basepage.py:1281
-#: ../gramps/plugins/webreport/basepage.py:2918
-#: ../gramps/plugins/webreport/basepage.py:3710
+#: ../gramps/plugins/webreport/basepage.py:883
+#: ../gramps/plugins/webreport/basepage.py:1301
+#: ../gramps/plugins/webreport/basepage.py:2938
+#: ../gramps/plugins/webreport/basepage.py:3730
 #: ../gramps/plugins/webreport/download.py:129
 #: ../gramps/plugins/webreport/heatmap.py:247
 #: ../gramps/plugins/webreport/heatmap.py:379
@@ -8109,7 +8109,7 @@ msgstr "Kildehenvisning"
 #: ../gramps/plugins/quickview/filterbyname.py:358
 #: ../gramps/plugins/tool/findloop.py:115
 #: ../gramps/plugins/tool/findloop.py:117
-#: ../gramps/plugins/webreport/basepage.py:3375
+#: ../gramps/plugins/webreport/basepage.py:3395
 #: ../gramps/plugins/webreport/event.py:329
 #: ../gramps/plugins/webreport/event.py:554
 #: ../gramps/plugins/webreport/media.py:628
@@ -8122,7 +8122,7 @@ msgstr "Gramps-id"
 #: ../gramps/gen/lib/citation.py:116
 #: ../gramps/gui/editors/displaytabs/citationembedlist.py:86
 #: ../gramps/plugins/importer/importprogen.glade:336
-#: ../gramps/plugins/webreport/basepage.py:3055
+#: ../gramps/plugins/webreport/basepage.py:3075
 msgid "Page"
 msgstr "Side"
 
@@ -8131,7 +8131,7 @@ msgstr "Side"
 #: ../gramps/plugins/importer/importprogen.glade:305
 #: ../gramps/plugins/view/citationlistview.py:102
 #: ../gramps/plugins/view/citationtreeview.py:98
-#: ../gramps/plugins/webreport/basepage.py:3056
+#: ../gramps/plugins/webreport/basepage.py:3076
 msgid "Confidence"
 msgstr "Troværdighed"
 
@@ -8186,11 +8186,11 @@ msgstr "Kilde"
 #: ../gramps/plugins/tool/reorderids.glade:849
 #: ../gramps/plugins/view/mediaview.py:144
 #: ../gramps/plugins/view/view.gpr.py:86 ../gramps/plugins/view/view.gpr.py:94
-#: ../gramps/plugins/webreport/basepage.py:2070
-#: ../gramps/plugins/webreport/basepage.py:2145
-#: ../gramps/plugins/webreport/basepage.py:2274
-#: ../gramps/plugins/webreport/basepage.py:2319
-#: ../gramps/plugins/webreport/basepage.py:2633
+#: ../gramps/plugins/webreport/basepage.py:2090
+#: ../gramps/plugins/webreport/basepage.py:2165
+#: ../gramps/plugins/webreport/basepage.py:2294
+#: ../gramps/plugins/webreport/basepage.py:2339
+#: ../gramps/plugins/webreport/basepage.py:2653
 #: ../gramps/plugins/webreport/media.py:214
 #: ../gramps/plugins/webreport/media.py:420
 #: ../gramps/plugins/webreport/updates.py:152
@@ -8236,11 +8236,11 @@ msgstr "Senest ændret"
 #: ../gramps/plugins/view/mediaview.py:105
 #: ../gramps/plugins/view/noteview.py:86 ../gramps/plugins/view/repoview.py:98
 #: ../gramps/plugins/view/sourceview.py:89
-#: ../gramps/plugins/webreport/basepage.py:3524
+#: ../gramps/plugins/webreport/basepage.py:3544
 #: ../gramps/plugins/webreport/event.py:581
 #: ../gramps/plugins/webreport/family.py:519
 #: ../gramps/plugins/webreport/media.py:674
-#: ../gramps/plugins/webreport/narrativeweb.py:3250
+#: ../gramps/plugins/webreport/narrativeweb.py:3257
 #: ../gramps/plugins/webreport/person.py:1980
 #: ../gramps/plugins/webreport/repository.py:287
 #: ../gramps/plugins/webreport/source.py:414
@@ -8274,7 +8274,7 @@ msgid "about"
 msgstr "omkring"
 
 #: ../gramps/gen/lib/date.py:322 ../gramps/gen/lib/date.py:369
-#: ../gramps/gen/lib/date.py:391 ../gramps/plugins/webreport/basepage.py:3786
+#: ../gramps/gen/lib/date.py:391 ../gramps/plugins/webreport/basepage.py:3806
 msgid "between"
 msgstr "mellem"
 
@@ -8282,7 +8282,7 @@ msgstr "mellem"
 #: ../gramps/gen/lib/date.py:395 ../gramps/gui/merge/mergefamily.py:156
 #: ../gramps/plugins/quickview/all_relations.py:351
 #: ../gramps/plugins/view/relview.py:1209
-#: ../gramps/plugins/webreport/basepage.py:3787
+#: ../gramps/plugins/webreport/basepage.py:3807
 msgid "and"
 msgstr "og"
 
@@ -8378,11 +8378,11 @@ msgstr "0 dage"
 #: ../gramps/plugins/view/citationtreeview.py:97
 #: ../gramps/plugins/view/eventview.py:83
 #: ../gramps/plugins/view/mediaview.py:103
-#: ../gramps/plugins/webreport/basepage.py:861
-#: ../gramps/plugins/webreport/basepage.py:1276
-#: ../gramps/plugins/webreport/basepage.py:1320
-#: ../gramps/plugins/webreport/basepage.py:1509
-#: ../gramps/plugins/webreport/basepage.py:3054
+#: ../gramps/plugins/webreport/basepage.py:881
+#: ../gramps/plugins/webreport/basepage.py:1296
+#: ../gramps/plugins/webreport/basepage.py:1340
+#: ../gramps/plugins/webreport/basepage.py:1529
+#: ../gramps/plugins/webreport/basepage.py:3074
 #: ../gramps/plugins/webreport/event.py:328
 #: ../gramps/plugins/webreport/media.py:251
 #: ../gramps/plugins/webreport/media.py:655
@@ -8451,18 +8451,18 @@ msgid "none"
 msgstr "ingen"
 
 #: ../gramps/gen/lib/date.py:2064 ../gramps/plugins/lib/libsubstkeyword.py:318
-#: ../gramps/plugins/webreport/basepage.py:3793
+#: ../gramps/plugins/webreport/basepage.py:3813
 msgid "before"
 msgstr "før"
 
 #: ../gramps/gen/lib/date.py:2065 ../gramps/plugins/lib/libprogen.py:2028
 #: ../gramps/plugins/lib/libsubstkeyword.py:319
-#: ../gramps/plugins/webreport/basepage.py:3791
+#: ../gramps/plugins/webreport/basepage.py:3811
 msgid "after"
 msgstr "efter"
 
 #: ../gramps/gen/lib/date.py:2066 ../gramps/plugins/lib/libsubstkeyword.py:320
-#: ../gramps/plugins/webreport/basepage.py:3795
+#: ../gramps/plugins/webreport/basepage.py:3815
 msgid "about"
 msgstr "omkring"
 
@@ -8501,7 +8501,7 @@ msgstr "kun tekst"
 #: ../gramps/plugins/quickview/references.py:90
 #: ../gramps/plugins/textreport/placereport.py:490
 #: ../gramps/plugins/tool/reorderids.glade:788
-#: ../gramps/plugins/webreport/basepage.py:860
+#: ../gramps/plugins/webreport/basepage.py:880
 msgid "Event"
 msgstr "Begivenhed"
 
@@ -8540,9 +8540,9 @@ msgstr "Begivenhed"
 #: ../gramps/plugins/tool/reorderids.glade:800
 #: ../gramps/plugins/tool/sortevents.py:63
 #: ../gramps/plugins/view/eventview.py:84
-#: ../gramps/plugins/webreport/basepage.py:862
-#: ../gramps/plugins/webreport/basepage.py:1280
-#: ../gramps/plugins/webreport/basepage.py:1322
+#: ../gramps/plugins/webreport/basepage.py:882
+#: ../gramps/plugins/webreport/basepage.py:1300
+#: ../gramps/plugins/webreport/basepage.py:1342
 msgid "Place"
 msgstr "Sted"
 
@@ -8557,10 +8557,10 @@ msgstr "Sted"
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:813
 #: ../gramps/plugins/textreport/indivcomplete.py:497
 #: ../gramps/plugins/textreport/indivcomplete.py:723
-#: ../gramps/plugins/webreport/basepage.py:603
-#: ../gramps/plugins/webreport/basepage.py:1384
-#: ../gramps/plugins/webreport/basepage.py:1634
-#: ../gramps/plugins/webreport/basepage.py:1643
+#: ../gramps/plugins/webreport/basepage.py:623
+#: ../gramps/plugins/webreport/basepage.py:1404
+#: ../gramps/plugins/webreport/basepage.py:1654
+#: ../gramps/plugins/webreport/basepage.py:1663
 msgid "Attributes"
 msgstr "Attributter"
 
@@ -8691,7 +8691,7 @@ msgstr "Juridisk"
 #: ../gramps/plugins/lib/libprogen.py:2016
 #: ../gramps/plugins/lib/libprogen.py:2018
 #: ../gramps/plugins/webreport/addressbooklist.py:119
-#: ../gramps/plugins/webreport/basepage.py:3685
+#: ../gramps/plugins/webreport/basepage.py:3705
 msgid "Residence"
 msgstr "Bopæl"
 
@@ -9192,12 +9192,12 @@ msgstr "Børn"
 #: ../gramps/plugins/textreport/tagreport.py:332
 #: ../gramps/plugins/view/eventview.py:139
 #: ../gramps/plugins/view/view.gpr.py:38 ../gramps/plugins/view/view.gpr.py:46
-#: ../gramps/plugins/webreport/basepage.py:2063
-#: ../gramps/plugins/webreport/basepage.py:2142
-#: ../gramps/plugins/webreport/basepage.py:2265
+#: ../gramps/plugins/webreport/basepage.py:2083
+#: ../gramps/plugins/webreport/basepage.py:2162
+#: ../gramps/plugins/webreport/basepage.py:2285
 #: ../gramps/plugins/webreport/event.py:267
 #: ../gramps/plugins/webreport/event.py:515
-#: ../gramps/plugins/webreport/narrativeweb.py:3244
+#: ../gramps/plugins/webreport/narrativeweb.py:3251
 #: ../gramps/plugins/webreport/person.py:2006
 #: ../gramps/plugins/webreport/updates.py:120
 msgid "Events"
@@ -9313,10 +9313,10 @@ msgstr "Konflikt"
 #: ../gramps/plugins/view/eventview.py:82
 #: ../gramps/plugins/view/mediaview.py:101
 #: ../gramps/plugins/view/noteview.py:84 ../gramps/plugins/view/repoview.py:87
-#: ../gramps/plugins/webreport/basepage.py:1319
-#: ../gramps/plugins/webreport/basepage.py:1659
-#: ../gramps/plugins/webreport/basepage.py:2917
-#: ../gramps/plugins/webreport/basepage.py:3640
+#: ../gramps/plugins/webreport/basepage.py:1339
+#: ../gramps/plugins/webreport/basepage.py:1679
+#: ../gramps/plugins/webreport/basepage.py:2937
+#: ../gramps/plugins/webreport/basepage.py:3660
 #: ../gramps/plugins/webreport/event.py:327
 #: ../gramps/plugins/webreport/repository.py:174
 #: ../gramps/plugins/webreport/repository.py:273
@@ -9404,7 +9404,7 @@ msgstr "Uafklaret"
 #: ../gramps/gui/editors/editldsord.py:497
 #: ../gramps/plugins/textreport/indivcomplete.py:524
 #: ../gramps/plugins/textreport/indivcomplete.py:735
-#: ../gramps/plugins/webreport/basepage.py:588
+#: ../gramps/plugins/webreport/basepage.py:608
 msgid "LDS Ordinance"
 msgstr "SDH-Ordination"
 
@@ -9413,7 +9413,7 @@ msgstr "SDH-Ordination"
 #: ../gramps/gui/editors/displaytabs/ldsembedlist.py:64
 #: ../gramps/plugins/textreport/indivcomplete.py:534
 #: ../gramps/plugins/textreport/indivcomplete.py:739
-#: ../gramps/plugins/webreport/basepage.py:1321
+#: ../gramps/plugins/webreport/basepage.py:1341
 msgid "Temple"
 msgstr "Tempel"
 
@@ -9427,7 +9427,7 @@ msgstr "Tempel"
 #: ../gramps/plugins/textreport/indivcomplete.py:533
 #: ../gramps/plugins/textreport/indivcomplete.py:738
 #: ../gramps/plugins/textreport/notelinkreport.py:102
-#: ../gramps/plugins/webreport/basepage.py:1323
+#: ../gramps/plugins/webreport/basepage.py:1343
 msgid "Status"
 msgstr "Status"
 
@@ -9471,11 +9471,11 @@ msgstr "Område"
 msgid "Given name"
 msgstr "Fornavn"
 
-#: ../gramps/gen/lib/name.py:184 ../gramps/plugins/webreport/basepage.py:2061
-#: ../gramps/plugins/webreport/basepage.py:2119
-#: ../gramps/plugins/webreport/basepage.py:2122
-#: ../gramps/plugins/webreport/basepage.py:2256
-#: ../gramps/plugins/webreport/narrativeweb.py:3247
+#: ../gramps/gen/lib/name.py:184 ../gramps/plugins/webreport/basepage.py:2081
+#: ../gramps/plugins/webreport/basepage.py:2139
+#: ../gramps/plugins/webreport/basepage.py:2142
+#: ../gramps/plugins/webreport/basepage.py:2276
+#: ../gramps/plugins/webreport/narrativeweb.py:3254
 #: ../gramps/plugins/webreport/person.py:234
 #: ../gramps/plugins/webreport/surnamelist.py:111
 #: ../gramps/plugins/webreport/surnamelist.py:184
@@ -9516,7 +9516,7 @@ msgstr "Efterstavelse"
 #: ../gramps/plugins/textreport/tagreport.py:753
 #: ../gramps/plugins/view/mediaview.py:99
 #: ../gramps/plugins/view/sourceview.py:83
-#: ../gramps/plugins/webreport/basepage.py:3639
+#: ../gramps/plugins/webreport/basepage.py:3659
 msgid "Title"
 msgstr "Titel"
 
@@ -9806,7 +9806,7 @@ msgstr "Forældre familier"
 #: ../gramps/gen/lib/person.py:240 ../gramps/gen/lib/repo.py:113
 #: ../gramps/gui/merge/mergeperson.py:291
 #: ../gramps/plugins/textreport/indivcomplete.py:445
-#: ../gramps/plugins/webreport/basepage.py:1463
+#: ../gramps/plugins/webreport/basepage.py:1483
 msgid "Addresses"
 msgstr "Adresser"
 
@@ -9836,7 +9836,7 @@ msgstr "Forbindelse"
 #: ../gramps/plugins/gramplet/coordinates.py:105
 #: ../gramps/plugins/gramplet/placedetails.py:143
 #: ../gramps/plugins/lib/libplaceview.py:91
-#: ../gramps/plugins/webreport/basepage.py:3418
+#: ../gramps/plugins/webreport/basepage.py:3438
 #: ../gramps/plugins/webreport/place.py:352
 msgid "Longitude"
 msgstr "Længdegrad"
@@ -9845,7 +9845,7 @@ msgstr "Længdegrad"
 #: ../gramps/plugins/gramplet/coordinates.py:104
 #: ../gramps/plugins/gramplet/placedetails.py:141
 #: ../gramps/plugins/lib/libplaceview.py:90
-#: ../gramps/plugins/webreport/basepage.py:3397
+#: ../gramps/plugins/webreport/basepage.py:3417
 #: ../gramps/plugins/webreport/place.py:351
 msgid "Latitude"
 msgstr "Breddegrad"
@@ -9857,9 +9857,9 @@ msgstr "Breddegrad"
 #: ../gramps/plugins/view/view.gpr.py:234
 #: ../gramps/plugins/view/view.gpr.py:242
 #: ../gramps/plugins/view/view.gpr.py:258
-#: ../gramps/plugins/webreport/basepage.py:2064
-#: ../gramps/plugins/webreport/basepage.py:2136
-#: ../gramps/plugins/webreport/basepage.py:2266
+#: ../gramps/plugins/webreport/basepage.py:2084
+#: ../gramps/plugins/webreport/basepage.py:2156
+#: ../gramps/plugins/webreport/basepage.py:2286
 #: ../gramps/plugins/webreport/place.py:284
 #: ../gramps/plugins/webreport/place.py:484
 #: ../gramps/plugins/webreport/updates.py:127
@@ -9868,7 +9868,7 @@ msgstr "Steder"
 
 #: ../gramps/gen/lib/place.py:174 ../gramps/gui/merge/mergeperson.py:217
 #: ../gramps/plugins/textreport/indivcomplete.py:417
-#: ../gramps/plugins/webreport/basepage.py:3464
+#: ../gramps/plugins/webreport/basepage.py:3484
 msgid "Alternate Names"
 msgstr "Andre Navne"
 
@@ -9880,7 +9880,7 @@ msgstr "Andre Navne"
 msgid "Code"
 msgstr "Kode"
 
-#: ../gramps/gen/lib/place.py:181 ../gramps/plugins/webreport/basepage.py:3494
+#: ../gramps/gen/lib/place.py:181 ../gramps/plugins/webreport/basepage.py:3514
 msgid "Alternate Locations"
 msgstr "Alternative stedsangivelser"
 
@@ -9891,8 +9891,8 @@ msgstr "Stednavn"
 
 #: ../gramps/gen/lib/placename.py:99
 #: ../gramps/gui/editors/displaytabs/placenameembedlist.py:65
-#: ../gramps/plugins/webreport/basepage.py:2180
-#: ../gramps/plugins/webreport/basepage.py:3471
+#: ../gramps/plugins/webreport/basepage.py:2200
+#: ../gramps/plugins/webreport/basepage.py:3491
 msgid "Language"
 msgstr "Sprog"
 
@@ -9901,7 +9901,7 @@ msgid "Place ref"
 msgstr "Stedhenvisning"
 
 #: ../gramps/gen/lib/placetype.py:81 ../gramps/plugins/view/geoplaces.py:617
-#: ../gramps/plugins/webreport/basepage.py:3432
+#: ../gramps/plugins/webreport/basepage.py:3452
 msgid "Province"
 msgstr "Provins"
 
@@ -9947,7 +9947,7 @@ msgstr "Bygning"
 
 #: ../gramps/gen/lib/placetype.py:93 ../gramps/plugins/gramplet/leak.py:98
 #: ../gramps/plugins/view/geoplaces.py:612
-#: ../gramps/plugins/webreport/basepage.py:3638
+#: ../gramps/plugins/webreport/basepage.py:3658
 #: ../gramps/plugins/webreport/source.py:206
 msgid "Number"
 msgstr "Antal"
@@ -10031,10 +10031,10 @@ msgstr "Forkortelse"
 #: ../gramps/plugins/view/repoview.py:155
 #: ../gramps/plugins/view/view.gpr.py:267
 #: ../gramps/plugins/view/view.gpr.py:275
-#: ../gramps/plugins/webreport/basepage.py:2067
-#: ../gramps/plugins/webreport/basepage.py:2133
-#: ../gramps/plugins/webreport/basepage.py:2268
-#: ../gramps/plugins/webreport/basepage.py:3629
+#: ../gramps/plugins/webreport/basepage.py:2087
+#: ../gramps/plugins/webreport/basepage.py:2153
+#: ../gramps/plugins/webreport/basepage.py:2288
+#: ../gramps/plugins/webreport/basepage.py:3649
 #: ../gramps/plugins/webreport/repository.py:146
 #: ../gramps/plugins/webreport/repository.py:243
 #: ../gramps/plugins/webreport/updates.py:141
@@ -10426,7 +10426,7 @@ msgstr "Kildehenvisningsformaterer"
 #: ../gramps/gen/plug/_pluginreg.py:644
 #: ../gramps/plugins/gramplet/faqgramplet.py:175
 #: ../gramps/plugins/importer/importprogen.glade:1256
-#: ../gramps/plugins/webreport/basepage.py:2322
+#: ../gramps/plugins/webreport/basepage.py:2342
 #: ../gramps/plugins/webreport/statistics.py:184
 #: ../gramps/plugins/webreport/statistics.py:264
 msgid "Miscellaneous"
@@ -11352,7 +11352,7 @@ msgstr "Medtag ikke"
 #: ../gramps/plugins/textreport/detdescendantreport.py:1135
 #: ../gramps/plugins/textreport/familygroup.py:759
 #: ../gramps/plugins/textreport/indivcomplete.py:1149
-#: ../gramps/plugins/webreport/narrativeweb.py:2600
+#: ../gramps/plugins/webreport/narrativeweb.py:2607
 msgid "Include"
 msgstr "Medtag"
 
@@ -11400,11 +11400,11 @@ msgstr "Filen findes ikke"
 #: ../gramps/gen/plug/report/utils.py:185
 #: ../gramps/plugins/textreport/indivcomplete.py:945
 #: ../gramps/plugins/textreport/simplebooktitle.py:113
-#: ../gramps/plugins/webreport/basepage.py:2433
-#: ../gramps/plugins/webreport/basepage.py:2670
-#: ../gramps/plugins/webreport/basepage.py:2680
-#: ../gramps/plugins/webreport/basepage.py:2711
-#: ../gramps/plugins/webreport/basepage.py:2770
+#: ../gramps/plugins/webreport/basepage.py:2453
+#: ../gramps/plugins/webreport/basepage.py:2690
+#: ../gramps/plugins/webreport/basepage.py:2700
+#: ../gramps/plugins/webreport/basepage.py:2731
+#: ../gramps/plugins/webreport/basepage.py:2790
 msgid "Could not add photo to page"
 msgstr "Kunne ikke føje foto til siden"
 
@@ -12178,33 +12178,41 @@ msgstr ""
 "       export SSL_CERT_FILE=/etc/pki/tls/certs/ca-bundle.crt    (RHEL/Fedora)"
 
 #: ../gramps/gen/utils/pypi.py:470
-#, python-format
-msgid "Cannot reach PyPI for package '%s': %s"
+#, fuzzy, python-format
+#| msgid "Cannot reach PyPI for package '%s': %s"
+msgid "Cannot reach PyPI for package '%(package)s': %(exc)s"
 msgstr "Kan ikke nå PyPI for pakken '%s:%s"
 
-#: ../gramps/gen/utils/pypi.py:561
-#, python-format
-msgid "No compatible wheel found for '%s==%s' on this platform."
+#: ../gramps/gen/utils/pypi.py:563
+#, fuzzy, python-format
+#| msgid "No compatible wheel found for '%s==%s' on this platform."
+msgid ""
+"No compatible wheel found for '%(package)s==%(version)s' on this platform."
 msgstr "Intet kompatibelt wheel blev fundet for '%s==%s' på denne platform."
 
-#: ../gramps/gen/utils/pypi.py:591
+#: ../gramps/gen/utils/pypi.py:594
 #, python-format
 msgid "No compatible wheel found for '%s' on this platform."
 msgstr "Intet kompatibelt wheel blev fundet for '%s' på denne platform."
 
-#: ../gramps/gen/utils/pypi.py:613
-#, python-format
-msgid "SHA-256 mismatch for '%s': expected %s, got %s"
+#: ../gramps/gen/utils/pypi.py:617
+#, fuzzy, python-format
+#| msgid "SHA-256 mismatch for '%s': expected %s, got %s"
+msgid ""
+"SHA-256 mismatch for '%(filename)s': expected %(expected)s, got %(actual)s"
 msgstr "SHA-256 fejl for '%s': forventede %s, fik %s"
 
-#: ../gramps/gen/utils/pypi.py:1214
-#, python-format
-msgid "No version of '%s' satisfies all constraints: %s"
+#: ../gramps/gen/utils/pypi.py:1220
+#, fuzzy, python-format
+#| msgid "No version of '%s' satisfies all constraints: %s"
+msgid ""
+"No version of '%(pkg_canonical)s' satisfies all constraints: %(combined)s"
 msgstr "Ingen version af '%s' lever op til alle krav: %s"
 
-#: ../gramps/gen/utils/pypi.py:1285
-#, python-format
-msgid "Failed to download '%s': %s"
+#: ../gramps/gen/utils/pypi.py:1292
+#, fuzzy, python-format
+#| msgid "Failed to download '%s': %s"
+msgid "Failed to download '%(filename)s': %(exc)s"
 msgstr "Kunne ikke hente '%s':%s"
 
 #: ../gramps/gen/utils/requirements.py:172
@@ -12797,7 +12805,7 @@ msgstr "_Anvend"
 #: ../gramps/gui/columnorder.py:140
 #: ../gramps/plugins/drawreport/ancestortree.py:972
 #: ../gramps/plugins/drawreport/descendtree.py:1707
-#: ../gramps/plugins/webreport/narrativeweb.py:2293
+#: ../gramps/plugins/webreport/narrativeweb.py:2300
 msgid "Display"
 msgstr "Vis"
 
@@ -13927,8 +13935,8 @@ msgstr "Død:"
 #: ../gramps/gui/configure.py:2887
 #: ../gramps/plugins/quickview/all_relations.py:357
 #: ../gramps/plugins/view/relview.py:496
-#: ../gramps/plugins/webreport/basepage.py:3171
-#: ../gramps/plugins/webreport/basepage.py:3173
+#: ../gramps/plugins/webreport/basepage.py:3191
+#: ../gramps/plugins/webreport/basepage.py:3193
 #: ../gramps/plugins/webreport/person.py:437
 #: ../gramps/plugins/webreport/surname.py:162
 msgid "Partner"
@@ -15159,7 +15167,7 @@ msgid "_Notes"
 msgstr "_Noter"
 
 #: ../gramps/gui/editors/displaytabs/personeventembedlist.py:50
-#: ../gramps/plugins/webreport/basepage.py:2306
+#: ../gramps/plugins/webreport/basepage.py:2326
 msgid "Personal"
 msgstr "Personlig"
 
@@ -15252,7 +15260,7 @@ msgstr "Alternative navne"
 #: ../gramps/gui/editors/displaytabs/placerefembedlist.py:75
 #: ../gramps/gui/filters/sidebar/_placesidebarfilter.py:119
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:1564
-#: ../gramps/plugins/webreport/basepage.py:3532
+#: ../gramps/plugins/webreport/basepage.py:3552
 msgid "Enclosed By"
 msgstr "Omsluttet af"
 
@@ -16077,10 +16085,10 @@ msgid "Note: %(id)s - %(context)s"
 msgstr "Note: %(id)s - %(context)s"
 
 #: ../gramps/gui/editors/editnote.py:179
-#: ../gramps/plugins/webreport/basepage.py:829
-#: ../gramps/plugins/webreport/basepage.py:832
-#: ../gramps/plugins/webreport/basepage.py:2856
-#: ../gramps/plugins/webreport/basepage.py:2859
+#: ../gramps/plugins/webreport/basepage.py:849
+#: ../gramps/plugins/webreport/basepage.py:852
+#: ../gramps/plugins/webreport/basepage.py:2876
+#: ../gramps/plugins/webreport/basepage.py:2879
 #, python-format
 msgid "Note: %s"
 msgstr "Note: %s"
@@ -16706,7 +16714,7 @@ msgstr "Kommentar"
 #: ../gramps/plugins/textreport/indivcomplete.py:1102
 #: ../gramps/plugins/textreport/recordsreport.py:235
 #: ../gramps/plugins/tool/sortevents.py:176
-#: ../gramps/plugins/webreport/narrativeweb.py:2131
+#: ../gramps/plugins/webreport/narrativeweb.py:2138
 #: ../gramps/plugins/webreport/webcal.py:1847
 msgid "Filter"
 msgstr "Filter"
@@ -18090,13 +18098,13 @@ msgstr "Revisionsdetaljer"
 #: ../gramps/plugins/view/view.gpr.py:283
 #: ../gramps/plugins/view/view.gpr.py:291
 #: ../gramps/plugins/view/view.gpr.py:324
-#: ../gramps/plugins/webreport/basepage.py:864
-#: ../gramps/plugins/webreport/basepage.py:1324
-#: ../gramps/plugins/webreport/basepage.py:1522
-#: ../gramps/plugins/webreport/basepage.py:1662
-#: ../gramps/plugins/webreport/basepage.py:2066
-#: ../gramps/plugins/webreport/basepage.py:2130
-#: ../gramps/plugins/webreport/basepage.py:2267
+#: ../gramps/plugins/webreport/basepage.py:884
+#: ../gramps/plugins/webreport/basepage.py:1344
+#: ../gramps/plugins/webreport/basepage.py:1542
+#: ../gramps/plugins/webreport/basepage.py:1682
+#: ../gramps/plugins/webreport/basepage.py:2086
+#: ../gramps/plugins/webreport/basepage.py:2150
+#: ../gramps/plugins/webreport/basepage.py:2287
 #: ../gramps/plugins/webreport/person.py:1642
 #: ../gramps/plugins/webreport/source.py:151
 #: ../gramps/plugins/webreport/source.py:354
@@ -20590,7 +20598,7 @@ msgid "Street Number"
 msgstr "Gade nummer"
 
 #: ../gramps/gui/glade/editplacename.glade:157
-#: ../gramps/plugins/webreport/basepage.py:3460
+#: ../gramps/plugins/webreport/basepage.py:3480
 msgid "Date range in which the name is valid."
 msgstr "Datointervallet hvor navnet er gyldigt."
 
@@ -22290,8 +22298,8 @@ msgid "Installed"
 msgstr "Installeret"
 
 #: ../gramps/gui/plug/_windows.py:475 ../gramps/gui/plug/_windows.py:712
-#: ../gramps/plugins/webreport/basepage.py:2083
-#: ../gramps/plugins/webreport/basepage.py:2151
+#: ../gramps/plugins/webreport/basepage.py:2103
+#: ../gramps/plugins/webreport/basepage.py:2171
 msgid "Updates"
 msgstr "Opdateringer"
 
@@ -23124,7 +23132,7 @@ msgid "Paper Options"
 msgstr "Papirindstillinger"
 
 #: ../gramps/gui/plug/report/_docreportdialog.py:147
-#: ../gramps/plugins/webreport/narrativeweb.py:2173
+#: ../gramps/plugins/webreport/narrativeweb.py:2180
 msgid "HTML Options"
 msgstr "HTML-valgmuligheder"
 
@@ -23192,7 +23200,7 @@ msgstr "Stil"
 #: ../gramps/plugins/textreport/summary.py:394
 #: ../gramps/plugins/textreport/tableofcontents.py:100
 #: ../gramps/plugins/textreport/tagreport.py:911
-#: ../gramps/plugins/webreport/narrativeweb.py:2108
+#: ../gramps/plugins/webreport/narrativeweb.py:2115
 #: ../gramps/plugins/webreport/webcal.py:1831
 msgid "Report Options"
 msgstr "Rapport-tilvalg"
@@ -24612,13 +24620,13 @@ msgid "of %d"
 msgstr "af %d"
 
 #: ../gramps/plugins/docgen/htmldoc.py:305
-#: ../gramps/plugins/webreport/narrativeweb.py:1959
+#: ../gramps/plugins/webreport/narrativeweb.py:1966
 #: ../gramps/plugins/webreport/webcal.py:295
 msgid "Possible destination error"
 msgstr "Mulig fejl i bestemmelsessted"
 
 #: ../gramps/plugins/docgen/htmldoc.py:307
-#: ../gramps/plugins/webreport/narrativeweb.py:1962
+#: ../gramps/plugins/webreport/narrativeweb.py:1969
 #: ../gramps/plugins/webreport/webcal.py:298
 msgid ""
 "You appear to have set your target directory to a directory used for data "
@@ -25281,13 +25289,13 @@ msgstr "Tredje tekstlinie, nederst i kalenderen"
 
 #: ../gramps/plugins/drawreport/calendarreport.py:635
 #: ../gramps/plugins/textreport/birthdayreport.py:596
-#: ../gramps/plugins/webreport/narrativeweb.py:3193
+#: ../gramps/plugins/webreport/narrativeweb.py:3200
 #: ../gramps/plugins/webreport/webcal.py:1909
 msgid "Include only living people"
 msgstr "Medtag kun nulevende personer"
 
 #: ../gramps/plugins/drawreport/calendarreport.py:636
-#: ../gramps/plugins/webreport/narrativeweb.py:3194
+#: ../gramps/plugins/webreport/narrativeweb.py:3201
 #: ../gramps/plugins/webreport/webcal.py:1910
 msgid "Include only living people in the calendar"
 msgstr "Medtag kun nulevende personer i kalenderen"
@@ -25317,55 +25325,55 @@ msgid "Select the country to see associated holidays"
 msgstr "Vælg landet for at se de tilknyttede feriedage"
 
 #: ../gramps/plugins/drawreport/calendarreport.py:663
-#: ../gramps/plugins/webreport/narrativeweb.py:3154
+#: ../gramps/plugins/webreport/narrativeweb.py:3161
 #: ../gramps/plugins/webreport/webcal.py:1966
 msgid "First day of week"
 msgstr "Ugens første dag"
 
 #: ../gramps/plugins/drawreport/calendarreport.py:669
-#: ../gramps/plugins/webreport/narrativeweb.py:3158
+#: ../gramps/plugins/webreport/narrativeweb.py:3165
 #: ../gramps/plugins/webreport/webcal.py:1969
 msgid "Select the first day of the week for the calendar"
 msgstr "Vælg ugens første dag til kalenderen"
 
 #: ../gramps/plugins/drawreport/calendarreport.py:672
 #: ../gramps/plugins/textreport/birthdayreport.py:633
-#: ../gramps/plugins/webreport/narrativeweb.py:3162
+#: ../gramps/plugins/webreport/narrativeweb.py:3169
 #: ../gramps/plugins/webreport/webcal.py:1972
 msgid "Birthday surname"
 msgstr "Efternavn ved fødslen"
 
 #: ../gramps/plugins/drawreport/calendarreport.py:674
 #: ../gramps/plugins/textreport/birthdayreport.py:635
-#: ../gramps/plugins/webreport/narrativeweb.py:3165
+#: ../gramps/plugins/webreport/narrativeweb.py:3172
 #: ../gramps/plugins/webreport/webcal.py:1975
 msgid "Wives use husband's surname (from first family listed)"
 msgstr "Hustruer bruger ægtemandens efternavn (fra først oplistede familie)"
 
 #: ../gramps/plugins/drawreport/calendarreport.py:677
 #: ../gramps/plugins/textreport/birthdayreport.py:638
-#: ../gramps/plugins/webreport/narrativeweb.py:3168
+#: ../gramps/plugins/webreport/narrativeweb.py:3175
 #: ../gramps/plugins/webreport/webcal.py:1978
 msgid "Wives use husband's surname (from last family listed)"
 msgstr "Hustruer bruger ægtemandens efternavn (fra sidst oplistede familie)"
 
 #: ../gramps/plugins/drawreport/calendarreport.py:679
 #: ../gramps/plugins/textreport/birthdayreport.py:640
-#: ../gramps/plugins/webreport/narrativeweb.py:3170
+#: ../gramps/plugins/webreport/narrativeweb.py:3177
 #: ../gramps/plugins/webreport/webcal.py:1980
 msgid "Wives use their own surname"
 msgstr "Hustruer bruger deres eget efternavn"
 
 #: ../gramps/plugins/drawreport/calendarreport.py:680
 #: ../gramps/plugins/textreport/birthdayreport.py:641
-#: ../gramps/plugins/webreport/narrativeweb.py:3171
+#: ../gramps/plugins/webreport/narrativeweb.py:3178
 #: ../gramps/plugins/webreport/webcal.py:1981
 msgid "Select married women's displayed surname"
 msgstr "Vælg efternavn der skal vises for gifte kvinder"
 
 #: ../gramps/plugins/drawreport/calendarreport.py:683
 #: ../gramps/plugins/textreport/birthdayreport.py:644
-#: ../gramps/plugins/webreport/narrativeweb.py:3181
+#: ../gramps/plugins/webreport/narrativeweb.py:3188
 #: ../gramps/plugins/webreport/webcal.py:2061
 msgid "Include birthdays"
 msgstr "Medtag fødseldage"
@@ -25377,7 +25385,7 @@ msgstr "Hvorvidt fødselsdage skal medtages"
 
 #: ../gramps/plugins/drawreport/calendarreport.py:687
 #: ../gramps/plugins/textreport/birthdayreport.py:648
-#: ../gramps/plugins/webreport/narrativeweb.py:3185
+#: ../gramps/plugins/webreport/narrativeweb.py:3192
 #: ../gramps/plugins/webreport/webcal.py:2065
 msgid "Include anniversaries"
 msgstr "Medtag jubilæer"
@@ -25388,13 +25396,13 @@ msgid "Whether to include anniversaries"
 msgstr "Hvorvidt jubilæer skal medtages"
 
 #: ../gramps/plugins/drawreport/calendarreport.py:691
-#: ../gramps/plugins/webreport/narrativeweb.py:3189
+#: ../gramps/plugins/webreport/narrativeweb.py:3196
 #: ../gramps/plugins/webreport/webcal.py:2069
 msgid "Include death dates"
 msgstr "Medtag dødsdatoer"
 
 #: ../gramps/plugins/drawreport/calendarreport.py:692
-#: ../gramps/plugins/webreport/narrativeweb.py:3190
+#: ../gramps/plugins/webreport/narrativeweb.py:3197
 #: ../gramps/plugins/webreport/webcal.py:2070
 msgid "Include death anniversaries in the calendar"
 msgstr "Medtag dødsjubilæer i kalenderen"
@@ -25995,7 +26003,7 @@ msgstr "Bestemmer hvilke personer der medtages i rapporten."
 #: ../gramps/plugins/textreport/indivcomplete.py:1107
 #: ../gramps/plugins/textreport/recordsreport.py:240
 #: ../gramps/plugins/tool/sortevents.py:181
-#: ../gramps/plugins/webreport/narrativeweb.py:2138
+#: ../gramps/plugins/webreport/narrativeweb.py:2145
 #: ../gramps/plugins/webreport/webcal.py:1854
 msgid "Filter Person"
 msgstr "Person til filter"
@@ -26127,7 +26135,7 @@ msgid "Sorted by %s"
 msgstr "Sorteret efter %s"
 
 #: ../gramps/plugins/drawreport/timeline.py:323
-#: ../gramps/plugins/lib/libgedcom.py:8448
+#: ../gramps/plugins/lib/libgedcom.py:8452
 msgid "No Date Information"
 msgstr "Ingen Dato Information"
 
@@ -26142,7 +26150,7 @@ msgstr "Bestemmer hvilke personer der medtages i rapporten"
 #: ../gramps/plugins/drawreport/timeline.py:433
 #: ../gramps/plugins/textreport/recordsreport.py:241
 #: ../gramps/plugins/tool/sortevents.py:182
-#: ../gramps/plugins/webreport/narrativeweb.py:2139
+#: ../gramps/plugins/webreport/narrativeweb.py:2146
 #: ../gramps/plugins/webreport/webcal.py:1855
 msgid "The center person for the filter"
 msgstr "Fokusperson for filteret"
@@ -26376,13 +26384,13 @@ msgstr "Bekravelseskilde"
 
 #: ../gramps/plugins/export/exportcsv.py:581
 #: ../gramps/plugins/importer/importcsv.py:377
-#: ../gramps/plugins/webreport/basepage.py:3169
+#: ../gramps/plugins/webreport/basepage.py:3189
 msgid "Husband"
 msgstr "Mand"
 
 #: ../gramps/plugins/export/exportcsv.py:582
 #: ../gramps/plugins/importer/importcsv.py:367
-#: ../gramps/plugins/webreport/basepage.py:3167
+#: ../gramps/plugins/webreport/basepage.py:3187
 msgid "Wife"
 msgstr "Hustru"
 
@@ -26394,8 +26402,8 @@ msgstr "Skriver personer ind i databasen"
 #: ../gramps/plugins/export/exportgedcom.py:1155
 #: ../gramps/plugins/export/exportgedcom.py:1255
 #: ../gramps/plugins/lib/libgedcom.py:4659
-#: ../gramps/plugins/lib/libgedcom.py:6458
-#: ../gramps/plugins/lib/libgedcom.py:7598
+#: ../gramps/plugins/lib/libgedcom.py:6462
+#: ../gramps/plugins/lib/libgedcom.py:7602
 msgid "FAX"
 msgstr "FAX"
 
@@ -26417,12 +26425,12 @@ msgid "Writing repositories"
 msgstr "Skriver arkiver ind i databasen"
 
 #: ../gramps/plugins/export/exportgedcom.py:1257
-#: ../gramps/plugins/lib/libgedcom.py:6470
+#: ../gramps/plugins/lib/libgedcom.py:6474
 msgid "EMAIL"
 msgstr "EMAIL"
 
 #: ../gramps/plugins/export/exportgedcom.py:1259
-#: ../gramps/plugins/lib/libgedcom.py:6482
+#: ../gramps/plugins/lib/libgedcom.py:6486
 msgid "WWW"
 msgstr "WWW"
 
@@ -26517,8 +26525,8 @@ msgstr "Fordeling af aldersforskel mellem moder og barn"
 #: ../gramps/plugins/gramplet/agestats.py:255
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:357
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:364
-#: ../gramps/plugins/webreport/basepage.py:2084
-#: ../gramps/plugins/webreport/basepage.py:2154
+#: ../gramps/plugins/webreport/basepage.py:2104
+#: ../gramps/plugins/webreport/basepage.py:2174
 #: ../gramps/plugins/webreport/statistics.py:88
 msgid "Statistics"
 msgstr "Statistik"
@@ -26570,7 +26578,7 @@ msgstr ""
 "den valgte attribut."
 
 #: ../gramps/plugins/gramplet/attributes.py:60
-#: ../gramps/plugins/webreport/basepage.py:1399
+#: ../gramps/plugins/webreport/basepage.py:1419
 msgid "Key"
 msgstr "Nøgle"
 
@@ -27415,7 +27423,7 @@ msgstr "Gramplet der viser henvisninger for en person"
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:1181
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:1197
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:1213
-#: ../gramps/plugins/webreport/basepage.py:3884
+#: ../gramps/plugins/webreport/basepage.py:3904
 #: ../gramps/plugins/webreport/person.py:1101
 #: ../gramps/plugins/webreport/thumbnail.py:188
 msgid "References"
@@ -27446,7 +27454,7 @@ msgid "Gramplet showing the backlink references for a place"
 msgstr "Gramplet der viser henvisninger for et sted"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:1141
-#: ../gramps/plugins/webreport/basepage.py:3015
+#: ../gramps/plugins/webreport/basepage.py:3035
 msgid "Source References"
 msgstr "Kildehenvisninger"
 
@@ -27648,7 +27656,7 @@ msgid "Gramplet showing the places enclosed by the active place"
 msgstr "Gramplet der viser stederne omsluttet af det aktive sted"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:1572
-#: ../gramps/plugins/webreport/basepage.py:3570
+#: ../gramps/plugins/webreport/basepage.py:3590
 msgid "Place Encloses"
 msgstr "Sted omslutter"
 
@@ -27949,9 +27957,9 @@ msgstr "mindre end 1"
 #: ../gramps/plugins/gramplet/statsgramplet.py:144
 #: ../gramps/plugins/graph/gvfamilylines.py:360
 #: ../gramps/plugins/textreport/summary.py:127
-#: ../gramps/plugins/webreport/basepage.py:2060
-#: ../gramps/plugins/webreport/basepage.py:2124
-#: ../gramps/plugins/webreport/basepage.py:2255
+#: ../gramps/plugins/webreport/basepage.py:2080
+#: ../gramps/plugins/webreport/basepage.py:2144
+#: ../gramps/plugins/webreport/basepage.py:2275
 #: ../gramps/plugins/webreport/person.py:362
 #: ../gramps/plugins/webreport/statistics.py:120
 #: ../gramps/plugins/webreport/statistics.py:230
@@ -28096,11 +28104,11 @@ msgstr "Ikke vedhæftet"
 msgid "Number of Surnames to display"
 msgstr "Antal efternavne der skal vises"
 
-#: ../gramps/plugins/gramplet/welcomegramplet.py:118
+#: ../gramps/plugins/gramplet/welcomegramplet.py:128
 msgid "Intro"
 msgstr "Intro"
 
-#: ../gramps/plugins/gramplet/welcomegramplet.py:120
+#: ../gramps/plugins/gramplet/welcomegramplet.py:130
 msgid ""
 "Gramps is a software package designed for genealogical research. Although "
 "similar to other genealogical programs, Gramps offers some unique and "
@@ -28112,15 +28120,15 @@ msgstr ""
 "faciliteter.\n"
 "\n"
 
-#: ../gramps/plugins/gramplet/welcomegramplet.py:124
+#: ../gramps/plugins/gramplet/welcomegramplet.py:134
 msgid "Home Page"
 msgstr "Hjemmeside"
 
-#: ../gramps/plugins/gramplet/welcomegramplet.py:127
+#: ../gramps/plugins/gramplet/welcomegramplet.py:137
 msgid "Who makes Gramps?"
 msgstr "Hvem laver Gramps?"
 
-#: ../gramps/plugins/gramplet/welcomegramplet.py:130
+#: ../gramps/plugins/gramplet/welcomegramplet.py:140
 msgid ""
 "Gramps is created by genealogists for genealogists, organized in the Gramps "
 "Project. Gramps is an Open Source Software package, which means you are free "
@@ -28136,7 +28144,7 @@ msgstr ""
 "som mål at gøre Gramps stærk og dog let at bruge.\n"
 "\n"
 
-#: ../gramps/plugins/gramplet/welcomegramplet.py:139
+#: ../gramps/plugins/gramplet/welcomegramplet.py:149
 msgid ""
 "There is an active community of users available on the mailing lists and "
 "Discourse forum to share ideas and techniques.\n"
@@ -28146,23 +28154,23 @@ msgstr ""
 "Discourse forumet for at dele ideer og teknikker\n"
 "\n"
 
-#: ../gramps/plugins/gramplet/welcomegramplet.py:142
+#: ../gramps/plugins/gramplet/welcomegramplet.py:152
 msgid "Gramps online manual"
 msgstr "Gramps online-brugerhåndbog"
 
-#: ../gramps/plugins/gramplet/welcomegramplet.py:145
+#: ../gramps/plugins/gramplet/welcomegramplet.py:155
 msgid "Ask questions on gramps-users mailing list"
 msgstr "Stil spørgsmål på postlisten, gramps-users"
 
-#: ../gramps/plugins/gramplet/welcomegramplet.py:151
+#: ../gramps/plugins/gramplet/welcomegramplet.py:161
 msgid "Gramps Discourse Forum"
 msgstr "Gramps Discourse Forum"
 
-#: ../gramps/plugins/gramplet/welcomegramplet.py:155
+#: ../gramps/plugins/gramplet/welcomegramplet.py:165
 msgid "Getting Started"
 msgstr "Kom i gang"
 
-#: ../gramps/plugins/gramplet/welcomegramplet.py:158
+#: ../gramps/plugins/gramplet/welcomegramplet.py:168
 msgid ""
 "The first time Gramps is started all of the Views are blank. There are very "
 "few menu options. A Family Tree is needed for any activity to happen.\n"
@@ -28186,15 +28194,15 @@ msgstr ""
 "i nedennævnte links for yderligere detaljer\n"
 "\n"
 
-#: ../gramps/plugins/gramplet/welcomegramplet.py:170
+#: ../gramps/plugins/gramplet/welcomegramplet.py:180
 msgid "Start with Genealogy and Gramps"
 msgstr "Begynd med slægtsforskning og Gramps"
 
-#: ../gramps/plugins/gramplet/welcomegramplet.py:174
+#: ../gramps/plugins/gramplet/welcomegramplet.py:184
 msgid "Enter your first Family"
 msgstr "Indtast din første familie"
 
-#: ../gramps/plugins/gramplet/welcomegramplet.py:177
+#: ../gramps/plugins/gramplet/welcomegramplet.py:187
 msgid ""
 "You will now want to start entering your first Family and that starts with "
 "the first Person.\n"
@@ -28244,15 +28252,15 @@ msgstr ""
 "den måde at arbejde på, der passer dig bedst.\n"
 "\n"
 
-#: ../gramps/plugins/gramplet/welcomegramplet.py:202
+#: ../gramps/plugins/gramplet/welcomegramplet.py:212
 msgid "Entering and editing data (brief)"
 msgstr "Indtast og rediger data (kort)"
 
-#: ../gramps/plugins/gramplet/welcomegramplet.py:208
+#: ../gramps/plugins/gramplet/welcomegramplet.py:218
 msgid "Importing a Family Tree"
 msgstr "Importér en slægtsbog"
 
-#: ../gramps/plugins/gramplet/welcomegramplet.py:211
+#: ../gramps/plugins/gramplet/welcomegramplet.py:221
 msgid ""
 "To import a Family Tree from another program first create a GEDCOM (or other "
 "data) file from the previous program.\n"
@@ -28268,15 +28276,15 @@ msgstr ""
 "under \"Slægtsbøger\" menuen for at importere GEDCOM data.\n"
 "\n"
 
-#: ../gramps/plugins/gramplet/welcomegramplet.py:219
+#: ../gramps/plugins/gramplet/welcomegramplet.py:229
 msgid "Import from another genealogy program"
 msgstr "Importer fra et andet slægtsforskningsprogram"
 
-#: ../gramps/plugins/gramplet/welcomegramplet.py:225
+#: ../gramps/plugins/gramplet/welcomegramplet.py:235
 msgid "Dashboard View"
 msgstr "Oversigt"
 
-#: ../gramps/plugins/gramplet/welcomegramplet.py:228
+#: ../gramps/plugins/gramplet/welcomegramplet.py:238
 msgid ""
 "You are currently reading from the \"Dashboard\" view, where you can add "
 "your own gramplets. You can also add gramplets to any view by adding a "
@@ -28298,16 +28306,16 @@ msgstr ""
 "øverst i venstre hjørne. Ved at klikke på samme ikon, kan du løsrive "
 "grampletten således at den flyder oven over Gramps."
 
-#: ../gramps/plugins/gramplet/welcomegramplet.py:241
+#: ../gramps/plugins/gramplet/welcomegramplet.py:251
 msgid "Gramps View Categories"
 msgstr "Gramps-oversigt kategorier"
 
-#: ../gramps/plugins/gramplet/welcomegramplet.py:245
-#: ../gramps/plugins/gramplet/welcomegramplet.py:254
+#: ../gramps/plugins/gramplet/welcomegramplet.py:255
+#: ../gramps/plugins/gramplet/welcomegramplet.py:264
 msgid "Addons and \"Gramplets\""
 msgstr "Tilføjelser og \"Gramplets\""
 
-#: ../gramps/plugins/gramplet/welcomegramplet.py:248
+#: ../gramps/plugins/gramplet/welcomegramplet.py:258
 msgid ""
 "There are many Addons or \"Gramplets\" that are available to assist you in "
 "data entry and visualizing your family tree. Many of these tools are already "
@@ -28320,11 +28328,11 @@ msgstr ""
 "installeres.\n"
 "\n"
 
-#: ../gramps/plugins/gramplet/welcomegramplet.py:256
+#: ../gramps/plugins/gramplet/welcomegramplet.py:266
 msgid "Example Database"
 msgstr "Eksempel- database"
 
-#: ../gramps/plugins/gramplet/welcomegramplet.py:259
+#: ../gramps/plugins/gramplet/welcomegramplet.py:269
 msgid ""
 "Want to see Gramps in use? Create and Import the Example database.\n"
 "\n"
@@ -30360,7 +30368,7 @@ msgstr "Uformelt ægteskab"
 
 #: ../gramps/plugins/lib/libgedcom.py:741
 #: ../gramps/plugins/tool/dateparserdisplaytest.py:326
-#: ../gramps/plugins/webreport/narrativeweb.py:2119
+#: ../gramps/plugins/webreport/narrativeweb.py:2126
 #: ../gramps/plugins/webreport/webcal.py:1836
 msgid "Destination"
 msgstr "Bestemmelsessted"
@@ -30534,7 +30542,7 @@ msgid "(Submitter):"
 msgstr "(Indsender):"
 
 #: ../gramps/plugins/lib/libgedcom.py:4001
-#: ../gramps/plugins/lib/libgedcom.py:7852
+#: ../gramps/plugins/lib/libgedcom.py:7856
 msgid "GEDCOM data"
 msgstr "GEDCOM data"
 
@@ -30564,127 +30572,127 @@ msgid "FAM (family) Gramps ID %s"
 msgstr "FAM (familie) Gramps ID %s"
 
 #: ../gramps/plugins/lib/libgedcom.py:5916
-#: ../gramps/plugins/lib/libgedcom.py:7287
+#: ../gramps/plugins/lib/libgedcom.py:7291
 msgid "Filename omitted"
 msgstr "Filnavn udeladt"
 
 #: ../gramps/plugins/lib/libgedcom.py:5951
-#: ../gramps/plugins/lib/libgedcom.py:7342
+#: ../gramps/plugins/lib/libgedcom.py:7346
 #, python-format
 msgid "Could not import %s"
 msgstr "Kunne ikke importere %s"
 
 #: ../gramps/plugins/lib/libgedcom.py:6017
-#: ../gramps/plugins/lib/libgedcom.py:7427
+#: ../gramps/plugins/lib/libgedcom.py:7431
 msgid "Media-Type"
 msgstr "Medietype"
 
 #: ../gramps/plugins/lib/libgedcom.py:6041
-#: ../gramps/plugins/lib/libgedcom.py:7331
+#: ../gramps/plugins/lib/libgedcom.py:7335
 msgid "Multiple FILE in a single OBJE ignored"
 msgstr "Flere FILE i et enkelt OBJE udeladt"
 
-#: ../gramps/plugins/lib/libgedcom.py:6182
+#: ../gramps/plugins/lib/libgedcom.py:6186
 msgid "A second PLAC ignored"
 msgstr "Et ekstra PLAC ignoreret"
 
-#: ../gramps/plugins/lib/libgedcom.py:6320
+#: ../gramps/plugins/lib/libgedcom.py:6324
 msgid "Detail"
 msgstr "Detalje"
 
-#: ../gramps/plugins/lib/libgedcom.py:6336
+#: ../gramps/plugins/lib/libgedcom.py:6340
 msgid "Location already populated; ADDR ignored"
 msgstr "Sted er allerede udfylt; ADDR ignoreret"
 
-#: ../gramps/plugins/lib/libgedcom.py:6738
-#: ../gramps/plugins/lib/libgedcom.py:7635
+#: ../gramps/plugins/lib/libgedcom.py:6742
+#: ../gramps/plugins/lib/libgedcom.py:7639
 msgid "Warn: ADDR overwritten"
 msgstr "Advarsel: ADDR overskrevet"
 
-#: ../gramps/plugins/lib/libgedcom.py:6901
+#: ../gramps/plugins/lib/libgedcom.py:6905
 msgid "Citation Justification"
 msgstr "Kildehenvisningsbegrundelse"
 
-#: ../gramps/plugins/lib/libgedcom.py:6939
+#: ../gramps/plugins/lib/libgedcom.py:6943
 msgid "REFN ignored"
 msgstr "REFN ignoreret"
 
-#: ../gramps/plugins/lib/libgedcom.py:7038
+#: ../gramps/plugins/lib/libgedcom.py:7042
 #, python-format
 msgid "No title - ID %s"
 msgstr "Ingen titel - ID %s"
 
-#: ../gramps/plugins/lib/libgedcom.py:7043
+#: ../gramps/plugins/lib/libgedcom.py:7047
 #, python-format
 msgid "SOUR (source) Gramps ID %s"
 msgstr "SOUR (kilder) Gramps ID %s"
 
-#: ../gramps/plugins/lib/libgedcom.py:7305
+#: ../gramps/plugins/lib/libgedcom.py:7309
 #, python-format
 msgid "OBJE (multi-media object) Gramps ID %s"
 msgstr "OBJE (multi-medie objekt) Gramps ID %s"
 
-#: ../gramps/plugins/lib/libgedcom.py:7524
+#: ../gramps/plugins/lib/libgedcom.py:7528
 #, python-format
 msgid "REPO (repository) Gramps ID %s"
 msgstr "REPO (arkiv) Gramps ID %s"
 
-#: ../gramps/plugins/lib/libgedcom.py:7585
-#: ../gramps/plugins/lib/libgedcom.py:8607
+#: ../gramps/plugins/lib/libgedcom.py:7589
+#: ../gramps/plugins/lib/libgedcom.py:8611
 msgid "Only one phone number supported"
 msgstr "Kun et telefonnummer er understøttet"
 
-#: ../gramps/plugins/lib/libgedcom.py:7770
+#: ../gramps/plugins/lib/libgedcom.py:7774
 msgid "HEAD (header)"
 msgstr "HEAD (hoved)"
 
-#: ../gramps/plugins/lib/libgedcom.py:7791
+#: ../gramps/plugins/lib/libgedcom.py:7795
 msgid "Approved system identification"
 msgstr "Godkendt system identifikation"
 
-#: ../gramps/plugins/lib/libgedcom.py:7802
+#: ../gramps/plugins/lib/libgedcom.py:7806
 msgid "Generated By"
 msgstr "Dannet af"
 
-#: ../gramps/plugins/lib/libgedcom.py:7818
+#: ../gramps/plugins/lib/libgedcom.py:7822
 msgid "Name of software product"
 msgstr "Software produktets navn"
 
-#: ../gramps/plugins/lib/libgedcom.py:7832
+#: ../gramps/plugins/lib/libgedcom.py:7836
 msgid "Version number of software product"
 msgstr "Software produktets versionsnummer"
 
-#: ../gramps/plugins/lib/libgedcom.py:7850
+#: ../gramps/plugins/lib/libgedcom.py:7854
 #, python-format
 msgid "Business that produced the product: %s"
 msgstr "Virksomheden som lavede produktet: %s"
 
-#: ../gramps/plugins/lib/libgedcom.py:7871
+#: ../gramps/plugins/lib/libgedcom.py:7875
 msgid "Name of source data"
 msgstr "Navn på kildedata"
 
-#: ../gramps/plugins/lib/libgedcom.py:7887
+#: ../gramps/plugins/lib/libgedcom.py:7891
 msgid "Copyright of source data"
 msgstr "Ophavsret til kildedata"
 
-#: ../gramps/plugins/lib/libgedcom.py:7904
+#: ../gramps/plugins/lib/libgedcom.py:7908
 msgid "Publication date of source data"
 msgstr "Udgivelsesdata for kildedata"
 
-#: ../gramps/plugins/lib/libgedcom.py:7918
+#: ../gramps/plugins/lib/libgedcom.py:7922
 #, python-format
 msgid "Import from %s"
 msgstr "Import fra %s"
 
-#: ../gramps/plugins/lib/libgedcom.py:7957
+#: ../gramps/plugins/lib/libgedcom.py:7961
 msgid "Submission record identifier"
 msgstr "Identifikator for indsendelsesoptegnelse"
 
-#: ../gramps/plugins/lib/libgedcom.py:7970
+#: ../gramps/plugins/lib/libgedcom.py:7974
 msgid "Language of GEDCOM text"
 msgstr "GEDCOM-tekstens sprog"
 
-#: ../gramps/plugins/lib/libgedcom.py:7993
+#: ../gramps/plugins/lib/libgedcom.py:7997
 #, python-format
 msgid ""
 "Import of GEDCOM file %(filename)s with DEST=%(by)s, could cause errors in "
@@ -30693,85 +30701,85 @@ msgstr ""
 "Import af GEDCOM-fil %(filename)s med DEST=%(by)s, kan forårsage fejl i den "
 "resulterende database!"
 
-#: ../gramps/plugins/lib/libgedcom.py:7997
+#: ../gramps/plugins/lib/libgedcom.py:8001
 msgid "Look for nameless events."
 msgstr "Led efter begivenheder uden navn."
 
-#: ../gramps/plugins/lib/libgedcom.py:8021
+#: ../gramps/plugins/lib/libgedcom.py:8025
 msgid "Character set"
 msgstr "Tegnsæt"
 
-#: ../gramps/plugins/lib/libgedcom.py:8026
+#: ../gramps/plugins/lib/libgedcom.py:8030
 msgid "Character set and version"
 msgstr "Tegnsæt og version"
 
-#: ../gramps/plugins/lib/libgedcom.py:8043
+#: ../gramps/plugins/lib/libgedcom.py:8047
 msgid "GEDCOM version not supported"
 msgstr "GEDCOM version ikke understøttet"
 
-#: ../gramps/plugins/lib/libgedcom.py:8046
+#: ../gramps/plugins/lib/libgedcom.py:8050
 msgid "GEDCOM version"
 msgstr "GEDCOM-version"
 
-#: ../gramps/plugins/lib/libgedcom.py:8055
+#: ../gramps/plugins/lib/libgedcom.py:8059
 msgid "GEDCOM FORM should be in uppercase"
 msgstr "GEDCOM skema bør være med versaler"
 
-#: ../gramps/plugins/lib/libgedcom.py:8057
+#: ../gramps/plugins/lib/libgedcom.py:8061
 msgid "GEDCOM FORM not supported"
 msgstr "GEDCOM skema ikke understøttet"
 
-#: ../gramps/plugins/lib/libgedcom.py:8060
+#: ../gramps/plugins/lib/libgedcom.py:8064
 msgid "GEDCOM form"
 msgstr "GEDCOM skema"
 
-#: ../gramps/plugins/lib/libgedcom.py:8111
+#: ../gramps/plugins/lib/libgedcom.py:8115
 msgid "Creation date of GEDCOM"
 msgstr "Dato for dannelse af GEDCOM"
 
-#: ../gramps/plugins/lib/libgedcom.py:8116
+#: ../gramps/plugins/lib/libgedcom.py:8120
 msgid "Creation date and time of GEDCOM"
 msgstr "Tid og dato for dannelse af GEDCOM"
 
-#: ../gramps/plugins/lib/libgedcom.py:8158
-#: ../gramps/plugins/lib/libgedcom.py:8202
+#: ../gramps/plugins/lib/libgedcom.py:8162
+#: ../gramps/plugins/lib/libgedcom.py:8206
 msgid "Empty note ignored"
 msgstr "Note uden indhold blev ignoreret"
 
-#: ../gramps/plugins/lib/libgedcom.py:8219
+#: ../gramps/plugins/lib/libgedcom.py:8223
 #, python-format
 msgid "NOTE Gramps ID %s"
 msgstr "NOTE Gramps ID %s"
 
-#: ../gramps/plugins/lib/libgedcom.py:8274
+#: ../gramps/plugins/lib/libgedcom.py:8278
 msgid "Submission: Submitter"
 msgstr "Indsendelse: Indsender"
 
-#: ../gramps/plugins/lib/libgedcom.py:8276
+#: ../gramps/plugins/lib/libgedcom.py:8280
 msgid "Submission: Family file"
 msgstr "Indsendelse: Familie fil"
 
-#: ../gramps/plugins/lib/libgedcom.py:8278
+#: ../gramps/plugins/lib/libgedcom.py:8282
 msgid "Submission: Temple code"
 msgstr "Indsendelse: Tempel kode"
 
-#: ../gramps/plugins/lib/libgedcom.py:8280
+#: ../gramps/plugins/lib/libgedcom.py:8284
 msgid "Submission: Generations of ancestors"
 msgstr "Indsendelse: Generationer af aner"
 
-#: ../gramps/plugins/lib/libgedcom.py:8282
+#: ../gramps/plugins/lib/libgedcom.py:8286
 msgid "Submission: Generations of descendants"
 msgstr "Indsendelse: Generationer af efterkommere"
 
-#: ../gramps/plugins/lib/libgedcom.py:8284
+#: ../gramps/plugins/lib/libgedcom.py:8288
 msgid "Submission: Ordinance process flag"
 msgstr "Indsendelse: Procesflag for ordination"
 
-#: ../gramps/plugins/lib/libgedcom.py:8545
+#: ../gramps/plugins/lib/libgedcom.py:8549
 msgid "Invalid temple code"
 msgstr "Ugyldig tempelkode"
 
-#: ../gramps/plugins/lib/libgedcom.py:8643
+#: ../gramps/plugins/lib/libgedcom.py:8647
 msgid ""
 "Your GEDCOM file is corrupted. The file appears to be encoded using the "
 "UTF16 character set, but is missing the BOM marker."
@@ -30779,7 +30787,7 @@ msgstr ""
 "Din GEDCOM-fil er ødelagt. Filen forekommer at være indkodet i tegnsættet "
 "UTF16, men den mangler en byterækkefølge-markør."
 
-#: ../gramps/plugins/lib/libgedcom.py:8647
+#: ../gramps/plugins/lib/libgedcom.py:8651
 msgid "Your GEDCOM file is empty."
 msgstr "Din GEDCOM-fil er tom."
 
@@ -35109,7 +35117,7 @@ msgid "Open on maps.google.com"
 msgstr "Åbnes fra maps.google.com"
 
 #: ../gramps/plugins/mapservices/mapservice.gpr.py:74
-#: ../gramps/plugins/webreport/narrativeweb.py:2660
+#: ../gramps/plugins/webreport/narrativeweb.py:2667
 msgid "OpenStreetMap"
 msgstr "OpenStreetMap"
 
@@ -35753,7 +35761,7 @@ msgstr "Ingen henvisning til denne %s"
 
 # What sort of number is this?
 #: ../gramps/plugins/quickview/reporef.py:63
-#: ../gramps/plugins/webreport/basepage.py:3641
+#: ../gramps/plugins/webreport/basepage.py:3661
 msgid "Call number"
 msgstr "Henvisningsnummer"
 
@@ -38390,8 +38398,8 @@ msgid "Media Manager"
 msgstr "Mediehåndtering"
 
 #: ../gramps/plugins/tool/mediamanager.py:104
-#: ../gramps/plugins/webreport/basepage.py:2058
-#: ../gramps/plugins/webreport/basepage.py:2254
+#: ../gramps/plugins/webreport/basepage.py:2078
+#: ../gramps/plugins/webreport/basepage.py:2274
 #: ../gramps/plugins/webreport/introduction.py:81
 msgid "Introduction"
 msgstr "Introduktion"
@@ -41103,9 +41111,9 @@ msgstr "En oversigt der viser kildehenvisninger og kilder i en træstruktur."
 
 #: ../gramps/plugins/webreport/addressbook.py:92
 #: ../gramps/plugins/webreport/addressbooklist.py:84
-#: ../gramps/plugins/webreport/basepage.py:2081
-#: ../gramps/plugins/webreport/basepage.py:2148
-#: ../gramps/plugins/webreport/basepage.py:2282
+#: ../gramps/plugins/webreport/basepage.py:2101
+#: ../gramps/plugins/webreport/basepage.py:2168
+#: ../gramps/plugins/webreport/basepage.py:2302
 msgid "Address Book"
 msgstr "Adressekartotek"
 
@@ -41126,7 +41134,7 @@ msgid "Full Name"
 msgstr "Fulde Navn"
 
 #: ../gramps/plugins/webreport/addressbooklist.py:120
-#: ../gramps/plugins/webreport/basepage.py:2897
+#: ../gramps/plugins/webreport/basepage.py:2917
 msgid "Web Links"
 msgstr "Internetlinks"
 
@@ -41134,126 +41142,132 @@ msgstr "Internetlinks"
 msgid "Narrative"
 msgstr "Fortællende"
 
-#: ../gramps/plugins/webreport/basepage.py:904
-#: ../gramps/plugins/webreport/basepage.py:974
+#: ../gramps/plugins/webreport/basepage.py:587
+#, fuzzy
+#| msgid "Citation:"
+msgid "citation:"
+msgstr "Kildehenvisning:"
+
+#: ../gramps/plugins/webreport/basepage.py:924
+#: ../gramps/plugins/webreport/basepage.py:994
 #, python-format
 msgid "(%(str1)s) %(str2)s"
 msgstr "(%(str1)s) %(str2)s"
 
-#: ../gramps/plugins/webreport/basepage.py:1513
-#: ../gramps/plugins/webreport/basepage.py:3430
-#: ../gramps/plugins/webreport/basepage.py:3508
+#: ../gramps/plugins/webreport/basepage.py:1533
+#: ../gramps/plugins/webreport/basepage.py:3450
+#: ../gramps/plugins/webreport/basepage.py:3528
 msgid "State/ Province"
 msgstr "Stat/Provins"
 
-#: ../gramps/plugins/webreport/basepage.py:1700
+#: ../gramps/plugins/webreport/basepage.py:1720
 #, python-format
 msgid "Generated by %(gramps_home_html_start)sGramps%(html_end)s %(version)s"
 msgstr "Genereret af %(gramps_home_html_start)sGramps%(html_end)s %(version)s"
 
-#: ../gramps/plugins/webreport/basepage.py:1712
+#: ../gramps/plugins/webreport/basepage.py:1732
 #, python-format
 msgid "Last change was the %(date)s"
 msgstr "Sidste ændring foretaget d. %(date)s"
 
-#: ../gramps/plugins/webreport/basepage.py:1714
+#: ../gramps/plugins/webreport/basepage.py:1734
 #, python-format
 msgid " on %(date)s"
 msgstr " på %(date)s"
 
-#: ../gramps/plugins/webreport/basepage.py:1741
-#: ../gramps/plugins/webreport/basepage.py:1746
+#: ../gramps/plugins/webreport/basepage.py:1761
+#: ../gramps/plugins/webreport/basepage.py:1766
 #, python-format
 msgid "%(http_break)sCreated for %(subject_url)s"
 msgstr "%(http_break)sLavet til %(subject_url)s"
 
-#: ../gramps/plugins/webreport/basepage.py:2006
+#: ../gramps/plugins/webreport/basepage.py:2026
 #: ../gramps/plugins/webstuff/webstuff.py:67
 msgid "Basic-Blue"
 msgstr "Basic-Blue (blå)"
 
-#: ../gramps/plugins/webreport/basepage.py:2007
+#: ../gramps/plugins/webreport/basepage.py:2027
 #: ../gramps/plugins/webstuff/webstuff.py:134
 msgid "Visually Impaired"
 msgstr "Synshandikappet"
 
-#: ../gramps/plugins/webreport/basepage.py:2022
+#: ../gramps/plugins/webreport/basepage.py:2042
 msgid "Go to top"
 msgstr "Gå til toppen"
 
-#: ../gramps/plugins/webreport/basepage.py:2057
-#: ../gramps/plugins/webreport/basepage.py:2116
-#: ../gramps/plugins/webreport/basepage.py:2300
+#: ../gramps/plugins/webreport/basepage.py:2077
+#: ../gramps/plugins/webreport/basepage.py:2136
+#: ../gramps/plugins/webreport/basepage.py:2320
 msgctxt "Html"
 msgid "Home"
 msgstr "Hjem"
 
-#: ../gramps/plugins/webreport/basepage.py:2065
+#: ../gramps/plugins/webreport/basepage.py:2085
 #: ../gramps/plugins/webreport/heatmap.py:195
 msgid "Heatmaps"
 msgstr "Farvediagrammer"
 
-#: ../gramps/plugins/webreport/basepage.py:2077
-#: ../gramps/plugins/webreport/basepage.py:2275
+#: ../gramps/plugins/webreport/basepage.py:2097
+#: ../gramps/plugins/webreport/basepage.py:2295
 #: ../gramps/plugins/webreport/thumbnail.py:121
 msgid "Thumbnails"
 msgstr "Miniature-billeder"
 
-#: ../gramps/plugins/webreport/basepage.py:2080
-#: ../gramps/plugins/webreport/basepage.py:2281
+#: ../gramps/plugins/webreport/basepage.py:2100
+#: ../gramps/plugins/webreport/basepage.py:2301
 #: ../gramps/plugins/webreport/download.py:94
-#: ../gramps/plugins/webreport/narrativeweb.py:2497
+#: ../gramps/plugins/webreport/narrativeweb.py:2504
 msgid "Download"
 msgstr "Download"
 
-#: ../gramps/plugins/webreport/basepage.py:2082
-#: ../gramps/plugins/webreport/basepage.py:2287
-#: ../gramps/plugins/webreport/basepage.py:2325
+#: ../gramps/plugins/webreport/basepage.py:2102
+#: ../gramps/plugins/webreport/basepage.py:2307
+#: ../gramps/plugins/webreport/basepage.py:2345
 #: ../gramps/plugins/webreport/contact.py:81
 msgid "Contact"
 msgstr "Kontakt"
 
-#: ../gramps/plugins/webreport/basepage.py:2085
-#: ../gramps/plugins/webreport/basepage.py:2157
+#: ../gramps/plugins/webreport/basepage.py:2105
+#: ../gramps/plugins/webreport/basepage.py:2177
 #: ../gramps/plugins/webreport/webplugins.gpr.py:60
 msgid "Web Calendar"
 msgstr "Web-kalender"
 
-#: ../gramps/plugins/webreport/basepage.py:2139
+#: ../gramps/plugins/webreport/basepage.py:2159
 msgid "Heatmap"
 msgstr "Farvediagram"
 
-#: ../gramps/plugins/webreport/basepage.py:2228
+#: ../gramps/plugins/webreport/basepage.py:2248
 #: ../gramps/plugins/webreport/media.py:442
 msgid "Previous"
 msgstr "Forrige"
 
-#: ../gramps/plugins/webreport/basepage.py:2230
+#: ../gramps/plugins/webreport/basepage.py:2250
 #: ../gramps/plugins/webreport/media.py:455
 msgid "Next"
 msgstr "Næste"
 
-#: ../gramps/plugins/webreport/basepage.py:2778
+#: ../gramps/plugins/webreport/basepage.py:2798
 msgid "Other media: videos, pdfs..."
 msgstr "Andre medier: videoer, pdf'er..."
 
-#: ../gramps/plugins/webreport/basepage.py:2950
+#: ../gramps/plugins/webreport/basepage.py:2970
 msgid " [Click to Go]"
 msgstr " [Klik for at besøge]"
 
-#: ../gramps/plugins/webreport/basepage.py:2976
+#: ../gramps/plugins/webreport/basepage.py:2996
 msgid "Latter-day Saints/ LDS Ordinance"
 msgstr "Sidste Dages Hellige/ SDH-Ordination"
 
-#: ../gramps/plugins/webreport/basepage.py:3143
-#: ../gramps/plugins/webreport/basepage.py:3145
+#: ../gramps/plugins/webreport/basepage.py:3163
+#: ../gramps/plugins/webreport/basepage.py:3165
 #: ../gramps/plugins/webreport/family.py:562
 #: ../gramps/plugins/webreport/person.py:879
 #: ../gramps/plugins/webreport/person.py:1283
 msgid "Family Map"
 msgstr "Familiekort"
 
-#: ../gramps/plugins/webreport/basepage.py:3390
+#: ../gramps/plugins/webreport/basepage.py:3410
 msgid ""
 "Invalid latitude\n"
 "(syntax: 18\\u00b09'48.21\"S, -18.2412 or -18:9:48.21)"
@@ -41261,7 +41275,7 @@ msgstr ""
 "Ugyldig breddegrad\n"
 "(syntaks: 18\\u00b09'48.21\"S, -18.2412 or -18:9:48.21)"
 
-#: ../gramps/plugins/webreport/basepage.py:3411
+#: ../gramps/plugins/webreport/basepage.py:3431
 msgid ""
 "Invalid longitude\n"
 "(syntax: 18\\u00b09'48.21\"E, -18.2412 or -18:9:48.21)"
@@ -41269,20 +41283,20 @@ msgstr ""
 "Ugyldig længdegrad\n"
 "(syntaks: 18\\u00b09'48.21\"E, -18.2412 or -18:9:48.21)"
 
-#: ../gramps/plugins/webreport/basepage.py:3428
-#: ../gramps/plugins/webreport/basepage.py:3506
+#: ../gramps/plugins/webreport/basepage.py:3448
+#: ../gramps/plugins/webreport/basepage.py:3526
 msgid "Church Parish"
 msgstr "Sogn"
 
-#: ../gramps/plugins/webreport/basepage.py:3450
+#: ../gramps/plugins/webreport/basepage.py:3470
 msgid "Locations"
 msgstr "Steder"
 
-#: ../gramps/plugins/webreport/basepage.py:3797
+#: ../gramps/plugins/webreport/basepage.py:3817
 msgid "circa"
 msgstr "cirka"
 
-#: ../gramps/plugins/webreport/basepage.py:3799
+#: ../gramps/plugins/webreport/basepage.py:3819
 msgid "around"
 msgstr "omkring"
 
@@ -41694,232 +41708,232 @@ msgstr "Manglende medieobjekter:"
 msgid "Constructing list of other objects..."
 msgstr "Danner liste over andre objekter..."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:954
+#: ../gramps/plugins/webreport/narrativeweb.py:961
 #, python-format
 msgid "Family of %(husband)s and %(spouse)s"
 msgstr "Familie af %(husband)s og %(spouse)s"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:961
-#: ../gramps/plugins/webreport/narrativeweb.py:965
+#: ../gramps/plugins/webreport/narrativeweb.py:968
+#: ../gramps/plugins/webreport/narrativeweb.py:972
 #, python-format
 msgid "Family of %s"
 msgstr "Familie af %s"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:1349
+#: ../gramps/plugins/webreport/narrativeweb.py:1356
 msgid "Creating GENDEX file"
 msgstr "Opretter GENDEX-fil"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:1409
+#: ../gramps/plugins/webreport/narrativeweb.py:1416
 msgid "Creating surname pages"
 msgstr "Opretter sider med efternavne"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:1446
+#: ../gramps/plugins/webreport/narrativeweb.py:1453
 msgid "Creating thumbnail preview page..."
 msgstr "Opretter side til forhåndsvisning af miniature-billeder..."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:1455
+#: ../gramps/plugins/webreport/narrativeweb.py:1462
 msgid "Creating statistics page..."
 msgstr "Opretter statistik side..."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:1463
+#: ../gramps/plugins/webreport/narrativeweb.py:1470
 msgid "Creating updates page..."
 msgstr "Danner opdateringsside..."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:1509
+#: ../gramps/plugins/webreport/narrativeweb.py:1516
 msgid "Creating address book pages ..."
 msgstr "Opretter sider til adressekartotek ..."
 
 # FIXME Better translation?
-#: ../gramps/plugins/webreport/narrativeweb.py:1989
+#: ../gramps/plugins/webreport/narrativeweb.py:1996
 #, python-format
 msgid "Narrative Website Report for the %s language"
 msgstr "Webbaseret udgave af slægtsbog på %s sprog"
 
 # FIXME Better translation?
-#: ../gramps/plugins/webreport/narrativeweb.py:1991
+#: ../gramps/plugins/webreport/narrativeweb.py:1998
 msgid "Narrative Website Report"
 msgstr "Webbaseret udgave af slægtsbog"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2111
+#: ../gramps/plugins/webreport/narrativeweb.py:2118
 msgid "Store website in .tar.gz archive"
 msgstr "Gem websted i et .tar.gz-arkiv"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2112
+#: ../gramps/plugins/webreport/narrativeweb.py:2119
 msgid "Whether to store the website in an archive file"
 msgstr "Hvorvidt websted skal gemmes i en arkivfil"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2122
+#: ../gramps/plugins/webreport/narrativeweb.py:2129
 #: ../gramps/plugins/webreport/webcal.py:1839
 msgid "The destination directory for the web files"
 msgstr "Bestemmelsesmappen til webfiler"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2127
+#: ../gramps/plugins/webreport/narrativeweb.py:2134
 msgid "My Family Tree"
 msgstr "Min slægtsbog"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2127
+#: ../gramps/plugins/webreport/narrativeweb.py:2134
 msgid "Website title"
 msgstr "Websteds titel"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2128
+#: ../gramps/plugins/webreport/narrativeweb.py:2135
 msgid "The title of the website"
 msgstr "Webstedets titel"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2133
+#: ../gramps/plugins/webreport/narrativeweb.py:2140
 msgid "Select filter to restrict people that appear on the website"
 msgstr "Vælg filter til afgrænsning af personer der vises på webstedet"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2145
+#: ../gramps/plugins/webreport/narrativeweb.py:2152
 msgid "Show the relationship between the current person and the active person"
 msgstr "Vis slægtskab mellem personen og proband"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2152
+#: ../gramps/plugins/webreport/narrativeweb.py:2159
 msgid ""
 "For each person page, show the relationship between this person and the "
 "active person."
 msgstr "Vis slægtskab mellem personen og proband på alle personsider."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2176
+#: ../gramps/plugins/webreport/narrativeweb.py:2183
 #: ../gramps/plugins/webreport/webcal.py:1861
 msgid "File extension"
 msgstr "Filendelse"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2179
+#: ../gramps/plugins/webreport/narrativeweb.py:2186
 #: ../gramps/plugins/webreport/webcal.py:1864
 msgid "The extension to be used for the web files"
 msgstr "Filendelse der bruges til webfiler"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2183
+#: ../gramps/plugins/webreport/narrativeweb.py:2190
 #: ../gramps/plugins/webreport/webcal.py:1867
 msgid "Copyright"
 msgstr "Ophavsret"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2186
+#: ../gramps/plugins/webreport/narrativeweb.py:2193
 #: ../gramps/plugins/webreport/webcal.py:1870
 msgid "The copyright to be used for the web files"
 msgstr "Ophavsret der bruges til webfiler"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2189
+#: ../gramps/plugins/webreport/narrativeweb.py:2196
 #: ../gramps/plugins/webreport/webcal.py:1880
 msgid "StyleSheet"
 msgstr "Stilark"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2195
+#: ../gramps/plugins/webreport/narrativeweb.py:2202
 msgid "The default stylesheet to be used for the pages"
 msgstr "Stilarket der skal anvendes til websiderne"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2200
+#: ../gramps/plugins/webreport/narrativeweb.py:2207
 msgid "Horizontal -- Default"
 msgstr "Vandret - Forvalgt"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2201
+#: ../gramps/plugins/webreport/narrativeweb.py:2208
 msgid "Vertical   -- Left Side"
 msgstr "Lodret     -- Venstre Side"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2202
+#: ../gramps/plugins/webreport/narrativeweb.py:2209
 msgid "Fade       -- WebKit Browsers Only"
 msgstr "Falme      -- Kun WebKit Browsere"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2203
-#: ../gramps/plugins/webreport/narrativeweb.py:2219
+#: ../gramps/plugins/webreport/narrativeweb.py:2210
+#: ../gramps/plugins/webreport/narrativeweb.py:2226
 msgid "Drop-Down  -- WebKit Browsers Only"
 msgstr "Drop-Down  -- Kun WebKit Browsere"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2206
+#: ../gramps/plugins/webreport/narrativeweb.py:2213
 msgid "Navigation Menu Layout"
 msgstr "Layout til navigeringsmenu"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2211
+#: ../gramps/plugins/webreport/narrativeweb.py:2218
 msgid "Choose which layout for the Navigation Menus."
 msgstr "Vælg layout til navigeringsmenuerne."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2218
+#: ../gramps/plugins/webreport/narrativeweb.py:2225
 msgid "Normal Outline Style"
 msgstr "Normal Skitse Skabelon"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2222
+#: ../gramps/plugins/webreport/narrativeweb.py:2229
 msgid "Citation References Layout"
 msgstr "Kildehenvisnings Opsætning"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2228
+#: ../gramps/plugins/webreport/narrativeweb.py:2235
 msgid ""
 "Specify the default layout for the Citation References section on the source "
 "page"
 msgstr "Angiv stadardlayoutet for kildehenvisnings afsnittet på kildesiden"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2234
+#: ../gramps/plugins/webreport/narrativeweb.py:2241
 msgid "Include ancestor's tree"
 msgstr "Medtag anetavle"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2236
+#: ../gramps/plugins/webreport/narrativeweb.py:2243
 msgid "Whether to include an ancestor graph on each individual page"
 msgstr "Vælg om anetavlen skal medtages på hver enkelt side"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2241
+#: ../gramps/plugins/webreport/narrativeweb.py:2248
 msgid "Add previous/next"
 msgstr "Læg forrige/næste til"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2242
+#: ../gramps/plugins/webreport/narrativeweb.py:2249
 msgid "Add previous/next to the navigation bar."
 msgstr "Læg forrige/næste til i navigeringslinjen."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2245
+#: ../gramps/plugins/webreport/narrativeweb.py:2252
 msgid "This is a secure site (HTTPS)"
 msgstr "Dette er en sikker webside (HTTPS)"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2246
+#: ../gramps/plugins/webreport/narrativeweb.py:2253
 msgid "Whether to use http:// or https://"
 msgstr "Om der skal benyttes http:// eller https://"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2249
+#: ../gramps/plugins/webreport/narrativeweb.py:2256
 msgid "Toggle sections"
 msgstr "Skift sektioner"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2250
+#: ../gramps/plugins/webreport/narrativeweb.py:2257
 msgid "Check it if you want to open/close a section"
 msgstr "Kontrollér om du vil åbne/lukke en sektion"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2253
+#: ../gramps/plugins/webreport/narrativeweb.py:2260
 msgid "Max. rows in an index"
 msgstr "Højeste antal rækker i et indeks"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2255
+#: ../gramps/plugins/webreport/narrativeweb.py:2262
 msgid "The maximum number of rows to include in an index page"
 msgstr "Største antal rækker der skal medtages på en indeksside"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2259
+#: ../gramps/plugins/webreport/narrativeweb.py:2266
 msgid "Allow internet indexation."
 msgstr "Tillad internet indeksering."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2262
+#: ../gramps/plugins/webreport/narrativeweb.py:2269
 msgid "Allow search engines (Google, Bing, etc.) to index your website."
 msgstr "Tillad søgemaskiner (Google, Bing, o.s.v) at indeksere din hjemmeside."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2272
+#: ../gramps/plugins/webreport/narrativeweb.py:2279
 msgid "Extra Pages"
 msgstr "Ekstra Sider"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2275
+#: ../gramps/plugins/webreport/narrativeweb.py:2282
 msgid "Extra page name"
 msgstr "Ekstra sidenavn"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2277
+#: ../gramps/plugins/webreport/narrativeweb.py:2284
 msgid "Your extra page name like it is shown in the menubar"
 msgstr "Din ekstra side, som den er vist i menulinjen"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2282
+#: ../gramps/plugins/webreport/narrativeweb.py:2289
 msgid "Your extra page path"
 msgstr "Sti til din ekstra side"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2283
+#: ../gramps/plugins/webreport/narrativeweb.py:2290
 msgid "Your extra page path without extension"
 msgstr "Din ekstra side uden fil-endelse"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2298
+#: ../gramps/plugins/webreport/narrativeweb.py:2305
 msgid "Do we use multiple translations?"
 msgstr "Benytter vi flere oversættelser?"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2301
+#: ../gramps/plugins/webreport/narrativeweb.py:2308
 msgid ""
 "Whether to display the narrative web in multiple languages.\n"
 "See the translation tab to add new languages to the default one defined in "
@@ -41929,46 +41943,46 @@ msgstr ""
 "Se oversætningsfanebladet for at tilføje nye sprog til standardsproget, som "
 "defineres i næste felt."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2315
+#: ../gramps/plugins/webreport/narrativeweb.py:2322
 msgid "Sort all children in birth order"
 msgstr "Sortér alle børn i fødselsorden"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2317
+#: ../gramps/plugins/webreport/narrativeweb.py:2324
 msgid "Whether to display children in birth order or in entry order."
 msgstr ""
 "Vælg om børn skal vises i fødselsrækkefølge eller i indtastningsækkefølge."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2322
+#: ../gramps/plugins/webreport/narrativeweb.py:2329
 msgid "Do we display coordinates in the places list?"
 msgstr "Skal vi vise koordinaterne i listen over steder?"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2325
+#: ../gramps/plugins/webreport/narrativeweb.py:2332
 msgid "Whether to display latitude/longitude in the places list."
 msgstr "Hvorvidt vi skal vise længde/breddegrad i listen over steder."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2330
+#: ../gramps/plugins/webreport/narrativeweb.py:2337
 msgid "Sort places references either by date or by name"
 msgstr "Sorter henvisninger til steder efter dato eller efter navn"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2334
+#: ../gramps/plugins/webreport/narrativeweb.py:2341
 msgid "Sort the places references by date or by name. Not set means by date."
 msgstr ""
 "Sorter henvisninger til steder efter dato eller efter navn. Standard er "
 "efter dato."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2340
+#: ../gramps/plugins/webreport/narrativeweb.py:2347
 msgid "Graph generations"
 msgstr "Generationer i tavle"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2342
+#: ../gramps/plugins/webreport/narrativeweb.py:2349
 msgid "The number of generations to include in the ancestor graph"
 msgstr "Antal generationer der skal medtages i anetavlen"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2348
+#: ../gramps/plugins/webreport/narrativeweb.py:2355
 msgid "Include narrative notes just after name, gender"
 msgstr "Medtag fortællende noter lige efter navn og køn"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2352
+#: ../gramps/plugins/webreport/narrativeweb.py:2359
 msgid ""
 "Include narrative notes just after name, gender and age at death (default) "
 "or include them just before attributes."
@@ -41976,47 +41990,47 @@ msgstr ""
 "Medtage fortællende noter lige efter navn, køn og dødsdato (standard) eller "
 "medtag dem lige inden attributter."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2365
+#: ../gramps/plugins/webreport/narrativeweb.py:2372
 msgid "Page Generation"
 msgstr "Sidegenerering"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2368
+#: ../gramps/plugins/webreport/narrativeweb.py:2375
 msgid "Home page note"
 msgstr "Note til hjemmeside"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2369
+#: ../gramps/plugins/webreport/narrativeweb.py:2376
 msgid "A note to be used on the home page"
 msgstr "En note der bruges på hjemmesiden"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2372
+#: ../gramps/plugins/webreport/narrativeweb.py:2379
 msgid "Home page image"
 msgstr "Billede til hjemmeside"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2373
+#: ../gramps/plugins/webreport/narrativeweb.py:2380
 msgid "An image to be used on the home page"
 msgstr "Et billede der skal bruges på hjemmesiden"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2376
+#: ../gramps/plugins/webreport/narrativeweb.py:2383
 msgid "Introduction note"
 msgstr "Introduktion"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2377
+#: ../gramps/plugins/webreport/narrativeweb.py:2384
 msgid "A note to be used as the introduction"
 msgstr "En note der skal bruges som introduktion"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2380
+#: ../gramps/plugins/webreport/narrativeweb.py:2387
 msgid "Introduction image"
 msgstr "Introduktionsbillede"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2381
+#: ../gramps/plugins/webreport/narrativeweb.py:2388
 msgid "An image to be used as the introduction"
 msgstr "Et billede der skal bruges som introduktion"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2384
+#: ../gramps/plugins/webreport/narrativeweb.py:2391
 msgid "Publisher contact note"
 msgstr "Udgivers kontaktnote"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2387
+#: ../gramps/plugins/webreport/narrativeweb.py:2394
 msgid ""
 "A note to be used as the publisher contact.\n"
 "If no publisher information is given,\n"
@@ -42026,11 +42040,11 @@ msgstr ""
 "Hvis ingen udgiverinformation er angivet.\n"
 "vil der ikke blive oprettet en kontaktside"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2394
+#: ../gramps/plugins/webreport/narrativeweb.py:2401
 msgid "Publisher contact image"
 msgstr "Udgivers kontaktbillede"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2397
+#: ../gramps/plugins/webreport/narrativeweb.py:2404
 msgid ""
 "An image to be used as the publisher contact.\n"
 "If no publisher information is given,\n"
@@ -42040,27 +42054,27 @@ msgstr ""
 "Hvis ingen udgiverinformation er angivet.\n"
 "vil der ikke blive oprettet en kontaktside"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2404
+#: ../gramps/plugins/webreport/narrativeweb.py:2411
 msgid "HTML user header"
 msgstr "Brugertilpasset HTML-sidehoved"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2406
+#: ../gramps/plugins/webreport/narrativeweb.py:2413
 msgid "A note to be used as the page header or a PHP code to insert."
 msgstr "En note der bruges til sidehovedet eller som PHP kode."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2410
+#: ../gramps/plugins/webreport/narrativeweb.py:2417
 msgid "HTML user footer"
 msgstr "Brugertilpasset HTML-sidefod"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2411
+#: ../gramps/plugins/webreport/narrativeweb.py:2418
 msgid "A note to be used as the page footer"
 msgstr "En note der bruges til sidefoden"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2416
+#: ../gramps/plugins/webreport/narrativeweb.py:2423
 msgid "PHP user session"
 msgstr "PHP brugersession"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2419
+#: ../gramps/plugins/webreport/narrativeweb.py:2426
 msgid ""
 "A note to use for starting the php session.\n"
 "This option will be available only if the .php file extension is selected."
@@ -42068,39 +42082,39 @@ msgstr ""
 "En note der skal benyttes for at starte php sessionen.\n"
 "Denne mulighed vil kun være tilgængelig hvis .php extension er valgt."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2432
+#: ../gramps/plugins/webreport/narrativeweb.py:2439
 msgid "Images Generation"
 msgstr "Billeddannelse"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2435
+#: ../gramps/plugins/webreport/narrativeweb.py:2442
 msgid "Include images and media objects"
 msgstr "Medtag billeder og medieobjekter"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2436
+#: ../gramps/plugins/webreport/narrativeweb.py:2443
 msgid "Whether to include a gallery of media objects"
 msgstr "Vælg om et galleri af medieobjekter skal medtages"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2440
+#: ../gramps/plugins/webreport/narrativeweb.py:2447
 msgid "Create the images index"
 msgstr "Dan billedindekset"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2442
+#: ../gramps/plugins/webreport/narrativeweb.py:2449
 msgid "This option allows you to create the images index"
 msgstr "Dette valg giverdig mulighed for at danne billedindekset"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2448
+#: ../gramps/plugins/webreport/narrativeweb.py:2455
 msgid "Include unused images and media objects"
 msgstr "Medtag ubrugte billeder og medieobjekter"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2451
+#: ../gramps/plugins/webreport/narrativeweb.py:2458
 msgid "Whether to include unused or unreferenced media objects"
 msgstr "Hvorvidt ubrugte medieobjekter skal medtages"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2456
+#: ../gramps/plugins/webreport/narrativeweb.py:2463
 msgid "Create and only use thumbnail- sized images"
 msgstr "Dan og anvend kun billeder i miniature-størrelse"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2460
+#: ../gramps/plugins/webreport/narrativeweb.py:2467
 msgid ""
 "This option allows you to create only thumbnail images instead of the full-"
 "sized images on the Media Page. This will allow you to have a much smaller "
@@ -42111,20 +42125,20 @@ msgstr ""
 "Dette vil give dig en langt mindre størrelse af de data som skal lægges op "
 "på din web-side."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2470
+#: ../gramps/plugins/webreport/narrativeweb.py:2477
 msgid "Create the thumbnail index"
 msgstr "Dan indeks for miniaturebilleder"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2473
+#: ../gramps/plugins/webreport/narrativeweb.py:2480
 msgid "This option allows you to create the thumbnail index"
 msgstr ""
 "Dette valg giver dig mulighed for at danne indekset for miniaturebilleder"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2479
+#: ../gramps/plugins/webreport/narrativeweb.py:2486
 msgid "Max width of initial image"
 msgstr "Største bredde på startbillede"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2483
+#: ../gramps/plugins/webreport/narrativeweb.py:2490
 msgid ""
 "This allows you to set the maximum width of the image shown on the media "
 "page."
@@ -42132,180 +42146,180 @@ msgstr ""
 "Har kan du sætte den størst tilladte bredde på billedet der vises på siden "
 "med medier."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2500
+#: ../gramps/plugins/webreport/narrativeweb.py:2507
 msgid "Include download page"
 msgstr "Medtag download-side"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2501
+#: ../gramps/plugins/webreport/narrativeweb.py:2508
 msgid "Whether to include a database download option"
 msgstr "Vælg om en mulighed for download af database skal medtages"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2506
+#: ../gramps/plugins/webreport/narrativeweb.py:2513
 msgid "How many downloads"
 msgstr "Hvor mange filhentninger"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2509
+#: ../gramps/plugins/webreport/narrativeweb.py:2516
 msgid "The number of download files to include in the download page"
 msgstr "Antal hentede filer, der skal inkluderes på filhentningssiden"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2519
+#: ../gramps/plugins/webreport/narrativeweb.py:2526
 #, python-format
 msgid "Download Filename #%c"
 msgstr "Download-filnavn #%c"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2521
+#: ../gramps/plugins/webreport/narrativeweb.py:2528
 msgid "File to be used for downloading of database"
 msgstr "Filen som databasen skal downloades til"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2526
+#: ../gramps/plugins/webreport/narrativeweb.py:2533
 msgid "Description for download"
 msgstr "Beskrivelse af download"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2526
+#: ../gramps/plugins/webreport/narrativeweb.py:2533
 #, python-format
 msgid "Family Tree #%c"
 msgstr "Slægtsbog #%c"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2528
+#: ../gramps/plugins/webreport/narrativeweb.py:2535
 msgid "Give a description for this file."
 msgstr "Anfør en beskrivelse af denne fil."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2540
+#: ../gramps/plugins/webreport/narrativeweb.py:2547
 #: ../gramps/plugins/webreport/webcal.py:2045
 msgid "Advanced Options"
 msgstr "Avancerede indstillinger"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2544
+#: ../gramps/plugins/webreport/narrativeweb.py:2551
 #: ../gramps/plugins/webreport/webcal.py:2048
 msgid "Character set encoding"
 msgstr "Tegnsætkodning"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2548
+#: ../gramps/plugins/webreport/narrativeweb.py:2555
 #: ../gramps/plugins/webreport/webcal.py:2052
 msgid "The encoding to be used for the web files"
 msgstr "Tegnsætkodningen der bruges til webfiler"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2552
+#: ../gramps/plugins/webreport/narrativeweb.py:2559
 msgid "Include link to active person on every page"
 msgstr "Medtag link til proband på hver side"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2555
+#: ../gramps/plugins/webreport/narrativeweb.py:2562
 msgid "Include a link to the active person (if they have a webpage)"
 msgstr "Medtag et link til den aktive person (hvis de har en hjemmeside)"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2560
+#: ../gramps/plugins/webreport/narrativeweb.py:2567
 msgid "Include a column for birth dates on the index pages"
 msgstr "Medtag en kolonne til fødselsdatoer på indeks-siderne"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2562
+#: ../gramps/plugins/webreport/narrativeweb.py:2569
 msgid "Whether to include a birth column"
 msgstr "Vælg om der skal medtages en kolonne til fødselsdatoer"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2566
+#: ../gramps/plugins/webreport/narrativeweb.py:2573
 msgid "Include a column for death dates on the index pages"
 msgstr "Medtag en kolonne til dødsdatoer på indeks-siderne"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2568
+#: ../gramps/plugins/webreport/narrativeweb.py:2575
 msgid "Whether to include a death column"
 msgstr "Vælg om der skal medtages en kolonne til dødsdatoer"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2572
+#: ../gramps/plugins/webreport/narrativeweb.py:2579
 msgid "Include a column for partners on the index pages"
 msgstr "Medtag en kolonne til samlevere på indeks-siderne"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2574
+#: ../gramps/plugins/webreport/narrativeweb.py:2581
 msgid "Whether to include a partners column"
 msgstr "Vælg om der skal medtages en kolonne til samlever"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2578
+#: ../gramps/plugins/webreport/narrativeweb.py:2585
 msgid "Include a column for parents on the index pages"
 msgstr "Medtag en kolonne til forældre på indeks-siderne"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2580
+#: ../gramps/plugins/webreport/narrativeweb.py:2587
 msgid "Whether to include a parents column"
 msgstr "Vælg om der skal medtages en kolonne til forældre"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2584
+#: ../gramps/plugins/webreport/narrativeweb.py:2591
 msgid "Include half and/or step-siblings on the individual pages"
 msgstr "Medtag halv- og/eller stedsøskende på de individuelle sider"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2588
+#: ../gramps/plugins/webreport/narrativeweb.py:2595
 msgid ""
 "Whether to include half and/or step-siblings with the parents and siblings"
 msgstr ""
 "Hvorvidt halv- og/eller stedsøskende skal medtages sammen med forældre og "
 "søskende"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2603
+#: ../gramps/plugins/webreport/narrativeweb.py:2610
 msgid "Include family pages"
 msgstr "Medtag familiesider"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2604
+#: ../gramps/plugins/webreport/narrativeweb.py:2611
 msgid "Whether or not to include family pages."
 msgstr "Hvorvidt familiesider skal medtages."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2607
+#: ../gramps/plugins/webreport/narrativeweb.py:2614
 msgid "Include event pages"
 msgstr "Medtag en side med begivenheder"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2608
+#: ../gramps/plugins/webreport/narrativeweb.py:2615
 msgid "Add a complete events list and relevant pages or not"
 msgstr ""
 "Vælg om en liste over begivenheder med deres relevante sider skal medtages"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2611
+#: ../gramps/plugins/webreport/narrativeweb.py:2618
 msgid "Include other roles"
 msgstr "Medtag andres roller"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2612
+#: ../gramps/plugins/webreport/narrativeweb.py:2619
 msgid "Include persons with other roles to an event"
 msgstr "Medtag personer med andre roller til en begivenhed"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2615
+#: ../gramps/plugins/webreport/narrativeweb.py:2622
 msgid "Include place pages"
 msgstr "Medtag stedsider"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2616
+#: ../gramps/plugins/webreport/narrativeweb.py:2623
 msgid "Whether or not to include the place pages."
 msgstr "Hvorvidt stedsider skal medtages eller ej."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2619
+#: ../gramps/plugins/webreport/narrativeweb.py:2626
 msgid "Include unused place pages"
 msgstr "Medtag ubrugte stedsider"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2620
+#: ../gramps/plugins/webreport/narrativeweb.py:2627
 msgid "Whether or not to include the unused place pages."
 msgstr "Hvorvidt ubrugte stedsider skal medtages."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2623
+#: ../gramps/plugins/webreport/narrativeweb.py:2630
 msgid "Include source pages"
 msgstr "Medtag kildesider"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2624
+#: ../gramps/plugins/webreport/narrativeweb.py:2631
 msgid "Whether or not to include the source pages."
 msgstr "Hvorvidt kildesider skal medtages eller ej."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2627
+#: ../gramps/plugins/webreport/narrativeweb.py:2634
 msgid "Include repository pages"
 msgstr "Medtag arkivsider"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2628
+#: ../gramps/plugins/webreport/narrativeweb.py:2635
 msgid "Whether or not to include the repository pages."
 msgstr "Hvorvidt arkivsiderne skal medtages eller ej."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2631
+#: ../gramps/plugins/webreport/narrativeweb.py:2638
 msgid "Include GENDEX file (/gendex.txt)"
 msgstr "Medtag en GENDEX-fil (/gendex.txt)"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2632
+#: ../gramps/plugins/webreport/narrativeweb.py:2639
 msgid "Whether to include a GENDEX file or not"
 msgstr "Vælg om der skal medtages en GENDEX-fil eller ej"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2635
+#: ../gramps/plugins/webreport/narrativeweb.py:2642
 msgid "Include address book pages"
 msgstr "Medtag sider til adressekartotek"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2638
+#: ../gramps/plugins/webreport/narrativeweb.py:2645
 msgid ""
 "Whether or not to add Address Book pages,which can include e-mail and "
 "website addresses and personal address/ residence events."
@@ -42314,40 +42328,40 @@ msgstr ""
 "webadresser, personlige adresser og begivenheder knyttet til bopæl, skal "
 "tilføjes."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2646
+#: ../gramps/plugins/webreport/narrativeweb.py:2653
 msgid "Include the statistics page"
 msgstr "Medtagstatistik side"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2647
+#: ../gramps/plugins/webreport/narrativeweb.py:2654
 msgid "Whether or not to add statistics page"
 msgstr "Hvorvidt statistik sider skal medtages"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2656
+#: ../gramps/plugins/webreport/narrativeweb.py:2663
 msgid "Place Map Options"
 msgstr "Indstillinger for kort over steder"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2661
+#: ../gramps/plugins/webreport/narrativeweb.py:2668
 msgid "Stamen Map"
 msgstr "Stamen Map"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2662
+#: ../gramps/plugins/webreport/narrativeweb.py:2669
 msgid "Google"
 msgstr "Google"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2664
+#: ../gramps/plugins/webreport/narrativeweb.py:2671
 msgid "Map Service"
 msgstr "Korttjeneste"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2668
+#: ../gramps/plugins/webreport/narrativeweb.py:2675
 msgid "Choose your choice of map service for creating the Place Map Pages."
 msgstr ""
 "Vælg den korttjeneste som du vil bruge til at danne kortsiderne over steder."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2674
+#: ../gramps/plugins/webreport/narrativeweb.py:2681
 msgid "Include Place map on Place Pages"
 msgstr "Medtag kort over steder på sider over steder"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2678
+#: ../gramps/plugins/webreport/narrativeweb.py:2685
 msgid ""
 "Whether to include a place map on the Place Pages, where Latitude/ Longitude "
 "are available."
@@ -42355,11 +42369,11 @@ msgstr ""
 "Vælg om et kort over steder skal medtages på siderne over steder, hvor "
 "bredde- og længdegrader er tilgængelige."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2686
+#: ../gramps/plugins/webreport/narrativeweb.py:2693
 msgid "Include Family Map Pages with all places shown on the map"
 msgstr "Medtag kort der viser alle steder for familiemedlemmers begivenheder"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2690
+#: ../gramps/plugins/webreport/narrativeweb.py:2697
 msgid ""
 "Whether or not to add an individual page map showing all the places on this "
 "page. This will allow you to see how your family traveled around the country."
@@ -42367,34 +42381,34 @@ msgstr ""
 "Vælg om der skal tilføjes en individuelt kort der viser alle stederne på "
 "denne side. Dette vil lade dig se hvordan din familie rejste rundt i landet."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2700
+#: ../gramps/plugins/webreport/narrativeweb.py:2707
 msgid "Family Links"
 msgstr "Familiehenvisninger"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2701
+#: ../gramps/plugins/webreport/narrativeweb.py:2708
 msgid "Drop"
 msgstr "Drop"
 
 # mærke?
-#: ../gramps/plugins/webreport/narrativeweb.py:2702
+#: ../gramps/plugins/webreport/narrativeweb.py:2709
 msgid "Markers"
 msgstr "Markører"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2705
+#: ../gramps/plugins/webreport/narrativeweb.py:2712
 msgid "Google/ FamilyMap Option"
 msgstr "Google Maps-kort over familiebegivenheder"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2711
+#: ../gramps/plugins/webreport/narrativeweb.py:2718
 msgid ""
 "Select which option that you would like to have for the Google Maps family-"
 "map pages..."
 msgstr "Vælg indstillingen for Google Maps-kortet over familierkort ..."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2717
+#: ../gramps/plugins/webreport/narrativeweb.py:2724
 msgid "Google maps API key"
 msgstr "Google Maps API nøgle"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2720
+#: ../gramps/plugins/webreport/narrativeweb.py:2727
 msgid ""
 "The API key used for the Google maps.\n"
 "This key is mandatory and must be valid"
@@ -42402,12 +42416,12 @@ msgstr ""
 "API nøglen, der bruges til Google maps\n"
 "Denne nøgle er obligatorisk og skal være gyldig"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2732
-#: ../gramps/plugins/webreport/narrativeweb.py:2772
+#: ../gramps/plugins/webreport/narrativeweb.py:2739
+#: ../gramps/plugins/webreport/narrativeweb.py:2779
 msgid "How to get the API key"
 msgstr "Hvordan man skaffer API nøglen"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2735
+#: ../gramps/plugins/webreport/narrativeweb.py:2742
 msgid ""
 "Copy and paste this value in your browser.\n"
 "The Google maps service must be selected."
@@ -42415,33 +42429,33 @@ msgstr ""
 "Kopier og indsæt denne værdi i din browser.\n"
 "Google maps servicen skal vælges."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2743
+#: ../gramps/plugins/webreport/narrativeweb.py:2750
 msgid "Toner"
 msgstr "Toner"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2744
+#: ../gramps/plugins/webreport/narrativeweb.py:2751
 msgid "Terrain"
 msgstr "Terræn"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2745
+#: ../gramps/plugins/webreport/narrativeweb.py:2752
 msgid "WaterColor"
 msgstr "Vandfarve"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2747
+#: ../gramps/plugins/webreport/narrativeweb.py:2754
 msgid "Stamen Option"
 msgstr "Indstillinger for Stamen"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2752
+#: ../gramps/plugins/webreport/narrativeweb.py:2759
 msgid ""
 "Select which option that you would like to have for the Stamen map map-"
 "pages..."
 msgstr "Vælg indstillingen du vil benytte på Stamen-map siderne..."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2757
+#: ../gramps/plugins/webreport/narrativeweb.py:2764
 msgid "Stamen maps API key"
 msgstr "Stamen Maps API nøgle"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2760
+#: ../gramps/plugins/webreport/narrativeweb.py:2767
 msgid ""
 "The API key used for the Stamen maps.\n"
 "This key is mandatory and must be valid"
@@ -42449,7 +42463,7 @@ msgstr ""
 "API nøglen, der bruges til Stamen maps.\n"
 "Denne nøgle er obligatorisk og skal være gyldig"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2775
+#: ../gramps/plugins/webreport/narrativeweb.py:2782
 msgid ""
 "Copy and paste this value in your browser.\n"
 "The Stamen maps service must be selected."
@@ -42457,21 +42471,21 @@ msgstr ""
 "Kopier og indsæt denne værdi i din browser.\n"
 "Stamen maps servicen skal værevalgt."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2792
+#: ../gramps/plugins/webreport/narrativeweb.py:2799
 #, python-format
 msgctxt "val"
 msgid "in %(inipth)s (%(val)s)"
 msgstr "i %(inipth)s (%(val)s)"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2793
+#: ../gramps/plugins/webreport/narrativeweb.py:2800
 msgid "latest"
 msgstr "senest"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2795
+#: ../gramps/plugins/webreport/narrativeweb.py:2802
 msgid "openlayers version to use"
 msgstr "opnelayers version der skal bruges"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2800
+#: ../gramps/plugins/webreport/narrativeweb.py:2807
 #, python-brace-format
 msgid ""
 "You should use this option only if you can't see the maps in your website "
@@ -42486,147 +42500,147 @@ msgstr ""
 "openlayers_version.\n"
 "se OLDER_VERSIONS på {openlayers_url}"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2817
+#: ../gramps/plugins/webreport/narrativeweb.py:2824
 msgid "Other inclusion (CMS, web calendar, PHP)"
 msgstr "Andre der medtages (CMS, Webkalender, PHP)"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2821
+#: ../gramps/plugins/webreport/narrativeweb.py:2828
 msgid "Do we include these pages in a CMS web?"
 msgstr "Skal disse sider medtages i en CMS hjemmeside?"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2828
+#: ../gramps/plugins/webreport/narrativeweb.py:2835
 msgid "URI"
 msgstr "URI"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2830
+#: ../gramps/plugins/webreport/narrativeweb.py:2837
 msgid "Where do you place your website? default = /NAVWEB"
 msgstr "Hvor vil du gemme din hjemmeside ? standard = /NAVWEB"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2838
+#: ../gramps/plugins/webreport/narrativeweb.py:2845
 msgid "Include the news and updates page"
 msgstr "Medtag nyheds- og opdateringssiden"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2839
+#: ../gramps/plugins/webreport/narrativeweb.py:2846
 msgid "Whether to include a page with the last updates"
 msgstr "Hvorvidt siden med de seneste opdateringer skal medtages"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2843
+#: ../gramps/plugins/webreport/narrativeweb.py:2850
 msgid "Max days for updates"
 msgstr "Største antal dage til opdateringer"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2845
+#: ../gramps/plugins/webreport/narrativeweb.py:2852
 msgid "You want to see the last updates on how many days?"
 msgstr "For hvor mange dage vil du se de seneste opdateringer?"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2850
+#: ../gramps/plugins/webreport/narrativeweb.py:2857
 msgid "Max number of updates per object to show"
 msgstr "Det største antal opdateringer per objekt, der skal vises"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2852
+#: ../gramps/plugins/webreport/narrativeweb.py:2859
 msgid "How many updates do you want to see max"
 msgstr "Hvor mange opdateringer vil du højst se"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2864
+#: ../gramps/plugins/webreport/narrativeweb.py:2871
 msgid "Translations"
 msgstr "Oversættelser"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2867
+#: ../gramps/plugins/webreport/narrativeweb.py:2874
 msgid "Second language"
 msgstr "Andet sprog"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2872
+#: ../gramps/plugins/webreport/narrativeweb.py:2879
 msgid "Site name for your second language"
 msgstr "Hjemmesidenavn for dit andet sprog"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2872
-#: ../gramps/plugins/webreport/narrativeweb.py:2881
-#: ../gramps/plugins/webreport/narrativeweb.py:2890
-#: ../gramps/plugins/webreport/narrativeweb.py:2899
-#: ../gramps/plugins/webreport/narrativeweb.py:2908
+#: ../gramps/plugins/webreport/narrativeweb.py:2879
+#: ../gramps/plugins/webreport/narrativeweb.py:2888
+#: ../gramps/plugins/webreport/narrativeweb.py:2897
+#: ../gramps/plugins/webreport/narrativeweb.py:2906
+#: ../gramps/plugins/webreport/narrativeweb.py:2915
 msgid "This site title"
 msgstr "Denne hjemmesides titel"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2874
-#: ../gramps/plugins/webreport/narrativeweb.py:2883
-#: ../gramps/plugins/webreport/narrativeweb.py:2892
-#: ../gramps/plugins/webreport/narrativeweb.py:2901
-#: ../gramps/plugins/webreport/narrativeweb.py:2910
+#: ../gramps/plugins/webreport/narrativeweb.py:2881
+#: ../gramps/plugins/webreport/narrativeweb.py:2890
+#: ../gramps/plugins/webreport/narrativeweb.py:2899
+#: ../gramps/plugins/webreport/narrativeweb.py:2908
+#: ../gramps/plugins/webreport/narrativeweb.py:2917
 msgid "Enter a title in the respective language"
 msgstr "Indtast en titel på rette sprog"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2876
+#: ../gramps/plugins/webreport/narrativeweb.py:2883
 msgid "Third language"
 msgstr "Tredje sprog"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2881
+#: ../gramps/plugins/webreport/narrativeweb.py:2888
 msgid "Site name for your third language"
 msgstr "Hjemmesidenavn for dit tredje sprog"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2885
+#: ../gramps/plugins/webreport/narrativeweb.py:2892
 msgid "Fourth language"
 msgstr "Fjerde sprog"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2890
+#: ../gramps/plugins/webreport/narrativeweb.py:2897
 msgid "Site name for your fourth language"
 msgstr "Hjemmesidenavn for dit fjerde sprog"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2894
+#: ../gramps/plugins/webreport/narrativeweb.py:2901
 msgid "Fifth language"
 msgstr "Femte sprog"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2899
+#: ../gramps/plugins/webreport/narrativeweb.py:2906
 msgid "Site name for your fifth language"
 msgstr "Hjemmesidenavn for dit femte sprog"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2903
+#: ../gramps/plugins/webreport/narrativeweb.py:2910
 msgid "Sixth language"
 msgstr "Sjette sprog"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:2908
+#: ../gramps/plugins/webreport/narrativeweb.py:2915
 msgid "Site name for your sixth language"
 msgstr "Hjemmesidenavn for dit sjette sprog"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:3141
+#: ../gramps/plugins/webreport/narrativeweb.py:3148
 msgid "Calendar Options"
 msgstr "Kalenderindstillinger"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:3147
+#: ../gramps/plugins/webreport/narrativeweb.py:3154
 msgid "Do we include the web calendar ?"
 msgstr "Skal web-kalenderen medtages ?"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:3149
+#: ../gramps/plugins/webreport/narrativeweb.py:3156
 #, python-format
 msgid "Whether to include a calendar for year %s"
 msgstr "Hvorvidt der skal medtages en kalender for %s"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:3176
+#: ../gramps/plugins/webreport/narrativeweb.py:3183
 #: ../gramps/plugins/webreport/webcal.py:2056
 msgid "Create one day event pages for Year At A Glance calendar"
 msgstr ""
 "Opret sider der viser begivenheder på enkelte dage i en \"året i "
 "oversigtsform-kalender\""
 
-#: ../gramps/plugins/webreport/narrativeweb.py:3178
+#: ../gramps/plugins/webreport/narrativeweb.py:3185
 #: ../gramps/plugins/webreport/webcal.py:2058
 msgid "Whether to create one day pages or not"
 msgstr "Vælg om der skal dannes kalendersider for enkelte dage"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:3182
+#: ../gramps/plugins/webreport/narrativeweb.py:3189
 #: ../gramps/plugins/webreport/webcal.py:2062
 msgid "Include birthdays in the calendar"
 msgstr "Medtag fødseldage i kalenderen"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:3186
+#: ../gramps/plugins/webreport/narrativeweb.py:3193
 #: ../gramps/plugins/webreport/webcal.py:2066
 msgid "Include anniversaries in the calendar"
 msgstr "Medtag jubilæer i kalenderen"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:3199
+#: ../gramps/plugins/webreport/narrativeweb.py:3206
 #: ../gramps/plugins/webreport/webcal.py:2081
 msgid "Show data only after year"
 msgstr "Vis kun data efter år"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:3206
+#: ../gramps/plugins/webreport/narrativeweb.py:3213
 #: ../gramps/plugins/webreport/webcal.py:2088
 msgid ""
 "Show data only after this year. Default is current year -  'maximum age "
@@ -42635,23 +42649,23 @@ msgstr ""
 "Vis kun data efter derte år. Standard er indeværende år - 'Højeste alder for "
 "at sandsynligvis være i live' som er defineret i dato indstillinger."
 
-#: ../gramps/plugins/webreport/narrativeweb.py:3223
+#: ../gramps/plugins/webreport/narrativeweb.py:3230
 msgid "HeatMap Options"
 msgstr "Farvegraf Tilvalg"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:3226
+#: ../gramps/plugins/webreport/narrativeweb.py:3233
 msgid "Include heatmap pages"
 msgstr "Medtag farvegrafsider"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:3227
+#: ../gramps/plugins/webreport/narrativeweb.py:3234
 msgid "Whether to include heatmap pages for events"
 msgstr "Vælg om farvegrafsider for begivenheder skal medtages"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:3233
+#: ../gramps/plugins/webreport/narrativeweb.py:3240
 msgid "Point size"
 msgstr "Punktstørrelse"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:3234
+#: ../gramps/plugins/webreport/narrativeweb.py:3241
 msgid ""
 "Set the size of the heatmap points.\n"
 "Default: 8"
@@ -42659,11 +42673,11 @@ msgstr ""
 "Sæt størrelsen på farvegraf-punkterne.\n"
 "Standard: 8"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:3237
+#: ../gramps/plugins/webreport/narrativeweb.py:3244
 msgid "Blur"
 msgstr "Sløring"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:3238
+#: ../gramps/plugins/webreport/narrativeweb.py:3245
 msgid ""
 "Set the blur size.\n"
 "Default: 15"
@@ -42671,7 +42685,7 @@ msgstr ""
 "Sæt den største sløringsstørrelse.\n"
 "Standard: 15"
 
-#: ../gramps/plugins/webreport/narrativeweb.py:3241
+#: ../gramps/plugins/webreport/narrativeweb.py:3248
 msgid "Zoom"
 msgstr "Zoom"
 
@@ -42894,8 +42908,11 @@ msgid "New and updated objects"
 msgstr "Nye og opdaterede objekter"
 
 #: ../gramps/plugins/webreport/updates.py:99
-#, python-format
-msgctxt "nb"
+#, fuzzy, python-format
+#| msgctxt "nb"
+#| msgid ""
+#| "This page contains the last updated objects in the database in the last "
+#| "%(days)d days and for a maximum of %(nb)d objects per object type."
 msgid ""
 "This page contains the last updated objects in the database in the last "
 "%(days)d days and for a maximum of %(nb)d objects per object type."
