@@ -22,7 +22,7 @@ msgstr ""
 "Project-Id-Version: Gramps 5.x\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-23 00:26+0000\n"
-"PO-Revision-Date: 2026-12-24 17:55+0000\n"
+"PO-Revision-Date: 2026-12-27 12:19+0000\n"
 "Last-Translator: Stephan Paternotte <stephan-"
 "p@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Dutch <https://hosted.weblate.org/projects/gramps-project/"
@@ -17780,26 +17780,33 @@ msgid "%(count)d person could not be downloaded during import or comparison."
 msgid_plural ""
 "%(count)d people could not be downloaded during import or comparison."
 msgstr[0] ""
+"%(count)d persoon kon niet worden gedownload tijdens import of vergelijking."
 msgstr[1] ""
+"%(count)d personen konden niet worden gedownload tijdens import of "
+"vergelijking."
 
 #: ../gramps/gui/fs/fs_import/importer.py:553
 msgid ""
 "Available data was imported. Some people or comparison details may be "
 "missing. Try the import again."
 msgstr ""
+"Beschikbare gegevens zijn geïmporteerd. Sommige personen of "
+"vergelijkingsdetails ontbreken mogelijk. Probeer de import nog eens."
 
 #: ../gramps/gui/fs/fs_import/importer.py:569
 #, python-format
 msgid "%(count)d requested download failed."
 msgid_plural "%(count)d requested downloads failed."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%(count)d gevraagde download mislukt."
+msgstr[1] "%(count)d gevraagde downloads mislukt."
 
 #: ../gramps/gui/fs/fs_import/importer.py:576
 msgid ""
 "Available data was imported, but some notes, sources or memories may be "
 "missing. Try the import again."
 msgstr ""
+"Beschikbare gegevens zijn geïmporteerd, maar sommige notities, bronnen of "
+"herinneringen kunnen ontbreken. Probeer de import nog eens."
 
 #: ../gramps/gui/fs/fs_import/importer.py:584
 #, python-format
@@ -17862,75 +17869,58 @@ msgstr "FamilySearch-importhulpmiddel"
 
 #: ../gramps/gui/fs/integration_panel.py:92
 msgid "Enter a valid middleware address."
-msgstr ""
+msgstr "Voer een geldig middleware-adres in."
 
 #: ../gramps/gui/fs/integration_panel.py:96
 #, python-format
 msgid "Middleware responded (HTTP %d)."
-msgstr ""
+msgstr "Middleware reageerde (HTTP %d)."
 
 #: ../gramps/gui/fs/integration_panel.py:98
-#, fuzzy
-#| msgid "FamilySearch create failed for a person. Check name and connection."
 msgid "Could not reach the middleware. Check the address and connection."
-msgstr ""
-"FamilySearch aanmaken van persoon is mislukt. Controleer naam en verbinding."
+msgstr "Kan de middleware niet bereiken. Controleer het adres en de verbinding."
 
 #: ../gramps/gui/fs/integration_panel.py:133
-#, fuzzy
-#| msgid "Enable FamilySearch integration"
 msgid "_Enable FamilySearch integration"
-msgstr "FamilySearch-integratie inschakelen"
+msgstr "FamilySearch-integratie _inschakelen"
 
 #: ../gramps/gui/fs/integration_panel.py:181
 #: ../gramps/gui/fs/integration_panel.py:275
 msgid "Show Access Key"
-msgstr ""
+msgstr "Toegangssleutel weergeven"
 
 #: ../gramps/gui/fs/integration_panel.py:193
 msgid "Beta (testing)"
-msgstr ""
+msgstr "Bèta (testen)"
 
 #: ../gramps/gui/fs/integration_panel.py:193
-#, fuzzy
-#| msgid "Introduction"
 msgid "Production"
-msgstr "Introductie"
+msgstr "Productie"
 
 #: ../gramps/gui/fs/integration_panel.py:197
-#, fuzzy
-#| msgid "Server"
 msgid "_Server:"
-msgstr "Server"
+msgstr "_Server:"
 
 #: ../gramps/gui/fs/integration_panel.py:201
 #: ../gramps/gui/fs/integration_panel.py:203
-#, fuzzy
-#| msgid "Gramps View Categories"
 msgid "Gramps Middleware Access"
-msgstr "Gramps Weergave Categorieën"
+msgstr "Gramps Middleware Access"
 
 #: ../gramps/gui/fs/integration_panel.py:211
-#, fuzzy
-#| msgid "Internet Address:"
 msgid "_Middleware Address:"
-msgstr "Internetadres:"
+msgstr "_Middleware-adres:"
 
 #: ../gramps/gui/fs/integration_panel.py:213
-#, fuzzy
-#| msgid "Integrations"
 msgid "Integration Access _Key:"
-msgstr "Integraties"
+msgstr "Integratie-toegangs_sleutel:"
 
 #: ../gramps/gui/fs/integration_panel.py:216
 msgid "Request integration access from the context menu."
-msgstr ""
+msgstr "Integratietoegang aanvragen vanuit het contextmenu."
 
 #: ../gramps/gui/fs/integration_panel.py:219
-#, fuzzy
-#| msgid "Paper Settings"
 msgid "_Developer Settings"
-msgstr "Papierinstellingen"
+msgstr "_Ontwikkelaarsinstellingen"
 
 #: ../gramps/gui/fs/integration_panel.py:223
 msgid "Foundation middleware"
@@ -17942,82 +17932,64 @@ msgstr "Direct FamilySearch"
 
 #: ../gramps/gui/fs/integration_panel.py:231
 msgid "App key"
-msgstr ""
+msgstr "App-sleutel"
 
 #: ../gramps/gui/fs/integration_panel.py:232
-#, fuzzy
-#| msgid "Search URL"
 msgid "Redirect URL"
-msgstr "Zoek-URL"
+msgstr "Omleidings-URL"
 
 #: ../gramps/gui/fs/integration_panel.py:240
 #: ../gramps/gui/fs/integration_panel.py:242
-#, fuzzy
-#| msgid "FamilySearch person"
 msgid "FamilySearch Account"
-msgstr "FamilySearch-persoon"
+msgstr "FamilySearch-account"
 
 #: ../gramps/gui/fs/integration_panel.py:251
-#, fuzzy
-#| msgid "Sync to FamilySearch"
 msgid "Sign _In to FamilySearch"
-msgstr "Synchroniseren met FamilySearch"
+msgstr "Aa_nmelden bij FamilySearch"
 
 #: ../gramps/gui/fs/integration_panel.py:254
-#, fuzzy
-#| msgid "Sign in"
 msgid "Sign _Out"
-msgstr "Aanmelden"
+msgstr "A_fmelden"
 
 #: ../gramps/gui/fs/integration_panel.py:275
 msgid "Hide Access Key"
-msgstr ""
+msgstr "Toegangssleutel verbergen"
 
 #: ../gramps/gui/fs/integration_panel.py:319
-#, fuzzy
-#| msgid "Integrations"
 msgid "_Request Integration Access"
-msgstr "Integraties"
+msgstr "Integratieverzoek aan_vragen"
 
 #: ../gramps/gui/fs/integration_panel.py:339
-#, fuzzy
-#| msgid "Sign in"
 msgid "Signing in…"
-msgstr "Aanmelden"
+msgstr "Aanmelden…"
 
 #: ../gramps/gui/fs/integration_panel.py:386
-#, fuzzy
-#| msgid "Web Connection"
 msgid "_Test Connection"
-msgstr "Webverbinding"
+msgstr "Verbinding _testen"
 
 #: ../gramps/gui/fs/integration_panel.py:401
 msgid "Testing the middleware connection…"
-msgstr ""
+msgstr "Middleware-verbinding testen…"
 
 #: ../gramps/gui/fs/integration_panel.py:430
 msgid "Beta requires a separate FamilySearch beta account."
-msgstr ""
+msgstr "Bèta vereist een apart FamilySearch-bèta-account."
 
 #: ../gramps/gui/fs/integration_panel.py:432
 msgid "Production requires your regular FamilySearch account."
-msgstr ""
+msgstr "Voor de productie is uw reguliere FamilySearch-account vereist."
 
 #: ../gramps/gui/fs/integration_panel.py:457
-#, fuzzy
-#| msgid "Heatmap for %s within the selected filter"
 msgid "Sign out before using the selected server."
-msgstr "Heatmap voor %s binnen het geselecteerde filter"
+msgstr "Afmelden voordat u de geselecteerde server gebruikt."
 
 #: ../gramps/gui/fs/integration_panel.py:460
-#, fuzzy
-#| msgid "Logged in to FamilySearch."
 msgid "Signed in to FamilySearch."
-msgstr "Ingelogd op FamilySearch."
+msgstr "Aangemeld bij FamilySearch."
 
 #: ../gramps/gui/fs/integration_panel.py:462
 msgid "Signed in. The last FamilySearch connection check failed."
-msgstr ""
+msgstr "Aangemeld. De laatste FamilySearch-verbindingscontrole is mislukt."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:518
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:877
@@ -18559,61 +18531,47 @@ msgid "{n} source(s) imported."
 msgstr "{n} bron(nen) geïmporteerd."
 
 #: ../gramps/gui/fs/search_dialog.py:67
-#, fuzzy
-#| msgid "Unknown tag"
 msgid "Unknown event"
-msgstr "Onbekend label"
+msgstr "Onbekende gebeurtenis"
 
 #: ../gramps/gui/fs/search_dialog.py:75
-#, fuzzy, python-format
-#| msgid "Merged Gramps ID"
+#, python-format
 msgid "Merged from: %s"
-msgstr "Samengevoegd Gramps-ID"
+msgstr "Samengevoegd van: %s"
 
 #: ../gramps/gui/fs/search_dialog.py:123
 msgid "Choose a local person or a person-selection action."
-msgstr ""
+msgstr "Kies een lokale persoon of een persoonsselectieactie."
 
 #: ../gramps/gui/fs/search_dialog.py:150 ../gramps/gui/fs/tools_window.py:358
 #: ../gramps/gui/fs/tools_window.py:874
-#, fuzzy
-#| msgid "(missing on FamilySearch)"
 msgid "Find on FamilySearch"
-msgstr "(ontbrekend op FamilySearch)"
+msgstr "Zoeken op FamilySearch"
 
 #: ../gramps/gui/fs/search_dialog.py:163
-#, fuzzy, python-format
-#| msgid "Active person: %s"
+#, python-format
 msgid "Local person: %s"
-msgstr "Actieve persoon: %s"
+msgstr "Lokaal persoon: %s"
 
 #: ../gramps/gui/fs/search_dialog.py:165
-#, fuzzy
-#| msgid "Choose FamilySearch updates"
 msgid "Choose a FamilySearch person."
-msgstr "Kies FamilySearch-updates"
+msgstr "Kies een FamilySearch-persoon."
 
 #: ../gramps/gui/fs/search_dialog.py:182
-#, fuzzy
-#| msgid "Add a person"
 msgid "Find a person"
-msgstr "Voeg een persoon toe"
+msgstr "Persoon zoeken"
 
 #: ../gramps/gui/fs/search_dialog.py:189
-#, fuzzy
-#| msgid "Paragraph options"
 msgid "More search options"
-msgstr "Alinea-opties"
+msgstr "Meer zoekopties"
 
 #: ../gramps/gui/fs/search_dialog.py:195
 msgid "Look up a known ID or link"
-msgstr ""
+msgstr "Zoek een bekende ID of koppeling"
 
 #: ../gramps/gui/fs/search_dialog.py:202
-#, fuzzy
-#| msgid "Given name:"
 msgid "_Given name:"
-msgstr "Voornaam:"
+msgstr "_Voornaam:"
 
 #: ../gramps/gui/fs/search_dialog.py:203
 #: ../gramps/gui/glade/editperson.glade:446
@@ -18621,88 +18579,60 @@ msgid "_Surname:"
 msgstr "_Achternaam:"
 
 #: ../gramps/gui/fs/search_dialog.py:204
-#, fuzzy
-#| msgid "Birth year"
 msgid "Birth year _from:"
-msgstr "Geboortejaar"
+msgstr "Geboortejaar _vanaf:"
 
 #: ../gramps/gui/fs/search_dialog.py:205
-#, fuzzy
-#| msgid "Birth year"
 msgid "Birth year _to:"
-msgstr "Geboortejaar"
+msgstr "Geboortejaar _tot:"
 
 #: ../gramps/gui/fs/search_dialog.py:206
-#, fuzzy
-#| msgid "Birth place"
 msgid "Birth _place:"
-msgstr "Geboorteplaats"
+msgstr "Geboorte_plaats:"
 
 #: ../gramps/gui/fs/search_dialog.py:207
-#, fuzzy
-#| msgid "Death place"
 msgid "Death p_lace:"
-msgstr "Overlijdensplaats"
+msgstr "Overlijdensp_laats:"
 
 #: ../gramps/gui/fs/search_dialog.py:208
-#, fuzzy
-#| msgid "Death year"
 msgid "_Death year from:"
-msgstr "Overlijdensjaar"
+msgstr "_Overlijdensjaar vanaf:"
 
 #: ../gramps/gui/fs/search_dialog.py:209
-#, fuzzy
-#| msgid "Death year"
 msgid "Death year t_o:"
-msgstr "Overlijdensjaar"
+msgstr "Overlijdensjaar t_ot:"
 
 #: ../gramps/gui/fs/search_dialog.py:210
-#, fuzzy
-#| msgid "Private given name"
 msgid "Father gi_ven name:"
-msgstr "Privé voornaam"
+msgstr "Voo_rnaam vader:"
 
 #: ../gramps/gui/fs/search_dialog.py:211
-#, fuzzy
-#| msgid "Father's surname"
 msgid "Father s_urname:"
-msgstr "Achternaam van de vader"
+msgstr "Acht_ernaam vader:"
 
 #: ../gramps/gui/fs/search_dialog.py:212
-#, fuzzy
-#| msgid "Private given name"
 msgid "_Mother given name:"
-msgstr "Privé voornaam"
+msgstr "Voornaam _moeder:"
 
 #: ../gramps/gui/fs/search_dialog.py:213
-#, fuzzy
-#| msgid "Father's surname"
 msgid "Mother su_rname:"
-msgstr "Achternaam van de vader"
+msgstr "Acht_ernaam moeder:"
 
 #: ../gramps/gui/fs/search_dialog.py:214
-#, fuzzy
-#| msgid "given name"
 msgid "Spouse given _name:"
-msgstr "voornaam"
+msgstr "Voor_naam partner:"
 
 #: ../gramps/gui/fs/search_dialog.py:215
-#, fuzzy
-#| msgid "Compound surname"
 msgid "Spouse surn_ame:"
-msgstr "Samengestelde achternaam"
+msgstr "Achtern_aam partner:"
 
 #: ../gramps/gui/fs/search_dialog.py:216
-#, fuzzy
-#| msgid "Advanced"
 msgid "Advanced _query:"
-msgstr "Geavanceerd"
+msgstr "Geavanceerde _zoekopdracht:"
 
 #: ../gramps/gui/fs/search_dialog.py:217
-#, fuzzy
-#| msgid "Person ID:"
 msgid "Person _ID or link:"
-msgstr "Persoons-ID:"
+msgstr "Persoons-_ID of koppeling:"
 
 #: ../gramps/gui/fs/search_dialog.py:232
 msgid "Person ID or FamilySearch person link"
@@ -18711,164 +18641,150 @@ msgstr "Persoons-ID of FamilySearch-persoonskoppeling"
 #: ../gramps/gui/fs/search_dialog.py:256
 #, python-format
 msgid "More search options (%d filled in)"
-msgstr ""
+msgstr "Meer zoekopties (%d ingevuld)"
 
 #: ../gramps/gui/fs/search_dialog.py:262
-#, fuzzy
-#| msgid "Search"
 msgid "_Search"
-msgstr "Zoeken"
+msgstr "_Zoeken"
 
 #: ../gramps/gui/fs/search_dialog.py:263
 msgid "Look _up ID"
-msgstr ""
+msgstr "ID _opzoeken"
 
 #: ../gramps/gui/fs/search_dialog.py:268
-#, fuzzy
-#| msgid "Remove father from family"
 msgid "Review the person and family"
-msgstr "Vader uit gezin verwijderen"
+msgstr "Persoon en gezin beoordelen"
 
 #: ../gramps/gui/fs/search_dialog.py:278
-#, fuzzy
-#| msgid "span"
 msgid "Lifespan"
-msgstr "periode"
+msgstr "Levensduur"
 
 #: ../gramps/gui/fs/search_dialog.py:297
-#, fuzzy
-#| msgid "Select an existing event"
 msgid "Select a result to review."
-msgstr "Kies een bestaande gebeurtenis"
+msgstr "Selecteer een resultaat om te beoordelen."
 
 #: ../gramps/gui/fs/search_dialog.py:299
 msgid "Save this person before linking a FamilySearch ID."
 msgstr "Sla deze persoon op voordat u een FamilySearch-ID koppelt."
 
 #: ../gramps/gui/fs/search_dialog.py:309
-#, fuzzy
-#| msgid "_Next"
 msgid "_Next page"
-msgstr "_Volgende"
+msgstr "_Volgende pagina"
 
 #: ../gramps/gui/fs/search_dialog.py:311
-#, fuzzy
-#| msgid "Bookmark this person"
 msgid "_Link this person"
-msgstr "Maak een bladwijzer van deze persoon"
+msgstr "Deze persoon _koppelen"
 
 #: ../gramps/gui/fs/search_dialog.py:311
-#, fuzzy
-#| msgid "the person"
 msgid "_Use this person"
-msgstr "de persoon"
+msgstr "Deze persoon gebruiken"
 
 #: ../gramps/gui/fs/search_dialog.py:441
 msgid "The person, tree or session changed. Reopen this search."
 msgstr ""
+"De persoon, boom of sessie is gewijzigd. Deze zoekopdracht opnieuw openen."
 
 #: ../gramps/gui/fs/search_dialog.py:447
-#, fuzzy
-#| msgid "Searching FamilySearch..."
 msgid "Contacting FamilySearch…"
-msgstr "Zoeken in FamilySearch…"
+msgstr "Contact opnemen met FamilySearch…"
 
 #: ../gramps/gui/fs/search_dialog.py:457
 msgid "Inputs or context changed; the old response was discarded."
-msgstr ""
+msgstr "Invoer of context gewijzigd; het oude antwoord is weggegooid."
 
 #: ../gramps/gui/fs/search_dialog.py:476
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid "The request failed. Check the connection and try again."
 msgstr ""
-"Er is geen FamilySearch-persoon geïmporteerd. Controleer de geselecteerde "
-"persoons-ID en probeer het opnieuw."
+"De aanvraag is mislukt. Controleer de verbinding en probeer het opnieuw."
 
 #: ../gramps/gui/fs/search_dialog.py:524
 msgid "Select a result to compare its current person and family."
-msgstr ""
+msgstr "Selecteer een resultaat om de huidige persoon en gezin te vergelijken."
 
 #: ../gramps/gui/fs/search_dialog.py:527
 msgid "No results for this query. This does not prove that no entry exists."
 msgstr ""
+"Geen resultaten voor deze zoekopdracht. Dit betekent niet dat er geen "
+"vermelding bestaat."
 
 #: ../gramps/gui/fs/search_dialog.py:562
-#, fuzzy
-#| msgid "Hide LDS tab in person and family editors"
 msgid "Review this person and family before choosing them."
-msgstr "LDS-tabblad verbergen in bewerkers voor personen en gezinnen"
+msgstr "Beoordeel deze persoon en gezin voordat u ze kiest."
 
 #: ../gramps/gui/fs/search_dialog.py:565
 msgid "Compare this person and family with your evidence before linking."
 msgstr ""
+"Vergelijk deze persoon en gezin met uw bewijsmateriaal voordat u koppelt."
 
 #: ../gramps/gui/fs/search_dialog.py:568
 msgid ""
 "Draft search only. Save the person normally, then reopen this search to "
 "review and link the ID."
 msgstr ""
+"Alleen concept zoeken. Sla de persoon normaal op en heropen deze "
+"zoekopdracht om de ID te bekijken en te koppelen."
 
 #: ../gramps/gui/fs/search_dialog.py:585 ../gramps/gui/fs/search_dialog.py:631
 msgid "Save the person and reopen this search before linking an ID."
 msgstr ""
+"Sla de persoon op en heropen deze zoekopdracht voordat u een ID koppelt."
 
 #: ../gramps/gui/fs/search_dialog.py:589
-#, fuzzy
-#| msgid "Tree View: first column \"%s\" cannot be changed"
 msgid "This tree is read-only; the ID cannot be changed."
-msgstr "Boomstructuur: de eerste kolom \"%s\" kan niet worden gewijzigd"
+msgstr "Deze boom is alleen-lezen; de ID kan niet worden gewijzigd."
 
 #: ../gramps/gui/fs/search_dialog.py:608
 msgid ""
 "The person or family changed. Review the new comparison before choosing."
 msgstr ""
+"De persoon of gezin is gewijzigd. Beordeel een nieuwe vergelijking alvorens "
+"te kiezen."
 
 #: ../gramps/gui/fs/search_dialog.py:620
-#, fuzzy
-#| msgid "The translation to be used for the report."
 msgid "The selection could not be used. Recheck the current tree."
-msgstr "De vertaling die voor het verslag moet worden gebruikt."
+msgstr ""
+"De selectie kan niet worden gebruikt. Controleer de huidige boom opnieuw."
 
 #: ../gramps/gui/fs/search_dialog.py:640
 msgid "The canonical person changed. Review it before linking."
-msgstr ""
+msgstr "De canonieke persoon is gewijzigd. Beoordeel het alvorens te koppelen."
 
 #: ../gramps/gui/fs/search_dialog.py:649
 msgid ""
 "This person's details changed. Review the updated comparison before linking."
 msgstr ""
+"De gegevens van deze persoon zijn gewijzigd. Beoordeel de bijgewerkte "
+"vergelijking alvorens te koppelen."
 
 #: ../gramps/gui/fs/search_dialog.py:656
 msgid "The person or tree changed. Reopen this search."
-msgstr ""
+msgstr "De persoon of boom is gewijzigd. Deze zoekopdracht heropenen."
 
 #: ../gramps/gui/fs/search_dialog.py:662 ../gramps/gui/fs/search_dialog.py:690
 msgid "The editor's FamilySearch link changed. Review it again."
 msgstr ""
+"De FamilySearch-link van de redacteur is gewijzigd. Beoordeel het nog eens."
 
 #: ../gramps/gui/fs/search_dialog.py:667
 msgid "The saved FamilySearch link changed. Review it again."
-msgstr ""
+msgstr "De opgeslagen FamilySearch-link is gewijzigd. Beoordeel het nog eens."
 
 #: ../gramps/gui/fs/search_dialog.py:674
 #, python-format
 msgid "Link this local person to %s?"
-msgstr ""
+msgstr "Deze lokale persoon koppelen met %s?"
 
 #: ../gramps/gui/fs/search_dialog.py:678
 msgid ""
 "Only the local FamilySearch ID changes. Existing facts and relationships are "
 "preserved."
 msgstr ""
+"Alleen de lokale FamilySearch-ID verandert. Bestaande feiten en relaties "
+"blijven bewaard."
 
 #: ../gramps/gui/fs/search_dialog.py:709
-#, fuzzy
-#| msgid "FamilySearch ID ready."
 msgid "FamilySearch ID saved locally."
-msgstr "FamilySearch-ID klaar."
+msgstr "FamilySearch-ID lokaal opgeslagen."
 
 #: ../gramps/gui/fs/sync_directions.py:212
 msgid "Overwrite with Gramps"
@@ -19296,7 +19212,7 @@ msgstr "FamilySearch-koppeling controleren/aanpassen"
 
 #: ../gramps/gui/fs/tools_window.py:1032
 msgid "Open an Edit Person window before searching."
-msgstr ""
+msgstr "Open een venster Persoon bewerken alvorens te zoeken."
 
 #: ../gramps/gui/fs/utils/index.py:47
 #, python-format
@@ -35211,6 +35127,10 @@ msgid ""
 "Use #Z, #X, #Y as placeholders for zoom, x and y.\n"
 "i.e:\n"
 msgstr ""
+"Om een aangepaste tegelprovider te gebruiken, plakt u hieronder de tegel-"
+"URL.\n"
+"Gebruik #Z, #X, #Y als tijdelijke aanduidingen voor zoom, x en y.\n"
+"bijv.:\n"
 
 #: ../gramps/plugins/lib/maps/geography.py:1487
 msgid "Personal map: "
@@ -38831,24 +38751,17 @@ msgid "Convert paths from absolute to r_elative"
 msgstr "Paden van absoluut naar _relatief omzetten"
 
 #: ../gramps/plugins/tool/mediamanager.py:638
-#, fuzzy
-#| msgid ""
-#| "This tool allows converting absolute media paths to a relative path. The "
-#| "relative path is relative viz-a-viz the base path as given in the "
-#| "Preferences, or if that is not set, user's directory. A relative path "
-#| "allows to tie the file location to a base path that can change to your "
-#| "needs."
 msgid ""
 "This tool allows converting absolute media paths to a relative path. The "
 "relative path is relative vis-à-vis the base path as given in the "
 "Preferences, or if that is not set, user's directory. A relative path allows "
 "to tie the file location to a base path that can change to your needs."
 msgstr ""
-"Dit hulpmiddel maakt het mogelijk om absolute mediapaden naar een relatief "
-"pad te converteren. Het relatieve pad is relatief namelijk het basispad "
-"zoals aangegeven in de Voorkeuren, of als dat niet is ingesteld, de "
-"gebruikersmap. Met een relatief pad kunt u de bestandslocatie koppelen aan "
-"een basispad dat zich kan aanpassen aan uw behoeften."
+"Dit hulpmiddel tool maakt het mogelijk absolute mediapaden om te zetten naar "
+"een relatieve pad. Het relatieve pad is relatief ten opzichte van het "
+"basispad zoals opgegeven in de Voorkeuren, of indien dat niet is ingesteld, "
+"de gebruikersmap. Een relatieve pad maakt het mogelijk de bestandslocatie te "
+"koppelen aan een basispad dat kan worden aangepast aan uw behoeften."
 
 #: ../gramps/plugins/tool/mediamanager.py:675
 msgid "Add images not included in database"
