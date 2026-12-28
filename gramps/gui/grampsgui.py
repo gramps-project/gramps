@@ -537,7 +537,7 @@ def _display_translator_message(parent=None):
             language = glocale.lang[:2]
         if language:
             from .dialog import WarningDialog
-            from gramps.gen.const import URL_MAILINGLIST
+            from gramps.gen.const import URL_WEBLATE
 
             # we are looking for a translator so leave this in English
             WarningDialog(
@@ -548,13 +548,13 @@ def _display_translator_message(parent=None):
                 "will start anyway, but if you would like "
                 "to improve\nGramps by doing some translating, "
                 "please contact us!\n\n"
-                "Subscribe to gramps-devel at\n%(mailing_list_url)s"
+                "Visit Weblate at\n%(weblate_url)s"
                 "\n"
                 % {
                     "language": language,
                     "bold_start": "<b>",
                     "bold_end": "</b>",
-                    "mailing_list_url": URL_MAILINGLIST,
+                    "weblate_url": URL_WEBLATE,
                 },
                 parent=parent,
             )

@@ -79,6 +79,7 @@ URL_MANUAL_DATA = "%s_-_Entering_and_editing_data:_detailed" % URL_MANUAL_PAGE
 URL_MANUAL_SECT1 = "%s_-_part_1" % URL_MANUAL_DATA
 URL_MANUAL_SECT2 = "%s_-_part_2" % URL_MANUAL_DATA
 URL_MANUAL_SECT3 = "%s_-_part_3" % URL_MANUAL_DATA
+URL_WEBLATE = "https://hosted.weblate.org/projects/gramps-project/gramps/"
 WIKI_FAQ = "FAQ"
 WIKI_KEYBINDINGS = "Gramps_%s_Wiki_Manual_-_Keybindings" % major_version
 WIKI_EXTRAPLUGINS = "%s_Addons" % major_version
