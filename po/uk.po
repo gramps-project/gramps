@@ -11,7 +11,7 @@
 # Dan <denqwerta@gmail.com>, 2022.
 # Andrey Serbovets <serbovets.translation@gmail.com>, 2023, 2024.
 # Andrii Serbovets <serbovets.translation@gmail.com>, 2024, 2025.
-# Illia Maier <Illia-M@users.noreply.hosted.weblate.org>, 2024, 2025.
+# Illia Maier <Illia-M@users.noreply.hosted.weblate.org>, 2024, 2025, 2026.
 # Максим Горпиніч <maksimgorpinic2005a@gmail.com>, 2025.
 # Yurii Liubymyi <jurchello@gmail.com>, 2025.
 # Максим Горпиніч <gorpinicmaksim5@gmail.com>, 2025.
@@ -24,9 +24,8 @@ msgstr ""
 "Project-Id-Version: gramps\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-27 17:18+0000\n"
-"PO-Revision-Date: 2026-11-20 17:15+0000\n"
-"Last-Translator: Віталій Перегончук "
-"<brute18@users.noreply.hosted.weblate.org>\n"
+"PO-Revision-Date: 2026-12-28 17:18+0000\n"
+"Last-Translator: Illia Maier <Illia-M@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Ukrainian <https://hosted.weblate.org/projects/gramps-project/"
 "gramps/uk/>\n"
 "Language: uk\n"
@@ -35,7 +34,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
 "n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
-"X-Generator: Weblate 2026.12.dev0\n"
+"X-Generator: Weblate 2027.1.0.dev0\n"
 "X-Poedit-Basepath: .\n"
 "X-Poedit-SearchPath-0: .\n"
 
@@ -447,7 +446,7 @@ msgid ""
 "you will get to hear some great stories. Don't forget to record the "
 "conversations!"
 msgstr ""
-"<b>Поговоріть із рідними, поки не пізно </b><br/>Ваші найстарші родичі є "
+"<b>Поговоріть із рідними, поки не пізно</b><br/>Ваші найстарші родичі є "
 "Вашим найважливішим джерелом інформації. Вони зазвичай знають багато цікавих "
 "речей про сім'ю, які раніше не були записані. Вони можуть розповісти Вам про "
 "осіб та речі, які можуть, в один прекрасний день, стати новим предметом "
@@ -755,14 +754,6 @@ msgstr ""
 "увімкнувши кнопку 'Показати Всіх'."
 
 #: ../data/tips.xml:65
-#, fuzzy
-#| msgid ""
-#| "<b>Improving Gramps</b><br/>Users are encouraged to request enhancements "
-#| "to Gramps. Requesting an enhancement can be done either through the "
-#| "gramps-users or gramps-devel mailing lists, or by going to http://"
-#| "bugs.gramps-project.org and creating a Feature Request. Filing a Feature "
-#| "Request is preferred but it can be good to discuss your ideas on the "
-#| "email lists."
 msgid ""
 "<b>Improving Gramps</b><br/>Users are encouraged to request enhancements to "
 "Gramps. Requesting an enhancement can be done either through the gramps-"
@@ -771,10 +762,10 @@ msgid ""
 "to discuss your ideas on the email lists."
 msgstr ""
 "<b>Покращення Gramps</b><br/>Користувачі заохочуються подавати запити на "
-"покращення Gramps. Запит на покращення може бути залишений або через "
-"користувача, або через списки розсилки, чи шляхом створення запиту (Feature "
-"Request) на http://bugs.gramps-project.org. Створенню запиту надається "
-"перевага, але краще попередньо обговорити Ваші ідеї у списках розсилки."
+"покращення Gramps. Запит на покращення може бути залишений або через списки "
+"розсилки gramps-user чи gramps-devel, або шляхом створення запиту щодо змін "
+"(Feature Request) на &bugs_url;. Краще створювати Feature Request, але також "
+"незле обговорювати ідеї в списках розсилки."
 
 #: ../data/tips.xml:67
 msgid ""
@@ -1099,7 +1090,7 @@ msgid ""
 "through. Narratives go a long way in making your family history come alive."
 msgstr ""
 "<b>'Як і чому' з Вашої генеалогії </b><br/>Генеалогія - це не тільки дати та "
-"імена - це люди. Будьте детальними. Вказуйте чому трапилась та, чи інша "
+"імена - це люди. Будьте детальними. Вказуйте чому трапилась та чи інша "
 "подія, і які наслідки цього для нащадків, як вони її пережили. Від довгих та "
 "детальних розповідей історія Вашої родини оживе."
 
@@ -3864,7 +3855,7 @@ msgstr "Об’єкти з примітками, що мають задану м
 
 #: ../gramps/gen/filters/rules/_hasnotetagbase.py:56
 msgid "Matches notes with a specified tag"
-msgstr "Дає збіг з примітками, що мають задану мітку."
+msgstr "Вибирає примітки із заданою міткою"
 
 #: ../gramps/gen/filters/rules/_hasnotetypebase.py:54
 #: ../gramps/gen/filters/rules/note/_hasnote.py:57
@@ -4559,7 +4550,7 @@ msgstr "Вибирає події, що є вибраними певним фі�
 
 #: ../gramps/gen/filters/rules/event/_regexpidof.py:48
 msgid "Events with Id containing <text>"
-msgstr "Події з ID які містять <текст>"
+msgstr "Події з Id, що містить <текст>"
 
 #: ../gramps/gen/filters/rules/event/_regexpidof.py:49
 msgid "Matches events whose Gramps ID matches the regular expression"
@@ -4626,7 +4617,7 @@ msgstr "Вибирає всі сім’ї, які є помічені як пр�
 
 #: ../gramps/gen/filters/rules/family/_fatherhasidof.py:54
 msgid "Families having father with Id containing <text>"
-msgstr "Сім’ї, з батьком ІД якого містить <текст>"
+msgstr "Сім'ї, у яких Id батька містить <текст>"
 
 #: ../gramps/gen/filters/rules/family/_fatherhasidof.py:55
 msgid "Matches families whose father has a specified Gramps ID"
@@ -4914,7 +4905,7 @@ msgstr ""
 
 #: ../gramps/gen/filters/rules/family/_regexpidof.py:48
 msgid "Families with Id containing <text>"
-msgstr "Сі’ьї з ID що містять <рядок>"
+msgstr "Сім'ї з Id, що містить <текст>"
 
 #: ../gramps/gen/filters/rules/family/_regexpidof.py:50
 msgid "Matches families whose Gramps ID matches the regular expression"
@@ -5124,7 +5115,7 @@ msgstr "Вибирає медіа об’єкти, які не помічені 
 
 #: ../gramps/gen/filters/rules/media/_regexpidof.py:48
 msgid "Media objects with Id containing <text>"
-msgstr "Медіа об'єкти з ID що містять <рядок>"
+msgstr "Медіа об'єкти з Id, що містить <текст>"
 
 #: ../gramps/gen/filters/rules/media/_regexpidof.py:50
 msgid "Matches media objects whose Gramps ID matches the regular expression"
@@ -5306,7 +5297,7 @@ msgstr "Вибирати осіб з вказаною кількістю адр�
 
 #: ../gramps/gen/filters/rules/person/_hasaddresstext.py:52
 msgid "People with an address containing <text>"
-msgstr "Особи з ID, які містять <запис>"
+msgstr "Особи з адресою, що містить <текст>"
 
 #: ../gramps/gen/filters/rules/person/_hasaddresstext.py:54
 msgid "Matches people with a personal address containing the given text"
@@ -6071,7 +6062,7 @@ msgstr "Вибирає осіб з відсутньою датою смерті,
 
 #: ../gramps/gen/filters/rules/person/_regexpidof.py:47
 msgid "People with Id containing <text>"
-msgstr "Особи з ID, які містять <запис>"
+msgstr "Особи з Id, що містить <текст>"
 
 #: ../gramps/gen/filters/rules/person/_regexpidof.py:48
 msgid "Matches people whose Gramps ID matches the regular expression"
@@ -6409,7 +6400,7 @@ msgstr "Вибирає місця, помічені як приватні"
 
 #: ../gramps/gen/filters/rules/place/_regexpidof.py:48
 msgid "Places with Id containing <text>"
-msgstr "Місця з ІД, які містять <текст>"
+msgstr "Місця з Id, що містить <текст>"
 
 #: ../gramps/gen/filters/rules/place/_regexpidof.py:49
 msgid "Matches places whose Gramps ID matches the regular expression"
@@ -6573,7 +6564,7 @@ msgstr "Вибирає сховища, в назві яких міститься
 
 #: ../gramps/gen/filters/rules/repository/_regexpidof.py:48
 msgid "Repositories with Id containing <text>"
-msgstr "Сховища з ІД, які містять <текст>"
+msgstr "Сховища з Id, що містить <текст>"
 
 #: ../gramps/gen/filters/rules/repository/_regexpidof.py:50
 msgid "Matches repositories whose Gramps ID matches the regular expression"
@@ -6747,7 +6738,7 @@ msgstr "Вибирає джерела які містять підрядок т�
 
 #: ../gramps/gen/filters/rules/source/_regexpidof.py:48
 msgid "Sources with Id containing <text>"
-msgstr "Джерела з ІД, що містить <текст>"
+msgstr "Джерела з Id, що містить <текст>"
 
 #: ../gramps/gen/filters/rules/source/_regexpidof.py:49
 msgid "Matches sources whose Gramps ID matches the regular expression"
@@ -7133,33 +7124,35 @@ msgstr "Інтернет адреса"
 
 #: ../gramps/gen/fs/linking.py:65
 msgid "The FamilySearch link changed. Review it again."
-msgstr ""
+msgstr "Посилання на FamilySearch змінилося. Перегляньте його ще раз."
 
 #: ../gramps/gen/fs/linking.py:67 ../gramps/gen/fs/linking.py:107
 msgid "A public FamilySearch link must be a plain person ID."
 msgstr ""
+"Загальнодоступне посилання на FamilySearch має бути звичайним "
+"ідентифікатором особи."
 
 #: ../gramps/gen/fs/linking.py:110 ../gramps/gen/fs/linking.py:137
 msgid "The local person no longer exists."
-msgstr ""
+msgstr "Локальної особи більше не існує."
 
 #: ../gramps/gen/fs/linking.py:114
 msgid "This person has multiple FamilySearch links. Resolve them first."
-msgstr ""
+msgstr "Ця особа має кілька посилань на FamilySearch. Спершу залиште лише одне."
 
 #: ../gramps/gen/fs/linking.py:131
 msgid "The tree changed or is read-only. Review this link again."
 msgstr ""
+"Дерево змінилося або доступне лише для читання. Перегляньте це посилання ще "
+"раз."
 
 #: ../gramps/gen/fs/linking.py:134
-#, fuzzy
-#| msgid "Family Sources"
 msgid "Link FamilySearch person"
-msgstr "Джерела для сім’ї"
+msgstr "Пов'язати особу з FamilySearch"
 
 #: ../gramps/gen/fs/linking.py:146
 msgid "This FamilySearch ID is already linked to another local person."
-msgstr ""
+msgstr "Цей ідентифікатор FamilySearch уже пов'язано з іншою локальною особою."
 
 #: ../gramps/gen/fs/person/mixins/cache.py:465
 #, python-format
@@ -7175,182 +7168,182 @@ msgid "Loading FamilySearch relationship sources"
 msgstr "Завантаження джерел стосунків FamilySearch"
 
 #: ../gramps/gen/fs/preview.py:105
-#, fuzzy, python-format
-#| msgid "Family ID"
+#, python-format
 msgid "FamilySearch returned invalid %s data."
-msgstr "ID сім'ї"
+msgstr "FamilySearch повернув неправильні дані: %s."
 
 #: ../gramps/gen/fs/preview.py:116
 msgid "FamilySearch returned invalid fact data."
-msgstr ""
+msgstr "FamilySearch повернув неправильні дані про факт."
 
 #: ../gramps/gen/fs/preview.py:133
-#, fuzzy
-#| msgid "Bookmark this person"
 msgid "FamilySearch returned an invalid person ID."
-msgstr "Додати цю особу до закладок"
+msgstr "FamilySearch повернув неправильний ідентифікатор особи."
 
 #: ../gramps/gen/fs/preview.py:143 ../gramps/gen/fs/tree.py:144
-#, fuzzy
-#| msgid "Bookmark this person"
 msgid "FamilySearch returned invalid person data."
-msgstr "Додати цю особу до закладок"
+msgstr "FamilySearch повернув неправильні дані про особу."
 
 #: ../gramps/gen/fs/preview.py:161
-#, fuzzy
-#| msgid "Families with the relationship type"
 msgid "FamilySearch returned invalid relationship data."
-msgstr "Сім’ї з типом відносин"
+msgstr "FamilySearch повернув неправильні дані про родинні зв'язки."
 
 #: ../gramps/gen/fs/preview.py:166
 msgid "FamilySearch returned an invalid relative ID."
-msgstr ""
+msgstr "FamilySearch повернув неправильний ідентифікатор родича."
 
 #: ../gramps/gen/fs/preview.py:168
 msgid "FamilySearch returned inconsistent relative IDs."
-msgstr ""
+msgstr "FamilySearch повернув суперечливі ідентифікатори родичів."
 
 #: ../gramps/gen/fs/preview.py:185
-#, fuzzy
-#| msgid "Family places for %s"
 msgid "FamilySearch returned duplicate person data."
-msgstr "Сімейні місця для %s"
+msgstr "FamilySearch повернув повторювані дані про особу."
 
 #: ../gramps/gen/fs/preview.py:189
 msgid "FamilySearch did not return the requested family subject."
-msgstr ""
+msgstr "FamilySearch не повернув запитану особу для перегляду сім'ї."
 
 #: ../gramps/gen/fs/preview.py:262
 msgid "FamilySearch preview could not connect. Try again later."
 msgstr ""
+"Не вдалося з'єднатися для попереднього перегляду FamilySearch. Спробуйте "
+"пізніше."
 
 #: ../gramps/gen/fs/preview.py:273 ../gramps/gen/fs/tree.py:129
 msgid "FamilySearch returned an invalid merged person ID."
-msgstr ""
+msgstr "FamilySearch повернув неправильний ідентифікатор об'єднаної особи."
 
 #: ../gramps/gen/fs/preview.py:278
-#, fuzzy, python-format
-#| msgid "Family places for %s"
+#, python-format
 msgid "FamilySearch preview failed (HTTP %s)."
-msgstr "Сімейні місця для %s"
+msgstr "Не вдалося виконати попередній перегляд FamilySearch (HTTP %s)."
 
 #: ../gramps/gen/fs/preview.py:283 ../gramps/gen/fs/preview.py:287
 msgid "FamilySearch returned invalid preview data."
-msgstr ""
+msgstr "FamilySearch повернув неправильні дані для попереднього перегляду."
 
 #: ../gramps/gen/fs/preview.py:289 ../gramps/gen/fs/tree.py:167
 msgid "FamilySearch returned a circular merged person redirect."
-msgstr ""
+msgstr "FamilySearch повернув циклічне переспрямування об'єднаної особи."
 
 #: ../gramps/gen/fs/preview.py:300
-#, fuzzy
-#| msgid "Web Family Tree export options"
 msgid "Enter a FamilySearch person ID or person link."
-msgstr "Параметри експорту вебдерева родини"
+msgstr "Введіть ідентифікатор особи FamilySearch або посилання на неї."
 
 #: ../gramps/gen/fs/preview.py:312
-#, fuzzy
-#| msgid "Bookmark this person"
 msgid "FamilySearch did not return the requested person."
-msgstr "Додати цю особу до закладок"
+msgstr "FamilySearch не повернув запитану особу."
 
 #: ../gramps/gen/fs/preview.py:328
 msgid "This FamilySearch person changed while loading. Try again."
 msgstr ""
+"Ця особа у FamilySearch змінилася під час завантаження. Спробуйте ще раз."
 
 #: ../gramps/gen/fs/search.py:112
 msgid "Search page size must be between 1 and 100."
-msgstr ""
+msgstr "Кількість результатів пошуку на сторінці має бути від 1 до 100."
 
 #: ../gramps/gen/fs/search.py:146
 msgid "Enter a valid nonzero year."
-msgstr ""
+msgstr "Введіть правильний рік, відмінний від нуля."
 
 #: ../gramps/gen/fs/search.py:149
 msgid "The beginning of a date range must precede its end."
-msgstr ""
+msgstr "Початок проміжку дат має передувати його кінцю."
 
 #: ../gramps/gen/fs/search.py:157
-#, fuzzy
-#| msgid "_Delete Family"
 msgid "Enter a name, date, place or family detail to search."
-msgstr "_Вилучити сім'ю"
+msgstr "Введіть для пошуку ім'я, дату, місце або відомості про сім'ю."
 
 #: ../gramps/gen/fs/search.py:228 ../gramps/gen/fs/search.py:349
 msgid "FamilySearch search returned invalid data."
-msgstr ""
+msgstr "Пошук FamilySearch повернув неправильні дані."
 
 #: ../gramps/gen/fs/search.py:231
 msgid "FamilySearch search returned an invalid result feed."
-msgstr ""
+msgstr "Пошук FamilySearch повернув неправильну стрічку результатів."
 
 #: ../gramps/gen/fs/search.py:236
 msgid "An invalid search result was withheld."
-msgstr ""
+msgstr "Неправильний результат пошуку не показано."
 
 #: ../gramps/gen/fs/search.py:242
 msgid "A search result without an identifiable subject was withheld."
-msgstr ""
+msgstr "Результат пошуку, у якому не вдалося визначити особу, не показано."
 
 #: ../gramps/gen/fs/search.py:317
 msgid "FamilySearch returned an unsafe result-page link."
-msgstr ""
+msgstr "FamilySearch повернув небезпечне посилання на сторінку результатів."
 
 #: ../gramps/gen/fs/search.py:345
-#, fuzzy, python-format
-#| msgid "Tag selected rows"
+#, python-format
 msgid "FamilySearch search failed (HTTP %s)."
-msgstr "Додати мітки до обраних рядків"
+msgstr "Не вдалося виконати пошук FamilySearch (HTTP %s)."
 
 #: ../gramps/gen/fs/search_context.py:75
 msgid "Invalid search year margin."
-msgstr ""
+msgstr "Неправильна похибка року для пошуку."
 
 #: ../gramps/gen/fs/session.py:825
 msgid ""
 "A browser challenge is blocking the middleware. Contact the middleware "
 "administrator to allow Gramps API requests."
 msgstr ""
+"Перевірка браузера блокує проміжний сервер. Попросіть його адміністратора "
+"дозволити запити API від Gramps."
 
 #: ../gramps/gen/fs/session.py:829
 msgid ""
 "The middleware returned an unexpected response. Check its address in "
 "Preferences."
 msgstr ""
+"Проміжний сервер повернув неочікувану відповідь. Перевірте його адресу в "
+"налаштуваннях."
 
 #: ../gramps/gen/fs/session.py:833
 msgid "FamilySearch sign-in was canceled. Sign in again when ready."
-msgstr ""
+msgstr "Вхід до FamilySearch скасовано. Увійдіть знову, коли будете готові."
 
 #: ../gramps/gen/fs/session.py:836
 msgid ""
 "FamilySearch access was declined. Sign in again and allow Gramps to access "
 "your account."
 msgstr ""
+"У доступі до FamilySearch відмовлено. Увійдіть знову та дозвольте Gramps "
+"доступ до вашого облікового запису."
 
 #: ../gramps/gen/fs/session.py:840
 msgid ""
 "The secure connection could not be verified. Check your system clock and the "
 "certificate files supplied with Gramps."
 msgstr ""
+"Не вдалося перевірити безпечне з'єднання. Перевірте системний годинник і "
+"файли сертифікатів, що постачаються з Gramps."
 
 #: ../gramps/gen/fs/session.py:844
 msgid ""
 "FamilySearch sign-in timed out. Check your connection and complete the "
 "browser sign-in before trying again."
 msgstr ""
+"Час очікування входу до FamilySearch вичерпано. Перевірте з'єднання та "
+"завершіть вхід у браузері, перш ніж спробувати знову."
 
 #: ../gramps/gen/fs/session.py:848
 msgid ""
 "The sign-in service could not be reached. Check your network connection and "
 "middleware address in Preferences."
 msgstr ""
+"Не вдалося зв'язатися зі службою входу. Перевірте з'єднання з мережею та "
+"адресу проміжного сервера в налаштуваннях."
 
 #: ../gramps/gen/fs/session.py:852
 msgid ""
 "FamilySearch sign-in is not configured. Check the integration settings in "
 "Preferences."
 msgstr ""
+"Вхід до FamilySearch не налаштовано. Перевірте параметри інтеграції в "
+"налаштуваннях."
 
 #: ../gramps/gen/fs/session.py:859
 #, python-format
@@ -7358,18 +7351,24 @@ msgid ""
 "The middleware returned an unexpected response (HTTP %s). Check its address "
 "in Preferences."
 msgstr ""
+"Проміжний сервер повернув неочікувану відповідь (HTTP %s). Перевірте його "
+"адресу в налаштуваннях."
 
 #: ../gramps/gen/fs/session.py:869
 msgid ""
 "The sign-in service rejected the credentials (HTTP 401). Check your "
 "middleware access code and selected server in Preferences."
 msgstr ""
+"Служба входу відхилила облікові дані (HTTP 401). Перевірте код доступу до "
+"проміжного сервера та вибраний сервер у налаштуваннях."
 
 #: ../gramps/gen/fs/session.py:874
 msgid ""
 "The sign-in service refused the request (HTTP 403). Check your access "
 "approval or contact the middleware administrator."
 msgstr ""
+"Служба входу відхилила запит (HTTP 403). Перевірте, чи схвалено ваш доступ, "
+"або зверніться до адміністратора проміжного сервера."
 
 #: ../gramps/gen/fs/session.py:882
 #, python-format
@@ -7377,78 +7376,67 @@ msgid ""
 "The sign-in service returned HTTP %s. Try again later; if the problem "
 "continues, contact the middleware administrator."
 msgstr ""
+"Служба входу повернула HTTP %s. Спробуйте пізніше; якщо проблема не зникне, "
+"зверніться до адміністратора проміжного сервера."
 
 #: ../gramps/gen/fs/session.py:888
 msgid ""
 "FamilySearch sign-in failed. Check the integration settings in Preferences "
 "and try again."
 msgstr ""
+"Не вдалося увійти до FamilySearch. Перевірте параметри інтеграції в "
+"налаштуваннях і спробуйте ще раз."
 
 #: ../gramps/gen/fs/session.py:914
 msgid "The middleware requires a browser challenge."
-msgstr ""
+msgstr "Проміжний сервер вимагає перевірки браузера."
 
 #: ../gramps/gen/fs/session.py:915 ../gramps/gen/fs/session.py:2001
 msgid "Middleware returned an unexpected response."
-msgstr ""
+msgstr "Проміжний сервер повернув неочікувану відповідь."
 
 #: ../gramps/gen/fs/session.py:920
 msgid "Middleware sign-in request failed."
-msgstr ""
+msgstr "Не вдалося виконати запит на вхід через проміжний сервер."
 
 #: ../gramps/gen/fs/session.py:1092
-#, fuzzy
-#| msgid "Select Family"
 msgid "Sign in to FamilySearch again."
-msgstr "Оберіть сім'ю"
+msgstr "Увійдіть до FamilySearch знову."
 
 #: ../gramps/gen/fs/session.py:1127 ../gramps/gen/fs/session.py:1474
-#, fuzzy
-#| msgid ""
-#| "The addon repository appears to be unavailable. Please try again later."
 msgid "FamilySearch is temporarily unavailable. Try again later."
-msgstr ""
-"Видається на те, що сховще додатків недоступне. Будь-ласка, сробуйте ще раз "
-"пізніше."
+msgstr "FamilySearch тимчасово недоступний. Спробуйте пізніше."
 
 #: ../gramps/gen/fs/session.py:1133
-#, fuzzy
-#| msgid "Family ID"
 msgid "FamilySearch access was not permitted."
-msgstr "ID сім'ї"
+msgstr "Доступ до FamilySearch не дозволено."
 
 #: ../gramps/gen/fs/session.py:1140
-#, fuzzy
-#| msgid "Connecting lines"
 msgid "Connection restored."
-msgstr "Лінії зв'язку"
+msgstr "З'єднання відновлено."
 
 #: ../gramps/gen/fs/session.py:1310 ../gramps/gen/fs/session.py:1328
 #: ../gramps/gen/fs/session.py:1347 ../gramps/gen/fs/session.py:1364
 #: ../gramps/gen/fs/session.py:1424 ../gramps/gen/fs/session.py:1452
 #: ../gramps/gen/fs/session.py:1464
 msgid "The FamilySearch session changed. Try again."
-msgstr ""
+msgstr "Сеанс FamilySearch змінився. Спробуйте ще раз."
 
 #: ../gramps/gen/fs/session.py:1673
-#, fuzzy
-#| msgid "Family Colors"
 msgid "FamilySearch authorization failed."
-msgstr "Кольори Сім'ї"
+msgstr "Не вдалося авторизуватися у FamilySearch."
 
 #: ../gramps/gen/fs/session.py:1926
 msgid "Could not check middleware sign-in status."
-msgstr ""
+msgstr "Не вдалося перевірити стан входу через проміжний сервер."
 
 #: ../gramps/gen/fs/session.py:1943
-#, fuzzy
-#| msgid "Module installation failed"
 msgid "Middleware sign-in failed."
-msgstr "Не вдалося встановити модуль"
+msgstr "Не вдалося увійти через проміжний сервер."
 
 #: ../gramps/gen/fs/session.py:1983
 msgid "Middleware sign-in could not start."
-msgstr ""
+msgstr "Не вдалося розпочати вхід через проміжний сервер."
 
 #: ../gramps/gen/fs/sync_directions.py:494
 #, python-brace-format
@@ -7545,21 +7533,19 @@ msgstr ""
 "налаштувань."
 
 #: ../gramps/gen/fs/tree.py:106
-#, fuzzy
-#| msgid "Not connected to FamilySearch"
 msgid "Not connected to FamilySearch. Sign in and try again."
-msgstr "Немає зв'язування з FamilySearch"
+msgstr "Немає з'єднання з FamilySearch. Увійдіть і спробуйте ще раз."
 
 #: ../gramps/gen/fs/tree.py:118
 msgid ""
 "FamilySearch person download failed. Check your connection and sign in again."
 msgstr ""
+"Не вдалося завантажити особу з FamilySearch. Перевірте з'єднання та увійдіть "
+"знову."
 
 #: ../gramps/gen/fs/tree.py:123
-#, fuzzy
-#| msgid "Bookmark this person"
 msgid "FamilySearch returned no response for this person."
-msgstr "Додати цю особу до закладок"
+msgstr "FamilySearch не повернув відповіді для цієї особи."
 
 #: ../gramps/gen/fs/tree.py:136
 #, python-format
@@ -7567,24 +7553,24 @@ msgid ""
 "FamilySearch person download failed (HTTP %s). Sign in again or check the "
 "linked person ID."
 msgstr ""
+"Не вдалося завантажити особу з FamilySearch (HTTP %s). Увійдіть знову або "
+"перевірте ідентифікатор пов'язаної особи."
 
 #: ../gramps/gen/fs/tree.py:154
 msgid ""
 "FamilySearch did not return the linked person. Check the person ID and "
 "selected server."
 msgstr ""
+"FamilySearch не повернув пов'язану особу. Перевірте ідентифікатор особи та "
+"вибраний сервер."
 
 #: ../gramps/gen/fs/tree.py:164
-#, fuzzy
-#| msgid "Report could not be created"
 msgid "FamilySearch person data could not be read."
-msgstr "Звіт не може бути створений"
+msgstr "Не вдалося прочитати дані особи з FamilySearch."
 
 #: ../gramps/gen/fs/utils/linking.py:48
-#, fuzzy
-#| msgid "Family Sources"
 msgid "FamilySearch tags"
-msgstr "Джерела для сім’ї"
+msgstr "Мітки FamilySearch"
 
 #: ../gramps/gen/lib/address.py:105 ../gramps/gui/clipboard.py:316
 #: ../gramps/gui/configure.py:751 ../gramps/gui/editors/editaddress.py:199
@@ -9133,49 +9119,41 @@ msgid "Civil Union"
 msgstr "Цивільний союз"
 
 #: ../gramps/gen/lib/fs/familysearchsync.py:73
-#, fuzzy
-#| msgid "Family Sources"
 msgid "FamilySearch sync"
-msgstr "Джерела для сім’ї"
+msgstr "Синхронізація з FamilySearch"
 
 #: ../gramps/gen/lib/fs/familysearchsync.py:76
 #: ../gramps/gui/fs/fs_import/options.py:38
-#, fuzzy
-#| msgid "Family ID"
 msgid "FamilySearch ID"
-msgstr "ID сім'ї"
+msgstr "Ідентифікатор FamilySearch"
 
 #: ../gramps/gen/lib/fs/familysearchsync.py:77
 msgid "Is root"
-msgstr ""
+msgstr "Є кореневою"
 
 #: ../gramps/gen/lib/fs/familysearchsync.py:80
-#, fuzzy
-#| msgid "Statistics Gramplet"
 msgid "Status timestamp"
-msgstr "Ґрамплет Статистика"
+msgstr "Час зміни стану"
 
 #: ../gramps/gen/lib/fs/familysearchsync.py:84
 msgid "Confirmed timestamp"
-msgstr ""
+msgstr "Час підтвердження"
 
 #: ../gramps/gen/lib/fs/familysearchsync.py:88
 msgid "Gramps modified timestamp"
-msgstr ""
+msgstr "Час зміни в Gramps"
 
 #: ../gramps/gen/lib/fs/familysearchsync.py:92
 msgid "FamilySearch modified timestamp"
-msgstr ""
+msgstr "Час зміни у FamilySearch"
 
 #: ../gramps/gen/lib/fs/familysearchsync.py:96
 msgid "Essential conflict"
-msgstr ""
+msgstr "Суттєвий конфлікт"
 
 #: ../gramps/gen/lib/fs/familysearchsync.py:98
-#, fuzzy
-#| msgid "Config"
 msgid "Conflict"
-msgstr "Налаштування"
+msgstr "Конфлікт"
 
 #: ../gramps/gen/lib/grampstype.py:267 ../gramps/gen/lib/ldsord.py:201
 #: ../gramps/gui/clipboard.py:910
@@ -9369,7 +9347,7 @@ msgstr "ДоОпрацювання"
 
 #: ../gramps/gen/lib/media.py:152
 msgid "MIME"
-msgstr "Тип Mime"
+msgstr "MIME"
 
 #: ../gramps/gen/lib/media.py:154
 msgid "Checksum"
@@ -9490,8 +9468,6 @@ msgid "%(first)s %(surname)s, %(suffix)s"
 msgstr "%(first)s %(surname)s, %(suffix)s"
 
 #: ../gramps/gen/lib/nameorigintype.py:79
-#, fuzzy
-#| msgid "Unknown"
 msgctxt "Surname"
 msgid "Unknown"
 msgstr "Невідомо"
@@ -10567,17 +10543,13 @@ msgid "Font family"
 msgstr "Шрифт"
 
 #: ../gramps/gen/plug/docgen/graphdoc.py:182
-#, fuzzy, python-brace-format
-#| msgid ""
-#| "Choose the font family. If international characters don't show, use "
-#| "FreeSans font. FreeSans is available from: http://www.nongnu.org/freefont/"
+#, python-brace-format
 msgid ""
 "Choose the font family. If international characters don't show, use FreeSans "
 "font. FreeSans is available from: {freefont_url}"
 msgstr ""
-"Оберіть тип шрифтів. Якщо міжнародні символи не відображаються, "
-"використовуйте шрифт FreeSans. Його можна завантажити тут: http://"
-"www.nongnu.org/freefont/"
+"Оберіть сімейство шрифтів. Якщо міжнародні символи не відображаються, "
+"використовуйте шрифт FreeSans. Його можна завантажити тут: {freefont_url}"
 
 #: ../gramps/gen/plug/docgen/graphdoc.py:189
 #: ../gramps/gui/widgets/styledtexteditor.py:83
@@ -12067,6 +12039,16 @@ msgid ""
 "       export SSL_CERT_FILE=/etc/ssl/cert.pem\n"
 "  3. Install the certifi package:  pip install certifi"
 msgstr ""
+"\n"
+"\n"
+"У macOS Python може не мати доступу до системних сертифікатів SSL.  "
+"Спробуйте один із таких способів:\n"
+"  1. Встановлювач із python.org: запустіть 'Install Certificates.command' у "
+"теці встановлення Python (напр. /Applications/Python 3.x/).\n"
+"  2. pyenv / Homebrew / несистемний Python: перед запуском Gramps задайте "
+"змінну середовища SSL_CERT_FILE:\n"
+"       export SSL_CERT_FILE=/etc/ssl/cert.pem\n"
+"  3. Встановіть пакунок certifi:  pip install certifi"
 
 #: ../gramps/gen/utils/pypi.py:237
 msgid ""
@@ -12082,40 +12064,55 @@ msgid ""
 "Ubuntu)\n"
 "       export SSL_CERT_FILE=/etc/pki/tls/certs/ca-bundle.crt    (RHEL/Fedora)"
 msgstr ""
+"\n"
+"\n"
+"Не вдалося перевірити сертифікат SSL.  Це часто трапляється з несистемними "
+"встановленнями Python (pyenv, conda), вбудований OpenSSL яких не знає, де "
+"зберігаються системні сертифікати.  Спробуйте один із таких способів:\n"
+"  1. Встановіть пакунок certifi:  pip install certifi\n"
+"  2. Перед запуском Gramps укажіть у SSL_CERT_FILE системний набір "
+"сертифікатів, напр.:\n"
+"       export SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt  (Debian/"
+"Ubuntu)\n"
+"       export SSL_CERT_FILE=/etc/pki/tls/certs/ca-bundle.crt    (RHEL/Fedora)"
 
 #: ../gramps/gen/utils/pypi.py:470
 #, python-format
 msgid "Cannot reach PyPI for package '%(package)s': %(exc)s"
-msgstr ""
+msgstr "Не вдалося зв'язатися з PyPI для пакунка '%(package)s': %(exc)s"
 
 #: ../gramps/gen/utils/pypi.py:563
 #, python-format
 msgid ""
 "No compatible wheel found for '%(package)s==%(version)s' on this platform."
 msgstr ""
+"Для цієї платформи не знайдено сумісного пакунка wheel для '%(package)s==%"
+"(version)s'."
 
 #: ../gramps/gen/utils/pypi.py:594
 #, python-format
 msgid "No compatible wheel found for '%s' on this platform."
-msgstr ""
+msgstr "Для цієї платформи не знайдено сумісного пакунка wheel для '%s'."
 
 #: ../gramps/gen/utils/pypi.py:617
 #, python-format
 msgid ""
 "SHA-256 mismatch for '%(filename)s': expected %(expected)s, got %(actual)s"
 msgstr ""
+"Невідповідність SHA-256 для '%(filename)s': очікувалося %(expected)s, "
+"отримано %(actual)s"
 
 #: ../gramps/gen/utils/pypi.py:1220
 #, python-format
 msgid ""
 "No version of '%(pkg_canonical)s' satisfies all constraints: %(combined)s"
 msgstr ""
+"Жодна версія '%(pkg_canonical)s' не задовольняє всіх обмежень: %(combined)s"
 
 #: ../gramps/gen/utils/pypi.py:1292
-#, fuzzy, python-format
-#| msgid "No file to download"
+#, python-format
 msgid "Failed to download '%(filename)s': %(exc)s"
-msgstr "Немає файлу для завантаження"
+msgstr "Не вдалося завантажити '%(filename)s': %(exc)s"
 
 #: ../gramps/gen/utils/requirements.py:172
 msgid "Python modules"
@@ -12337,7 +12334,7 @@ msgstr "Арабська"
 
 #: ../gramps/gen/utils/win32locale.py:46
 msgid "Bashkir"
-msgstr ""
+msgstr "Башкирська"
 
 #: ../gramps/gen/utils/win32locale.py:47
 msgid "Bulgarian"
@@ -12955,20 +12952,15 @@ msgid "Media Object"
 msgstr "Медіа"
 
 #: ../gramps/gui/configure.py:899
-#, fuzzy, no-python-format
-#| msgid ""
-#| "Default Gramps ID formats containing a letter prefix followed by a "
-#| "numerical string. \"I%04d\" creates IDs from I0000 to I9999. Large "
-#| "databases may need larger IDs. \"I%06d\" creates IDs from I000000 to "
-#| "I999999.\n"
+#, no-python-format
 msgid ""
 "Default Gramps ID formats containing a letter prefix followed by a numerical "
 "string. \"I%05d\" creates IDs from I00000 to I99999. Large databases may "
 "need larger IDs. \"I%06d\" creates IDs from I000000 to I999999.\n"
 msgstr ""
-"Типові формати ідентифікаторів Gramps містять літерний префікс, за яким "
-"слідує цифровий рядок. \"I%04d\" створює ідентифікатори від I0000 до I9999. "
-"Для великих баз даних можуть знадобитися більші ідентифікатори. \"I%06d\" "
+"Типові формати ідентифікаторів Gramps, що складаються з літерного префікса "
+"та числового рядка. \"I%05d\" створює ідентифікатори від I00000 до I99999. "
+"Для великих баз даних можуть знадобитися довші ідентифікатори. \"I%06d\" "
 "створює ідентифікатори від I000000 до I999999.\n"
 
 #: ../gramps/gui/configure.py:921
@@ -13111,10 +13103,8 @@ msgid "Warnings"
 msgstr "Попередження"
 
 #: ../gramps/gui/configure.py:1115
-#, fuzzy
-#| msgid "Generations"
 msgid "Integrations"
-msgstr "Покоління"
+msgstr "Інтеграції"
 
 #: ../gramps/gui/configure.py:1171 ../gramps/plugins/export/exportcsv.py:421
 #: ../gramps/plugins/importer/importcsv.py:214
@@ -13363,10 +13353,8 @@ msgid "Calculation limits"
 msgstr "Обмеження розрахунків"
 
 #: ../gramps/gui/configure.py:1955
-#, fuzzy
-#| msgid "Date 'about' year range: (date ± #)"
 msgid "Date 'about' year range: (date Â± #)"
-msgstr "Діапазон дат \"приблизно\" за рік: (дата ± #)"
+msgstr "Діапазон років для дат «приблизно»: (дата ± #)"
 
 #: ../gramps/gui/configure.py:1963
 msgid "Date 'after' year range:  (date + #)"
@@ -13381,16 +13369,16 @@ msgid "Maximum age probably alive"
 msgstr "Максимально можливий вік живих"
 
 #: ../gramps/gui/configure.py:1987
-#, fuzzy
-#| msgid "Max generations for relationships"
 msgid "Maximum generations to estimate age"
-msgstr "Максимальна кількість поколінь для визначення родинних стосунків"
+msgstr "Максимальна кількість поколінь для визначення віку"
 
 #: ../gramps/gui/configure.py:1992
 msgid ""
 "Limits ancestor/descendant estimation depth. Increase if estimates are "
 "missing when dates are only in distant generations."
 msgstr ""
+"Обмежує глибину оцінювання за предками й нащадками. Збільште, якщо оцінок "
+"бракує, коли дати є лише у віддалених поколінь."
 
 #: ../gramps/gui/configure.py:1999
 msgid "Maximum sibling age difference"
@@ -13592,10 +13580,8 @@ msgstr ""
 "показано в полі. Це налаштування визначає висоту цьгого поля."
 
 #: ../gramps/gui/configure.py:2271
-#, fuzzy
-#| msgid "Notes Preview"
 msgid "Note preview length"
-msgstr "Перегляд приміток"
+msgstr "Довжина попереднього перегляду примітки"
 
 #: ../gramps/gui/configure.py:2330
 msgid "Database Setting"
@@ -14714,10 +14700,8 @@ msgid "Remove"
 msgstr "Вилучити"
 
 #: ../gramps/gui/editors/displaytabs/buttontab.py:73
-#, fuzzy
-#| msgid "Select an existing note"
 msgid "Select Existing"
-msgstr "Обрати примітку, що існує"
+msgstr "Обрати наявне"
 
 #: ../gramps/gui/editors/displaytabs/buttontab.py:74
 msgid "Jump To"
@@ -14753,10 +14737,8 @@ msgid "Edit the selected citation"
 msgstr "Редагувати обрану цитату"
 
 #: ../gramps/gui/editors/displaytabs/citationembedlist.py:73
-#, fuzzy
-#| msgid "Add an existing citation or source"
 msgid "Select an existing citation or source"
-msgstr "Додати вже створену цитату або джерело"
+msgstr "Обрати наявну цитату або джерело"
 
 #: ../gramps/gui/editors/displaytabs/citationembedlist.py:74
 msgid "Move the selected citation upwards"
@@ -14826,10 +14808,8 @@ msgstr "Редагувати обрану сімейну подію, або ос
 
 #: ../gramps/gui/editors/displaytabs/eventembedlist.py:67
 #: ../gramps/gui/editors/displaytabs/personeventembedlist.py:59
-#, fuzzy
-#| msgid "Select an existing note"
 msgid "Select an existing event"
-msgstr "Обрати примітку, що існує"
+msgstr "Обрати наявну подію"
 
 #: ../gramps/gui/editors/displaytabs/eventembedlist.py:68
 msgid "Move the selected event upwards"
@@ -14886,40 +14866,28 @@ msgid "%(groupname)s - %(groupnumber)d"
 msgstr "%(groupname)s - %(groupnumber)d"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:89
-#, fuzzy
-#| msgid "Add a new media object"
 msgid "Add a new Media record"
-msgstr "Додати новий медіа об'єкт"
+msgstr "Додати новий запис медіа"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:90
-#, fuzzy
-#| msgid "Remove the selected project"
 msgid "Remove the selected Media record"
-msgstr "Вилучити вибраний проєкт"
+msgstr "Вилучити вибраний запис медіа"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:91
-#, fuzzy
-#| msgid "Edit the selected media object"
 msgid "Edit the selected Media record"
-msgstr "Редагувати обраний медіа об'єкт"
+msgstr "Редагувати вибраний запис медіа"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:92
-#, fuzzy
-#| msgid "Select an existing media object"
 msgid "Select an existing Media record"
-msgstr "Обрати медіа об'єкт, що існує"
+msgstr "Обрати наявний запис медіа"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:93
-#, fuzzy
-#| msgid "Remove the selected project"
 msgid "Move the selected record Left"
-msgstr "Вилучити вибраний проєкт"
+msgstr "Перемістити вибраний запис ліворуч"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:94
-#, fuzzy
-#| msgid "Remove the selected project"
 msgid "Move the selected record right"
-msgstr "Вилучити вибраний проєкт"
+msgstr "Перемістити вибраний запис праворуч"
 
 #: ../gramps/gui/editors/displaytabs/gallerytab.py:104
 msgid "_Gallery"
@@ -15212,10 +15180,8 @@ msgid "Edit the selected repository"
 msgstr "Редагувати обране сховище"
 
 #: ../gramps/gui/editors/displaytabs/repoembedlist.py:58
-#, fuzzy
-#| msgid "Add an existing repository"
 msgid "Select an existing repository"
-msgstr "Видалити вже створене сховище"
+msgstr "Обрати наявне сховище"
 
 #: ../gramps/gui/editors/displaytabs/repoembedlist.py:59
 msgid "Move the selected repository upwards"
@@ -15263,8 +15229,6 @@ msgid "Move the selected surname downwards"
 msgstr "Перемістити обране прізвище до низу"
 
 #: ../gramps/gui/editors/displaytabs/surnametab.py:79
-#, fuzzy
-#| msgid "Surname"
 msgctxt "Multiple surnames"
 msgid "Surname"
 msgstr "Прізвище"
@@ -15579,10 +15543,8 @@ msgid "Edit the child reference"
 msgstr "Редагувати відношення дитини"
 
 #: ../gramps/gui/editors/editfamily.py:130
-#, fuzzy
-#| msgid "Add an existing person as a child of the family"
 msgid "Select an existing person to add as child of the family"
-msgstr "Додати вже створену особу до сім'ї, як дитину"
+msgstr "Обрати наявну особу, щоб додати її до сім'ї як дитину"
 
 #: ../gramps/gui/editors/editfamily.py:131
 msgid "Move the child up in the children list"
@@ -15658,10 +15620,8 @@ msgid "Edit child"
 msgstr "Редагувати дитину"
 
 #: ../gramps/gui/editors/editfamily.py:224
-#, fuzzy
-#| msgid "Select an existing person"
 msgid "Select an existing person to add as child"
-msgstr "Обрати наявну особу"
+msgstr "Обрати наявну особу, щоб додати її як дитину"
 
 #: ../gramps/gui/editors/editfamily.py:227
 msgid "Edit relationship"
@@ -16422,14 +16382,11 @@ msgid "Internet Address Editor"
 msgstr "Редактор Інтернет Адрес"
 
 #: ../gramps/gui/editors/editurl.py:100
-#, fuzzy, python-brace-format
-#| msgid ""
-#| "The internet address as needed to navigate to it, eg. http://gramps-"
-#| "project.org"
+#, python-brace-format
 msgid "The internet address as needed to navigate to it, eg. {gramps_url}"
 msgstr ""
-"Інтернет-адреса, в тому вигляді, в якому потрібно щоб попасти на неї. Напр. "
-"http://gramps-project.org"
+"Інтернет-адреса в тому вигляді, у якому за нею можна перейти, напр. "
+"{gramps_url}"
 
 #: ../gramps/gui/editors/filtereditor.py:92
 msgctxt "manual"
@@ -16972,14 +16929,12 @@ msgstr "Створено ґрамплетом «Фільтр» {today}"
 
 #: ../gramps/gui/fs/actions.py:154
 msgid "Please save/commit this person to the database first, then try again."
-msgstr ""
+msgstr "Спершу збережіть цю особу в базі даних, а потім спробуйте ще раз."
 
 #: ../gramps/gui/fs/actions.py:170 ../gramps/gui/fs/actions.py:171
 #: ../gramps/gui/fs/tools_window.py:357 ../gramps/gui/fs/tools_window.py:824
-#, fuzzy
-#| msgid "Family ID"
 msgid "Link FamilySearch ID"
-msgstr "ID сім'ї"
+msgstr "Прив'язати ідентифікатор FamilySearch"
 
 #: ../gramps/gui/fs/actions.py:173 ../gramps/gui/plug/_windows.py:1606
 #: ../gramps/gui/widgets/grampletbar.py:599
@@ -16988,94 +16943,75 @@ msgstr "ТАК"
 
 #: ../gramps/gui/fs/actions.py:179
 msgid "Enter FamilySearch Person ID (e.g. GSVF-SGV):"
-msgstr ""
+msgstr "Введіть ідентифікатор особи FamilySearch (напр. GSVF-SGV):"
 
 #: ../gramps/gui/fs/actions.py:223 ../gramps/gui/fs/actions.py:280
 msgid ""
 "No FamilySearch ID linked.\n"
 "Click 'Link FamilySearch ID' first."
 msgstr ""
+"Ідентифікатор FamilySearch не прив'язано.\n"
+"Спершу натисніть «Прив'язати ідентифікатор FamilySearch»."
 
 #: ../gramps/gui/fs/actions.py:304
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:194
-#, fuzzy
-#| msgid "Import failed"
 msgid "Import selected"
-msgstr "Імпорт провалився"
+msgstr "Імпортувати вибране"
 
 #: ../gramps/gui/fs/actions.py:328
 #, python-brace-format
 msgid "{total} found - {new} new - {existing} already in tree"
-msgstr ""
+msgstr "Знайдено: {total} — нових: {new} — уже в дереві: {existing}"
 
 #: ../gramps/gui/fs/actions.py:335 ../gramps/gui/fs/sync_directions.py:917
 #: ../gramps/gui/fs/sync_directions.py:1651
-#, fuzzy
-#| msgid "Select _None"
 msgid "Select none"
-msgstr "Зняти _вибір"
+msgstr "Зняти вибір"
 
 #: ../gramps/gui/fs/actions.py:336
-#, fuzzy
-#| msgid "Select a file"
 msgid "Select all new"
-msgstr "Обрати файл"
+msgstr "Обрати всіх нових"
 
 #: ../gramps/gui/fs/actions.py:383
-#, fuzzy
-#| msgid "Already dead"
 msgid "Already in tree"
-msgstr "Помер(ла)"
+msgstr "Уже в дереві"
 
 #: ../gramps/gui/fs/actions.py:383
 msgid "New (will import)"
-msgstr ""
+msgstr "Нова особа (буде імпортовано)"
 
 #: ../gramps/gui/fs/actions.py:384
 msgid "Tip: uncheck anything you don't want to import."
-msgstr ""
+msgstr "Порада: зніміть позначки з тих, кого не хочете імпортувати."
 
 #: ../gramps/gui/fs/actions.py:478
-#, fuzzy
-#| msgid "Select Person"
 msgid "selected person"
-msgstr "Обрати Особу"
+msgstr "вибрана особа"
 
 #: ../gramps/gui/fs/actions.py:524 ../gramps/gui/fs/actions.py:526
-#, fuzzy
-#| msgid "Import failed"
 msgid "Bulk import relatives"
-msgstr "Імпорт провалився"
+msgstr "Масовий імпорт родичів"
 
 #: ../gramps/gui/fs/actions.py:540
-#, fuzzy, python-format
-#| msgid "%(name)s [%(gid)s]"
+#, python-format
 msgid "Starting person: %(name)s [%(fsid)s]"
-msgstr "%(name)s [%(gid)s]"
+msgstr "Початкова особа: %(name)s [%(fsid)s]"
 
 #: ../gramps/gui/fs/actions.py:562 ../gramps/gui/fs/fs_import/options.py:42
-#, fuzzy
-#| msgid "Max ancestor generations"
 msgid "Ancestor generations"
-msgstr "Максимум поколінь предків"
+msgstr "Покоління предків"
 
 #: ../gramps/gui/fs/actions.py:564
-#, fuzzy
-#| msgid "The number of generations to include "
 msgid "Number of generations to import upward from the starting person."
-msgstr "Кількість поколінь, що будуть показані"
+msgstr "Кількість поколінь предків початкової особи, які буде імпортовано."
 
 #: ../gramps/gui/fs/actions.py:569 ../gramps/gui/fs/fs_import/options.py:46
-#, fuzzy
-#| msgid "Max descendant generations"
 msgid "Descendant generations"
-msgstr "Максимум поколінь нащадків"
+msgstr "Покоління нащадків"
 
 #: ../gramps/gui/fs/actions.py:571
-#, fuzzy
-#| msgid "Number of generations:"
 msgid "Number of generations to import downward from the starting person."
-msgstr "Число поколінь:"
+msgstr "Кількість поколінь нащадків початкової особи, які буде імпортовано."
 
 #: ../gramps/gui/fs/actions.py:577 ../gramps/gui/fs/fs_import/options.py:56
 #: ../gramps/plugins/textreport/detdescendantreport.py:1149
@@ -17085,17 +17021,15 @@ msgstr "Включати чоловіка/дружину"
 
 #: ../gramps/gui/fs/actions.py:579
 msgid "When off, import only the direct parent/child bloodline."
-msgstr ""
+msgstr "Якщо вимкнено, імпортується лише пряма кровна лінія батьків і дітей."
 
 #: ../gramps/gui/fs/actions.py:582
-#, fuzzy
-#| msgid "Non existing person"
 msgid "Do not re-import existing people"
-msgstr "Особа не існує"
+msgstr "Не імпортувати повторно наявних осіб"
 
 #: ../gramps/gui/fs/actions.py:585
 msgid "Keep existing linked Gramps people unchanged during the import."
-msgstr ""
+msgstr "Під час імпорту не змінювати вже пов'язаних осіб у Gramps."
 
 #: ../gramps/gui/fs/actions.py:588 ../gramps/gui/fs/fs_import/options.py:60
 #: ../gramps/plugins/textreport/detancestralreport.py:965
@@ -17104,10 +17038,8 @@ msgid "Include sources"
 msgstr "Включити джерела"
 
 #: ../gramps/gui/fs/actions.py:589
-#, fuzzy
-#| msgid "Import Family Tree"
 msgid "Fetch and import FamilySearch sources."
-msgstr "Імпорт сімейного дерева"
+msgstr "Отримати та імпортувати джерела з FamilySearch."
 
 #: ../gramps/gui/fs/actions.py:591 ../gramps/gui/fs/fs_import/options.py:64
 #: ../gramps/plugins/textreport/detancestralreport.py:961
@@ -17116,185 +17048,170 @@ msgid "Include notes"
 msgstr "Включити примітки"
 
 #: ../gramps/gui/fs/actions.py:592
-#, fuzzy
-#| msgid "Import Family Tree"
 msgid "Fetch and import FamilySearch notes."
-msgstr "Імпорт сімейного дерева"
+msgstr "Отримати та імпортувати примітки з FamilySearch."
 
 #: ../gramps/gui/fs/actions.py:594
-#, fuzzy
-#| msgid "Looking for broken parent relationships"
 msgid "Link imported parent/child relationships"
-msgstr "Пошук пошкоджених батьківських відносин"
+msgstr "Пов'язати імпортованих батьків і дітей"
 
 #: ../gramps/gui/fs/actions.py:597
 msgid ""
 "Create or reuse families so imported parents and children are connected."
 msgstr ""
+"Створити сім'ї або використати наявні, щоб поєднати імпортованих батьків і "
+"дітей."
 
 #: ../gramps/gui/fs/actions.py:687
 msgid ""
 "No FamilySearch person was imported. Check the selected person ID and try "
 "again."
 msgstr ""
+"Жодної особи з FamilySearch не імпортовано. Перевірте ідентифікатор вибраної "
+"особи та спробуйте ще раз."
 
 #: ../gramps/gui/fs/actions.py:715
 msgid "Select the shared FamilySearch tree before importing a starting person."
 msgstr ""
+"Перш ніж імпортувати початкову особу, виберіть спільне дерево FamilySearch."
 
 #: ../gramps/gui/fs/actions.py:740
 msgid "Your tree is empty! Would you like to bulk import from FamilySearch?"
-msgstr ""
+msgstr "Ваше дерево порожнє! Бажаєте виконати масовий імпорт із FamilySearch?"
 
 #: ../gramps/gui/fs/actions.py:741
-#, fuzzy
-#| msgid "Center Person"
 msgid "Choose Starting Person"
-msgstr "Основна особа"
+msgstr "Оберіть початкову особу"
 
 #: ../gramps/gui/fs/actions.py:742
-#, fuzzy
-#| msgid "Not shown"
 msgid "Not now"
-msgstr "Не показано"
+msgstr "Не зараз"
 
 #: ../gramps/gui/fs/actions.py:755 ../gramps/gui/fs/actions.py:766
 msgid "The tree or FamilySearch context changed. Restart the import."
-msgstr ""
+msgstr "Дерево або контекст FamilySearch змінилися. Почніть імпорт заново."
 
 #: ../gramps/gui/fs/actions.py:773 ../gramps/gui/fs/actions.py:834
-#, fuzzy
-#| msgid "family not complete"
 msgid "Bulk import complete."
-msgstr "дані про сім'ю не повні"
+msgstr "Масовий імпорт завершено."
 
 #: ../gramps/gui/fs/actions.py:812 ../gramps/gui/fs/actions.py:850
 #: ../gramps/gui/fs/actions.py:978 ../gramps/gui/fs/actions.py:1145
 #: ../gramps/gui/fs/actions.py:1488 ../gramps/gui/fs/actions.py:1680
 msgid "No FamilySearch ID linked. Click 'Link FamilySearch ID' first."
 msgstr ""
+"Ідентифікатор FamilySearch не прив'язано. Спершу натисніть «Прив'язати "
+"ідентифікатор FamilySearch»."
 
 #: ../gramps/gui/fs/actions.py:865
-#, fuzzy, python-brace-format
-#| msgid "Sealed to Parents"
+#, python-brace-format
 msgid "Failed to fetch parents: {e}"
-msgstr "Прописаний(а) у Батьків"
+msgstr "Не вдалося отримати батьків: {e}"
 
 #: ../gramps/gui/fs/actions.py:887
 msgid "No parents found on FamilySearch for this person."
-msgstr ""
+msgstr "У FamilySearch не знайдено батьків цієї особи."
 
 #: ../gramps/gui/fs/actions.py:896 ../gramps/gui/fs/actions.py:1032
 #: ../gramps/gui/fs/actions.py:1200
 msgid "  - already in tree"
-msgstr ""
+msgstr "  — уже в дереві"
 
 #: ../gramps/gui/fs/actions.py:899
-#, fuzzy
-#| msgid "Import Text"
 msgid "Import parents"
-msgstr "Імпорт тексту"
+msgstr "Імпортувати батьків"
 
 #: ../gramps/gui/fs/actions.py:914
 msgid "Parents imported but could not be located in the local database."
-msgstr ""
+msgstr "Батьків імпортовано, але їх не вдалося знайти в локальній базі даних."
 
 #: ../gramps/gui/fs/actions.py:918
-#, fuzzy
-#| msgid "Family Links"
 msgid "FamilySearch: Link parents"
-msgstr "Сімейні Посилання"
+msgstr "FamilySearch: прив'язка батьків"
 
 #: ../gramps/gui/fs/actions.py:967
 msgid "Parent(s) imported and linked."
-msgstr ""
+msgstr "Батьків імпортовано та пов'язано."
 
 #: ../gramps/gui/fs/actions.py:993
 #, python-brace-format
 msgid "Failed to fetch children: {e}"
-msgstr ""
+msgstr "Не вдалося отримати дітей: {e}"
 
 #: ../gramps/gui/fs/actions.py:1017
 msgid "No children found on FamilySearch for this person."
-msgstr ""
+msgstr "У FamilySearch не знайдено дітей цієї особи."
 
 #: ../gramps/gui/fs/actions.py:1029
 #, python-brace-format
 msgid " (other parent: {name})"
-msgstr ""
+msgstr " (інший з батьків: {name})"
 
 #: ../gramps/gui/fs/actions.py:1036
-#, fuzzy
-#| msgid "List children"
 msgid "Import children"
-msgstr "Перелік дітей"
+msgstr "Імпортувати дітей"
 
 #: ../gramps/gui/fs/actions.py:1056
 msgid "Children imported but could not be located in the local database."
-msgstr ""
+msgstr "Дітей імпортовано, але їх не вдалося знайти в локальній базі даних."
 
 #: ../gramps/gui/fs/actions.py:1060
-#, fuzzy
-#| msgid "Family Children"
 msgid "FamilySearch: Link children"
-msgstr "Діти сім’ї"
+msgstr "FamilySearch: прив'язка дітей"
 
 #: ../gramps/gui/fs/actions.py:1128
 msgid "Child(ren) imported and linked."
-msgstr ""
+msgstr "Дітей імпортовано та пов'язано."
 
 #: ../gramps/gui/fs/actions.py:1160
 #, python-brace-format
 msgid "Failed to fetch spouses: {e}"
-msgstr ""
+msgstr "Не вдалося отримати чоловіків або дружин: {e}"
 
 #: ../gramps/gui/fs/actions.py:1191
 msgid "No spouses found on FamilySearch for this person."
-msgstr ""
+msgstr "У FamilySearch не знайдено чоловіків або дружин цієї особи."
 
 #: ../gramps/gui/fs/actions.py:1203
-#, fuzzy
-#| msgid "Import Objects"
 msgid "Import spouse(s)"
-msgstr "Об'єкти імпорту"
+msgstr "Імпортувати чоловіка або дружину"
 
 #: ../gramps/gui/fs/actions.py:1218
 msgid "Spouses imported but could not be located in the local database."
 msgstr ""
+"Чоловіків або дружин імпортовано, але їх не вдалося знайти в локальній базі "
+"даних."
 
 #: ../gramps/gui/fs/actions.py:1222
-#, fuzzy
-#| msgid "Family Links"
 msgid "FamilySearch: Link spouses"
-msgstr "Сімейні Посилання"
+msgstr "FamilySearch: прив'язка чоловіка або дружини"
 
 #: ../gramps/gui/fs/actions.py:1272
 msgid "Spouse(s) imported and linked."
-msgstr ""
+msgstr "Чоловіка або дружину імпортовано та пов'язано."
 
 #: ../gramps/gui/fs/actions.py:1375
 #, python-brace-format
 msgid "Cleared GEDCOMX in-memory indices: {n}"
-msgstr ""
+msgstr "Очищено індексів GEDCOMX у пам'яті: {n}"
 
 #: ../gramps/gui/fs/actions.py:1376
 msgid "Reset shared FS Tree cache: yes"
-msgstr ""
+msgstr "Спільний кеш дерева FS скинуто: так"
 
 #: ../gramps/gui/fs/actions.py:1378
 #, python-brace-format
 msgid "Cleared on-disk cache: yes ({path})"
-msgstr ""
+msgstr "Кеш на диску очищено: так ({path})"
 
 #: ../gramps/gui/fs/actions.py:1381
 msgid "Cleared on-disk cache: (not available / not supported by cache helper)"
 msgstr ""
+"Кеш на диску очищено: (недоступно або не підтримується модулем кешування)"
 
 #: ../gramps/gui/fs/actions.py:1390 ../gramps/gui/fs/actions.py:1391
-#, fuzzy
-#| msgid "Family Sources"
 msgid "FamilySearch Tags"
-msgstr "Джерела для сім’ї"
+msgstr "Мітки FamilySearch"
 
 #: ../gramps/gui/fs/actions.py:1392
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1796
@@ -17307,13 +17224,15 @@ msgstr "Закрити"
 
 #: ../gramps/gui/fs/actions.py:1393
 msgid "Retag all (Linked/NotLinked)"
-msgstr ""
+msgstr "Оновити мітки для всіх (пов'язано/не пов'язано)"
 
 #: ../gramps/gui/fs/actions.py:1405
 msgid ""
 "This will scan your whole tree and apply FS_Linked / FS_NotLinked tags.\n"
 "It does NOT change any person data."
 msgstr ""
+"Буде переглянуто все дерево та проставлено мітки FS_Linked / FS_NotLinked.\n"
+"Дані осіб НЕ зміняться."
 
 #: ../gramps/gui/fs/actions.py:1425
 #, python-brace-format
@@ -17325,72 +17244,73 @@ msgid ""
 "Not linked: {not_linked}\n"
 "Changed: {changed}"
 msgstr ""
+"Мітки оновлено.\n"
+"\n"
+"Усього осіб: {total}\n"
+"Пов'язано: {linked}\n"
+"Не пов'язано: {not_linked}\n"
+"Змінено: {changed}"
 
 #: ../gramps/gui/fs/actions.py:1435
-#, fuzzy, python-brace-format
-#| msgid "Rename failed"
+#, python-brace-format
 msgid "Retag failed: {e}"
-msgstr "Не вдалося перейменувати"
+msgstr "Не вдалося оновити мітки: {e}"
 
 #: ../gramps/gui/fs/actions.py:1502 ../gramps/gui/fs/actions.py:1520
 msgid "FamilySearch: Update FSID after redirect"
-msgstr ""
+msgstr "FamilySearch: оновлення FSID після переспрямування"
 
 #: ../gramps/gui/fs/actions.py:1536
 #, python-brace-format
 msgid "Failed to download from FamilySearch: {e}"
-msgstr ""
+msgstr "Не вдалося завантажити з FamilySearch: {e}"
 
 #: ../gramps/gui/fs/actions.py:1541
-#, fuzzy
-#| msgid "Bookmark this person"
 msgid "FamilySearch: Sync this person"
-msgstr "Додати цю особу до закладок"
+msgstr "FamilySearch: синхронізувати цю особу"
 
 #: ../gramps/gui/fs/actions.py:1601
-#, fuzzy, python-brace-format
-#| msgid "Saving failed"
+#, python-brace-format
 msgid "Sync failed: {e}"
-msgstr "Збереження не вдалось"
+msgstr "Не вдалося синхронізувати: {e}"
 
 #: ../gramps/gui/fs/actions.py:1619
 msgid ""
 "Sync complete: facts/events, dates/places, and notes updated for this person."
 msgstr ""
+"Синхронізацію завершено: для цієї особи оновлено факти й події, дати й місця "
+"та примітки."
 
 #: ../gramps/gui/fs/actions.py:1664
 #, python-brace-format
 msgid "Export to FamilySearch failed: {e}"
-msgstr ""
+msgstr "Не вдалося експортувати до FamilySearch: {e}"
 
 #: ../gramps/gui/fs/actions.py:1696
 #, python-brace-format
 msgid "Sync to FamilySearch failed: {e}"
-msgstr ""
+msgstr "Не вдалося надіслати до FamilySearch: {e}"
 
 #: ../gramps/gui/fs/compare/options.py:46
-#, fuzzy
-#| msgid "Family Citations"
 msgid "FamilySearch Compare Options"
-msgstr "Цитати сім’ї"
+msgstr "Параметри порівняння з FamilySearch"
 
 #: ../gramps/gui/fs/compare/options.py:49
 msgid "Days between comparisons"
-msgstr ""
+msgstr "Дні між порівняннями"
 
 #: ../gramps/gui/fs/compare/options.py:50
 msgid "Number of days between two comparisons."
-msgstr ""
+msgstr "Кількість днів між двома порівняннями."
 
 #: ../gramps/gui/fs/compare/options.py:54
-#, fuzzy
-#| msgid "Source Information"
 msgid "Force comparison"
-msgstr "Відомості про джерело"
+msgstr "Примусове порівняння"
 
 #: ../gramps/gui/fs/compare/options.py:56
 msgid "Compare regardless of the number of days since the last run."
 msgstr ""
+"Порівнювати незалежно від кількості днів, що минули після останнього запуску."
 
 #: ../gramps/gui/fs/compare/options.py:62
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:1221
@@ -17399,7 +17319,7 @@ msgstr "Фільтр особи"
 
 #: ../gramps/gui/fs/compare/window.py:92 ../gramps/gui/viewmanager.py:628
 msgid "FamilySearch is not configured (no session)."
-msgstr ""
+msgstr "FamilySearch не налаштовано (немає сеансу)."
 
 #: ../gramps/gui/fs/compare/window.py:214
 #, python-brace-format
@@ -17407,13 +17327,13 @@ msgid ""
 "Could not open compare window:\n"
 "{e}"
 msgstr ""
+"Не вдалося відкрити вікно порівняння:\n"
+"{e}"
 
 #: ../gramps/gui/fs/compare/window.py:224
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1995
-#, fuzzy
-#| msgid "Family Colors"
 msgid "FamilySearch Compare"
-msgstr "Кольори Сім'ї"
+msgstr "Порівняння з FamilySearch"
 
 #: ../gramps/gui/fs/compare/window.py:227 ../gramps/gui/glade/rule.glade:509
 #: ../gramps/gui/glade/styleeditor.glade:416
@@ -17425,7 +17345,7 @@ msgstr "Параметри"
 
 #: ../gramps/gui/fs/compare/window.py:238
 msgid "FamilySearch: Compare"
-msgstr ""
+msgstr "FamilySearch: порівняння"
 
 #: ../gramps/gui/fs/compare/window.py:239
 #: ../gramps/gui/fs/fs_import/importer.py:90
@@ -17438,249 +17358,215 @@ msgstr "Розпочинаю"
 
 #: ../gramps/gui/fs/compare/window.py:263
 msgid "Building ordered list (1/2)"
-msgstr ""
+msgstr "Створення впорядкованого списку (1/2)"
 
 #: ../gramps/gui/fs/compare/window.py:293
-#, fuzzy
-#| msgid "Processing File"
 msgid "Processing list (2/2)"
-msgstr "Опрацьовую файл"
+msgstr "Обробка списку (2/2)"
 
 #: ../gramps/gui/fs/compare/window.py:330
-#, fuzzy, python-format
-#| msgid "not found"
+#, python-format
 msgid "FS ID %s not found"
-msgstr "не знайдено"
+msgstr "Ідентифікатор FS %s не знайдено"
 
 #: ../gramps/gui/fs/fs_import/importer.py:90
-#, fuzzy
-#| msgid "Family Group Report"
 msgid "FamilySearch Import"
-msgstr "Звіт Сімейна Група"
+msgstr "Імпорт із FamilySearch"
 
 #: ../gramps/gui/fs/fs_import/importer.py:106
 msgid "FamilySearch import could not be completed. See the log for details."
 msgstr ""
+"Не вдалося завершити імпорт із FamilySearch. Подробиці дивіться в журналі."
 
 #: ../gramps/gui/fs/fs_import/importer.py:146
 msgid "Downloading persons… (3/11)"
-msgstr ""
+msgstr "Завантаження осіб… (3/11)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:148
-#, fuzzy
-#| msgid "Youngest living person"
 msgid "Downloading person…"
-msgstr "Наймолодша жива особа"
+msgstr "Завантаження особи…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:166
 msgid "Downloading ancestors… (4/11)"
-msgstr ""
+msgstr "Завантаження предків… (4/11)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:176
-#, fuzzy, python-format
-#| msgid ""
-#| "Total ancestors in generations %(second_generation)d to "
-#| "%(last_generation)d is %(count)d. %(percent)s"
+#, python-format
 msgid "Downloading ancestor generation %(gen)d/%(total)d… (%(count)d person)"
 msgid_plural ""
 "Downloading ancestor generation %(gen)d/%(total)d… (%(count)d people)"
-msgstr[0] ""
-"Загальна кількість предків в поколіннях з %(second_generation)d до "
-"%(last_generation)d - %(count)d. %(percent)s"
-msgstr[1] ""
-"Загальна кількість предків в поколіннях з %(second_generation)d до "
-"%(last_generation)d - %(count)d. %(percent)s"
-msgstr[2] ""
-"Загальна кількість предків в поколіннях з %(second_generation)d до "
-"%(last_generation)d - %(count)d. %(percent)s"
+msgstr[0] "Завантаження покоління предків %(gen)d/%(total)d… (%(count)d особа)"
+msgstr[1] "Завантаження покоління предків %(gen)d/%(total)d… (%(count)d особи)"
+msgstr[2] "Завантаження покоління предків %(gen)d/%(total)d… (%(count)d осіб)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:183
 #, python-format
 msgid "Downloading ancestors… (4/11) — generation %(gen)d/%(total)d"
-msgstr ""
+msgstr "Завантаження предків… (4/11) — покоління %(gen)d/%(total)d"
 
 #: ../gramps/gui/fs/fs_import/importer.py:196
 msgid "Downloading descendants… (5/11)"
-msgstr ""
+msgstr "Завантаження нащадків… (5/11)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:206
 #, python-format
 msgid "Downloading descendant generation %(gen)d/%(total)d… (%(count)d person)"
 msgid_plural ""
 "Downloading descendant generation %(gen)d/%(total)d… (%(count)d people)"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Завантаження покоління нащадків %(gen)d/%(total)d… (%(count)d особа)"
+msgstr[1] "Завантаження покоління нащадків %(gen)d/%(total)d… (%(count)d особи)"
+msgstr[2] "Завантаження покоління нащадків %(gen)d/%(total)d… (%(count)d осіб)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:213
 #, python-format
 msgid "Downloading descendants… (5/11) — generation %(gen)d/%(total)d"
-msgstr ""
+msgstr "Завантаження нащадків… (5/11) — покоління %(gen)d/%(total)d"
 
 #: ../gramps/gui/fs/fs_import/importer.py:227
 msgid "Downloading spouses… (6/11)"
-msgstr ""
+msgstr "Завантаження чоловіків і дружин… (6/11)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:232
-#, fuzzy, python-format
-#| msgid "Youngest living person"
+#, python-format
 msgid "Downloading spouses for %d person…"
 msgid_plural "Downloading spouses for %d people…"
-msgstr[0] "Наймолодша жива особа"
-msgstr[1] "Наймолодша жива особа"
-msgstr[2] "Наймолодша жива особа"
+msgstr[0] "Завантаження чоловіків і дружин для %d особи…"
+msgstr[1] "Завантаження чоловіків і дружин для %d осіб…"
+msgstr[2] "Завантаження чоловіків і дружин для %d осіб…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:246
 msgid "Downloading notes and sources…"
-msgstr ""
+msgstr "Завантаження приміток і джерел…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:280
 msgid "Downloading notes… (7/11)"
-msgstr ""
+msgstr "Завантаження приміток… (7/11)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:352
 #, python-format
 msgid "  …notes/sources: %(done)d/%(total)d"
-msgstr ""
+msgstr "  …примітки та джерела: %(done)d/%(total)d"
 
 #: ../gramps/gui/fs/fs_import/importer.py:364
-#, fuzzy
-#| msgid "Import"
 msgid "Importing…"
-msgstr "Імпорт"
+msgstr "Імпорт…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:374
-#, fuzzy
-#| msgid "Family Group Report"
 msgid "FamilySearch import"
-msgstr "Звіт Сімейна Група"
+msgstr "Імпорт із FamilySearch"
 
 #: ../gramps/gui/fs/fs_import/importer.py:377
 msgid "Importing places… (8/11)"
-msgstr ""
+msgstr "Імпорт місць… (8/11)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:378
-#, fuzzy
-#| msgid "Importing persons."
 msgid "Importing places…"
-msgstr "Імпорт осіб."
+msgstr "Імпорт місць…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:383
-#, fuzzy
-#| msgid "Importing persons."
 msgid "Importing persons… (9/11)"
-msgstr "Імпорт осіб."
+msgstr "Імпорт осіб… (9/11)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:384
-#, fuzzy
-#| msgid "Importing persons."
 msgid "Importing persons…"
-msgstr "Імпорт осіб."
+msgstr "Імпорт осіб…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:390
-#, fuzzy
-#| msgid "Importing families."
 msgid "Importing families… (10/11)"
-msgstr "Імпортую сім'ї."
+msgstr "Імпорт сімей… (10/11)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:392
-#, fuzzy
-#| msgid "Importing families."
 msgid "Importing families…"
-msgstr "Імпортую сім'ї."
+msgstr "Імпорт сімей…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:400
 #: ../gramps/gui/fs/fs_import/importer.py:412
 msgid "Importing children… (11/11)"
-msgstr ""
+msgstr "Імпорт дітей… (11/11)"
 
 #: ../gramps/gui/fs/fs_import/importer.py:403
-#, fuzzy
-#| msgid "Importing archive..."
 msgid "Importing children…"
-msgstr "Імпортуємо архів..."
+msgstr "Імпорт дітей…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:450
-#, fuzzy
-#| msgid "Import Family Tree"
 msgid "Resolving FamilySearch timestamps…"
-msgstr "Імпорт сімейного дерева"
+msgstr "Визначення часу змін у FamilySearch…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:454
 #, python-format
 msgid "Resolving FamilySearch timestamps for %d person…"
 msgid_plural "Resolving FamilySearch timestamps for %d people…"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Визначення часу змін у FamilySearch для %d особи…"
+msgstr[1] "Визначення часу змін у FamilySearch для %d осіб…"
+msgstr[2] "Визначення часу змін у FamilySearch для %d осіб…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:469
 #, python-format
 msgid "Resolved %(count)d FamilySearch timestamp in %(elapsed).1fs"
 msgid_plural "Resolved %(count)d FamilySearch timestamps in %(elapsed).1fs"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Визначено %(count)d позначку часу FamilySearch за %(elapsed).1f с"
+msgstr[1] "Визначено %(count)d позначки часу FamilySearch за %(elapsed).1f с"
+msgstr[2] "Визначено %(count)d позначок часу FamilySearch за %(elapsed).1f с"
 
 #: ../gramps/gui/fs/fs_import/importer.py:477
-#, fuzzy
-#| msgid "Refreshing Addon List"
 msgid "Refreshing comparison status…"
-msgstr "Оновлення списку додатків"
+msgstr "Оновлення стану порівняння…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:482
 #, python-format
 msgid "Refreshing comparison status for %d person…"
 msgid_plural "Refreshing comparison status for %d people…"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Оновлення стану порівняння для %d особи…"
+msgstr[1] "Оновлення стану порівняння для %d осіб…"
+msgstr[2] "Оновлення стану порівняння для %d осіб…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:525
 #, python-format
 msgid "  …comparison for %(fsid)s took %(elapsed).1fs"
-msgstr ""
+msgstr "  …порівняння для %(fsid)s тривало %(elapsed).1f с"
 
 #: ../gramps/gui/fs/fs_import/importer.py:534
 #, python-format
 msgid "  …comparison status: %(done)d/%(total)d"
-msgstr ""
+msgstr "  …стан порівняння: %(done)d/%(total)d"
 
 #: ../gramps/gui/fs/fs_import/importer.py:544
 #: ../gramps/gui/fs/fs_import/importer.py:567
-#, fuzzy
-#| msgid "Web Family Tree export options"
 msgid "FamilySearch import incomplete"
-msgstr "Параметри експорту вебдерева родини"
+msgstr "Імпорт із FamilySearch неповний"
 
 #: ../gramps/gui/fs/fs_import/importer.py:546
 #, python-format
 msgid "%(count)d person could not be downloaded during import or comparison."
 msgid_plural ""
 "%(count)d people could not be downloaded during import or comparison."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Під час імпорту або порівняння не вдалося завантажити %(count)d особу."
+msgstr[1] "Під час імпорту або порівняння не вдалося завантажити %(count)d особи."
+msgstr[2] "Під час імпорту або порівняння не вдалося завантажити %(count)d осіб."
 
 #: ../gramps/gui/fs/fs_import/importer.py:553
 msgid ""
 "Available data was imported. Some people or comparison details may be "
 "missing. Try the import again."
 msgstr ""
+"Доступні дані імпортовано. Деяких осіб або подробиць порівняння може "
+"бракувати. Спробуйте імпортувати ще раз."
 
 #: ../gramps/gui/fs/fs_import/importer.py:569
 #, python-format
 msgid "%(count)d requested download failed."
 msgid_plural "%(count)d requested downloads failed."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Не вдалося виконати %(count)d запитане завантаження."
+msgstr[1] "Не вдалося виконати %(count)d запитані завантаження."
+msgstr[2] "Не вдалося виконати %(count)d запитаних завантажень."
 
 #: ../gramps/gui/fs/fs_import/importer.py:576
 msgid ""
 "Available data was imported, but some notes, sources or memories may be "
 "missing. Try the import again."
 msgstr ""
+"Доступні дані імпортовано, але деяких приміток, джерел або спогадів може "
+"бракувати. Спробуйте імпортувати ще раз."
 
 #: ../gramps/gui/fs/fs_import/importer.py:584
 #, python-format
@@ -17688,377 +17574,309 @@ msgid ""
 "Comparison status refresh done in %(elapsed).1fs (%(compared)d compared, "
 "%(failed)d failed)"
 msgstr ""
+"Стан порівняння оновлено за %(elapsed).1f с (порівняно: %(compared)d, "
+"невдало: %(failed)d)"
 
 #: ../gramps/gui/fs/fs_import/options.py:36
 #: ../gramps/gui/fs/fs_import/tool.py:42
-#, fuzzy
-#| msgid "Web Family Tree export options"
 msgid "FamilySearch Import Options"
-msgstr "Параметри експорту вебдерева родини"
+msgstr "Параметри імпорту з FamilySearch"
 
 #: ../gramps/gui/fs/fs_import/options.py:39
 msgid "identifier to be copied from the FamilySearch website"
-msgstr ""
+msgstr "ідентифікатор, який потрібно скопіювати з вебсайту FamilySearch"
 
 #: ../gramps/gui/fs/fs_import/options.py:43
-#, fuzzy
-#| msgid "The number of generations to include "
 msgid "Number of generations to fetch upwards"
-msgstr "Кількість поколінь, що будуть показані"
+msgstr "Кількість поколінь предків для отримання"
 
 #: ../gramps/gui/fs/fs_import/options.py:47
-#, fuzzy
-#| msgid "Number of generations:"
 msgid "Number of generations to fetch downwards"
-msgstr "Число поколінь:"
+msgstr "Кількість поколінь нащадків для отримання"
 
 #: ../gramps/gui/fs/fs_import/options.py:51
-#, fuzzy
-#| msgid "Non existing person"
 msgid "Do not re-import existing persons"
-msgstr "Особа не існує"
+msgstr "Не імпортувати повторно наявних осіб"
 
 #: ../gramps/gui/fs/fs_import/options.py:53
 msgid "Only import persons not already present"
-msgstr ""
+msgstr "Імпортувати лише осіб, яких ще немає в базі"
 
 #: ../gramps/gui/fs/fs_import/options.py:57
-#, fuzzy
-#| msgid "Include Source Information"
 msgid "Include spouse information"
-msgstr "Включити інформацію про джерело"
+msgstr "Включати відомості про чоловіка або дружину"
 
 #: ../gramps/gui/fs/fs_import/options.py:61
-#, fuzzy
-#| msgid "Birth source"
 msgid "Import sources"
-msgstr "Джерело інформації про народження"
+msgstr "Імпортувати джерела"
 
 #: ../gramps/gui/fs/fs_import/options.py:65
-#, fuzzy
-#| msgid "Importer"
 msgid "Import notes"
-msgstr "Імпортер"
+msgstr "Імпортувати примітки"
 
 #: ../gramps/gui/fs/fs_import/options.py:68
-#, fuzzy
-#| msgid "Repository"
 msgid "Verbosity"
-msgstr "Сховище"
+msgstr "Докладність"
 
 #: ../gramps/gui/fs/fs_import/options.py:70
 msgid "Verbosity level from 0 (min) to 3 (very verbose)"
-msgstr ""
+msgstr "Рівень докладності від 0 (мінімальний) до 3 (дуже докладно)"
 
 #: ../gramps/gui/fs/fs_import/tool.py:39
 msgid "FamilySearch Import Tool"
-msgstr ""
+msgstr "Інструмент імпорту з FamilySearch"
 
 #: ../gramps/gui/fs/integration_panel.py:92
 msgid "Enter a valid middleware address."
-msgstr ""
+msgstr "Введіть правильну адресу проміжного сервера."
 
 #: ../gramps/gui/fs/integration_panel.py:96
 #, python-format
 msgid "Middleware responded (HTTP %d)."
-msgstr ""
+msgstr "Проміжний сервер відповів (HTTP %d)."
 
 #: ../gramps/gui/fs/integration_panel.py:98
 msgid "Could not reach the middleware. Check the address and connection."
 msgstr ""
+"Не вдалося зв'язатися з проміжним сервером. Перевірте адресу та з'єднання."
 
 #: ../gramps/gui/fs/integration_panel.py:133
-#, fuzzy
-#| msgid "Family Sources"
 msgid "_Enable FamilySearch integration"
-msgstr "Джерела для сім’ї"
+msgstr "_Увімкнути інтеграцію з FamilySearch"
 
 #: ../gramps/gui/fs/integration_panel.py:181
 #: ../gramps/gui/fs/integration_panel.py:275
 msgid "Show Access Key"
-msgstr ""
+msgstr "Показати ключ доступу"
 
 #: ../gramps/gui/fs/integration_panel.py:193
 msgid "Beta (testing)"
-msgstr ""
+msgstr "Бета (тестування)"
 
 #: ../gramps/gui/fs/integration_panel.py:193
-#, fuzzy
-#| msgid "Introduction"
 msgid "Production"
-msgstr "Вступ"
+msgstr "Робочий"
 
 #: ../gramps/gui/fs/integration_panel.py:197
 msgid "_Server:"
-msgstr ""
+msgstr "_Сервер:"
 
 #: ../gramps/gui/fs/integration_panel.py:201
 #: ../gramps/gui/fs/integration_panel.py:203
-#, fuzzy
-#| msgid "Gramps View Categories"
 msgid "Gramps Middleware Access"
-msgstr "Категорії подань Gramps"
+msgstr "Доступ до проміжного сервера Gramps"
 
 #: ../gramps/gui/fs/integration_panel.py:211
-#, fuzzy
-#| msgid "Internet Address:"
 msgid "_Middleware Address:"
-msgstr "Інтернет адреса:"
+msgstr "_Адреса проміжного сервера:"
 
 #: ../gramps/gui/fs/integration_panel.py:213
-#, fuzzy
-#| msgid "Generations"
 msgid "Integration Access _Key:"
-msgstr "Покоління"
+msgstr "_Ключ доступу до інтеграції:"
 
 #: ../gramps/gui/fs/integration_panel.py:216
 msgid "Request integration access from the context menu."
-msgstr ""
+msgstr "Доступ до інтеграції можна запросити через контекстне меню."
 
 #: ../gramps/gui/fs/integration_panel.py:219
-#, fuzzy
-#| msgid "Paper Settings"
 msgid "_Developer Settings"
-msgstr "Налаштування паперу"
+msgstr "_Налаштування для розробників"
 
 #: ../gramps/gui/fs/integration_panel.py:223
 msgid "Foundation middleware"
-msgstr ""
+msgstr "Проміжний сервер фонду"
 
 #: ../gramps/gui/fs/integration_panel.py:224
-#, fuzzy
-#| msgid "Duplicate Family"
 msgid "Direct FamilySearch"
-msgstr "Дублікат сім'ї"
+msgstr "FamilySearch напряму"
 
 #: ../gramps/gui/fs/integration_panel.py:231
 msgid "App key"
-msgstr ""
+msgstr "Ключ застосунку"
 
 #: ../gramps/gui/fs/integration_panel.py:232
-#, fuzzy
-#| msgid "Search URL"
 msgid "Redirect URL"
-msgstr "URL Пошуку"
+msgstr "URL переспрямування"
 
 #: ../gramps/gui/fs/integration_panel.py:240
 #: ../gramps/gui/fs/integration_panel.py:242
-#, fuzzy
-#| msgid "Family Sources"
 msgid "FamilySearch Account"
-msgstr "Джерела для сім’ї"
+msgstr "Обліковий запис FamilySearch"
 
 #: ../gramps/gui/fs/integration_panel.py:251
-#, fuzzy
-#| msgid "Select Family"
 msgid "Sign _In to FamilySearch"
-msgstr "Оберіть сім'ю"
+msgstr "У_війти до FamilySearch"
 
 #: ../gramps/gui/fs/integration_panel.py:254
 msgid "Sign _Out"
-msgstr ""
+msgstr "Ви_йти"
 
 #: ../gramps/gui/fs/integration_panel.py:275
 msgid "Hide Access Key"
-msgstr ""
+msgstr "Приховати ключ доступу"
 
 #: ../gramps/gui/fs/integration_panel.py:319
-#, fuzzy
-#| msgid "Generations"
 msgid "_Request Integration Access"
-msgstr "Покоління"
+msgstr "_Запросити доступ до інтеграції"
 
 #: ../gramps/gui/fs/integration_panel.py:339
 msgid "Signing in…"
-msgstr ""
+msgstr "Вхід…"
 
 #: ../gramps/gui/fs/integration_panel.py:386
-#, fuzzy
-#| msgid "Web Connection"
 msgid "_Test Connection"
-msgstr "Інтренет зв'язок"
+msgstr "_Перевірити з'єднання"
 
 #: ../gramps/gui/fs/integration_panel.py:401
 msgid "Testing the middleware connection…"
-msgstr ""
+msgstr "Перевірка з'єднання з проміжним сервером…"
 
 #: ../gramps/gui/fs/integration_panel.py:430
 msgid "Beta requires a separate FamilySearch beta account."
-msgstr ""
+msgstr "Для бета-версії потрібен окремий бета-обліковий запис FamilySearch."
 
 #: ../gramps/gui/fs/integration_panel.py:432
 msgid "Production requires your regular FamilySearch account."
 msgstr ""
+"Для робочого сервера потрібен ваш звичайний обліковий запис FamilySearch."
 
 #: ../gramps/gui/fs/integration_panel.py:457
-#, fuzzy
-#| msgid "Heatmap for %s within the selected filter"
 msgid "Sign out before using the selected server."
-msgstr "Теплова карта для %s у межах вибраного фільтра"
+msgstr "Вийдіть, перш ніж користуватися вибраним сервером."
 
 #: ../gramps/gui/fs/integration_panel.py:460
-#, fuzzy
-#| msgid "Select Family"
 msgid "Signed in to FamilySearch."
-msgstr "Оберіть сім'ю"
+msgstr "Ви увійшли до FamilySearch."
 
 #: ../gramps/gui/fs/integration_panel.py:462
 msgid "Signed in. The last FamilySearch connection check failed."
-msgstr ""
+msgstr "Ви увійшли. Остання перевірка з'єднання з FamilySearch була невдалою."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:518
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:877
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:647
 msgid "Match"
-msgstr ""
+msgstr "Збіг"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:519
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:881
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:648
 #: ../gramps/gui/fs/sync_directions.py:929
-#, fuzzy
-#| msgid "Different database"
 msgid "Different"
-msgstr "Інша база даних"
+msgstr "Відрізняється"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:520
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:883
 #: ../gramps/gui/fs/sync_directions.py:931
-#, fuzzy
-#| msgid "Only on leap years"
 msgid "Only in Gramps"
-msgstr "Лише у високосні роки"
+msgstr "Лише в Gramps"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:521
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:885
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:649
-#, fuzzy
-#| msgid "Only on leap years"
 msgid "Only in FamilySearch"
-msgstr "Лише у високосні роки"
+msgstr "Лише у FamilySearch"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:522
 msgid "Critical mismatch"
-msgstr ""
+msgstr "Критична розбіжність"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:526
 msgid ""
 "Tip: resize columns by dragging headers | scroll inside tabs | refresh to re-"
 "check FamilySearch"
 msgstr ""
+"Порада: змінюйте ширину стовпців, перетягуючи заголовки | прокручуйте вміст "
+"вкладок | оновіть, щоб знову звірити з FamilySearch"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:695
 msgid "Use FS"
-msgstr ""
+msgstr "Взяти з FS"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:702
 #: ../gramps/gui/fs/sync_directions.py:996
 msgid "Field"
-msgstr ""
+msgstr "Поле"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:703
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:848
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1222
-#, fuzzy
-#| msgid "Current Name"
 msgid "Current Gramps"
-msgstr "Поточне Ім'я"
+msgstr "Поточне в Gramps"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:705
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:850
-#, fuzzy
-#| msgid "General Gramps settings"
 msgid "Final Gramps result"
-msgstr "Загальні налаштування Gramps"
+msgstr "Підсумок у Gramps"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:729
-#, fuzzy
-#| msgid "Only on leap years"
 msgid "Kept in Gramps"
-msgstr "Лише у високосні роки"
+msgstr "Залишиться в Gramps"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:729
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:788
-#, fuzzy
-#| msgid "Remove child from family"
 msgid "Will copy from FamilySearch"
-msgstr "Вилучити дитину з сім'ї"
+msgstr "Буде скопійовано з FamilySearch"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:791
-#, fuzzy
-#| msgid "Run selected tool"
 msgid "Review and select to copy"
-msgstr "Запустити обраний інструмент"
+msgstr "Перегляньте та виберіть, щоб скопіювати"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:793
 msgid "Not mergeable in this row"
-msgstr ""
+msgstr "У цьому рядку об'єднати не можна"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:879
 msgid "Critical"
-msgstr ""
+msgstr "Критично"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:886
-#, fuzzy
-#| msgid "_Select All"
 msgid "Selectable"
-msgstr "_Обрати все"
+msgstr "Можна вибрати"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:947
-#, fuzzy
-#| msgid "Family Sources Gramplet"
 msgid "Copy this FamilySearch value into Gramps"
-msgstr "Ґрамплет Джерела Сім’ї"
+msgstr "Скопіювати це значення з FamilySearch до Gramps"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:949
 msgid "This row cannot be merged directly"
-msgstr ""
+msgstr "Цей рядок не можна об'єднати напряму"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:993
 msgid "Inconsistencies"
-msgstr ""
+msgstr "Невідповідності"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:997
 msgid "The dates are different."
-msgstr ""
+msgstr "Дати різні."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:999
-#, fuzzy
-#| msgid "Select a different person"
 msgid "The values are different."
-msgstr "Оберіть іншу особу"
+msgstr "Значення різні."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1001
 msgid "Review this difference before merging."
-msgstr ""
+msgstr "Перегляньте цю відмінність перед об'єднанням."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1137
-#, fuzzy
-#| msgid "Gramps package"
 msgid "Gramps person"
-msgstr "Пакунок Gramps"
+msgstr "Особа в Gramps"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1155
-#, fuzzy
-#| msgid "Family Sources"
 msgid "FamilySearch person"
-msgstr "Джерела для сім’ї"
+msgstr "Особа у FamilySearch"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1254
-#, fuzzy
-#| msgid "Only on leap years"
 msgid "Result in Gramps"
-msgstr "Лише у високосні роки"
+msgstr "Результат у Gramps"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1631
-#, fuzzy
-#| msgid "Deleting the person will remove the person from the database."
 msgid "Could not resolve the selected person."
-msgstr "Видалення особи витре її з бази даних."
+msgstr "Не вдалося визначити вибрану особу."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1640
 msgid "Select at least one FamilySearch row to merge."
-msgstr ""
+msgstr "Виберіть принаймні один рядок FamilySearch для об'єднання."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1645
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1701
@@ -18066,92 +17884,82 @@ msgstr ""
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1715
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1761
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1769
-#, fuzzy
-#| msgid "Family Colors"
 msgid "FamilySearch Compare/Merge"
-msgstr "Кольори Сім'ї"
+msgstr "Порівняння та об'єднання з FamilySearch"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1648
 #, python-brace-format
 msgid "Copy {count} selected FamilySearch item(s) into the Gramps person?"
-msgstr ""
+msgstr "Скопіювати вибрані елементи FamilySearch ({count}) до особи в Gramps?"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1651
-#, fuzzy
-#| msgid "Merge"
 msgid "_Merge"
-msgstr "Об'єднання"
+msgstr "_Об'єднати"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1662
-#, fuzzy
-#| msgid "Tag selected rows"
 msgid "FamilySearch: Merge selected rows"
-msgstr "Додати мітки до обраних рядків"
+msgstr "FamilySearch: об'єднання вибраних рядків"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1702
 #, python-brace-format
 msgid "{count} item(s) copied into Gramps."
-msgstr ""
+msgstr "Скопійовано елементів до Gramps: {count}."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1709
 #, python-brace-format
 msgid ""
 "{count} item(s) copied into Gramps; {failed} row(s) could not be applied."
 msgstr ""
+"Скопійовано елементів до Gramps: {count}; не вдалося застосувати рядків: "
+"{failed}."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1716
 msgid "No selected rows could be copied into Gramps."
-msgstr ""
+msgstr "Жодного з вибраних рядків не вдалося скопіювати до Gramps."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1724
-#, fuzzy
-#| msgid "Select a person for the report"
 msgid "Select a person first."
-msgstr "Оберіть особу для звіту"
+msgstr "Спершу виберіть особу."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1728
 msgid "You must login first."
-msgstr ""
+msgstr "Спершу потрібно увійти."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1744
-#, fuzzy
-#| msgid "Deleting the person will remove the person from the database."
 msgid "Could not resolve the selected person in the database."
-msgstr "Видалення особи витре її з бази даних."
+msgstr "Не вдалося знайти вибрану особу в базі даних."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1751
 msgid ""
 "This Gramps person is not linked to FamilySearch yet. Use 'Link person'."
 msgstr ""
+"Цю особу в Gramps ще не пов'язано з FamilySearch. Скористайтеся командою «"
+"Пов'язати особу»."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1780
-#, fuzzy
-#| msgid "Remove child from family"
 msgid "Refresh from FamilySearch"
-msgstr "Вилучити дитину з сім'ї"
+msgstr "Оновити з FamilySearch"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1787
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1868
-#, fuzzy
-#| msgid "Importing archive..."
 msgid "Import sources..."
-msgstr "Імпортуємо архів..."
+msgstr "Імпортувати джерела..."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1809
 msgid ""
 "Review FamilySearch differences, choose the rows to copy, then merge them "
 "into Gramps. The direction is FamilySearch to Gramps only."
 msgstr ""
+"Перегляньте відмінності з FamilySearch, виберіть рядки для копіювання та "
+"об'єднайте їх із Gramps. Дані передаються лише з FamilySearch до Gramps."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1828
 msgid "Merge"
 msgstr "Об'єднання"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1837
-#, fuzzy
-#| msgid "Details"
 msgid "Audit Details"
-msgstr "Детальна інформація"
+msgstr "Подробиці перевірки"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1857
 #: ../gramps/plugins/importer/importxml.py:351
@@ -18176,10 +17984,8 @@ msgid "Sources"
 msgstr "Джерела"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1866
-#, fuzzy
-#| msgid "Merge the selected notes"
 msgid "Merge selected"
-msgstr "Об’єднати обрані примітки"
+msgstr "Об'єднати вибране"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1867
 #: ../gramps/gui/plug/_windows.py:435 ../gramps/plugins/gramplet/leak.py:114
@@ -18187,170 +17993,137 @@ msgid "Refresh"
 msgstr "Оновити"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:1996
-#, fuzzy
-#| msgid "Import Family Tree"
 msgid "Preparing FamilySearch sources"
-msgstr "Імпорт сімейного дерева"
+msgstr "Підготовка джерел FamilySearch"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2002
 msgid "Loading source links (1/2)"
-msgstr ""
+msgstr "Завантаження посилань на джерела (1/2)"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2024
-#, fuzzy
-#| msgid "Processing File"
 msgid "Parsing source details (2/2)"
-msgstr "Опрацьовую файл"
+msgstr "Аналіз відомостей про джерела (2/2)"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2045
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2079
 #: ../gramps/gui/fs/sync_directions.py:467
-#, fuzzy
-#| msgid "Gramps database"
 msgid "Gramps date"
-msgstr "База даних Gramps"
+msgstr "Дата в Gramps"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2046
 #: ../gramps/gui/fs/sync_directions.py:468
-#, fuzzy
-#| msgid "Gramplet"
 msgid "Gramps value"
-msgstr "Ґрамплет"
+msgstr "Значення в Gramps"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2047
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2082
 #: ../gramps/gui/fs/sync_directions.py:469
-#, fuzzy
-#| msgid "date"
 msgid "FS date"
-msgstr "дата"
+msgstr "Дата у FS"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2048
 #: ../gramps/gui/fs/sync_directions.py:470
-#, fuzzy
-#| msgid "Family Sources Gramplet"
 msgid "FamilySearch value"
-msgstr "Ґрамплет Джерела Сім’ї"
+msgstr "Значення у FamilySearch"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2051
 #: ../gramps/gui/fs/sync_directions.py:473
-#, fuzzy
-#| msgid "Type"
 msgid "xType"
-msgstr "Тип"
+msgstr "xType"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2052
 #: ../gramps/gui/fs/sync_directions.py:474
 msgid "xGr"
-msgstr ""
+msgstr "xGr"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2053
 #: ../gramps/gui/fs/sync_directions.py:475
 msgid "xFs"
-msgstr ""
+msgstr "xFs"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2054
 #: ../gramps/gui/fs/sync_directions.py:476
 msgid "xGr2"
-msgstr ""
+msgstr "xGr2"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2055
 #: ../gramps/gui/fs/sync_directions.py:477
 msgid "xFs2"
-msgstr ""
+msgstr "xFs2"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2065
 msgid "Scope"
-msgstr ""
+msgstr "Область"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2068
-#, fuzzy
-#| msgid "Title"
 msgid "FS Title"
-msgstr "Назва"
+msgstr "Назва у FS"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2078
 msgid "Kind"
-msgstr ""
+msgstr "Вид"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2080
-#, fuzzy
-#| msgid "Gramps item:"
 msgid "Gramps title"
-msgstr "Елемент Gramps:"
+msgstr "Назва в Gramps"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2081
-#, fuzzy
-#| msgid "Gramps"
 msgid "Gramps URL"
-msgstr "Gramps"
+msgstr "URL у Gramps"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2083
-#, fuzzy
-#| msgid "title"
 msgid "FS title"
-msgstr "назва"
+msgstr "Назва у FS"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2084
-#, fuzzy
-#| msgid "Search URL"
 msgid "FS URL"
-msgstr "URL Пошуку"
+msgstr "URL у FS"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2086
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:313
-#, fuzzy
-#| msgid "Contributions by"
 msgid "Contributor"
-msgstr "За підтримки"
+msgstr "Автор внеску"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2087
-#, fuzzy
-#| msgid "Modified: "
 msgid "Modified"
-msgstr "Змінено:"
+msgstr "Змінено"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2088
 msgid "FS ID"
-msgstr ""
+msgstr "Ідентифікатор FS"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2102
-#, fuzzy, python-brace-format
-#| msgid "Import failed"
+#, python-brace-format
 msgid "Compare failed: {e}"
-msgstr "Імпорт провалився"
+msgstr "Не вдалося порівняти: {e}"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2194
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2285
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2300
-#, fuzzy
-#| msgid "Missing Given Name"
 msgid "(missing in Gramps)"
-msgstr "Відсутнє дане ім'я"
+msgstr "(відсутнє в Gramps)"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2464
-#, fuzzy
-#| msgid "No mention"
 msgid "Mention"
-msgstr "Немає згадки"
+msgstr "Згадка"
 
 #: ../gramps/gui/fs/person/mixins/helpers.py:69
 msgid "FamilySearch is not configured (missing app key / redirect)."
 msgstr ""
+"FamilySearch не налаштовано (бракує ключа застосунку або адреси "
+"переспрямування)."
 
 #: ../gramps/gui/fs/person/mixins/helpers.py:82
 msgid "Already logged in to FamilySearch."
-msgstr ""
+msgstr "Ви вже увійшли до FamilySearch."
 
 #: ../gramps/gui/fs/person/mixins/helpers.py:86
 msgid "Logged in to FamilySearch."
-msgstr ""
+msgstr "Ви увійшли до FamilySearch."
 
 #: ../gramps/gui/fs/person/mixins/helpers.py:90
-#, fuzzy
-#| msgid "Saving failed"
 msgid "Login failed."
-msgstr "Збереження не вдалось"
+msgstr "Не вдалося увійти."
 
 #: ../gramps/gui/fs/person/mixins/helpers.py:93
 #, python-brace-format
@@ -18358,44 +18131,39 @@ msgid ""
 "Login failed:\n"
 "{err}"
 msgstr ""
+"Не вдалося увійти:\n"
+"{err}"
 
 #: ../gramps/gui/fs/person/mixins/source_import.py:339
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:186
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:191
-#, fuzzy
-#| msgid "Import Family Tree"
 msgid "Import FamilySearch sources"
-msgstr "Імпорт сімейного дерева"
+msgstr "Імпортувати джерела з FamilySearch"
 
 #: ../gramps/gui/fs/person/mixins/source_import.py:474
-#, fuzzy, python-brace-format
-#| msgid "%s could not be imported"
+#, python-brace-format
 msgid ""
 "Some sources could not be imported:\n"
 "{errs}"
-msgstr "%s не може бути імпортованим"
+msgstr ""
+"Деякі джерела не вдалося імпортувати:\n"
+"{errs}"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:119
 msgid "No FamilySearch sources found to import."
-msgstr ""
+msgstr "Не знайдено джерел FamilySearch для імпорту."
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:266
-#, fuzzy
-#| msgid "Selected"
 msgid "Detected"
-msgstr "Обрано"
+msgstr "Виявлено"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:284
-#, fuzzy
-#| msgid "Import"
 msgid "Import as"
-msgstr "Імпорт"
+msgstr "Імпортувати як"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:295
-#, fuzzy
-#| msgid "Date"
 msgid "FS Date"
-msgstr "Дата"
+msgstr "Дата у FS"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:314
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:520
@@ -18404,73 +18172,53 @@ msgid "Images"
 msgstr "Зображення"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:322
-#, fuzzy
-#| msgid "Person Gallery"
 msgid "To Person gallery"
-msgstr "Галерея особи"
+msgstr "До галереї особи"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:339
-#, fuzzy
-#| msgid "Action"
 msgid "Actions"
-msgstr "Дія"
+msgstr "Дії"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:342
-#, fuzzy
-#| msgid "Manage databases"
 msgid "Manage Images…"
-msgstr "Керування базами даних"
+msgstr "Керувати зображеннями…"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:382
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:384
-#, fuzzy
-#| msgid "Manage databases"
 msgid "Manage images"
-msgstr "Керування базами даних"
+msgstr "Керування зображеннями"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:390
-#, fuzzy
-#| msgid "Add a new source"
 msgid "Add from source…"
-msgstr "Додати нове джерело"
+msgstr "Додати з джерела…"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:391
 msgid "Open the source page and download images"
-msgstr ""
+msgstr "Відкрити сторінку джерела та завантажити зображення"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:393
-#, fuzzy
-#| msgid "Choose font"
 msgid "Choose file…"
-msgstr "Оберіть шрифт"
+msgstr "Обрати файл…"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:394
 msgid "Pick existing files from disk"
-msgstr ""
+msgstr "Обрати наявні файли на диску"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:396
-#, fuzzy
-#| msgid "Rename failed"
 msgid "Rename files"
-msgstr "Не вдалося перейменувати"
+msgstr "Перейменувати файли"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:397
-#, fuzzy
-#| msgid "Remove selected items?"
 msgid "Rename selected files on disk"
-msgstr "Вилучити обрані елементи?"
+msgstr "Перейменувати вибрані файли на диску"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:436
-#, fuzzy
-#| msgid "File extension"
 msgid "Filename (without extension)"
-msgstr "Розширення файлу"
+msgstr "Назва файлу (без розширення)"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:440
-#, fuzzy
-#| msgid "Expression:"
 msgid "Extension"
-msgstr "Вираз:"
+msgstr "Розширення"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:453
 msgid ""
@@ -18479,32 +18227,31 @@ msgid ""
 "• Extensions are preserved.\n"
 "• If a file with the new name exists, a numeric suffix will be added."
 msgstr ""
+"Поради:\n"
+"• Двічі клацніть назву, щоб змінити її.\n"
+"• Розширення зберігаються.\n"
+"• Якщо файл із новою назвою вже існує, буде додано числовий суфікс."
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:474
-#, fuzzy
-#| msgid "No map service is available."
 msgid "Image picker module is not available."
-msgstr "Жожна з Мап не є доступна."
+msgstr "Модуль вибору зображень недоступний."
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:481
-#, fuzzy
-#| msgid "Add Source (%s)"
 msgid "Add Source Image"
-msgstr "Додати джерело (%s)"
+msgstr "Додати зображення джерела"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:485
-#, fuzzy, python-brace-format
-#| msgid "Could not open file: %s"
+#, python-brace-format
 msgid ""
 "Could not open image picker:\n"
 "{e}"
-msgstr "Не можу відкрити файл: %s"
+msgstr ""
+"Не вдалося відкрити вікно вибору зображень:\n"
+"{e}"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:503
-#, fuzzy
-#| msgid "Close file first"
 msgid "Choose image file(s)"
-msgstr "Спершу закрийте файл"
+msgstr "Оберіть файли зображень"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:509
 #: ../gramps/gui/glade/mergedata.glade:170
@@ -18515,88 +18262,77 @@ msgid "Select"
 msgstr "Обрати"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:598
-#, fuzzy, python-brace-format
-#| msgid "Rename failed"
+#, python-brace-format
 msgid ""
 "Rename failed for:\n"
 "{p}\n"
 "\n"
 "{err}"
-msgstr "Не вдалося перейменувати"
+msgstr ""
+"Не вдалося перейменувати:\n"
+"{p}\n"
+"\n"
+"{err}"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:631
 #: ../gramps/gui/fs/sync_directions.py:916
-#, fuzzy
-#| msgid "_Select All"
 msgid "Select all"
-msgstr "_Обрати все"
+msgstr "Обрати все"
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:652
 msgid ""
 "Tip: click “Manage Images…” to add/choose/rename files before importing."
 msgstr ""
+"Порада: натисніть «Керувати зображеннями…», щоб додати, вибрати чи "
+"перейменувати файли перед імпортом."
 
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:694
 #, python-brace-format
 msgid "{n} source(s) imported."
-msgstr ""
+msgstr "Імпортовано джерел: {n}."
 
 #: ../gramps/gui/fs/search_dialog.py:67
-#, fuzzy
-#| msgid "Unknown Alive"
 msgid "Unknown event"
-msgstr "Невідомо, живий"
+msgstr "Невідома подія"
 
 #: ../gramps/gui/fs/search_dialog.py:75
-#, fuzzy, python-format
-#| msgid "Merged Gramps ID"
+#, python-format
 msgid "Merged from: %s"
-msgstr "Об’єднано Gramps ID"
+msgstr "Об'єднано з: %s"
 
 #: ../gramps/gui/fs/search_dialog.py:123
 msgid "Choose a local person or a person-selection action."
-msgstr ""
+msgstr "Виберіть локальну особу або дію вибору особи."
 
 #: ../gramps/gui/fs/search_dialog.py:150 ../gramps/gui/fs/tools_window.py:358
 #: ../gramps/gui/fs/tools_window.py:874
-#, fuzzy
-#| msgid "Submission: Family file"
 msgid "Find on FamilySearch"
-msgstr "Подання: Файл сім’ї"
+msgstr "Знайти у FamilySearch"
 
 #: ../gramps/gui/fs/search_dialog.py:163
-#, fuzzy, python-format
-#| msgid "Active person: %s"
+#, python-format
 msgid "Local person: %s"
-msgstr "Активна особа: %s"
+msgstr "Локальна особа: %s"
 
 #: ../gramps/gui/fs/search_dialog.py:165
-#, fuzzy
-#| msgid "Family Sources"
 msgid "Choose a FamilySearch person."
-msgstr "Джерела для сім’ї"
+msgstr "Виберіть особу у FamilySearch."
 
 #: ../gramps/gui/fs/search_dialog.py:182
-#, fuzzy
-#| msgid "Add a person"
 msgid "Find a person"
-msgstr "Додати особу"
+msgstr "Знайти особу"
 
 #: ../gramps/gui/fs/search_dialog.py:189
-#, fuzzy
-#| msgid "Paragraph options"
 msgid "More search options"
-msgstr "Параметри абзацу"
+msgstr "Більше параметрів пошуку"
 
 #: ../gramps/gui/fs/search_dialog.py:195
 msgid "Look up a known ID or link"
-msgstr ""
+msgstr "Знайти за відомим ідентифікатором або посиланням"
 
 #: ../gramps/gui/fs/search_dialog.py:202
-#, fuzzy
-#| msgid "Given name:"
 msgid "_Given name:"
-msgstr "Особисте ім'я:"
+msgstr "_Ім'я:"
 
 #: ../gramps/gui/fs/search_dialog.py:203
 #: ../gramps/gui/glade/editperson.glade:446
@@ -18604,397 +18340,329 @@ msgid "_Surname:"
 msgstr "_Прізвище:"
 
 #: ../gramps/gui/fs/search_dialog.py:204
-#, fuzzy
-#| msgid "Birth year"
 msgid "Birth year _from:"
-msgstr "Рік народження"
+msgstr "Рік народження _від:"
 
 #: ../gramps/gui/fs/search_dialog.py:205
-#, fuzzy
-#| msgid "Birth year"
 msgid "Birth year _to:"
-msgstr "Рік народження"
+msgstr "Рік народження _до:"
 
 #: ../gramps/gui/fs/search_dialog.py:206
-#, fuzzy
-#| msgid "Birth place"
 msgid "Birth _place:"
-msgstr "Місце народження"
+msgstr "_Місце народження:"
 
 #: ../gramps/gui/fs/search_dialog.py:207
-#, fuzzy
-#| msgid "Death place"
 msgid "Death p_lace:"
-msgstr "Місце смерті"
+msgstr "Мі_сце смерті:"
 
 #: ../gramps/gui/fs/search_dialog.py:208
-#, fuzzy
-#| msgid "Death year"
 msgid "_Death year from:"
-msgstr "Рік смерті"
+msgstr "_Рік смерті від:"
 
 #: ../gramps/gui/fs/search_dialog.py:209
-#, fuzzy
-#| msgid "Death year"
 msgid "Death year t_o:"
-msgstr "Рік смерті"
+msgstr "Рік смерті д_о:"
 
 #: ../gramps/gui/fs/search_dialog.py:210
-#, fuzzy
-#| msgid "Private given name"
 msgid "Father gi_ven name:"
-msgstr "Конфіденційне дане ім'я"
+msgstr "Ім'я _батька:"
 
 #: ../gramps/gui/fs/search_dialog.py:211
-#, fuzzy
-#| msgid "Father's surname"
 msgid "Father s_urname:"
-msgstr "Прізвище батька"
+msgstr "_Прізвище батька:"
 
 #: ../gramps/gui/fs/search_dialog.py:212
-#, fuzzy
-#| msgid "Private given name"
 msgid "_Mother given name:"
-msgstr "Конфіденційне дане ім'я"
+msgstr "Ім'я мат_ері:"
 
 #: ../gramps/gui/fs/search_dialog.py:213
-#, fuzzy
-#| msgid "Father's surname"
 msgid "Mother su_rname:"
-msgstr "Прізвище батька"
+msgstr "Прі_звище матері:"
 
 #: ../gramps/gui/fs/search_dialog.py:214
-#, fuzzy
-#| msgid "given name"
 msgid "Spouse given _name:"
-msgstr "ім'я"
+msgstr "Ім'я _чоловіка або дружини:"
 
 #: ../gramps/gui/fs/search_dialog.py:215
-#, fuzzy
-#| msgid "Compound surname"
 msgid "Spouse surn_ame:"
-msgstr "Складене прізвище"
+msgstr "Прізвище чоловіка або др_ужини:"
 
 #: ../gramps/gui/fs/search_dialog.py:216
-#, fuzzy
-#| msgid "Advanced"
 msgid "Advanced _query:"
-msgstr "Розширені параметри"
+msgstr "Розширений запи_т:"
 
 #: ../gramps/gui/fs/search_dialog.py:217
-#, fuzzy
-#| msgid "Person ID:"
 msgid "Person _ID or link:"
-msgstr "ID особи:"
+msgstr "Ідентифікатор особи або посила_ння:"
 
 #: ../gramps/gui/fs/search_dialog.py:232
-#, fuzzy
-#| msgid "Family Sources"
 msgid "Person ID or FamilySearch person link"
-msgstr "Джерела для сім’ї"
+msgstr "Ідентифікатор особи або посилання на неї у FamilySearch"
 
 #: ../gramps/gui/fs/search_dialog.py:256
 #, python-format
 msgid "More search options (%d filled in)"
-msgstr ""
+msgstr "Більше параметрів пошуку (заповнено: %d)"
 
 #: ../gramps/gui/fs/search_dialog.py:262
-#, fuzzy
-#| msgid "Web Search"
 msgid "_Search"
-msgstr "Веб пошук"
+msgstr "По_шук"
 
 #: ../gramps/gui/fs/search_dialog.py:263
 msgid "Look _up ID"
-msgstr ""
+msgstr "Знайти за ідентифі_катором"
 
 #: ../gramps/gui/fs/search_dialog.py:268
-#, fuzzy
-#| msgid "Remove father from family"
 msgid "Review the person and family"
-msgstr "Вилучити батька з сім'ї"
+msgstr "Перегляньте особу та її сім'ю"
 
 #: ../gramps/gui/fs/search_dialog.py:278
-#, fuzzy
-#| msgid "span"
 msgid "Lifespan"
-msgstr "інтервал"
+msgstr "Роки життя"
 
 #: ../gramps/gui/fs/search_dialog.py:297
-#, fuzzy
-#| msgid "Select an image to begin..."
 msgid "Select a result to review."
-msgstr "Вибір зображення для початку..."
+msgstr "Виберіть результат для перегляду."
 
 #: ../gramps/gui/fs/search_dialog.py:299
 msgid "Save this person before linking a FamilySearch ID."
-msgstr ""
+msgstr "Збережіть цю особу, перш ніж прив'язувати ідентифікатор FamilySearch."
 
 #: ../gramps/gui/fs/search_dialog.py:309
-#, fuzzy
-#| msgid "Next page."
 msgid "_Next page"
-msgstr "Наступна сторінка."
+msgstr "Н_аступна сторінка"
 
 #: ../gramps/gui/fs/search_dialog.py:311
-#, fuzzy
-#| msgid "Bookmark this person"
 msgid "_Link this person"
-msgstr "Додати цю особу до закладок"
+msgstr "Пов'_язати цю особу"
 
 #: ../gramps/gui/fs/search_dialog.py:311
-#, fuzzy
-#| msgid "the person"
 msgid "_Use this person"
-msgstr "особа"
+msgstr "Використати _цю особу"
 
 #: ../gramps/gui/fs/search_dialog.py:441
 msgid "The person, tree or session changed. Reopen this search."
-msgstr ""
+msgstr "Особа, дерево або сеанс змінилися. Відкрийте цей пошук ще раз."
 
 #: ../gramps/gui/fs/search_dialog.py:447
-#, fuzzy
-#| msgid "Duplicate Family"
 msgid "Contacting FamilySearch…"
-msgstr "Дублікат сім'ї"
+msgstr "З'єднання з FamilySearch…"
 
 #: ../gramps/gui/fs/search_dialog.py:457
 msgid "Inputs or context changed; the old response was discarded."
-msgstr ""
+msgstr "Введені дані або контекст змінилися; стару відповідь відкинуто."
 
 #: ../gramps/gui/fs/search_dialog.py:476
 msgid "The request failed. Check the connection and try again."
-msgstr ""
+msgstr "Не вдалося виконати запит. Перевірте з'єднання та спробуйте ще раз."
 
 #: ../gramps/gui/fs/search_dialog.py:524
 msgid "Select a result to compare its current person and family."
-msgstr ""
+msgstr "Виберіть результат, щоб порівняти поточні дані особи та її сім'ї."
 
 #: ../gramps/gui/fs/search_dialog.py:527
 msgid "No results for this query. This does not prove that no entry exists."
-msgstr ""
+msgstr "За цим запитом нічого не знайдено. Це не доводить, що запису не існує."
 
 #: ../gramps/gui/fs/search_dialog.py:562
-#, fuzzy
-#| msgid "Hide LDS tab in person and family editors"
 msgid "Review this person and family before choosing them."
-msgstr "Приховати вкладку LDS в редакторах осіб і сімей"
+msgstr "Перегляньте цю особу та її сім'ю, перш ніж вибрати."
 
 #: ../gramps/gui/fs/search_dialog.py:565
 msgid "Compare this person and family with your evidence before linking."
 msgstr ""
+"Перш ніж пов'язувати, порівняйте цю особу та її сім'ю зі своїми доказами."
 
 #: ../gramps/gui/fs/search_dialog.py:568
 msgid ""
 "Draft search only. Save the person normally, then reopen this search to "
 "review and link the ID."
 msgstr ""
+"Лише пошук для чернетки. Збережіть особу звичайним способом, потім відкрийте "
+"цей пошук ще раз, щоб переглянути та прив'язати ідентифікатор."
 
 #: ../gramps/gui/fs/search_dialog.py:585 ../gramps/gui/fs/search_dialog.py:631
 msgid "Save the person and reopen this search before linking an ID."
 msgstr ""
+"Перш ніж прив'язувати ідентифікатор, збережіть особу та відкрийте цей пошук "
+"ще раз."
 
 #: ../gramps/gui/fs/search_dialog.py:589
-#, fuzzy
-#| msgid "Tree View: first column \"%s\" cannot be changed"
 msgid "This tree is read-only; the ID cannot be changed."
-msgstr "Вигляд Дерева: перша колонка \"%s\" не може бути змінена"
+msgstr "Це дерево доступне лише для читання; ідентифікатор змінити не можна."
 
 #: ../gramps/gui/fs/search_dialog.py:608
 msgid ""
 "The person or family changed. Review the new comparison before choosing."
 msgstr ""
+"Особа або сім'я змінилася. Перегляньте нове порівняння, перш ніж вибрати."
 
 #: ../gramps/gui/fs/search_dialog.py:620
-#, fuzzy
-#| msgid "The translation to be used for the report."
 msgid "The selection could not be used. Recheck the current tree."
-msgstr "Переклад, який потрібно виконати для звіту."
+msgstr "Не вдалося використати вибір. Перевірте поточне дерево ще раз."
 
 #: ../gramps/gui/fs/search_dialog.py:640
 msgid "The canonical person changed. Review it before linking."
-msgstr ""
+msgstr "Основна особа змінилася. Перегляньте її, перш ніж пов'язувати."
 
 #: ../gramps/gui/fs/search_dialog.py:649
 msgid ""
 "This person's details changed. Review the updated comparison before linking."
 msgstr ""
+"Відомості про цю особу змінилися. Перегляньте оновлене порівняння, перш ніж "
+"пов'язувати."
 
 #: ../gramps/gui/fs/search_dialog.py:656
 msgid "The person or tree changed. Reopen this search."
-msgstr ""
+msgstr "Особа або дерево змінилися. Відкрийте цей пошук ще раз."
 
 #: ../gramps/gui/fs/search_dialog.py:662 ../gramps/gui/fs/search_dialog.py:690
 msgid "The editor's FamilySearch link changed. Review it again."
 msgstr ""
+"Посилання на FamilySearch у редакторі змінилося. Перегляньте його ще раз."
 
 #: ../gramps/gui/fs/search_dialog.py:667
 msgid "The saved FamilySearch link changed. Review it again."
-msgstr ""
+msgstr "Збережене посилання на FamilySearch змінилося. Перегляньте його ще раз."
 
 #: ../gramps/gui/fs/search_dialog.py:674
 #, python-format
 msgid "Link this local person to %s?"
-msgstr ""
+msgstr "Пов'язати цю локальну особу з %s?"
 
 #: ../gramps/gui/fs/search_dialog.py:678
 msgid ""
 "Only the local FamilySearch ID changes. Existing facts and relationships are "
 "preserved."
 msgstr ""
+"Змінюється лише локальний ідентифікатор FamilySearch. Наявні факти та "
+"родинні зв'язки зберігаються."
 
 #: ../gramps/gui/fs/search_dialog.py:709
-#, fuzzy
-#| msgid "Family ID"
 msgid "FamilySearch ID saved locally."
-msgstr "ID сім'ї"
+msgstr "Ідентифікатор FamilySearch збережено локально."
 
 #: ../gramps/gui/fs/sync_directions.py:212
-#, fuzzy
-#| msgid "Produced with Gramps"
 msgid "Overwrite with Gramps"
-msgstr "Створено в Gramps"
+msgstr "Перезаписати даними з Gramps"
 
 #: ../gramps/gui/fs/sync_directions.py:214
-#, fuzzy
-#| msgid "Add a gramplet"
 msgid "Add from Gramps"
-msgstr "Додати ґрамплет"
+msgstr "Додати з Gramps"
 
 #: ../gramps/gui/fs/sync_directions.py:215
 msgid "Apply from Gramps"
-msgstr ""
+msgstr "Застосувати з Gramps"
 
 #: ../gramps/gui/fs/sync_directions.py:541
-#, fuzzy
 msgid "Primary Name"
-msgstr "Первинна роль:"
+msgstr "Основне ім'я"
 
 #: ../gramps/gui/fs/sync_directions.py:638
 #: ../gramps/gui/fs/sync_directions.py:664
-#, fuzzy, python-brace-format
-#| msgid "Note Filter"
+#, python-brace-format
 msgid "Note: {title}"
-msgstr "Фільтр примітки"
+msgstr "Примітка: {title}"
 
 #: ../gramps/gui/fs/sync_directions.py:639
 #: ../gramps/gui/fs/sync_directions.py:665
-#, fuzzy
-#| msgid "title"
 msgid "(untitled)"
-msgstr "назва"
+msgstr "(без назви)"
 
 #: ../gramps/gui/fs/sync_directions.py:643
 #: ../gramps/gui/fs/sync_directions.py:668
 #: ../gramps/gui/fs/sync_directions.py:669
 #: ../gramps/gui/fs/sync_directions.py:1011
 msgid "(empty)"
-msgstr ""
+msgstr "(порожньо)"
 
 #: ../gramps/gui/fs/sync_directions.py:803
 #: ../gramps/gui/fs/sync_directions.py:1337
-#, fuzzy
-#| msgid "Source Notes Gramplet"
 msgid "Source from Gramps"
-msgstr "Ґрамплет Приміток до Джерел"
+msgstr "Джерело з Gramps"
 
 #: ../gramps/gui/fs/sync_directions.py:814
-#, fuzzy
-#| msgid "_Delete Family"
 msgid "(deleted on FamilySearch)"
-msgstr "_Вилучити сім'ю"
+msgstr "(видалено у FamilySearch)"
 
 #: ../gramps/gui/fs/sync_directions.py:816
-#, fuzzy
-#| msgid "Submission: Family file"
 msgid "(missing on FamilySearch)"
-msgstr "Подання: Файл сім’ї"
+msgstr "(відсутнє у FamilySearch)"
 
 #: ../gramps/gui/fs/sync_directions.py:818
 msgid "(not attached to this person on FamilySearch)"
-msgstr ""
+msgstr "(не долучено до цієї особи у FamilySearch)"
 
 #: ../gramps/gui/fs/sync_directions.py:825
-#, fuzzy, python-brace-format
-#| msgid "Source: Title"
+#, python-brace-format
 msgid "Source: {title}"
-msgstr "Джерело: Назва"
+msgstr "Джерело: {title}"
 
 #: ../gramps/gui/fs/sync_directions.py:848
 #: ../gramps/gui/fs/sync_directions.py:856
-#, fuzzy
-#| msgid "Select Family"
 msgid "Sync to FamilySearch"
-msgstr "Оберіть сім'ю"
+msgstr "Надіслати до FamilySearch"
 
 #: ../gramps/gui/fs/sync_directions.py:857
-#, fuzzy
-#| msgid "Select Family"
 msgid "Gramps to FamilySearch"
-msgstr "Оберіть сім'ю"
+msgstr "З Gramps до FamilySearch"
 
 #: ../gramps/gui/fs/sync_directions.py:863
-#, fuzzy
-#| msgid "Selected"
 msgid "Apply Selected"
-msgstr "Обрано"
+msgstr "Застосувати вибране"
 
 #: ../gramps/gui/fs/sync_directions.py:881
-#, fuzzy
-#| msgid "Family Sources"
 msgid "Choose FamilySearch updates"
-msgstr "Джерела для сім’ї"
+msgstr "Виберіть оновлення для FamilySearch"
 
 #: ../gramps/gui/fs/sync_directions.py:888
 msgid ""
 "Review each Gramps value before pushing it to FamilySearch. The default "
 "action keeps FamilySearch unchanged and no deletions are performed."
 msgstr ""
+"Перегляньте кожне значення з Gramps, перш ніж надсилати його до "
+"FamilySearch. Типово дані у FamilySearch не змінюються, і нічого не "
+"видаляється."
 
 #: ../gramps/gui/fs/sync_directions.py:907
-#, fuzzy
-#| msgid "Warning messages"
 msgid "Change message:"
-msgstr "Попередження"
+msgstr "Опис зміни:"
 
 #: ../gramps/gui/fs/sync_directions.py:933
-#, fuzzy
-#| msgid "No mention"
 msgid "Needs attention"
-msgstr "Немає згадки"
+msgstr "Потребує уваги"
 
 #: ../gramps/gui/fs/sync_directions.py:935
 msgid "Use the Action column to choose what FamilySearch receives."
-msgstr ""
+msgstr "У стовпці «Дія» виберіть, що отримає FamilySearch."
 
 #: ../gramps/gui/fs/sync_directions.py:999 ../gramps/gui/undohistory.py:115
 msgid "Action"
 msgstr "Дія"
 
 #: ../gramps/gui/fs/sync_directions.py:1037
-#, fuzzy
-#| msgid "Merge Family"
 msgid "Keep FamilySearch"
-msgstr "Об'єднати сім'ю"
+msgstr "Залишити FamilySearch"
 
 #: ../gramps/gui/fs/sync_directions.py:1041
 msgid "Choose whether to keep FamilySearch or push this Gramps value."
 msgstr ""
+"Виберіть, чи залишити значення FamilySearch, чи надіслати це значення з "
+"Gramps."
 
 #: ../gramps/gui/fs/sync_directions.py:1063
-#, fuzzy, python-format
-#| msgid "%(current)d of %(total)d"
+#, python-format
 msgid "%(selected)d of %(total)d selected"
-msgstr "%(current)d з %(total)d"
+msgstr "Вибрано %(selected)d із %(total)d"
 
 #: ../gramps/gui/fs/sync_directions.py:1118
 #: ../gramps/gui/fs/sync_directions.py:1710
 msgid "Not connected to FamilySearch."
-msgstr ""
+msgstr "Немає з'єднання з FamilySearch."
 
 #: ../gramps/gui/fs/sync_directions.py:1134
 msgid "No FamilySearch Person ID is set for this person."
-msgstr ""
+msgstr "Для цієї особи не задано ідентифікатор особи FamilySearch."
 
 #: ../gramps/gui/fs/sync_directions.py:1143
 msgid ""
@@ -19003,6 +18671,10 @@ msgid ""
 "Clear or replace the saved FSID before exporting again, or restore that "
 "FamilySearch person first."
 msgstr ""
+"Пов'язану особу у FamilySearch видалено або деактивовано.\n"
+"\n"
+"Перш ніж експортувати знову, очистьте або замініть збережений FSID чи спершу "
+"відновіть цю особу у FamilySearch."
 
 #: ../gramps/gui/fs/sync_directions.py:1154
 msgid ""
@@ -19010,23 +18682,27 @@ msgid ""
 "\n"
 "Clear or replace the saved FSID before exporting again."
 msgstr ""
+"Пов'язану особу не знайдено у FamilySearch.\n"
+"\n"
+"Перш ніж експортувати знову, очистьте або замініть збережений FSID."
 
 #: ../gramps/gui/fs/sync_directions.py:1170
 #: ../gramps/gui/fs/sync_directions.py:1193
 msgid "FamilySearch: Refresh merged ID"
-msgstr ""
+msgstr "FamilySearch: оновлення ідентифікатора об'єднаної особи"
 
 #: ../gramps/gui/fs/sync_directions.py:1184
 msgid ""
 "FamilySearch person could not be loaded fresh from the API.\n"
 "Try 'Sync from FamilySearch' or clear the cache, then try again."
 msgstr ""
+"Не вдалося отримати через API свіжі дані особи з FamilySearch.\n"
+"Скористайтеся командою «Отримати з FamilySearch» або очистьте кеш і "
+"спробуйте ще раз."
 
 #: ../gramps/gui/fs/sync_directions.py:1219
-#, fuzzy
-#| msgid "No parents found"
 msgid "No pushable differences found."
-msgstr "Батьків не знайдено"
+msgstr "Не знайдено відмінностей, які можна надіслати."
 
 #: ../gramps/gui/fs/sync_directions.py:1254
 msgid ""
@@ -19034,27 +18710,29 @@ msgid ""
 "FamilySearch payload. This usually means the fact type could not be "
 "determined."
 msgstr ""
+"Відмінності знайдено, але жодну не вдалося перетворити на правильні дані для "
+"FamilySearch. Зазвичай це означає, що не вдалося визначити тип факту."
 
 #: ../gramps/gui/fs/sync_directions.py:1295
 msgid "FamilySearch update failed (names/facts)."
-msgstr ""
+msgstr "Не вдалося оновити FamilySearch (імена та факти)."
 
 #: ../gramps/gui/fs/sync_directions.py:1318
 msgid "FamilySearch update failed (notes)."
-msgstr ""
+msgstr "Не вдалося оновити FamilySearch (примітки)."
 
 #: ../gramps/gui/fs/sync_directions.py:1353
 #, python-brace-format
 msgid "FamilySearch source creation failed for: {t}"
-msgstr ""
+msgstr "Не вдалося створити джерело у FamilySearch: {t}"
 
 #: ../gramps/gui/fs/sync_directions.py:1411
 msgid "FamilySearch update failed (sources)."
-msgstr ""
+msgstr "Не вдалося оновити FamilySearch (джерела)."
 
 #: ../gramps/gui/fs/sync_directions.py:1454
 msgid "FamilySearch: Link uploaded memories"
-msgstr ""
+msgstr "FamilySearch: прив'язка завантажених спогадів"
 
 #: ../gramps/gui/fs/sync_directions.py:1527
 #, python-format
@@ -19063,19 +18741,22 @@ msgid ""
 "\n"
 "%s"
 msgstr ""
+"Деякі спогади не вдалося відвантажити:\n"
+"\n"
+"%s"
 
 #: ../gramps/gui/fs/sync_directions.py:1533
 msgid "FamilySearch updated successfully."
-msgstr ""
+msgstr "FamilySearch успішно оновлено."
 
 #: ../gramps/gui/fs/sync_directions.py:1537
 #, python-brace-format
 msgid "FamilySearch sync failed: {e}"
-msgstr ""
+msgstr "Не вдалося синхронізувати з FamilySearch: {e}"
 
 #: ../gramps/gui/fs/sync_directions.py:1549
 msgid "Export to FamilySearch (basic)"
-msgstr ""
+msgstr "Експорт до FamilySearch (базовий)"
 
 #: ../gramps/gui/fs/sync_directions.py:1554
 msgid "Export"
@@ -19087,18 +18768,18 @@ msgid ""
 "Basic export only: name + birth/death facts.\n"
 "<i>No deletions. Existing active linked people are not overwritten here.</i>"
 msgstr ""
+"<b>Створити відсутніх осіб у FamilySearch і пов'язати їх.</b>\n"
+"Лише базовий експорт: ім'я та факти народження й смерті.\n"
+"<i>Нічого не видаляється. Наявні активні пов'язані особи тут не "
+"перезаписуються.</i>"
 
 #: ../gramps/gui/fs/sync_directions.py:1573
-#, fuzzy
-#| msgid "Include places"
 msgid "Include parents"
-msgstr "Включати місця"
+msgstr "Включити батьків"
 
 #: ../gramps/gui/fs/sync_directions.py:1574
-#, fuzzy
-#| msgid "Include spouses"
 msgid "Include spouse(s)"
-msgstr "Включати чоловіка/дружину"
+msgstr "Включити чоловіка або дружину"
 
 #: ../gramps/gui/fs/sync_directions.py:1575
 #: ../gramps/plugins/export/exportcsv.py:148
@@ -19108,121 +18789,95 @@ msgid "Include children"
 msgstr "Включити дітей"
 
 #: ../gramps/gui/fs/sync_directions.py:1597
-#, fuzzy
-#| msgid "person"
 msgid "(person)"
-msgstr "особа"
+msgstr "(особа)"
 
 #: ../gramps/gui/fs/sync_directions.py:1616
-#, fuzzy
-#| msgid "the person"
 msgid "This person: "
-msgstr "особа"
+msgstr "Ця особа: "
 
 #: ../gramps/gui/fs/sync_directions.py:1644
-#, fuzzy
-#| msgid "Created by:"
 msgid "Create"
-msgstr "Створено:"
+msgstr "Створити"
 
 #: ../gramps/gui/fs/sync_directions.py:1650
-#, fuzzy
-#| msgid "Select an existing note"
 msgid "Select all missing"
-msgstr "Обрати примітку, що існує"
+msgstr "Обрати всіх відсутніх"
 
 #: ../gramps/gui/fs/sync_directions.py:1717
 msgid "Please save this person first."
-msgstr ""
+msgstr "Спершу збережіть цю особу."
 
 #: ../gramps/gui/fs/sync_directions.py:1723
-#, fuzzy
-#| msgid "Deleting the person will remove the person from the database."
 msgid "Could not resolve this person from the database."
-msgstr "Видалення особи витре її з бази даних."
+msgstr "Не вдалося знайти цю особу в базі даних."
 
 #: ../gramps/gui/fs/sync_directions.py:1764
 msgid "FamilySearch: Export basic people"
-msgstr ""
+msgstr "FamilySearch: експорт базових відомостей про осіб"
 
 #: ../gramps/gui/fs/sync_directions.py:1803
 msgid "FamilySearch create failed for a person. Check name and connection."
-msgstr ""
+msgstr "Не вдалося створити особу у FamilySearch. Перевірте ім'я та з'єднання."
 
 #: ../gramps/gui/fs/sync_directions.py:1925
 msgid ""
 "Export complete: created people and linked relationships on FamilySearch."
 msgstr ""
+"Експорт завершено: у FamilySearch створено осіб і встановлено родинні "
+"зв'язки."
 
 #: ../gramps/gui/fs/sync_directions.py:1932
 msgid ""
 "Export complete: no new people were created; relationships were attempted."
 msgstr ""
+"Експорт завершено: нових осіб не створено; виконано спробу встановити "
+"родинні зв'язки."
 
 #: ../gramps/gui/fs/sync_directions.py:1937
-#, fuzzy
-#| msgid "No matching addons found."
 msgid "Nothing was exported."
-msgstr "Не виявлено збігів серед доповнень."
+msgstr "Нічого не експортовано."
 
 #: ../gramps/gui/fs/sync_directions.py:1941
 #, python-brace-format
 msgid "FamilySearch export failed: {e}"
-msgstr ""
+msgstr "Не вдалося експортувати до FamilySearch: {e}"
 
 #: ../gramps/gui/fs/tools_window.py:332
-#, fuzzy
-#| msgid "Family To Do"
 msgid "FamilySearch Tools"
-msgstr "Завдання до сім’ї"
+msgstr "Інструменти FamilySearch"
 
 #: ../gramps/gui/fs/tools_window.py:351 ../gramps/gui/fs/tools_window.py:769
-#, fuzzy
-#| msgid "Edit Person (%s)"
 msgid "Editor person: (none)"
-msgstr "Редагувати Особу (%s)"
+msgstr "Особа в редакторі: (немає)"
 
 #: ../gramps/gui/fs/tools_window.py:359
-#, fuzzy
-#| msgid "Only on leap years"
 msgid "Open Person in FamilySearch"
-msgstr "Лише у високосні роки"
+msgstr "Відкрити особу у FamilySearch"
 
 #: ../gramps/gui/fs/tools_window.py:383
-#, fuzzy
-#| msgid "Person Citations"
 msgid "Single Person Actions"
-msgstr "Цитати про особу"
+msgstr "Дії для однієї особи"
 
 #: ../gramps/gui/fs/tools_window.py:387
-#, fuzzy
-#| msgid "Action"
 msgid "Bulk Actions"
-msgstr "Дія"
+msgstr "Масові дії"
 
 #: ../gramps/gui/fs/tools_window.py:393
-#, fuzzy
-#| msgid "Import failed"
 msgid "Import relatives"
-msgstr "Імпорт провалився"
+msgstr "Імпортувати родичів"
 
 #: ../gramps/gui/fs/tools_window.py:397
-#, fuzzy
-#| msgid "Import Pro-Gen"
 msgid "Import Parents"
-msgstr "Імпорт Pro-Gen"
+msgstr "Імпортувати батьків"
 
 #: ../gramps/gui/fs/tools_window.py:398
-#, fuzzy
-#| msgid "Indent Spouses"
 msgid "Import Spouse"
-msgstr "Відступ між подружжям"
+msgstr "Імпортувати чоловіка або дружину"
 
 #: ../gramps/gui/fs/tools_window.py:399
-#, fuzzy
-#| msgid "Import failed"
 msgid "Import Children"
-msgstr "Імпорт провалився"
+msgstr "Імпортувати дітей"
 
 #: ../gramps/gui/fs/tools_window.py:404 ../gramps/gui/fs/tools_window.py:424
 #: ../gramps/gui/plug/tool.py:71
@@ -19230,144 +18885,114 @@ msgid "Utilities"
 msgstr "Утиліти"
 
 #: ../gramps/gui/fs/tools_window.py:407
-#, fuzzy
-#| msgid "Cleared"
 msgid "Clear Cache"
-msgstr "Очищено"
+msgstr "Очистити кеш"
 
 #: ../gramps/gui/fs/tools_window.py:413
-#, fuzzy
-#| msgid "All generations"
 msgid "Import multiple generations"
-msgstr "Всі покоління"
+msgstr "Імпортувати кілька поколінь"
 
 #: ../gramps/gui/fs/tools_window.py:417
-#, fuzzy
-#| msgid "Import failed"
 msgid "Bulk Import Relatives"
-msgstr "Імпорт провалився"
+msgstr "Масовий імпорт родичів"
 
 #: ../gramps/gui/fs/tools_window.py:419
-#, fuzzy
-#| msgid "Matches all descendants for the specified person"
 msgid "Import ancestors and descendants from the selected FamilySearch person."
-msgstr "Вибирає всіх нащадків вказаної особи"
+msgstr "Імпортувати предків і нащадків вибраної особи з FamilySearch."
 
 #: ../gramps/gui/fs/tools_window.py:427
-#, fuzzy
-#| msgid "Tags"
 msgid "Tags..."
-msgstr "Мітки"
+msgstr "Мітки..."
 
 #: ../gramps/gui/fs/tools_window.py:541
-#, fuzzy
-#| msgid "Person Citations"
 msgid "Person actions"
-msgstr "Цитати про особу"
+msgstr "Дії для особи"
 
 #: ../gramps/gui/fs/tools_window.py:551
-#, fuzzy
-#| msgid "Co_mpare"
 msgid "Compare"
-msgstr "_Порівняти"
+msgstr "Порівняти"
 
 #: ../gramps/gui/fs/tools_window.py:556
 msgid "Sync from FamilySearch"
-msgstr ""
+msgstr "Отримати з FamilySearch"
 
 #: ../gramps/gui/fs/tools_window.py:557
 msgid "Sync to FamilySearch..."
-msgstr ""
+msgstr "Надіслати до FamilySearch..."
 
 #: ../gramps/gui/fs/tools_window.py:559
 msgid "Overwrite selected FamilySearch fields with Gramps values (no deletes)."
 msgstr ""
+"Перезаписати вибрані поля у FamilySearch значеннями з Gramps (без видалення)."
 
 #: ../gramps/gui/fs/tools_window.py:566
-#, fuzzy
-#| msgid "Select Family"
 msgid "Export to FamilySearch"
-msgstr "Оберіть сім'ю"
+msgstr "Експортувати до FamilySearch"
 
 #: ../gramps/gui/fs/tools_window.py:569
 msgid ""
 "Create missing people on FamilySearch and link relationships (name + birth/"
 "death)."
 msgstr ""
+"Створити відсутніх осіб у FamilySearch і пов'язати їх (ім'я, народження й "
+"смерть)."
 
 #: ../gramps/gui/fs/tools_window.py:638
-#, fuzzy
-#| msgid "Merge Family"
 msgid "Open FamilySearch.org"
-msgstr "Об'єднати сім'ю"
+msgstr "Відкрити FamilySearch.org"
 
 #: ../gramps/gui/fs/tools_window.py:782
-#, fuzzy, python-format
-#| msgid "%(name)s [%(gid)s]"
+#, python-format
 msgid "Editor person: %(name)s  [%(gid)s]"
-msgstr "%(name)s [%(gid)s]"
+msgstr "Особа в редакторі: %(name)s  [%(gid)s]"
 
 #: ../gramps/gui/fs/tools_window.py:790
-#, fuzzy, python-format
-#| msgid "Person: %(name)s"
+#, python-format
 msgid "Editor person: %(name)s"
-msgstr "Особа: %(name)s"
+msgstr "Особа в редакторі: %(name)s"
 
 #: ../gramps/gui/fs/tools_window.py:816
-#, fuzzy
-#| msgid "Family ID"
 msgid "Add FamilySearch ID"
-msgstr "ID сім'ї"
+msgstr "Додати ідентифікатор FamilySearch"
 
 #: ../gramps/gui/fs/tools_window.py:822
-#, fuzzy
-#| msgid "Family ID"
 msgid "Edit FamilySearch ID"
-msgstr "ID сім'ї"
+msgstr "Редагувати ідентифікатор FamilySearch"
 
 #: ../gramps/gui/fs/tools_window.py:872
-#, fuzzy
-#| msgid "Duplicate Family"
 msgid "Check / Change FamilySearch link"
-msgstr "Дублікат сім'ї"
+msgstr "Перевірити або змінити посилання на FamilySearch"
 
 #: ../gramps/gui/fs/tools_window.py:1032
 msgid "Open an Edit Person window before searching."
-msgstr ""
+msgstr "Перш ніж шукати, відкрийте вікно редагування особи."
 
 #: ../gramps/gui/fs/utils/index.py:47
 #, python-format
 msgid "Build FSID list (1/%(total)d)"
-msgstr ""
+msgstr "Створення списку FSID (1/%(total)d)"
 
 #: ../gramps/gui/fs/utils/index.py:57 ../gramps/gui/fs/utils/index.py:61
-#, fuzzy, python-format
-#| msgid "Family places for %s"
+#, python-format
 msgid "FamilySearch duplicate ID: %s "
-msgstr "Сімейні місця для %s"
+msgstr "Повторюваний ідентифікатор FamilySearch: %s "
 
 #: ../gramps/gui/fs/utils/index.py:60
-#, fuzzy
-#| msgid "Duplicate Family"
 msgid "Duplicate FSFTID"
-msgstr "Дублікат сім'ї"
+msgstr "Повторюваний FSFTID"
 
 #: ../gramps/gui/fs/utils/index.py:62
-#, fuzzy
-#| msgid "Continue"
 msgid "_Continue warning"
-msgstr "Продовжити"
+msgstr "_Продовжити попереджати"
 
 #: ../gramps/gui/fs/utils/index.py:63
-#, fuzzy
-#| msgid "Undo history warning"
 msgid "_Stop warning"
-msgstr "Попередження історії відмін"
+msgstr "_Не попереджати"
 
 #: ../gramps/gui/fs/utils/index.py:73
 #, python-format
 msgid "Build FSID list for places (2/%(total)d)"
-msgstr ""
+msgstr "Створення списку FSID для місць (2/%(total)d)"
 
 #: ../gramps/gui/glade/addmedia.glade:125
 #: ../gramps/gui/glade/editperson.glade:290
@@ -20379,8 +20004,6 @@ msgstr "Ідентифікація що це за тип імені: ім'я п�
 
 #: ../gramps/gui/glade/editname.glade:189
 #: ../gramps/gui/glade/editperson.glade:132
-#, fuzzy
-#| msgid "_Given:"
 msgctxt "Given names"
 msgid "_Given:"
 msgstr "_Ім'я:"
@@ -21768,10 +21391,8 @@ msgid "_Family Trees"
 msgstr "_Сімейні Дерева"
 
 #: ../gramps/gui/grampsgui.py:57
-#, fuzzy
-#| msgid "Searching..."
 msgid "_FamilySearch Sign in..."
-msgstr "Пошук..."
+msgstr "Увійти до _FamilySearch..."
 
 #: ../gramps/gui/grampsgui.py:57
 msgid "_Go"
@@ -21903,6 +21524,9 @@ msgid ""
 "\n"
 "Gramps will terminate now."
 msgstr ""
+"Python зібрано без підтримки gettext у модулі locale.\n"
+"\n"
+"Роботу Gramps буде завершено."
 
 #: ../gramps/gui/grampsgui.py:507
 msgid "Gramps detected an incomplete GTK installation"
@@ -22420,16 +22044,13 @@ msgid "Gramps was unable to install the required modules"
 msgstr "Gramps не вдалося встановити потрібні модули"
 
 #: ../gramps/gui/plug/_windows.py:370
-#, fuzzy
-#| msgid "Module installation failed"
 msgid "Addon installation failed"
-msgstr "Не вдалося встановити модуль"
+msgstr "Не вдалося встановити додаток"
 
 #: ../gramps/gui/plug/_windows.py:371
-#, fuzzy, python-format
-#| msgid "Gramps was unable to install the required modules"
+#, python-format
 msgid "Gramps was unable to install '%s'."
-msgstr "Gramps не вдалося встановити потрібні модули"
+msgstr "Gramps не вдалося встановити '%s'."
 
 #: ../gramps/gui/plug/_windows.py:391
 msgid "Requirements"
@@ -22507,6 +22128,12 @@ msgid ""
 "Addon Manager → Projects) targets a different Gramps version. Check that the "
 "project URL matches Gramps %(major_version)s."
 msgstr ""
+"Додаток '%(addon_id)s' не вдалося зареєструвати, тому він буде недоступний у "
+"вашій поточній конфігурації.\n"
+"\n"
+"Зазвичай це стається, коли проєкт додатка (Редагування → Налаштування → "
+"Керування доповненнями → Проєкти) призначений для іншої версії Gramps. "
+"Перевірте, чи URL проєкту відповідає Gramps %(major_version)s."
 
 #: ../gramps/gui/plug/_windows.py:654
 msgid "No matching addons found."
@@ -23752,10 +23379,8 @@ msgid "Cannot open new citation editor"
 msgstr "Не можу відкрити новий редактор цитати"
 
 #: ../gramps/gui/viewmanager.py:349
-#, fuzzy
-#| msgid "Family Colors"
 msgid "FamilySearch tools"
-msgstr "Кольори Сім'ї"
+msgstr "Інструменти FamilySearch"
 
 #: ../gramps/gui/viewmanager.py:393 ../gramps/gui/viewmanager.py:1406
 msgid "No Family Tree"
@@ -23763,11 +23388,11 @@ msgstr "Сімейні дерева відсутні"
 
 #: ../gramps/gui/viewmanager.py:416
 msgid "You are not logged in to FamilySearch. Would you like to sign in now?"
-msgstr ""
+msgstr "Ви не увійшли до FamilySearch. Увійти зараз?"
 
 #: ../gramps/gui/viewmanager.py:419
 msgid "Sign in"
-msgstr ""
+msgstr "Увійти"
 
 #: ../gramps/gui/viewmanager.py:841
 msgid "Registering plugins..."
@@ -27021,16 +26646,12 @@ msgid "Total people"
 msgstr "Кількість осіб"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:29
-#, fuzzy
-#| msgid "Gramps_6.0_Wiki_Manual_-_Gramplets#Gramplet_List"
 msgid "Gramps_6.1_Wiki_Manual_-_Gramplets#Gramplet_List"
-msgstr "Gramps_6.0_Wiki_Manual_-_Gramplets#Gramplet_List"
+msgstr "Gramps_6.1_Wiki_Manual_-_Gramplets#Gramplet_List"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:30
-#, fuzzy
-#| msgid "Gramps_6.0_Wiki_Manual_-_Tools#Debug"
 msgid "Gramps_6.1_Wiki_Manual_-_Tools#Debug"
-msgstr "Gramps_6.0_Wiki_Manual_-_Tools#Debug"
+msgstr "Gramps_6.1_Wiki_Manual_-_Tools#Debug"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:50
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:58
@@ -27057,55 +26678,39 @@ msgstr "Ґрамплет показує календар та події на п
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:98
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:105
-#, fuzzy
-#| msgid "Web Calendar"
 msgid "Person's birth Calendar"
-msgstr "Веб Календар"
+msgstr "Календар народження особи"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:99
-#, fuzzy
-#| msgid "Gramplet showing the notes for a person"
 msgid "Gramplet showing the birth for a person on the calendar"
-msgstr "Ґрамплет показує примітки до особи"
+msgstr "Ґрамплет показує народження особи в календарі"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:113
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:120
-#, fuzzy
-#| msgid "person's death"
 msgid "Person's death Calendar"
-msgstr "смерть особи"
+msgstr "Календар смерті особи"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:114
-#, fuzzy
-#| msgid "Gramplet showing the events for a person"
 msgid "Gramplet showing the death for a person on the calendar"
-msgstr "Ґрамплет показує події для особи"
+msgstr "Ґрамплет показує смерть особи в календарі"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:128
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:135
-#, fuzzy
-#| msgid "My Family Calendar"
 msgid "Family Calendar"
-msgstr "Мій сімейний календар"
+msgstr "Календар сім'ї"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:129
-#, fuzzy
-#| msgid "Gramplet showing the sources for a family"
 msgid "Gramplet showing the marriage for a family on the calendar"
-msgstr "Ґрамплет показує джерела для сім’ї"
+msgstr "Ґрамплет показує шлюб сім'ї в календарі"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:143
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:150
-#, fuzzy
-#| msgid "vCalendar"
 msgid "Event Calendar"
-msgstr "vCalendar"
+msgstr "Календар події"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:144
-#, fuzzy
-#| msgid "Gramplet showing the notes for an event"
 msgid "Gramplet showing the date for an event on the calendar"
-msgstr "Ґрамплет показує примітки до події"
+msgstr "Ґрамплет показує дату події в календарі"
 
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:158
 #: ../gramps/plugins/gramplet/gramplet.gpr.py:165
@@ -29155,16 +28760,12 @@ msgid "Whether to include dates and/or places"
 msgstr "Чи включати дати та/або місця"
 
 #: ../gramps/plugins/graph/gvrelgraph.py:1050
-#, fuzzy
-#| msgid "_Identify invalid dates"
 msgid "Only valid dates"
-msgstr "_Розпізнати помилкові дати"
+msgstr "Лише правильні дати"
 
 #: ../gramps/plugins/graph/gvrelgraph.py:1051
-#, fuzzy
-#| msgid "_Identify invalid dates"
 msgid "Only show valid dates."
-msgstr "_Розпізнати помилкові дати"
+msgstr "Показувати лише правильні дати."
 
 #: ../gramps/plugins/graph/gvrelgraph.py:1054
 msgid "Show all family nodes"
@@ -29416,7 +29017,7 @@ msgstr "місце народження"
 
 #: ../gramps/plugins/importer/importcsv.py:247
 msgid "birth place id"
-msgstr "місце народження ID"
+msgstr "Id місця народження"
 
 #: ../gramps/plugins/importer/importcsv.py:250
 msgid "birth date"
@@ -29432,7 +29033,7 @@ msgstr "місце хрещення"
 
 #: ../gramps/plugins/importer/importcsv.py:261
 msgid "baptism place id"
-msgstr "місце хрещення ID"
+msgstr "Id місця хрещення"
 
 #: ../gramps/plugins/importer/importcsv.py:265
 msgid "baptism date"
@@ -29448,7 +29049,7 @@ msgstr "місце поховання"
 
 #: ../gramps/plugins/importer/importcsv.py:271
 msgid "burial place id"
-msgstr "місце поховання ID"
+msgstr "Id місця поховання"
 
 #: ../gramps/plugins/importer/importcsv.py:275
 msgid "burial date"
@@ -29464,7 +29065,7 @@ msgstr "місце смерті"
 
 #: ../gramps/plugins/importer/importcsv.py:286
 msgid "death place id"
-msgstr "місце смерті ID"
+msgstr "Id місця смерті"
 
 #: ../gramps/plugins/importer/importcsv.py:290
 msgid "death date"
@@ -29608,7 +29209,7 @@ msgstr "місце"
 
 #: ../gramps/plugins/importer/importcsv.py:384
 msgid "place id"
-msgstr "місце ID"
+msgstr "Id місця"
 
 #: ../gramps/plugins/importer/importcsv.py:385
 #: ../gramps/plugins/tool/removespaces.py:193
@@ -30199,12 +29800,12 @@ msgstr "Імпорт vCard"
 
 #: ../gramps/plugins/importer/importvcard.py:273
 msgid "vCard import report: No errors detected"
-msgstr "Звіт імпорту vCARD: Помилок не виявлено"
+msgstr "Звіт імпорту vCard: помилок не виявлено"
 
 #: ../gramps/plugins/importer/importvcard.py:276
 #, python-format
 msgid "vCard import report: %s errors detected\n"
-msgstr "Звіт імпорту vCARD: виявлено %s помилок\n"
+msgstr "Звіт імпорту vCard: виявлено %s помилок\n"
 
 #: ../gramps/plugins/importer/importvcard.py:341
 #, python-format
@@ -30409,14 +30010,13 @@ msgid ""
 "  %(gramps_wiki_xml_url)s\n"
 " for more info."
 msgstr ""
-"Файл .gramps який намагаєтесь імпортувати, створено в Gramps версії "
-"%(oldgramps)s. Ви використовуєте більш новішу версію %(newgramps)s.\n"
+"Файл .gramps, який ви імпортуєте, створено в Gramps версії %(oldgramps)s, а "
+"ви користуєтеся новішою версією %(newgramps)s.\n"
 "\n"
-"Файл не буде імпортовано. Будь ласка, використовуйте старішу версію Gramps "
-"яка підтримує версію XML %(xmlversion)s.\n"
-"Дивіться\n"
-"  %(gramps_wiki_xml_url)s\n"
-"для отримання детальної інформації."
+"Файл не буде імпортовано. Скористайтеся старішою версією Gramps, яка "
+"підтримує версію XML %(xmlversion)s.\n"
+"Докладніше:\n"
+"  %(gramps_wiki_xml_url)s"
 
 #: ../gramps/plugins/importer/importxml.py:1181
 msgid "The file will not be imported"
@@ -30435,16 +30035,14 @@ msgid ""
 "  %(gramps_wiki_xml_url)s\n"
 "for more info."
 msgstr ""
-"Файл .gramps який намагаєтесь імпортувати, створено в Gramps версії "
-"%(oldgramps)s. Ви використовуєте більш новішу версію %(newgramps)s.\n"
+"Файл .gramps, який ви імпортуєте, створено в Gramps версії %(oldgramps)s, а "
+"ви користуєтеся значно новішою версією %(newgramps)s.\n"
 "\n"
-"Після імпорту, переконайтесь чи все вірно імпортовано. В разі помилки, будь "
-"ласка надішліть повідомлення про помилку та між тим  для імпорту цього файлу "
-"використайте старішу версію Gramps, яка підтримує версію XML "
-"%(xmlversion)s.\n"
-"Дивіться\n"
-"  %(gramps_wiki_xml_url)s\n"
-"для отримання детальної інформації."
+"Після імпорту переконайтеся, що все імпортовано правильно. Якщо виникнуть "
+"проблеми, повідомте про ваду, а тим часом імпортуйте цей файл у старішій "
+"версії Gramps, яка підтримує версію XML %(xmlversion)s.\n"
+"Докладніше:\n"
+"  %(gramps_wiki_xml_url)s"
 
 #: ../gramps/plugins/importer/importxml.py:1198
 msgid "Old xml file"
@@ -30646,6 +30244,9 @@ msgid ""
 "%(year)d-%(month)02d-%(day)02d. If your source uses DD/MM/YYYY (e.g. "
 "ancestry.com exports), verify and correct after import."
 msgstr ""
+"Неоднозначну числову дату '%(orig)s' прочитано як ММ/ДД/РРРР (формат США) = %"
+"(year)d-%(month)02d-%(day)02d. Якщо у вашому джерелі використано ДД/ММ/РРРР "
+"(напр. в експорті з ancestry.com), перевірте й виправте її після імпорту."
 
 #: ../gramps/plugins/lib/libgedcom.py:3619
 msgid "Records not imported into "
@@ -35154,12 +34755,14 @@ msgid ""
 "Use #Z, #X, #Y as placeholders for zoom, x and y.\n"
 "i.e:\n"
 msgstr ""
+"Щоб використовувати власне джерело фрагментів мапи, вставте їхню URL-адресу "
+"нижче.\n"
+"Замість масштабу, x та y вкажіть #Z, #X, #Y.\n"
+"Наприклад:\n"
 
 #: ../gramps/plugins/lib/maps/geography.py:1487
-#, fuzzy
-#| msgid "Personal map"
 msgid "Personal map: "
-msgstr "Особиста мапа"
+msgstr "Особиста мапа: "
 
 #: ../gramps/plugins/lib/maps/geography.py:1496
 msgid "The map"
@@ -36162,10 +35765,8 @@ msgstr "Клікніть щоб обрати вигляд"
 #: ../gramps/plugins/sidebar/favoritessidebar.py:79
 #: ../gramps/plugins/sidebar/favoritessidebar.py:81
 #: ../gramps/plugins/sidebar/favoritessidebar.py:219
-#, fuzzy
-#| msgid "Choose your dialect"
 msgid "Choose your favorite views"
-msgstr "Виберіть ваш діалект"
+msgstr "Виберіть улюблені подання"
 
 #: ../gramps/plugins/sidebar/favoritessidebar.py:85
 #: ../gramps/plugins/tool/mediamanager.py:94
@@ -36174,20 +35775,16 @@ msgid "Help"
 msgstr "Допомога"
 
 #: ../gramps/plugins/sidebar/favoritessidebar.py:86
-#, fuzzy
-#| msgid "_Select All"
 msgid "Select All"
-msgstr "_Обрати все"
+msgstr "Обрати все"
 
 #: ../gramps/plugins/sidebar/favoritessidebar.py:87
-#, fuzzy
-#| msgid "Clear _All"
 msgid "Clear All"
-msgstr "Очистити _все"
+msgstr "Очистити все"
 
 #: ../gramps/plugins/sidebar/favoritessidebar.py:136
 msgid "Switching_Navigator_modes"
-msgstr ""
+msgstr "Switching_Navigator_modes"
 
 #: ../gramps/plugins/sidebar/sidebar.gpr.py:34
 msgid "Category Sidebar"
@@ -36226,20 +35823,16 @@ msgid "Expander"
 msgstr "Розширювач"
 
 #: ../gramps/plugins/sidebar/sidebar.gpr.py:82
-#, fuzzy
-#| msgid "Category Sidebar"
 msgid "Favorites Sidebar"
-msgstr "Бічна панель категорій"
+msgstr "Бічна панель улюблених"
 
 #: ../gramps/plugins/sidebar/sidebar.gpr.py:83
-#, fuzzy
-#| msgid "Selection of views from lists with expanders"
 msgid "Selection of views from a views selector"
-msgstr "Вибір переглядів зі списків із розширювачами"
+msgstr "Вибір подань у переліку подань"
 
 #: ../gramps/plugins/sidebar/sidebar.gpr.py:91
 msgid "Favorites"
-msgstr ""
+msgstr "Улюблені"
 
 #: ../gramps/plugins/textreport/alphabeticalindex.py:73
 #: ../gramps/plugins/textreport/textplugins.gpr.py:412
@@ -37215,8 +36808,6 @@ msgid "Include Attributes"
 msgstr "Включити атрибути"
 
 #: ../gramps/plugins/textreport/indivcomplete.py:1190
-#, fuzzy
-#| msgid "Include addresses"
 msgid "Include Addresses"
 msgstr "Включити адреси"
 
@@ -37783,7 +37374,7 @@ msgstr "Показувати стан посилань у нотатках"
 #: ../gramps/plugins/thumbnailer/thumb.gpr.py:34
 #: ../gramps/plugins/thumbnailer/thumb.gpr.py:35
 msgid "Gnome Thumbnailer"
-msgstr "Генератор мініатюр GNOME"
+msgstr "Генератор мініатюр Gnome"
 
 #: ../gramps/plugins/thumbnailer/thumb.gpr.py:48
 #: ../gramps/plugins/thumbnailer/thumb.gpr.py:49
@@ -38088,11 +37679,11 @@ msgstr "Перевірка наявності поганих посилань в
 
 #: ../gramps/plugins/tool/check.py:2593
 msgid "Coalescing duplicate roles in events referenced by people"
-msgstr ""
+msgstr "Об'єднання повторюваних ролей у подіях, на які посилаються особи"
 
 #: ../gramps/plugins/tool/check.py:2614
 msgid "Coalescing duplicate roles in events referenced by families"
-msgstr ""
+msgstr "Об'єднання повторюваних ролей у подіях, на які посилаються сім'ї"
 
 #: ../gramps/plugins/tool/check.py:2787
 msgid "No errors were found"
@@ -38370,6 +37961,8 @@ msgstr "%d хибних зворотніх посилань було випра�
 msgid ""
 "%(names)d duplicate event role names coalesced. %(refs)d references updated\n"
 msgstr ""
+"Об'єднано повторюваних назв ролей у подіях: %(names)d. Оновлено посилань: %"
+"(refs)d\n"
 
 #: ../gramps/plugins/tool/check.py:3203
 msgid "Integrity Check Results"
@@ -38781,24 +38374,17 @@ msgid "Convert paths from absolute to r_elative"
 msgstr "Перетворити абсолютні шлях у відносні"
 
 #: ../gramps/plugins/tool/mediamanager.py:638
-#, fuzzy
-#| msgid ""
-#| "This tool allows converting absolute media paths to a relative path. The "
-#| "relative path is relative viz-a-viz the base path as given in the "
-#| "Preferences, or if that is not set, user's directory. A relative path "
-#| "allows to tie the file location to a base path that can change to your "
-#| "needs."
 msgid ""
 "This tool allows converting absolute media paths to a relative path. The "
 "relative path is relative vis-à-vis the base path as given in the "
 "Preferences, or if that is not set, user's directory. A relative path allows "
 "to tie the file location to a base path that can change to your needs."
 msgstr ""
-"Цей інструмент перетворює абсолютні шляхи до медіа у відносні. Відносний "
-"шлях задається відносно базового каталогу, який вказаний в налаштуваннях, "
-"або відносно домашнього каталогу, якщо цей параметр не задано. Відносний "
-"шлях дозволяє прив'язати положення файлу до базового каталогу, який Ви "
-"можете переміщати як завгодно."
+"Цей інструмент дає змогу перетворити абсолютні шляхи до медіа на відносні. "
+"Відносний шлях відраховується від базового каталогу, вказаного в "
+"налаштуваннях, або, якщо його не задано, від домашнього каталогу "
+"користувача. Відносний шлях дає змогу прив'язати розташування файлів до "
+"базового каталогу, який можна змінювати за потреби."
 
 #: ../gramps/plugins/tool/mediamanager.py:675
 msgid "Add images not included in database"
@@ -40279,7 +39865,7 @@ msgstr "Розгортати імена щодо лівого краю мапи"
 
 #: ../gramps/plugins/view/fanchart2wayview.py:386
 msgid "Show the gramps id"
-msgstr "Показати Gramps ID"
+msgstr "Показати Gramps id"
 
 #: ../gramps/plugins/view/fanchart2wayview.py:389
 #: ../gramps/plugins/view/fanchartdescview.py:385
@@ -41097,10 +40683,8 @@ msgstr "Додати нову дитину до сім'ї"
 
 #: ../gramps/plugins/view/relview.py:1172
 #: ../gramps/plugins/view/relview.py:1704
-#, fuzzy
-#| msgid "Add an existing person as a child of the family"
 msgid "Select an existing person as a child of the family"
-msgstr "Додати вже створену особу до сім'ї, як дитину"
+msgstr "Обрати наявну особу як дитину цієї сім'ї"
 
 #: ../gramps/plugins/view/relview.py:1467
 #, python-format
@@ -41366,10 +40950,8 @@ msgid "Narrative"
 msgstr "Розповідь"
 
 #: ../gramps/plugins/webreport/basepage.py:587
-#, fuzzy
-#| msgid "Citation:"
 msgid "citation:"
-msgstr "Цитата:"
+msgstr "цитата:"
 
 #: ../gramps/plugins/webreport/basepage.py:924
 #: ../gramps/plugins/webreport/basepage.py:994
@@ -41809,7 +41391,7 @@ msgstr " Назва"
 
 #: ../gramps/plugins/webreport/media.py:252
 msgid "Mime Type"
-msgstr "МІМЕ тип"
+msgstr "Тип Mime"
 
 #: ../gramps/plugins/webreport/media.py:265
 msgid "Creating list of media pages"
@@ -41849,40 +41431,37 @@ msgstr "Тип файлу"
 #, python-format
 msgctxt "idx"
 msgid "%(idx)s - for people: %(people)s"
-msgstr ""
+msgstr "%(idx)s - для осіб: %(people)s"
 
 #: ../gramps/plugins/webreport/media.py:736
-#, fuzzy, python-format
-#| msgid "%(person)s was restored to the family of %(family)s\n"
+#, python-format
 msgctxt "idx"
 msgid "%(idx)s - for family: %(family)s"
-msgstr "%(person)s був(ла) відновлений(на) в сім'ї %(family)s\n"
+msgstr "%(idx)s - для сім'ї: %(family)s"
 
 #: ../gramps/plugins/webreport/media.py:760
-#, fuzzy, python-format
-#| msgid "%(eventtype)s : %(name)s"
+#, python-format
 msgctxt "name"
 msgid "%(idx)s - for event: %(event)s: %(name)s"
-msgstr "%(eventtype)s : %(name)s"
+msgstr "%(idx)s - для події: %(event)s: %(name)s"
 
 #: ../gramps/plugins/webreport/media.py:775
-#, fuzzy, python-format
-#| msgid "%(date)s - %(place)s."
+#, python-format
 msgctxt "idx"
 msgid "%(idx)s - for place: %(place)s"
-msgstr "%(date)s - %(place)s."
+msgstr "%(idx)s - для місця: %(place)s"
 
 #: ../gramps/plugins/webreport/media.py:790
 #, python-format
 msgctxt "idx"
 msgid "%(idx)s - for source: %(source)s"
-msgstr ""
+msgstr "%(idx)s - для джерела: %(source)s"
 
 #: ../gramps/plugins/webreport/media.py:808
 #, python-format
 msgctxt "source"
 msgid "%(idx)s - for citation: %(citation)s from %(source)s"
-msgstr ""
+msgstr "%(idx)s - для цитати: %(citation)s з %(source)s"
 
 #: ../gramps/plugins/webreport/media.py:919
 msgid "Missing media object:"
@@ -42117,14 +41696,13 @@ msgid "The maximum number of rows to include in an index page"
 msgstr "Максимальна кількість рядків для індексної сторінки"
 
 #: ../gramps/plugins/webreport/narrativeweb.py:2266
-#, fuzzy
-#| msgid "Allow editing database owner information."
 msgid "Allow internet indexation."
-msgstr "Дозволяє редагувати інформацію про власника бази даних."
+msgstr "Дозволити індексування в інтернеті."
 
 #: ../gramps/plugins/webreport/narrativeweb.py:2269
 msgid "Allow search engines (Google, Bing, etc.) to index your website."
 msgstr ""
+"Дозволити пошуковим системам (Google, Bing тощо) індексувати ваш вебсайт."
 
 #: ../gramps/plugins/webreport/narrativeweb.py:2279
 msgid "Extra Pages"
@@ -42701,13 +42279,7 @@ msgid "openlayers version to use"
 msgstr "Бажана версія OpenLayers"
 
 #: ../gramps/plugins/webreport/narrativeweb.py:2807
-#, fuzzy, python-brace-format
-#| msgid ""
-#| "You should use this option only if you can't see the maps in your website "
-#| "for OpenStreetMap or Stamen maps\n"
-#| "You can change the value in the specified file. The option name to modify "
-#| "is openlayers_version.\n"
-#| "See OLDER VERSIONS in https://openlayers.org/"
+#, python-brace-format
 msgid ""
 "You should use this option only if you can't see the maps in your website "
 "for OpenStreetMap or Stamen maps\n"
@@ -42715,11 +42287,11 @@ msgid ""
 "openlayers_version.\n"
 "See OLDER VERSIONS in {openlayers_url}"
 msgstr ""
-"Цим слід користуватися лише якщо не вдається переглянути мапи на вашому "
-"вебсайті за допомогою OpenStreetMap чи StamenMaps.\n"
+"Користуйтеся цим параметром, лише якщо на вашому вебсайті не видно мап "
+"OpenStreetMap або Stamen.\n"
 "Значення можна змінити у вказаному файлі. Назва параметра, який треба "
-"змінити — openlayers_version.\n"
-"СТАРІШІ ВЕРСІЇ доступні на вебсайті https://openlayers.org/"
+"змінити, — openlayers_version.\n"
+"Дивіться розділ OLDER VERSIONS на {openlayers_url}"
 
 #: ../gramps/plugins/webreport/narrativeweb.py:2824
 msgid "Other inclusion (CMS, web calendar, PHP)"
@@ -43118,17 +42690,13 @@ msgid "New and updated objects"
 msgstr "Нові та оновлені об'єкти"
 
 #: ../gramps/plugins/webreport/updates.py:99
-#, fuzzy, python-format
-#| msgctxt "nb"
-#| msgid ""
-#| "This page contains the last updated objects in the database in the last "
-#| "%(days)d days and for a maximum of %(nb)d objects per object type."
+#, python-format
 msgid ""
 "This page contains the last updated objects in the database in the last "
 "%(days)d days and for a maximum of %(nb)d objects per object type."
 msgstr ""
-"Ця сторінка містить останні оновлені об'єкти в базі даних за останні "
-"%(days)d днів та максимум %(nb)d об'єктів для кожного типу об'єкта."
+"Ця сторінка містить об'єкти бази даних, оновлені за останні %(days)d днів, "
+"щонайбільше %(nb)d об'єктів кожного типу."
 
 #. Translators: This is the email subject line in the Web Calendar
 #: ../gramps/plugins/webreport/webcal.py:1667
