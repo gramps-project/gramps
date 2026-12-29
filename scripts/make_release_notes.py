@@ -44,6 +44,13 @@ Usage:
 
     # Wildcards work on both --from-tag and --to-tag
     python3 scripts/make_release_notes.py --from-tag "6.0.*" --to-tag "6.1.*"
+
+    # Before a release exists: --to-ref gives the last commit to include, and
+    # --to-tag only names the release
+    python3 scripts/make_release_notes.py --from-tag v6.1.0-beta2 --to-tag v6.1.0-rc1 --to-ref maintenance/gramps61
+
+    # Same, up to the newest commit in the local checkout that is on GitHub
+    python3 scripts/make_release_notes.py --from-tag v6.1.0-beta2 --to-tag v6.1.0-rc1 --to-ref HEAD
 """
 
 import argparse
@@ -52,6 +59,7 @@ import json
 import re
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
 
@@ -67,6 +75,58 @@ def gh(*args):
 
 def get_release_body(tag, repo):
     return gh("release", "view", tag, "--repo", repo, "--json", "body", "--jq", ".body")
+
+
+def find_github_commit(ref: str, repo: str) -> str | None:
+    """Return the full SHA of a branch, tag or commit on GitHub, or None."""
+    try:
+        return gh("api", f"repos/{repo}/commits/{ref}", "--jq", ".sha")
+    except subprocess.CalledProcessError as err:
+        # GitHub answers 422 for an unknown ref, and 404 for an unknown repo.
+        if "HTTP 422" in err.stderr:
+            return None
+        raise
+
+
+def resolve_ref(ref: str, repo: str) -> str:
+    """
+    Return the full SHA of the commit on GitHub to use for ref.
+
+    HEAD means the local checkout. Commits that are not on GitHub yet are
+    skipped, up to MAX_UNPUSHED of them. Any other ref is looked up on GitHub.
+    Raise ValueError if no commit is found.
+    """
+    if ref != "HEAD":
+        sha = find_github_commit(ref, repo)
+        if sha is None:
+            raise ValueError(f"{ref!r} was not found on GitHub in {repo}")
+        return sha
+
+    result = subprocess.run(
+        [
+            "git",
+            "log",
+            "--first-parent",
+            f"--max-count={MAX_UNPUSHED + 1}",
+            "--format=%H %s",
+            "HEAD",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode:
+        raise ValueError(f"cannot read the local HEAD: {result.stderr.strip()}")
+    skipped = []
+    for line in result.stdout.splitlines():
+        sha, _, subject = line.partition(" ")
+        if find_github_commit(sha, repo):
+            for item in skipped:
+                print(f"  Not on GitHub, left out: {item}", file=sys.stderr)
+            return sha
+        skipped.append(f"{sha[:8]} {subject}")
+    raise ValueError(
+        f"none of the last {len(skipped)} local commits are on GitHub in {repo}"
+    )
 
 
 def get_commits(from_tag, to_tag, repo):
@@ -141,16 +201,22 @@ def filter_commits(commits):
     return [c for c in commits if not SKIP_PATTERNS.match(c["message"])]
 
 
-def find_cache_path(from_tag: str | None, to_tag: str) -> Path | None:
+def find_cache_path(
+    from_tag: str | None, to_tag: str, to_sha: str | None = None
+) -> Path | None:
     """
     Return the cache path for a tag range.
+
+    With a to_sha, the name includes that commit, so that data fetched before
+    a release is never reused for a later commit or for the release itself.
 
     Without a from_tag, return the only existing cache file for to_tag, or
     None if there isn't one. Raise ValueError if there are several.
     """
     to_version = to_tag.lstrip("v")
     if from_tag:
-        return Path(f"RELEASE_DATA_{from_tag.lstrip('v')}_to_{to_version}.json")
+        suffix = f"_at_{to_sha[:8]}" if to_sha else ""
+        return Path(f"RELEASE_DATA_{from_tag.lstrip('v')}_to_{to_version}{suffix}.json")
     matches = sorted(Path().glob(f"RELEASE_DATA_*_to_{to_version}.json"))
     if len(matches) > 1:
         names = ", ".join(str(match) for match in matches)
@@ -202,6 +268,11 @@ Updated: da, es, fr, hr.
 """.strip()
 
 DEFAULT_MODEL = "anthropic/claude-opus-4-7"
+
+# How many unpushed local commits --to-ref HEAD may skip
+MAX_UNPUSHED = 20
+
+NO_RELEASE_BODY = "(Not released yet. Use only the commits below.)"
 
 
 def generate_notes(release_body, commits, tag, repo, release_date, model):
@@ -427,6 +498,15 @@ def main():
         ),
     )
     parser.add_argument(
+        "--to-ref",
+        help=(
+            "Branch or commit on GitHub to use as the end point when the release "
+            "does not exist yet. HEAD means the newest commit in the local checkout "
+            "that is on GitHub. Requires --from-tag and --to-tag; --to-tag then only "
+            "names the release and does not need to exist."
+        ),
+    )
+    parser.add_argument(
         "--repo", default="gramps-project/gramps", help="GitHub repo (owner/name)"
     )
     parser.add_argument(
@@ -443,7 +523,10 @@ def main():
     )
     parser.add_argument(
         "--release-date",
-        help="Override release date (default: taken from gh release view)",
+        help=(
+            "Override release date (default: taken from gh release view, "
+            "or today with --to-ref)"
+        ),
     )
     parser.add_argument(
         "--milestone",
@@ -463,6 +546,12 @@ def main():
         help="Ignore any existing cache and re-fetch from GitHub (requires --from-tag)",
     )
     args = parser.parse_args()
+
+    if args.to_ref:
+        if not args.from_tag or not args.to_tag:
+            parser.error("--to-ref requires --from-tag and --to-tag")
+        if "*" in args.to_tag or "?" in args.to_tag:
+            parser.error("--to-tag cannot be a wildcard with --to-ref")
 
     from_tag = args.from_tag
     if from_tag and ("*" in from_tag or "?" in from_tag):
@@ -496,8 +585,16 @@ def main():
     output_path = Path(args.output or f"RELEASE_NOTES_{version}.md")
     if args.no_cache and not from_tag:
         parser.error("--from-tag is required with --no-cache")
+    to_sha = None
+    if args.to_ref:
+        print(f"Resolving {args.to_ref}...", file=sys.stderr)
+        try:
+            to_sha = resolve_ref(args.to_ref, args.repo)
+        except ValueError as err:
+            parser.error(str(err))
+        print(f"  Using commit {to_sha[:8]}", file=sys.stderr)
     try:
-        cache_path = find_cache_path(from_tag, to_tag)
+        cache_path = find_cache_path(from_tag, to_tag, to_sha)
     except ValueError as err:
         parser.error(f"{err}; use --from-tag to choose one")
     if cache_path is None:
@@ -505,12 +602,16 @@ def main():
 
     use_cache = cache_path.exists() and not args.no_cache
 
+    # A date from an earlier run would be stale for an unreleased version.
+    if to_sha and not args.release_date:
+        args.release_date = date.today().isoformat()
+
     if use_cache:
         data = load_cache(cache_path)
         tag = data["tag"]
         from_tag = data["from_tag"]
         repo = data["repo"]
-        release_date = data["release_date"]
+        release_date = args.release_date if to_sha else data["release_date"]
         release_body = data["release_body"]
         commits = data["commits"]
         milestone_items = data["milestone_items"]
@@ -523,8 +624,11 @@ def main():
         tag = to_tag
         repo = args.repo
 
-        print(f"Fetching release info for {tag}...", file=sys.stderr)
-        release_body = get_release_body(tag, repo)
+        if to_sha:
+            release_body = NO_RELEASE_BODY
+        else:
+            print(f"Fetching release info for {tag}...", file=sys.stderr)
+            release_body = get_release_body(tag, repo)
 
         release_date = args.release_date
         if not release_date:
@@ -541,8 +645,9 @@ def main():
             )
             release_date = raw.strip()
 
-        print(f"Fetching commits {from_tag}...{tag}...", file=sys.stderr)
-        commits = get_commits(from_tag, tag, repo)
+        end = to_sha or tag
+        print(f"Fetching commits {from_tag}...{end}...", file=sys.stderr)
+        commits = get_commits(from_tag, end, repo)
         print(f"  {len(commits)} commits found", file=sys.stderr)
 
         print("Resolving missing authors...", file=sys.stderr)
