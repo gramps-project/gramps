@@ -3,10 +3,10 @@ Version 6.1.0-rc1
 * Transation:
   * Update incomplete translation dialog message.
   * Update translation lists Languages.
-  * Update translations: ar, az, ba, be, bg, br, ca, cs, cy, da, de, de_AT, el,
-    en_GB, eo, es, fa, fi, fr, ga, gl, he, hr, hu, id, is, it, ja, ka, ko, ln,
-    lt, lv, mk, mn, nb, ne, nl, nn, oc, pl, pt_BR, pt_PT, ro, ru, sk, sl, sq,
-    sr, sv, ta, tr, uk, vi, zh_CN, zh_HK, zh_TW.
+  * Update translations: ar, ba, be, bg, cs, da, de, de_AT,
+    en_GB, es, fa, fi, fr, ga, he, hr, id, it, ja, ka, ko,
+    lt, lv, mn, nl, nn, pl, pt_BR, pt_PT, ro, ru, sk,
+    sv, uk, vi, zh_CN.
   * Format string with named arguments for localization.
   * Fix Hebrew/RTL webreport bugs.
   * Fix left-aligned links in WelcomeGramplet for RTL locales.
