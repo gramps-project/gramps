@@ -95,8 +95,17 @@ jobs:
         debuild --no-sign
         cd /home/runner/work/gramps/gramps/dist
         mv gramps_${VERSION}-${appbuild}_all.deb gramps_${VERSION}-${appbuild}_all.${{ matrix.os }}.deb
+    - name: Generate SHA-256 checksum
+      run: |
+        cd /home/runner/work/gramps/gramps/dist
+        for f in *.deb; do
+          sha256sum "$f" > "$f.sha256"
+          cat "$f.sha256"
+        done
     - uses: actions/upload-artifact@v7
       with:
         name: Gramps_deb_${{ matrix.os }}
-        path: /home/runner/work/gramps/gramps/dist/*.deb
+        path: |
+          /home/runner/work/gramps/gramps/dist/*.deb
+          /home/runner/work/gramps/gramps/dist/*.deb.sha256
         retention-days: 7

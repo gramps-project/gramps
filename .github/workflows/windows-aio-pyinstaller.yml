@@ -49,10 +49,19 @@ jobs:
       run: |
         cd aio-pyinstaller
         ./build.sh ${{ inputs.cleanup }} ${{ inputs.build-number }}
+    - name: Generate SHA-256 checksum
+      run: |
+        cd aio-pyinstaller/dist/grampsaio/src
+        for f in GrampsAIO-*.exe; do
+          sha256sum "$f" > "$f.sha256"
+          cat "$f.sha256"
+        done
     - uses: actions/upload-artifact@v7
       with:
         name: GrampsAIO-PyInstaller
-        path: D:\a\gramps\gramps\aio-pyinstaller\dist\grampsaio\src\GrampsAIO-*.exe
+        path: |
+          D:\a\gramps\gramps\aio-pyinstaller\dist\grampsaio\src\GrampsAIO-*.exe
+          D:\a\gramps\gramps\aio-pyinstaller\dist\grampsaio\src\GrampsAIO-*.exe.sha256
         if-no-files-found: error
         compression-level: 0 # no compression
         retention-days: 7
