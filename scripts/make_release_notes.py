@@ -2,10 +2,11 @@
 """
 Generate formatted Gramps release notes from GitHub release data.
 
-Fetches the release body and commit history via the gh CLI, resolves GitHub
-usernames for any commits whose author couldn't be matched, then calls an
-LLM via litellm to produce categorised, author-attributed release notes in
-the project's standard Markdown format.
+Fetches the release body and commit history via the gh CLI, finds the pull
+request, bug numbers and author of each commit, then calls an LLM via litellm
+to produce categorised release notes in the project's standard Markdown format.
+The LLM only marks which commits each item covers; this script adds the links
+and authors, so they do not depend on the model.
 
 Fetched GitHub data is saved to RELEASE_DATA_<from>_to_<to>.json and reused on
 subsequent runs, so re-runs with a different model or modified prompt skip
@@ -44,6 +45,13 @@ Usage:
 
     # Wildcards work on both --from-tag and --to-tag
     python3 scripts/make_release_notes.py --from-tag "6.0.*" --to-tag "6.1.*"
+
+    # Before a release exists: --to-ref gives the last commit to include, and
+    # --to-tag only names the release
+    python3 scripts/make_release_notes.py --from-tag v6.1.0-beta2 --to-tag v6.1.0-rc1 --to-ref maintenance/gramps61
+
+    # Same, up to the newest commit in the local checkout that is on GitHub
+    python3 scripts/make_release_notes.py --from-tag v6.1.0-beta2 --to-tag v6.1.0-rc1 --to-ref HEAD
 """
 
 import argparse
@@ -52,6 +60,8 @@ import json
 import re
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from pathlib import Path
 
 
@@ -69,12 +79,65 @@ def get_release_body(tag, repo):
     return gh("release", "view", tag, "--repo", repo, "--json", "body", "--jq", ".body")
 
 
+def find_github_commit(ref: str, repo: str) -> str | None:
+    """Return the full SHA of a branch, tag or commit on GitHub, or None."""
+    try:
+        return gh("api", f"repos/{repo}/commits/{ref}", "--jq", ".sha")
+    except subprocess.CalledProcessError as err:
+        # GitHub answers 422 for an unknown ref, and 404 for an unknown repo.
+        if "HTTP 422" in err.stderr:
+            return None
+        raise
+
+
+def resolve_ref(ref: str, repo: str) -> str:
+    """
+    Return the full SHA of the commit on GitHub to use for ref.
+
+    HEAD means the local checkout. Commits that are not on GitHub yet are
+    skipped, up to MAX_UNPUSHED of them. Any other ref is looked up on GitHub.
+    Raise ValueError if no commit is found.
+    """
+    if ref != "HEAD":
+        sha = find_github_commit(ref, repo)
+        if sha is None:
+            raise ValueError(f"{ref!r} was not found on GitHub in {repo}")
+        return sha
+
+    result = subprocess.run(
+        [
+            "git",
+            "log",
+            "--first-parent",
+            f"--max-count={MAX_UNPUSHED + 1}",
+            "--format=%H %s",
+            "HEAD",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode:
+        raise ValueError(f"cannot read the local HEAD: {result.stderr.strip()}")
+    skipped = []
+    for line in result.stdout.splitlines():
+        sha, _, subject = line.partition(" ")
+        if find_github_commit(sha, repo):
+            for item in skipped:
+                print(f"  Not on GitHub, left out: {item}", file=sys.stderr)
+            return sha
+        skipped.append(f"{sha[:8]} {subject}")
+    raise ValueError(
+        f"none of the last {len(skipped)} local commits are on GitHub in {repo}"
+    )
+
+
 def get_commits(from_tag, to_tag, repo):
     jq = (
         ".commits[] | "
         "{sha: .sha[0:8], "
         " author: .author.login, "
-        ' message: (.commit.message | split("\\n")[0])}'
+        ' message: (.commit.message | split("\\n")[0]), '
+        " body: .commit.message}"
     )
     # Without pagination, GitHub returns at most 250 commits.
     output = gh(
@@ -92,31 +155,48 @@ def get_commits(from_tag, to_tag, repo):
     return commits
 
 
-def resolve_author_via_pr(sha, repo):
-    """Find the PR that introduced this commit and return its author login."""
-    try:
-        output = gh(
-            "api",
-            f"repos/{repo}/commits/{sha}/pulls",
-            "--jq",
-            ".[0].user.login",
-        )
-        return output.strip() or None
-    except subprocess.CalledProcessError:
-        return None
+# The Mantis BT keywords, e.g. "Fixes #12345, #12346."
+BUG_KEYWORDS = re.compile(
+    r"\b(?:Fixe[sd]|Resolve[sd]|Bugs?|Issues?|Reports?):?\s+"
+    r"(#\d+(?:(?:,\s*|\s+and\s+|,\s*and\s+)#\d+)*)",
+    re.IGNORECASE,
+)
+BUG_URL = re.compile(r"gramps-project\.org/bugs/view\.php\?id=(\d+)")
 
 
-def resolve_null_authors(commits, repo):
-    """Fill in missing author logins by looking up the associated PR."""
-    for commit in commits:
-        if commit["author"] is None:
-            author = resolve_author_via_pr(commit["sha"], repo)
-            if author:
-                commit["author"] = author
-                print(
-                    f"  resolved @{author} for: {commit['message'][:60]}",
-                    file=sys.stderr,
-                )
+def find_bugs(message: str) -> list[int]:
+    """Return the bug numbers that a commit message refers to."""
+    numbers = [
+        int(number)
+        for group in BUG_KEYWORDS.findall(message)
+        for number in re.findall(r"\d+", group)
+    ]
+    numbers += [int(number) for number in BUG_URL.findall(message)]
+    return list(dict.fromkeys(numbers))
+
+
+def find_pull_request(sha: str, repo: str) -> dict | None:
+    """Return the number and author of the PR that first merged a commit."""
+    output = gh(
+        "api",
+        f"repos/{repo}/commits/{sha}/pulls",
+        "--jq",
+        "[.[] | select(.merged_at and .base.repo.full_name == "
+        f'"{repo}")] | sort_by(.merged_at) | .[0] '
+        "| select(.) | {number, author: .user.login}",
+    )
+    return json.loads(output) if output else None
+
+
+def resolve_links(commits: list[dict], repo: str) -> list[dict]:
+    """Add the PR and bug numbers to each commit, and any missing author."""
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        pulls = executor.map(lambda c: find_pull_request(c["sha"], repo), commits)
+        for commit, pull in zip(commits, pulls):
+            commit["pr"] = pull["number"] if pull else None
+            commit["bugs"] = find_bugs(commit.pop("body"))
+            if commit["author"] is None and pull:
+                commit["author"] = pull["author"]
     return commits
 
 
@@ -141,16 +221,22 @@ def filter_commits(commits):
     return [c for c in commits if not SKIP_PATTERNS.match(c["message"])]
 
 
-def find_cache_path(from_tag: str | None, to_tag: str) -> Path | None:
+def find_cache_path(
+    from_tag: str | None, to_tag: str, to_sha: str | None = None
+) -> Path | None:
     """
     Return the cache path for a tag range.
+
+    With a to_sha, the name includes that commit, so that data fetched before
+    a release is never reused for a later commit or for the release itself.
 
     Without a from_tag, return the only existing cache file for to_tag, or
     None if there isn't one. Raise ValueError if there are several.
     """
     to_version = to_tag.lstrip("v")
     if from_tag:
-        return Path(f"RELEASE_DATA_{from_tag.lstrip('v')}_to_{to_version}.json")
+        suffix = f"_at_{to_sha[:8]}" if to_sha else ""
+        return Path(f"RELEASE_DATA_{from_tag.lstrip('v')}_to_{to_version}{suffix}.json")
     matches = sorted(Path().glob(f"RELEASE_DATA_*_to_{to_version}.json"))
     if len(matches) > 1:
         names = ", ".join(str(match) for match in matches)
@@ -189,19 +275,75 @@ EXAMPLE_OUTPUT = """
 ## New Features
 
 ### UI Enhancements
-- **Favorites sidebar**: Add a favorites sidebar and persistent sidebar for all views ([#2091](https://github.com/gramps-project/gramps/pull/2091)) — ***SNoiraud***
+- **Favorites sidebar**: Add a favorites sidebar and persistent sidebar for all views {1a2b3c4d}
 
 ## Bug Fixes
 
 ### Data & Calculations
-- **sort_key**: Replace `hexlify` with `getSortKey()` bytes, drop `binascii` import ([Bug #10077](https://gramps-project.org/bugs/view.php?id=10077)) — ***dsblank***
-
-## Translations
-
-Updated: da, es, fr, hr.
+- **Sort keys**: Fix the sort order of names in several locales {5e6f7a8b, 9c0d1e2f}
 """.strip()
 
 DEFAULT_MODEL = "anthropic/claude-opus-4-7"
+
+# How many unpushed local commits --to-ref HEAD may skip
+MAX_UNPUSHED = 20
+
+NO_RELEASE_BODY = "(Not released yet. Use only the commits below.)"
+
+
+def format_credits(commits: list[dict], repo: str) -> str:
+    """Return the PR links, bug links and authors of the given commits."""
+    pulls = dict.fromkeys(c["pr"] for c in commits if c["pr"])
+    bugs = dict.fromkeys(bug for c in commits for bug in c["bugs"])
+    authors = dict.fromkeys(c["author"] for c in commits if c["author"])
+    links = [f"[#{n}](https://github.com/{repo}/pull/{n})" for n in pulls]
+    links += [
+        f"[Bug #{n}](https://gramps-project.org/bugs/view.php?id={n})" for n in bugs
+    ]
+    if not links:
+        links = [
+            f"[{c['sha']}](https://github.com/{repo}/commit/{c['sha']})"
+            for c in commits
+        ]
+    text = f" ({', '.join(links)})"
+    if authors:
+        text += " — " + ", ".join(f"***@{author}***" for author in authors)
+    return text
+
+
+def add_credits(notes: str, commits: list[dict], repo: str) -> str:
+    """
+    Replace the commit SHAs that the LLM put on each line with links and authors.
+
+    Print a warning for items without a commit and for commits not mentioned.
+    """
+    by_sha = {c["sha"]: c for c in commits}
+    if not by_sha:
+        return notes
+    # Models do not always keep to the {sha} form, so accept any brackets.
+    wrap = r"[\s,;`\[\](){}]*"
+    sha = rf"\b(?:{'|'.join(by_sha)})[0-9a-f]*\b"
+    group = re.compile(rf"{wrap}{sha}(?:{wrap}{sha})*{wrap}")
+    link = re.compile(rf"\[[^\]]*\]\([^()\s]*?({sha})[^()\s]*\)")
+    used = set()
+    lines = []
+    for line in notes.splitlines():
+        line = link.sub(r"\1", line)
+        found = list(dict.fromkeys(m[:8] for m in re.findall(sha, line)))
+        if found:
+            used.update(found)
+            line = re.sub(r" +([.,;:])", r"\1", group.sub(" ", line)).rstrip()
+            line += format_credits([by_sha[item] for item in found], repo)
+        elif line.lstrip().startswith("- "):
+            print(f"WARNING: no commit given for: {line.strip()}", file=sys.stderr)
+        lines.append(line)
+    for commit in commits:
+        if commit["sha"] not in used:
+            print(
+                f"  Not in the notes: [{commit['sha']}] {commit['message']}",
+                file=sys.stderr,
+            )
+    return "\n".join(lines) + "\n"
 
 
 def generate_notes(release_body, commits, tag, repo, release_date, model):
@@ -215,9 +357,7 @@ def generate_notes(release_body, commits, tag, repo, release_date, model):
         )
         sys.exit(1)
 
-    commit_lines = "\n".join(
-        f"- [{c['sha']}] @{c['author'] or 'unknown'}: {c['message']}" for c in commits
-    )
+    commit_lines = "\n".join(f"- {{{c['sha']}}} {c['message']}" for c in commits)
 
     prompt = f"""You are generating release notes for Gramps genealogy software.
 
@@ -230,7 +370,7 @@ GitHub release body (contains the official bullet list):
 {release_body}
 </release_body>
 
-Commits with GitHub author logins (use these to attribute each item):
+Commits, each starting with its ID in braces:
 <commits>
 {commit_lines}
 </commits>
@@ -246,17 +386,17 @@ Write Markdown release notes following this exact structure:
    - **Bug Fixes** with sub-sections (e.g. Data & Calculations, UI & Editing, Windows)
    - **Build System & Type Checking** (if relevant)
    - **Testing** (if relevant)
-   - **Translations** (list language codes updated)
+   - **Translations** (language codes updated, only if the release body lists them)
 
-Format each item as:
-`- **Label**: Description ([#PR](url) or [Bug #N](url)) — ***@author***`
+Format each item on one line as:
+`- **Label**: Description {{id}}` or `- **Label**: Description {{id, id}}`
 
 Rules:
-- Use `https://gramps-project.org/bugs/view.php?id=NNNNN` for bug tracker links.
-- Use `https://github.com/{repo}/pull/NNN` for PR links.
+- End every item with the IDs of all the commits it covers, copied exactly from the commits list.
+- Do not write PR numbers, bug numbers, links or author names in items. They are added afterwards from the IDs.
 - Skip merge commits, translation commits, and trivial cleanup.
-- Match authors from the commits list. If a commit message mentions a bug number or PR, include the link.
 - Group related items; don't list every trivial commit separately.
+- Describe only what the commit messages and release body say.
 
 Example item format:
 {EXAMPLE_OUTPUT}
@@ -268,7 +408,7 @@ Output only the Markdown. No preamble, no explanation."""
         model=model,
         messages=[{"role": "user", "content": prompt}],
     )
-    return response.choices[0].message.content
+    return add_credits(response.choices[0].message.content, commits, repo)
 
 
 def get_milestone_open_items(milestone, repo):
@@ -337,10 +477,14 @@ def format_milestone_section(items, repo):
 
 
 def version_key(tag):
-    """Sort key for version tags: by numeric components, releases above pre-releases."""
-    base = tag.split("-")[0]  # strip pre-release suffix (e.g. -beta1, -rc1)
+    """
+    Sort key for version tags: by numeric components, then by pre-release
+    (alpha1 < beta1 < beta2 < rc1), with the final release above them all.
+    """
+    base, _, suffix = tag.partition("-")
     nums = tuple(int(n) for n in re.findall(r"\d+", base))
-    return (nums, "-" not in tag)
+    match = re.match(r"([a-z]*)\D*(\d*)", suffix.lower())
+    return (nums, not suffix, match.group(1), int(match.group(2) or 0))
 
 
 def fetch_all_tags(repo):
@@ -390,7 +534,12 @@ def format_raw(
     lines = [f"=== Release body for {tag} ===\n", release_body]
     lines.append(f"\n=== {len(commits)} commits (after filtering) ===\n")
     for c in commits:
-        lines.append(f"  [{c['sha']}] @{c['author'] or '?':20s}  {c['message']}")
+        links = [f"PR #{c['pr']}"] if c["pr"] else []
+        links += [f"Bug #{bug}" for bug in c["bugs"]]
+        suffix = f"  ({', '.join(links)})" if links else ""
+        lines.append(
+            f"  [{c['sha']}] @{c['author'] or '?':20s}  {c['message']}{suffix}"
+        )
     if milestone_items is not None:
         lines.append(f"\n=== {len(milestone_items)} open milestone items ===\n")
         for item in milestone_items:
@@ -423,6 +572,15 @@ def main():
         ),
     )
     parser.add_argument(
+        "--to-ref",
+        help=(
+            "Branch or commit on GitHub to use as the end point when the release "
+            "does not exist yet. HEAD means the newest commit in the local checkout "
+            "that is on GitHub. Requires --from-tag and --to-tag; --to-tag then only "
+            "names the release and does not need to exist."
+        ),
+    )
+    parser.add_argument(
         "--repo", default="gramps-project/gramps", help="GitHub repo (owner/name)"
     )
     parser.add_argument(
@@ -439,7 +597,10 @@ def main():
     )
     parser.add_argument(
         "--release-date",
-        help="Override release date (default: taken from gh release view)",
+        help=(
+            "Override release date (default: taken from gh release view, "
+            "or today with --to-ref)"
+        ),
     )
     parser.add_argument(
         "--milestone",
@@ -459,6 +620,12 @@ def main():
         help="Ignore any existing cache and re-fetch from GitHub (requires --from-tag)",
     )
     args = parser.parse_args()
+
+    if args.to_ref:
+        if not args.from_tag or not args.to_tag:
+            parser.error("--to-ref requires --from-tag and --to-tag")
+        if "*" in args.to_tag or "?" in args.to_tag:
+            parser.error("--to-tag cannot be a wildcard with --to-ref")
 
     from_tag = args.from_tag
     if from_tag and ("*" in from_tag or "?" in from_tag):
@@ -484,14 +651,24 @@ def main():
             parser.error(
                 f"No tags found in the same series as {from_tag} in {args.repo}"
             )
+        if version_key(to_tag) <= version_key(from_tag):
+            parser.error(f"No tag newer than {from_tag} in its series in {args.repo}")
         print(f"  Using --to-tag {to_tag}", file=sys.stderr)
 
     version = to_tag.lstrip("v")
     output_path = Path(args.output or f"RELEASE_NOTES_{version}.md")
     if args.no_cache and not from_tag:
         parser.error("--from-tag is required with --no-cache")
+    to_sha = None
+    if args.to_ref:
+        print(f"Resolving {args.to_ref}...", file=sys.stderr)
+        try:
+            to_sha = resolve_ref(args.to_ref, args.repo)
+        except ValueError as err:
+            parser.error(str(err))
+        print(f"  Using commit {to_sha[:8]}", file=sys.stderr)
     try:
-        cache_path = find_cache_path(from_tag, to_tag)
+        cache_path = find_cache_path(from_tag, to_tag, to_sha)
     except ValueError as err:
         parser.error(f"{err}; use --from-tag to choose one")
     if cache_path is None:
@@ -499,12 +676,21 @@ def main():
 
     use_cache = cache_path.exists() and not args.no_cache
 
-    if use_cache:
-        data = load_cache(cache_path)
+    # A date from an earlier run would be stale for an unreleased version.
+    if to_sha and not args.release_date:
+        args.release_date = date.today().isoformat()
+
+    data = load_cache(cache_path) if use_cache else None
+    if data and any("pr" not in c for c in data["commits"]):
+        print("  Cache has no pull requests, fetching again", file=sys.stderr)
+        from_tag = data["from_tag"]
+        data = None
+
+    if data:
         tag = data["tag"]
         from_tag = data["from_tag"]
         repo = data["repo"]
-        release_date = data["release_date"]
+        release_date = args.release_date if to_sha else data["release_date"]
         release_body = data["release_body"]
         commits = data["commits"]
         milestone_items = data["milestone_items"]
@@ -517,8 +703,11 @@ def main():
         tag = to_tag
         repo = args.repo
 
-        print(f"Fetching release info for {tag}...", file=sys.stderr)
-        release_body = get_release_body(tag, repo)
+        if to_sha:
+            release_body = NO_RELEASE_BODY
+        else:
+            print(f"Fetching release info for {tag}...", file=sys.stderr)
+            release_body = get_release_body(tag, repo)
 
         release_date = args.release_date
         if not release_date:
@@ -535,15 +724,21 @@ def main():
             )
             release_date = raw.strip()
 
-        print(f"Fetching commits {from_tag}...{tag}...", file=sys.stderr)
-        commits = get_commits(from_tag, tag, repo)
+        end = to_sha or tag
+        print(f"Fetching commits {from_tag}...{end}...", file=sys.stderr)
+        commits = get_commits(from_tag, end, repo)
         print(f"  {len(commits)} commits found", file=sys.stderr)
-
-        print("Resolving missing authors...", file=sys.stderr)
-        commits = resolve_null_authors(commits, repo)
 
         commits = filter_commits(commits)
         print(f"  {len(commits)} commits after filtering", file=sys.stderr)
+
+        print("Finding pull requests and bug numbers...", file=sys.stderr)
+        commits = resolve_links(commits, repo)
+        print(
+            f"  {sum(1 for c in commits if c['pr'])} commits with a pull request, "
+            f"{sum(1 for c in commits if c['bugs'])} with a bug number",
+            file=sys.stderr,
+        )
 
         milestone_items = None
         if args.milestone:
