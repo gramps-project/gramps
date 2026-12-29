@@ -20,7 +20,9 @@
 from __future__ import annotations
 from typing import Optional
 
+from gramps.gen.db.base import DbReadBase
 from gramps.gen.lib import Event, Person
+from gramps.gen.utils.location import get_location_list
 from gramps.gen.lib import EventRoleType
 
 
@@ -48,3 +50,27 @@ def get_gramps_event(db, person: Optional[Person], event_type) -> Optional[Event
         if event and event.get_type() == event_type:
             return event
     return None
+
+
+def get_event_place_text(db: DbReadBase, event: Event) -> str:
+    """
+    Return the full place hierarchy at the event date for FamilySearch.
+
+    :param db: The database containing the event's place hierarchy.
+    :param event: The event whose historical place names are required.
+    :returns: The place text, independent of display preferences.
+    """
+    if not event.place:
+        return ""
+    place = db.get_place_from_handle(event.place)
+    if place is None:
+        return ""
+    if not place.get_name().get_value() and not place.get_placeref_list():
+        return place.get_title()
+    date = event.get_date_object()
+    return ", ".join(
+        name
+        for name, _place_type in get_location_list(
+            db, place, date if not date.is_empty() else None
+        )
+    )

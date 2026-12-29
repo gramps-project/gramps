@@ -30,7 +30,7 @@ jobs:
     runs-on: ubuntu-22.04
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
     - name: Install dependencies
       run: |
         sudo apt-get update
@@ -56,7 +56,6 @@ jobs:
         sudo apt-get install python3-requests
         sudo apt-get install zlib1g-dev
         sudo apt-get install python3-build
-        python3 -m pip install orjson
         python3 -m pip install virtualenv
     - name: Install addons
       run: |
@@ -105,8 +104,8 @@ jobs:
       matrix:
         os: [ubuntu-22.04, windows-latest, macos-latest]
     steps:
-    - uses: actions/checkout@v6
-    - uses: actions/setup-python@v5
+    - uses: actions/checkout@v7
+    - uses: actions/setup-python@v7
       with:
         python-version: "3.12"
     - name: Create minimal resource directory

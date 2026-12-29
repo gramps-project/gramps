@@ -40,7 +40,6 @@ maintainers = [
 ]
 requires-python = ">= 3.10"
 dependencies = [
-    "orjson",
     "requests",
     "certifi",
 ]
@@ -73,6 +72,7 @@ classifiers = [
     "Natural Language :: Hebrew",
     "Natural Language :: Hungarian",
     "Natural Language :: Icelandic",
+    "Natural Language :: Irish",
     "Natural Language :: Italian",
     "Natural Language :: Japanese",
     "Natural Language :: Macedonian",
@@ -87,6 +87,7 @@ classifiers = [
     "Natural Language :: Slovenian",
     "Natural Language :: Spanish",
     "Natural Language :: Swedish",
+    "Natural Language :: Tamil",
     "Natural Language :: Turkish",
     "Natural Language :: Vietnamese",
     "Operating System :: MacOS",

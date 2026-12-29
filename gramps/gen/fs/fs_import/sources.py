@@ -30,6 +30,9 @@ import re
 from typing import Any, Callable, Iterable, Iterator
 from urllib.parse import urljoin, urlparse, urlunparse
 
+from gramps.gen.db import DbTxn
+from gramps.gen.db.base import DbReadBase, DbWriteBase
+from gramps.gen.types import CitationHandle
 from gramps.gen.lib import (
     Citation,
     Note,
@@ -44,6 +47,8 @@ from gramps.gen.lib import (
     SrcAttribute,
     Url,
     UrlType,
+    Person,
+    Family,
 )
 
 from gramps.gen.fs import tree
@@ -560,11 +565,19 @@ class IntermediateSource:
     collection: str | None = None
     collection_url: str | None = None
 
-    def from_fs(self, fs_sd, fs_sr):
-        """Fill this object from an FS source description."""
+    def from_fs(
+        self,
+        fs_sd: deserialize.SourceDescription,
+        fs_sr: deserialize.SourceReference | None,
+    ) -> None:
+        """Fill this object from a FamilySearch source description.
+
+        :param fs_sd: The source description to import.
+        :param fs_sr: The associated source reference, if available.
+        """
         self.id = fs_sd.id
         self.repository_name = "FamilySearch"
-        self.source_title = "FamilySearch"
+        self.source_title = None
         self.citation_title = None
         self.page_or_position = None
         self.confidence_label = None
@@ -587,7 +600,13 @@ class IntermediateSource:
         if len(fs_sd.citations):
             fs_citation_value = next(iter(fs_sd.citations)).value
 
-        if fs_sd.resourceType not in ("FSREADONLY", "LEGACY", "DEFAULT", "IGI"):
+        if fs_sd.resourceType not in (
+            "FSREADONLY",
+            "LEGACY",
+            "DEFAULT",
+            "IGI",
+            "USER_UPLOADED",
+        ):
             LOG.warning(
                 "Unknown FS SourceDescription resourceType: %s", str(fs_sd.resourceType)
             )
@@ -654,8 +673,12 @@ class IntermediateSource:
                             if line.startswith(prefix)
                             else line.strip()
                         )
-            if not self.source_title and len(lines) >= 1:
-                self.source_title = lines[0]
+
+        self.source_title = (
+            (self.source_title or "").strip()
+            or (self.citation_title or "").strip()
+            or "FamilySearch"
+        )
 
         if hasattr(fs_sd, "_date") and fs_sd._date:
             self.date = fs_sd._date
@@ -717,8 +740,27 @@ class IntermediateSource:
             n = db.get_note_from_handle(nh)
             self.note_text += n.get()
 
-    def to_gramps(self, db, txn, obj):
-        """Create or update the matching Gramps repo/source/citation chain."""
+    def _find_citation(self, db: DbReadBase) -> Citation | None:
+        """Return the citation already imported from this FamilySearch source.
+
+        :param db: The database to search.
+        :returns: The existing citation, or ``None`` if there is none.
+        """
+        for handle in db.get_citation_handles():
+            citation = db.get_citation_from_handle(handle)
+            for attr in citation.get_attribute_list():
+                if attr.get_type() == "_FSFTID" and attr.get_value() == self.id:
+                    LOG.debug("Citation found for _FSFTID=%s", self.id)
+                    return citation
+        return None
+
+    def _find_or_create_source(self, db: DbWriteBase, txn: DbTxn) -> Source | None:
+        """Return the Gramps source for a citation, creating it when needed.
+
+        :param db: The destination database.
+        :param txn: The active import transaction.
+        :returns: The source, or ``None`` without a source title.
+        """
         repo_handle = None
         if self.repository_name:
             repo_handle = _find_repository_handle_by_name(db, self.repository_name)
@@ -785,32 +827,36 @@ class IntermediateSource:
             except Exception:
                 pass
 
-        found = False
-        citation = None
-        for ch in db.get_citation_handles():
-            c = db.get_citation_from_handle(ch)
-            for attr in c.get_attribute_list():
-                if attr.get_type() == "_FSFTID" and attr.get_value() == self.id:
-                    found = True
-                    citation = c
-                    LOG.debug("Citation found for _FSFTID=%s", self.id)
-                    break
-            if found:
-                break
+        return src
 
-        if not citation:
+    def to_gramps(self, db: DbWriteBase, txn: DbTxn, obj: Person | Family) -> Citation:
+        """Attach the matching citation to an object, creating it when needed.
+
+        A citation that was imported before may have been edited since, so only
+        its empty fields are filled in.
+
+        :param db: The destination database.
+        :param txn: The active import transaction.
+        :param obj: The person or family receiving the citation.
+        :returns: The new or existing citation.
+        """
+        citation = self._find_citation(db)
+        is_new = citation is None
+        if citation is None:
             LOG.debug("Citation not found for _FSFTID=%s; creating", self.id)
             citation = Citation()
             attr = SrcAttribute()
             attr.set_type("_FSFTID")
             attr.set_value(self.id)
+            attr.set_privacy(True)
             citation.add_attribute(attr)
             db.add_citation(citation, txn)
 
-        if self.page_or_position:
+        if self.page_or_position and not citation.get_page():
             citation.set_page(self.page_or_position)
 
-        if self.confidence_label:
+        # Every citation has a confidence level, so an existing one is never "empty".
+        if is_new and self.confidence_label:
             if self.confidence_label == _("Very High"):
                 citation.set_confidence_level(Citation.CONF_VERY_HIGH)
             elif self.confidence_label == _("High"):
@@ -822,11 +868,13 @@ class IntermediateSource:
             elif self.confidence_label == _("Very Low"):
                 citation.set_confidence_level(Citation.CONF_VERY_LOW)
 
-        if self.date:
+        if self.date and citation.get_date_object().is_empty():
             citation.date = fs_date_to_gramps_date(self.date)
 
-        if src:
-            citation.set_reference_handle(src.get_handle())
+        if not citation.get_reference_handle():
+            src = self._find_or_create_source(db, txn)
+            if src:
+                citation.set_reference_handle(src.get_handle())
 
         if self.url:
             u0 = fs_utilities.get_internet_address(citation)
@@ -872,13 +920,82 @@ class IntermediateSource:
         return citation
 
 
-def add_source(db, txn, sd_id, obj, existing_citation_handles):
-    """Create/attach the Gramps citation chain for one FS source description id."""
+def attach_citation_to_events(
+    db: DbWriteBase,
+    txn: DbTxn,
+    obj: Person | Family,
+    sd_id: str,
+    citation: Citation,
+) -> None:
+    """Attach a citation to imported events explicitly supported by its source.
+
+    :param db: The destination database.
+    :param txn: The active import transaction.
+    :param obj: The person or family whose events are considered.
+    :param sd_id: The FamilySearch source description ID.
+    :param citation: The existing citation to attach.
+    """
+    fs_id = fs_utilities.get_fsftid(obj)
+    fs_obj: deserialize.Person | deserialize.Relationship | None
+    if isinstance(obj, Person):
+        fs_obj = deserialize.Person.index.get(fs_id)
+    else:
+        fs_obj = deserialize.Relationship._index.get(fs_id)
+    if fs_obj is None:
+        return
+
+    facts = list(fs_obj.facts)
+    cited_ids = {
+        fact.id
+        for fact in facts
+        if fact.id and any(ref.descriptionId == sd_id for ref in fact.sources)
+    }
+    for ref in fs_obj.sources:
+        if ref.descriptionId != sd_id:
+            continue
+        for tag in ref.tags:
+            if tag.conclusionId:
+                conclusion_id = tag.conclusionId.removeprefix("#")
+                if conclusion_id:
+                    cited_ids.add(conclusion_id)
+            elif tag.resource:
+                matches = [fact for fact in facts if fact.type == tag.resource]
+                if len(matches) == 1 and matches[0].id:
+                    cited_ids.add(matches[0].id)
+
+    for event_ref in obj.get_event_ref_list():
+        event = db.get_event_from_handle(event_ref.ref)
+        if (
+            event is not None
+            and fs_utilities.get_fsftid(event) in cited_ids
+            and citation.handle not in event.get_citation_list()
+        ):
+            event.add_citation(citation.handle)
+            db.commit_event(event, txn)
+
+
+def add_source(
+    db: DbWriteBase,
+    txn: DbTxn,
+    sd_id: str,
+    obj: Person | Family,
+    existing_citation_handles: Iterable[CitationHandle],
+) -> Citation | None:
+    """Create a citation and attach it to its owner and supported events.
+
+    :param db: The destination database.
+    :param txn: The active import transaction.
+    :param sd_id: The FamilySearch source description ID.
+    :param obj: The person or family receiving the citation.
+    :param existing_citation_handles: The owner's current citation handles.
+    :returns: The imported citation, or ``None`` without a source description.
+    """
     # `existing_citation_handles` is passed in by callers
     fs_sd = deserialize.SourceDescription._index.get(sd_id)
     if not fs_sd:
-        return
+        return None
     isrc = IntermediateSource()
     isrc.from_fs(fs_sd, None)
     citation = isrc.to_gramps(db, txn, obj)
+    attach_citation_to_events(db, txn, obj, sd_id, citation)
     return citation

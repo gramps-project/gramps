@@ -64,8 +64,8 @@ class DateParserBG(DateParser):
         "прибл.": Date.MOD_ABOUT,
         "приб": Date.MOD_ABOUT,
         "прибл": Date.MOD_ABOUT,
-        "from": Date.MOD_FROM,
-        "to": Date.MOD_TO,
+        "от": Date.MOD_FROM,
+        "до": Date.MOD_TO,
     }
 
     calendar_to_int = {

@@ -127,7 +127,7 @@ else:
 
 
 def esc(id_txt):
-    return id_txt.replace('"', '\\"')
+    return id_txt.replace("\\", "\\\\").replace('"', '\\"')
 
 
 def _check_rc(rc: int, target: str) -> None:
@@ -600,7 +600,7 @@ class GVDocBase(BaseDoc, GVDoc):
                 if line != "":  # ...and if we still have a line...
                     if label != "":  # ...see if we need to insert a newline...
                         label += "\\n"
-                    label += line.replace('"', '\\"')
+                    label += line.replace("\\", "\\\\").replace('"', '\\"')
 
             # after all that, see if we have a label to display
             if label != "":

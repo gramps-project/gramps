@@ -34,3 +34,4 @@ from .citationlistmodel import CitationListModel
 from .citationtreemodel import CitationTreeModel
 from .dnatestmodel import DNATestModel
 from .dnamatchmodel import DNAMatchModel
+from .citationtreemodel import CitationTreeSelectorModel

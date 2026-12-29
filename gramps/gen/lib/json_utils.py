@@ -26,7 +26,7 @@
 
 from __future__ import annotations
 import json
-import orjson
+from functools import partial
 
 # ------------------------------------------------------------------------
 #
@@ -37,6 +37,7 @@ import orjson
 import gramps.gen.lib as lib
 
 NoneType = type(None)
+_dumps = partial(json.dumps, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
 
 
 class DataDict(dict):
@@ -149,21 +150,21 @@ def string_to_data(string: str | bytes) -> DataDict:
     """
     Convert a JSON string into its data representation.
     """
-    return DataDict(orjson.loads(string))
+    return DataDict(json.loads(string))
 
 
 def string_to_dict(string: str | bytes) -> dict:
     """
     Convert a JSON string into its dict representation.
     """
-    return orjson.loads(string)
+    return json.loads(string)
 
 
 def dict_to_string(dict: dict) -> str:
     """
     Convert a dict into its JSON string representation.
     """
-    return orjson.dumps(dict).decode()
+    return _dumps(dict)
 
 
 def object_to_dict(obj):
@@ -220,18 +221,18 @@ def object_to_string(obj: object) -> str:
     """
     Convert any Gramps object into a JSON string/bytes.
     """
-    return orjson.dumps(obj, default=convert_object_to_state).decode()
+    return _dumps(obj, default=convert_object_to_state)
 
 
 def data_to_string(data: DataDict) -> str:
     """
     Convert a DataDict into a string.
     """
-    return orjson.dumps(remove_object(data)).decode()
+    return _dumps(remove_object(data))
 
 
 def string_to_object(string: str | bytes):
     """
     Convert a JSON string/bytes into a Gramps lib object.
     """
-    return data_to_object(orjson.loads(string))
+    return data_to_object(json.loads(string))
