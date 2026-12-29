@@ -337,10 +337,14 @@ def format_milestone_section(items, repo):
 
 
 def version_key(tag):
-    """Sort key for version tags: by numeric components, releases above pre-releases."""
-    base = tag.split("-")[0]  # strip pre-release suffix (e.g. -beta1, -rc1)
+    """
+    Sort key for version tags: by numeric components, then by pre-release
+    (alpha1 < beta1 < beta2 < rc1), with the final release above them all.
+    """
+    base, _, suffix = tag.partition("-")
     nums = tuple(int(n) for n in re.findall(r"\d+", base))
-    return (nums, "-" not in tag)
+    match = re.match(r"([a-z]*)\D*(\d*)", suffix.lower())
+    return (nums, not suffix, match.group(1), int(match.group(2) or 0))
 
 
 def fetch_all_tags(repo):
@@ -484,6 +488,8 @@ def main():
             parser.error(
                 f"No tags found in the same series as {from_tag} in {args.repo}"
             )
+        if version_key(to_tag) <= version_key(from_tag):
+            parser.error(f"No tag newer than {from_tag} in its series in {args.repo}")
         print(f"  Using --to-tag {to_tag}", file=sys.stderr)
 
     version = to_tag.lstrip("v")
