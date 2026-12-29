@@ -149,6 +149,8 @@ Section "Gramps" Section1
 	SetOutPath "$INSTDIR\"
 	File "..\"
 
+	; Remove files left by older versions, which enchant would try to load
+	Delete "$INSTDIR\lib\enchant-2\*.a"
 	SetOutPath "$INSTDIR\lib\"
 	File /r  "..\lib\"
 	
