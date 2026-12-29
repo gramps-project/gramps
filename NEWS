@@ -1,3 +1,85 @@
+2026-12-29
+Version 6.1.0-rc1
+* Transation:
+  * Update incomplete translation dialog message.
+  * Update translation lists Languages.
+  * Update translations: ar, az, ba, be, bg, br, ca, cs, cy, da, de, de_AT, el,
+    en_GB, eo, es, fa, fi, fr, ga, gl, he, hr, hu, id, is, it, ja, ka, ko, ln,
+    lt, lv, mk, mn, nb, ne, nl, nn, oc, pl, pt_BR, pt_PT, ro, ru, sk, sl, sq,
+    sr, sv, ta, tr, uk, vi, zh_CN, zh_HK, zh_TW.
+  * Format string with named arguments for localization.
+  * Fix Hebrew/RTL webreport bugs.
+  * Fix left-aligned links in WelcomeGramplet for RTL locales.
+  * Fix swapped French half-sibling terms in rel_fr.
+  * Remove Bulgarian from the list of incomplete translations.
+  * Convert Serbian Latin translation from the Cyrillic script.
+  * Move embedded URLs out of translated string.
+  * Fix date modifiers for bg.
+  * Add new date qualities for cs.
+* FamilySearch
+  * Fix FS imports overwriting edited citations.
+  * Fix report failed FS person downloads during import and comparison.
+  * Keep FS bulk imports responsive during downloads and comparisons.
+  * Recognize USER_UPLOADED FS sources without an unknown-type warning.
+  * Sort newly imported FS person and family events by date.
+  * Make new FS place links and ID attributes private by default.
+  * Fix FS place export losing historical names and hierarchy.
+  * Fix occupation values missing from FS sync.
+  * Keep formal dates when syncing to FS. Fixes #14397.
+  * Fix local date display in FS comparisons. Fixes #14397.
+  * Fix FS reimports adding relatives outside the selected generations.
+  * Fix FS name comparisons switching between scripts. Fixes #14396.
+  * Fix FS citations missing from the events they support
+  * Fix FS sources importing with a generic FamilySearch title.
+  * Report incomplete FS bulk imports when downloads fail.
+  * Fix FS bulk import requesting the wrong notes and sources.
+  * Fix FS source importer ignoring downloaded source data.
+  * Fix FS reimports leaving existing event details unchanged.
+  * Fix bulk FS downloads keeping stale person data.
+  * Fix stale FS place handles after merging places.
+  * Fix FS banner and person links opening production when connected to beta.
+  * Show the cause of FamilySearch sign-in failures.
+  * Include the missing certificate file in the macOS bundle.
+  * Fix the FS place import crash.
+  * Fix FS cache permission errors.
+* Honor symbol preferences in the Calendar report.
+* Holiday calendar updates and additions.
+* Escape backslashes in Graphviz output.
+* Narrative web: Add notes for ChildRef, EventRef and RepoRef objects.
+* GEDCOM import: keep _FREL/_MREL values under FAM.CHIL outside PEDIGREE_TYPES.
+* Fix hang of Relationship Graph report on databases with loops.
+* Fix crash of Number of Ancestors report on databases with loops.
+* Add regression test for Glade() construction guard. Fixes #14153.
+* Fix misspelling in Media Manager help text. Fixes #13354.
+* Fix styled-text note hyperlink click detection. Fixes #8841.
+* fix(cairo): restore table cells split at page boundaries. Fixes #6324.
+* Show only matching citations under a page-matched source.
+* Fix citation selector search hiding existing citations.
+* Fix broken layout in the Multiple Surnames editor.
+* Replace orjson with stdlib json
+* Allow newer versions of GExiv2.
+* Add tests for referential integrity of deletes and fix 3 bugs. Fixes #9895.
+* Prevent race condition between JSON and blob metadata.
+* Speed up schema_test.
+* Build:
+  * Update GitHub Actions to latest versions.
+  * Skip DISPLAY check test locally if GDK_BACKEND=-.
+  * Assert on messages logged during test execution.
+  * Add check for stale files in POTFILES.in.
+  * Update language list location to match code Location.
+* Mac:
+  * Update osm-gps-map to 1.2.3.
+  * Add Homebrew and MacPorts standard paths to Gramps.app's $PATH.
+  * Restore include of Gnome modulesets. Fixes #14262.
+* Windows AIO:
+  * Migrate Gramps to UCRT, and associated build changes.
+  * Remove BSDDB support.
+  * Update spellcheck components.
+  * Fix NSIS Unicode plugin DLL path in Windows AIO.
+  * Remove python-nose from Windows AIO build.
+* Debian:
+  * Update Debian build dependencies and components.
+
 2026-09-13
 Version 6.1.0-beta2
 * Update translations: ar, az, ba, bg, br, ca, cs, cy, da, de, de_AT, el, en_GB,
