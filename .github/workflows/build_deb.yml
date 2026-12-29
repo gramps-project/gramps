@@ -98,3 +98,27 @@ jobs:
         name: Gramps_deb_${{ matrix.os }}
         path: /home/runner/work/gramps/gramps/dist/*.deb
         retention-days: 7
+
+  check-debian:
+    # The package is built on Ubuntu; check that it also works on Debian.
+    needs: build
+    runs-on: ubuntu-latest
+    container: debian:trixie
+
+    steps:
+    - uses: actions/download-artifact@v8
+      with:
+        pattern: Gramps_deb_*
+        merge-multiple: true
+    - name: Install the package on Debian
+      run: |
+        apt-get update
+        apt-get install -y --no-install-recommends ./gramps_*.deb
+    - name: Run Gramps on Debian
+      run: |
+        export LANG=C.UTF-8
+        gramps --version
+        # import a sample file and export it again
+        gunzip -c /usr/share/doc/gramps/example/gedcom/sample.ged.gz > sample.ged
+        gramps -y -i sample.ged -e sample.gpkg
+        test -s sample.gpkg
