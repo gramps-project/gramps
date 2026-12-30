@@ -1049,6 +1049,19 @@ class RelationshipCalculator:
         else:
             return self.DIST_CHILD % {"step": step, "level": level}
 
+    def _add_step(self, template, step, inlaw):
+        """
+        Fill in one of the english level names.
+
+        "step" goes directly before the name of the relative, "half" before
+        the whole relationship: "great stepgranduncle", but "half great
+        granduncle".
+        """
+        if step != self.HALF:
+            return template % {"step": step, "inlaw": inlaw}
+        rel_str = template % {"step": "", "inlaw": inlaw}
+        return ("half %s" if " " in rel_str else "half-%s") % rel_str
+
     DIST_AUNT = "distant %(step)saunt%(inlaw)s"
 
     def _get_aunt(self, level, step="", inlaw=""):
@@ -1058,7 +1071,7 @@ class RelationshipCalculator:
         if level > len(_SISTER_LEVEL) - 1:
             return self.DIST_AUNT % {"step": step, "inlaw": inlaw}
         else:
-            return _SISTER_LEVEL[level] % {"step": step, "inlaw": inlaw}
+            return self._add_step(_SISTER_LEVEL[level], step, inlaw)
 
     DIST_UNCLE = "distant %(step)suncle%(inlaw)s"
 
@@ -1069,7 +1082,7 @@ class RelationshipCalculator:
         if level > len(_BROTHER_LEVEL) - 1:
             return self.DIST_UNCLE % {"step": step, "inlaw": inlaw}
         else:
-            return _BROTHER_LEVEL[level] % {"step": step, "inlaw": inlaw}
+            return self._add_step(_BROTHER_LEVEL[level], step, inlaw)
 
     DIST_NEPHEW = "distant %(step)snephew%(inlaw)s"
 
@@ -1080,7 +1093,7 @@ class RelationshipCalculator:
         if level > len(_NEPHEW_LEVEL) - 1:
             return self.DIST_NEPHEW % {"step": step, "inlaw": inlaw}
         else:
-            return _NEPHEW_LEVEL[level] % {"step": step, "inlaw": inlaw}
+            return self._add_step(_NEPHEW_LEVEL[level], step, inlaw)
 
     DIST_NIECE = "distant %(step)sniece%(inlaw)s"
 
@@ -1091,18 +1104,24 @@ class RelationshipCalculator:
         if level > len(_NIECE_LEVEL) - 1:
             return self.DIST_NIECE % {"step": step, "inlaw": inlaw}
         else:
-            return _NIECE_LEVEL[level] % {"step": step, "inlaw": inlaw}
+            return self._add_step(_NIECE_LEVEL[level], step, inlaw)
 
     def _get_cousin(self, level, removed, dir="", step="", inlaw=""):
         """
         Internal english method to create relation string
         """
+        half = ""
+        if step == self.HALF:
+            # "half first cousin", not "first half-cousin"
+            half = "half "
+            step = ""
         if removed == 0 and level < len(_LEVEL_NAME):
-            return "%s %scousin%s" % (_LEVEL_NAME[level], step, inlaw)
+            return "%s%s %scousin%s" % (half, _LEVEL_NAME[level], step, inlaw)
         elif removed > len(_REMOVED_LEVEL) - 1 or level > len(_LEVEL_NAME) - 1:
             return "distant %srelative%s" % (step, inlaw)
         else:
-            return "%s %scousin%s%s%s" % (
+            return "%s%s %scousin%s%s%s" % (
+                half,
                 _LEVEL_NAME[level],
                 step,
                 inlaw,
@@ -1117,7 +1136,7 @@ class RelationshipCalculator:
         Internal english method to create relation string
         """
         if level < len(_SIBLING_LEVEL):
-            return _SIBLING_LEVEL[level] % {"step": step, "inlaw": inlaw}
+            return self._add_step(_SIBLING_LEVEL[level], step, inlaw)
         else:
             return self.DIST_SIB % {"step": step, "inlaw": inlaw}
 
@@ -1891,6 +1910,92 @@ class RelationshipCalculator:
                 return False
         return True
 
+    def is_half_relation(self, reltocommon_a, reltocommon_b):
+        """
+        Return True if the paths of two people to their common ancestor or
+        common family meet in only one birth parent, as for half siblings and
+        their descendants.
+
+        Paths to a single parent are also what a family with only one known
+        parent gives. Use :meth:`resolve_half_relation` first to tell the two
+        apart.
+        """
+        if not reltocommon_a or not reltocommon_b:
+            # one person descends from the other
+            return False
+        birth_parents = {
+            self.REL_MOTHER: {self.REL_MOTHER},
+            self.REL_FATHER: {self.REL_FATHER},
+            self.REL_FAM_BIRTH: {self.REL_MOTHER, self.REL_FATHER},
+            self.REL_FAM_BIRTH_MOTH_ONLY: {self.REL_MOTHER},
+            self.REL_FAM_BIRTH_FATH_ONLY: {self.REL_FATHER},
+        }
+        shared = birth_parents.get(reltocommon_a[-1], set()) & birth_parents.get(
+            reltocommon_b[-1], set()
+        )
+        return len(shared) == 1
+
+    def resolve_half_relation(self, db, orig, other, relation):
+        """
+        Return the paths of orig and other to their common ancestor, for use
+        in :meth:`get_single_relationship_string`.
+
+        If the paths meet in one parent, but the two children of that parent
+        they go through are not known to be half siblings, for example because
+        the other parent is not recorded, the paths are changed to end in a
+        common family, so that the relationship is not described as half.
+
+        :param relation: an entry of the list returned by
+                         :meth:`collapse_relations`, for orig and other
+        :returns: the path of orig and the path of other
+        :rtype: tuple(str, str)
+        """
+        _rank, _common, rel_orig, fam_orig, rel_other, fam_other = relation
+        if not self.is_half_relation(rel_orig, rel_other):
+            return rel_orig, rel_other
+        child_orig = self._get_child_on_path(db, orig, rel_orig, fam_orig)
+        child_other = self._get_child_on_path(db, other, rel_other, fam_other)
+        if (
+            child_orig
+            and child_other
+            and self.get_sibling_type(db, child_orig, child_other)
+            in (self.HALF_SIB_MOTHER, self.HALF_SIB_FATHER)
+        ):
+            return rel_orig, rel_other
+        return (
+            rel_orig[:-1] + self.REL_FAM_BIRTH,
+            rel_other[:-1] + self.REL_FAM_BIRTH,
+        )
+
+    def _get_child_on_path(self, db, person, rel_str, rel_fam):
+        """
+        Follow a path to a common ancestor up to the last person before the
+        ancestor. Return None if the path cannot be followed.
+        """
+        for step, fam in zip(rel_str[:-1], rel_fam):
+            if isinstance(fam, list):
+                # the same parent through several families
+                fam = fam[0]
+            # numbered as in __apply_filter, which skips families that do not
+            # have the person as a child
+            families = []
+            for handle in person.get_parent_family_handle_list():
+                family = db.get_family_from_handle(handle)
+                if family and any(
+                    ref.ref == person.handle for ref in family.get_child_ref_list()
+                ):
+                    families.append(family)
+            if fam is None or fam >= len(families):
+                return None
+            if step in (self.REL_FATHER, self.REL_FATHER_NOTBIRTH):
+                parent_handle = families[fam].get_father_handle()
+            else:
+                parent_handle = families[fam].get_mother_handle()
+            person = db.get_person_from_handle(parent_handle) if parent_handle else None
+            if person is None:
+                return None
+        return person
+
     def get_one_relationship(
         self, db, orig_person, other_person, extra_info=False, olocale=glocale
     ):
@@ -1961,13 +2066,16 @@ class RelationshipCalculator:
                     other_person.get_gender(),
                 )
             else:
+                rel_orig, rel_other = self.resolve_half_relation(
+                    db, orig_person, other_person, rel
+                )
                 rel_str = self.get_single_relationship_string(
                     dist_orig,
                     dist_other,
                     orig_person.get_gender(),
                     other_person.get_gender(),
-                    rel[2],
-                    rel[4],
+                    rel_orig,
+                    rel_other,
                     only_birth=birth,
                     in_law_a=False,
                     in_law_b=False,
@@ -2035,13 +2143,16 @@ class RelationshipCalculator:
                     other_person.get_gender(),
                 )
             else:
+                rel_orig, rel_other = self.resolve_half_relation(
+                    db, orig_person, other_person, rel
+                )
                 rel_str = self.get_single_relationship_string(
                     dist_orig,
                     dist_other,
                     orig_person.get_gender(),
                     other_person.get_gender(),
-                    rel[2],
-                    rel[4],
+                    rel_orig,
+                    rel_other,
                     only_birth=birth,
                     in_law_a=False,
                     in_law_b=False,
@@ -2099,6 +2210,12 @@ class RelationshipCalculator:
                         other_person.get_gender(),
                     )
                 else:
+                    rel2, rel4 = self.resolve_half_relation(
+                        db,
+                        orig_person,
+                        other_person,
+                        (rel[0], rel1, rel2, rel[3], rel4, rel[5]),
+                    )
                     rel_str = self.get_single_relationship_string(
                         dist_orig,
                         dist_other,
@@ -2334,10 +2451,12 @@ class RelationshipCalculator:
                   2. for better determination of siblings, use if Ga=1=Gb
                      get_sibling_relationship_string
         """
-        if only_birth:
-            step = ""
-        else:
+        if not only_birth:
             step = self.STEP
+        elif self.is_half_relation(reltocommon_a, reltocommon_b):
+            step = self.HALF
+        else:
+            step = ""
 
         if in_law_a or in_law_b:
             inlaw = self.INLAW
