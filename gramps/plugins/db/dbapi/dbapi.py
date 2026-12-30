@@ -199,6 +199,8 @@ class DBAPI(DbGeneric):
             "("
             "handle VARCHAR(50) PRIMARY KEY NOT NULL, "
             "enclosed_by VARCHAR(50), "
+            "latitude DOUBLE PRECISION, "
+            "longitude DOUBLE PRECISION, "
             f"{col_data}"
             ")"
         )
@@ -285,6 +287,7 @@ class DBAPI(DbGeneric):
         self.dbapi.execute("CREATE INDEX media_gramps_id ON media(gramps_id)")
         self.dbapi.execute("CREATE INDEX place_title ON place(title)")
         self.dbapi.execute("CREATE INDEX place_enclosed_by ON place(enclosed_by)")
+        self.dbapi.execute("CREATE INDEX place_latlon ON place(latitude, longitude)")
         self.dbapi.execute("CREATE INDEX place_gramps_id ON place(gramps_id)")
         self.dbapi.execute("CREATE INDEX tag_name ON tag(name)")
         self.dbapi.execute("CREATE INDEX reference_ref_handle ON reference(ref_handle)")
@@ -1280,6 +1283,11 @@ class DBAPI(DbGeneric):
             handle = self._get_place_data(obj)
             sets.append("enclosed_by = ?")
             values.append(handle)
+            latitude, longitude = self._get_place_latlon(obj)
+            sets.append("latitude = ?")
+            values.append(latitude)
+            sets.append("longitude = ?")
+            values.append(longitude)
 
         if len(values) > 0:
             table_name = table.lower()

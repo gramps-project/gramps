@@ -96,6 +96,7 @@ from ..types import (
 from ..updatecallback import UpdateCallback
 from ..utils.callback import Callback
 from ..utils.id import create_id
+from ..utils.place import conv_lat_lon
 from . import (
     CITATION_KEY,
     DBLOGNAME,
@@ -431,7 +432,7 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
 
     __callback_map = {}
 
-    VERSION = (23, 0, 0)
+    VERSION = (24, 0, 0)
 
     def __init__(self, directory=None):
         DbReadBase.__init__(self)
@@ -3090,6 +3091,27 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
             break
         return enclosed_by
 
+    def _get_place_latlon(self, place):
+        """
+        Given a Place, return its latitude and longitude as floats,
+        using Gramps' own conv_lat_lon so every format works, including
+        DMS and local direction letters.
+
+        Return None for each value when the text is blank or can't be
+        read, never 0, so that 0°, 0° stays a valid location.
+        """
+        latitude = None
+        longitude = None
+        lat = place.get_latitude()
+        lon = place.get_longitude()
+        if lat:
+            latitude = conv_lat_lon(lat, "0", "D.D8")[0]
+            latitude = float(latitude) if latitude else None
+        if lon:
+            longitude = conv_lat_lon("0", lon, "D.D8")[1]
+            longitude = float(longitude) if longitude else None
+        return (latitude, longitude)
+
     def _gramps_upgrade(self, version, directory, callback=None):
         """
         Here we do the calls for stepwise schema upgrades.
@@ -3110,6 +3132,7 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
             gramps_upgrade_21,
             gramps_upgrade_22,
             gramps_upgrade_23,
+            gramps_upgrade_24,
         )
 
         if version < 14:
@@ -3132,6 +3155,8 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
             gramps_upgrade_22(self)
         if version < 23:
             gramps_upgrade_23(self)
+        if version < 24:
+            gramps_upgrade_24(self)
 
         self.rebuild_secondary(callback)
         self.reindex_reference_map(callback)
