@@ -32,7 +32,7 @@ import time
 # -------------------------------------------------------------------------
 
 from gramps.gen.const import GRAMPS_LOCALE as glocale
-from gramps.gen.filters import reload_custom_filters
+from gramps.gen.filters import DbFilterList, reload_custom_filters
 
 _ = glocale.translation.gettext
 from bisect import insort_left
@@ -57,6 +57,8 @@ _KP_ENTER = Gdk.keyval_from_name("KP_Enter")
 class SidebarFilter(DbGUIElement):
     _FILTER_WIDTH = -1
     _FILTER_ELLIPSIZE = Pango.EllipsizeMode.END
+    generic: Gtk.ComboBox  # created by subclasses
+    _applied_filter: str | None = None  # custom filter in use by the view
 
     def __init__(self, dbstate, uistate, namespace):
         self.signal_map = {
@@ -182,6 +184,7 @@ class SidebarFilter(DbGUIElement):
 
         self.uistate.filter_print_func = live_print
         self.uistate.filter_step_func = live_step
+        self._applied_filter = self._get_selected_filter()
         try:
             self.clicked_func()
         finally:
@@ -260,12 +263,42 @@ class SidebarFilter(DbGUIElement):
         self._change_db(db)
         self.on_db_changed(db)
         self._tag_rebuild()
+        self._custom_filters_rebuild()
 
     def on_db_changed(self, db):
         """
         Called when the database is changed.
         """
         pass
+
+    def _get_selected_filter(self) -> str | None:
+        """
+        Return the name of the selected custom filter.
+
+        :returns: The name, or ``None`` if no custom filter is selected.
+        :rtype: str | None
+        """
+        if self.generic.get_active() <= 0:
+            return None
+        node = self.generic.get_active_iter()
+        return self.generic.get_model().get_value(node, 1).get_name()
+
+    def _custom_filters_rebuild(self) -> None:
+        """
+        List the custom filters of the new database.
+
+        The selected filter stays selected if the new database has a filter of
+        that name. If it has none with the name of the filter in use by the
+        view, which may be a different one, the view is updated.
+        """
+        selected = self._get_selected_filter()
+        self.on_filters_changed(self.namespace)
+        if selected is not None:
+            self.set_filters_to_name(selected)
+        names = [row[1].get_name() for row in list(self.generic.get_model())[1:]]
+        if self._applied_filter is not None and self._applied_filter not in names:
+            self._applied_filter = self._get_selected_filter()
+            self.clicked_func()
 
     def _connect_db_signals(self):
         """
@@ -337,11 +370,10 @@ class SidebarFilter(DbGUIElement):
         filter if called if none is selected.
         """
         from ...editors import EditFilter
-        from gramps.gen.filters import FilterList, GenericFilterFactory
-        from gramps.gen.const import CUSTOM_FILTERS
+        from gramps.gen.filters import GenericFilterFactory
 
         the_filter = None
-        filterdb = FilterList(CUSTOM_FILTERS)
+        filterdb = DbFilterList(self.dbstate.db)
         filterdb.load()
         if self.generic.get_active() != 0:
             model = self.generic.get_model()
@@ -370,10 +402,8 @@ class SidebarFilter(DbGUIElement):
         If a filter changed, save them all. Reloads, and sets name.
         Takes the filter database, and the filter name edited.
         """
-        from gramps.gen.filters import reload_custom_filters
-
         filterdb.save()
-        reload_custom_filters()
+        reload_custom_filters(self.dbstate.db)
         self.uistate.emit("filters-changed", (self.namespace,))
         self.set_filters_to_name(filter_name)
 
@@ -404,7 +434,8 @@ class SidebarFilter(DbGUIElement):
         return True
 
     def define_filter(self, _obj):
-        self.filterdb = gramps.gen.filters.CustomFilters
+        self.filterdb = DbFilterList(self.dbstate.db)
+        self.filterdb.load()
         the_filter = self.get_filter()
         if the_filter is None:
             self.msg_label.set_text(_("Supply at least one value"))
@@ -416,7 +447,7 @@ class SidebarFilter(DbGUIElement):
         # fix some rules:
         new_rules = []
         for rule in the_filter.get_rules():
-            # The Place rule WithinArea might have numeric values while custom_filters.xml only accepts strings.
+            # The Place rule WithinArea might have numeric values while rule arguments are stored as strings.
             if isinstance(rule, gramps.gen.filters.rules.place.WithinArea):
                 rule.list[1] = str(rule.list[1])
                 rule.list[2] = str(rule.list[2])
@@ -441,5 +472,5 @@ class SidebarFilter(DbGUIElement):
 
     def update(self):
         self.filterdb.save()
-        reload_custom_filters()
+        reload_custom_filters(self.dbstate.db)
         self.uistate.emit("filters-changed", (self.namespace,))

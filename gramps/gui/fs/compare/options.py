@@ -21,8 +21,9 @@ from __future__ import annotations
 
 import logging
 
+import gramps.gen.filters
 from gramps.gen.plug.menu import FilterOption, NumberOption, BooleanOption
-from gramps.gen.filters import CustomFilters, GenericFilterFactory, rules
+from gramps.gen.filters import GenericFilterFactory, rules
 from gramps.gui.plug import MenuToolOptions
 from gramps.gen.const import GRAMPS_LOCALE as glocale
 
@@ -62,7 +63,7 @@ class CompareOptions(MenuToolOptions):
         filter_option = FilterOption(_("Person Filter"), 0)
         menu.add_option(category_name, "Person", filter_option)
 
-        filter_list = CustomFilters.get_filters("Person")
+        filter_list = list(gramps.gen.filters.CustomFilters.get_filters("Person"))
         GenericFilter = GenericFilterFactory("Person")
         all_filter = GenericFilter()
         all_filter.set_name(_("Everyone"))

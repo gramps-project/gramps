@@ -166,6 +166,7 @@ gramps/gen/filters/rules/test/repository_rules_test.py
 # gen.filters.test package
 #
 gramps/gen/filters/test/__init__.py
+gramps/gen/filters/test/dbfilterlist_test.py
 gramps/gen/filters/test/filter_optimizer_test.py
 #
 # gen lib API

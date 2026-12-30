@@ -24,7 +24,7 @@ import unittest
 from ...const import TEST_DIR
 from ...db.utils import import_as_dict
 from ...user import User
-from ...filters import reload_custom_filters, FilterList, set_custom_filters
+from ...filters import FilterList, set_custom_filters
 from ....gen import filters
 
 custom_filters_xml = """<?xml version="1.0" encoding="utf-8"?>
@@ -267,7 +267,7 @@ class OptimizerTest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(self):
-        reload_custom_filters()
+        set_custom_filters(FilterList(""))
 
     def test_ancestors_of(self):
         filter = self.filters["Ancestors of"]

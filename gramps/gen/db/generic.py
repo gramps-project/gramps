@@ -645,6 +645,7 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
         self.full_name = None
         self.brief_name = None
         self.readonly = False
+        self._session_filters: list[dict[str, Any]] | None = None
         self.db_is_open = False
         self.name_formats = []
         # Bookmarks:
@@ -935,6 +936,7 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
 
         self.db_is_open = False
         self._directory = None
+        self._session_filters = None
 
     def is_open(self):
         return self.db_is_open
@@ -2903,6 +2905,32 @@ class DbGeneric(DbWriteBase, DbReadBase, UpdateCallback, Callback):
     def set_default_person_handle(self, handle):
         self._set_metadata("default-person-handle", handle)
         self.emit("home-person-changed")
+
+    def get_custom_filters(self) -> list[dict[str, Any]] | None:
+        """
+        Return the custom filters stored in the database.
+
+        :returns: The stored filters, or ``None`` if none were ever stored.
+        :rtype: list[dict[str, Any]] | None
+        """
+        if self._session_filters is not None:
+            return self._session_filters
+        return self._get_metadata("custom_filters", None)
+
+    def set_custom_filters(self, custom_filters: list[dict[str, Any]]) -> None:
+        """
+        Replace the custom filters stored in the database.
+
+        If the database is read only, the filters are kept until it is closed.
+
+        :param custom_filters: The filters to store.
+        :type custom_filters: list[dict[str, Any]]
+        """
+        if self.readonly:
+            LOG.warning("Database is read only, custom filters will not be saved")
+            self._session_filters = custom_filters
+        else:
+            self._set_metadata("custom_filters", custom_filters)
 
     def get_mediapath(self):
         return self._get_metadata("media-path", None)

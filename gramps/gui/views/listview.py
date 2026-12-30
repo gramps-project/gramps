@@ -65,7 +65,6 @@ from gramps.gen.db import DbTxn
 from gramps.gen.errors import WindowActiveError, FilterError, HandleError
 from ..filters import SearchBar
 from ..widgets.menuitem import add_menuitem
-from gramps.gen.const import CUSTOM_FILTERS
 from gramps.gen.utils.debug import profile
 from gramps.gen.utils.string import data_recover_msg
 from gramps.gen.plug import CATEGORY_QR_MISC
@@ -416,7 +415,7 @@ class ListView(NavigationView):
 
     def filter_editor(self, *obj):
         try:
-            FilterEditor(self.FILTER_TYPE, CUSTOM_FILTERS, self.dbstate, self.uistate)
+            FilterEditor(self.FILTER_TYPE, self.dbstate, self.uistate)
         except WindowActiveError:
             return
 

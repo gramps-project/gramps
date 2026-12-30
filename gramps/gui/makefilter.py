@@ -19,10 +19,9 @@
 
 import time
 from .editors import EditFilter
-from gramps.gen.const import CUSTOM_FILTERS
 from gramps.gen.filters import (
     rules,
-    FilterList,
+    DbFilterList,
     GenericFilterFactory,
     reload_custom_filters,
 )
@@ -60,7 +59,7 @@ def make_filter(dbstate, uistate, objclass, gramps_ids, title=None):
     re_rule = rule([re])
     re_rule.use_regex = True
     filter.add_rule(re_rule)
-    filterdb = FilterList(CUSTOM_FILTERS)
+    filterdb = DbFilterList(dbstate.db)
     filterdb.load()
     EditFilter(
         objclass,
@@ -69,14 +68,14 @@ def make_filter(dbstate, uistate, objclass, gramps_ids, title=None):
         [],
         filter,
         filterdb,
-        lambda: edit_filter_save(uistate, filterdb, objclass),
+        lambda: edit_filter_save(dbstate, uistate, filterdb, objclass),
     )
 
 
-def edit_filter_save(uistate, filterdb, objclass):
+def edit_filter_save(dbstate, uistate, filterdb, objclass):
     """
     If a filter changed, save them all. Reloads, and also calls callback.
     """
     filterdb.save()
-    reload_custom_filters()
+    reload_custom_filters(dbstate.db)
     uistate.emit("filters-changed", (objclass,))

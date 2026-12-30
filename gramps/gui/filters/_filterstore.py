@@ -36,7 +36,7 @@ _ = glocale.translation.gettext
 # Gramps modules
 #
 # -------------------------------------------------------------------------
-from gramps.gen.filters import CustomFilters
+import gramps.gen.filters
 
 
 # -------------------------------------------------------------------------
@@ -59,7 +59,7 @@ class FilterStore(Gtk.ListStore):
                 self.def_index = cnt
             cnt += 1
 
-        for filt in CustomFilters.get_filters(namespace):
+        for filt in gramps.gen.filters.CustomFilters.get_filters(namespace):
             name = _(filt.get_name())
             self.append(row=[name])
             self.list_map.append(filt)
