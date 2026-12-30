@@ -671,6 +671,8 @@ gramps/plugins/rel/rel_sl.py
 gramps/plugins/rel/rel_sv.py
 gramps/plugins/rel/rel_tr.py
 gramps/plugins/rel/rel_uk.py
+gramps/plugins/rel/test/__init__.py
+gramps/plugins/rel/test/rel_sv_test.py
 #
 # plugins/sidebar directory
 #

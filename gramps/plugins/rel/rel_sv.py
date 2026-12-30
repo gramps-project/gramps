@@ -488,16 +488,16 @@ class RelationshipCalculator(gramps.gen.relationship.RelationshipCalculator):
 
     def get_single_relationship_string(
         self,
-        Ga,
-        Gb,
-        gender_a,
-        gender_b,
-        reltocommon_a,
-        reltocommon_b,
-        only_birth=True,
-        in_law_a=False,
-        in_law_b=False,
-    ):
+        Ga: int,
+        Gb: int,
+        gender_a: int,
+        gender_b: int,
+        reltocommon_a: str,
+        reltocommon_b: str,
+        only_birth: bool = True,
+        in_law_a: bool = False,
+        in_law_b: bool = False,
+    ) -> str:
         """
         Provide a string that describes the relationsip between a person, and
         another person. E.g. "grandparent" or "child".
@@ -608,7 +608,15 @@ class RelationshipCalculator(gramps.gen.relationship.RelationshipCalculator):
                 )
         elif Gb == 0:
             # b is parents/grand parent of a
-            rel_str = self._get_direct_ancestor(gender_b, reltocommon_a, step, inlaw)
+            if in_law_a and not in_law_b and Ga > 1:
+                # The partner is at the start of the path, not its end.
+                rel_str = "partners " + self._get_direct_ancestor(
+                    gender_b, reltocommon_a, step, ""
+                )
+            else:
+                rel_str = self._get_direct_ancestor(
+                    gender_b, reltocommon_a, step, inlaw
+                )
         elif Gb == 1:
             # b is sibling/aunt/uncle of a
             # handles brother and unknown gender as second person,
