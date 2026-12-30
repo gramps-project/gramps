@@ -8,9 +8,8 @@ Build-Depends-Indep:
  intltool,
  libxml-parser-perl,
  python3-all,
- python3-setuptools,
- python3-nose,
- python3-orjson,
+ python3-hatchling,
+ pybuild-plugin-pyproject,
  gir1.2-gtk-3.0 (>= 3.12.0),
  python3-gi (>= 3.12.0),
  python3-gi-cairo,
@@ -18,8 +17,7 @@ Build-Depends-Indep:
  python3-lxml,
  python3-jsonschema,
  python3-mock,
- python3-icu,
- python3-nose-exclude
+ python3-icu
 Build-Depends:
  debhelper (>= 11)
 Standards-Version: 4.4.0
@@ -35,7 +33,6 @@ Depends:
  python3-gi (>= 3.12.0),
  python3-gi-cairo,
  python3-bsddb3,
- python3-orjson,
  ${misc:Depends},
  ${python3:Depends}
 Recommends:

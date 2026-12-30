@@ -52,7 +52,6 @@ jobs:
         sudo apt-get install python3-gi-cairo
         sudo apt-get install python3-bsddb3
         sudo apt-get install python3-dev
-        sudo apt-get install python3-nose
         sudo apt-get install python3-mock
         sudo apt-get install python3-icu
         sudo apt-get install python3-coverage
@@ -60,19 +59,18 @@ jobs:
         sudo apt-get install libxml2-utils
         sudo apt-get install python3-lxml
         sudo apt-get install python3-libxml2
-        sudo apt-get install python3-orjson
         sudo apt-get install zlib1g-dev
-        sudo apt-get install python3-setuptools
+        sudo apt-get install python3-build
+        sudo apt-get install python3-hatchling
+        sudo apt-get install pybuild-plugin-pyproject
         sudo apt-get install build-essential
         sudo apt-get install devscripts
         sudo apt-get install debhelper
         sudo apt-get install dh-python
         sudo apt-get install python3-all
-        sudo apt-get install python3-nose-exclude
     - name: Build deb package
       run: |
-        python3 setup.py egg_info
-        VERSION=$(grep "^Version:" gramps.egg-info/PKG-INFO|sed 's/Version: *//')
+        VERSION=$(python3 -m hatchling metadata version)
         if grep -q '^DEV_VERSION\s*=\s*True' gramps/version.py; then
           appbuild=$(git rev-parse --short $GITHUB_SHA)
         else
@@ -82,7 +80,7 @@ jobs:
         if ! grep "^gramps ($VERSION" debian/changelog ; then
           DEBFULLNAME="Gramps Project" DEBEMAIL="noreply@gramps-project.org" debchange -D UNRELEASED -v "$VERSION"-"$appbuild" "New release"
         fi
-        python3 setup.py sdist
+        python3 -m build --sdist --no-isolation
         cd dist
         tar zxf gramps-"$VERSION".tar.gz
         mv gramps-"$VERSION".tar.gz gramps_"$VERSION".orig.tar.gz
@@ -100,3 +98,27 @@ jobs:
         name: Gramps_deb_${{ matrix.os }}
         path: /home/runner/work/gramps/gramps/dist/*.deb
         retention-days: 7
+
+  check-debian:
+    # The package is built on Ubuntu; check that it also works on Debian.
+    needs: build
+    runs-on: ubuntu-latest
+    container: debian:trixie
+
+    steps:
+    - uses: actions/download-artifact@v8
+      with:
+        pattern: Gramps_deb_*
+        merge-multiple: true
+    - name: Install the package on Debian
+      run: |
+        apt-get update
+        apt-get install -y --no-install-recommends ./gramps_*.deb
+    - name: Run Gramps on Debian
+      run: |
+        export LANG=C.UTF-8
+        gramps --version
+        # import a sample file and export it again
+        gunzip -c /usr/share/doc/gramps/example/gedcom/sample.ged.gz > sample.ged
+        gramps -y -i sample.ged -e sample.gpkg
+        test -s sample.gpkg
