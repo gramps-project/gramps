@@ -47,7 +47,7 @@ import cairo
 # Gramps Modules
 #
 # -------------------------------------------------------------------------
-from gramps.gen.lib import ChildRef, ChildRefType, Family
+from gramps.gen.lib import ChildRef, ChildRefType, Family, Person
 from gramps.gui.views.navigationview import NavigationView
 from gramps.gui.editors import FilterEditor
 from gramps.gui.display import display_url
@@ -75,6 +75,7 @@ from gramps.gen.const import GRAMPS_LOCALE as glocale
 
 _ = glocale.translation.sgettext
 from gramps.gen.utils.symbols import Symbols
+from gramps.gen.types import PersonHandle
 
 # -------------------------------------------------------------------------
 #
@@ -1513,6 +1514,29 @@ class PedigreeView(NavigationView):
         except WindowActiveError:
             return
 
+    def cb_add_family(self, obj: Gtk.MenuItem, person_handle: PersonHandle) -> None:
+        """
+        Open the new family dialog with the given person filled in as the
+        father (if male) or the mother (otherwise).
+
+        :param obj: The menu item that was activated.
+        :type obj: Gtk.MenuItem
+        :param person_handle: The handle of the person to add to the family.
+        :type person_handle: PersonHandle
+        """
+        person = self.dbstate.db.get_person_from_handle(person_handle)
+        if not person:
+            return
+        family = Family()
+        if person.get_gender() == Person.MALE:
+            family.set_father_handle(person_handle)
+        else:
+            family.set_mother_handle(person_handle)
+        try:
+            EditFamily(self.dbstate, self.uistate, [], family)
+        except WindowActiveError:
+            return
+
     def cb_copy_person_to_clipboard(self, obj, person_handle):
         """
         Renders the person data into some lines of text and
@@ -1881,6 +1905,11 @@ class PedigreeView(NavigationView):
         )
         clipboard_item.show()
         self.menu.append(clipboard_item)
+
+        add_family_item = Gtk.MenuItem.new_with_mnemonic(_("Add _Family..."))
+        add_family_item.connect("activate", self.cb_add_family, person_handle)
+        add_family_item.show()
+        self.menu.append(add_family_item)
 
         # collect all spouses, parents and children
         linked_persons = []
