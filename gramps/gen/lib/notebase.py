@@ -219,6 +219,8 @@ class NoteBase:
                 refs_list.pop(idx)
             else:
                 self.note_list[idx] = new_handle
+                refs_list[idx] = new_handle
+                new_ref = new_handle
 
         for item in self.get_note_child_list():
             item.replace_note_references(old_handle, new_handle)

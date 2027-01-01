@@ -1149,6 +1149,18 @@ class NoteBaseCheck(unittest.TestCase):
         self.phoenix.replace_note_references("123456", "654321")
         self.assertEqual(self.phoenix.serialize(), ref_note_list.serialize())
 
+    def test_replace_repeated_nonew(self) -> None:
+        """Every reference to the old note is replaced, leaving one."""
+        self.phoenix.set_note_list(["old", "other", "old", "old"])
+        self.phoenix.replace_note_references("old", "new")
+        self.assertEqual(self.phoenix.get_note_list(), ["new", "other"])
+
+    def test_replace_repeated_newpresent(self) -> None:
+        """Every reference to the old note goes if the new one is present."""
+        self.phoenix.set_note_list(["old", "new", "old"])
+        self.phoenix.replace_note_references("old", "new")
+        self.assertEqual(self.phoenix.get_note_list(), ["new"])
+
     def test_replace_child(self):
         ref_note_list = NoteBase()
         note = Note("")
@@ -1902,6 +1914,18 @@ class CitationBaseCheck(unittest.TestCase):
         self.phoenix.replace_citation_references("123456", "654321")
         self.assertEqual(self.phoenix.serialize(), self.obj_list.serialize())
 
+    def test_replace_repeated_nonew(self) -> None:
+        """Every reference to the old citation is replaced, leaving one."""
+        self.phoenix.set_citation_list(["old", "other", "old", "old"])
+        self.phoenix.replace_citation_references("old", "new")
+        self.assertEqual(self.phoenix.get_citation_list(), ["new", "other"])
+
+    def test_replace_repeated_newpresent(self) -> None:
+        """Every reference to the old citation goes if the new one is present."""
+        self.phoenix.set_citation_list(["old", "new", "old"])
+        self.phoenix.replace_citation_references("old", "new")
+        self.assertEqual(self.phoenix.get_citation_list(), ["new"])
+
     # def todo_test_replace_child(self):
     # pass
 
@@ -2060,6 +2084,18 @@ class TagBaseCheck(unittest.TestCase):
         self.ref_list.add_tag(tag_handle)
         self.phoenix._merge_tag_list(self.titanic)
         self.assertEqual(self.phoenix.serialize(), self.ref_list.serialize())
+
+    def test_replace_repeated_nonew(self) -> None:
+        """Every reference to the old tag is replaced, leaving one."""
+        self.phoenix.set_tag_list(["old", "other", "old", "old"])
+        self.phoenix.replace_tag_references("old", "new")
+        self.assertEqual(self.phoenix.get_tag_list(), ["new", "other"])
+
+    def test_replace_repeated_newpresent(self) -> None:
+        """Every reference to the old tag goes if the new one is present."""
+        self.phoenix.set_tag_list(["old", "new", "old"])
+        self.phoenix.replace_tag_references("old", "new")
+        self.assertEqual(self.phoenix.get_tag_list(), ["new"])
 
 
 class DNAMatchCheck(

@@ -150,3 +150,5 @@ class TagBase:
                 refs_list.pop(idx)
             else:
                 self.tag_list[idx] = new_handle
+                refs_list[idx] = new_handle
+                new_ref = new_handle
