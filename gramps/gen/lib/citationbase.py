@@ -246,6 +246,8 @@ class CitationBase:
                 refs_list.pop(idx)
             else:
                 self.citation_list[idx] = new_handle
+                refs_list[idx] = new_handle
+                new_ref = new_handle
 
         for item in self.get_citation_child_list():
             item.replace_citation_references(old_handle, new_handle)
