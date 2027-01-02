@@ -7,22 +7,24 @@
 # Aindriú Mac Giolla Eoin <aindriu80@gmail.com>, 2025, 2026.
 # Nick Hall <nick-h@gramps-project.org>, 2025, 2026.
 # Seán Ó Séaghdha <sean.anseo@gmail.com>, 2025, 2026.
+# Aindriú Mac Giolla Eoin <aindriu80@users.noreply.hosted.weblate.org>, 2027.
 msgid ""
 msgstr ""
 "Project-Id-Version: Gramps genealogy project.\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-27 17:18+0000\n"
-"PO-Revision-Date: 2026-09-14 07:51+0000\n"
-"Last-Translator: Aindriú Mac Giolla Eoin <aindriu80@gmail.com>\n"
+"PO-Revision-Date: 2027-01-02 01:11+0000\n"
+"Last-Translator: Aindriú Mac Giolla Eoin "
+"<aindriu80@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Irish <https://hosted.weblate.org/projects/gramps-project/"
 "gramps/ga/>\n"
 "Language: ga\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=5; plural=n==1 ? 0 : n==2 ? 1 : (n>2 && n<7) ? 2 :"
-"(n>6 && n<11) ? 3 : 4;\n"
-"X-Generator: Weblate 2026.10.dev0\n"
+"Plural-Forms: nplurals=5; plural=n==1 ? 0 : n==2 ? 1 : (n>2 && n<7) ? 2 :(n>"
+"6 && n<11) ? 3 : 4;\n"
+"X-Generator: Weblate 2027.1.0.dev0\n"
 
 #: ../data/holidays.xml:3
 msgid "Bulgaria"
@@ -7194,35 +7196,36 @@ msgstr "Seoladh Idirlín"
 
 #: ../gramps/gen/fs/linking.py:65
 msgid "The FamilySearch link changed. Review it again."
-msgstr ""
+msgstr "Tá an nasc FamilySearch athraithe. Déan athbhreithniú air arís."
 
 #: ../gramps/gen/fs/linking.py:67 ../gramps/gen/fs/linking.py:107
 msgid "A public FamilySearch link must be a plain person ID."
 msgstr ""
+"Caithfidh nasc poiblí FamilySearch a bheith ina aitheantóir duine simplí."
 
 #: ../gramps/gen/fs/linking.py:110 ../gramps/gen/fs/linking.py:137
 msgid "The local person no longer exists."
-msgstr ""
+msgstr "Níl an duine áitiúil ann a thuilleadh."
 
 #: ../gramps/gen/fs/linking.py:114
 msgid "This person has multiple FamilySearch links. Resolve them first."
-msgstr ""
+msgstr "Tá naisc iolracha FamilySearch ag an duine seo. Réitigh iad ar dtús."
 
 #: ../gramps/gen/fs/linking.py:131
 msgid "The tree changed or is read-only. Review this link again."
 msgstr ""
+"Tá an crann athraithe nó tá sé inléite amháin. Déan athbhreithniú ar an nasc "
+"seo arís."
 
 #: ../gramps/gen/fs/linking.py:134
-#, fuzzy
-#| msgid "FamilySearch person"
 msgid "Link FamilySearch person"
-msgstr "Duine FamilySearch"
+msgstr "Nasc duine FamilySearch"
 
 #: ../gramps/gen/fs/linking.py:146
-#, fuzzy
-#| msgid "No FamilySearch Person ID is set for this person."
 msgid "This FamilySearch ID is already linked to another local person."
-msgstr "Níl aon ID Pearsanta FamilySearch socraithe don duine seo."
+msgstr ""
+"Tá an t-aitheantas FamilySearch seo nasctha cheana féin le duine áitiúil "
+"eile."
 
 #: ../gramps/gen/fs/person/mixins/cache.py:465
 #, python-format
@@ -7238,206 +7241,193 @@ msgid "Loading FamilySearch relationship sources"
 msgstr "Ag lódáil foinsí caidrimh FamilySearch"
 
 #: ../gramps/gen/fs/preview.py:105
-#, fuzzy, python-format
-#| msgid "FamilySearch search returned invalid data."
+#, python-format
 msgid "FamilySearch returned invalid %s data."
-msgstr "Thug cuardach FamilySearch sonraí neamhbhailí ar ais."
+msgstr "Thug FamilySearch sonraí %s neamhbhailí ar ais."
 
 #: ../gramps/gen/fs/preview.py:116
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned invalid fact data."
-msgstr "Thug cuardach FamilySearch sonraí neamhbhailí ar ais."
+msgstr "Thug FamilySearch sonraí fíricí neamhbhailí ar ais."
 
 #: ../gramps/gen/fs/preview.py:133
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned an invalid person ID."
-msgstr "Thug cuardach FamilySearch sonraí neamhbhailí ar ais."
+msgstr "Thug FamilySearch aitheantas duine neamhbhailí ar ais."
 
 #: ../gramps/gen/fs/preview.py:143 ../gramps/gen/fs/tree.py:144
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned invalid person data."
-msgstr "Thug cuardach FamilySearch sonraí neamhbhailí ar ais."
+msgstr "Thug FamilySearch sonraí neamhbhailí faoi dhuine ar ais."
 
 #: ../gramps/gen/fs/preview.py:161
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned invalid relationship data."
-msgstr "Thug cuardach FamilySearch sonraí neamhbhailí ar ais."
+msgstr "Thug FamilySearch sonraí caidrimh neamhbhailí ar ais."
 
 #: ../gramps/gen/fs/preview.py:166
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned an invalid relative ID."
-msgstr "Thug cuardach FamilySearch sonraí neamhbhailí ar ais."
+msgstr "Thug FamilySearch aitheantóir gaoil neamhbhailí ar ais."
 
 #: ../gramps/gen/fs/preview.py:168
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned inconsistent relative IDs."
-msgstr "Thug cuardach FamilySearch sonraí neamhbhailí ar ais."
+msgstr ""
+"Thug FamilySearch aitheantóirí coibhneasta ar ais nach raibh comhsheasmhach."
 
 #: ../gramps/gen/fs/preview.py:185
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned duplicate person data."
-msgstr "Thug cuardach FamilySearch sonraí neamhbhailí ar ais."
+msgstr "Thug FamilySearch sonraí dúblacha faoi dhaoine ar ais."
 
 #: ../gramps/gen/fs/preview.py:189
 msgid "FamilySearch did not return the requested family subject."
-msgstr ""
+msgstr "Níor thug FamilySearch an t-ábhar teaghlaigh a iarradh ar ais."
 
 #: ../gramps/gen/fs/preview.py:262
 msgid "FamilySearch preview could not connect. Try again later."
 msgstr ""
+"Níorbh fhéidir nascadh le réamhamharc FamilySearch. Bain triail as arís níos "
+"déanaí."
 
 #: ../gramps/gen/fs/preview.py:273 ../gramps/gen/fs/tree.py:129
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned an invalid merged person ID."
-msgstr "Thug cuardach FamilySearch sonraí neamhbhailí ar ais."
+msgstr ""
+"Thug FamilySearch aitheantóir neamhbhailí ar ais do dhuine a bhí cumaiscthe."
 
 #: ../gramps/gen/fs/preview.py:278
-#, fuzzy, python-format
-#| msgid "FamilySearch search failed (HTTP %(status)s)."
+#, python-format
 msgid "FamilySearch preview failed (HTTP %s)."
-msgstr "Theip ar chuardach FamilySearch (HTTP %(status)s)."
+msgstr "Theip ar réamhamharc FamilySearch (HTTP %s)."
 
 #: ../gramps/gen/fs/preview.py:283 ../gramps/gen/fs/preview.py:287
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned invalid preview data."
-msgstr "Thug cuardach FamilySearch sonraí neamhbhailí ar ais."
+msgstr "Thug FamilySearch sonraí réamhamhairc neamhbhailí ar ais."
 
 #: ../gramps/gen/fs/preview.py:289 ../gramps/gen/fs/tree.py:167
-#, fuzzy
-#| msgid "FamilySearch: Update FSID after redirect"
 msgid "FamilySearch returned a circular merged person redirect."
-msgstr "FamilySearch: Nuashonraigh FSID tar éis atreoraithe"
+msgstr ""
+"Thug FamilySearch atreorú ar ais a bhain le duine a cumascadh i gciorcal."
 
 #: ../gramps/gen/fs/preview.py:300
-#, fuzzy
-#| msgid "No FamilySearch Person ID is set for this person."
 msgid "Enter a FamilySearch person ID or person link."
-msgstr "Níl aon ID Pearsanta FamilySearch socraithe don duine seo."
+msgstr "Cuir isteach ID duine nó nasc duine ó FamilySearch."
 
 #: ../gramps/gen/fs/preview.py:312
-#, fuzzy
-#| msgid "FamilySearch: Sync this person"
 msgid "FamilySearch did not return the requested person."
-msgstr "FamilySearch: Sioncrónaigh an duine seo"
+msgstr "Níor thug FamilySearch an duine a iarradh ar ais."
 
 #: ../gramps/gen/fs/preview.py:328
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid "This FamilySearch person changed while loading. Try again."
 msgstr ""
-"Níor allmhairíodh aon duine FamilySearch. Seiceáil aitheantas an duine "
-"roghnaithe agus déan iarracht arís."
+"Rinneadh athrú ar an duine seo i FamilySearch le linn an luchtaithe. Bain "
+"triail as arís."
 
 #: ../gramps/gen/fs/search.py:112
 msgid "Search page size must be between 1 and 100."
-msgstr ""
+msgstr "Caithfidh méid an leathanaigh chuardaigh a bheith idir 1 agus 100."
 
 #: ../gramps/gen/fs/search.py:146
 msgid "Enter a valid nonzero year."
-msgstr ""
+msgstr "Cuir isteach bliain bhailí nach bhfuil cothrom le nialas."
 
 #: ../gramps/gen/fs/search.py:149
 msgid "The beginning of a date range must precede its end."
-msgstr ""
+msgstr "Caithfidh tús raoin dátaí teacht roimh a dheireadh."
 
 #: ../gramps/gen/fs/search.py:157
-#, fuzzy
-#| msgid "Enter a name, date, place, ID, or URL to search."
 msgid "Enter a name, date, place or family detail to search."
-msgstr "Cuir isteach ainm, dáta, áit, aitheantas, nó URL le cuardach."
+msgstr ""
+"Cuir isteach ainm, dáta, áit nó sonraí teaghlaigh chun cuardach a dhéanamh."
 
 #: ../gramps/gen/fs/search.py:228 ../gramps/gen/fs/search.py:349
 msgid "FamilySearch search returned invalid data."
 msgstr "Thug cuardach FamilySearch sonraí neamhbhailí ar ais."
 
 #: ../gramps/gen/fs/search.py:231
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch search returned an invalid result feed."
-msgstr "Thug cuardach FamilySearch sonraí neamhbhailí ar ais."
+msgstr "Thug cuardach FamilySearch fotha torthaí neamhbhailí ar ais."
 
 #: ../gramps/gen/fs/search.py:236
 msgid "An invalid search result was withheld."
-msgstr ""
+msgstr "Coinníodh toradh cuardaigh neamhbhailí siar."
 
 #: ../gramps/gen/fs/search.py:242
 msgid "A search result without an identifiable subject was withheld."
 msgstr ""
+"Coinníodh toradh cuardaigh siar nach raibh ábhar inaitheanta ag baint leis."
 
 #: ../gramps/gen/fs/search.py:317
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned an unsafe result-page link."
-msgstr "Thug cuardach FamilySearch sonraí neamhbhailí ar ais."
+msgstr ""
+"Chuir FamilySearch nasc ar ais chuig leathanach torthaí a bhí "
+"neamhshábháilte."
 
 #: ../gramps/gen/fs/search.py:345
-#, fuzzy, python-format
-#| msgid "FamilySearch search failed (HTTP %(status)s)."
+#, python-format
 msgid "FamilySearch search failed (HTTP %s)."
-msgstr "Theip ar chuardach FamilySearch (HTTP %(status)s)."
+msgstr "Theip ar chuardach FamilySearch (HTTP %s)."
 
 #: ../gramps/gen/fs/search_context.py:75
 msgid "Invalid search year margin."
-msgstr ""
+msgstr "Corrlach bliana cuardaigh neamhbhailí."
 
 #: ../gramps/gen/fs/session.py:825
 msgid ""
 "A browser challenge is blocking the middleware. Contact the middleware "
 "administrator to allow Gramps API requests."
 msgstr ""
+"Tá fadhb sa bhrabhsálaí ag cur bac ar an meánbhogearra. Déan teagmháil le "
+"riarthóir an mheánbhogearra chun cead a thabhairt d’iarratais API Gramps."
 
 #: ../gramps/gen/fs/session.py:829
 msgid ""
 "The middleware returned an unexpected response. Check its address in "
 "Preferences."
 msgstr ""
+"Thug an meánbhogearra freagra gan choinne. Seiceáil a sheoladh sna "
+"Sainroghanna."
 
 #: ../gramps/gen/fs/session.py:833
 msgid "FamilySearch sign-in was canceled. Sign in again when ready."
 msgstr ""
+"Cealaíodh an logáil isteach i FamilySearch. Logáil isteach arís nuair a "
+"bheidh tú réidh."
 
 #: ../gramps/gen/fs/session.py:836
 msgid ""
 "FamilySearch access was declined. Sign in again and allow Gramps to access "
 "your account."
 msgstr ""
+"Diúltaíodh rochtain ar FamilySearch. Logáil isteach arís agus tabhair cead "
+"do Gramps rochtain a fháil ar do chuntas."
 
 #: ../gramps/gen/fs/session.py:840
 msgid ""
 "The secure connection could not be verified. Check your system clock and the "
 "certificate files supplied with Gramps."
 msgstr ""
+"Níorbh fhéidir an nasc slán a fhíorú. Seiceáil clog do chórais agus na "
+"comhaid theastais a tháinig le Gramps."
 
 #: ../gramps/gen/fs/session.py:844
 msgid ""
 "FamilySearch sign-in timed out. Check your connection and complete the "
 "browser sign-in before trying again."
 msgstr ""
+"Tá an tréimhse logáil isteach do FamilySearch imithe in éag. Seiceáil do "
+"nasc agus críochnaigh an próiseas logáil isteach sa bhrabhsálaí sula "
+"ndéanann tú iarracht arís."
 
 #: ../gramps/gen/fs/session.py:848
 msgid ""
 "The sign-in service could not be reached. Check your network connection and "
 "middleware address in Preferences."
 msgstr ""
+"Níorbh fhéidir teacht ar an tseirbhís logáil isteach. Seiceáil do nasc "
+"líonra agus seoladh an mheánbhogearra i Roghanna."
 
 #: ../gramps/gen/fs/session.py:852
-#, fuzzy
-#| msgid "FamilySearch is not configured (missing app key / redirect)."
 msgid ""
 "FamilySearch sign-in is not configured. Check the integration settings in "
 "Preferences."
-msgstr "Níl FamilySearch cumraithe (eochair aip / atreorú ar iarraidh)."
+msgstr ""
+"Níl logáil isteach FamilySearch cumraithe. Seiceáil na socruithe "
+"comhtháthaithe sna Sainroghanna."
 
 #: ../gramps/gen/fs/session.py:859
 #, python-format
@@ -7445,18 +7435,25 @@ msgid ""
 "The middleware returned an unexpected response (HTTP %s). Check its address "
 "in Preferences."
 msgstr ""
+"Thug an meánbhogearra freagra gan choinne (HTTP %s). Seiceáil a sheoladh sna "
+"Sainroghanna."
 
 #: ../gramps/gen/fs/session.py:869
 msgid ""
 "The sign-in service rejected the credentials (HTTP 401). Check your "
 "middleware access code and selected server in Preferences."
 msgstr ""
+"Dhiúltaigh an tseirbhís logáil isteach do na dintiúir (HTTP 401). Seiceáil "
+"do chód rochtana don mheánbhogearra (middleware) agus an freastalaí atá "
+"roghnaithe agat sna Sainroghanna."
 
 #: ../gramps/gen/fs/session.py:874
 msgid ""
 "The sign-in service refused the request (HTTP 403). Check your access "
 "approval or contact the middleware administrator."
 msgstr ""
+"Dhiúltaigh an tseirbhís logála isteach don iarratas (HTTP 403). Seiceáil "
+"d’údarú rochtana nó déan teagmháil le riarthóir an bhogearra idirmheánaigh."
 
 #: ../gramps/gen/fs/session.py:882
 #, python-format
@@ -7464,84 +7461,68 @@ msgid ""
 "The sign-in service returned HTTP %s. Try again later; if the problem "
 "continues, contact the middleware administrator."
 msgstr ""
+"Thug an tseirbhís logála isteach HTTP %s ar ais. Bain triail as arís níos "
+"déanaí; má leanann an fhadhb ar aghaidh, déan teagmháil le riarthóir an "
+"mheánbhogearra."
 
 #: ../gramps/gen/fs/session.py:888
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid ""
 "FamilySearch sign-in failed. Check the integration settings in Preferences "
 "and try again."
 msgstr ""
-"Níor allmhairíodh aon duine FamilySearch. Seiceáil aitheantas an duine "
-"roghnaithe agus déan iarracht arís."
+"Theip ar an logáil isteach i FamilySearch. Seiceáil na socruithe "
+"comhtháthaithe sna Sainroghanna agus bain triail as arís."
 
 #: ../gramps/gen/fs/session.py:914
 msgid "The middleware requires a browser challenge."
-msgstr ""
+msgstr "Éilíonn an meánbhogearra dúshlán brabhsálaí."
 
 #: ../gramps/gen/fs/session.py:915 ../gramps/gen/fs/session.py:2001
 msgid "Middleware returned an unexpected response."
-msgstr ""
+msgstr "Thug an meánbhogearra freagra gan choinne ar ais."
 
 #: ../gramps/gen/fs/session.py:920
 msgid "Middleware sign-in request failed."
-msgstr ""
+msgstr "Theip ar iarratas logála isteach an mheánbhogearra."
 
 #: ../gramps/gen/fs/session.py:1092
-#, fuzzy
-#| msgid "Logged in to FamilySearch."
 msgid "Sign in to FamilySearch again."
-msgstr "Logáilte isteach i FamilySearch."
+msgstr "Logáil isteach i FamilySearch arís."
 
 #: ../gramps/gen/fs/session.py:1127 ../gramps/gen/fs/session.py:1474
-#, fuzzy
-#| msgid ""
-#| "The addon repository appears to be unavailable. Please try again later."
 msgid "FamilySearch is temporarily unavailable. Try again later."
-msgstr ""
-"Is cosúil nach bhfuil an stór breiseáin ar fáil. Bain triail as arís níos "
-"déanaí."
+msgstr "Níl FamilySearch ar fáil go sealadach. Bain triail as arís níos déanaí."
 
 #: ../gramps/gen/fs/session.py:1133
-#, fuzzy
-#| msgid "FamilySearch update failed (notes)."
 msgid "FamilySearch access was not permitted."
-msgstr "Theip ar nuashonrú FamilySearch (nótaí)."
+msgstr "Níor ceadaíodh rochtain ar FamilySearch."
 
 #: ../gramps/gen/fs/session.py:1140
-#, fuzzy
-#| msgid "Connecting lines"
 msgid "Connection restored."
-msgstr "Línte nasctha"
+msgstr "Ceangal athbhunaithe."
 
 #: ../gramps/gen/fs/session.py:1310 ../gramps/gen/fs/session.py:1328
 #: ../gramps/gen/fs/session.py:1347 ../gramps/gen/fs/session.py:1364
 #: ../gramps/gen/fs/session.py:1424 ../gramps/gen/fs/session.py:1452
 #: ../gramps/gen/fs/session.py:1464
 msgid "The FamilySearch session changed. Try again."
-msgstr ""
+msgstr "Athraíodh an seisiún FamilySearch. Bain triail as arís."
 
 #: ../gramps/gen/fs/session.py:1673
-#, fuzzy
-#| msgid "FamilySearch export failed: {e}"
 msgid "FamilySearch authorization failed."
-msgstr "Theip ar easpórtáil FamilySearch: {e}"
+msgstr "Theip ar údarú FamilySearch."
 
 #: ../gramps/gen/fs/session.py:1926
 msgid "Could not check middleware sign-in status."
-msgstr ""
+msgstr "Níorbh fhéidir stádas logáil isteach an mheánbhogearra a sheiceáil."
 
 #: ../gramps/gen/fs/session.py:1943
-#, fuzzy
-#| msgid "Module installation failed"
 msgid "Middleware sign-in failed."
-msgstr "Theip ar shuiteáil modúl"
+msgstr "Theip ar an logáil isteach sa mheánbhogearra."
 
 #: ../gramps/gen/fs/session.py:1983
 msgid "Middleware sign-in could not start."
-msgstr ""
+msgstr "Níorbh fhéidir tús a chur leis an logáil isteach sa mheánbhogearra."
 
 #: ../gramps/gen/fs/sync_directions.py:494
 #, python-brace-format
@@ -7638,27 +7619,19 @@ msgstr ""
 "den chéad uair agus ní sháróidh sé do roghanna saincheaptha."
 
 #: ../gramps/gen/fs/tree.py:106
-#, fuzzy
-#| msgid "Not connected to FamilySearch."
 msgid "Not connected to FamilySearch. Sign in and try again."
-msgstr "Gan nasc le FamilySearch."
+msgstr "Gan nasc le FamilySearch. Logáil isteach agus bain triail as arís."
 
 #: ../gramps/gen/fs/tree.py:118
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid ""
 "FamilySearch person download failed. Check your connection and sign in again."
 msgstr ""
-"Níor allmhairíodh aon duine FamilySearch. Seiceáil aitheantas an duine "
-"roghnaithe agus déan iarracht arís."
+"Theip ar íoslódáil an duine ó FamilySearch. Seiceáil do nasc agus logáil "
+"isteach arís."
 
 #: ../gramps/gen/fs/tree.py:123
-#, fuzzy
-#| msgid "No FamilySearch Person ID is set for this person."
 msgid "FamilySearch returned no response for this person."
-msgstr "Níl aon ID Pearsanta FamilySearch socraithe don duine seo."
+msgstr "Níor tháinig aon fhreagra ó FamilySearch don duine seo."
 
 #: ../gramps/gen/fs/tree.py:136
 #, python-format
@@ -7666,18 +7639,20 @@ msgid ""
 "FamilySearch person download failed (HTTP %s). Sign in again or check the "
 "linked person ID."
 msgstr ""
+"Theip ar íoslódáil an duine ó FamilySearch (HTTP %s). Logáil isteach arís nó "
+"seiceáil ID an duine atá nasctha."
 
 #: ../gramps/gen/fs/tree.py:154
 msgid ""
 "FamilySearch did not return the linked person. Check the person ID and "
 "selected server."
 msgstr ""
+"Níor thug FamilySearch an duine nasctha ar ais. Seiceáil aitheantas an duine "
+"agus an freastalaí atá roghnaithe."
 
 #: ../gramps/gen/fs/tree.py:164
-#, fuzzy
-#| msgid "FamilySearch update failed (notes)."
 msgid "FamilySearch person data could not be read."
-msgstr "Theip ar nuashonrú FamilySearch (nótaí)."
+msgstr "Níorbh fhéidir sonraí duine ó FamilySearch a léamh."
 
 #: ../gramps/gen/fs/utils/linking.py:48
 msgid "FamilySearch tags"
@@ -12206,17 +12181,17 @@ msgstr ""
 "export SSL_CERT_FILE=/etc/pki/tls/certs/ca-bundle.crt    (RHEL/Fedora)"
 
 #: ../gramps/gen/utils/pypi.py:470
-#, fuzzy, python-format
-#| msgid "Cannot reach PyPI for package '%s': %s"
+#, python-format
 msgid "Cannot reach PyPI for package '%(package)s': %(exc)s"
-msgstr "Ní féidir teagmháil a dhéanamh le PyPI don phacáiste '%s': %s"
+msgstr "Ní féidir teacht ar PyPI don phacáiste '%(package)s': %(exc)s"
 
 #: ../gramps/gen/utils/pypi.py:563
-#, fuzzy, python-format
-#| msgid "No compatible wheel found for '%s==%s' on this platform."
+#, python-format
 msgid ""
 "No compatible wheel found for '%(package)s==%(version)s' on this platform."
-msgstr "Níor aimsíodh aon 'wheel' comhoiriúnach do '%s==%s' ar an ardán seo."
+msgstr ""
+"Níor aimsíodh aon 'wheel' comhoiriúnach do '%(package)s==%(version)s' ar an "
+"ardán seo."
 
 #: ../gramps/gen/utils/pypi.py:594
 #, python-format
@@ -12224,24 +12199,25 @@ msgid "No compatible wheel found for '%s' on this platform."
 msgstr "Níor aimsíodh aon 'wheel' comhoiriúnach do '%s' ar an ardán seo."
 
 #: ../gramps/gen/utils/pypi.py:617
-#, fuzzy, python-format
-#| msgid "SHA-256 mismatch for '%s': expected %s, got %s"
+#, python-format
 msgid ""
 "SHA-256 mismatch for '%(filename)s': expected %(expected)s, got %(actual)s"
-msgstr "Neamhréir SHA-256 do '%s': bhíothas ag súil le %s, fuarthas %s"
+msgstr ""
+"Mí-mheaitseáil SHA-256 i gcás '%(filename)s': bhíothas ag súil le %(expected)"
+"s, ach fuarthas %(actual)s"
 
 #: ../gramps/gen/utils/pypi.py:1220
-#, fuzzy, python-format
-#| msgid "No version of '%s' satisfies all constraints: %s"
+#, python-format
 msgid ""
 "No version of '%(pkg_canonical)s' satisfies all constraints: %(combined)s"
-msgstr "Ní shásaíonn aon leagan de '%s' na srianta go léir: %s"
+msgstr ""
+"Ní shásaíonn aon leagan de '%(pkg_canonical)s' na srianta go léir: %"
+"(combined)s"
 
 #: ../gramps/gen/utils/pypi.py:1292
-#, fuzzy, python-format
-#| msgid "Failed to download '%s': %s"
+#, python-format
 msgid "Failed to download '%(filename)s': %(exc)s"
-msgstr "Theip ar íoslódáil '%s': %s"
+msgstr "Theip ar íoslódáil '%(filename)s': %(exc)s"
 
 #: ../gramps/gen/utils/requirements.py:172
 msgid "Python modules"
@@ -13154,7 +13130,7 @@ msgstr "Teorainn le haghaidh Beo"
 
 #: ../gramps/gui/configure.py:960
 msgid "Border for Dead"
-msgstr "Anaithnid"
+msgstr "Teorainn na Marbh"
 
 #: ../gramps/gui/configure.py:985
 msgid "Default background"
@@ -13479,10 +13455,8 @@ msgid "Calculation limits"
 msgstr "Teorainneacha ríofa"
 
 #: ../gramps/gui/configure.py:1955
-#, fuzzy
-#| msgid "Date 'about' year range: (date ± #)"
 msgid "Date 'about' year range: (date Â± #)"
-msgstr "Dáta 'thart' raon bliana: (dáta ± #)"
+msgstr "Raon bliana 'thart ar' dáta: (dáta ± #)"
 
 #: ../gramps/gui/configure.py:1963
 msgid "Date 'after' year range:  (date + #)"
@@ -15214,7 +15188,7 @@ msgstr "Peirsis"
 
 #: ../gramps/gui/editors/displaytabs/personeventembedlist.py:53
 msgid "<Unknown>"
-msgstr "Anaithnid"
+msgstr "<Anaithnid>"
 
 #: ../gramps/gui/editors/displaytabs/personeventembedlist.py:56
 msgid "Add a new personal event"
@@ -16275,7 +16249,7 @@ msgstr "_Eile"
 
 #: ../gramps/gui/editors/editperson.py:1237
 msgid "_Unknown"
-msgstr "Anaithnid"
+msgstr "_Anaithnid"
 
 #: ../gramps/gui/editors/editpersonref.py:67
 msgctxt "manual"
@@ -17246,6 +17220,8 @@ msgstr ""
 #: ../gramps/gui/fs/actions.py:715
 msgid "Select the shared FamilySearch tree before importing a starting person."
 msgstr ""
+"Roghnaigh an crann comhroinnte FamilySearch sula n-allmhairíonn tú duine "
+"tosaigh."
 
 #: ../gramps/gui/fs/actions.py:740
 msgid "Your tree is empty! Would you like to bulk import from FamilySearch?"
@@ -17263,6 +17239,7 @@ msgstr "Ní anois"
 #: ../gramps/gui/fs/actions.py:755 ../gramps/gui/fs/actions.py:766
 msgid "The tree or FamilySearch context changed. Restart the import."
 msgstr ""
+"Athraíodh an crann nó comhthéacs FamilySearch. Atosaigh an t-iompórtáil."
 
 #: ../gramps/gui/fs/actions.py:773 ../gramps/gui/fs/actions.py:834
 msgid "Bulk import complete."
@@ -17553,12 +17530,10 @@ msgid "FamilySearch Import"
 msgstr "Iompórtáil FamilySearch"
 
 #: ../gramps/gui/fs/fs_import/importer.py:106
-#, fuzzy
-#| msgid "Children imported but could not be located in the local database."
 msgid "FamilySearch import could not be completed. See the log for details."
 msgstr ""
-"Iompórtáladh páistí ach níorbh fhéidir iad a aimsiú sa bhunachar sonraí "
-"áitiúil."
+"Níorbh fhéidir an t-iompórtáil ó FamilySearch a chur i gcrích. Féach an loga "
+"le haghaidh sonraí."
 
 #: ../gramps/gui/fs/fs_import/importer.py:146
 msgid "Downloading persons… (3/11)"
@@ -17640,8 +17615,6 @@ msgid "Importing…"
 msgstr "Ag iompórtáil…"
 
 #: ../gramps/gui/fs/fs_import/importer.py:374
-#, fuzzy
-#| msgid "FamilySearch Import"
 msgid "FamilySearch import"
 msgstr "Iompórtáil FamilySearch"
 
@@ -17728,10 +17701,8 @@ msgstr "  …stádas comparáide: %(done)d/%(total)d"
 
 #: ../gramps/gui/fs/fs_import/importer.py:544
 #: ../gramps/gui/fs/fs_import/importer.py:567
-#, fuzzy
-#| msgid "FamilySearch Import Tool"
 msgid "FamilySearch import incomplete"
-msgstr "Uirlis Iompórtála FamilySearch"
+msgstr "Iompórtáil FamilySearch neamhiomlán"
 
 #: ../gramps/gui/fs/fs_import/importer.py:546
 #, python-format
@@ -17739,32 +17710,46 @@ msgid "%(count)d person could not be downloaded during import or comparison."
 msgid_plural ""
 "%(count)d people could not be downloaded during import or comparison."
 msgstr[0] ""
+"Níorbh fhéidir %(count)d duine a íoslódáil le linn allmhairithe nó "
+"comparáide."
 msgstr[1] ""
+"Níorbh fhéidir %(count)d duine a íoslódáil le linn allmhairithe nó "
+"comparáide."
 msgstr[2] ""
+"Níorbh fhéidir %(count)d duine a íoslódáil le linn allmhairithe nó "
+"comparáide."
 msgstr[3] ""
+"Níorbh fhéidir %(count)d duine a íoslódáil le linn allmhairithe nó "
+"comparáide."
 msgstr[4] ""
+"Níorbh fhéidir %(count)d duine a íoslódáil le linn allmhairithe nó "
+"comparáide."
 
 #: ../gramps/gui/fs/fs_import/importer.py:553
 msgid ""
 "Available data was imported. Some people or comparison details may be "
 "missing. Try the import again."
 msgstr ""
+"Iompórtáladh na sonraí a bhí ar fáil. D’fhéadfadh sé go bhfuil daoine "
+"áirithe nó sonraí comparáide ar iarraidh. Bain triail as an iompórtáil arís."
 
 #: ../gramps/gui/fs/fs_import/importer.py:569
 #, python-format
 msgid "%(count)d requested download failed."
 msgid_plural "%(count)d requested downloads failed."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
-msgstr[4] ""
+msgstr[0] "Theip ar %(count)d íoslódáil a iarradh."
+msgstr[1] "Theip ar %(count)d íoslódáil a iarradh."
+msgstr[2] "Theip ar %(count)d íoslódáil a iarradh."
+msgstr[3] "Theip ar %(count)d íoslódáil a iarradh."
+msgstr[4] "Theip ar %(count)d íoslódáil a iarradh."
 
 #: ../gramps/gui/fs/fs_import/importer.py:576
 msgid ""
 "Available data was imported, but some notes, sources or memories may be "
 "missing. Try the import again."
 msgstr ""
+"Iompórtáladh na sonraí a bhí ar fáil, ach d’fhéadfadh sé go bhfuil nótaí, "
+"foinsí nó cuimhní áirithe ar iarraidh. Bain triail as an iompórtáil arís."
 
 #: ../gramps/gui/fs/fs_import/importer.py:584
 #, python-format
@@ -17826,75 +17811,60 @@ msgstr "Uirlis Iompórtála FamilySearch"
 
 #: ../gramps/gui/fs/integration_panel.py:92
 msgid "Enter a valid middleware address."
-msgstr ""
+msgstr "Cuir isteach seoladh meánbhogearraí bailí."
 
 #: ../gramps/gui/fs/integration_panel.py:96
 #, python-format
 msgid "Middleware responded (HTTP %d)."
-msgstr ""
+msgstr "D’fhreagair an meánbhogearra (HTTP %d)."
 
 #: ../gramps/gui/fs/integration_panel.py:98
-#, fuzzy
-#| msgid "FamilySearch create failed for a person. Check name and connection."
 msgid "Could not reach the middleware. Check the address and connection."
 msgstr ""
-"Theip ar chruthú FamilySearch do dhuine. Seiceáil an t-ainm agus an nasc."
+"Níorbh fhéidir teagmháil a dhéanamh leis an meánbhogearra. Seiceáil an "
+"seoladh agus an nasc."
 
 #: ../gramps/gui/fs/integration_panel.py:133
-#, fuzzy
-#| msgid "Enable FamilySearch integration"
 msgid "_Enable FamilySearch integration"
-msgstr "Cumasaigh comhtháthú FamilySearch"
+msgstr "_Cumasaigh comhtháthú le FamilySearch"
 
 #: ../gramps/gui/fs/integration_panel.py:181
 #: ../gramps/gui/fs/integration_panel.py:275
 msgid "Show Access Key"
-msgstr ""
+msgstr "Taispeáin an Eochair Rochtana"
 
 #: ../gramps/gui/fs/integration_panel.py:193
 msgid "Beta (testing)"
-msgstr ""
+msgstr "Béta (tástáil)"
 
 #: ../gramps/gui/fs/integration_panel.py:193
-#, fuzzy
-#| msgid "Introduction"
 msgid "Production"
-msgstr "Réamhrá"
+msgstr "Táirgeadh"
 
 #: ../gramps/gui/fs/integration_panel.py:197
-#, fuzzy
-#| msgid "Server"
 msgid "_Server:"
-msgstr "Freastalaí"
+msgstr "_Freastalaí:"
 
 #: ../gramps/gui/fs/integration_panel.py:201
 #: ../gramps/gui/fs/integration_panel.py:203
-#, fuzzy
-#| msgid "Gramps View Categories"
 msgid "Gramps Middleware Access"
-msgstr "Gramps Féach Catagóirí"
+msgstr "Rochtain ar Mheánbhogearraí Gramps"
 
 #: ../gramps/gui/fs/integration_panel.py:211
-#, fuzzy
-#| msgid "Internet Address:"
 msgid "_Middleware Address:"
-msgstr "Seoladh Idirlín:"
+msgstr "_Seoladh an Mheánbhogearra:"
 
 #: ../gramps/gui/fs/integration_panel.py:213
-#, fuzzy
-#| msgid "Integrations"
 msgid "Integration Access _Key:"
-msgstr "Comhtháthúcháin"
+msgstr "_Eochair Rochtana Comhtháthaithe:"
 
 #: ../gramps/gui/fs/integration_panel.py:216
 msgid "Request integration access from the context menu."
-msgstr ""
+msgstr "Iarr rochtain ar chomhtháthú ón roghchlár comhthéacs."
 
 #: ../gramps/gui/fs/integration_panel.py:219
-#, fuzzy
-#| msgid "Paper Settings"
 msgid "_Developer Settings"
-msgstr "Socruithe Páipéar"
+msgstr "_Socruithe Forbróra"
 
 #: ../gramps/gui/fs/integration_panel.py:223
 msgid "Foundation middleware"
@@ -17906,82 +17876,64 @@ msgstr "FamilySearch Díreach"
 
 #: ../gramps/gui/fs/integration_panel.py:231
 msgid "App key"
-msgstr ""
+msgstr "Eochair aipe"
 
 #: ../gramps/gui/fs/integration_panel.py:232
-#, fuzzy
-#| msgid "Search URL"
 msgid "Redirect URL"
-msgstr "URL Cuardaigh"
+msgstr "URL Atreoraithe"
 
 #: ../gramps/gui/fs/integration_panel.py:240
 #: ../gramps/gui/fs/integration_panel.py:242
-#, fuzzy
-#| msgid "FamilySearch person"
 msgid "FamilySearch Account"
-msgstr "Duine FamilySearch"
+msgstr "Cuntas FamilySearch"
 
 #: ../gramps/gui/fs/integration_panel.py:251
-#, fuzzy
-#| msgid "Sync to FamilySearch"
 msgid "Sign _In to FamilySearch"
-msgstr "Sioncrónaigh le FamilySearch"
+msgstr "Sínigh _Isteach i FamilySearch"
 
 #: ../gramps/gui/fs/integration_panel.py:254
-#, fuzzy
-#| msgid "Sign in"
 msgid "Sign _Out"
-msgstr "Sínigh isteach"
+msgstr "Sínigh _Amach"
 
 #: ../gramps/gui/fs/integration_panel.py:275
 msgid "Hide Access Key"
-msgstr ""
+msgstr "Folaigh an Eochair Rochtana"
 
 #: ../gramps/gui/fs/integration_panel.py:319
-#, fuzzy
-#| msgid "Integrations"
 msgid "_Request Integration Access"
-msgstr "Comhtháthúcháin"
+msgstr "_Iarr Rochtain ar Chomhtháthú"
 
 #: ../gramps/gui/fs/integration_panel.py:339
-#, fuzzy
-#| msgid "Sign in"
 msgid "Signing in…"
-msgstr "Sínigh isteach"
+msgstr "Ag síniú isteach…"
 
 #: ../gramps/gui/fs/integration_panel.py:386
-#, fuzzy
-#| msgid "Web Connection"
 msgid "_Test Connection"
-msgstr "Ceangal Gréasáin"
+msgstr "_Tástáil an Nasc"
 
 #: ../gramps/gui/fs/integration_panel.py:401
 msgid "Testing the middleware connection…"
-msgstr ""
+msgstr "Ag tástáil an naisc idirbhogearraí…"
 
 #: ../gramps/gui/fs/integration_panel.py:430
 msgid "Beta requires a separate FamilySearch beta account."
-msgstr ""
+msgstr "Teastaíonn cuntas béite FamilySearch ar leith don leagan béite."
 
 #: ../gramps/gui/fs/integration_panel.py:432
 msgid "Production requires your regular FamilySearch account."
-msgstr ""
+msgstr "Teastaíonn do ghnáthchuntas FamilySearch don táirgeadh."
 
 #: ../gramps/gui/fs/integration_panel.py:457
-#, fuzzy
-#| msgid "Heatmap for %s within the selected filter"
 msgid "Sign out before using the selected server."
-msgstr "Léarscáil teasa do %s laistigh den scagaire roghnaithe"
+msgstr "Logáil amach sula n-úsáideann tú an freastalaí roghnaithe."
 
 #: ../gramps/gui/fs/integration_panel.py:460
-#, fuzzy
-#| msgid "Logged in to FamilySearch."
 msgid "Signed in to FamilySearch."
-msgstr "Logáilte isteach i FamilySearch."
+msgstr "Sínithe isteach i FamilySearch."
 
 #: ../gramps/gui/fs/integration_panel.py:462
 msgid "Signed in. The last FamilySearch connection check failed."
-msgstr ""
+msgstr "Logáilte isteach. Theip ar an seiceáil nasc deireanach le FamilySearch."
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:518
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:877
@@ -18316,7 +18268,7 @@ msgstr "URL FS"
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2086
 #: ../gramps/gui/fs/person/mixins/sources_dialog.py:313
 msgid "Contributor"
-msgstr "Rannpháirtí"
+msgstr "Cuiditheoir"
 
 #: ../gramps/gui/fs/person/mixins/compare_gtk.py:2087
 msgid "Modified"
@@ -18524,60 +18476,47 @@ msgid "{n} source(s) imported."
 msgstr "{n} foinse(í) allmhairithe."
 
 #: ../gramps/gui/fs/search_dialog.py:67
-#, fuzzy
 msgid "Unknown event"
-msgstr "Anaithnid"
+msgstr "Imeacht anaithnid"
 
 #: ../gramps/gui/fs/search_dialog.py:75
-#, fuzzy, python-format
-#| msgid "Merged Gramps ID"
+#, python-format
 msgid "Merged from: %s"
-msgstr "Comhcheangailte ID Gramps"
+msgstr "Cumaiscthe ó: %s"
 
 #: ../gramps/gui/fs/search_dialog.py:123
 msgid "Choose a local person or a person-selection action."
-msgstr ""
+msgstr "Roghnaigh duine áitiúil nó gníomh chun duine a roghnú."
 
 #: ../gramps/gui/fs/search_dialog.py:150 ../gramps/gui/fs/tools_window.py:358
 #: ../gramps/gui/fs/tools_window.py:874
-#, fuzzy
-#| msgid "(missing on FamilySearch)"
 msgid "Find on FamilySearch"
-msgstr "(ar iarraidh ar FamilySearch)"
+msgstr "Aimsigh ar FamilySearch"
 
 #: ../gramps/gui/fs/search_dialog.py:163
-#, fuzzy, python-format
-#| msgid "Active person: %s"
+#, python-format
 msgid "Local person: %s"
-msgstr "Duine gníomhach: %s"
+msgstr "Duine áitiúil: %s"
 
 #: ../gramps/gui/fs/search_dialog.py:165
-#, fuzzy
-#| msgid "Choose FamilySearch updates"
 msgid "Choose a FamilySearch person."
-msgstr "Roghnaigh nuashonruithe FamilySearch"
+msgstr "Roghnaigh duine ó FamilySearch."
 
 #: ../gramps/gui/fs/search_dialog.py:182
-#, fuzzy
-#| msgid "Add a person"
 msgid "Find a person"
-msgstr "Cuir duine leis"
+msgstr "Aimsigh duine"
 
 #: ../gramps/gui/fs/search_dialog.py:189
-#, fuzzy
-#| msgid "Paragraph options"
 msgid "More search options"
-msgstr "Roghanna mír"
+msgstr "Tuilleadh roghanna cuardaigh"
 
 #: ../gramps/gui/fs/search_dialog.py:195
 msgid "Look up a known ID or link"
-msgstr ""
+msgstr "Cuardaigh aitheantóir nó nasc atá ar eolas"
 
 #: ../gramps/gui/fs/search_dialog.py:202
-#, fuzzy
-#| msgid "Given name:"
 msgid "_Given name:"
-msgstr "Ainm tugtha:"
+msgstr "_Ainm tugtha:"
 
 #: ../gramps/gui/fs/search_dialog.py:203
 #: ../gramps/gui/glade/editperson.glade:446
@@ -18585,258 +18524,222 @@ msgid "_Surname:"
 msgstr "_Sloinne:"
 
 #: ../gramps/gui/fs/search_dialog.py:204
-#, fuzzy
-#| msgid "Birth year"
 msgid "Birth year _from:"
-msgstr "Bliain Breithe"
+msgstr "Bliain breithe _ó:"
 
 #: ../gramps/gui/fs/search_dialog.py:205
-#, fuzzy
-#| msgid "Birth year"
 msgid "Birth year _to:"
-msgstr "Bliain Breithe"
+msgstr "Bliain breithe _go dtí:"
 
 #: ../gramps/gui/fs/search_dialog.py:206
-#, fuzzy
-#| msgid "Birth place"
 msgid "Birth _place:"
-msgstr "Áit bhreithe"
+msgstr "Áit _bhreithe:"
 
 #: ../gramps/gui/fs/search_dialog.py:207
-#, fuzzy
-#| msgid "Death place"
 msgid "Death p_lace:"
-msgstr "Áit bháis"
+msgstr "Áit b_háis:"
 
 #: ../gramps/gui/fs/search_dialog.py:208
-#, fuzzy
-#| msgid "Death year"
 msgid "_Death year from:"
-msgstr "Bliain bháis"
+msgstr "_Bliain an bháis ó:"
 
 #: ../gramps/gui/fs/search_dialog.py:209
-#, fuzzy
-#| msgid "Death year"
 msgid "Death year t_o:"
-msgstr "Bliain bháis"
+msgstr "Bliain bháis g_o dtí:"
 
 #: ../gramps/gui/fs/search_dialog.py:210
-#, fuzzy
-#| msgid "Private given name"
 msgid "Father gi_ven name:"
-msgstr "Ainm príobháideach"
+msgstr "Ainm t_ugtha an athar:"
 
 #: ../gramps/gui/fs/search_dialog.py:211
-#, fuzzy
-#| msgid "Father's surname"
 msgid "Father s_urname:"
-msgstr "Sloinne an Athair"
+msgstr "Sloinne a_n athar:"
 
 #: ../gramps/gui/fs/search_dialog.py:212
-#, fuzzy
-#| msgid "Private given name"
 msgid "_Mother given name:"
-msgstr "Ainm príobháideach"
+msgstr "_Ainm tugtha na máthar:"
 
 #: ../gramps/gui/fs/search_dialog.py:213
-#, fuzzy
-#| msgid "Father's surname"
 msgid "Mother su_rname:"
-msgstr "Sloinne an Athair"
+msgstr "Sloinne _na máthar:"
 
 #: ../gramps/gui/fs/search_dialog.py:214
-#, fuzzy
-#| msgid "given name"
 msgid "Spouse given _name:"
-msgstr "ainm tugtha"
+msgstr "Ainm _an chéile:"
 
 #: ../gramps/gui/fs/search_dialog.py:215
-#, fuzzy
-#| msgid "Compound surname"
 msgid "Spouse surn_ame:"
-msgstr "Sloinne cumaisc"
+msgstr "Sloinne _an chéile:"
 
 #: ../gramps/gui/fs/search_dialog.py:216
-#, fuzzy
-#| msgid "Advanced"
 msgid "Advanced _query:"
-msgstr "Ardleibhéal"
+msgstr "Ceist chun _cinn:"
 
 #: ../gramps/gui/fs/search_dialog.py:217
-#, fuzzy
-#| msgid "Person ID:"
 msgid "Person _ID or link:"
-msgstr "Aitheantas Duine:"
+msgstr "_ID nó nasc an duine:"
 
 #: ../gramps/gui/fs/search_dialog.py:232
-#, fuzzy
-#| msgid "FamilySearch person"
 msgid "Person ID or FamilySearch person link"
-msgstr "Duine FamilySearch"
+msgstr "Aitheantas duine nó nasc duine ar FamilySearch"
 
 #: ../gramps/gui/fs/search_dialog.py:256
 #, python-format
 msgid "More search options (%d filled in)"
-msgstr ""
+msgstr "Tuilleadh roghanna cuardaigh (%d líonta isteach)"
 
 #: ../gramps/gui/fs/search_dialog.py:262
-#, fuzzy
-#| msgid "Search"
 msgid "_Search"
-msgstr "Cuardaigh"
+msgstr "_Cuardaigh"
 
 #: ../gramps/gui/fs/search_dialog.py:263
 msgid "Look _up ID"
-msgstr ""
+msgstr "Cuardaigh ID"
 
 #: ../gramps/gui/fs/search_dialog.py:268
-#, fuzzy
-#| msgid "Remove father from family"
 msgid "Review the person and family"
-msgstr "Bain an t-athair ón teaghlach"
+msgstr "Déan athbhreithniú ar an duine agus ar an teaghlach"
 
 #: ../gramps/gui/fs/search_dialog.py:278
-#, fuzzy
-#| msgid "span"
 msgid "Lifespan"
-msgstr "réimse"
+msgstr "Saolré"
 
 #: ../gramps/gui/fs/search_dialog.py:297
-#, fuzzy
-#| msgid "Select an existing event"
 msgid "Select a result to review."
-msgstr "Roghnaigh imeacht atá ann cheana féin"
+msgstr "Roghnaigh toradh le hathbhreithniú a dhéanamh air."
 
 #: ../gramps/gui/fs/search_dialog.py:299
-#, fuzzy
-#| msgid "(not attached to this person on FamilySearch)"
 msgid "Save this person before linking a FamilySearch ID."
-msgstr "(níl sé ceangailte leis an duine seo ar FamilySearch)"
+msgstr "Sábháil an duine seo sula nascann tú Aitheantas FamilySearch."
 
 #: ../gramps/gui/fs/search_dialog.py:309
-#, fuzzy
-#| msgid "_Next"
 msgid "_Next page"
-msgstr "An Chéad Ceann Eile >"
+msgstr "_An chéad leathanach eile"
 
 #: ../gramps/gui/fs/search_dialog.py:311
-#, fuzzy
-#| msgid "Bookmark this person"
 msgid "_Link this person"
-msgstr "_Leabharmharcanna"
+msgstr "_Ceangail an duine seo"
 
 #: ../gramps/gui/fs/search_dialog.py:311
-#, fuzzy
-#| msgid "the person"
 msgid "_Use this person"
-msgstr "an duine"
+msgstr "_Úsáid an duine seo"
 
 #: ../gramps/gui/fs/search_dialog.py:441
 msgid "The person, tree or session changed. Reopen this search."
 msgstr ""
+"Athraíodh an duine, an crann nó an seisiún. Oscail an cuardach seo arís."
 
 #: ../gramps/gui/fs/search_dialog.py:447
-#, fuzzy
-#| msgid "Searching FamilySearch..."
 msgid "Contacting FamilySearch…"
-msgstr "Ag cuardach FamilySearch..."
+msgstr "Ag déanamh teagmhála le FamilySearch…"
 
 #: ../gramps/gui/fs/search_dialog.py:457
 msgid "Inputs or context changed; the old response was discarded."
 msgstr ""
+"Athraíodh ionchuir nó comhthéacs; caitheadh an freagra a bhí ann roimhe seo "
+"i leataobh."
 
 #: ../gramps/gui/fs/search_dialog.py:476
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid "The request failed. Check the connection and try again."
-msgstr ""
-"Níor allmhairíodh aon duine FamilySearch. Seiceáil aitheantas an duine "
-"roghnaithe agus déan iarracht arís."
+msgstr "Theip ar an iarratas. Seiceáil an nasc agus bain triail as arís."
 
 #: ../gramps/gui/fs/search_dialog.py:524
 msgid "Select a result to compare its current person and family."
 msgstr ""
+"Roghnaigh toradh chun an duine agus an teaghlach atá aige faoi láthair a "
+"chur i gcomparáid."
 
 #: ../gramps/gui/fs/search_dialog.py:527
 msgid "No results for this query. This does not prove that no entry exists."
 msgstr ""
+"Níl aon torthaí ann don cheist seo. Ní chruthaíonn sé seo nach bhfuil aon "
+"iontráil ann."
 
 #: ../gramps/gui/fs/search_dialog.py:562
-#, fuzzy
-#| msgid "Hide LDS tab in person and family editors"
 msgid "Review this person and family before choosing them."
-msgstr "Folaigh cluaisín LDS in eagarthóirí pearsanta agus teaghlaigh"
+msgstr ""
+"Déan measúnú ar an duine seo agus ar an teaghlach sula roghnaíonn tú iad."
 
 #: ../gramps/gui/fs/search_dialog.py:565
 msgid "Compare this person and family with your evidence before linking."
 msgstr ""
+"Déan comparáid idir an duine seo agus an teaghlach seo agus do chuid "
+"fianaise, sula ndéanann tú nasc."
 
 #: ../gramps/gui/fs/search_dialog.py:568
 msgid ""
 "Draft search only. Save the person normally, then reopen this search to "
 "review and link the ID."
 msgstr ""
+"Cuardach dréachta amháin. Sábháil an duine ar an ngnáthbhealach, ansin "
+"oscail an cuardach seo arís chun athbhreithniú a dhéanamh agus an ID a "
+"nascadh."
 
 #: ../gramps/gui/fs/search_dialog.py:585 ../gramps/gui/fs/search_dialog.py:631
 msgid "Save the person and reopen this search before linking an ID."
 msgstr ""
+"Sábháil an duine agus athoscail an cuardach seo sula nascann tú aitheantas."
 
 #: ../gramps/gui/fs/search_dialog.py:589
-#, fuzzy
-#| msgid "Tree View: first column \"%s\" cannot be changed"
 msgid "This tree is read-only; the ID cannot be changed."
-msgstr "Amharc na gCrann: ní féidir an chéad cholún “%s” a athrú"
+msgstr "Tá an crann seo inléite amháin; ní féidir an t-aitheantas a athrú."
 
 #: ../gramps/gui/fs/search_dialog.py:608
 msgid ""
 "The person or family changed. Review the new comparison before choosing."
 msgstr ""
+"Tháinig athrú ar an duine nó ar an teaghlach. Déan athbhreithniú ar an "
+"gcomparáid nua sula ndéanann tú rogha."
 
 #: ../gramps/gui/fs/search_dialog.py:620
-#, fuzzy
-#| msgid "The translation to be used for the report."
 msgid "The selection could not be used. Recheck the current tree."
-msgstr "An t-aistriúchán atá le húsáid don tuarascáil."
+msgstr ""
+"Níorbh fhéidir an roghnú a úsáid. Déan athsheiceáil ar an gcrann reatha."
 
 #: ../gramps/gui/fs/search_dialog.py:640
 msgid "The canonical person changed. Review it before linking."
 msgstr ""
+"Tá an duine canónta athraithe. Déan athbhreithniú air sula gcuirfidh tú nasc "
+"leis."
 
 #: ../gramps/gui/fs/search_dialog.py:649
 msgid ""
 "This person's details changed. Review the updated comparison before linking."
 msgstr ""
+"Athraíodh sonraí an duine seo. Déan athbhreithniú ar an gcomparáid "
+"nuashonraithe sula ndéantar an nascadh."
 
 #: ../gramps/gui/fs/search_dialog.py:656
 msgid "The person or tree changed. Reopen this search."
-msgstr ""
+msgstr "Athraigh an duine nó an crann. Athoscail an cuardach seo."
 
 #: ../gramps/gui/fs/search_dialog.py:662 ../gramps/gui/fs/search_dialog.py:690
 msgid "The editor's FamilySearch link changed. Review it again."
 msgstr ""
+"Tá athrú tagtha ar nasc FamilySearch an eagarthóra. Déan athbhreithniú air "
+"arís."
 
 #: ../gramps/gui/fs/search_dialog.py:667
 msgid "The saved FamilySearch link changed. Review it again."
 msgstr ""
+"Tá an nasc FamilySearch a sábháladh athraithe. Déan athbhreithniú air arís."
 
 #: ../gramps/gui/fs/search_dialog.py:674
 #, python-format
 msgid "Link this local person to %s?"
-msgstr ""
+msgstr "Ceangail an duine áitiúil seo le %s?"
 
 #: ../gramps/gui/fs/search_dialog.py:678
 msgid ""
 "Only the local FamilySearch ID changes. Existing facts and relationships are "
 "preserved."
 msgstr ""
+"Ní athraíonn ach an ID áitiúil FamilySearch. Coinnítear na fíricí agus na "
+"caidrimh atá ann cheana."
 
 #: ../gramps/gui/fs/search_dialog.py:709
-#, fuzzy
-#| msgid "FamilySearch ID ready."
 msgid "FamilySearch ID saved locally."
-msgstr "Tá ID FamilySearch réidh."
+msgstr "Aitheantas FamilySearch sábháilte go háitiúil."
 
 #: ../gramps/gui/fs/sync_directions.py:212
 msgid "Overwrite with Gramps"
@@ -19259,14 +19162,12 @@ msgid "Edit FamilySearch ID"
 msgstr "Cuir ID FamilySearch in Eagar"
 
 #: ../gramps/gui/fs/tools_window.py:872
-#, fuzzy
-#| msgid "Searching FamilySearch..."
 msgid "Check / Change FamilySearch link"
-msgstr "Ag cuardach FamilySearch..."
+msgstr "Seiceáil / Athraigh nasc FamilySearch"
 
 #: ../gramps/gui/fs/tools_window.py:1032
 msgid "Open an Edit Person window before searching."
-msgstr ""
+msgstr "Oscail fuinneog Cuir Duine in Eagar sula ndéanann tú cuardach."
 
 #: ../gramps/gui/fs/utils/index.py:47
 #, python-format
@@ -29534,7 +29435,7 @@ msgstr "id áit ghairmiúcháin"
 
 #: ../gramps/plugins/importer/importcsv.py:323
 msgid "Occupation place id"
-msgstr "_Leabharmharcanna"
+msgstr "Aitheantas áite slí bheatha"
 
 #: ../gramps/plugins/importer/importcsv.py:327
 msgid "occupationsource"
@@ -30749,7 +30650,7 @@ msgstr "Sonraí GEDCOM"
 
 #: ../gramps/plugins/lib/libgedcom.py:4046
 msgid "Unknown tag"
-msgstr "Anaithnid"
+msgstr "Clibe anaithnid"
 
 #: ../gramps/plugins/lib/libgedcom.py:4048
 #: ../gramps/plugins/lib/libgedcom.py:4062
@@ -34383,7 +34284,7 @@ msgstr "Easpórtáil Amharc..."
 #: ../gramps/plugins/view/repoview.py:187
 #: ../gramps/plugins/view/sourceview.py:159
 msgid "_Add Bookmark"
-msgstr "_Leabharmharcanna"
+msgstr "_Cuir Leabharmharc leis"
 
 #: ../gramps/plugins/lib/libpersonview.py:232
 #: ../gramps/plugins/lib/libpersonview.py:286
@@ -35131,6 +35032,10 @@ msgid ""
 "Use #Z, #X, #Y as placeholders for zoom, x and y.\n"
 "i.e:\n"
 msgstr ""
+"Chun soláthraí tíleanna saincheaptha a úsáid, greamaigh URL na dtíleanna "
+"thíos.\n"
+"Úsáid #Z, #X, agus #Y mar áitchoinneálaithe le haghaidh súmáil, x agus y.\n"
+"m.sh.:\n"
 
 #: ../gramps/plugins/lib/maps/geography.py:1487
 msgid "Personal map: "
@@ -37272,7 +37177,7 @@ msgstr "Líon uasta na nglúin sinsear"
 
 #: ../gramps/plugins/textreport/kinshipreport.py:384
 msgid "Show Gramps ID"
-msgstr "Anaithnid"
+msgstr "Taispeáin ID Gramps"
 
 #: ../gramps/plugins/textreport/kinshipreport.py:385
 msgid "Whether to show Gramps ID"
@@ -38862,24 +38767,17 @@ msgid "Convert paths from absolute to r_elative"
 msgstr "Tiontaigh cosáin ó absalóideach go r_elative"
 
 #: ../gramps/plugins/tool/mediamanager.py:638
-#, fuzzy
-#| msgid ""
-#| "This tool allows converting absolute media paths to a relative path. The "
-#| "relative path is relative viz-a-viz the base path as given in the "
-#| "Preferences, or if that is not set, user's directory. A relative path "
-#| "allows to tie the file location to a base path that can change to your "
-#| "needs."
 msgid ""
 "This tool allows converting absolute media paths to a relative path. The "
 "relative path is relative vis-à-vis the base path as given in the "
 "Preferences, or if that is not set, user's directory. A relative path allows "
 "to tie the file location to a base path that can change to your needs."
 msgstr ""
-"Cuireann an uirlis seo ar do chumas dearbhchosáin meán a thiontú go cosáin "
-"choibhneasta. Bíonn an cosán coibhneasta i gcoibhneas an bhunchosáin "
-"socraithe sna Sainroghanna, nó mura bhfuil sé sin socraithe, fillteán an "
-"úsáideora. Ligeann cosán coibhneasta duit suíomh na gcomhad a cheangal le "
-"bunchosán gur féidir a athrú de réir do chuid riachtanas."
+"Cuireann an uirlis seo ar do chumas cosáin iomlána meán a thiontú ina "
+"gcosáin choibhneasta. Baineann an cosán coibhneasta leis an gcosán bunúsach "
+"atá sonraithe sna Sainroghanna — nó, mura bhfuil sin socraithe, le heolaire "
+"an úsáideora. Trí chosán coibhneasta a úsáid, is féidir suíomh an chomhaid a "
+"nascadh le cosán bunúsach ar féidir é a athrú de réir do riachtanas."
 
 #: ../gramps/plugins/tool/mediamanager.py:675
 msgid "Add images not included in database"
@@ -39025,7 +38923,7 @@ msgstr "_Sráid:"
 
 #: ../gramps/plugins/tool/ownereditor.glade:141
 msgid "_City:"
-msgstr "Cathair:"
+msgstr "_Cathair:"
 
 #: ../gramps/plugins/tool/ownereditor.glade:169
 msgid "_Country:"
@@ -40432,7 +40330,7 @@ msgstr "Cearnóg"
 #: ../gramps/plugins/view/fanchartdescview.py:382
 #: ../gramps/plugins/view/fanchartview.py:457
 msgid "Show gramps id"
-msgstr "Anaithnid"
+msgstr "Taispeáin cárta aitheantais do gramps"
 
 #: ../gramps/plugins/view/fanchartview.py:227
 msgid "Print or save the Fan Chart View"
@@ -40564,7 +40462,7 @@ msgstr ""
 #: ../gramps/plugins/view/geoevents.py:426
 #: ../gramps/plugins/view/geoevents.py:458
 msgid "Bookmark this event"
-msgstr "_Leabharmharcanna"
+msgstr "Cuir an imeacht seo i do leabharmharcanna"
 
 #: ../gramps/plugins/view/geoevents.py:470
 msgid "Show all events"
@@ -40796,7 +40694,7 @@ msgstr "Gach sliocht do %s"
 
 #: ../gramps/plugins/view/geomoves.py:749
 msgid "Bookmark this person"
-msgstr "_Leabharmharcanna"
+msgstr "Cuir an duine seo i do leabharmharcanna"
 
 #: ../gramps/plugins/view/geomoves.py:779
 msgid "The maximum number of generations.\n"
@@ -40912,7 +40810,7 @@ msgstr ""
 #: ../gramps/plugins/view/geoplaces.py:521
 #: ../gramps/plugins/view/geoplaces.py:544
 msgid "Bookmark this place"
-msgstr "_Leabharmharcanna"
+msgstr "Cuir an áit seo i do leabharmharcanna"
 
 #: ../gramps/plugins/view/geoplaces.py:557
 msgid "Show all places"
@@ -41037,7 +40935,7 @@ msgstr "< Roimhe"
 
 #: ../gramps/plugins/view/pedigreeview.py:1770
 msgid "_Next"
-msgstr "An Chéad Ceann Eile >"
+msgstr "_Ar Aghaidh"
 
 #: ../gramps/plugins/view/pedigreeview.py:1799
 msgid "Mouse scroll direction"
@@ -41074,7 +40972,7 @@ msgstr "Taispeáin daoine anaithnid"
 
 #: ../gramps/plugins/view/pedigreeview.py:2249
 msgid "Show tags"
-msgstr "Anaithnid"
+msgstr "Taispeáin clibeanna"
 
 #: ../gramps/plugins/view/pedigreeview.py:2253
 msgid "Tree style"
@@ -41497,10 +41395,8 @@ msgid "Narrative"
 msgstr "Scéal"
 
 #: ../gramps/plugins/webreport/basepage.py:587
-#, fuzzy
-#| msgid "Citation:"
 msgid "citation:"
-msgstr "Lua:"
+msgstr "tagairt:"
 
 #: ../gramps/plugins/webreport/basepage.py:924
 #: ../gramps/plugins/webreport/basepage.py:994
@@ -41599,7 +41495,7 @@ msgstr "< Roimhe"
 #: ../gramps/plugins/webreport/basepage.py:2250
 #: ../gramps/plugins/webreport/media.py:455
 msgid "Next"
-msgstr "An Chéad Ceann Eile >"
+msgstr "Ar aghaidh"
 
 #: ../gramps/plugins/webreport/basepage.py:2798
 msgid "Other media: videos, pdfs..."
@@ -43283,18 +43179,14 @@ msgid "New and updated objects"
 msgstr "Réada nua agus nuashonraithe"
 
 #: ../gramps/plugins/webreport/updates.py:99
-#, fuzzy, python-format
-#| msgctxt "nb"
-#| msgid ""
-#| "This page contains the last updated objects in the database in the last "
-#| "%(days)d days and for a maximum of %(nb)d objects per object type."
+#, python-format
 msgid ""
 "This page contains the last updated objects in the database in the last "
 "%(days)d days and for a maximum of %(nb)d objects per object type."
 msgstr ""
-"Ar an leathanach seo tá na rudaí nuashonraithe deireanacha sa bhunachar "
-"sonraí le %(days)d lá anuas agus ar feadh uasmhéid de %(nb)d réada in "
-"aghaidh an chineáil réada."
+"Tá na réada sa bhunachar sonraí a nuashonraíodh go deireanach le %(days)d lá "
+"anuas ar an leathanach seo, agus uasmhéid %(nb)d réad in aghaidh gach cineál "
+"réada san áireamh."
 
 #. Translators: This is the email subject line in the Web Calendar
 #: ../gramps/plugins/webreport/webcal.py:1667
