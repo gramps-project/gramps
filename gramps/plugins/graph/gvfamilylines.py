@@ -413,16 +413,18 @@ class FamilyLinesOptions(MenuReportOptions):
         active = self.limit_parents.get_value()
         self.parent_limit_type.set_available(active)
         self.max_parents.set_available(active)
-        if not active:
-            self.max_parents.set_value(0)
+        ## to keep default at 50, not 0
+        ## if not active:
+        ##     self.max_parents.set_value(0)
 
     def limit_children_changed(self):
         """Handle the change of limiting children."""
         active = self.limit_children.get_value()
         self.child_limit_type.set_available(active)
         self.max_children.set_available(active)
-        if not active:
-            self.max_children.set_value(0)
+        ## to keep default at 50, not 0
+        ## if not active:
+        ##     self.max_children.set_value(0)
 
     def images_changed(self):
         """
