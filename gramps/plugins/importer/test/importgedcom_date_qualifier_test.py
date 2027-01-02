@@ -24,7 +24,6 @@
 # Standard Python modules
 #
 # -------------------------------------------------------------------------
-import io
 import os
 import tempfile
 import unittest
@@ -34,9 +33,9 @@ import unittest
 # Gramps modules
 #
 # -------------------------------------------------------------------------
-from gramps.cli.user import User as CliUser
 from gramps.gen.db.utils import import_as_dict
 from gramps.gen.lib import Date
+from gramps.gen.user import User
 
 GEDCOM = """\
 0 HEAD
@@ -70,10 +69,8 @@ class GedcomDateQualifierTest(unittest.TestCase):
         self.addCleanup(os.unlink, path)
         with os.fdopen(handle, "w", encoding="utf-8") as gedcom:
             gedcom.write(GEDCOM % text)
-        user = CliUser(error=io.StringIO(), callback=lambda *args: None)
-        user._fileout = io.StringIO()
-        db = import_as_dict(path, user)
-        self.assertIsNotNone(db)
+        db = import_as_dict(path, User())
+        assert db is not None
         (event,) = db.iter_events()
         return event.get_date_object()
 
