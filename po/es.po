@@ -31,13 +31,14 @@
 # Libre <6n0n1m0s@proton.me>, 2026.
 # fserrador <fserrador@users.noreply.hosted.weblate.org>, 2026.
 # Mario Ruiz <marioneta@users.noreply.hosted.weblate.org>, 2026.
+# Juan Saavedra <jcsaaver@users.noreply.hosted.weblate.org>, 2026.
 msgid ""
 msgstr ""
 "Project-Id-Version: Gramps 5.1.3\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-27 17:18+0000\n"
-"PO-Revision-Date: 2026-12-21 21:53+0000\n"
-"Last-Translator: Mario Ruiz <marioneta@users.noreply.hosted.weblate.org>\n"
+"PO-Revision-Date: 2026-12-29 22:52+0000\n"
+"Last-Translator: Juan Saavedra <jcsaaver@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Spanish <https://hosted.weblate.org/projects/gramps-project/"
 "gramps/es/>\n"
 "Language: es\n"
@@ -7330,23 +7331,24 @@ msgstr "Dirección de Internet"
 
 #: ../gramps/gen/fs/linking.py:65
 msgid "The FamilySearch link changed. Review it again."
-msgstr ""
+msgstr "El enlace de FamilySearch cambió. Revíselo de nuevo."
 
 #: ../gramps/gen/fs/linking.py:67 ../gramps/gen/fs/linking.py:107
 msgid "A public FamilySearch link must be a plain person ID."
-msgstr ""
+msgstr "Un enlace público de FamilySearch debe ser un ID de persona."
 
 #: ../gramps/gen/fs/linking.py:110 ../gramps/gen/fs/linking.py:137
 msgid "The local person no longer exists."
-msgstr ""
+msgstr "La persona local ya no existe."
 
 #: ../gramps/gen/fs/linking.py:114
 msgid "This person has multiple FamilySearch links. Resolve them first."
 msgstr ""
+"Esta persona tiene múltiples enlaces de FamilySearch. Resuélvalo primero."
 
 #: ../gramps/gen/fs/linking.py:131
 msgid "The tree changed or is read-only. Review this link again."
-msgstr ""
+msgstr "El árbol cambió o es de solo lectura. Revise este enlace de nuevo."
 
 #: ../gramps/gen/fs/linking.py:134
 #, fuzzy
@@ -7423,11 +7425,13 @@ msgstr "Búsqueda FamilySearch devolvió datos no válidos."
 
 #: ../gramps/gen/fs/preview.py:189
 msgid "FamilySearch did not return the requested family subject."
-msgstr ""
+msgstr "FamilySearch no devolvió el tema de familia solicitado."
 
 #: ../gramps/gen/fs/preview.py:262
 msgid "FamilySearch preview could not connect. Try again later."
 msgstr ""
+"La previsualización de FamilySearch no se pudo conectar. Inéntelo de nuevo "
+"más tarde."
 
 #: ../gramps/gen/fs/preview.py:273 ../gramps/gen/fs/tree.py:129
 #, fuzzy
@@ -7477,15 +7481,15 @@ msgstr ""
 
 #: ../gramps/gen/fs/search.py:112
 msgid "Search page size must be between 1 and 100."
-msgstr ""
+msgstr "El tamaño de la página de búsqueda debe estar entre 1 y 100."
 
 #: ../gramps/gen/fs/search.py:146
 msgid "Enter a valid nonzero year."
-msgstr ""
+msgstr "Entre un año válido distinto de cero."
 
 #: ../gramps/gen/fs/search.py:149
 msgid "The beginning of a date range must precede its end."
-msgstr ""
+msgstr "El inicio de un periodo de fechas debe ir antes de su final."
 
 #: ../gramps/gen/fs/search.py:157
 #, fuzzy
@@ -7505,11 +7509,11 @@ msgstr "Búsqueda FamilySearch devolvió datos no válidos."
 
 #: ../gramps/gen/fs/search.py:236
 msgid "An invalid search result was withheld."
-msgstr ""
+msgstr "Se retuvo un resultado de búsqueda inválido."
 
 #: ../gramps/gen/fs/search.py:242
 msgid "A search result without an identifiable subject was withheld."
-msgstr ""
+msgstr "Se retuvo un resultado de búsqueda sin un tema identificable."
 
 #: ../gramps/gen/fs/search.py:317
 #, fuzzy
@@ -7525,13 +7529,16 @@ msgstr "Búsqueda de FamilySeach incorrecta (HTTP %(status)s)."
 
 #: ../gramps/gen/fs/search_context.py:75
 msgid "Invalid search year margin."
-msgstr ""
+msgstr "Margen de año de búsqueda no válido."
 
 #: ../gramps/gen/fs/session.py:825
 msgid ""
 "A browser challenge is blocking the middleware. Contact the middleware "
 "administrator to allow Gramps API requests."
 msgstr ""
+"Un desafío del navegador está bloqueando el middleware. Contacta al "
+"administrador del middleware para permitir las solicitudes de la API de "
+"Gramps."
 
 #: ../gramps/gen/fs/session.py:829
 msgid ""
@@ -7542,6 +7549,8 @@ msgstr ""
 #: ../gramps/gen/fs/session.py:833
 msgid "FamilySearch sign-in was canceled. Sign in again when ready."
 msgstr ""
+"La autenticación de FamilySearch fue cancelada. Inténtelo de nuevo cuando "
+"esté listo."
 
 #: ../gramps/gen/fs/session.py:836
 msgid ""
