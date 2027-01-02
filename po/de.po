@@ -19,13 +19,13 @@
 # RiseT <twilite505-4bf24909@yahoo.com>, 2022.
 # Oliver Lehmann <lehmann@ans-netz.de>, 2023.
 # Christoph Eder <christoph.eder@phsalzburg.at>, 2024.
-# Mirko Leonhäuser <leonhaeuser@users.noreply.hosted.weblate.org>, 2026.
+# Mirko Leonhäuser <leonhaeuser@users.noreply.hosted.weblate.org>, 2026, 2027.
 msgid ""
 msgstr ""
 "Project-Id-Version: de\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-27 17:18+0000\n"
-"PO-Revision-Date: 2026-12-28 17:17+0000\n"
+"PO-Revision-Date: 2027-01-02 01:11+0000\n"
 "Last-Translator: Mirko Leonhäuser "
 "<leonhaeuser@users.noreply.hosted.weblate.org>\n"
 "Language-Team: German <https://hosted.weblate.org/projects/gramps-project/"
@@ -14074,7 +14074,7 @@ msgstr "Getötet"
 
 #: ../gramps/gui/configure.py:2894
 msgid "Default genealogy symbols replacement"
-msgstr "Standard-Ersetzung von Genealogie-Symbolen"
+msgstr "Standardersetzung für Genealogiesymbole"
 
 #: ../gramps/gui/configure.py:2907
 msgid ""
@@ -18763,109 +18763,121 @@ msgstr "Diese Person ver_wenden"
 #: ../gramps/gui/fs/search_dialog.py:441
 msgid "The person, tree or session changed. Reopen this search."
 msgstr ""
+"Die Person, der Baum oder die Sitzung hat sich geändert. Öffne diese Suche "
+"erneut."
 
 #: ../gramps/gui/fs/search_dialog.py:447
-#, fuzzy
-#| msgid "Searching FamilySearch..."
 msgid "Contacting FamilySearch…"
-msgstr "Suche auf FamilySearch..."
+msgstr "Kontaktiere FamilySearch…"
 
 #: ../gramps/gui/fs/search_dialog.py:457
 msgid "Inputs or context changed; the old response was discarded."
 msgstr ""
+"Die Eingaben oder der Kontext haben sich geändert; die alte Antwort wurde "
+"verworfen."
 
 #: ../gramps/gui/fs/search_dialog.py:476
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid "The request failed. Check the connection and try again."
 msgstr ""
-"Es wurde keine Person aus FamilySearch importiert. Überprüfe die ausgewählte "
-"Personen-ID und versuche es erneut."
+"Die Anfrage ist fehlgeschlagen. Prüf die Verbindung und versuche es erneut."
 
 #: ../gramps/gui/fs/search_dialog.py:524
 msgid "Select a result to compare its current person and family."
 msgstr ""
+"Wähle ein Ergebnis aus, um die aktuelle Person und Familie zu vergleichen."
 
 #: ../gramps/gui/fs/search_dialog.py:527
 msgid "No results for this query. This does not prove that no entry exists."
 msgstr ""
+"Für diese Suchanfrage wurden keine Ergebnisse gefunden. Dies bedeutet jedoch "
+"nicht, dass kein Eintrag vorhanden ist."
 
 #: ../gramps/gui/fs/search_dialog.py:562
-#, fuzzy
-#| msgid "Hide LDS tab in person and family editors"
 msgid "Review this person and family before choosing them."
-msgstr "HLT-Registerkarte in Personen- und Familieneditoren ausblenden"
+msgstr "Überprüfe diese Person und ihre Familie, bevor du sie auswählst."
 
 #: ../gramps/gui/fs/search_dialog.py:565
 msgid "Compare this person and family with your evidence before linking."
 msgstr ""
+"Vergleiche diese Person und diese Familie mit deinen Erkenntnissen, bevor du "
+"eine Verknüpfung herstellst."
 
 #: ../gramps/gui/fs/search_dialog.py:568
 msgid ""
 "Draft search only. Save the person normally, then reopen this search to "
 "review and link the ID."
 msgstr ""
+"Nur als Entwurf speichern. Speichere die Person wie gewohnt und öffne diese "
+"Suche anschließend erneut, um sie zu überprüfen und die ID zu verknüpfen."
 
 #: ../gramps/gui/fs/search_dialog.py:585 ../gramps/gui/fs/search_dialog.py:631
 msgid "Save the person and reopen this search before linking an ID."
 msgstr ""
+"Speichere die Person und öffnen diese Suche erneut, bevor du eine ID "
+"verknüpfst."
 
 #: ../gramps/gui/fs/search_dialog.py:589
-#, fuzzy
-#| msgid "Tree View: first column \"%s\" cannot be changed"
 msgid "This tree is read-only; the ID cannot be changed."
-msgstr "Baumansicht: erste Spalte \"%s\" kann nicht geändert werden"
+msgstr "Dieser Baum ist schreibgeschützt; die ID kann nicht geändert werden."
 
 #: ../gramps/gui/fs/search_dialog.py:608
 msgid ""
 "The person or family changed. Review the new comparison before choosing."
 msgstr ""
+"Die Person oder Familie hat sich geändert. Sieh dir den neuen Vergleich an, "
+"bevor du eine Entscheidung triffst."
 
 #: ../gramps/gui/fs/search_dialog.py:620
-#, fuzzy
-#| msgid "The translation to be used for the report."
 msgid "The selection could not be used. Recheck the current tree."
-msgstr "Die Übersetzung, die für den Bericht verwendet werden soll."
+msgstr ""
+"Die Auswahl konnte nicht verwendet werden. Überprüf den aktuellen Baum "
+"erneut."
 
 #: ../gramps/gui/fs/search_dialog.py:640
 msgid "The canonical person changed. Review it before linking."
 msgstr ""
+"Die kanonische Person hat sich geändert. Bitte überprüfe dies, bevor du den "
+"Link setzt."
 
 #: ../gramps/gui/fs/search_dialog.py:649
 msgid ""
 "This person's details changed. Review the updated comparison before linking."
 msgstr ""
+"Die Angaben zu dieser Person haben sich geändert. Sieh dir den "
+"aktualisierten Vergleich an, bevor du den Link einfügst."
 
 #: ../gramps/gui/fs/search_dialog.py:656
 msgid "The person or tree changed. Reopen this search."
-msgstr ""
+msgstr "Die Person oder der Baum hat sich geändert. Öffne diese Suche erneut."
 
 #: ../gramps/gui/fs/search_dialog.py:662 ../gramps/gui/fs/search_dialog.py:690
 msgid "The editor's FamilySearch link changed. Review it again."
 msgstr ""
+"Der FamilySearch-Link des Redakteurs hat sich geändert. Schau ihn dir noch "
+"einmal an."
 
 #: ../gramps/gui/fs/search_dialog.py:667
 msgid "The saved FamilySearch link changed. Review it again."
 msgstr ""
+"Der gespeicherte FamilySearch-Link hat sich geändert. Schau ihn dir nochmal "
+"an."
 
 #: ../gramps/gui/fs/search_dialog.py:674
 #, python-format
 msgid "Link this local person to %s?"
-msgstr ""
+msgstr "Diese lokale Person mit %s verknüpfen?"
 
 #: ../gramps/gui/fs/search_dialog.py:678
 msgid ""
 "Only the local FamilySearch ID changes. Existing facts and relationships are "
 "preserved."
 msgstr ""
+"Es ändert sich lediglich die lokale FamilySearch-ID. Vorhandene Fakten und "
+"Beziehungen bleiben erhalten."
 
 #: ../gramps/gui/fs/search_dialog.py:709
-#, fuzzy
-#| msgid "FamilySearch ID ready."
 msgid "FamilySearch ID saved locally."
-msgstr "FamilySearch-ID bereit."
+msgstr "FamilySearch-ID lokal gespeichert."
 
 #: ../gramps/gui/fs/sync_directions.py:212
 msgid "Overwrite with Gramps"
@@ -19295,14 +19307,12 @@ msgid "Edit FamilySearch ID"
 msgstr "FamilySearch-ID bearbeiten"
 
 #: ../gramps/gui/fs/tools_window.py:872
-#, fuzzy
-#| msgid "Searching FamilySearch..."
 msgid "Check / Change FamilySearch link"
-msgstr "Suche auf FamilySearch..."
+msgstr "FamilySearch-Link prüfen / ändern"
 
 #: ../gramps/gui/fs/tools_window.py:1032
 msgid "Open an Edit Person window before searching."
-msgstr ""
+msgstr "Öffne vor der Suche das Fenster „Person bearbeiten“."
 
 #: ../gramps/gui/fs/utils/index.py:47
 #, python-format
@@ -35258,6 +35268,10 @@ msgid ""
 "Use #Z, #X, #Y as placeholders for zoom, x and y.\n"
 "i.e:\n"
 msgstr ""
+"Um einen benutzerdefinierten Kachel-Anbieter zu verwenden, füge dessen "
+"Kachel-URL unten ein.\n"
+"Verwende #Z, #X und #Y als Platzhalter für Zoom, x und y.\n"
+"Beispiel:\n"
 
 #: ../gramps/plugins/lib/maps/geography.py:1487
 msgid "Personal map: "
@@ -38897,13 +38911,6 @@ msgid "Convert paths from absolute to r_elative"
 msgstr "Pfade von absolut in r_elativ umwandeln"
 
 #: ../gramps/plugins/tool/mediamanager.py:638
-#, fuzzy
-#| msgid ""
-#| "This tool allows converting absolute media paths to a relative path. The "
-#| "relative path is relative viz-a-viz the base path as given in the "
-#| "Preferences, or if that is not set, user's directory. A relative path "
-#| "allows to tie the file location to a base path that can change to your "
-#| "needs."
 msgid ""
 "This tool allows converting absolute media paths to a relative path. The "
 "relative path is relative vis-à-vis the base path as given in the "
@@ -41523,8 +41530,6 @@ msgid "Narrative"
 msgstr "Erzählend"
 
 #: ../gramps/plugins/webreport/basepage.py:587
-#, fuzzy
-#| msgid "Citation:"
 msgid "citation:"
 msgstr "Quellenangabe:"
 
@@ -43306,11 +43311,7 @@ msgid "New and updated objects"
 msgstr "Neue und aktualisierte Objekte"
 
 #: ../gramps/plugins/webreport/updates.py:99
-#, fuzzy, python-format
-#| msgctxt "nb"
-#| msgid ""
-#| "This page contains the last updated objects in the database in the last "
-#| "%(days)d days and for a maximum of %(nb)d objects per object type."
+#, python-format
 msgid ""
 "This page contains the last updated objects in the database in the last "
 "%(days)d days and for a maximum of %(nb)d objects per object type."
