@@ -14,7 +14,7 @@ msgstr ""
 "Project-Id-Version: Gramps 5.1.2\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-27 17:18+0000\n"
-"PO-Revision-Date: 2026-12-24 17:55+0000\n"
+"PO-Revision-Date: 2026-12-31 12:52+0000\n"
 "Last-Translator: Avi Markovitz <avma@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Hebrew <https://hosted.weblate.org/projects/gramps-project/"
 "gramps/he/>\n"
@@ -7000,16 +7000,12 @@ msgid "The tree changed or is read-only. Review this link again."
 msgstr ""
 
 #: ../gramps/gen/fs/linking.py:134
-#, fuzzy
-#| msgid "FamilySearch person"
 msgid "Link FamilySearch person"
-msgstr "אדם FamilySearch"
+msgstr "קישור אדם FamilySearch"
 
 #: ../gramps/gen/fs/linking.py:146
-#, fuzzy
-#| msgid "No FamilySearch Person ID is set for this person."
 msgid "This FamilySearch ID is already linked to another local person."
-msgstr "לא נקבע מזהה אדם FamilySearch לאדם זה."
+msgstr "מזהה אדם FamilySearch כבר מקושר לאדם מקומי אחר."
 
 #: ../gramps/gen/fs/person/mixins/cache.py:465
 #, python-format
@@ -7025,22 +7021,17 @@ msgid "Loading FamilySearch relationship sources"
 msgstr "טעינת מקורות קשרי־קרבה FamilySearch"
 
 #: ../gramps/gen/fs/preview.py:105
-#, fuzzy, python-format
-#| msgid "FamilySearch search returned invalid data."
+#, python-format
 msgid "FamilySearch returned invalid %s data."
-msgstr "חפוש FamilySearch החזיר נתון לא תקין."
+msgstr "FamilySearch החזיר נתון %s לא תקין."
 
 #: ../gramps/gen/fs/preview.py:116
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned invalid fact data."
-msgstr "חפוש FamilySearch החזיר נתון לא תקין."
+msgstr "FamilySearch החזיר נתון 'עובדה' לא תקין."
 
 #: ../gramps/gen/fs/preview.py:133
-#, fuzzy
-#| msgid "FamilySearch search returned invalid data."
 msgid "FamilySearch returned an invalid person ID."
-msgstr "חפוש FamilySearch החזיר נתון לא תקין."
+msgstr "FamilySearch החזיר מזהה אדם לא תקין."
 
 #: ../gramps/gen/fs/preview.py:143 ../gramps/gen/fs/tree.py:144
 msgid "FamilySearch returned invalid person data."
@@ -7084,30 +7075,20 @@ msgid "FamilySearch returned invalid preview data."
 msgstr "FamilySearch החזיר נתוני תצוגה מקדימה לא תקינים."
 
 #: ../gramps/gen/fs/preview.py:289 ../gramps/gen/fs/tree.py:167
-#, fuzzy
-#| msgid "FamilySearch: Update FSID after redirect"
 msgid "FamilySearch returned a circular merged person redirect."
-msgstr "FamilySearch: עדכון FSID לאחר הפניה"
+msgstr "FamilySearch החזיר הפניה לאחור מעגלית של אדם שמוזג."
 
 #: ../gramps/gen/fs/preview.py:300
-#, fuzzy
-#| msgid "No FamilySearch Person ID is set for this person."
 msgid "Enter a FamilySearch person ID or person link."
-msgstr "לא נקבע מזהה אדם FamilySearch לאדם זה."
+msgstr "נא להזין מזהה אדם FamilySearch או קישורלאדם."
 
 #: ../gramps/gen/fs/preview.py:312
-#, fuzzy
-#| msgid "FamilySearch: Sync this person"
 msgid "FamilySearch did not return the requested person."
-msgstr "FamilySearch: סנכרון אדם זה"
+msgstr "FamilySearch לא החזיר את האדם שהתבקש."
 
 #: ../gramps/gen/fs/preview.py:328
-#, fuzzy
-#| msgid ""
-#| "No FamilySearch person was imported. Check the selected person ID and try "
-#| "again."
 msgid "This FamilySearch person changed while loading. Try again."
-msgstr "לא יובאה אדם מ־FamilySearch. נא לבדוק את מזהה האדם ולנסות שוב."
+msgstr "אדם FamilySearch זה השתנה בעת הטעינה. נא לנסות שוב."
 
 #: ../gramps/gen/fs/search.py:112
 msgid "Search page size must be between 1 and 100."
@@ -7122,10 +7103,8 @@ msgid "The beginning of a date range must precede its end."
 msgstr ""
 
 #: ../gramps/gen/fs/search.py:157
-#, fuzzy
-#| msgid "Enter a name, date, place, ID, or URL to search."
 msgid "Enter a name, date, place or family detail to search."
-msgstr "כדי לחפש, נא להזין: שם, תאריך, מקום, מזהה, או URL."
+msgstr "לחיפוש, נא להזין: שם, תאריך, מקום או משפחה."
 
 #: ../gramps/gen/fs/search.py:228 ../gramps/gen/fs/search.py:349
 msgid "FamilySearch search returned invalid data."
