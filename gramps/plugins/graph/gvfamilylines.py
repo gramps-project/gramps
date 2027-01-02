@@ -32,6 +32,7 @@ Family Lines, a Graphviz-based plugin for Gramps.
 # python modules
 #
 # ------------------------------------------------------------------------
+from collections import deque
 from functools import partial
 import html
 
@@ -632,79 +633,66 @@ class FamilyLinesReport(Report):
 
     def find_parents(self):
         """find the parents supporting count or generation limits"""
-        ancestors_not_yet_processed = set(self._interest_set)
-
-        # If limiting by generation, we map handles to their current depth level from interest set
+        queue = deque(self._interest_set)
+        queued = set(self._interest_set)
         gen_depths = {handle: 0 for handle in self._interest_set}
 
-        while ancestors_not_yet_processed:
-            handle = ancestors_not_yet_processed.pop()
+        while queue:
+            handle = queue.popleft()
             current_gen = gen_depths.get(handle, 0)
-
-            # One of 2 things can happen here:
-            #   1) we already know about this person and he/she is already
-            #      in our list
-            #   2) this is someone new, and we need to remember him/her
-            #
-            # In the first case, there isn't anything else to do, so we simply
-            # go back to the top and pop the next person off the list.
-            #
-            # In the second case, we need to add this person to our list, and
-            # then go through all of the parents this person has to find more
-            # people of interest.
+            queued.discard(handle)
 
             if handle not in self._people:
                 person = self._db.get_person_from_handle(handle)
+                if not person:
+                    continue
 
-                # remember this person!
                 self._people.add(handle)
 
-                # see if a family exists between this person and someone else
-                # we have on our list of people we're going to output -- if
-                # there is a family, then remember it for when it comes time
-                # to link spouses together
                 for family_handle in person.get_family_handle_list():
                     family = self._db.get_family_from_handle(family_handle)
                     if not family:
                         continue
                     spouse_handle = utils.find_spouse(person, family)
-                    if spouse_handle:
-                        if (
-                            spouse_handle in self._people
-                            or spouse_handle in ancestors_not_yet_processed
-                        ):
-                            self._families.add(family_handle)
+                    if spouse_handle and (
+                        spouse_handle in self._people or spouse_handle in queued
+                    ):
+                        self._families.add(family_handle)
 
-                # if we have a limit on the number of people or generations,
-                # and we've reached that limit, then don't attempt to find any
-                # more ancestors
-                # Check limits
                 if self._limitparents:
                     if self._parent_limit_type == 0:  # Count limit
-                        if self._maxparents < len(ancestors_not_yet_processed) + len(
-                            self._people
-                        ):
+                        if self._maxparents < len(queued) + len(self._people):
                             continue
                     elif self._parent_limit_type == 1:  # Generation limit
                         if current_gen >= self._maxparents:
                             continue
 
-                # queue the parents of the person we're processing
+                next_gen = current_gen + 1
                 for family_handle in person.get_parent_family_handle_list():
                     family = self._db.get_family_from_handle(family_handle)
                     if not family:
                         continue
 
-                    for parent_handle in [
+                    for parent_handle in (
                         family.get_father_handle(),
                         family.get_mother_handle(),
-                    ]:
-                        if parent_handle:
-                            parent = self._db.get_person_from_handle(parent_handle)
-                            if parent:
-                                ancestors_not_yet_processed.add(parent_handle)
-                                gen_depths[parent_handle] = current_gen + 1
-                                self._families.add(family_handle)
+                    ):
+                        if not parent_handle:
+                            continue
+                        parent = self._db.get_person_from_handle(parent_handle)
+                        if not parent:
+                            continue
+
+                        prev_gen = gen_depths.get(parent_handle)
+                        if prev_gen is None or next_gen < prev_gen:
+                            gen_depths[parent_handle] = next_gen
+                            if (
+                                parent_handle not in self._people
+                                and parent_handle not in queued
+                            ):
+                                queue.append(parent_handle)
+                                queued.add(parent_handle)
+                        self._families.add(family_handle)
 
     def remove_uninteresting_parents(self):
         """remove any uninteresting parents"""
@@ -868,30 +856,34 @@ class FamilyLinesReport(Report):
 
     def find_children(self):
         """find any children supporting count or generation limits"""
-        children_not_yet_processed = set(self._interest_set)
+        queue = deque(self._interest_set)
+        queued = set(self._interest_set)
         children_to_include = set()
         gen_depths = {handle: 0 for handle in self._interest_set}
 
-        while len(children_not_yet_processed) > 0:
-            handle = children_not_yet_processed.pop()
+        while queue:
+            handle = queue.popleft()
             current_gen = gen_depths.get(handle, 0)
+            queued.discard(handle)
 
             if handle not in children_to_include:
                 person = self._db.get_person_from_handle(handle)
+                if not person:
+                    continue
+
                 # remember this person!
                 children_to_include.add(handle)
 
                 # Check limits
                 if self._limitchildren:
                     if self._child_limit_type == 0:  # Count limit
-                        if self._maxchildren < len(children_not_yet_processed) + len(
-                            children_to_include
-                        ):
+                        if self._maxchildren < len(queued) + len(children_to_include):
                             continue
                     elif self._child_limit_type == 1:  # Generation limit
                         if current_gen >= self._maxchildren:
                             continue
 
+                next_gen = current_gen + 1
                 # Iterate through this person's families
                 for family_handle in person.get_family_handle_list():
                     family = self._db.get_family_from_handle(family_handle)
@@ -902,10 +894,19 @@ class FamilyLinesReport(Report):
                     for childref in family.get_child_ref_list():
                         child_handle = childref.ref
                         child = self._db.get_person_from_handle(child_handle)
-                        if child:
-                            children_not_yet_processed.add(child_handle)
-                            gen_depths[child_handle] = current_gen + 1
-                            self._families.add(family_handle)
+                        if not child:
+                            continue
+
+                        prev_gen = gen_depths.get(child_handle)
+                        if prev_gen is None or next_gen < prev_gen:
+                            gen_depths[child_handle] = next_gen
+                            if (
+                                child_handle not in children_to_include
+                                and child_handle not in queued
+                            ):
+                                queue.append(child_handle)
+                                queued.add(child_handle)
+                        self._families.add(family_handle)
 
                     # include the spouse from this person's family
                     spouse_handle = utils.find_spouse(person, family)
