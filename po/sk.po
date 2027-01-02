@@ -19,7 +19,7 @@ msgstr ""
 "Project-Id-Version: 4.0-beta\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-12-27 17:18+0000\n"
-"PO-Revision-Date: 2026-12-28 17:18+0000\n"
+"PO-Revision-Date: 2026-12-31 12:52+0000\n"
 "Last-Translator: Milan <milan@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Slovak <https://hosted.weblate.org/projects/gramps-project/"
 "gramps/sk/>\n"
@@ -7189,7 +7189,7 @@ msgstr "FamilySearch vrátil neplatné údaje %s."
 
 #: ../gramps/gen/fs/preview.py:116
 msgid "FamilySearch returned invalid fact data."
-msgstr "FamilySearch vrátil neplatné údaje o faktoch."
+msgstr "FamilySearch vrátil nesprávne údaje o fakte."
 
 #: ../gramps/gen/fs/preview.py:133
 msgid "FamilySearch returned an invalid person ID."
@@ -7286,7 +7286,7 @@ msgstr "Výsledok vyhľadávania bez identifikovateľného subjektu bol vynechan
 
 #: ../gramps/gen/fs/search.py:317
 msgid "FamilySearch returned an unsafe result-page link."
-msgstr "FamilySearch vrátil nebezpečný odkaz na stránku výsledkov."
+msgstr "FamilySearch vrátil neistý odkaz na stránku výsledkov."
 
 #: ../gramps/gen/fs/search.py:345
 #, python-format
@@ -7302,8 +7302,8 @@ msgid ""
 "A browser challenge is blocking the middleware. Contact the middleware "
 "administrator to allow Gramps API requests."
 msgstr ""
-"Výzva prehliadača blokuje middleware. Kontaktujte administrátora middlewaru, "
-"aby povolil požiadavky API Gramps."
+"Obmedzenie v prehliadači blokuje middleware. Kontaktujte administrátora "
+"middlewaru, aby povolil požiadavky API Gramps."
 
 #: ../gramps/gen/fs/session.py:829
 msgid ""
@@ -7373,8 +7373,8 @@ msgid ""
 "The sign-in service rejected the credentials (HTTP 401). Check your "
 "middleware access code and selected server in Preferences."
 msgstr ""
-"Služba prihlásenia odmietla poverenia (HTTP 401). Skontrolujte prístupový "
-"kód vášho middlewaru a vybraný server v Predvoľbách."
+"Služba prihlásenia odmietla prihlasovacie údaje (HTTP 401). Skontrolujte "
+"prístupový kód vášho middlewaru a vybraný server v Predvoľbách."
 
 #: ../gramps/gen/fs/session.py:874
 msgid ""
@@ -7403,7 +7403,7 @@ msgstr ""
 
 #: ../gramps/gen/fs/session.py:914
 msgid "The middleware requires a browser challenge."
-msgstr "Middleware vyžaduje výzvu prehliadača."
+msgstr "Middleware vyžaduje overenie v prehliadači."
 
 #: ../gramps/gen/fs/session.py:915 ../gramps/gen/fs/session.py:2001
 msgid "Middleware returned an unexpected response."
